@@ -78,3 +78,17 @@ pub(crate) fn parse_cached(
     }
     produce().map(|syntax| (syntax, CacheStatus::Miss))
 }
+
+/// Share source locations between rendered diagnostics and phase reports.
+pub(crate) fn source_parse_error_details(
+    error: &crate::terlan_syntax::ebnf::EbnfCompileError,
+) -> (&str, usize, usize) {
+    match error {
+        crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span) => {
+            (message.as_str(), span.start, span.end)
+        }
+        crate::terlan_syntax::ebnf::EbnfCompileError::Serialize(message) => {
+            (message.as_str(), 0, 0)
+        }
+    }
+}

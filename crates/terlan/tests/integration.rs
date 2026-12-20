@@ -8,6 +8,8 @@ mod aot_failure;
 mod aot_fixture_directory;
 #[path = "bounded_file_reads.rs"]
 mod bounded_file_reads;
+#[path = "check_dependencies.rs"]
+mod check_dependencies;
 #[path = "direct_aot.rs"]
 mod direct_aot;
 #[path = "direct_aot_cache.rs"]
@@ -32,6 +34,10 @@ mod managed_continuation_aot;
 mod provider_closure;
 #[path = "receiver_capabilities.rs"]
 mod receiver_capabilities;
+#[path = "receiver_variables.rs"]
+mod receiver_variables;
+#[path = "string_byte_ranges.rs"]
+mod string_byte_ranges;
 #[path = "tvm_transition_rejection.rs"]
 mod tvm_transition_rejection;
 #[path = "vm_command_limits.rs"]

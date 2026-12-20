@@ -105,9 +105,7 @@ pub(super) fn infer_constructor_schemes(
     let mut last_named_errors = Vec::new();
 
     for scheme in schemes {
-        let first_var = next_constructor_type_var(args, subst)
-            .max(ctx.fresh_type_var_floor)
-            .max(ctx.next_inference_var.get());
+        let first_var = ctx.fresh_start(next_constructor_type_var(args, subst));
         let instantiated = instantiate_constructor_scheme(scheme, first_var, ctx);
         ctx.reserve_fresh_types(
             instantiated

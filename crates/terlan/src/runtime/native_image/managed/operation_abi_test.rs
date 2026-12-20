@@ -30,10 +30,10 @@ use super::{
     encode_string_map_get_option_operation, encode_string_prepend_literal_operation,
     encode_string_prepend_projected_literal_operation, encode_string_trim_end_operation,
     encode_string_trim_operation, encode_string_trim_start_operation,
-    encode_string_utf8_find_any_byte_operation, encode_template_render_operation,
-    execute_managed_operation, is_managed_operation, managed_abi_result_is_reference,
-    managed_operation_family, ManagedBinaryPatternEndian, ManagedBinaryPatternField,
-    ManagedBitStringOperation, ManagedOperationFamily, ManagedTemplateValueKind,
+    encode_template_render_operation, execute_managed_operation, is_managed_operation,
+    managed_abi_result_is_reference, managed_operation_family, ManagedBinaryPatternEndian,
+    ManagedBinaryPatternField, ManagedBitStringOperation, ManagedOperationFamily,
+    ManagedTemplateValueKind,
 };
 use crate::runtime::vm::ReplValue;
 
@@ -489,40 +489,8 @@ fn bytes_from_utf8_copies_exact_runtime_string_octets() {
     assert_eq!(heap.read_bytes(bytes), Ok("Aé🔥".as_bytes()));
 }
 
-#[test]
-fn string_utf8_find_any_byte_jumps_between_ascii_lexical_delimiters() {
-    let mut heap = heap();
-    let layouts = ManagedLayoutRegistry::default();
-    let value = heap.allocate_string("λ🔥 alpha\nnext").expect("string");
-    let candidates = heap.allocate_string(" /\n").expect("ASCII candidates");
-    let operation = encode_string_utf8_find_any_byte_operation();
-
-    let first = execute_managed_operation(
-        &mut heap,
-        &layouts,
-        &operation,
-        &[word(value), 0, word(candidates)],
-    )
-    .expect("find first delimiter");
-    assert_eq!(i64::from_ne_bytes(first.to_ne_bytes()), 6);
-    let newline = execute_managed_operation(
-        &mut heap,
-        &layouts,
-        &operation,
-        &[word(value), 7, word(candidates)],
-    )
-    .expect("find newline");
-    assert_eq!(i64::from_ne_bytes(newline.to_ne_bytes()), 12);
-    let absent = execute_managed_operation(
-        &mut heap,
-        &layouts,
-        &operation,
-        &[word(value), 13, word(candidates)],
-    )
-    .expect("missing delimiter");
-    assert_eq!(i64::from_ne_bytes(absent.to_ne_bytes()), -1);
-    assert!(!managed_abi_result_is_reference(&operation));
-}
+#[path = "operation_abi/string_ranges_test.rs"]
+mod string_ranges_test;
 
 #[test]
 fn string_trim_operations_apply_unicode_whitespace_boundaries() {

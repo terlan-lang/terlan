@@ -64,3 +64,60 @@ pub inline(): Bool ->
         assert!(report.contains("test inline ... ok"), "{report}");
     }
 }
+
+#[test]
+fn reverse_preserves_generic_elements_in_packaged_scripts() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("Reverse.terls"),
+        r#"import std.core.Unit.
+import std.core.Option.{Some}.
+import std.collections.List.
+
+ascending(left: Int, values: List[Int]): List[Int] ->
+    if {
+        left == 0 -> values;
+        _ -> ascending(left - 1, [left | values])
+    }.
+
+let first = {"first", {1, [1, 2]}};
+let second = {"second", {2, [3, 4]}};
+let input = [first, second, second];
+let output = input.reverse();
+assert(List[Int]().reverse().is_empty());
+assert([first].reverse() == [first]);
+assert(output == [second, second, first]);
+assert(input == [first, second, second]);
+assert(output.reverse() == input);
+let values = ascending(32_768, []);
+let reversed = values.reverse();
+assert(reversed.first() == Some(32_768));
+assert(values.first() == Some(1));
+assert(reversed.length() == 32_768);
+assert(reversed.reverse() == values);
+Unit.
+"#,
+    )
+    .unwrap();
+    let runner = env!("CARGO_BIN_EXE_terlan-vm");
+    let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(dir.path())
+        .env("TERLAN_VM_RUNNER", runner)
+        .args([
+            "run",
+            "Reverse.terls",
+            "--out-dir",
+            "build",
+            "--cache-dir",
+            "cache",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let result = Command::new(runner)
+        .current_dir(dir.path())
+        .args(["run", "build/vm/script_Reverse.tvm", "--script-eval", "--"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+}

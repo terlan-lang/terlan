@@ -84,14 +84,19 @@ pub(crate) fn qualify_in_scope(
         },
         Type::List(inner) => {
             let inner = qualify(inner);
-            if let Some(list) = current_module.and_then(|_| names.get("List")) {
-                Type::Named {
+            match (current_module, names.get("List")) {
+                // A local name has no module qualifier. In List's defining
+                // module, erasing the owner would turn the builtin list into
+                // an unrelated nominal List and lose element unification.
+                (Some("std.collections.List"), Some(list)) if list.module.is_none() => {
+                    Type::List(Box::new(inner))
+                }
+                (Some(_), Some(list)) => Type::Named {
                     module: list.module.clone(),
                     name: list.name.clone(),
                     args: vec![inner],
-                }
-            } else {
-                Type::List(Box::new(inner))
+                },
+                _ => Type::List(Box::new(inner)),
             }
         }
         Type::Tuple(items) => Type::Tuple(items.iter().map(qualify).collect()),

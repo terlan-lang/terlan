@@ -195,7 +195,12 @@ impl DirectNativeBackend {
                     }
                 },
             );
-            if let Some(error) = context.managed().take_allocation_error() {
+            if let Some((error, site)) = context.managed().take_located_error() {
+                if let Some(location) =
+                    site.and_then(|key| self.image.sealed.operation_locations.get(&key))
+                {
+                    return Err(format!("{error} at {location}"));
+                }
                 return Err(format!(
                     "{error}; while dispatching entry {entry_id} with arguments {arguments:?}"
                 ));

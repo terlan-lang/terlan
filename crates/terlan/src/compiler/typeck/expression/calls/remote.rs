@@ -615,9 +615,7 @@ pub(crate) fn trait_method_candidate_matches_call(
     // Freshen the owner with the method before testing either shape against the caller.
     let mut scheme = candidate.scheme.clone();
     scheme.params.extend(candidate.owner_type().cloned());
-    let floor = next_function_type_var(arg_types, subst)
-        .max(ctx.fresh_type_var_floor)
-        .max(ctx.next_inference_var.get());
+    let floor = ctx.fresh_start(next_function_type_var(arg_types, subst));
     let instantiated = ctx.instantiate_function(&scheme, floor);
     if let (Some(first_param_type), Some(first_arg_type)) = (
         instantiated

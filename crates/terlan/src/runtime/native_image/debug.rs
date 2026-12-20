@@ -112,15 +112,73 @@ pub(crate) fn encode_tvm_native_debug(records: &[TvmNativeDebugRecord]) -> Image
     Ok(bytes)
 }
 
-/// Decodes and validates one canonical native debug section.
-pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> ImageResult<Vec<TvmNativeDebugRecord>> {
-    let mut input = bytes;
-    if take(&mut input, MAGIC.len())? != MAGIC {
+/// Coordinates identify an intrinsic within one declaration, independently
+/// of byte positions in the source text.
+pub(crate) type OperationLocations = std::collections::BTreeMap<(u64, u64), String>;
+const LOCATED_MAGIC: &[u8; 8] = b"TVMDBG07";
+
+/// Add the optional operation index ahead of the unchanged function table.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) fn with_operation_locations(
+    records: Vec<u8>,
+    locations: OperationLocations,
+) -> ImageResult<Vec<u8>> {
+    if locations.is_empty() {
+        return Ok(records);
+    }
+    let mut bytes = LOCATED_MAGIC.to_vec();
+    push_u32(&mut bytes, locations.len())?;
+    for ((owner, site), text) in locations {
+        push_u64_value(&mut bytes, owner);
+        push_u64_value(&mut bytes, site);
+        push_string(&mut bytes, &text)?;
+    }
+    bytes.extend_from_slice(&records[MAGIC.len()..]);
+    Ok(bytes)
+}
+
+fn read_locations(input: &mut &[u8]) -> ImageResult<OperationLocations> {
+    let mut locations = OperationLocations::new();
+    let magic = take(input, MAGIC.len())?;
+    if magic == MAGIC {
+        return Ok(locations);
+    }
+    if magic != LOCATED_MAGIC {
         return Err(image_error(
             "tvm.debug.magic",
             "invalid native debug section",
         ));
     }
+    let count = read_count(input, 20)?;
+    for _ in 0..count {
+        let key = (read_u64(input)?, read_u64(input)?);
+        let location = read_string(input)?;
+        if key.0 >= key.1
+            || location.is_empty()
+            || location.chars().any(char::is_control)
+            || locations.insert(key, location).is_some()
+        {
+            return Err(image_error(
+                "tvm.debug.location",
+                "invalid operation location",
+            ));
+        }
+    }
+    Ok(locations)
+}
+
+/// A stripped image remains executable. Optional debug data never grants
+/// authority to load code, resolve a name or access a source path.
+pub(crate) fn operation_locations(image: &[u8]) -> OperationLocations {
+    debug_section(image)
+        .and_then(|mut section| read_locations(&mut section))
+        .unwrap_or_default()
+}
+
+/// Decodes and validates one canonical native debug section.
+pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> ImageResult<Vec<TvmNativeDebugRecord>> {
+    let mut input = bytes;
+    read_locations(&mut input)?;
     // Each record has three u64 fields, arity, seven string lengths and
     // two continuation counts. Each continuation has three u64s and a count.
     const MIN_RECORD_BYTES: usize = 3 * 8 + (1 + 7 + 2) * 4;
@@ -179,6 +237,10 @@ pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> ImageResult<Vec<TvmNative
 pub(crate) fn inspect_tvm_native_debug(
     image_bytes: &[u8],
 ) -> ImageResult<Vec<TvmNativeDebugRecord>> {
+    decode_tvm_native_debug(debug_section(image_bytes)?)
+}
+
+fn debug_section(image_bytes: &[u8]) -> ImageResult<&[u8]> {
     let image = object::File::parse(image_bytes)
         .map_err(|error| image_cause("tvm.debug.native_format", error))?;
     let section_name = match image.format() {
@@ -212,7 +274,7 @@ pub(crate) fn inspect_tvm_native_debug(
     let bytes = section
         .data()
         .map_err(|error| image_cause("tvm.debug.section", error))?;
-    decode_tvm_native_debug(bytes)
+    Ok(bytes)
 }
 
 /// Appends one length-prefixed UTF-8 field.
@@ -300,6 +362,27 @@ fn take<'a>(input: &mut &'a [u8], count: usize) -> ImageResult<&'a [u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn operation_locations_are_optional_and_bounded_by_the_section() {
+        let plain = encode_tvm_native_debug(&[]).unwrap();
+        let mut section = plain.as_slice();
+        assert!(read_locations(&mut section).unwrap().is_empty());
+        let locations = OperationLocations::from([((3, 5), "example.Scan:2:9".into())]);
+        let encoded = with_operation_locations(plain, locations.clone()).unwrap();
+        let mut section = encoded.as_slice();
+        assert_eq!(read_locations(&mut section).unwrap(), locations);
+        assert!(decode_tvm_native_debug(&encoded).unwrap().is_empty());
+        for len in 0..encoded.len() {
+            assert!(decode_tvm_native_debug(&encoded[..len]).is_err());
+        }
+        let mut oversized = encoded;
+        oversized[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            decode_tvm_native_debug(&oversized).unwrap_err().code(),
+            "tvm.debug.truncated"
+        );
+    }
 
     #[test]
     fn debug_table_sizes_are_bounded_by_available_records() {

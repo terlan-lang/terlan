@@ -82,6 +82,18 @@ pub (list: List[T]) first(): Option[T].
 pub (list: List[T]) rest(): Option[List[T]].
 
 /**
+ * Returns the elements in reverse order without changing the original list.
+ */
+pub (values: List[T]) reverse(): List[T] ->
+    reverse_into(values, List()).
+
+reverse_into[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_into(rest, [value | output])
+    }.
+
+/**
  * Concatenates two lists in source order.
  *
  * Input: a `List[T]` receiver and a second `List[T]`.

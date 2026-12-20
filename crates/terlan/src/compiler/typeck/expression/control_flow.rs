@@ -408,7 +408,10 @@ fn widen_case_scrutinee_type_for_patterns(
         if alias.is_opaque {
             continue;
         }
-        let fresh_start = next_constructor_type_var(std::slice::from_ref(scrutinee_type), subst);
+        let fresh_start = ctx.fresh_start(next_constructor_type_var(
+            std::slice::from_ref(scrutinee_type),
+            subst,
+        ));
         let fresh_params = alias
             .params
             .iter()
@@ -441,6 +444,7 @@ fn widen_case_scrutinee_type_for_patterns(
         };
 
         if case_patterns_accept_type(expr, &candidate, ctx, &trial_subst) {
+            ctx.reserve_fresh_types([&candidate]);
             return Some(candidate);
         }
     }

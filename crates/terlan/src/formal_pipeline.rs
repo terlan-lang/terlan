@@ -227,14 +227,7 @@ pub(crate) fn render_source_parse_error(
     error: &crate::terlan_syntax::ebnf::EbnfCompileError,
     format: DiagnosticFormat,
 ) -> String {
-    let (message, start, end) = match error {
-        crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span) => {
-            (message.as_str(), span.start, span.end)
-        }
-        crate::terlan_syntax::ebnf::EbnfCompileError::Serialize(message) => {
-            (message.as_str(), 0, 0)
-        }
-    };
+    let (message, start, end) = source_artifacts::source_parse_error_details(error);
     match format {
         DiagnosticFormat::Text { color } => {
             crate::support::render_text_diagnostic("parse_error", message, path, start, end, color)

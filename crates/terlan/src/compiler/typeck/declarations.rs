@@ -504,9 +504,7 @@ fn check_syntax_constructor_clauses(
             .collect::<HashMap<_, _>>();
         constructor_expr_ctx.current_type_parameters = &parameters;
         constructor_expr_ctx.rigid_type_parameters = &parameters;
-        constructor_expr_ctx.fresh_type_var_floor = constructor_expr_ctx
-            .fresh_type_var_floor
-            .max(parameters.len());
+        constructor_expr_ctx = constructor_expr_ctx.with_type_var_floor(parameters.len());
         constructor_expr_ctx.current_bounds = &scheme.bounds;
         let mut local_errors = Vec::new();
         let expected_return = expand_resolved_aliases(&scheme.ret, aliases);

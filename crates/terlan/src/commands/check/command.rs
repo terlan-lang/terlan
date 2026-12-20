@@ -63,24 +63,6 @@ pub(crate) fn run(cmd: CliCommand, mut state: CliState) -> ExitCode {
     if batch && !interfaces_only && paths.iter().all(|path| !Path::new(path).is_dir()) {
         return run_file_batch(&paths, state, phase_manifest_path.as_deref());
     }
-    if !batch
-        && !interfaces_only
-        && phase_manifest_path
-            .as_deref()
-            .is_none_or(|path| path.extension().is_none())
-        && !Path::new(&paths[0]).is_dir()
-    {
-        if let Some(project) =
-            crate::commands::build::owning_project_dir_for_source(Path::new(&paths[0]))
-        {
-            return super::project::run_selected(
-                &project,
-                &paths,
-                state,
-                phase_manifest_path.as_deref(),
-            );
-        }
-    }
     for path in paths {
         let started = Instant::now();
         if batch {
@@ -168,8 +150,8 @@ fn run_file_batch(
 /// Checks one member of an ordered `terlc check` batch.
 ///
 /// Earlier paths may publish interfaces into the shared cache for later paths.
-/// This lets one compiler process validate a project source root once and then
-/// validate all changed `.terls` entries without repeating native AOT builds.
+/// Project files still need their current source closure even when a previous
+/// directory check populated the cache.
 fn run_path(
     path: &str,
     state: CliState,
@@ -185,6 +167,17 @@ fn run_path(
         return ExitCode::from(2);
     }
 
+    if let Some(project) = crate::commands::build::owning_project_dir_for_source(Path::new(path))
+        .filter(|_| Path::new(path).is_file())
+    {
+        return super::project::run_selected(
+            &project,
+            &[path.to_owned()],
+            state,
+            phase_manifest_path,
+        );
+    }
+
     let batch_manifest_path = if batch {
         let module = Path::new(path)
             .file_stem()
@@ -197,57 +190,18 @@ fn run_path(
     };
     let phase_manifest_path = batch_manifest_path.as_deref().or(phase_manifest_path);
 
-    let source = match crate::support::read_file(path) {
+    let source = match read_check_source(path, phase_manifest_path) {
         Ok(source) => source,
         Err(message) => {
-            eprintln!("{}", message);
-            return emit_or_log_phase_manifest_error(
-                phase_manifest_path,
-                path,
-                0,
-                &[create_phase(
-                    "parse",
-                    "error",
-                    vec![PhaseManifestDiagnostic {
-                        code: "IO_ERROR",
-                        severity: "error",
-                        message: message.to_string(),
-                        path: path.to_string(),
-                        span_start: 0,
-                        span_end: 0,
-                        ..Default::default()
-                    }],
-                )],
-                &[],
-                ExitCode::from(1),
-            );
+            eprintln!("{message}");
+            return ExitCode::from(1);
         }
     };
     let source_hash = fingerprint(source.as_bytes());
     let target_profile = match effective_check_target_profile(&source, state.target_profile) {
         Ok(target_profile) => target_profile,
         Err(message) => {
-            eprintln!("{message}");
-            return emit_or_log_phase_manifest_error(
-                phase_manifest_path,
-                path,
-                source_hash,
-                &[create_phase(
-                    "target_inference",
-                    "error",
-                    vec![PhaseManifestDiagnostic {
-                        code: "target_inference_error",
-                        severity: "error",
-                        message,
-                        path: path.to_string(),
-                        span_start: 0,
-                        span_end: 0,
-                        ..Default::default()
-                    }],
-                )],
-                &[],
-                ExitCode::from(1),
-            );
+            return target_error(path, source_hash, phase_manifest_path, message);
         }
     };
     let compile =
@@ -261,6 +215,94 @@ fn run_path(
         );
 
     finish_check(path, source_hash, &state, phase_manifest_path, compile)
+}
+
+/// Preserve early diagnostics even when a project cannot construct its source graph.
+pub(super) fn read_check_source(path: &str, manifest: Option<&Path>) -> Result<String, String> {
+    crate::support::read_file(path)
+        .map_err(|error| error.to_string())
+        .inspect_err(|message| {
+            emit_or_log_phase_manifest_error(
+                manifest,
+                path,
+                0,
+                &[create_phase(
+                    "parse",
+                    "error",
+                    vec![PhaseManifestDiagnostic {
+                        code: "IO_ERROR",
+                        severity: "error",
+                        message: message.to_string(),
+                        path: path.to_owned(),
+                        ..Default::default()
+                    }],
+                )],
+                &[],
+                ExitCode::from(1),
+            );
+        })
+}
+
+pub(super) fn report_parse_error(
+    manifest: &Path,
+    path: &str,
+    source: &str,
+    error: &crate::terlan_syntax::ebnf::EbnfCompileError,
+) {
+    let (message, start, end) =
+        crate::formal_pipeline::source_artifacts::source_parse_error_details(error);
+    let diagnostic = PhaseManifestDiagnostic {
+        code: "parse_error",
+        severity: "error",
+        message: message.to_owned(),
+        path: path.to_string(),
+        span_start: start,
+        span_end: end,
+        ..Default::default()
+    };
+    let skipped = [
+        "macro_expansion",
+        "include_expansion",
+        "resolve",
+        "typecheck",
+        "core",
+    ]
+    .map(|name| create_phase(name, "skipped", Vec::new()));
+    emit_or_log_phase_manifest_error(
+        Some(manifest),
+        path,
+        fingerprint(source.as_bytes()),
+        &[create_phase("parse", "error", vec![diagnostic])],
+        &skipped,
+        ExitCode::from(1),
+    );
+}
+
+pub(super) fn target_error(
+    path: &str,
+    source_hash: u64,
+    manifest: Option<&Path>,
+    message: String,
+) -> ExitCode {
+    eprintln!("{message}");
+    emit_or_log_phase_manifest_error(
+        manifest,
+        path,
+        source_hash,
+        &[create_phase(
+            "target_inference",
+            "error",
+            vec![PhaseManifestDiagnostic {
+                code: "target_inference_error",
+                severity: "error",
+                message,
+                path: path.to_owned(),
+                ..Default::default()
+            }],
+        )],
+        &[],
+        ExitCode::from(1),
+    )
 }
 
 /// Checks either a plain source directory or every configured project root.

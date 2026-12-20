@@ -68,7 +68,9 @@ pub(super) fn check_syntax_callable_clauses(
 
         let diagnostics_before_clause = diagnostics.len();
         let binding_types = binding_type_observations::clause();
-        let (instantiated, type_parameters) = instantiate_function_body(scheme, binders);
+        let (instantiated, type_parameters, first_free) =
+            instantiate_function_body(scheme, binders);
+        let expr_ctx = &expr_ctx.with_type_var_floor(first_free);
         let results = checked_receiver_calls::result_scope();
         let mut subst = HashMap::new();
         let mut locals: HashMap<String, Type> = HashMap::new();

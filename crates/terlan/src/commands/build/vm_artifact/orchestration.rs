@@ -374,7 +374,7 @@ fn write_vm_artifact(
         &vm_dir,
         &native_cache_root,
         &module_stem,
-        &[&compiled.core],
+        native_image::NativeApplicationCores::Owned(vec![compiled.core]),
         std::slice::from_ref(&native_debug),
         policy,
         state.incremental,

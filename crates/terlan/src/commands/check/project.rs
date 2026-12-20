@@ -248,9 +248,8 @@ pub(super) fn run_with_roots(
 
 /// Checks selected project-owned files against one shared project source graph.
 ///
-/// Source paths are indexed before parsing the selected inputs and their import
-/// closure. Only selected modules and scripts enter type checking,
-/// Core lowering, and phase-manifest emission.
+/// Check every reachable source once. An unchanged provider interface cannot
+/// certify its implementation. Only selected inputs request phase manifests.
 pub(super) fn run_selected(
     project_root: &Path,
     selected_paths: &[String],
@@ -310,7 +309,8 @@ pub(super) fn run_selected(
         }
     };
     mark("source-roots");
-    let inputs = match super::selected_sources::collect(&roots, &selected, &state) {
+    let file_manifest = manifests.filter(|path| path.extension().is_some());
+    let inputs = match super::selected_sources::collect(&roots, &selected, &state, file_manifest) {
         Ok(inputs) => inputs,
         Err(message) => {
             eprintln!("{message}");
@@ -318,6 +318,15 @@ pub(super) fn run_selected(
         }
     };
     mark("source-inputs");
+    if inputs
+        .iter()
+        .filter(|(path, _, _)| selected.contains(path))
+        .count()
+        != selected.len()
+    {
+        eprintln!("not every selected check path belongs to the prepared project graph");
+        return ExitCode::from(1);
+    }
     if !super::dependencies::valid_provider_headers(
         inputs
             .iter()
@@ -336,48 +345,50 @@ pub(super) fn run_selected(
         syntax_cache.as_ref(),
     );
     mark("interface-graph");
-    let selected_inputs = inputs
-        .iter()
-        .filter(|(path, _, _)| selected.contains(path))
-        .collect::<Vec<_>>();
-    if selected_inputs.len() != selected.len() {
-        eprintln!("not every selected check path belongs to the prepared project graph");
-        return ExitCode::from(1);
-    }
     let target = match effective_check_target_profile_from_input(
-        TargetInferenceInput::from_syntax_modules(
-            selected_inputs.iter().map(|(_, _, syntax)| syntax),
-        ),
+        TargetInferenceInput::from_syntax_modules(inputs.iter().map(|(_, _, syntax)| syntax)),
         state.target_profile,
     ) {
         Ok(target) => target,
         Err(message) => {
+            if let Some((path, source, _)) =
+                inputs.iter().find(|(path, _, _)| selected.contains(path))
+            {
+                return super::command::target_error(
+                    &path.to_string_lossy(),
+                    fingerprint(source.as_bytes()),
+                    file_manifest,
+                    message,
+                );
+            }
             eprintln!("{message}");
             return ExitCode::from(1);
         }
     };
-    if let Some(directory) = manifests {
+    if let Some(directory) = manifests.filter(|path| path.extension().is_none()) {
         if let Err(error) = std::fs::create_dir_all(directory) {
             eprintln!("cannot create phase manifest directory: {error}");
             return ExitCode::from(1);
         }
     }
 
-    let mut selected_inputs = selected_inputs;
-    selected_inputs.sort_by_key(|(path, _, syntax)| {
+    // Inputs already have canonical path order. Retire dependencies before
+    // publishing a successful manifest for any selected file.
+    let mut ordered = inputs.iter().collect::<Vec<_>>();
+    ordered.sort_by_key(|(path, _, syntax)| {
         (
+            selected.contains(path),
             syntax.source_kind != SyntaxSourceKind::Interface,
-            (*path).clone(),
         )
     });
-    let count = selected_inputs.len();
+    let count = ordered.len();
     let mut progress = std::time::Instant::now();
     let outcome = check_in_order(
         count,
         crate::compiler_workers::limit(count, 4),
         |index| {
             compile_syntax_module_with_interfaces(
-                ModuleSource::Prepared(selected_inputs[index]),
+                ModuleSource::Prepared(ordered[index]),
                 state.diagnostic_format,
                 crate::formal_pipeline::InterfaceInputs::new(Some(&cache_dir), Some(&source_graph)),
                 state.native_policy,
@@ -386,23 +397,31 @@ pub(super) fn run_selected(
             )
         },
         |index, result| {
-            let (file, source, syntax) = selected_inputs[index];
-            let manifest = manifests.map(|root| {
-                let name = if file
-                    .extension()
-                    .is_some_and(|extension| extension == "terls")
-                {
-                    file.file_stem()
-                        .and_then(|stem| stem.to_str())
-                        .unwrap_or("script")
-                        .to_string()
-                } else if syntax.source_kind == SyntaxSourceKind::Interface {
-                    format!("{}.interface", syntax.module_name)
-                } else {
-                    syntax.module_name.clone()
-                };
-                super::directory::check_dir_phase_manifest_path(root, &name)
-            });
+            let (file, source, syntax) = ordered[index];
+            let manifest = manifests
+                .filter(|root| {
+                    selected.contains(file)
+                        || (root.extension().is_some() && result.exit_code != ExitCode::SUCCESS)
+                })
+                .map(|root| {
+                    if root.extension().is_some() {
+                        return root.to_owned();
+                    }
+                    let name = if file
+                        .extension()
+                        .is_some_and(|extension| extension == "terls")
+                    {
+                        file.file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .unwrap_or("script")
+                            .to_string()
+                    } else if syntax.source_kind == SyntaxSourceKind::Interface {
+                        format!("{}.interface", syntax.module_name)
+                    } else {
+                        syntax.module_name.clone()
+                    };
+                    super::directory::check_dir_phase_manifest_path(root, &name)
+                });
             let status = finish_check(
                 &file.to_string_lossy(),
                 fingerprint(source.as_bytes()),

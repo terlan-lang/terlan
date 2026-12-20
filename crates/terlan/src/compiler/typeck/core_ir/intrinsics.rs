@@ -213,6 +213,15 @@ pub enum CorePrimitiveIntrinsic {
 }
 
 impl CorePrimitiveIntrinsic {
+    /// Byte-indexed string operations can fail inside a synchronous native
+    /// expression, independently of any preceding suspension.
+    pub(crate) fn uses_string_byte_offset(&self) -> bool {
+        matches!(
+            self,
+            Self::StringUtf8Slice | Self::StringUtf8ByteAt | Self::StringUtf8FindAnyByte
+        )
+    }
+
     /// Persistent collection commands return the replacement for the lexical
     /// receiver. Resource operations such as close consume a handle and return
     /// their ordinary result instead.

@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Output, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 
 use serde::Deserialize;
 
@@ -579,28 +578,23 @@ fn run_application_with_stdio(
     executable: &Path,
     streaming: bool,
 ) -> Result<ExitCode, String> {
-    if streaming {
-        let status = command
-            .stdin(Stdio::inherit())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status()
-            .map_err(|error| format!("failed to run `{}`: {error}", executable.display()))?;
-        return Ok(if status.success() {
-            ExitCode::SUCCESS
+    // The VM already validates the shard response before releasing stdout.
+    // Forward its streams directly so diagnostics arrive during execution.
+    // Only interactive applications own the launcher's input.
+    let status = command
+        .stdin(if streaming {
+            Stdio::inherit()
         } else {
-            status
-                .code()
-                .and_then(|code| u8::try_from(code).ok())
-                .map_or_else(|| ExitCode::from(1), ExitCode::from)
-        });
-    }
-    let output = command
-        .output()
+            Stdio::null()
+        })
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .status()
         .map_err(|error| format!("failed to run `{}`: {error}", executable.display()))?;
-    mirror_child_output(&output)
-        .map_err(|error| format!("failed to write child output: {error}"))?;
-    Ok(exit_code_from_output(&output))
+    Ok(status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map_or_else(|| ExitCode::from(1), ExitCode::from))
 }
 
 /// Finds the native image emitted for one direct source-file build.
@@ -905,50 +899,6 @@ fn native_helper_manifest_path(native: &RunRustNativeMetadata) -> PathBuf {
         .as_ref()
         .map_or_else(PathBuf::new, PathBuf::from);
     base.join(&native.path).join("Cargo.toml")
-}
-
-/// Mirrors captured child process output to the current terminal.
-///
-/// Inputs:
-/// - `output`: completed child process output captured by `Command::output`.
-///
-/// Output:
-/// - `Ok(())` after stdout and stderr are written.
-/// - `Err(io::Error)` when either stream cannot be written.
-///
-/// Transformation:
-/// - Replays child stdout and stderr so `terlc run` behaves like direct
-///   execution while still allowing the CLI to return the child exit code.
-fn mirror_child_output(output: &Output) -> io::Result<()> {
-    io::stdout().write_all(&output.stdout)?;
-    io::stderr().write_all(&output.stderr)?;
-    Ok(())
-}
-
-/// Converts a child process result into a CLI exit code.
-///
-/// Inputs:
-/// - `output`: completed child process output with an exit status.
-///
-/// Output:
-/// - Success when the child succeeded.
-/// - The child's numeric status when available, clamped to the one-byte CLI
-///   exit-code range.
-/// - Generic failure when the process ended without a numeric status.
-///
-/// Transformation:
-/// - Preserves process success/failure while adapting platform status metadata
-///   into `std::process::ExitCode`.
-fn exit_code_from_output(output: &Output) -> ExitCode {
-    if output.status.success() {
-        ExitCode::SUCCESS
-    } else {
-        output
-            .status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .map_or_else(|| ExitCode::from(1), ExitCode::from)
-    }
 }
 
 #[cfg(test)]

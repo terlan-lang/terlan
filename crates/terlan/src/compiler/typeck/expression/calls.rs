@@ -272,10 +272,7 @@ fn exact_local_call_expected_arg_types(
         .local_fns
         .get(&(function_name.to_string(), supplied_arity))?;
     let scheme = parse_symbol_scheme(symbol)?;
-    let instantiated = ctx.instantiate_function(
-        &scheme,
-        next_function_type_var(&[], subst).max(ctx.fresh_type_var_floor),
-    );
+    let instantiated = ctx.instantiate_function(&scheme, next_function_type_var(&[], subst));
     let param_names = symbol
         .params
         .iter()

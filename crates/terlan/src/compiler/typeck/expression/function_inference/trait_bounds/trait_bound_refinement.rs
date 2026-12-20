@@ -72,9 +72,8 @@ pub(crate) fn refine_with_inputs(
         // A provider's own type variables are fresh for the entire call.
         // Another bound may already have solved a later parameter, even
         // though that parameter is absent from the current bound.
-        let candidate_floor = next_function_type_var(&resolved, subst)
-            .max(ctx.next_inference_var.get())
-            .max(ctx.fresh_type_var_floor)
+        let candidate_floor = ctx
+            .fresh_start(next_function_type_var(&resolved, subst))
             .max(call_local_var_floor);
         let mut refinements = Vec::<(Vec<Type>, HashMap<TypeVarId, Type>)>::new();
         // A forwarded provider may fix an output that appears nowhere in

@@ -27,6 +27,7 @@ pub(super) fn collect(
     roots: &[PathBuf],
     selected: &HashSet<PathBuf>,
     state: &CliState,
+    file_manifest: Option<&Path>,
 ) -> Result<Vec<SourceInput>, String> {
     let started = Instant::now();
     let cache = state
@@ -66,7 +67,7 @@ pub(super) fn collect(
     let mut selected = selected.iter().collect::<Vec<_>>();
     selected.sort();
     for path in selected {
-        let input = read(path, state, cache.as_ref(), &mut reuse)?;
+        let input = read(path, state, cache.as_ref(), &mut reuse, file_manifest)?;
         if let Some(root) = roots.iter().find(|root| path.starts_with(root)) {
             validate_module_layout(root, path, &input.2.module_name)?;
         }
@@ -75,7 +76,13 @@ pub(super) fn collect(
     }
     index.transitive_closure(initial, &mut |module| {
         if !inputs.contains_key(&module.path) {
-            let input = read(&module.path, state, cache.as_ref(), &mut reuse)?;
+            let input = read(
+                &module.path,
+                state,
+                cache.as_ref(),
+                &mut reuse,
+                file_manifest,
+            )?;
             validate_module_layout(&module.root, &module.path, &input.2.module_name)?;
             inputs.insert(module.path.clone(), input);
         }
@@ -100,12 +107,16 @@ fn read(
     state: &CliState,
     cache: Option<&DiskSourceCache>,
     reuse: &mut Reuse,
+    file_manifest: Option<&Path>,
 ) -> Result<SourceInput, String> {
     let display = path.to_string_lossy();
-    let source = crate::support::read_file(&display)?;
+    let source = super::command::read_check_source(&display, file_manifest)?;
     let parsed =
         crate::formal_pipeline::source_artifacts::parse_with_status(cache, &display, &source);
     let (syntax, status) = parsed.map_err(|error| {
+        if let Some(manifest) = file_manifest {
+            super::command::report_parse_error(manifest, &display, &source, &error);
+        }
         crate::formal_pipeline::render_source_parse_error(&display, &error, state.diagnostic_format)
     })?;
     match status {
@@ -152,7 +163,7 @@ mod tests {
             cache_dir: Some(fixture.path().join("cache")),
             ..CliState::default()
         };
-        let inputs = collect(&roots, &selected_paths, &state).unwrap();
+        let inputs = collect(&roots, &selected_paths, &state, None).unwrap();
         let modules = inputs
             .iter()
             .map(|(_, _, syntax)| syntax.module_name.as_str())
@@ -163,7 +174,7 @@ mod tests {
         );
 
         std::fs::write(&transitive, "not valid Terlan").unwrap();
-        let error = collect(&roots, &selected_paths, &state).unwrap_err();
+        let error = collect(&roots, &selected_paths, &state, None).unwrap_err();
         assert!(error.contains("Transitive.terl"), "{error}");
     }
 
@@ -176,14 +187,14 @@ mod tests {
         let state = CliState::default();
         let cache = DiskSourceCache::open(&path, b"test-frontend", 8, 1024 * 1024).unwrap();
         let mut reuse = Reuse::default();
-        let first = read(&source, &state, Some(&cache), &mut reuse).unwrap();
+        let first = read(&source, &state, Some(&cache), &mut reuse, None).unwrap();
         assert_eq!((reuse.disk_hits, reuse.disk_misses), (0, 1));
         drop(cache);
         let cache = DiskSourceCache::open(&path, b"test-frontend", 8, 1024 * 1024).unwrap();
-        let second = read(&source, &state, Some(&cache), &mut reuse).unwrap();
+        let second = read(&source, &state, Some(&cache), &mut reuse, None).unwrap();
         assert_eq!(first, second);
         assert_eq!((reuse.disk_hits, reuse.disk_misses), (1, 1));
         std::fs::write(&source, "module app.Value.\npub broken(: Int -> 7.\n").unwrap();
-        assert!(read(&source, &state, Some(&cache), &mut reuse).is_err());
+        assert!(read(&source, &state, Some(&cache), &mut reuse, None).is_err());
     }
 }

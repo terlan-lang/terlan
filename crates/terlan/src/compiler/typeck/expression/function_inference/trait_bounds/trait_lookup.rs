@@ -144,8 +144,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
         .iter()
         .filter(|bound| bound.trait_name == trait_name)
     {
-        let first =
-            call_type_var_floor(arg_types, type_args, ctx, subst).max(ctx.next_inference_var.get());
+        let first = call_type_var_floor(arg_types, type_args, ctx, subst);
         let (mut scheme, variables) = specialize_trait_method(
             trait_signature,
             method_sig,

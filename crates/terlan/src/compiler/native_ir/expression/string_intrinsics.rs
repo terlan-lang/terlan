@@ -127,7 +127,7 @@ pub(super) fn lower_string_intrinsic(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let encoded = match intrinsic {
+    let mut encoded = match intrinsic {
         CorePrimitiveIntrinsic::StringContains => encode_string_contains_operation(),
         CorePrimitiveIntrinsic::StringCompare => encode_string_compare_operation(),
         CorePrimitiveIntrinsic::StringStartsWith => encode_string_starts_with_operation(),
@@ -168,6 +168,10 @@ pub(super) fn lower_string_intrinsic(
         }
         _ => return Err("error[native_ir.string_intrinsic]: unsupported string intrinsic".into()),
     };
+    if intrinsic.uses_string_byte_offset() && call.span.start < call.span.end {
+        encoded.extend_from_slice(&(call.span.start as u64).to_le_bytes());
+        encoded.extend_from_slice(&(call.span.end as u64).to_le_bytes());
+    }
     Ok(NativeExpr::ManagedOperation {
         encoded: encoded.into(),
         args,

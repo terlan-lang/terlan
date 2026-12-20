@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn list_owner_preserves_elements_across_generic_constructor_calls() {
+    let source = r#"module std.collections.List.
+pub opaque type List[T].
+pub constructor List[T] {
+    (...items: T): List[T] -> items
+}.
+choose[T](left: List[T], right: List[T]): List[T] -> left.
+pub (values: List[T]) copy(): List[T] -> choose(values, List[T]()).
+pub (values: List[T]) empty(): List[T] -> choose(List(), values).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let invalid = source.replace("choose(values, List[T]())", "choose(List(1), List(false))");
+    assert!(check_syntax_output(&invalid)
+        .iter()
+        .any(|d| matches!(d.severity, DiagSeverity::Error)));
+}
+
+#[test]
 fn zero_argument_constructor_keeps_owner_type_in_callback_list() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         r#"module names.Events.

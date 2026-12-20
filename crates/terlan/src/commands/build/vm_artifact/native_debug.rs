@@ -112,9 +112,10 @@ impl NativeDebugInput {
 mod tests;
 
 /// Derives and canonically encodes native source records for compiled modules.
-pub(crate) fn encode_native_debug(
+pub(super) fn encode_native_debug(
     inputs: &[NativeDebugInput],
     natives: &[NativeModule],
+    sites: Option<&super::native_image::OperationSites>,
 ) -> Result<Vec<u8>, String> {
     let mut records = Vec::new();
     for native in natives {
@@ -242,7 +243,42 @@ pub(crate) fn encode_native_debug(
             .then_with(|| left.function.cmp(&right.function))
             .then_with(|| left.arity.cmp(&right.arity))
     });
-    encode_tvm_native_debug(&records).map_err(String::from)
+    let records = encode_tvm_native_debug(&records).map_err(String::from)?;
+    let Some(sites) = sites.filter(|sites| !sites.diagnostics.is_empty()) else {
+        return Ok(records);
+    };
+    let mut locations = BTreeMap::new();
+    for input in inputs {
+        let Some(entries) = sites.diagnostics.get(&input.module) else {
+            continue;
+        };
+        let mut lines = vec![0];
+        lines.extend(
+            input
+                .source_text
+                .match_indices('\n')
+                .map(|(offset, _)| offset + 1),
+        );
+        for (key, span) in entries {
+            if input.source_text.get(span.start..span.end).is_none() {
+                return Err(format!(
+                    "error[tvm.debug.operation_span]: invalid operation span in {}",
+                    input.module
+                ));
+            }
+            let line = lines.partition_point(|&offset| offset <= span.start);
+            let column = input.source_text[lines[line - 1]..span.start]
+                .chars()
+                .count()
+                + 1;
+            locations.insert(
+                (key.start as u64, key.end as u64),
+                format!("{}:{line}:{column}", input.module),
+            );
+        }
+    }
+    crate::runtime::native_image::debug::with_operation_locations(records, locations)
+        .map_err(String::from)
 }
 
 /// Recover an ordinary declaration when Core has no parser-owned span.

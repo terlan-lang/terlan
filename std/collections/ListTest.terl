@@ -66,6 +66,37 @@ ordered_tail_starts_with_two(tail: std.collections.List[Int]): Bool ->
     }.
 
 @test
+pub reverse_keeps_empty_and_singleton_lists(): Bool ->
+    let empty = List[Int]();
+    let singleton = [42];
+    empty.reverse().is_empty() and singleton.reverse() == singleton.
+
+@test
+pub reverse_preserves_nested_values_and_input_order(): Bool ->
+    let first = {"first", {1, [1, 2]}};
+    let second = {"second", {2, [3, 4]}};
+    let values = [first, second, second];
+    let reversed = values.reverse();
+    reversed == [second, second, first]
+        and values == [first, second, second]
+        and reversed.reverse() == values.
+
+@test
+pub reverse_handles_long_lists(): Bool ->
+    let values = ascending(32_768, []);
+    let reversed = values.reverse();
+    reversed.length() == 32_768
+        and reversed.first() == Some(32_768)
+        and values.first() == Some(1)
+        and reversed.reverse() == values.
+
+ascending(left: Int, values: List[Int]): List[Int] ->
+    if {
+        left == 0 -> values;
+        _ -> ascending(left - 1, [left | values])
+    }.
+
+@test
 pub concat_preserves_order_and_inputs(): Bool ->
     let left = List(1, 2);
     let right = List(3, 4);

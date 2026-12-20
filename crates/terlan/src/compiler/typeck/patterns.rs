@@ -353,9 +353,7 @@ pub(super) fn check_syntax_pattern(
                 .map_or(0, |id| id + 1),
         );
         if let Some(ctx) = ctx {
-            next = next
-                .max(ctx.fresh_type_var_floor)
-                .max(ctx.next_inference_var.get());
+            next = ctx.fresh_start(next);
         }
         if let Some(shape) = structural_pattern_type(pattern, || {
             let fresh = Type::Var(next);

@@ -227,7 +227,7 @@ information MAY use the platform's native debug representation or a detached,
 checksum-bound debug artifact. Release images SHOULD be strippable without
 changing executable behavior or the TVM ABI.
 
-Compiler builds embed `TVMDBG06` source identities in a non-loaded native debug
+Compiler builds embed source identities in a non-loaded native debug
 section (`.debug_terlan` on ELF, `__terlan` in `__DWARF` on Mach-O,
 `.tdbg$D` on COFF, and `.tdbg` on PE). Records identify only emitted native
 functions and bind module/function/arity to the real compiler input path,
@@ -235,9 +235,16 @@ UTF-8-safe declaration ranges, a SHA-256 digest of the exact compiler input,
 generated/template source origin, compiler-generated continuation identities,
 and exact source-expression ranges for resume entries whose spans survive
 lowering, including continuation capture names in native value order.
-The section never embeds source text. This section is debugger
-metadata, not executable IR or an admission fallback; stripping it cannot
-change the canonical descriptor or runtime code.
+Images without indexed operations use the `TVMDBG06` function table.
+`TVMDBG07` prefixes the same table with a count of operation locations.
+Each entry stores the declaration and operation coordinates as two
+little-endian 64-bit words and a length-prefixed UTF-8 module, line and column
+label. The count and string lengths are little-endian 32-bit words. Generated
+code carries the coordinates so that source movement can update the debug
+section independently of executable code.
+
+The section never embeds source text. Stripping the section removes location
+labels and leaves the descriptor, execution and error checks intact.
 
 ## 5. AOT Execution Model
 

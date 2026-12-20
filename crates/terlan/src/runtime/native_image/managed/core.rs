@@ -109,6 +109,17 @@ pub enum ManagedMemoryError {
     MessageTransferBudgetExceeded,
     CorruptedRelocationMetadata,
     InvalidUtf8,
+    /// Byte offsets are signed Terlan integers until their bounds are checked.
+    StringByteRange {
+        operation: &'static str,
+        start: i64,
+        length: i64,
+        bytes: usize,
+    },
+    StringScalarBoundary {
+        offset: usize,
+    },
+    NonAsciiByteCandidates,
     InvalidSequenceLength,
     InvalidBitRange,
     ManagedTypeMismatch,
@@ -187,6 +198,16 @@ impl fmt::Display for ManagedMemoryError {
             }
             Self::CorruptedRelocationMetadata => {
                 "error[tvm.managed.relocation]: corrupted relocation metadata"
+            }
+            Self::StringByteRange { operation, start, length, bytes } => {
+                let available = usize::try_from(*start).map_or(0, |index| bytes.saturating_sub(index));
+                return write!(formatter, "error[tvm.string.bounds]: String.{operation} byte range out of bounds (start {start}, length {length}, available {available}, byte size {bytes})");
+            }
+            Self::StringScalarBoundary { offset } => {
+                return write!(formatter, "error[tvm.string.boundary]: String.utf8_slice byte offset {offset} splits a UTF-8 scalar");
+            }
+            Self::NonAsciiByteCandidates => {
+                "error[tvm.string.candidates]: String.utf8_find_any_byte requires ASCII candidates"
             }
             Self::InvalidUtf8 => "error[tvm.managed.utf8]: string payload is not valid UTF-8",
             Self::InvalidSequenceLength => {

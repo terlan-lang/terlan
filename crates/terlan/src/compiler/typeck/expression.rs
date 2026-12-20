@@ -114,6 +114,23 @@ pub(super) struct ExprInferContext<'a> {
 }
 
 impl ExprInferContext<'_> {
+    /// Each body owns its complete set of binders. A module inventory or
+    /// the current locals alone cannot account for result-only variables.
+    pub(super) fn with_type_var_floor(&self, first_free: TypeVarId) -> Self {
+        Self {
+            fresh_type_var_floor: self.fresh_type_var_floor.max(first_free),
+            ..*self
+        }
+    }
+
+    /// Keep a new instance disjoint from both the enclosing declaration
+    /// and any earlier inference variables still in scope.
+    pub(super) fn fresh_start(&self, first: TypeVarId) -> TypeVarId {
+        first
+            .max(self.fresh_type_var_floor)
+            .max(self.next_inference_var.get())
+    }
+
     /// Reserves variables even when a generic return has no bound substitution.
     pub(super) fn reserve_fresh_types<'b>(&self, types: impl IntoIterator<Item = &'b Type>) {
         let next = types
@@ -131,9 +148,7 @@ impl ExprInferContext<'_> {
         scheme: &FunctionScheme,
         first: TypeVarId,
     ) -> FunctionScheme {
-        let first = first
-            .max(self.fresh_type_var_floor)
-            .max(self.next_inference_var.get());
+        let first = self.fresh_start(first);
         let instantiated = instantiate_function_scheme_from(scheme, first);
         self.reserve_fresh_types(
             instantiated
@@ -174,41 +189,8 @@ where
     'a: 'b,
 {
     ExprInferContext {
-        fresh_type_var_floor: ctx.fresh_type_var_floor,
-        next_inference_var: ctx.next_inference_var,
-        current_module: ctx.current_module,
-        local_valued_unions: ctx.local_valued_unions,
-        sql_verifier: ctx.sql_verifier,
-        database_schema: ctx.database_schema,
-        local_fns: ctx.local_fns,
-        signatures: ctx.signatures,
-        interface_map: ctx.interface_map,
-        module_aliases: ctx.module_aliases,
-        file_imports: ctx.file_imports,
-        markdown_imports: ctx.markdown_imports,
-        function_imports: ctx.function_imports,
-        imported_type_names: ctx.imported_type_names,
-        imported_traits: ctx.imported_traits,
-        constructor_aliases: ctx.constructor_aliases,
-        constructors: ctx.constructors,
-        templates: ctx.templates,
-        aliases: ctx.aliases,
-        struct_fields: ctx.struct_fields,
-        struct_schemes: ctx.struct_schemes,
-        struct_field_visibility: ctx.struct_field_visibility,
-        receiver_methods: ctx.receiver_methods,
-        trait_method_calls: ctx.trait_method_calls,
-        trait_bound_impl_type_args: ctx.trait_bound_impl_type_args,
-        negative_trait_impl_type_args: ctx.negative_trait_impl_type_args,
-        trait_signatures: ctx.trait_signatures,
-        alias_names: ctx.alias_names,
         current_bounds,
-        current_type_parameters: ctx.current_type_parameters,
-        rigid_type_parameters: ctx.rigid_type_parameters,
-        argument_sources: ctx.argument_sources,
-        current_constructor_target: ctx.current_constructor_target,
-        trait_lookup_cache: ctx.trait_lookup_cache,
-        effectful_calls: ctx.effectful_calls,
+        ..*ctx
     }
 }
 
@@ -232,41 +214,8 @@ where
     'a: 'b,
 {
     ExprInferContext {
-        fresh_type_var_floor: ctx.fresh_type_var_floor,
-        next_inference_var: ctx.next_inference_var,
-        current_module: ctx.current_module,
-        local_valued_unions: ctx.local_valued_unions,
-        sql_verifier: ctx.sql_verifier,
-        database_schema: ctx.database_schema,
-        local_fns: ctx.local_fns,
-        signatures: ctx.signatures,
-        interface_map: ctx.interface_map,
-        module_aliases: ctx.module_aliases,
-        file_imports: ctx.file_imports,
-        markdown_imports: ctx.markdown_imports,
-        function_imports: ctx.function_imports,
-        imported_type_names: ctx.imported_type_names,
-        imported_traits: ctx.imported_traits,
-        constructor_aliases: ctx.constructor_aliases,
-        constructors: ctx.constructors,
-        templates: ctx.templates,
-        aliases: ctx.aliases,
-        struct_fields: ctx.struct_fields,
-        struct_schemes: ctx.struct_schemes,
-        struct_field_visibility: ctx.struct_field_visibility,
-        receiver_methods: ctx.receiver_methods,
-        trait_method_calls: ctx.trait_method_calls,
-        trait_bound_impl_type_args: ctx.trait_bound_impl_type_args,
-        negative_trait_impl_type_args: ctx.negative_trait_impl_type_args,
-        trait_signatures: ctx.trait_signatures,
-        alias_names: ctx.alias_names,
-        current_bounds: ctx.current_bounds,
-        current_type_parameters: ctx.current_type_parameters,
-        rigid_type_parameters: ctx.rigid_type_parameters,
-        argument_sources: ctx.argument_sources,
         current_constructor_target: Some(constructor_target),
-        trait_lookup_cache: ctx.trait_lookup_cache,
-        effectful_calls: ctx.effectful_calls,
+        ..*ctx
     }
 }
 
@@ -375,10 +324,7 @@ pub(super) fn infer_syntax_expr_in_context(
         .filter_map(max_type_var)
         .max()
         .map_or(0, |id| id + 1);
-    let scoped_ctx = ExprInferContext {
-        fresh_type_var_floor: ctx.fresh_type_var_floor.max(local_floor),
-        ..*ctx
-    };
+    let scoped_ctx = ctx.with_type_var_floor(local_floor);
     let ctx = &scoped_ctx;
     if let Some(expected) = expected {
         if let Some(ty) = calls::infer_contextual_leaf(expr, expected, locals, ctx, subst, errors) {

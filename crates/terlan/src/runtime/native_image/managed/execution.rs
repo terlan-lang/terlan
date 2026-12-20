@@ -87,7 +87,7 @@ pub(crate) struct ManagedExecutionRuntime {
     /// Explicit host-granted package contexts shared by execution shards.
     native_services: Option<NativeServices>,
     /// Last synchronous allocator diagnostic retained across the C ABI return.
-    last_allocation_error: Option<String>,
+    last_allocation_error: Option<allocation::AllocationFailure>,
     /// Whether generated callable-entry probes should retain stable identities.
     callable_coverage_enabled: bool,
     /// Stable callable identities observed while coverage collection is active.
@@ -310,17 +310,6 @@ impl ManagedExecutionRuntime {
 
     pub(crate) fn native_services(&self) -> Option<&NativeServices> {
         self.native_services.as_ref()
-    }
-
-    /// Takes the exact managed allocator diagnostic from the last dispatch.
-    pub(crate) fn take_allocation_error(&mut self) -> Option<String> {
-        self.last_allocation_error.take()
-    }
-
-    /// Retains the first generated-code failure until control returns across
-    /// the native ABI. Later callbacks must not hide its root cause.
-    pub(super) fn retain_allocation_error(&mut self, error: String) {
-        self.last_allocation_error.get_or_insert(error);
     }
 
     /// Copies one generated managed word directly into receiver-owned mailbox storage.

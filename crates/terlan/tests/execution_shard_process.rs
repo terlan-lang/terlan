@@ -464,3 +464,77 @@ pub runs_after_publication(): Bool -> [41, 42].length() == 2.
         );
     }
 }
+
+#[test]
+fn compiler_forwards_script_progress_before_success_and_failure() {
+    use std::io::{BufRead, BufReader, Read};
+    use std::process::Stdio;
+
+    for (finish, code) in [("true", 0), ("false", 1)] {
+        let dir = tempfile::tempdir().unwrap();
+        let script = r#"import std.core.Unit.
+import std.io.Console.{eprintln, println}.
+import std.io.File.{exists}.
+import std.time.Clock.{sleep_ms}.
+
+acknowledged(left: Int): Bool ->
+    if {
+        exists("received") -> true;
+        left <= 0 -> false;
+        _ -> let _wait = sleep_ms(25); acknowledged(left - 1)
+    }.
+
+eprintln("started");
+assert(acknowledged(400));
+println("data");
+eprintln("finished");
+assert(FINISH);
+Unit.
+"#;
+        std::fs::write(
+            dir.path().join("Progress.terls"),
+            script.replace("FINISH", finish),
+        )
+        .unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .env_remove("TERLAN_RUN_STDIO")
+            .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+            .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+            .current_dir(dir.path())
+            .args([
+                "run",
+                "Progress.terls",
+                "--out-dir",
+                "build",
+                "--cache-dir",
+                "cache",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The script cannot finish normally until its parent sees the first
+        // line. A buffered launcher trips the script's bounded wait.
+        let mut stderr = BufReader::new(child.stderr.take().unwrap());
+        let mut diagnostic = String::new();
+        stderr.read_line(&mut diagnostic).unwrap();
+        let live = child.try_wait().unwrap().is_none();
+        std::fs::write(dir.path().join("received"), []).unwrap();
+        stderr.read_to_string(&mut diagnostic).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.status.code(), Some(code), "{diagnostic}");
+        assert!(live, "{diagnostic}");
+        assert_eq!(result.stdout, b"data\n", "{diagnostic}");
+        assert!(
+            diagnostic.starts_with("started\nfinished\n"),
+            "{diagnostic}"
+        );
+        assert_eq!(diagnostic.matches("started").count(), 1);
+        assert_eq!(diagnostic.matches("finished").count(), 1);
+        assert_eq!(
+            diagnostic.contains("assertion failed"),
+            code != 0,
+            "{diagnostic}"
+        );
+    }
+}

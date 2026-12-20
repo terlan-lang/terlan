@@ -22,6 +22,8 @@ pub(crate) struct SealedTvmImage {
     bytes_digest: [u8; 32],
     inspection: TvmNativeImageInspection,
     guard: Option<File>,
+    /// Optional source positions from the very bytes admitted for execution.
+    pub(crate) operation_locations: super::debug::OperationLocations,
 }
 
 impl std::fmt::Debug for SealedTvmImage {
@@ -71,6 +73,7 @@ impl SealedTvmImage {
                 bytes_digest,
                 inspection,
                 guard: Some(guard),
+                operation_locations: super::debug::operation_locations(&bytes),
             })
         })();
         if result.is_err() {

@@ -3,7 +3,25 @@
 use super::super::{SemanticTypeId, MANAGED_SEQUENCE_HEADER_BYTES};
 use super::*;
 
+/// First failure and its optional source coordinate across a dispatch.
+pub(super) type AllocationFailure = (String, Option<(u64, u64)>);
+
 impl ManagedExecutionRuntime {
+    /// The first failure across the allocator ABI owns its operation site.
+    pub(in super::super) fn retain_allocation_error(&mut self, error: String) {
+        self.last_allocation_error.get_or_insert((error, None));
+    }
+
+    /// Take the failure and location together, before the next dispatch.
+    pub(crate) fn take_located_error(&mut self) -> Option<AllocationFailure> {
+        self.last_allocation_error.take()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_allocation_error(&mut self) -> Option<String> {
+        self.take_located_error().map(|(message, _)| message)
+    }
+
     /// Budget a sequence and its enclosing result after the actor has parked.
     /// Both the retained external bytes and the aligned object headers count.
     pub(crate) fn sequence_result_budget(&self, owner_id: u64, result: &TvmBoundaryType) -> usize {
@@ -96,6 +114,7 @@ pub(super) fn managed_allocate_inner(
             }
         };
     }
+    let mut invalid_argument = false;
     let allocation = (|| -> Result<(u64, bool), String> {
         let aggregate_descriptor = if layout.starts_with(b"TVMA") {
             if let Some(descriptor) = runtime.layouts.aggregate_for_abi(layout) {
@@ -137,6 +156,14 @@ pub(super) fn managed_allocate_inner(
                     fields,
                 )
                 .map_err(|error| {
+                    use super::super::ManagedMemoryError;
+                    if matches!(error, ManagedMemoryError::StringByteRange { .. }
+                        | ManagedMemoryError::StringScalarBoundary { .. }
+                        | ManagedMemoryError::NonAsciiByteCandidates)
+                    {
+                        invalid_argument = true;
+                        return error.to_string();
+                    }
                     let family = std::str::from_utf8(layout.get(..4).unwrap_or_default())
                         .unwrap_or("invalid");
                     let operation = layout.get(6).copied().unwrap_or_default();
@@ -319,8 +346,7 @@ pub(super) fn managed_allocate_inner(
             }
         })?;
         Ok((reference, heap.should_collect()))
-    })()
-    .map_err(|error| format!("error[managed_execution.allocate]: {error}"));
+    })();
     match allocation {
         Ok((reference, should_collect)) => {
             if should_collect {
@@ -332,7 +358,13 @@ pub(super) fn managed_allocate_inner(
             0
         }
         Err(error) => {
-            runtime.retain_allocation_error(error);
+            let error = if invalid_argument {
+                error
+            } else {
+                format!("error[managed_execution.allocate]: {error}")
+            };
+            let site = super::super::operation_abi::string_operation_site(layout);
+            runtime.last_allocation_error.get_or_insert((error, site));
             MANAGED_ALLOCATION_FAILED_STATUS
         }
     }

@@ -64,18 +64,20 @@ pub(super) fn instantiate_function_scheme_from(
     remap_function_scheme(scheme, first_var, &mut HashMap::new())
 }
 
-/// Associates a body-only inference variable with its declared generic parameter.
+/// The remapping assigns consecutive IDs to all variables in a declaration,
+/// including variables visible only in its result or bounds. The first free
+/// slot belongs to inference in this clause, including its head patterns.
 pub(super) fn instantiate_function_body<'a>(
     scheme: &FunctionScheme,
     binders: &'a HashMap<String, TypeVarId>,
-) -> (FunctionScheme, HashMap<TypeVarId, &'a str>) {
+) -> (FunctionScheme, HashMap<TypeVarId, &'a str>, TypeVarId) {
     let mut remapped = HashMap::new();
     let body = remap_function_scheme(scheme, 0, &mut remapped);
     let parameters = binders
         .iter()
         .filter_map(|(name, declared)| Some((*remapped.get(declared)?, name.as_str())))
         .collect();
-    (body, parameters)
+    (body, parameters, remapped.len())
 }
 
 fn remap_function_scheme(

@@ -2,6 +2,34 @@
 
 use super::*;
 
+/// Compiles all supported CoreIR modules into one cached application image.
+pub(in crate::commands::build::vm_artifact) fn compile_native_application_image(
+    vm_dir: &Path,
+    native_cache_root: &Path,
+    image_stem: &str,
+    mut cores: NativeApplicationCores<'_>,
+    debug_inputs: &[NativeDebugInput],
+    policy: NativeCodegenPolicy,
+    incremental: bool,
+) -> Result<Option<CompiledNativeApplicationImage>, BuildOneError> {
+    let sites = match &mut cores {
+        NativeApplicationCores::Owned(modules) => Some(OperationSites::extract(modules)),
+        NativeApplicationCores::Borrowed(_) => None,
+    };
+    compile_native_application_image_with_identity(NativeApplicationCompileRequest {
+        vm_dir,
+        native_cache_root,
+        image_stem,
+        cores,
+        debug_inputs,
+        policy,
+        incremental,
+        application_identity: None,
+        ir: None,
+        sites,
+    })
+}
+
 /// Compiles one application image from explicit executable roots.
 pub(in crate::commands::build::vm_artifact) fn compile_rooted_native_application_image(
     vm_dir: &Path,

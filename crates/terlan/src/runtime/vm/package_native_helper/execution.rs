@@ -341,7 +341,6 @@ fn execute_root(
                     };
                     shard.resume_capability_call(owner, *suspension, wait, reply)?
                 } else {
-                    let operation = wait.request().operation.clone();
                     let value =
                         match helpers.call(owner.as_u64(), wait.request(), wait.admitted_atoms()) {
                             Ok(value) => value,
@@ -354,13 +353,9 @@ fn execute_root(
                     if let Err(error) = shard.register_accelerator_resources(owner, handles) {
                         return cancel_with_error(shard, owner, error);
                     }
-                    shard
-                        .resume_capability_value_call(owner, *suspension, wait, value)
-                        .map_err(|error| {
-                            format!(
-                                "{error}; error[native_helper_resume]: operation `{operation}` returned an incompatible value"
-                            )
-                        })?
+                    // Resumption runs arbitrary application code after the
+                    // reply has been encoded. Keep that code's own diagnostic.
+                    shard.resume_capability_value_call(owner, *suspension, wait, value)?
                 }
             }
             PureNativeExecution::Suspended(suspension)

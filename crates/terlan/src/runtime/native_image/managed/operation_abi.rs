@@ -104,6 +104,7 @@ pub use memory::{encode_memory_retained_size_operation, encode_memory_shallow_si
 pub use pattern::{encode_managed_type_is_operation, encode_managed_variant_is_operation};
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use projection::{decode_aggregate_field_projection, scalar_string_projection_rewrite};
+pub(super) use string::string_operation_site;
 use string::{
     append_strings, concatenate_strings, join_string_list, prepend_string_literal, strings_equal,
     transform_string,

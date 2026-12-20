@@ -34,10 +34,10 @@ pub(crate) fn infer_syntax_fun_expr(
                         .map(|(&id, &name)| (name.to_owned(), id)),
                 );
             }
-            let mut next_variable =
-                next_function_type_var(&locals.values().cloned().collect::<Vec<_>>(), subst)
-                    .max(ctx.fresh_type_var_floor)
-                    .max(ctx.next_inference_var.get());
+            let mut next_variable = ctx.fresh_start(next_function_type_var(
+                &locals.values().cloned().collect::<Vec<_>>(),
+                subst,
+            ));
             let parameters = clause
                 .patterns
                 .iter()

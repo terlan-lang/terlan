@@ -114,7 +114,7 @@ struct NativeApplicationCompileRequest<'a> {
     sites: Option<OperationSites>,
 }
 
-enum NativeApplicationCores<'a> {
+pub(super) enum NativeApplicationCores<'a> {
     Borrowed(&'a [&'a CoreModule]),
     Owned(Vec<CoreModule>),
 }
@@ -322,30 +322,6 @@ fn publish_self_hosted_native_modules(
     result
 }
 
-/// Compiles all supported CoreIR modules into one cached application image.
-pub(super) fn compile_native_application_image(
-    vm_dir: &Path,
-    native_cache_root: &Path,
-    image_stem: &str,
-    cores: &[&CoreModule],
-    debug_inputs: &[NativeDebugInput],
-    policy: NativeCodegenPolicy,
-    incremental: bool,
-) -> Result<Option<CompiledNativeApplicationImage>, BuildOneError> {
-    compile_native_application_image_with_identity(NativeApplicationCompileRequest {
-        vm_dir,
-        native_cache_root,
-        image_stem,
-        cores: NativeApplicationCores::Borrowed(cores),
-        debug_inputs,
-        policy,
-        incremental,
-        application_identity: None,
-        ir: None,
-        sites: None,
-    })
-}
-
 fn compile_native_application_image_with_identity(
     request: NativeApplicationCompileRequest<'_>,
 ) -> Result<Option<CompiledNativeApplicationImage>, BuildOneError> {
@@ -427,7 +403,7 @@ fn compile_native_application_image_with_identity(
     let pending = ir
         .zip(branches)
         .and_then(|(cache, branches)| cache.encode(&identity, &natives, branches));
-    if let Some(sites) = sites {
+    if let Some(sites) = &sites {
         sites.restore(&mut natives)?;
     }
     mark("ir-snapshot");
@@ -445,7 +421,8 @@ fn compile_native_application_image_with_identity(
     let debug_metadata = if debug_inputs.is_empty() {
         Vec::new()
     } else {
-        encode_native_debug(debug_inputs, &natives).map_err(BuildOneError::Message)?
+        encode_native_debug(debug_inputs, &natives, sites.as_ref())
+            .map_err(BuildOneError::Message)?
     };
     // Offsets are now owned by debug_metadata, whose digest participates in
     // the final image key. Machine code depends on the continuation body,
@@ -678,7 +655,7 @@ pub(crate) fn compile_repl_native_image(
         &vm_dir,
         &native_cache_root,
         module_stem,
-        &[core],
+        NativeApplicationCores::Owned(vec![core.clone()]),
         &debug_inputs,
         NativeCodegenPolicy::Development,
         true,
@@ -798,7 +775,7 @@ pub(crate) fn compile_reload_native_image(
         &vm_dir,
         native_cache_root,
         generation_stem,
-        cores,
+        NativeApplicationCores::Borrowed(cores),
         &[],
         NativeCodegenPolicy::Development,
         true,

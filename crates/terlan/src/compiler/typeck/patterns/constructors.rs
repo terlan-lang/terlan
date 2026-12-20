@@ -155,10 +155,9 @@ pub(super) fn check_syntax_constructor_pattern(
             .map_or(0, |id| id + 1);
         let instantiated = instantiate_constructor_scheme(
             &scheme,
-            next_constructor_type_var(std::slice::from_ref(expected), subst)
-                .max(local_floor)
-                .max(ctx.fresh_type_var_floor)
-                .max(ctx.next_inference_var.get()),
+            ctx.fresh_start(
+                next_constructor_type_var(std::slice::from_ref(expected), subst).max(local_floor),
+            ),
             ctx,
         );
         ctx.reserve_fresh_types(

@@ -168,6 +168,22 @@ pub(super) fn string_operation_result_is_reference(encoded: &[u8]) -> bool {
     )
 }
 
+/// The optional coordinate indexes debug data and never controls dispatch.
+pub(in crate::runtime::native_image::managed) fn string_operation_site(
+    encoded: &[u8],
+) -> Option<(u64, u64)> {
+    if encoded.len() != HEADER_BYTES + 16
+        || validate_header(encoded).is_err()
+        || !matches!(encoded[6], UTF8_BYTE_AT | UTF8_SLICE | UTF8_FIND_ANY_BYTE)
+        || encoded[7] != 0
+    {
+        return None;
+    }
+    let owner = u64::from_le_bytes(encoded[8..16].try_into().ok()?);
+    let site = u64::from_le_bytes(encoded[16..24].try_into().ok()?);
+    (owner < site).then_some((owner, site))
+}
+
 pub(super) fn execute_string_operation(
     heap: &mut ActorHeap,
     layouts: &ManagedLayoutRegistry,
@@ -175,6 +191,11 @@ pub(super) fn execute_string_operation(
     words: &[i64],
 ) -> Result<u64, ManagedMemoryError> {
     validate_header(encoded)?;
+    let encoded = if string_operation_site(encoded).is_some() {
+        &encoded[..HEADER_BYTES]
+    } else {
+        encoded
+    };
     match (encoded[6], encoded.len(), words) {
         (FROM_ATOM, HEADER_BYTES, [value]) if encoded[7] == 0 => {
             let index = u32::try_from(*value)
@@ -220,14 +241,9 @@ pub(super) fn execute_string_operation(
             string_codepoints(heap, layouts, semantic_at(encoded, HEADER_BYTES)?, *value)
         }
         (UTF8_BYTE_AT, HEADER_BYTES, [value, index]) if encoded[7] == 0 => {
-            let index =
-                usize::try_from(*index).map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
-            heap.read_string(reference_word(*value)?.cast::<ManagedString>())?
-                .as_bytes()
-                .get(index)
-                .copied()
-                .map(u64::from)
-                .ok_or(ManagedMemoryError::InvalidAggregateField)
+            let text = heap.read_string(reference_word(*value)?.cast::<ManagedString>())?;
+            let range = byte_range("utf8_byte_at", text.len(), *index, 1)?;
+            Ok(u64::from(text.as_bytes()[range.start]))
         }
         (UTF8_SLICE, HEADER_BYTES, [value, start, length]) if encoded[7] == 0 => {
             string_utf8_slice(heap, *value, *start, *length)
@@ -408,25 +424,42 @@ fn string_codepoints(
         .map(|list| list.erase().encoded_abi_word())
 }
 
+/// Validate the complete byte range before doing any offset arithmetic.
+fn byte_range(
+    operation: &'static str,
+    bytes: usize,
+    start: i64,
+    length: i64,
+) -> Result<std::ops::Range<usize>, ManagedMemoryError> {
+    let invalid = ManagedMemoryError::StringByteRange {
+        operation,
+        start,
+        length,
+        bytes,
+    };
+    let (Ok(start), Ok(length)) = (usize::try_from(start), usize::try_from(length)) else {
+        return Err(invalid);
+    };
+    if start > bytes || length > bytes - start {
+        return Err(invalid);
+    }
+    Ok(start..start + length)
+}
+
 fn string_utf8_slice(
     heap: &mut ActorHeap,
     value: i64,
     start: i64,
     length: i64,
 ) -> Result<u64, ManagedMemoryError> {
-    let start = usize::try_from(start).map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
-    let length = usize::try_from(length).map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
-    let end = start
-        .checked_add(length)
-        .ok_or(ManagedMemoryError::InvalidAggregateField)?;
-    let slice = heap
-        .read_string(reference_word(value)?.cast::<ManagedString>())?
-        .as_bytes()
-        .get(start..end)
-        .ok_or(ManagedMemoryError::InvalidAggregateField)?;
-    let slice =
-        std::str::from_utf8(slice).map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
-    let owned = slice.to_owned();
+    let value = heap.read_string(reference_word(value)?.cast::<ManagedString>())?;
+    let range = byte_range("utf8_slice", value.len(), start, length)?;
+    for offset in [range.start, range.end] {
+        if !value.is_char_boundary(offset) {
+            return Err(ManagedMemoryError::StringScalarBoundary { offset });
+        }
+    }
+    let owned = value[range].to_owned();
     heap.allocate_string(&owned)
         .map(|value| value.erase().encoded_abi_word())
 }
@@ -437,14 +470,11 @@ fn string_utf8_find_any_byte(
     start: i64,
     candidates: i64,
 ) -> Result<u64, ManagedMemoryError> {
-    let start = usize::try_from(start).map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
     let value = heap.read_string(reference_word(value)?.cast::<ManagedString>())?;
-    if start > value.len() {
-        return Err(ManagedMemoryError::InvalidAggregateField);
-    }
+    let start = byte_range("utf8_find_any_byte", value.len(), start, 0)?.start;
     let candidates = heap.read_string(reference_word(candidates)?.cast::<ManagedString>())?;
     if !candidates.is_ascii() {
-        return Err(ManagedMemoryError::InvalidAggregateField);
+        return Err(ManagedMemoryError::NonAsciiByteCandidates);
     }
     let found = value.as_bytes()[start..]
         .iter()

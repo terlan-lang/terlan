@@ -236,9 +236,7 @@ fn call_type_var_floor(
         .max()
         .map(|id| id + 1)
         .unwrap_or(0);
-    next_function_type_var(args, subst)
-        .max(explicit_type_var_floor)
-        .max(ctx.fresh_type_var_floor)
+    ctx.fresh_start(next_function_type_var(args, subst).max(explicit_type_var_floor))
 }
 
 /// Resolve full parameter contracts from arguments whose types are already known.
@@ -249,7 +247,7 @@ pub(super) fn contextual_argument_types(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
-    let floor = call_type_var_floor(args, type_args, ctx, subst).max(ctx.next_inference_var.get());
+    let floor = call_type_var_floor(args, type_args, ctx, subst);
     let scheme = ctx.instantiate_function(scheme, floor);
     let mut trial = subst.clone();
     bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
