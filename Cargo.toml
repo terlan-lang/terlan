@@ -57,7 +57,7 @@ terlan-parser-generator = { path = "crates/terlan-parser-generator" }
 lalrpop = { version = "=0.23.2", default-features = false }
 lalrpop-util = { version = "=0.23.2", default-features = false }
 regex = "1"
-toml = { version = "=1.2.0", default-features = false, features = ["parse", "serde"] }
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde"] }
 instant-acme = "0.7"
 mio = "1.2.2"
 socket2 = "0.6.1"
