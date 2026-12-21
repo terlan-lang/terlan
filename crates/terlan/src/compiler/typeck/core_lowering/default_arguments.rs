@@ -251,7 +251,9 @@ fn materialize_expression(
         materialize_expression(&mut after.body, signatures, initializer);
     }
 
-    if expr.kind != SyntaxExprKind::Call {
+    if expr.kind != SyntaxExprKind::Call
+        || super::super::checked_receiver_calls::has_checked_direct_call(expr)
+    {
         return;
     }
     let Some((callee, args)) = expr.children.split_first() else {

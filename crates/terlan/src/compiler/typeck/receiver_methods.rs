@@ -32,6 +32,7 @@ pub(super) struct ReceiverMethodDispatchSignature {
     pub(super) imported_from: Option<String>,
     pub(super) source_name: Option<String>,
     pub(super) overload: Option<(usize, String)>,
+    pub(super) receiver_name: String,
     pub(super) receiver_type: Type,
     pub(super) scheme: FunctionScheme,
     pub(super) param_names: Vec<String>,
@@ -305,6 +306,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                                 generic_params: scheme.generic_params,
                                 bounds: scheme.bounds,
                             },
+                            receiver_name: signature.params.first()?.name.clone(),
                             param_names: signature
                                 .params
                                 .iter()
@@ -565,6 +567,7 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                                 generic_params: scheme.generic_params,
                                 bounds: scheme.bounds,
                             },
+                            receiver_name: signature.params.first()?.name.clone(),
                             param_names: signature
                                 .params
                                 .iter()
@@ -763,6 +766,7 @@ fn receiver_method_dispatch_signature(
         imported_from: None,
         source_name: None,
         overload: None,
+        receiver_name: receiver.name.clone(),
         receiver_type,
         scheme,
         param_names,

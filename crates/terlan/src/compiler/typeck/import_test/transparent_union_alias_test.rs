@@ -96,17 +96,24 @@ fn imported_struct_optional_field_rejects_wrong_payload_use() {
         "/../../std/core/Option.terl"
     ));
     let provider = "module fixture.Receipts.\npub struct Receipt { value: Option[Bool] }.\npub load(): Receipt.\n";
-    let source = "module receipt_consumer.\n\
-        import fixture.Receipts.\n\
-        import std.core.Option.{None, Some}.\n\
-        pub inspect(): Int -> case Receipts.load().value { None -> 0; Some(value) -> value }.\n";
-    let diagnostics = check_syntax_output_with_interfaces(source, &[option, provider]);
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.contains("expected Int found Bool")),
-        "must reject the concrete Bool payload: {diagnostics:?}"
-    );
+    for (branches, joined) in [
+        ("None -> 0; Some(value) -> value", "0 | Bool"),
+        ("Some(value) -> value; None -> 0", "Bool | 0"),
+    ] {
+        let source = format!(
+            "module receipt_consumer.\n\
+             import fixture.Receipts.\n\
+             import std.core.Option.{{None, Some}}.\n\
+             pub inspect(): Int -> case Receipts.load().value {{ {branches} }}.\n"
+        );
+        let diagnostics = check_syntax_output_with_interfaces(&source, &[option, provider]);
+        assert_eq!(diagnostics.len(), 1, "{branches}: {diagnostics:?}");
+        assert_eq!(
+            diagnostics[0].message,
+            format!("expected Int found {joined}"),
+            "{branches}"
+        );
+    }
 }
 
 /// Verifies provider-qualified struct fields remain assignable to a selected

@@ -230,6 +230,7 @@ pub(super) fn normalize_trait_parameters_for_resolution(
     mut diagnostics: Option<&mut Vec<Diagnostic>>,
 ) -> (SyntaxModuleOutput, inheritance::Inherited) {
     let mut normalized = module.clone();
+    crate::terlan_typeck::clause_signatures::infer(&mut normalized, interfaces);
     crate::terlan_typeck::interface_contract::infer_trait_receiver_parameters(
         &mut normalized,
         || super::imported_type_refs::collect_syntax_imported_type_refs(module),

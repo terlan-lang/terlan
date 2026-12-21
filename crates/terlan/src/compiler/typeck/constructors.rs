@@ -183,7 +183,13 @@ pub(super) fn infer_constructor_schemes(
                     &instantiated.fixed_params,
                 )
             } else {
-                reorder_named_call_arg_types(args, arg_names, &param_names)
+                let Some(ordered) = reorder_named_call_arg_types(args, arg_names, &param_names)
+                else {
+                    last_named_errors =
+                        vec![format!("incomplete named arguments for call to `{name}`")];
+                    continue;
+                };
+                ordered
             }
         } else if instantiated.vararg.is_none() && args.len() >= instantiated.min_arity {
             complete_defaulted_call_arg_types(

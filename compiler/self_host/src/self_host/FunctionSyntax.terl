@@ -1,4 +1,6 @@
-/** Typed nested syntax for one function declaration. */
+/**
+ * Typed nested syntax for one function declaration.
+ */
 module self_host.FunctionSyntax.
 
 import self_host.ExpressionSyntax.{ExpressionParse}.
@@ -6,8 +8,8 @@ import self_host.ParameterSyntax.
 import self_host.Syntax.{SyntaxSpan}.
 import self_host.TypeSyntax.{TypeParse}.
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
-
 
 pub struct FunctionSyntax {
     valid: Bool,
@@ -15,7 +17,7 @@ pub struct FunctionSyntax {
     parameters: String,
     typed_parameters: List[ParameterSyntax],
     constraints: List[TypeParse],
-    return_type: TypeParse,
+    return_type: Option[TypeParse],
     has_body: Bool,
     body: ExpressionParse,
     is_public: Bool,
@@ -25,7 +27,7 @@ pub struct FunctionSyntax {
 }.
 
 pub constructor FunctionSyntax {
-    (valid: Bool, name: String, parameters: String, typed_parameters: List[ParameterSyntax], constraints: List[TypeParse], return_type: TypeParse, has_body: Bool, body: ExpressionParse, is_public: Bool, is_const: Bool, span: SyntaxSpan, message: String): FunctionSyntax ->
+    (valid: Bool, name: String, parameters: String, typed_parameters: List[ParameterSyntax], constraints: List[TypeParse], return_type: Option[TypeParse], has_body: Bool, body: ExpressionParse, is_public: Bool, is_const: Bool, span: SyntaxSpan, message: String): FunctionSyntax ->
         FunctionSyntax {
             valid: valid,
             name: name,
@@ -42,3 +44,12 @@ pub constructor FunctionSyntax {
         }
 }.
 
+/**
+ * Only a valid, written result can constrain a caller before body inference.
+ */
+@pure
+pub (function: FunctionSyntax) declared_result(): Option[String] ->
+    case function.return_type {
+        Some(annotation) where annotation.valid -> Some(annotation.syntax.text);
+        _ -> None
+    }.

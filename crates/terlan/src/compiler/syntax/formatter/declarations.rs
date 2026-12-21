@@ -416,6 +416,17 @@ pub(super) fn format_function(function: &FunctionDecl) -> String {
         }
     }
 
+    if function.return_type.text.is_empty() && !function.clauses.is_empty() {
+        let clauses = function
+            .clauses
+            .iter()
+            .map(|clause| format_function_clause(function, clause))
+            .collect::<Vec<_>>();
+        out.push_str(&clauses.join(";\n"));
+        out.push('.');
+        return out;
+    }
+
     if function.clauses.is_empty() {
         out.push_str(&format_function_signature(
             &function.name,

@@ -4,6 +4,26 @@ use crate::terlan_typeck::CoreType;
 
 use super::{NativeConstructorLayouts, NativeType};
 
+/// Maps a checked member index to the physical tag used by the managed ABI.
+/// Source order still selects the member's fields. An expanded Option shares
+/// its identity with Option[T], whose None and Some tags are fixed regardless
+/// of the order in which the source listed or inferred the two alternatives.
+pub(in crate::compiler::native_ir) fn structural_discriminant(ty: &CoreType, index: u32) -> u32 {
+    let CoreType::Union(members) = ty else {
+        return index;
+    };
+    if matches!(members.first(), Some(CoreType::Tuple(_)))
+        && super::super::expression::structural_option_payload(ty).is_some()
+    {
+        return match index {
+            0 => 1,
+            1 => 0,
+            _ => index,
+        };
+    }
+    index
+}
+
 /// Normalizes compiler-owned facade fields that have one public managed ABI.
 pub(in crate::compiler::native_ir) fn canonical_structural_field_name(
     canonical: &str,

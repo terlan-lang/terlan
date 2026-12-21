@@ -102,6 +102,7 @@ fn install_variant_layouts(
         let Some((discriminant, variant_count, mut fields)) = member else {
             continue;
         };
+        let discriminant = super::structural_discriminant(identity, discriminant);
         if layouts.has_variant(result, discriminant) {
             continue;
         }

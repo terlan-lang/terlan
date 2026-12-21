@@ -129,18 +129,9 @@ pub(super) fn format_binary_layout(endian: &str, fields: &[BinaryLayoutField]) -
     out
 }
 
-/// Formats a type expression.
-///
-/// Inputs: parsed type expression. Output: source type text. Transformation:
-/// trims whitespace and substitutes `Dynamic` for empty type text.
+/// Preserve absence. Formatting cannot supply a missing type contract.
 pub(super) fn format_type_expr(ty: &TypeExpr) -> String {
-    let mut text = crate::terlan_syntax::integer_literals::format_type_integers(
-        &normalize_type_text(&ty.text),
-    );
-    if text.is_empty() {
-        text.push_str("Dynamic");
-    }
-    text
+    crate::terlan_syntax::integer_literals::format_type_integers(&normalize_type_text(&ty.text))
 }
 
 pub(super) fn normalize_type_text(text: &str) -> String {

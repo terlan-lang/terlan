@@ -399,7 +399,7 @@ pub query(): Result[List[UserRow], Error] ->\n\
     assert!(
         diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.message.contains("(ok, (some, UserRow) | none)")),
+            .any(|diagnostic| diagnostic.message.contains("(ok, none | (some, UserRow))")),
         "diagnostics: {:?}",
         diagnostics
     );

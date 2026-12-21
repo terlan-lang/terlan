@@ -46,14 +46,9 @@ pub(super) fn infer_syntax_imported_function_call(
 
         return Some(match matches.len() {
             1 => {
-                let ((ty, identity, adapters), selected_subst, _) = matches.remove(0);
+                let (selection, selected_subst, _) = matches.remove(0);
                 *subst = selected_subst;
-                crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
-                    arguments.call,
-                    adapters,
-                );
-                call_observations::accepted(identity);
-                ty
+                selection.commit(arguments.call, ctx)
             }
             0 => {
                 if let Some((span, message)) = first_error {
@@ -81,14 +76,7 @@ pub(super) fn infer_syntax_imported_function_call(
 
     let target = &targets[0];
     match infer_one_selected_imported_function_call(function_name, target, arguments, ctx, subst) {
-        Ok((ty, identity, adapters)) => {
-            crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
-                arguments.call,
-                adapters,
-            );
-            call_observations::accepted(identity);
-            Some(ty)
-        }
+        Ok(selection) => Some(selection.commit(arguments.call, ctx)),
         Err(message) => {
             errors.push(spanned_expression_error(target.span, message));
             Some(Type::Dynamic)
@@ -96,11 +84,29 @@ pub(super) fn infer_syntax_imported_function_call(
     }
 }
 
-type ImportedCall = (
-    Type,
-    Option<serde_json::Value>,
-    crate::terlan_typeck::checked_receiver_calls::HostArrayArguments,
-);
+enum ImportedCall {
+    Direct(Box<direct::Selection>),
+    Function(
+        Type,
+        Option<serde_json::Value>,
+        crate::terlan_typeck::checked_receiver_calls::HostArrayArguments,
+    ),
+}
+
+impl ImportedCall {
+    fn commit(self, expr: &SyntaxExprOutput, ctx: &ExprInferContext<'_>) -> Type {
+        match self {
+            Self::Direct(selection) => selection.commit(expr, ctx),
+            Self::Function(ty, identity, adapters) => {
+                crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
+                    expr, adapters,
+                );
+                call_observations::accepted(identity);
+                ty
+            }
+        }
+    }
+}
 
 fn infer_one_selected_imported_function_call(
     function_name: &str,
@@ -128,6 +134,15 @@ fn infer_one_selected_imported_function_call(
         ));
     };
 
+    if let Some(selected) = direct::select(
+        Some(resolved_module),
+        &target.function,
+        arguments,
+        ctx,
+        subst,
+    ) {
+        return selected.map(|selection| ImportedCall::Direct(Box::new(selection)));
+    }
     let candidate_signatures =
         interface_function_signatures(interface, &target.function, arg_types.len());
     let contextual_args = contextualize_imported_call_literals(
@@ -172,7 +187,7 @@ fn infer_one_selected_imported_function_call(
         ctx,
         subst,
     ) {
-        Ok(Some((ty, signature, adapters))) => Ok((
+        Ok(Some((ty, signature, adapters))) => Ok(ImportedCall::Function(
             ty,
             call_observations::interface_target(interface, signature),
             adapters,

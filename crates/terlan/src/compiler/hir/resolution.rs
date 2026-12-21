@@ -158,7 +158,13 @@ pub fn resolve_syntax_module_output_with_interfaces(
                 }
             }
             SyntaxDeclarationPayload::Function { .. } | SyntaxDeclarationPayload::Method { .. } => {
-                add_syntax_function_symbol(declaration, &mut function_symbols, &mut diagnostics);
+                if !crate::terlan_typeck::clause_signatures::omitted(declaration) {
+                    add_syntax_function_symbol(
+                        declaration,
+                        &mut function_symbols,
+                        &mut diagnostics,
+                    );
+                }
             }
             SyntaxDeclarationPayload::Constructor { .. }
             | SyntaxDeclarationPayload::Constant { .. }

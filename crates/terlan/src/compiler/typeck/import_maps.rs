@@ -790,12 +790,22 @@ impl ModuleTypeAliases {
         resolved: &ResolvedModule,
         imports: &TypeCheckImportMaps,
     ) -> Self {
+        let result = Self::collect(module, resolved);
+        super::singleton_receivers::resolve(
+            module,
+            resolved,
+            &result.aliases,
+            &imports.module_aliases,
+        );
+        result
+    }
+
+    pub(super) fn collect(module: &SyntaxModuleOutput, resolved: &ResolvedModule) -> Self {
         let imported_names = imported_type_names_for_module(module, resolved);
         let imported_aliases = imported_type_aliases(resolved);
         let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
         let mut aliases = imported_aliases.clone();
         aliases.extend(local_aliases.clone());
-        super::singleton_receivers::resolve(module, resolved, &aliases, &imports.module_aliases);
         Self {
             imported_names,
             imported_aliases,

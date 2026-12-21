@@ -273,9 +273,29 @@ pub(super) fn as_exhaustive_union_variants(ty: &Type) -> Vec<Type> {
 /// variables through the same checks as fully declared types.
 fn structural_pattern_type(
     pattern: &SyntaxPatternOutput,
+    ctx: Option<&ExprInferContext<'_>>,
     mut fresh: impl FnMut() -> Type,
 ) -> Option<Type> {
     match pattern.kind {
+        SyntaxPatternKind::Record => {
+            let ctx = ctx?;
+            let local = pattern.text.as_deref()?;
+            let imported = ctx.imported_type_names.get(local);
+            let name = imported.map_or(local, |import| import.name.as_str());
+            let module = imported.and_then(|import| import.module.clone());
+            if !super::expression::has_struct_declaration(module.as_deref(), name, ctx) {
+                return None;
+            }
+            let arity = ctx
+                .struct_schemes
+                .get(local)
+                .map_or(0, |scheme| scheme.params.len());
+            Some(Type::Named {
+                module,
+                name: name.into(),
+                args: (0..arity).map(|_| fresh()).collect(),
+            })
+        }
         SyntaxPatternKind::Tuple => Some(Type::Tuple(
             pattern.children.iter().map(|_| fresh()).collect(),
         )),
@@ -355,7 +375,7 @@ pub(super) fn check_syntax_pattern(
         if let Some(ctx) = ctx {
             next = ctx.fresh_start(next);
         }
-        if let Some(shape) = structural_pattern_type(pattern, || {
+        if let Some(shape) = structural_pattern_type(pattern, ctx, || {
             let fresh = Type::Var(next);
             next += 1;
             fresh

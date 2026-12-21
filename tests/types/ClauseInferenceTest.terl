@@ -1,0 +1,61 @@
+module tests.types.ClauseInferenceTest.
+
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+pub struct Packet[Item] {
+    item: Item,
+    index: Int,
+}.
+
+label(0) ->
+    "zero";
+label(_) ->
+    "other".
+
+identity(value) ->
+    value.
+
+swap({left, right}) ->
+    {right, left}.
+
+first([value | _]) ->
+    value.
+
+payload(Packet {item: value, index: _}) ->
+    value.
+
+choice(Some(value), _) ->
+    value;
+choice(None, fallback) ->
+    fallback.
+
+reversed(None) ->
+    0;
+reversed(Some(value)) ->
+    value.
+
+recover(Ok(value), _) ->
+    value;
+recover(Err(_), fallback) ->
+    fallback.
+
+@test
+pub pattern_contracts_reach_native_code(): Bool ->
+    label(0) == "zero"
+        and label(7) == "other"
+        and identity(12) == 12
+        and identity("value") == "value"
+        and swap({12, "hello"}) == {"hello", 12}
+        and first([12, 14]) == 12
+        and payload(Packet {item: "hello", index: 1}) == "hello".
+
+@test
+pub variant_payloads_retain_their_types(): Bool ->
+    choice(Some("found"), "missing") == "found"
+        and choice(None, "missing") == "missing"
+        and reversed(Some(7)) == 7
+        and reversed(None) == 0
+        and recover(Ok("value"), "missing") == "value"
+        and recover(Err(14), "missing") == "missing".

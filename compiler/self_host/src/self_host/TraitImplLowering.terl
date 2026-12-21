@@ -11,6 +11,7 @@ import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TypeSyntax.{TypeParse}.
 import self_host.{CanonicalLexer, DeclarationSyntax, Delimited, ExpressionParser, FunctionSyntax, MethodLowering, TokenContext, TokenSegmenter, TypeParser}.
 import std.collections.List.
+import std.core.Option.Some.
 import std.core.{Int, String}.
 
 struct Members {
@@ -68,7 +69,7 @@ method(source: String, segment: TokenSegment): FunctionSyntax ->
         "",
         [lowered.receiver | lowered.parameters],
         lowered.constraints,
-        lowered.return_type,
+        Some(lowered.return_type),
         lowered.has_body,
         lowered.body,
         lowered.is_public,

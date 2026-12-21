@@ -19,19 +19,27 @@ use super::*;
 ///   entries for every accepted arity.
 pub(in super::super) fn receiver_method_candidates_accepting_call<'a>(
     ctx: &'a ExprInferContext<'_>,
-    method: &str,
+    method: &'a str,
     supplied_arity: usize,
     receiver: &Type,
 ) -> Option<Vec<&'a ReceiverMethodDispatchSignature>> {
-    let candidates = ctx
-        .receiver_methods
-        .iter()
-        .filter(|((candidate_method, _), _)| candidate_method == method)
-        .flat_map(|(_, candidates)| candidates.iter())
+    let candidates = receiver_candidates_for_arity(ctx, method, supplied_arity)
         .filter(|candidate| accepts_receiver(receiver, &candidate.receiver_type))
-        .filter(|candidate| receiver_method_candidate_accepts_arity(candidate, supplied_arity))
         .collect::<Vec<_>>();
     (!candidates.is_empty()).then_some(candidates)
+}
+
+/// Share the same default-aware candidate set across both receiver call forms.
+pub(in super::super) fn receiver_candidates_for_arity<'a>(
+    ctx: &'a ExprInferContext<'_>,
+    method: &'a str,
+    supplied_arity: usize,
+) -> impl Iterator<Item = &'a ReceiverMethodDispatchSignature> + 'a {
+    ctx.receiver_methods
+        .iter()
+        .filter(move |((name, _), _)| name == method)
+        .flat_map(|(_, methods)| methods)
+        .filter(move |candidate| receiver_method_candidate_accepts_arity(candidate, supplied_arity))
 }
 
 /// Checks whether one receiver-method candidate accepts a supplied arity.
@@ -129,24 +137,17 @@ pub(super) fn checked_receiver_overload(
     if expr.arg_names.iter().any(Option::is_some) {
         // Keep source indices separate from declaration slots. A named
         // argument may target a slot beyond the number of supplied values.
-        let mut slots = vec![None; candidate.param_names.len()];
-        for index in 0..args.len() {
-            let slot = match expr.arg_names.get(index).and_then(Option::as_ref) {
-                Some(name) => candidate
-                    .param_names
-                    .iter()
-                    .position(|param| param == name)?,
-                None => index,
-            };
-            if slots.get_mut(slot)?.replace(index + 1).is_some() {
-                return None;
-            }
-        }
+        let names = candidate
+            .param_names
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        let slots = argument_slots(args.len(), &expr.arg_names, &names)?;
         order.push(0);
         let last = slots.iter().rposition(Option::is_some)?;
         for (slot, source) in slots.into_iter().take(last + 1).enumerate() {
             match source {
-                Some(index) => order.push(index),
+                Some(index) => order.push(index + 1),
                 None => call
                     .defaults
                     .push((slot + 1, candidate.param_defaults.get(slot)?.clone()?)),

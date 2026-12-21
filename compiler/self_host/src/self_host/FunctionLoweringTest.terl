@@ -4,10 +4,33 @@
 module self_host.FunctionLoweringTest.
 
 import self_host.ExpressionSyntax.{CallExpression}.
-import self_host.TypeSyntax.{AppliedType}.
-import self_host.{DeclarationLowering, FunctionLowering, Parser}.
+import self_host.TypeSyntax.{AppliedType, TypeParse}.
+import self_host.{DeclarationLowering, FunctionLowering, FunctionSyntax, Parser}.
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.
+
+@pure
+applied_result(result: Option[TypeParse]): Bool ->
+    case result {
+        Some(annotation) -> annotation.valid and annotation.syntax.class == AppliedType;
+        None -> false
+    }.
+
+@test
+pub explicit_dynamic_keeps_its_declared_result(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface(
+                "module demo.Function.\npub choose(value: Int): Dynamic -> value.\n",
+            ),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let function = FunctionLowering.lower(declaration);
+            function.valid and function.declared_result() == Some("Dynamic");
+        _ -> false
+    }.
 
 @pure
 positive_function(): Bool ->
@@ -24,7 +47,7 @@ positive_function(): Bool ->
                 and function.name == "run"
                 and function.parameters == "value: String"
                 and List.length(function.typed_parameters) == 1
-                and function.return_type.syntax.class == AppliedType
+                and applied_result(function.return_type)
                 and function.has_body
                 and function.body.syntax.class == CallExpression;
         _ -> false
@@ -45,7 +68,7 @@ positive_native_signature(): Bool ->
                 and function.name == "read"
                 and not function.has_body
                 and List.length(function.constraints) == 1
-                and function.return_type.syntax.class == AppliedType;
+                and applied_result(function.return_type);
         _ -> false
     }.
 
@@ -64,7 +87,7 @@ positive_inferred_pattern_clause(): Bool ->
                 and function.name == "choose"
                 and function.parameters == "0"
                 and List.length(function.typed_parameters) == 1
-                and function.return_type.syntax.text == "Dynamic"
+                and function.return_type == None
                 and function.has_body;
         _ -> false
     }.

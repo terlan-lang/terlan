@@ -46,6 +46,16 @@ pub(super) fn infer_syntax_local_call(
         return ty;
     }
 
+    if let Some(selected) = direct::select(None, function_name, arguments, ctx, subst) {
+        return match selected {
+            Ok(selection) => selection.commit(arguments.call, ctx),
+            Err(error) => {
+                errors.push(error);
+                Type::Dynamic
+            }
+        };
+    }
+
     let exact_local_symbol = ctx
         .local_fns
         .get(&(function_name.to_string(), arg_types.len()));
@@ -126,7 +136,12 @@ pub(super) fn infer_syntax_local_call(
         if !validate_named_call_args(function_name, arg_names, &param_names, errors) {
             return Type::Dynamic;
         }
-        let ordered = reorder_named_call_arg_types(arg_types, arg_names, &param_names);
+        let Some(ordered) = reorder_named_call_arg_types(arg_types, arg_names, &param_names) else {
+            errors.push(format!(
+                "incomplete named arguments for call to `{function_name}`"
+            ));
+            return Type::Dynamic;
+        };
         if symbol.receiver_method {
             receiver_arguments(&ordered, ctx)
         } else {

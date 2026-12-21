@@ -11,6 +11,7 @@ import self_host.Syntax.{SyntaxSpan}.
 import self_host.TypeSyntax.{TypeParse}.
 import self_host.TypedModuleSyntax.{ConstructorPayload}.
 import std.collections.List.
+import std.core.Option.Some.
 
 pub struct ConstructorFunctionProjection {
     function: FunctionSyntax,
@@ -32,7 +33,7 @@ clause_function(
         parameters = "",
         typed_parameters = clause.parameters,
         constraints = List[TypeParse](),
-        return_type = clause.return_type,
+        return_type = Some(clause.return_type),
         has_body = true,
         body = clause.body,
         is_public = constructor_value.is_public,

@@ -10,6 +10,8 @@ mod aot_fixture_directory;
 mod bounded_file_reads;
 #[path = "check_dependencies.rs"]
 mod check_dependencies;
+#[path = "clause_signatures.rs"]
+mod clause_signatures;
 #[path = "direct_aot.rs"]
 mod direct_aot;
 #[path = "direct_aot_cache.rs"]
@@ -18,6 +20,8 @@ mod direct_aot_cache;
 mod direct_aot_local_shard;
 #[path = "direct_aot_package.rs"]
 mod direct_aot_package;
+#[path = "direct_receivers.rs"]
+mod direct_receivers;
 #[path = "directory_reuse.rs"]
 mod directory_reuse;
 #[path = "enum_joins.rs"]
@@ -32,6 +36,8 @@ mod list_cons;
 mod literal_diagnostics;
 #[path = "managed_continuation_aot.rs"]
 mod managed_continuation_aot;
+#[path = "nested_joins.rs"]
+mod nested_joins;
 #[path = "provider_closure.rs"]
 mod provider_closure;
 #[path = "receiver_capabilities.rs"]

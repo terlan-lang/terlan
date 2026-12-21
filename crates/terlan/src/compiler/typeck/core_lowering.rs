@@ -393,7 +393,7 @@ fn canonicalize_core_expr_module_aliases(
     templates: &HashMap<String, Vec<String>>,
 ) {
     materialize_host_array_arguments(expr);
-    if expr.remote.is_some() && !super::checked_receiver_calls::has_indexed_call(expr) {
+    if expr.remote.is_some() && !super::checked_receiver_calls::has_checked_direct_call(expr) {
         if let Some(remote) = &mut expr.remote {
             if let Some(canonical) = aliases.get(remote) {
                 *remote = canonical.clone();
@@ -612,9 +612,9 @@ fn canonicalize_imports_at_site(
         }
         return;
     }
-    // A checked indexed call already carries the canonical host operation.
-    let rewrite_call =
-        expr.kind == SyntaxExprKind::Call && !super::checked_receiver_calls::has_indexed_call(expr);
+    // Checked direct calls already carry their canonical provider and argument order.
+    let rewrite_call = expr.kind == SyntaxExprKind::Call
+        && !super::checked_receiver_calls::has_checked_direct_call(expr);
     if rewrite_call && expr.remote.is_none() {
         if let Some(callee) = expr.children.first_mut() {
             if matches!(callee.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {

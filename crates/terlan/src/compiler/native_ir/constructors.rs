@@ -18,7 +18,9 @@ mod field_types;
 pub(super) use field_types::managed_field_type;
 use field_types::native_field_type;
 mod metadata;
-pub(super) use metadata::{canonical_structural_field_name, result_core_type_for_native};
+pub(super) use metadata::{
+    canonical_structural_field_name, result_core_type_for_native, structural_discriminant,
+};
 
 mod structural_registry;
 pub(super) use structural_registry::{
@@ -187,7 +189,10 @@ pub(super) fn native_constructor_layouts(
                 ManagedAggregateDescriptor::constructor(
                     &canonical,
                     &variant_name,
-                    discriminant,
+                    declaration
+                        .core_return_type
+                        .as_ref()
+                        .map_or(discriminant, |ty| structural_discriminant(ty, discriminant)),
                     variant_count,
                     field_names
                         .into_iter()
@@ -530,7 +535,7 @@ pub(super) fn lower_structural_constructor_call(
         ManagedAggregateDescriptor::constructor(
             &canonical,
             name,
-            discriminant,
+            structural_discriminant(target, discriminant),
             variant_count,
             descriptor_fields,
         )

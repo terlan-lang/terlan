@@ -7,7 +7,7 @@ import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, Mod
 import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableUse}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.Syntax.{ConstructorDeclaration, FunctionDeclaration, MethodDeclaration, StructDeclaration, SyntaxSpan, TraitDeclaration, TraitImplDeclaration}.
-import self_host.{CanonicalLexer, ProjectedCallableCatalog, ProjectedCallableResolution, ProjectedFrontend}.
+import self_host.{CanonicalLexer, ProjectedCallableCatalog, ProjectedCallableResolution, ProjectedFrontend, ProjectedSemanticEvidence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
@@ -52,6 +52,30 @@ pub local_generic_signatures_remain_complete(): Bool ->
     catalog_preserves_signatures(ProjectedCallableCatalog.build(frontend.backend, [])).
 
 @test
+pub omitted_and_explicit_dynamic_results_remain_distinct(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.ClauseResults.\n",
+                "pub choose(0) -> \"zero\";\nchoose(_) -> \"other\".\n",
+                "pub explicit(value: Int): Dynamic -> value.\n",
+            ],
+        );
+    let frontend = ProjectedFrontend.compile(source, CanonicalLexer.lex(source).tokens);
+    let common = ProjectedSemanticEvidence.common(frontend);
+    case ProjectedCallableCatalog.build(frontend.backend, []) {
+        [first, second] ->
+            first.name == "choose"
+                and first.parameter_types == [None]
+                and first.return_type == None
+                and second.name == "explicit"
+                and second.return_type == Some("Dynamic")
+                and String.contains(common, "callable\tchoose\t1\t_\t")
+                and String.contains(common, "callable\texplicit\t1\tDynamic\t");
+        _ -> false
+    }.
+
+@test
 pub variadic_callable_matches_zero_and_many_arguments(): Bool ->
     let declaration =
         CallableDeclaration(
@@ -76,16 +100,16 @@ pub variadic_callable_matches_zero_and_many_arguments(): Bool ->
         );
     resolution.diagnostics == []
         and (when {
-    [empty, many] <- resolution.uses;
-    Some(empty_declaration) <- empty.declaration;
-    Some(many_declaration) <- many.declaration
-} else {
-    _ -> false
-};
-empty_declaration.arity == 0
-    and empty_declaration.parameter_types == []
-    and many_declaration.arity == 3
-    and many_declaration.parameter_types == [Some("T"), Some("T"), Some("T")]).
+            [empty, many] <- resolution.uses;
+            Some(empty_declaration) <- empty.declaration;
+            Some(many_declaration) <- many.declaration
+        } else {
+            _ -> false
+        };
+        empty_declaration.arity == 0
+            and empty_declaration.parameter_types == []
+            and many_declaration.arity == 3
+            and many_declaration.parameter_types == [Some("T"), Some("T"), Some("T")]).
 
 @test
 pub same_named_module_constructor_is_unqualified(): Bool ->
@@ -126,12 +150,12 @@ pub same_named_module_constructor_is_unqualified(): Bool ->
     let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "List", 0, [], 0)], declarations);
     resolution.diagnostics == []
         and (when {
-    [value] <- resolution.uses;
-    Some(declaration) <- value.declaration
-} else {
-    _ -> false
-};
-declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
+            [value] <- resolution.uses;
+            Some(declaration) <- value.declaration
+        } else {
+            _ -> false
+        };
+        declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
 
 @test
 pub grouped_module_constructor_is_unqualified(): Bool ->
@@ -172,12 +196,12 @@ pub grouped_module_constructor_is_unqualified(): Bool ->
     let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "List", 0, [], 0)], declarations);
     resolution.diagnostics == []
         and (when {
-    [value] <- resolution.uses;
-    Some(declaration) <- value.declaration
-} else {
-    _ -> false
-};
-declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
+            [value] <- resolution.uses;
+            Some(declaration) <- value.declaration
+        } else {
+            _ -> false
+        };
+        declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
 
 @test
 pub duplicate_module_import_paths_expose_one_callable_identity(): Bool ->
@@ -272,15 +296,15 @@ pub selected_trait_exposes_owned_receiver_methods(): Bool ->
     let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "to_map", 1, [10], 0)], declarations);
     resolution.diagnostics == []
         and (when {
-    [value] <- resolution.uses;
-    Some(declaration) <- value.declaration
-} else {
-    _ -> false
-};
-declaration.module_name == ""
-    and declaration.name == "to_map"
-    and declaration.arity == 1
-    and declaration.type_parameters == ["Source", "K", "V"]).
+            [value] <- resolution.uses;
+            Some(declaration) <- value.declaration
+        } else {
+            _ -> false
+        };
+        declaration.module_name == ""
+            and declaration.name == "to_map"
+            and declaration.arity == 1
+            and declaration.type_parameters == ["Source", "K", "V"]).
 
 @test
 pub selected_submodule_exposes_qualified_functions(): Bool ->
@@ -321,14 +345,14 @@ pub selected_submodule_exposes_qualified_functions(): Bool ->
         );
     resolution.diagnostics == []
         and (when {
-    [value] <- resolution.uses;
-    Some(declaration) <- value.declaration
-} else {
-    _ -> false
-};
-declaration.module_name == "self_host.SelfHostProcessBatchPlan"
-    and declaration.name == "width"
-    and declaration.arity == 2).
+            [value] <- resolution.uses;
+            Some(declaration) <- value.declaration
+        } else {
+            _ -> false
+        };
+        declaration.module_name == "self_host.SelfHostProcessBatchPlan"
+            and declaration.name == "width"
+            and declaration.arity == 2).
 
 @test
 pub receiver_refinement_selects_trait_impl_specialization(): Bool ->
@@ -404,14 +428,14 @@ pub receiver_refinement_selects_trait_impl_specialization(): Bool ->
         );
     refined.diagnostics == []
         and (when {
-    [value] <- refined.uses;
-    Some(declaration) <- value.declaration
-} else {
-    _ -> false
-};
-declaration.type_parameters == ["K", "V"]
-    and declaration.parameter_types == [Some("List[{K, V}]")]
-    and declaration.return_type == Some("Map[K, V]")).
+            [value] <- refined.uses;
+            Some(declaration) <- value.declaration
+        } else {
+            _ -> false
+        };
+        declaration.type_parameters == ["K", "V"]
+            and declaration.parameter_types == [Some("List[{K, V}]")]
+            and declaration.return_type == Some("Map[K, V]")).
 
 @test
 pub receiver_resolution_obeys_method_authority(): Bool ->

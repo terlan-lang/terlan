@@ -63,3 +63,23 @@ fn fresh_union_payloads_unify_with_enclosing_context_and_reject_extra_members() 
     )
     .is_err());
 }
+
+#[test]
+fn normalization_preserves_member_order_across_nested_groups_and_reparsing() {
+    for (first, last) in [(Type::Bool, Type::Binary), (Type::Binary, Type::Bool)] {
+        let middle = Type::List(Box::new(Type::Int));
+        let ty = normalize_union(vec![
+            first.clone(),
+            Type::Union(vec![
+                Type::Never,
+                Type::Union(vec![middle.clone(), first.clone()]),
+            ]),
+            last.clone(),
+        ]);
+        assert_eq!(ty, Type::Union(vec![first, middle, last]));
+        assert_eq!(normalize_union(vec![ty.clone()]), ty);
+        let source = crate::terlan_typeck::types::signature_type(&ty);
+        let reparsed = parse_type_expr(&source, &Default::default(), &mut HashMap::new(), &mut 0);
+        assert_eq!(reparsed.as_ref(), Some(&ty));
+    }
+}

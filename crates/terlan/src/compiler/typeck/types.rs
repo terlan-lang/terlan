@@ -256,16 +256,30 @@ pub struct Diagnostic {
 ///   text without exposing internal type-variable storage details beyond stable
 ///   `T{id}` placeholders.
 pub fn pretty_type(ty: &Type) -> String {
+    render_type(ty, false)
+}
+
+/// Source annotations use braces and retain the full nominal identity. Callers
+/// check the parsed result before admitting a synthesized signature.
+pub(super) fn signature_type(ty: &Type) -> String {
+    render_type(ty, true)
+}
+
+fn render_type(ty: &Type, source: bool) -> String {
+    let render = |child: &Type| render_type(child, source);
     match ty {
         Type::Int => "Int".to_string(),
         Type::Float => "Float".to_string(),
         Type::Number => "Number".to_string(),
+        Type::Binary if source => "String".to_string(),
         Type::Binary => "Binary".to_string(),
         Type::Atom => "Atom".to_string(),
         Type::Bool => "Bool".to_string(),
         Type::Term => "Term".to_string(),
         Type::Dynamic => "Dynamic".to_string(),
         Type::Never => "Never".to_string(),
+        Type::LiteralAtom(atom) if source && atom == "unit" => "Unit".to_string(),
+        Type::LiteralAtom(atom) if source => format!("Atom[{atom:?}]"),
         Type::LiteralAtom(atom) => atom.to_string(),
         Type::LiteralInt(value) => format!("{}", value),
         Type::LiteralBool(value) => value.to_string(),
@@ -275,7 +289,7 @@ pub fn pretty_type(ty: &Type) -> String {
             format!(
                 "T{}[{}]",
                 constructor,
-                args.iter().map(pretty_type).collect::<Vec<_>>().join(", ")
+                args.iter().map(render).collect::<Vec<_>>().join(", ")
             )
         }
         Type::Existential { params, body } => format!(
@@ -285,36 +299,41 @@ pub fn pretty_type(ty: &Type) -> String {
                 .map(|param| format!("T{}", param))
                 .collect::<Vec<_>>()
                 .join(", "),
-            pretty_type(body)
+            render(body)
         ),
-        Type::List(inner) => format!("List[{}]", pretty_type(inner)),
+        Type::List(inner) => format!("List[{}]", render(inner)),
         Type::Array { size, elem } => {
             let size = match size {
                 ArraySize::Known(value) => value.to_string(),
                 ArraySize::Param(id) => format!("T{id}"),
             };
-            format!("Array[{}, {}]", size, pretty_type(elem))
+            format!("Array[{}, {}]", size, render(elem))
         }
-        Type::Tuple(items) => format!(
-            "({})",
-            items.iter().map(pretty_type).collect::<Vec<_>>().join(", ")
-        ),
+        Type::Tuple(items) => {
+            let body = items.iter().map(render).collect::<Vec<_>>().join(", ");
+            if source {
+                format!("{{{body}}}")
+            } else {
+                format!("({body})")
+            }
+        }
         Type::Map(fields) => format!(
-            "#{{{}}}",
+            "{}{{{}}}",
+            if source { "" } else { "#" },
             fields
                 .iter()
-                .map(|field| { format!("{}: {}", field.key, pretty_type(&field.value)) })
+                .map(|field| { format!("{}: {}", field.key, render(&field.value)) })
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Type::Union(items) => items
-            .iter()
-            .map(pretty_type)
-            .collect::<Vec<_>>()
-            .join(" | "),
+        Type::Union(items) => items.iter().map(render).collect::<Vec<_>>().join(" | "),
         Type::Named { module, name, args } => {
             let qualified = if let Some(module_name) = module {
-                crate::terlan_hir::public_type_path(module_name, name)
+                if source {
+                    format!("{module_name}.{name}")
+                } else {
+                    crate::terlan_hir::public_type_path(module_name, name)
+                }
             } else {
                 name.clone()
             };
@@ -324,19 +343,15 @@ pub fn pretty_type(ty: &Type) -> String {
                 format!(
                     "{}[{}]",
                     qualified,
-                    args.iter().map(pretty_type).collect::<Vec<_>>().join(", ")
+                    args.iter().map(render).collect::<Vec<_>>().join(", ")
                 )
             }
         }
         Type::Function { params, ret } => {
             format!(
                 "({}) -> {}",
-                params
-                    .iter()
-                    .map(pretty_type)
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                pretty_type(ret)
+                params.iter().map(render).collect::<Vec<_>>().join(", "),
+                render(ret)
             )
         }
         Type::Callable {
@@ -345,13 +360,9 @@ pub fn pretty_type(ty: &Type) -> String {
             effects,
         } => format!(
             "Callable[({}), {}, {}]",
-            params
-                .iter()
-                .map(pretty_type)
-                .collect::<Vec<_>>()
-                .join(", "),
-            pretty_type(ret),
-            pretty_type(effects)
+            params.iter().map(render).collect::<Vec<_>>().join(", "),
+            render(ret),
+            render(effects)
         ),
     }
 }

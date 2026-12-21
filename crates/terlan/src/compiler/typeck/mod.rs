@@ -509,6 +509,10 @@ pub(crate) fn type_check_with_sql_verifier(
     let _sql_scope = checked_lowering::checking_scope();
     let mut normalized =
         crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    let missing = clause_signatures::diagnostics(&normalized);
+    if !missing.is_empty() {
+        return missing;
+    }
     core_lowering::trait_defaults::providers(&mut normalized);
     let module = &normalized;
     let mut timings = phase_timings::TypeCheckTimings::new();
@@ -567,10 +571,7 @@ fn type_check_prepared_syntax_module_output(
         aliases,
     } = type_aliases;
     let local_type_names = collect_syntax_type_names(module);
-    let mut alias_names = local_type_names.clone();
-    alias_names.extend(imported_aliases.keys().cloned());
-    alias_names.extend(resolved.imported_types.keys().cloned());
-    alias_names.extend(primitive_type_names());
+    let alias_names = visible_type_names(local_type_names.clone(), resolved, &imported_aliases);
     let trait_signatures = collect_syntax_trait_signatures(module, resolved);
     let trait_method_calls =
         collect_syntax_trait_method_calls(module, &alias_names, &trait_signatures, resolved);
@@ -619,14 +620,11 @@ fn type_check_prepared_syntax_module_output(
         imported_type_aliases: &imported_aliases,
         local_aliases: &local_aliases,
     };
-    let mut struct_fields =
-        collect_imported_struct_fields(resolved, &alias_names, &imported_aliases);
-    struct_fields.extend(collect_syntax_struct_fields(module, struct_environment));
-    let mut struct_schemes =
-        collect_imported_struct_schemes(resolved, &alias_names, &imported_aliases);
-    struct_schemes.extend(collect_syntax_struct_schemes(module, struct_environment));
-    let mut struct_field_visibility = collect_imported_struct_field_visibility(resolved);
-    struct_field_visibility.extend(collect_syntax_struct_field_visibility(module));
+    let StructEnvironment {
+        struct_fields,
+        struct_schemes,
+        struct_field_visibility,
+    } = StructEnvironment::collect(module, resolved, struct_environment);
     timings.mark("struct-environment");
 
     let inputs = TypeCheckInputs {
@@ -759,143 +757,10 @@ pub fn expand_syntax_includes(
     (module, diagnostics)
 }
 
-/// Infers one expression type in the context of a syntax-output module.
-///
-/// Inputs:
-/// - `expression`: expression node to infer.
-/// - `module`: syntax-output module supplying local declarations and imports.
-/// - `resolved`: resolver output supplying imported interfaces and symbols.
-///
-/// Output:
-/// - Pair of inferred type and diagnostics collected while checking the module
-///   and the expression itself.
-///
-/// Transformation:
-/// - Reuses the same signature/import/conformance collection path as full
-///   module typechecking, then builds an expression context and infers the
-///   requested node with an empty local environment.
-pub fn infer_syntax_expression_type(
-    expression: &SyntaxExprOutput,
-    module: &SyntaxModuleOutput,
-    resolved: &ResolvedModule,
-) -> (Type, Vec<Diagnostic>) {
-    let mut diagnostics = type_check_syntax_module_output(module, resolved);
-
-    let imported_aliases = imported_type_aliases(resolved);
-    let imported_names = imported_type_names_for_module(module, resolved);
-    let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
-    let mut aliases = imported_aliases.clone();
-    aliases.extend(local_aliases.clone());
-    let mut alias_names = collect_syntax_type_names(module);
-    alias_names.extend(imported_aliases.keys().cloned());
-    alias_names.extend(resolved.imported_types.keys().cloned());
-    let trait_signatures = collect_syntax_trait_signatures(module, resolved);
-    let trait_method_calls =
-        collect_syntax_trait_method_calls(module, &alias_names, &trait_signatures, resolved);
-    let function_signatures = collect_syntax_function_signatures(
-        module,
-        &alias_names,
-        &imported_names,
-        &imported_aliases,
-        &local_aliases,
-    );
-    let constructor_signatures = collect_syntax_constructor_signatures(
-        module,
-        &alias_names,
-        &imported_names,
-        &imported_aliases,
-        &aliases,
-    );
-    let struct_environment = TypeResolutionEnvironment {
-        alias_names: &alias_names,
-        imported_type_names: &imported_names,
-        imported_type_aliases: &imported_aliases,
-        local_aliases: &local_aliases,
-    };
-    let mut struct_fields =
-        collect_imported_struct_fields(resolved, &alias_names, &imported_aliases);
-    struct_fields.extend(collect_syntax_struct_fields(module, struct_environment));
-    let struct_schemes = collect_syntax_struct_schemes(module, struct_environment);
-    let mut struct_field_visibility = collect_imported_struct_field_visibility(resolved);
-    struct_field_visibility.extend(collect_syntax_struct_field_visibility(module));
-    let receiver_methods = collect_syntax_receiver_method_dispatch_signatures_with_imports(
-        module,
-        resolved,
-        &alias_names,
-        &imported_names,
-        &imported_aliases,
-        &local_aliases,
-    );
-    let template_schemes = collect_syntax_template_schemes(module, &alias_names);
-    let import_maps = collect_syntax_import_maps(module, &resolved.interface_map);
-    let imported_type_names = imported_type_names_for_module(module, resolved);
-    let constructor_aliases = imported_type_names.clone();
-    let trait_bound_impl_type_args = collect_trait_bound_impl_type_args(&trait_method_calls);
-    let negative_trait_impl_type_args =
-        collect_visible_negative_trait_impl_type_args(module, resolved, &alias_names);
-    let trait_lookup_cache = RefCell::new(TraitLookupCache::default());
-    let fresh_type_var_floor = enclosing_type_var_floor(&function_signatures, &struct_fields);
-    let next_inference_var = std::cell::Cell::new(fresh_type_var_floor);
-    let expr_ctx = ExprInferContext {
-        fresh_type_var_floor,
-        next_inference_var: &next_inference_var,
-        current_module: &resolved.name,
-        local_valued_unions: &local_valued_unions(module),
-        sql_verifier: None,
-        database_schema: None,
-        local_fns: &resolved.function_symbols,
-        signatures: &function_signatures,
-        interface_map: &resolved.interface_map,
-        module_aliases: &import_maps.module_aliases,
-        file_imports: &import_maps.file_imports,
-        markdown_imports: &import_maps.markdown_imports,
-        function_imports: &import_maps.function_imports,
-        imported_type_names: &imported_type_names,
-        imported_traits: &resolved.imported_traits,
-        constructor_aliases: &constructor_aliases,
-        constructors: &constructor_signatures,
-        templates: &template_schemes,
-        aliases: &aliases,
-        struct_fields: &struct_fields,
-        struct_schemes: &struct_schemes,
-        struct_field_visibility: &struct_field_visibility,
-        receiver_methods: &receiver_methods,
-        trait_method_calls: &trait_method_calls,
-        trait_bound_impl_type_args: &trait_bound_impl_type_args,
-        negative_trait_impl_type_args: &negative_trait_impl_type_args,
-        trait_signatures: &trait_signatures,
-        alias_names: &alias_names,
-        current_bounds: &[],
-        current_type_parameters: &HashMap::new(),
-        rigid_type_parameters: &HashMap::new(),
-        argument_sources: None,
-        current_constructor_target: None,
-        trait_lookup_cache: &trait_lookup_cache,
-        effectful_calls: EffectfulCallFacts::default(),
-    };
-
-    let locals = HashMap::new();
-    let mut subst = HashMap::new();
-    let mut expression_errors = Vec::new();
-    let ty = infer_syntax_expr(
-        expression,
-        &locals,
-        &expr_ctx,
-        &mut subst,
-        &mut expression_errors,
-    );
-
-    diagnostics.extend(
-        expression_errors
-            .into_iter()
-            .map(|message| expression_error_to_diagnostic(message, Span::new(0, 0))),
-    );
-
-    (
-        apply_subst(&expand_type_aliases(&ty, &aliases), &subst),
-        diagnostics,
-    )
-}
+mod expression_context;
+pub use expression_context::infer_syntax_expression_type;
+use expression_context::{visible_type_names, StructEnvironment};
+pub(crate) mod clause_signatures;
 
 #[cfg(test)]
 mod expression_test;

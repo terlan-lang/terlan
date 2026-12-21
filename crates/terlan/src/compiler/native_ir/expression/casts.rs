@@ -389,5 +389,10 @@ pub(in crate::compiler::native_ir) fn collection_cast_source<'a>(
         &expected.contract_text(),
         constructors,
     );
-    (target_type == expected || expected_native == target).then_some(expr)
+    // Branch literals may carry a provisional layout from before the join.
+    // Rebuild their fields under the covering type just as specialization does.
+    (target_type == expected
+        || expected_native == target
+        || super::contextual_literal(value, expected))
+    .then_some(expr)
 }

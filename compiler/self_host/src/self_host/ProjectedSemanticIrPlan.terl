@@ -55,6 +55,13 @@ function_plan_for_node(
         _ -> None
     }.
 
+function_result(function: FunctionSyntax, inferred: Option[String]): Option[String] ->
+    case function.return_type {
+        None -> inferred;
+        Some(annotation) ->
+            declared_return_type(annotation.valid, annotation.syntax.text, inferred)
+    }.
+
 declared_return_type(valid: Bool, text: String, fallback: Option[String]): Option[String] ->
     case valid {
         true -> resolved_return(text, fallback);
@@ -203,12 +210,7 @@ pub function_plan_for_function(
     let arity = parameter_count(params);
     let native = native_declaration(declaration, node);
     let expression = lower_expression(node, 0, local_facts, params);
-    let resolved_return_type =
-        declared_return_type(
-            function.return_type.valid,
-            function.return_type.syntax.text,
-            expression.result_type,
-        );
+    let resolved_return_type = function_result(function, expression.result_type);
     let blocks =
         projected_function_blocks(
             node,
@@ -1284,11 +1286,7 @@ native_function_plan(
         receiver_command = false,
         type_parameters = symbol_type_parameters(declaration.symbol_name),
         parameters = params,
-        resolved_return_type = declared_return_type(
-            function.return_type.valid,
-            function.return_type.syntax.text,
-            none_string(),
-        ),
+        resolved_return_type = function_result(function, none_string()),
         blocks = List[SemanticBlockPlan](),
         native_symbol = Some(operation),
     ).

@@ -181,6 +181,12 @@ fn lower_clause_group(
             ));
         }
     }
+    // No annotation tokens were supplied. Keep their absence until the
+    // declaration is paired with a header or inferred by the checker.
+    let omitted = TypeExpr {
+        text: String::new(),
+        span: node.span,
+    };
     Ok(FunctionDecl {
         name,
         has_receiver: false,
@@ -188,13 +194,13 @@ fn lower_clause_group(
         params: (0..arity)
             .map(|index| Param {
                 name: format!("arg{index}"),
-                annotation: dynamic_type(node),
+                annotation: omitted.clone(),
                 is_mutable: false,
                 default: None,
                 span: node.span,
             })
             .collect(),
-        return_type: dynamic_type(node),
+        return_type: omitted,
         is_public: node
             .text
             .as_deref()

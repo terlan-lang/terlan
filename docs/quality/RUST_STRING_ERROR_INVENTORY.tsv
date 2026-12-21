@@ -347,7 +347,6 @@ crates/terlan/src/compiler/typeck/expression/overloads.rs	3	internal-helper	comp
 crates/terlan/src/compiler/typeck/expression/values.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns/binary_layout.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/patterns/constructors.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns/string_capture.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/method_contract.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/negative_impls.rs	1	internal-helper	compiler-errors	0.0.9

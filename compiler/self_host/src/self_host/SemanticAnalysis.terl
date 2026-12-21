@@ -788,12 +788,16 @@ method_signature_matches_at(request: MethodSignatureRequest): Bool ->
             request.context.type_arguments,
         );
     let return_valid =
-        types_match(
-            required_return,
-            request.provided.return_type.syntax.text,
-            request.context.module_name,
-            request.context.all,
-        );
+        case request.provided.declared_result() {
+            Some(provided) ->
+                types_match(
+                    required_return,
+                    provided,
+                    request.context.module_name,
+                    request.context.all,
+                );
+            None -> false
+        };
     parameters_valid and constraints_valid and return_valid.
 
 @pure

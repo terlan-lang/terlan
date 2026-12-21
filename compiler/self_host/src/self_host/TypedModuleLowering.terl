@@ -8,6 +8,7 @@ import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFu
 import self_host.TypedModuleSyntax.{AnnotationSchemaPayload, ConfigPayload, ConstantPayload, ConstructorPayload, ExportPayload, FunctionPayload, ImportPayload, MethodPayload, NativePayload, ShapePayload, StructPayload, TemplatePayload, TraitImplPayload, TraitPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule, UnsupportedPayload, ValuedUnionPayload}.
 import self_host.{AnnotationSchemaLowering, ConfigLowering, ConstantLowering, ConstructorLowering, DeclarationLowering, DeclarationMetadataLowering, Delimited, ExportLowering, FunctionLowering, FunctionSyntax, ImportLowering, MethodLowering, MethodSyntax, NativeLowering, ParameterSyntax, Parser, ShapeLowering, StructLowering, TemplateLowering, TraitImplLowering, TraitLowering, TypeDeclarationLowering, ValuedUnionLowering}.
 import std.collections.List.
+import std.core.Option.{None, Some}.
 import std.core.String.
 
 @pure
@@ -170,7 +171,10 @@ function_identity(value: FunctionSyntax): String ->
             "(",
             String.join(parameter_shapes(value.typed_parameters), ","),
             ")->",
-            value.return_type.syntax.text,
+            case value.declared_result() {
+                Some(text) -> text;
+                None -> ""
+            },
         ],
     ).
 

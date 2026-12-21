@@ -476,7 +476,15 @@ pub(super) fn record_resolved(
     let intrinsic = super::core_intrinsic_lowering::core_primitive_intrinsic(
         &call.module,
         &call.function,
-        expr.children.len() + call.defaults.len(),
+        expr.arity
+            + call.defaults.len()
+            + usize::from(
+                expr.remote.is_none()
+                    && expr
+                        .children
+                        .first()
+                        .is_some_and(|callee| callee.kind == SyntaxExprKind::FieldAccess),
+            ),
     );
     let target = if mutable
         && intrinsic
@@ -612,16 +620,21 @@ pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> 
     })
 }
 
-pub(super) fn has_indexed_call(expr: &SyntaxExprOutput) -> bool {
+pub(super) fn has_checked_direct_call(expr: &SyntaxExprOutput) -> bool {
     ACTIVE.with(|active| {
         let active = active.borrow();
         let Some((calls, site)) = active.as_ref().zip(CallSite::new(expr)) else {
             return false;
         };
-        matches!(
-            calls.sites.get(&site),
-            Some(Some(CapturedReceiverCall::Indexed(_)))
-        )
+        !site.receiver_syntax
+            && matches!(
+                calls.sites.get(&site),
+                Some(Some(
+                    CapturedReceiverCall::Indexed(_)
+                        | CapturedReceiverCall::Overload(..)
+                        | CapturedReceiverCall::Primitive(..)
+                ))
+            )
     })
 }
 

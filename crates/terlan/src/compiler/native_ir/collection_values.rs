@@ -306,9 +306,12 @@ fn lower_boundary_collection_value_with_recursive_element(
             ManagedAggregateDescriptor::constructor(
                 &canonical,
                 &variant_name,
-                u32::try_from(discriminant).map_err(|_| {
-                    "error[native_ir.union_value]: discriminant exceeds u32".to_string()
-                })?,
+                super::constructors::structural_discriminant(
+                    expected,
+                    u32::try_from(discriminant).map_err(|_| {
+                        "error[native_ir.union_value]: discriminant exceeds u32".to_string()
+                    })?,
+                ),
                 u32::try_from(variants.len()).map_err(|_| {
                     "error[native_ir.union_value]: variant count exceeds u32".to_string()
                 })?,

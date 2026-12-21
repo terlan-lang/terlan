@@ -70,6 +70,7 @@ mod value_intrinsics;
 
 pub(super) use casts::collection_cast_source;
 pub(super) use collection_literal_types::{checked_list_type, homogeneous_list_type};
+pub(super) use collection_literal_types::{contextual_literal, needs_contextual_type};
 use equality::{lower_equality_operand, managed_equality_semantic};
 use field_access::lower_managed_field_access;
 pub(crate) use free_variable_analysis::{free_clause_variables, pattern_bound_names};

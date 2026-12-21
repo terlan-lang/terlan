@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::compiler::native_ir::expression::contextual_literal;
 use crate::compiler::native_ir::standard_abi;
 use crate::support::js_binding_registry::{self, RecordFieldBound};
 use crate::terlan_typeck::{
@@ -853,30 +854,6 @@ pub(super) fn common_concrete_parameter_types(
         return None;
     }
     Some(parameters)
-}
-
-/// Collection specialization may have annotated a literal before the
-/// consumer's generic arguments were known. Only a compatible wider
-/// context can replace this provisional layout. A cast of a stored value
-/// or a representation-changing conversion must remain intact.
-fn contextual_literal(argument: &CoreExpr, expected: &CoreType) -> bool {
-    match argument {
-        CoreExpr::Cast { expr, target_type } => {
-            needs_contextual_type(expr)
-                && super::super::structured_case::control_type_covers(expected, target_type)
-        }
-        _ => needs_contextual_type(argument),
-    }
-}
-
-pub(super) fn needs_contextual_type(expr: &CoreExpr) -> bool {
-    matches!(
-        expr,
-        CoreExpr::List(_)
-            | CoreExpr::Tuple(_)
-            | CoreExpr::Map(_)
-            | CoreExpr::ConstructorCall { .. }
-    )
 }
 
 pub(in crate::compiler::native_ir) fn contains_implicit_generic_type(ty: &CoreType) -> bool {

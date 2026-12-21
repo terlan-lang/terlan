@@ -13,7 +13,7 @@ import self_host.TypeSyntax.{NamedType, TypeParse, TypeSyntax}.
 import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload}.
 import self_host.{FunctionSyntax, ProjectedConstructorFunctionProjection}.
 import std.collections.List.
-import std.core.Option.None.
+import std.core.Option.{None, Some}.
 
 type_parse(): TypeParse ->
     TypeParse(true, TypeSyntax(NamedType, "Widget", ["Widget"]), "").
@@ -57,7 +57,7 @@ function_declaration(span: SyntaxSpan): BackendDeclaration ->
                 "",
                 [],
                 [],
-                type_parse(),
+                Some(type_parse()),
                 true,
                 expression_parse("1"),
                 true,
@@ -92,10 +92,13 @@ pub projects_matching_constructor_clauses_in_order(): Bool ->
 pub empty_and_exhausted_constructor_inputs_project_nothing(): Bool ->
     let span = SyntaxSpan(10, 40);
     ProjectedConstructorFunctionProjection.project(
-    constructor_declaration([], span),
-    [body("value", span)],
-) == []
-        and ProjectedConstructorFunctionProjection.project(constructor_declaration([clause("1")], span), []) == [].
+        constructor_declaration([], span),
+        [body("value", span)],
+    ) == []
+        and ProjectedConstructorFunctionProjection.project(
+            constructor_declaration([clause("1")], span),
+            [],
+        ) == [].
 
 @test
 pub non_constructor_declarations_project_nothing(): Bool ->

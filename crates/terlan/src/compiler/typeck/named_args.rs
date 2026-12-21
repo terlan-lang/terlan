@@ -75,51 +75,41 @@ pub(super) fn validate_named_call_args(
     errors.is_empty()
 }
 
-/// Reorders call argument types into declaration parameter order.
-///
-/// Inputs:
-/// - `arg_types`: inferred call argument types in source order.
-/// - `arg_names`: optional source argument names parallel to `arg_types`.
-/// - `param_names`: declaration parameter names in positional order.
-///
-/// Output:
-/// - Argument types rearranged so each named argument appears at its declared
-///   parameter index.
-///
-/// Transformation:
-/// - Keeps leading positional arguments at their original indexes and places
-///   named arguments into matching parameter slots. Validation runs before this
-///   helper, so missing names are represented defensively as `Dynamic`.
+/// Maps each declaration slot to its source position, retaining holes for
+/// defaults. Every supplied argument must occupy one distinct slot.
+pub(super) fn argument_slots(
+    supplied: usize,
+    names: &[Option<String>],
+    parameters: &[&str],
+) -> Option<Vec<Option<usize>>> {
+    let mut slots = vec![None; parameters.len()];
+    for index in 0..supplied {
+        let slot = match names.get(index).and_then(Option::as_deref) {
+            Some(name) => parameters.iter().position(|parameter| *parameter == name)?,
+            None => index,
+        };
+        if slots.get_mut(slot)?.replace(index).is_some() {
+            return None;
+        }
+    }
+    Some(slots)
+}
+
+/// A fully supplied call must provide exactly one type for each slot.
+/// Never fill gaps with Dynamic since that can select an unrelated overload.
 pub(super) fn reorder_named_call_arg_types(
     arg_types: &[Type],
     arg_names: &[Option<String>],
     param_names: &[&str],
-) -> Vec<Type> {
+) -> Option<Vec<Type>> {
     if !call_has_named_args(arg_names) {
-        return arg_types.to_vec();
+        return Some(arg_types.to_vec());
     }
-
-    let mut reordered = vec![None; arg_types.len()];
-    for (index, arg_type) in arg_types.iter().enumerate() {
-        match arg_names.get(index).and_then(Option::as_ref) {
-            Some(name) => {
-                if let Some(param_index) = param_names.iter().position(|param| param == name) {
-                    if param_index < reordered.len() {
-                        reordered[param_index] = Some(arg_type.clone());
-                    }
-                }
-            }
-            None => {
-                if index < reordered.len() {
-                    reordered[index] = Some(arg_type.clone());
-                }
-            }
-        }
-    }
-
-    reordered
+    let slots = argument_slots(arg_types.len(), arg_names, param_names)?;
+    slots
         .into_iter()
-        .map(|arg_type| arg_type.unwrap_or(Type::Dynamic))
+        .take(arg_types.len())
+        .map(|slot| arg_types.get(slot?).cloned())
         .collect()
 }
 

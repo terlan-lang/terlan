@@ -1,6 +1,7 @@
 use super::*;
 mod callback_arguments;
 mod default_struct_constructor;
+mod direct;
 mod function_value;
 mod host_array_arguments;
 mod imported;

@@ -1,8 +1,35 @@
-//! Type recovery for homogeneous collection literals containing variables.
+//! Contextual aggregate literals and homogeneous collection type recovery.
 
 use crate::terlan_typeck::{CoreExpr, CoreType};
 
 use super::NativeType;
+
+/// Collection specialization may have annotated a literal before the
+/// consumer's generic arguments were known. Only a compatible wider
+/// context can replace this provisional layout. A cast of a stored value
+/// or a representation-changing conversion must remain intact.
+pub(in crate::compiler::native_ir) fn contextual_literal(
+    argument: &CoreExpr,
+    expected: &CoreType,
+) -> bool {
+    match argument {
+        CoreExpr::Cast { expr, target_type } => {
+            needs_contextual_type(expr)
+                && super::super::structured_case::control_type_covers(expected, target_type)
+        }
+        _ => needs_contextual_type(argument),
+    }
+}
+
+pub(in crate::compiler::native_ir) fn needs_contextual_type(expr: &CoreExpr) -> bool {
+    matches!(
+        expr,
+        CoreExpr::List(_)
+            | CoreExpr::Tuple(_)
+            | CoreExpr::Map(_)
+            | CoreExpr::ConstructorCall { .. }
+    )
+}
 
 pub(super) fn inferred_collection_literal_type(
     expr: &CoreExpr,

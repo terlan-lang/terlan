@@ -173,7 +173,7 @@ append_strings(left: List[String], right: List[String]): List[String] ->
 @pure
 signature_return_type(value: Option[ProjectedTypeNode]): Option[String] ->
     case value {
-        None -> Some("Dynamic");
+        None -> None;
         Some(node) -> Some(node.text)
     }.
 

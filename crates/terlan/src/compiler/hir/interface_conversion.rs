@@ -149,6 +149,9 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                 is_macro,
                 clauses,
             } => {
+                if crate::terlan_typeck::clause_signatures::omitted(declaration) {
+                    continue;
+                }
                 let key = (name.clone(), params.len());
                 if *is_public && *is_macro {
                     if let Some(template) = clauses.first().and_then(|clause| {

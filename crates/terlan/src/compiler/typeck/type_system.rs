@@ -120,16 +120,15 @@ pub(crate) fn projected_call_result(params: &[Type], result: &Type, args: &[Type
 /// - Flattens nested unions, removes `Never`, short-circuits on `Term`, and
 ///   drops variants covered by wider supertypes.
 pub(super) fn normalize_union(mut types: Vec<Type>) -> Type {
-    let mut expanded = Vec::new();
-    while let Some(ty) = types.pop() {
-        match ty {
-            Type::Union(items) => expanded.extend(items),
-            other => expanded.push(other),
-        }
-    }
-
+    // Consume every level in source order. A stack without this reversal
+    // alternates the order on every signature parse or inference pass.
+    types.reverse();
     let mut normalized: Vec<Type> = Vec::new();
-    for candidate in expanded {
+    while let Some(candidate) = types.pop() {
+        if let Type::Union(items) = candidate {
+            types.extend(items.into_iter().rev());
+            continue;
+        }
         if candidate == Type::Never {
             continue;
         }

@@ -22,6 +22,22 @@ read(value: String, allow: Bool): String ->
     };
     "success".
 
+check_first(value: String, allow: Bool): String ->
+    when {
+        Ok(_) <- checked(allow);
+        Ok(_) <- parse(value)
+    } else {
+        Err(Error {code: _, message: message}) -> message;
+        _ -> "other"
+    };
+    "success".
+
 @test
 pub matches_only_the_declared_error(): Bool ->
     read("{}", true) == "success" and read("{}", false) == "missing" and read("?", true) == "other".
+
+@test
+pub matches_only_the_declared_error_in_reverse_order(): Bool ->
+    check_first("{}", true) == "success"
+        and check_first("{}", false) == "missing"
+        and check_first("?", true) == "other".

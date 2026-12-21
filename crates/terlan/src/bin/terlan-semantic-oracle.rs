@@ -51,7 +51,11 @@ fn main() -> ExitCode {
                     rendered,
                     "callable\t{name}\t{}\t{}\t{}",
                     params.len(),
-                    return_type.text,
+                    if return_type.text.is_empty() {
+                        "_"
+                    } else {
+                        &return_type.text
+                    },
                     declaration.span.start
                 );
             }

@@ -1,0 +1,44 @@
+module tests.types.OptionLayoutTest.
+
+import std.core.Option.{None, Option, Some}.
+
+pub type Pending.
+
+explicit[T](item: Some[T] | None, fallback: T): T.
+explicit(Some(value), _) ->
+    value;
+explicit(None, fallback) ->
+    fallback.
+
+opposite[T](item: None | Some[T], fallback: T): T.
+opposite(Some(value), _) ->
+    value;
+opposite(None, fallback) ->
+    fallback.
+
+named[T](item: Option[T], fallback: T): T.
+named(Some(value), _) ->
+    value;
+named(None, fallback) ->
+    fallback.
+
+status(item: Some[Int] | None | Pending): Int.
+status(Some(value)) ->
+    value;
+status(None) ->
+    0;
+status(Pending) ->
+    1.
+
+@test
+pub both_orders_share_the_option_layout(): Bool ->
+    explicit(Some("found"), "missing") == "found"
+        and explicit(None, "missing") == "missing"
+        and opposite(Some("found"), "missing") == "found"
+        and opposite(None, "missing") == "missing"
+        and named(Some("found"), "missing") == "found"
+        and named(None, "missing") == "missing".
+
+@test
+pub larger_unions_keep_their_own_tags(): Bool ->
+    status(Some(42)) == 42 and status(None) == 0 and status(Pending) == 1.

@@ -819,22 +819,7 @@ pub(super) fn option_element_type(core_type: Option<&CoreType>) -> Option<&CoreT
         {
             Some(&args[0])
         }
-        Some(CoreType::Union(variants))
-            if variants.iter().any(
-                |variant| matches!(variant, CoreType::AtomLiteral(atom) if atom == "none"),
-            ) =>
-        {
-            variants.iter().find_map(|variant| {
-                let CoreType::Tuple(elements) = variant else {
-                    return None;
-                };
-                let [tag, value] = elements.as_slice() else {
-                    return None;
-                };
-                matches!(tuple_element_type(tag), CoreType::AtomLiteral(atom) if atom == "some")
-                    .then(|| tuple_element_type(value))
-            })
-        }
+        Some(ty @ CoreType::Union(_)) => super::super::expression::structural_option_payload(ty),
         _ => None,
     }
 }

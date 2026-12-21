@@ -226,12 +226,13 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
             let variants = tagged_union_variants(args).expect("tagged union checked above");
             let canonical = managed_semantic_contract(ty);
             for (discriminant, (variant_name, fields)) in variants.iter().enumerate() {
+                let discriminant = u32::try_from(discriminant).map_err(|_| {
+                    "error[native_ir.union_layout]: discriminant exceeds u32".to_string()
+                })?;
                 let descriptor = ManagedAggregateDescriptor::constructor(
                     &canonical,
                     variant_name,
-                    u32::try_from(discriminant).map_err(|_| {
-                        "error[native_ir.union_layout]: discriminant exceeds u32".to_string()
-                    })?,
+                    super::constructors::structural_discriminant(ty, discriminant),
                     u32::try_from(variants.len()).map_err(|_| {
                         "error[native_ir.union_layout]: variant count exceeds u32".to_string()
                     })?,

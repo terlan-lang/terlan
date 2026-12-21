@@ -3,8 +3,8 @@
 use super::{
     alias_constructor_schemes, apply_subst, check_syntax_pattern, expand_type_aliases,
     instantiate_constructor_scheme, next_constructor_type_var, parse_interface_constructor_schemes,
-    pretty_type, unify, ConstructorScheme, ExprInferContext, HashMap, SyntaxPatternKind,
-    SyntaxPatternOutput, Type, TypeAlias, TypeVarId,
+    unify, ConstructorScheme, ExprInferContext, HashMap, SyntaxPatternKind, SyntaxPatternOutput,
+    Type, TypeAlias, TypeVarId,
 };
 use crate::terlan_typeck::type_system::expand_resolved_aliases;
 
@@ -145,6 +145,12 @@ pub(super) fn check_syntax_constructor_pattern(
     let Some(schemes) = constructor_pattern_schemes(name, ctx) else {
         return Some(Err(format!("unknown constructor pattern {}", name)));
     };
+    let expanded = expand_resolved_aliases(&expand_type_aliases(expected, aliases), aliases);
+    let variants = match &expanded {
+        Type::Union(variants) => variants.as_slice(),
+        single => std::slice::from_ref(single),
+    };
+    let mut payload_error = None;
     let mut last_error = None;
 
     for scheme in schemes {
@@ -167,9 +173,6 @@ pub(super) fn check_syntax_constructor_pattern(
                 .chain(instantiated.vararg.iter())
                 .chain(std::iter::once(&instantiated.ret)),
         );
-        let mut trial_subst = subst.clone();
-        let mut trial_locals = locals.clone();
-
         let arity_ok = if instantiated.vararg.is_some() {
             pattern.children.len() >= instantiated.min_arity
         } else {
@@ -187,102 +190,61 @@ pub(super) fn check_syntax_constructor_pattern(
             continue;
         }
 
-        let expanded_expected = expand_type_aliases(expected, aliases);
-        let expanded_expected = expand_resolved_aliases(&expanded_expected, aliases);
-        if let Err(message) = unify_constructor_pattern_return(
-            &expanded_expected,
-            &instantiated.ret,
-            &mut trial_subst,
-        ) {
-            last_error = Some(message);
-            continue;
-        }
-
-        let mut failed = None;
-        for (index, arg) in pattern.children.iter().enumerate() {
-            let expected_arg = instantiated
-                .fixed_params
-                .get(index)
-                .or(instantiated.vararg.as_ref())
-                .cloned()
-                .unwrap_or(Type::Dynamic);
-            let expected_arg = apply_subst(&expected_arg, &trial_subst);
-            if let Err(message) = check_syntax_pattern(
-                arg,
-                &expected_arg,
-                aliases,
-                Some(ctx),
-                &mut trial_locals,
-                &mut trial_subst,
+        // A shared constructor tag does not select its payload. Check the
+        // complete pattern in each candidate before committing any bindings.
+        let mut candidates = Vec::new();
+        for variant in variants {
+            let mut trial_subst = subst.clone();
+            let mut trial_locals = locals.clone();
+            // An atom pattern narrows the scrutinee to a singleton.
+            if !matches!(
+                (variant, &instantiated.ret),
+                (Type::Atom, Type::LiteralAtom(_))
             ) {
-                failed = Some(message);
-                break;
+                if let Err(message) = unify(&instantiated.ret, variant, &mut trial_subst) {
+                    last_error = Some(message);
+                    continue;
+                }
+            }
+            let checked = pattern
+                .children
+                .iter()
+                .enumerate()
+                .try_for_each(|(index, arg)| {
+                    let param = instantiated
+                        .fixed_params
+                        .get(index)
+                        .or(instantiated.vararg.as_ref())
+                        .ok_or_else(|| {
+                            format!("constructor {name} has no parameter at index {index}")
+                        })?;
+                    let expected_arg = apply_subst(param, &trial_subst);
+                    check_syntax_pattern(
+                        arg,
+                        &expected_arg,
+                        aliases,
+                        Some(ctx),
+                        &mut trial_locals,
+                        &mut trial_subst,
+                    )
+                });
+            match checked {
+                Ok(()) => candidates.push((trial_locals, trial_subst)),
+                Err(message) => payload_error = Some(message),
             }
         }
-
-        if let Some(message) = failed {
-            last_error = Some(message);
-            continue;
+        if super::merge_pattern_candidates(candidates, locals, subst) {
+            return Some(Ok(()));
         }
-
-        *subst = trial_subst;
-        *locals = trial_locals;
-        return Some(Ok(()));
     }
 
-    Some(Err(last_error.unwrap_or_else(|| {
+    Some(Err(payload_error.or(last_error).unwrap_or_else(|| {
         format!(
             "no matching constructor {} / {}",
             name,
             pattern.children.len()
         )
     })))
-}
-
-/// Unifies a constructor-pattern return with the expected match type.
-///
-/// Inputs:
-/// - `expected`: type expected by the matched expression.
-/// - `actual`: constructor return type.
-/// - `subst`: mutable type-variable substitution map.
-///
-/// Output:
-/// - `Ok(())` when the constructor can inhabit the expected type.
-///
-/// Transformation:
-/// - Tries each union variant independently when matching union types,
-///   otherwise performs ordinary unification.
-fn unify_constructor_pattern_return(
-    expected: &Type,
-    actual: &Type,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(), String> {
-    match expected {
-        Type::Union(variants) => {
-            let mut last_error = None;
-            for variant in variants {
-                let mut trial = subst.clone();
-                match unify_constructor_pattern_return(variant, actual, &mut trial) {
-                    Ok(()) => {
-                        *subst = trial;
-                        return Ok(());
-                    }
-                    Err(message) => last_error = Some(message),
-                }
-            }
-            Err(last_error.unwrap_or_else(|| {
-                format!(
-                    "expected {} found {}",
-                    pretty_type(expected),
-                    pretty_type(actual)
-                )
-            }))
-        }
-        // An atom pattern narrows the scrutinee. It does not assign an
-        // arbitrary Atom to the constructor's singleton result.
-        Type::Atom if matches!(actual, Type::LiteralAtom(_)) => Ok(()),
-        _ => unify(actual, expected, subst),
-    }
 }
 
 /// Resolves constructor schemes available to a pattern name.

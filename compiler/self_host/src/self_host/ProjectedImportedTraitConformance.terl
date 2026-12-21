@@ -171,10 +171,7 @@ parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
 
 @pure
 method_return_type(method: FunctionSyntax): Option[String] ->
-    if {
-        method.return_type.valid -> Some(method.return_type.syntax.text);
-        _ -> None
-    }.
+    method.declared_result().
 
 @pure
 method_matches(

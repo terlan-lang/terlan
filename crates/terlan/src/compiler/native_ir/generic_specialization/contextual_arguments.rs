@@ -1,6 +1,6 @@
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 
-use super::inference::needs_contextual_type;
+use super::super::expression::needs_contextual_type;
 
 pub(super) fn contextual_literal_type(
     argument: &CoreExpr,

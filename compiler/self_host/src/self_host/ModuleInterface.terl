@@ -74,8 +74,7 @@ constructor_return_type(arity: Int, values: List[ConstructorClauseSyntax]): Opti
 @pure
 payload_return_type(value: TypedDeclarationPayload, arity: Int): Option[String] ->
     case value {
-        FunctionPayload(function) ->
-            selected_return_type(function.return_type.valid, function.return_type.syntax.text);
+        FunctionPayload(function) -> function.declared_result();
         _ -> method_payload_return_type(value, arity)
     }.
 
@@ -377,11 +376,12 @@ payload_callable_type_parameters(
     case value {
         FunctionPayload(function) ->
             let parameters = implicit_parameter_types(function.typed_parameters, explicit);
-            if {
-                function.return_type.valid -> implicit_type_text(
-                    function.return_type.syntax.text,
-                    implicit_type_parts(function.return_type.syntax.parts, parameters),
-                );
+            case function.return_type {
+                Some(annotation) where annotation.valid ->
+                    implicit_type_text(
+                        annotation.syntax.text,
+                        implicit_type_parts(annotation.syntax.parts, parameters),
+                    );
                 _ -> parameters
             };
         MethodPayload(method) ->
@@ -738,11 +738,12 @@ impl_type_parameters(value: TraitImplSyntax, method: FunctionSyntax): List[Strin
             implicit_type_parts(value.target_type.syntax.parts, trait_parameters),
         );
     let parameter_types = implicit_parameter_types(method.typed_parameters, target_parameters);
-    if {
-        method.return_type.valid -> implicit_type_text(
-            method.return_type.syntax.text,
-            implicit_type_parts(method.return_type.syntax.parts, parameter_types),
-        );
+    case method.return_type {
+        Some(annotation) where annotation.valid ->
+            implicit_type_text(
+                annotation.syntax.text,
+                implicit_type_parts(annotation.syntax.parts, parameter_types),
+            );
         _ -> parameter_types
     }.
 
@@ -766,7 +767,7 @@ trait_impl_method_symbols(
     parameters_variadic(value.typed_parameters),
     impl_type_parameters(implementation, value),
     parameter_types(value.typed_parameters),
-    selected_return_type(value.return_type.valid, value.return_type.syntax.text),
+    value.declared_result(),
     value.span,
     List[ExportedStructField](),
     List[String](),

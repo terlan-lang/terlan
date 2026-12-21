@@ -231,6 +231,21 @@ pub(super) fn infer_syntax_remote_call(
     }
 
     if let Some(interface) = ctx.interface_map.get(resolved_module_name) {
+        if let Some(selected) = direct::select(
+            Some(resolved_module_name),
+            function_name,
+            arguments,
+            ctx,
+            subst,
+        ) {
+            return match selected {
+                Ok(selection) => selection.commit(arguments.call, ctx),
+                Err(error) => {
+                    errors.push(error);
+                    Type::Dynamic
+                }
+            };
+        }
         let candidate_signatures =
             interface_function_signatures(interface, function_name, arg_types.len());
         let contextual_args = contextualize_imported_call_literals(

@@ -296,10 +296,11 @@ pub(crate) fn core_receiver_method_dispatch_signatures(
 ) -> HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>> {
     let local_aliases = collect_syntax_type_aliases(module);
     let imported_names = imported_type_names_for_module(module, resolved);
-    let mut alias_names = collect_syntax_type_names(module);
-    alias_names.extend(imported_aliases.keys().cloned());
-    alias_names.extend(resolved.imported_types.keys().cloned());
-    alias_names.extend(primitive_type_names());
+    let alias_names = visible_type_names(
+        collect_syntax_type_names(module),
+        resolved,
+        imported_aliases,
+    );
 
     collect_syntax_receiver_method_dispatch_signatures_with_imports(
         module,

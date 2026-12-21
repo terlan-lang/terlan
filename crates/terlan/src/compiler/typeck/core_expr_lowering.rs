@@ -362,7 +362,12 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             return Some(CoreExpr::Intrinsic(call));
         }
     };
-    let receiver = core_expr_from_syntax(callee.children.first()?)?;
+    let (receiver, arguments) = if callee.kind == SyntaxExprKind::FieldAccess {
+        (callee.children.first()?, arguments)
+    } else {
+        arguments.split_first()?
+    };
+    let receiver = core_expr_from_syntax(receiver)?;
     let consumed = checked
         .fixed_keys
         .map_or(0, |operation| operation.consumed());

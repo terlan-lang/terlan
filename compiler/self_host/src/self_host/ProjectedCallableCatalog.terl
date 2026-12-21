@@ -12,7 +12,7 @@ import self_host.ProjectedCallableSyntax.{CallableDeclaration}.
 import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, DeclarationClass, FunctionDeclaration, MethodDeclaration, StructDeclaration, TraitImplDeclaration, TypeDeclaration}.
 import self_host.TraitSyntax.{TraitMethodSyntax, TraitSyntax}.
 import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, ImportPayload, MethodPayload, StructPayload, TraitPayload, TypePayload, TypedDeclarationPayload}.
-import self_host.{BackendSyntax, ConstructorSyntax, Delimited, ModuleInterfaceSyntax, ParameterSyntax, ProjectedCallableSyntax, TypedModuleSyntax}.
+import self_host.{BackendSyntax, ConstructorSyntax, Delimited, FunctionSyntax, ModuleInterfaceSyntax, ParameterSyntax, ProjectedCallableSyntax, TypedModuleSyntax}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
@@ -214,10 +214,7 @@ local_function_payload(
                     parameters_variadic(function.typed_parameters),
                     callable_type_parameters(value.symbol_name),
                     parameter_types(function.typed_parameters),
-                    selected_return_type(
-                        function.return_type.valid,
-                        function.return_type.syntax.text,
-                    ),
+                    function.declared_result(),
                     declaration_offset(value),
                 ),
             ];
@@ -769,9 +766,9 @@ is_constructor_callable_class(value: DeclarationClass): Bool ->
 is_callable_symbol(value: ExportedSymbol): Bool ->
     value.owner == None and is_callable_class(value.class)
         or value.owner != None
-    and (value.class == MethodDeclaration
-    or value.class == TraitImplDeclaration
-    or value.class == TypeDeclaration and value.arity > 0).
+            and (value.class == MethodDeclaration
+                or value.class == TraitImplDeclaration
+                or value.class == TypeDeclaration and value.arity > 0).
 
 class_kind(value: DeclarationClass): String ->
     case value {

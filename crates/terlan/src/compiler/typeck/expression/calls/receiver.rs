@@ -5,7 +5,8 @@ use crate::support::record_property_projection::{overlapping_property_types, Pro
 mod bound_dispatch;
 mod defaults;
 pub(super) use defaults::{
-    receiver_method_candidates_accepting_call, validate_required_defaulted_receiver_call_args,
+    receiver_candidates_for_arity, receiver_method_candidates_accepting_call,
+    validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
 use bound_dispatch::{infer_current_bound_receiver_call, visible_receiver_trait_names};
@@ -22,7 +23,7 @@ pub(super) use keyed::{
 
 /// Dynamic is assignable to a parameter, but cannot select a concrete
 /// provider. Only a declaration explicitly accepting Dynamic can own the call.
-fn accepts_receiver(actual: &Type, declared: &Type) -> bool {
+pub(super) fn accepts_receiver(actual: &Type, declared: &Type) -> bool {
     !matches!(actual, Type::Dynamic) || matches!(declared, Type::Dynamic)
 }
 
@@ -803,8 +804,12 @@ pub(super) fn infer_syntax_primitive_receiver_method_call(
     if !validate_named_call_args(method, &expr.arg_names, &param_names, errors) {
         return Some(Type::Dynamic);
     }
-    let effective_arg_types =
-        reorder_named_call_arg_types(arg_types, &expr.arg_names, &param_names);
+    let Some(effective_arg_types) =
+        reorder_named_call_arg_types(arg_types, &expr.arg_names, &param_names)
+    else {
+        errors.push(format!("incomplete named arguments for call to `{method}`"));
+        return Some(Type::Dynamic);
+    };
 
     infer_function_with_explicit_type_args(
         &scheme,
