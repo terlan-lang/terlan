@@ -495,8 +495,9 @@ pub enum Expr {
     List(Vec<Expr>),
     ListCons(Box<Expr>, Box<Expr>),
     Array(Vec<Expr>),
-    Index(Box<Expr>, Box<Expr>),
+    Index(Box<Expr>, Box<Expr>, Span),
     IndexAssign {
+        span: Span,
         collection: Box<Expr>,
         index: Box<Expr>,
         value: Box<Expr>,

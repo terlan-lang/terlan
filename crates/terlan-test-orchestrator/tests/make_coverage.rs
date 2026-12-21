@@ -162,6 +162,11 @@ fn fixture() -> Fixture {
     );
     write(
         root,
+        "terlan/tests/integration_types.rs",
+        "#[test] fn types() { terlan::record(\"terlan-integration-types\"); }\n",
+    );
+    write(
+        root,
         "support/Cargo.toml",
         "[package]\nname=\"support\"\nversion=\"0.0.0\"\nedition=\"2021\"\n",
     );

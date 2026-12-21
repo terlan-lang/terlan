@@ -49,9 +49,9 @@ use overloads::{
 use sql::{
     infer_sql_form_result_type, validate_sql_form_parameter_types, validate_sql_form_row_type,
 };
-pub(super) use values::infer_singleton_alias_value;
 use values::infer_syntax_var;
 pub(crate) use values::is_constructor_name;
+pub(super) use values::{exported_singleton_atom, infer_singleton_alias_value};
 
 use super::*;
 
@@ -60,6 +60,12 @@ pub(super) fn check_type_alias_implication_bounds(
     ctx: &ExprInferContext<'_>,
 ) -> Vec<String> {
     function_inference::check_type_alias_implication_bounds(ty, ctx)
+}
+
+/// Dynamic is assignable to a parameter, but cannot select a concrete
+/// provider. Only a declaration explicitly accepting Dynamic can own the call.
+fn accepts_dispatch_type(actual: &Type, declared: &Type) -> bool {
+    !matches!(actual, Type::Dynamic) || matches!(declared, Type::Dynamic)
 }
 
 /// Shared expression-inference context for one module.
@@ -106,6 +112,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) current_bounds: &'a [FunctionBound],
     pub(super) current_type_parameters: &'a HashMap<TypeVarId, &'a str>,
+    pub(super) command_body: Option<&'a SyntaxExprOutput>,
     pub(super) rigid_type_parameters: &'a HashMap<TypeVarId, &'a str>,
     pub(super) argument_sources: Option<(&'a CoreBindingIdentityEvidence, &'a SyntaxModuleOutput)>,
     pub(super) current_constructor_target: Option<&'a str>,

@@ -19,19 +19,7 @@ mod opaque_values;
 #[path = "core_lowering/receiver_defaults.rs"]
 mod receiver_defaults;
 
-/// Lowers resolved formal compiler state to the current core boundary.
-///
-/// Inputs:
-/// - `resolved` compiler module produced by resolution and typechecking.
-///
-/// Output:
-/// - Deterministic backend-neutral `CoreModule` payload.
-///
-/// Transformation:
-/// - Copies the resolver interface into the core artifact and retains the
-///   canonical module name.
-/// - This function intentionally does not include backend-specific calls,
-///   Vm syntax, or JVM/JS encoding assumptions.
+/// Builds backend-neutral Core declarations from the resolved interface.
 pub fn lower_resolved_module_to_core(resolved: &ResolvedModule) -> CoreModule {
     let imports = lower_core_imports(resolved);
     let exports = lower_core_exports(&resolved.interface);
@@ -67,21 +55,7 @@ pub fn lower_resolved_module_to_core(resolved: &ResolvedModule) -> CoreModule {
     core
 }
 
-/// Lowers syntax-output plus resolved formal compiler state to CoreIR.
-///
-/// Inputs:
-/// - `module`: compiler-facing syntax output produced from the canonical syntax
-///   contract.
-/// - `resolved`: resolver artifact after formal typechecking.
-///
-/// Output:
-/// - Deterministic backend-neutral `CoreModule` payload with function clause
-///   and expression summaries.
-///
-/// Transformation:
-/// - Starts from the resolver/interface Core boundary, attaches syntax contract
-///   identity, and overlays syntax-output function clauses as Core summaries
-///   without encoding backend syntax or emitted Vm forms.
+/// Attaches checked clauses and expression metadata to the module interface.
 pub fn lower_syntax_module_output_to_core(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
@@ -216,7 +190,12 @@ pub fn lower_syntax_module_output_to_core(
     let binding_identities = analyze_syntax_bindings(&prepared_module).evidence;
     // Atom lowering adds local aliases on a private copy. Receiver dispatch and
     // nominal qualification must see only the imports of this resolved module.
-    imported_atoms::canonicalize(&mut prepared_module, resolved, &aliases);
+    imported_atoms::canonicalize(
+        &mut prepared_module,
+        resolved,
+        &aliases,
+        &import_maps.module_aliases,
+    );
     let module = &prepared_module;
     core.functions = core_syntax_functions(module, resolved);
     for (arity, source) in receiver_sources {
@@ -331,20 +310,8 @@ pub fn lower_syntax_module_output_to_core(
     core
 }
 
-/// Canonicalizes source-visible module aliases before syntax-to-Core lowering.
-///
-/// Inputs:
-/// - `module`: the prepared syntax clone used only for CoreIR construction.
-/// - `aliases`: resolver/typechecker import aliases mapped to provider modules.
-///
-/// Output:
-/// - Function and method expressions carry canonical provider module names.
-///
-/// Transformation:
-/// - Preserves checked host argument conversions and rewrites the structured
-///   `remote` field recursively. Source text and the caller's syntax tree remain
-///   untouched. This lets intrinsic lookup use semantic module identity while
-///   preserving ordinary imported source such as `Process.yield_now()`.
+/// Resolve imported calls on the prepared syntax clone so intrinsic selection
+/// uses canonical providers and preserves checked argument conversions.
 fn canonicalize_core_module_aliases(
     module: &mut SyntaxModuleOutput,
     aliases: &HashMap<String, String>,

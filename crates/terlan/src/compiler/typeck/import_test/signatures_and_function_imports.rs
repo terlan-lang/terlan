@@ -181,6 +181,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         current_bounds: &[],
         current_type_parameters: &HashMap::new(),
         rigid_type_parameters: &HashMap::new(),
+        command_body: None,
         argument_sources: None,
         current_constructor_target: None,
         trait_lookup_cache: &trial_trait_cache,

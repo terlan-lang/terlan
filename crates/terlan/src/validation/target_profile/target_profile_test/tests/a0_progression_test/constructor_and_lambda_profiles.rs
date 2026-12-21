@@ -368,7 +368,7 @@ module profile_test_a0_17_let_expr.\n\npub calc(x: Int): Int ->\n    let y = x +
 pub(super) fn target_profile_accepts_index_access_for_a0_19_vm_profile() {
     let module = lower(
         "\
-module profile_test_a0_19_index_access.\n\npub first(values: Dynamic): Dynamic ->\n    values[0].\n",
+module profile_test_a0_19_index_access.\n\npub first(values: List[Int]): Int ->\n    values[0].\n",
         "src/profile_test_a0_19_index_access.terl",
     );
 

@@ -181,74 +181,8 @@ pub(super) fn signature_storage_type(text: &str) -> Option<CoreType> {
     if text.trim().parse::<i64>().is_ok() {
         Some(CoreType::Int)
     } else {
-        core_type_from_source_text(text)
+        core_type_from_text(text)
     }
-}
-
-/// Parses backend-relevant source types whose generic arguments include
-/// compile-time integer constants. CoreType intentionally has no executable
-/// numeric type, so the constant is retained as a nominal substitution token;
-/// transparent aliases such as `Bits[3] = BinaryDescriptor` erase it while an
-/// ABI that truly depends on the constant remains unsupported.
-pub(super) fn core_type_from_source_text(text: &str) -> Option<CoreType> {
-    core_type_from_text(text).or_else(|| {
-        let text = text.trim();
-        let open = text.find('[')?;
-        let constructor = text[..open].trim();
-        let inner = text.get(open + 1..text.len().checked_sub(1)?)?;
-        if !text.ends_with(']')
-            || constructor.is_empty()
-            || !constructor
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.'))
-        {
-            return None;
-        }
-        let args = split_type_arguments(inner)?
-            .into_iter()
-            .map(|arg| {
-                core_type_from_source_text(arg).or_else(|| {
-                    arg.chars()
-                        .all(|ch| ch.is_ascii_digit())
-                        .then(|| CoreType::Named(format!("$const:{arg}")))
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
-        Some(CoreType::Apply {
-            constructor: constructor.to_string(),
-            args,
-        })
-    })
-}
-
-pub(super) fn split_type_arguments(text: &str) -> Option<Vec<&str>> {
-    let mut depth = 0_usize;
-    let mut start = 0_usize;
-    let mut args = Vec::new();
-    for (index, ch) in text.char_indices() {
-        match ch {
-            '[' | '{' | '(' => depth = depth.checked_add(1)?,
-            ']' | '}' | ')' => depth = depth.checked_sub(1)?,
-            ',' if depth == 0 => {
-                let arg = text[start..index].trim();
-                if arg.is_empty() {
-                    return None;
-                }
-                args.push(arg);
-                start = index + ch.len_utf8();
-            }
-            _ => {}
-        }
-    }
-    if depth != 0 {
-        return None;
-    }
-    let arg = text[start..].trim();
-    if arg.is_empty() {
-        return None;
-    }
-    args.push(arg);
-    Some(args)
 }
 
 pub(super) fn find_alias<'a>(

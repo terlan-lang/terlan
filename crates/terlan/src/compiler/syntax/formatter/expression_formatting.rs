@@ -359,7 +359,7 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                 format_assignment_child(tail, 0)
             )
         }
-        Expr::Index(value, index) => {
+        Expr::Index(value, index, _) => {
             format!(
                 "{}[{}]",
                 format_postfix_base(value, 0),
@@ -370,6 +370,7 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
             collection,
             index,
             value,
+            ..
         } => format!(
             "{}[{}] = {}",
             format_postfix_base(collection, 0),

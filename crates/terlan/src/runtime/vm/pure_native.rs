@@ -11,7 +11,6 @@ mod thread_neutral;
 
 #[cfg(test)]
 #[path = "pure_native/multicore_model_test.rs"]
-#[cfg(test)]
 mod multicore_model_test;
 
 use std::path::Path;
@@ -168,6 +167,11 @@ impl<'a> PureNativeExecutionContext<'a> {
 
 /// Runtime-side driver for one admitted native image.
 pub(crate) trait NativeImageBackend: std::fmt::Debug + Send + Sync {
+    /// Optional source declaration from the admitted image, for errors only.
+    fn continuation_location(&self, _id: u64) -> Option<&str> {
+        None
+    }
+
     /// Reports whether this backend validates managed captures before replacing
     /// payload-free union references with compact continuation words.
     fn admits_compact_managed_continuation_captures(&self) -> bool {
@@ -204,65 +208,59 @@ pub(crate) trait NativeImageBackend: std::fmt::Debug + Send + Sync {
     /// Materializes one validated native result through its owning runtime.
     fn decode_result(
         &self,
-        context: &PureNativeExecutionContext<'_>,
+        _context: &PureNativeExecutionContext<'_>,
         result_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<ReplValue, String> {
-        let _ = context;
         decode_native_value(result_type, value)
     }
 
     /// Materializes one typed transition payload from backend-owned storage.
     fn decode_transition_value(
         &self,
-        context: &PureNativeExecutionContext<'_>,
+        _context: &PureNativeExecutionContext<'_>,
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<ReplValue, String> {
-        let _ = context;
         decode_native_value(boundary_type, value)
     }
 
     /// Allocates one VM-owned mailbox value into backend-owned actor storage.
     fn encode_transition_value(
         &mut self,
-        context: &mut PureNativeExecutionContext<'_>,
+        _context: &mut PureNativeExecutionContext<'_>,
         boundary_type: &TvmBoundaryType,
         value: &ReplValue,
     ) -> Result<i64, String> {
-        let _ = context;
         encode_transport_value(boundary_type, value)
     }
 
     /// Copies one managed transition word into receiver-owned mailbox storage.
     fn copy_transition_value(
         &mut self,
-        context: &mut PureNativeExecutionContext<'_>,
-        recipient_id: u64,
-        boundary_type: &TvmBoundaryType,
-        value: i64,
+        _context: &mut PureNativeExecutionContext<'_>,
+        _recipient_id: u64,
+        _boundary_type: &TvmBoundaryType,
+        _value: i64,
     ) -> Result<Option<VmManagedMailboxToken>, String> {
-        let _ = (context, recipient_id, boundary_type, value);
         Ok(None)
     }
 
     /// Rolls back a managed graph when mailbox admission rejects publication.
     fn rollback_transition_value(
         &mut self,
-        context: &mut PureNativeExecutionContext<'_>,
-        fragment: VmManagedMailboxToken,
+        _context: &mut PureNativeExecutionContext<'_>,
+        _fragment: VmManagedMailboxToken,
     ) -> Result<(), String> {
-        let _ = (context, fragment);
         Ok(())
     }
 
     /// Releases a precise managed root after its mailbox token is consumed.
     fn consume_transition_value(
         &mut self,
-        context: &mut PureNativeExecutionContext<'_>,
-        fragment: VmManagedMailboxToken,
+        _context: &mut PureNativeExecutionContext<'_>,
+        _fragment: VmManagedMailboxToken,
     ) -> Result<(), String> {
-        let _ = (context, fragment);
         Ok(())
     }
 
@@ -292,9 +290,8 @@ pub(crate) trait NativeImageBackend: std::fmt::Debug + Send + Sync {
     /// Releases one actor's backend-owned state without disturbing sibling actors.
     fn shutdown_owner(
         &mut self,
-        context: &mut PureNativeExecutionContext<'_>,
+        _context: &mut PureNativeExecutionContext<'_>,
     ) -> Result<(), String> {
-        let _ = context;
         self.shutdown()
     }
 
@@ -965,7 +962,6 @@ fn native_status_error(status: i32) -> String {
 
 #[cfg(test)]
 #[path = "pure_native_transport_test.rs"]
-#[cfg(test)]
 mod pure_native_transport_test;
 
 #[cfg(test)]

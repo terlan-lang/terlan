@@ -12,38 +12,41 @@ fn open_result(ty: &CoreType) -> bool {
         || matches!(ty, CoreType::Named(name) if name == "Dynamic")
 }
 
+const INPUT_PREFIX: &str = "$native_input_";
+
+/// Storage parameters follow source binders and cannot be supplied by callers.
+pub(in crate::compiler::native_ir) fn declared_parameters(parameters: &[String]) -> &[String] {
+    let count = parameters
+        .iter()
+        .take_while(|name| !name.starts_with(INPUT_PREFIX))
+        .count();
+    &parameters[..count]
+}
+
 /// Open value parameters have no single native calling convention. Give
 /// each independent input a private storage parameter, then let the ordinary
 /// bounded monomorphizer instantiate it from checked calls. The result is
 /// recovered from the specialized body, never guessed from the first input.
 ///
-/// A public trait implementation exposes a dispatch identity, not a native
-/// entry point. Its checked owner stays Dynamic while the generated method
-/// gets a concrete storage type at each call. Ordinary exported signatures,
-/// foreign bindings and generated witnesses keep their declared ABI.
+/// Generic functions and trait methods already specialize at checked calls.
+/// Keep their source binders and dispatch identity intact when adding storage
+/// parameters. Concrete exports and native bindings keep their declared ABI.
 pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
     for function in cores.iter_mut().flat_map(|core| &mut core.functions) {
         if function.source.is_none()
             || function.native_operation.is_some()
-            || !function.generic_params.is_empty()
             || function.clauses.is_empty()
-            || function.receiver_method
         {
             continue;
         }
-        if let Some(identity) = &function.trait_method {
-            if !identity.has_receiver
-                || !matches!(
-                    function
-                        .params
-                        .first()
-                        .and_then(|param| param.core_ty.as_ref()),
-                    Some(CoreType::Dynamic)
-                )
-            {
-                continue;
-            }
-        } else if function.public {
+        let trait_receiver = function
+            .trait_method
+            .as_ref()
+            .is_some_and(|id| id.has_receiver);
+        if function.generic_params.is_empty()
+            && !trait_receiver
+            && (function.public || function.receiver_method || function.trait_method.is_some())
+        {
             continue;
         }
         for (index, parameter) in function.params.iter_mut().enumerate() {
@@ -53,7 +56,7 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
             ) {
                 continue;
             }
-            let name = format!("$native_input_{index}");
+            let name = format!("{INPUT_PREFIX}{index}");
             parameter.core_ty = Some(CoreType::Named(name.clone()));
             parameter.ty.clone_from(&name);
             function.generic_params.push(name);

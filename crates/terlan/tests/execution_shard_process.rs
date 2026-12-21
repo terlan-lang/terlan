@@ -353,7 +353,12 @@ fn native_test_keeps_its_generation_across_toolchain_publication() {
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
-    for mode in ["siblings", "explicit", "selector-switched"] {
+    for mode in [
+        "siblings",
+        "explicit",
+        "selector-switched",
+        "symlinked-parent",
+    ] {
         let compiler = Path::new(env!("CARGO_BIN_EXE_terlc"));
         let dir = tempfile::tempdir_in(compiler.parent().unwrap()).unwrap();
         let root = dir.path();
@@ -361,9 +366,16 @@ fn native_test_keeps_its_generation_across_toolchain_publication() {
         fs::create_dir(&bin).unwrap();
         // Model the instant after exec has selected the first compiler but
         // before that process can open any explicitly configured companions.
-        let original = if mode == "selector-switched" {
+        let original = if matches!(mode, "selector-switched" | "symlinked-parent") {
             use std::os::unix::fs::symlink;
-            let store = bin.join(".terlan-generations");
+            let public = if mode == "symlinked-parent" {
+                let public = root.join("public");
+                symlink(&bin, &public).unwrap();
+                public
+            } else {
+                bin.clone()
+            };
+            let store = public.join(".terlan-generations");
             let first = store.join("g.first");
             let second = store.join("g.second");
             fs::create_dir_all(&first).unwrap();
@@ -473,10 +485,20 @@ fn compiler_forwards_script_progress_before_success_and_failure() {
 
     for (finish, code) in [("true", 0), ("false", 1)] {
         let dir = tempfile::tempdir().unwrap();
+        // Cross the response frame limit with a scalar spanning the
+        // read buffer boundary. The receiver checks one line at a time.
+        let line = format!("{}🚀", "x".repeat(8189));
+        let repeats = if code == 0 { 2049 } else { 0 };
         let script = r#"import std.core.Unit.
 import std.io.Console.{eprintln, println}.
 import std.io.File.{exists}.
 import std.time.Clock.{sleep_ms}.
+
+emit(left: Int): Unit ->
+    if {
+        left <= 0 -> eprintln("finished");
+        _ -> let _sent = eprintln("LINE"); emit(left - 1)
+    }.
 
 acknowledged(left: Int): Bool ->
     if {
@@ -488,13 +510,16 @@ acknowledged(left: Int): Bool ->
 eprintln("started");
 assert(acknowledged(400));
 println("data");
-eprintln("finished");
+emit(REPEATS);
 assert(FINISH);
 Unit.
 "#;
         std::fs::write(
             dir.path().join("Progress.terls"),
-            script.replace("FINISH", finish),
+            script
+                .replace("FINISH", finish)
+                .replace("LINE", &line)
+                .replace("REPEATS", &repeats.to_string()),
         )
         .unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_terlc"))
@@ -521,10 +546,20 @@ Unit.
         stderr.read_line(&mut diagnostic).unwrap();
         let live = child.try_wait().unwrap().is_none();
         std::fs::write(dir.path().join("received"), []).unwrap();
+        let mut actual = String::new();
+        let expected = format!("{line}\n");
+        for index in 0..repeats {
+            actual.clear();
+            stderr.read_line(&mut actual).unwrap();
+            assert!(actual == expected, "corrupt or missing diagnostic {index}");
+        }
         stderr.read_to_string(&mut diagnostic).unwrap();
         let result = child.wait_with_output().unwrap();
         assert_eq!(result.status.code(), Some(code), "{diagnostic}");
         assert!(live, "{diagnostic}");
+        if code == 0 {
+            assert_eq!(diagnostic, "started\nfinished\n");
+        }
         assert_eq!(result.stdout, b"data\n", "{diagnostic}");
         assert!(
             diagnostic.starts_with("started\nfinished\n"),
@@ -609,4 +644,112 @@ fn command_publication_keeps_shared_tool_inodes_unchanged() {
     assert!(fs::read_to_string(root.join("used"))
         .unwrap()
         .contains("worker"));
+}
+
+#[test]
+fn resume_budget_locates_the_fold_and_counts_only_uninterrupted_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |body: &str, limit: u32| {
+        let source = format!(
+            r#"import std.core.Unit.
+import std.io.Console.{{eprintln, println}}.
+
+sum(left: Int, acc: Int): Int ->
+    if {{
+        left <= 0 -> acc;
+        _ -> sum(left - 1, acc + left)
+    }}.
+
+{body}
+assert(total == 450015000);
+println("complete");
+Unit.
+"#
+        );
+        std::fs::write(dir.path().join("Fold.terls"), source).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .env_remove("TERLAN_RUN_STDIO")
+            .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+            .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+            .env("TERLAN_VM_MAX_NATIVE_RESUMES", limit.to_string())
+            .current_dir(dir.path())
+            .args(["run", "Fold.terls"])
+            .output()
+            .unwrap()
+    };
+    let whole = "let total = sum(30000, 0);";
+    for (prefix, reason) in [
+        ("", "native entry"),
+        ("eprintln(\"begin\");", "completed Capability"),
+    ] {
+        let output = run(&format!("{prefix}\n{whole}"), 3);
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{report}");
+        for fragment in [
+            "error[pure_native_resume_budget]",
+            "3 continuation resumes",
+            "executing Yield",
+            "script.Fold.sum/2",
+            "Fold.terls",
+            reason,
+        ] {
+            assert!(report.contains(fragment), "missing {fragment} in {report}");
+        }
+        assert!(output.stdout.is_empty());
+    }
+    let parts = r#"let first = sum(10000, 0);
+eprintln("one");
+let second = sum(10000, first + 100000000);
+eprintln("two");
+let total = sum(10000, second + 200000000);"#;
+    for (body, limit, diagnostics) in [(whole, 32, ""), (parts, 3, "one\ntwo\n")] {
+        let output = run(body, limit);
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{report}");
+        assert_eq!(report, diagnostics);
+        assert_eq!(output.stdout, b"complete\n");
+    }
+}
+
+#[test]
+fn a_closed_diagnostic_pipe_stops_the_producer_without_panicking() {
+    use std::process::Stdio;
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.core.Unit.
+import std.io.Console.{eprintln}.
+import std.io.File.{write_text}.
+import std.time.Clock.{sleep_ms}.
+
+eprintln("begin");
+let _wait = sleep_ms(1500);
+let _late = write_text("late", "producer kept running");
+Unit.
+"#;
+    std::fs::write(dir.path().join("Sink.terls"), script).unwrap();
+    let run = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_terlc"));
+        command
+            .current_dir(dir.path())
+            .env_remove("TERLAN_RUN_STDIO")
+            .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+            .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+            .args(["run", "Sink.terls"]);
+        command
+    };
+    let late = dir.path().join("late");
+    let completed = run().output().unwrap();
+    assert!(
+        completed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&completed.stderr)
+    );
+    assert_eq!(completed.stderr, b"begin\n");
+    std::fs::remove_file(&late).unwrap();
+
+    let mut child = run().stderr(Stdio::piped()).spawn().unwrap();
+    drop(child.stderr.take());
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(1));
+    assert!(!late.exists());
 }

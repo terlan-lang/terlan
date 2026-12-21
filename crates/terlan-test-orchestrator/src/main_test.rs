@@ -197,6 +197,10 @@ fn hosted_workspace_scopes_are_disjoint_canonical_owners() {
             "workspace Terlan integration targets",
         ),
         (
+            "workspace-integration-types",
+            "workspace type integration targets",
+        ),
+        (
             "workspace-integration-support",
             "workspace support integration targets",
         ),
@@ -346,6 +350,22 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
 #[test]
 fn hosted_workspace_integration_owners_partition_packages() {
     let terlan = super::phase_plan::workspace_terlan_integration_arguments();
+    let types = super::phase_plan::workspace_types_integration_arguments();
+    let selected = |args: &[&'static str]| {
+        args.windows(2)
+            .filter_map(|pair| (pair[0] == "--test").then_some(pair[1]))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(selected(&types), ["integration_types"]);
+    assert_eq!(selected(&terlan), ["integration"]);
+    assert_eq!(
+        selected(&super::phase_plan::workspace_integration_arguments()),
+        [selected(&terlan), selected(&types)].concat()
+    );
+    assert!(types.windows(2).any(|args| args == ["-p", "terlan"]));
+    assert!(types
+        .windows(2)
+        .any(|args| args == ["--features", "terlan/validation-union"]));
     let support = super::phase_plan::workspace_support_integration_arguments();
 
     assert!(terlan.windows(2).any(|args| args == ["-p", "terlan"]));

@@ -140,6 +140,7 @@ pub(super) fn with_module_context<R>(
         current_bounds: &[],
         current_type_parameters: &HashMap::new(),
         rigid_type_parameters: &HashMap::new(),
+        command_body: None,
         argument_sources: None,
         current_constructor_target: None,
         trait_lookup_cache: &trait_lookup_cache,

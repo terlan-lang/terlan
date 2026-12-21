@@ -16,7 +16,7 @@ pub(super) fn rewrite_type_refs_in_expr(expr: &mut Expr, replacements: &BTreeMap
             }
         }
         Expr::ListCons(left, right)
-        | Expr::Index(left, right)
+        | Expr::Index(left, right, _)
         | Expr::BinaryOp { left, right, .. } => {
             rewrite_type_refs_in_expr(left, replacements);
             rewrite_type_refs_in_expr(right, replacements);
@@ -25,6 +25,7 @@ pub(super) fn rewrite_type_refs_in_expr(expr: &mut Expr, replacements: &BTreeMap
             collection,
             index,
             value,
+            ..
         } => {
             rewrite_type_refs_in_expr(collection, replacements);
             rewrite_type_refs_in_expr(index, replacements);

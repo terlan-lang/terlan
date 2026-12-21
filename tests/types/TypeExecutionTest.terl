@@ -214,3 +214,36 @@ pub independent_arguments(): Bool ->
         and passthrough(false) == false
         and passthrough("value") == "value"
         and both(4, "ok").
+
+keep_value[T](value: T, tag: Dynamic): T ->
+    value.
+
+with_term[T](tag: Term, value: T): T ->
+    value.
+
+with_number[T](value: T, count: Number): T ->
+    value.
+
+@test
+pub independent_storage_does_not_change_generic_arity(): Bool ->
+    keep_value(42, "hello") == 42
+        and keep_value[Int](42, false) == 42
+        and keep_value[String]("ok", 1) == "ok"
+        and with_term[Int]("tag", 42) == 42
+        and with_term(3, "ok") == "ok"
+        and with_number[Bool](true, 1.5)
+        and with_number("ok", 2) == "ok".
+
+pub struct Slot[T] {
+    item: T,
+}.
+
+pub (slot: Slot[T]) keep[U](value: U, tag: Dynamic): U ->
+    value.
+
+@test
+pub receiver_arguments_exclude_private_storage_parameters(): Bool ->
+    let slot = Slot {item: 41};
+    slot.keep(42, true) == 42
+        and slot.keep[String]("ok", 1) == "ok"
+        and slot.keep[Int, Bool](true, "valid").

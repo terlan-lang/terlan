@@ -76,13 +76,14 @@ pub(super) fn check_trait_impl_methods(
         } else {
             parameters.extend(method.generic_params.iter().cloned());
         }
+        let (_, receiver_command, internal_return) = implementation_receiver(method);
         let Some((scheme, binders)) = function_decl_with_binders(
             &method
                 .params
                 .iter()
                 .map(|param| param.annotation.text.clone())
                 .collect::<Vec<_>>(),
-            &method.return_type.text,
+            internal_return,
             &parameters,
             &bounds,
             TypeResolutionEnvironment {
@@ -119,6 +120,7 @@ pub(super) fn check_trait_impl_methods(
         check_syntax_callable_clauses(
             CallableDeclaration {
                 label: &format!("impl method {}", method.name),
+                receiver_command,
                 name: &method.name,
                 params: &method.params,
                 clauses: &method.clauses,

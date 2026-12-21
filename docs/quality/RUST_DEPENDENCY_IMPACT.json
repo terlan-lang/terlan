@@ -645,7 +645,8 @@
   "integration_test_policy": {
     "maximum_targets": 13,
     "targets": [
-      "integration"
+      "integration",
+      "integration_types"
     ]
   },
   "production_cross_domain_edges": [
@@ -838,12 +839,12 @@
     },
     {
       "name": "commands",
-      "physical_lines": 175584,
+      "physical_lines": 175586,
       "rust_files": 503
     },
     {
       "name": "compiler",
-      "physical_lines": 226610,
+      "physical_lines": 226605,
       "rust_files": 653
     },
     {
@@ -883,8 +884,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 145967,
-      "rust_files": 707
+      "physical_lines": 146546,
+      "rust_files": 708
     },
     {
       "name": "root:accelerator_contract",
@@ -903,7 +904,7 @@
     },
     {
       "name": "root:command_tools",
-      "physical_lines": 247,
+      "physical_lines": 268,
       "rust_files": 1
     },
     {
@@ -983,7 +984,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 151832,
+      "physical_lines": 151906,
       "rust_files": 524
     },
     {
@@ -1013,7 +1014,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 4828,
+      "physical_lines": 4798,
       "rust_files": 17
     }
   ],
@@ -1445,7 +1446,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87052,
+      "physical_lines": 87054,
       "rust_files": 369
     },
     {
@@ -1455,7 +1456,7 @@
     },
     {
       "name": "tests",
-      "physical_lines": 10678,
+      "physical_lines": 10660,
       "rust_files": 25
     },
     {
@@ -1465,7 +1466,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 2022,
+      "physical_lines": 2042,
       "rust_files": 9
     }
   ],

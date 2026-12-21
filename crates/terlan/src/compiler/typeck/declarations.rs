@@ -167,6 +167,7 @@ pub(super) fn check_syntax_module_functions(
                 check_syntax_callable_clauses(
                     CallableDeclaration {
                         label: &format!("function {}", name),
+                        receiver_command: false,
                         name,
                         params,
                         clauses,
@@ -292,6 +293,8 @@ pub(super) fn check_syntax_module_functions(
                 check_syntax_callable_clauses(
                     CallableDeclaration {
                         label: &format!("receiver method {}", name),
+                        receiver_command: receiver.is_mutable
+                            && is_unit_type_text(&return_type.text),
                         name,
                         params: &receiver_first_params,
                         clauses: &receiver_method_clauses_with_bindings(receiver, params, clauses),
@@ -840,22 +843,7 @@ pub(super) fn receiver_method_clauses_with_bindings(
         .collect()
 }
 
-/// Selects the internal body-check return type for receiver methods.
-///
-/// Inputs:
-/// - `receiver`: source receiver parameter, including the contextual `mut`
-///   marker.
-/// - `return_type`: source-visible method return type annotation.
-///
-/// Output:
-/// - Receiver type text for command-style mutable receiver methods declared as
-///   returning `Unit`; otherwise the original source return type.
-///
-/// Transformation:
-/// - Models the first P0.2c executable ABI slice: command-style mutable receiver
-///   methods expose `Unit` at the source level but must produce the updated
-///   receiver value internally so backend lowering has a concrete value to
-///   rebind.
+/// A mutable Unit command supplies the replacement receiver to its caller.
 pub(super) fn mutable_receiver_internal_return_type<'a>(
     receiver: &'a SyntaxParamOutput,
     return_type: &'a SyntaxTypeOutput,
@@ -867,18 +855,7 @@ pub(super) fn mutable_receiver_internal_return_type<'a>(
     }
 }
 
-/// Checks whether a type annotation names Terlan `Unit`.
-///
-/// Inputs:
-/// - `text`: source type annotation text.
-///
-/// Output:
-/// - `true` when `text` is the compact source spelling `Unit`.
-///
-/// Transformation:
-/// - Normalizes whitespace using the same type-text comparison helper used by
-///   trait/receiver validation; this intentionally does not treat arbitrary
-///   aliases as `Unit`.
+/// Only an explicit Unit contract selects the command ABI.
 pub(super) fn is_unit_type_text(text: &str) -> bool {
     trait_type_text_equal(text, "Unit")
 }
@@ -914,6 +891,7 @@ pub(super) fn is_unit_type_text(text: &str) -> bool {
 ///   declared return type. The same path is used for normal functions and
 ///   explicit trait impl methods so adapter bodies cannot bypass typechecking.
 struct CallableDeclaration<'a> {
+    receiver_command: bool,
     label: &'a str,
     name: &'a str,
     params: &'a [SyntaxParamOutput],
@@ -937,3 +915,18 @@ struct CallableCheckEnvironment<'a> {
 #[path = "declarations/callable_checks.rs"]
 mod callable_checks;
 use callable_checks::check_syntax_callable_clauses;
+
+/// Keep the internal write-back result and the source-level Unit result
+/// together for concrete and structural implementations.
+pub(super) fn implementation_receiver(
+    method: &crate::terlan_syntax::SyntaxImplMethodOutput,
+) -> (bool, bool, &str) {
+    let Some(receiver) = method.params.first().filter(|_| method.has_receiver) else {
+        return (false, false, &method.return_type.text);
+    };
+    (
+        receiver.is_mutable,
+        receiver.is_mutable && is_unit_type_text(&method.return_type.text),
+        mutable_receiver_internal_return_type(receiver, &method.return_type),
+    )
+}

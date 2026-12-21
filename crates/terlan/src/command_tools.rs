@@ -141,6 +141,23 @@ pub(crate) fn installation(compiler: &Path) -> Option<(&Path, &Path)> {
     .then_some((store.parent()?, generation))
 }
 
+/// Compare only the store above the moving selector. The installation
+/// directory may itself have been reached through a symlink.
+#[cfg(unix)]
+fn names_public_tool(path: &Path, store: &Path, name: &str) -> bool {
+    let suffix = Path::new("current").join(name);
+    path.ends_with(&suffix)
+        && path
+            .ancestors()
+            .nth(suffix.components().count())
+            .is_some_and(|parent| {
+                parent == store
+                    || parent
+                        .canonicalize()
+                        .is_ok_and(|resolved| resolved == store)
+            })
+}
+
 /// Launchers commonly supply the same public paths explicitly. Rebind
 /// exactly those aliases before creating any threads so recursive compiler
 /// commands inherit the original generation too. Leave independent tools alone.
@@ -149,7 +166,9 @@ fn pin_public_aliases(compiler: &Path) {
     let Some((_, generation)) = installation(compiler) else {
         return;
     };
-    let selector = generation.with_file_name("current");
+    let store = generation
+        .parent()
+        .expect("installation has a generation store");
     for (variable, name) in [
         ("TERLC", "terlc"),
         ("TERLAN_COMPILER", "terlc"),
@@ -160,9 +179,11 @@ fn pin_public_aliases(compiler: &Path) {
         let Some(configured) = env::var_os(variable).map(PathBuf::from) else {
             continue;
         };
-        let alias = selector.join(name);
         if configured.is_absolute()
-            && (configured == alias || configured.read_link().is_ok_and(|target| target == alias))
+            && (names_public_tool(&configured, store, name)
+                || configured.read_link().is_ok_and(|target| {
+                    names_public_tool(&configured.with_file_name(target), store, name)
+                }))
         {
             env::set_var(variable, generation.join(name));
         }

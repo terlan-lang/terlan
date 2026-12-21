@@ -5,7 +5,7 @@ pub(super) fn handle_reply(
     actors: &mut VmActorRuntime,
     context: &PureNativeExecutionContext<'_>,
     prepared: PreparedNativeCall,
-    mut resume_count: usize,
+    mut interval: super::super::thread_neutral::ResumeInterval,
     trace_call: VmNativeTraceCall,
     reply: TvmControlFrame,
 ) -> Result<PureNativeExecution, String> {
@@ -61,12 +61,23 @@ pub(super) fn handle_reply(
             validate_request_id(request_id, prepared.request_id)?;
             validate_owner_id(owner_id, prepared.owner_id)?;
             validate_transition_arguments(&operation, &arguments)?;
-            resume_count = next_resume_count(
-                resume_count,
+            interval.count = next_resume_count(
+                interval.count,
                 max_native_resume_count(),
                 continuation_id,
                 &operation,
-            )?;
+            )
+            .map_err(|error| {
+                let source = backend
+                    .continuation_location(continuation_id)
+                    .unwrap_or("unavailable");
+                let reset = interval.reset.as_ref().map_or_else(
+                    || "native entry".to_string(),
+                    |op| format!("completed {op:?}"),
+                );
+                format!("{error} Source: {source}. Last interval reset: {reset}.")
+            })?;
+            let resume_count = interval.count;
             let continuations = prepared.continuations.as_ref().ok_or_else(|| "error[pure_native_continuation_metadata]: transition has no admitted continuation table".to_string())?;
             let continuation = continuations.get(continuation_id).ok_or_else(|| format!("error[pure_native_continuation_unknown]: image yielded undeclared continuation {continuation_id}"))?;
             if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some()
@@ -107,7 +118,7 @@ pub(super) fn handle_reply(
                     super::super::thread_neutral::OwnedNativeResumeProgram {
                         result_type: prepared.result_type,
                         continuations: continuations.clone(),
-                        resume_count,
+                        interval,
                     },
                     trace_call,
                 ),

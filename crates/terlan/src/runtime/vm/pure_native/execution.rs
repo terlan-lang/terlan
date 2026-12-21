@@ -583,7 +583,7 @@ impl PureNativeBoundary {
             actors,
             context,
             prepared,
-            resume_state.resume_count,
+            resume_state.interval,
             resume_state.trace_call,
             reply,
         )

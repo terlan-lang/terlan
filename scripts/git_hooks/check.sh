@@ -49,7 +49,7 @@ if [[ -f Cargo.toml && "$hosted_source_preflight" == 0 \
   prepare_workspace_integration=true
   compiler_input_key=$(
     {
-      printf '%s\n' local-workspace-integration-v1 "$compiler_input_key"
+      printf '%s\n' local-workspace-integration-v2 "$compiler_input_key"
       git ls-files -s -z -- ':(glob)**/Cargo.toml'
     } | git hash-object --stdin
   )
@@ -217,7 +217,7 @@ build_exact_candidate_compiler() {
   if [[ "$prepare_workspace_integration" == true ]]; then
     # Cargo builds these tools again for integration if their transitive
     # features differ. Only prepare binaries here. The suite still runs them.
-    selection=(--workspace --test integration --features terlan/validation-union)
+    selection=(--workspace --test integration --test integration_types --features terlan/validation-union)
   fi
   cargo build --locked "${selection[@]}" \
     --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality

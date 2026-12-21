@@ -1,0 +1,20 @@
+//! End-to-end type checking and native lowering through the compiler CLI.
+
+#[path = "clause_signatures.rs"]
+mod clause_signatures;
+#[path = "direct_receivers.rs"]
+mod direct_receivers;
+#[path = "enum_joins.rs"]
+mod enum_joins;
+#[path = "js_receiver_alias.rs"]
+mod js_receiver_alias;
+#[path = "list_cons.rs"]
+mod list_cons;
+#[path = "literal_diagnostics.rs"]
+mod literal_diagnostics;
+#[path = "nested_joins.rs"]
+mod nested_joins;
+#[path = "receiver_capabilities.rs"]
+mod receiver_capabilities;
+#[path = "receiver_variables.rs"]
+mod receiver_variables;

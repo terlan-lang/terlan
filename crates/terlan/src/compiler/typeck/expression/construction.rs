@@ -264,9 +264,7 @@ pub(super) fn infer_syntax_field_access(
     errors: &mut Vec<String>,
     call: Option<Span>,
 ) -> Type {
-    if let Some(module_member) =
-        infer_imported_module_member_function_value(expr, locals, ctx, errors)
-    {
+    if let Some(module_member) = infer_imported_module_member_value(expr, locals, ctx, errors) {
         return module_member;
     }
 
@@ -529,28 +527,9 @@ pub(super) fn interface_field_type(
     Some(substitute_type_vars(&parsed, &mapping))
 }
 
-/// Infers `Module.function` as an imported function value.
-///
-/// Inputs:
-/// - `expr`: syntax-output field access that may have an imported module alias
-///   receiver and a function member name.
-/// - `ctx`: expression inference context containing module aliases and loaded
-///   imported interfaces.
-/// - `errors`: mutable diagnostic sink for malformed module-member references.
-///
-/// Output:
-/// - `Some(Type::Function)` when the receiver is an imported module alias and
-///   the module exposes exactly one public function with the requested name.
-/// - `Some(Type::Dynamic)` when the receiver is an imported module alias but
-///   the member is missing, ambiguous, or unparsable.
-/// - `None` when the expression is ordinary value field access.
-///
-/// Transformation:
-/// - Resolves the receiver name through module imports, reads the provider
-///   interface, parses the public function signature, and converts that
-///   signature into a first-class function value type without changing parser
-///   output.
-fn infer_imported_module_member_function_value(
+/// Resolve a qualified public singleton or function on a module receiver.
+/// Ordinary record fields use the caller's field lookup path.
+fn infer_imported_module_member_value(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
@@ -566,6 +545,9 @@ fn infer_imported_module_member_function_value(
         return Some(Type::Dynamic);
     };
 
+    if let Some(atom) = values::exported_singleton_atom(interface, member, ctx.aliases) {
+        return Some(Type::LiteralAtom(atom));
+    }
     let signatures = unique_public_member_signatures(interface, member);
     let [signature] = signatures.as_slice() else {
         if signatures.is_empty() {

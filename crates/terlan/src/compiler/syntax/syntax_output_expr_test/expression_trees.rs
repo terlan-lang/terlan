@@ -354,15 +354,13 @@ pub(super) fn syntax_output_preserves_let_expression_tree() {
 ///   is classified as expression syntax after the first semicolon.
 #[test]
 pub(super) fn syntax_output_parses_index_assignment_after_let_binding() {
-    let output = parse_module_as_syntax_output(
-        r#"
+    let source = r#"
         module let_index_assignment.
 
         update(source: List[Int]): List[Int] ->
-            let values = source; values[1] = 2; values.
-        "#,
-    )
-    .expect("syntax output let index assignment");
+            let values = source; values[1] = source[0]; values.
+        "#;
+    let output = parse_module_as_syntax_output(source).expect("syntax output let index assignment");
 
     let SyntaxDeclarationPayload::Function { clauses, .. } = &output.declarations[0].payload else {
         panic!("expected function declaration");
@@ -375,7 +373,15 @@ pub(super) fn syntax_output_parses_index_assignment_after_let_binding() {
     let sequence = &body.children[1];
     assert_eq!(sequence.kind, SyntaxExprKind::Sequence);
     assert_eq!(sequence.children.len(), 2);
-    assert_eq!(sequence.children[0].kind, SyntaxExprKind::IndexAssign);
+    let write = &sequence.children[0];
+    assert_eq!(write.kind, SyntaxExprKind::IndexAssign);
+    let read = &write.children[2];
+    assert_eq!(read.kind, SyntaxExprKind::Index);
+    assert_eq!(
+        &source[write.span.start..write.span.end],
+        "values[1] = source[0]"
+    );
+    assert_eq!(&source[read.span.start..read.span.end], "source[0]");
     assert_eq!(
         sequence.children[0].children[0].text.as_deref(),
         Some("values")

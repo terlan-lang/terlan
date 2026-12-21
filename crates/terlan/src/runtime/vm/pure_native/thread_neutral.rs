@@ -24,12 +24,19 @@ pub(super) struct OwnedNativeTransition {
     pub(super) capture_types: Vec<TvmBoundaryType>,
 }
 
+/// Uninterrupted work since entry or the last completed external transition.
+#[derive(Debug, Default)]
+pub(super) struct ResumeInterval {
+    pub(super) count: usize,
+    pub(super) reset: Option<TvmTransitionOperation>,
+}
+
 /// Immutable image metadata required to validate subsequent resume entries.
 #[derive(Debug)]
 pub(super) struct OwnedNativeResumeProgram {
     pub(super) result_type: TvmBoundaryType,
     pub(super) continuations: NativeContinuationTable,
-    pub(super) resume_count: usize,
+    pub(super) interval: ResumeInterval,
 }
 
 /// Owned native continuation state retained while its VM actor is parked.
@@ -52,7 +59,7 @@ pub(super) struct NativeResumeState {
     pub(super) values: Vec<i64>,
     pub(super) result_type: TvmBoundaryType,
     pub(super) continuations: NativeContinuationTable,
-    pub(super) resume_count: usize,
+    pub(super) interval: ResumeInterval,
     pub(super) trace_call: VmNativeTraceCall,
 }
 
@@ -99,7 +106,7 @@ impl PureNativeSuspension {
 
     /// Returns the number of transitions already resumed by this native call.
     pub(super) fn resume_count(&self) -> usize {
-        self.resume.resume_count
+        self.resume.interval.count
     }
 
     /// Returns the compact scalar and immediate capture count.
@@ -132,10 +139,13 @@ impl PureNativeSuspension {
             continuations: self.resume.continuations,
             // Charge uninterrupted work. Only a completed external wait starts
             // a new interval. Parking, retrying and cooperative yields do not.
-            resume_count: if super::execution::waits_for_external_wake(&self.transition.operation) {
-                0
+            interval: if super::execution::waits_for_external_wake(&self.transition.operation) {
+                ResumeInterval {
+                    count: 0,
+                    reset: Some(self.transition.operation),
+                }
             } else {
-                self.resume.resume_count
+                self.resume.interval
             },
             trace_call: self.trace_call,
         }

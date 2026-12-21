@@ -449,6 +449,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         current_bounds: &[],
         current_type_parameters: &HashMap::new(),
         rigid_type_parameters: &HashMap::new(),
+        command_body: None,
         argument_sources: Some((bindings, inputs.syntax_function_module)),
         current_constructor_target: None,
         trait_lookup_cache: &trait_lookup_cache,

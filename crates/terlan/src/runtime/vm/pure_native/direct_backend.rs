@@ -197,7 +197,7 @@ impl DirectNativeBackend {
             );
             if let Some((error, site)) = context.managed().take_located_error() {
                 if let Some(location) =
-                    site.and_then(|key| self.image.sealed.operation_locations.get(&key))
+                    site.and_then(|key| self.image.sealed.locations.operations.get(&key))
                 {
                     return Err(format!("{error} at {location}"));
                 }
@@ -506,6 +506,10 @@ impl NativeImageBackend for DirectNativeBackend {
         args: &[ReplValue],
     ) -> crate::runtime::vm::VmRuntimeResult<TvmControlFrame> {
         self.dispatch_closure(context, request_id, closure, args)
+    }
+
+    fn continuation_location(&self, id: u64) -> Option<&str> {
+        self.image.sealed.locations.continuation(id)
     }
 
     fn whole_image_digest(&self) -> Option<[u8; 32]> {

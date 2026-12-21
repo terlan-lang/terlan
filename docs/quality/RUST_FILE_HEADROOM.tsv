@@ -45,11 +45,9 @@ crates/terlan/src/compiler/native_ir/self_host_adapter/expressions.rs	implementa
 crates/terlan/src/compiler/syntax/lalrpop_lowering/module/data.rs	implementation	946	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/annotations.rs	implementation	919	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	939	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	965	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	993	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/core_lowering.rs	implementation	917	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/declarations.rs	implementation	939	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/expression/construction.rs	implementation	901	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	955	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	988	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/declarations.rs	implementation	932	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	implementation	925	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/signature_loading.rs	implementation	953	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9
@@ -73,7 +71,7 @@ crates/terlan/src/runtime/vm/persistent_actor_telemetry.rs	implementation	982	90
 crates/terlan/src/runtime/vm/postgres/runtime.rs	implementation	982	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/process.rs	implementation	995	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/protocol_task_executor.rs	implementation	989	900	1000	runtime-structure	0.0.9
-crates/terlan/src/runtime/vm/pure_native.rs	implementation	973	900	1000	runtime-structure	0.0.9
+crates/terlan/src/runtime/vm/pure_native.rs	implementation	969	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/pure_native/execution_shard.rs	implementation	932	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/supervision.rs	implementation	916	900	1000	runtime-structure	0.0.9
 crates/terlan/src/validation/proof_baseline/manifests.rs	implementation	976	900	1000	validation-structure	0.0.9

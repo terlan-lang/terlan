@@ -99,10 +99,7 @@ pub(super) fn is_restart_probe_invocation() -> bool {
 pub(super) fn serve_child() -> ExitCode {
     match serve_child_inner() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
+        Err(error) => super::report_failure(error),
     }
 }
 
@@ -642,9 +639,14 @@ fn exchange_with_output(
         ApplicationOutputPolicy::Discard => std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some(),
         ApplicationOutputPolicy::Reject => false,
     };
-    let stderr_reader = thread::spawn(move || {
-        read_bounded_with_forwarding(stderr, MAX_FRAME_BYTES, forward_stderr)
-    });
+    let mut stderr_reader = Some(thread::spawn(move || {
+        if forward_stderr {
+            forward_diagnostics(stderr, std::io::stderr())?;
+            Ok(Vec::new())
+        } else {
+            read_bounded(stderr, MAX_FRAME_BYTES)
+        }
+    }));
     // Keep cancellation responsive even when the child stops reading
     // a request larger than the pipe buffer.
     let writer = thread::spawn(move || write_frame(input, REQUEST_MAGIC, &request));
@@ -654,36 +656,51 @@ fn exchange_with_output(
             .as_mut()
             .and_then(|signals| signals.pending().next())
         {
+            break Err(VmRuntimeError::message(format!(
+                "error[execution_shard.terminate]: stopped shard {child_id} after signal {signal}"
+            )));
+        }
+        // A broken diagnostic sink must stop the producer, even if it
+        // continues computing long after its last write. EOF alone is fine.
+        if let Some(reader) = stderr_reader.take_if(|r| forward_stderr && r.is_finished()) {
+            if let Err(error) = join_reader(reader, "stderr") {
+                break Err(error);
+            }
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => thread::sleep(POLL_INTERVAL),
+            Err(error) => {
+                break Err(lifecycle.crash(format!(
+                    "error[execution_shard.wait]: shard {child_id}: {error}"
+                )));
+            }
+        }
+    };
+    let status = match status {
+        Ok(status) => status,
+        Err(error) => {
             child.finish().map_err(|error| {
                 format!("error[execution_shard.terminate]: stop shard {child_id}: {error}")
             })?;
             let _ = writer.join();
             let _ = stdout_reader.join();
-            let _ = stderr_reader.join();
-            return Err(format!(
-                "error[execution_shard.terminate]: stopped shard {child_id} after signal {signal}"
-            )
-            .into());
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => thread::sleep(POLL_INTERVAL),
-            Err(error) => {
-                return Err(lifecycle.crash(format!(
-                    "error[execution_shard.wait]: shard {child_id}: {error}"
-                )));
+            if let Some(reader) = stderr_reader {
+                let _ = reader.join();
             }
+            return Err(error);
         }
     };
     let write_result = writer
         .join()
         .map_err(|_| "error[execution_shard.capture]: stdin writer panicked".to_string())?;
     let stdout = join_reader(stdout_reader, "stdout")?;
-    let stderr = join_reader(stderr_reader, "stderr")?;
+    let stderr = stderr_reader
+        .map(|reader| join_reader(reader, "stderr"))
+        .transpose()?
+        .unwrap_or_default();
     if !status.success() {
-        // Forwarded bytes have already reached the caller, including on crashes.
-        let diagnostic = if forward_stderr { &[][..] } else { &stderr };
-        return Err(lifecycle.crash(render_crash(child_id, status, diagnostic)));
+        return Err(lifecycle.crash(render_crash(child_id, status, &stderr)));
     }
     write_result.map_err(|error| lifecycle.crash(error))?;
     if !stderr.is_empty() && !allows_application_output {
@@ -698,7 +715,11 @@ fn exchange_with_output(
                 "error[execution_shard.protocol]: shard {child_id} wrote non-UTF-8 application stderr: {error}"
             ))
         })?;
-        eprint!("{application_stderr}");
+        std::io::stderr()
+            .write_all(application_stderr.as_bytes())
+            .map_err(|error| {
+                VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
+            })?;
     }
     let (application_stdout, response) =
         split_response(&stdout).map_err(|error| lifecycle.crash(error))?;
@@ -774,39 +795,25 @@ fn read_bounded(mut input: impl Read, maximum: usize) -> VmRuntimeResult<Vec<u8>
     Ok(output)
 }
 
-fn read_bounded_with_forwarding(
-    mut input: impl Read,
-    maximum: usize,
-    forward: bool,
-) -> VmRuntimeResult<Vec<u8>> {
-    if !forward {
-        return read_bounded(input, maximum);
-    }
-    let mut output = Vec::new();
+/// Forward authorized diagnostics as they arrive. Keep only a partial
+/// UTF-8 scalar across reads. Protocol frames and captured output remain bounded.
+fn forward_diagnostics(mut input: impl Read, mut output: impl Write) -> VmRuntimeResult<()> {
+    let transfer =
+        |error| VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error);
     let mut buffer = [0_u8; 8 * 1024];
-    let mut sent = 0;
+    let mut pending = 0;
     loop {
-        let count = input.read(&mut buffer).map_err(|error| {
-            VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
-        })?;
+        let count = match input.read(&mut buffer[pending..]) {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result.map_err(transfer)?,
+        };
         if count == 0 {
             break;
         }
-        if count > maximum - output.len() {
-            // Drain the pipe so the child can finish and the owner can reap it.
-            std::io::copy(&mut input, &mut std::io::sink()).map_err(|error| {
-                VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
-            })?;
-            return Err(
-                format!("error[execution_shard.capture]: output exceeded {maximum} bytes").into(),
-            );
-        }
-        output.extend_from_slice(&buffer[..count]);
-        // A pipe read can split a UTF-8 scalar. Hold only the incomplete suffix
-        // until its continuation arrives, without waiting for a newline or EOF.
-        let end = match std::str::from_utf8(&output[sent..]) {
-            Ok(_) => output.len(),
-            Err(error) if error.error_len().is_none() => sent + error.valid_up_to(),
+        let length = pending + count;
+        let end = match std::str::from_utf8(&buffer[..length]) {
+            Ok(_) => length,
+            Err(error) if error.error_len().is_none() => error.valid_up_to(),
             Err(error) => {
                 return Err(format!(
                     "error[execution_shard.protocol]: non-UTF-8 application stderr: {error}"
@@ -814,19 +821,17 @@ fn read_bounded_with_forwarding(
                 .into())
             }
         };
-        let mut stderr = std::io::stderr().lock();
-        stderr
-            .write_all(&output[sent..end])
-            .and_then(|()| stderr.flush())
-            .map_err(|error| {
-                VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
-            })?;
-        sent = end;
+        if end > 0 {
+            output.write_all(&buffer[..end]).map_err(transfer)?;
+            output.flush().map_err(transfer)?;
+        }
+        buffer.copy_within(end..length, 0);
+        pending = length - end;
     }
-    if sent != output.len() {
+    if pending != 0 {
         return Err("error[execution_shard.protocol]: incomplete UTF-8 application stderr".into());
     }
-    Ok(output)
+    Ok(())
 }
 
 fn render_crash(child_id: u32, status: ExitStatus, stderr: &[u8]) -> String {

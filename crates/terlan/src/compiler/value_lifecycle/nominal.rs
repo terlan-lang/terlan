@@ -14,6 +14,7 @@ type Scope = HashMap<String, Type>;
 #[derive(Default)]
 struct Declarations<'a> {
     unions: HashSet<String>,
+    imports: HashMap<String, String>,
     opaque: LocalOpaqueAliases<'a>,
     fields: HashMap<String, Scope>,
     constructor_results: HashMap<String, Vec<ConstructorResult>>,
@@ -64,6 +65,7 @@ pub(super) fn validate_nominal_valued_union_uses(
     let parse = |text: &str| {
         parse_type_expr(text, &names, &mut HashMap::new(), &mut 0).unwrap_or(Type::Placeholder)
     };
+    declarations.imports = crate::terlan_hir::collect_syntax_callable_type_refs(module);
     let mut constants = Scope::new();
     for declaration in &module.declarations {
         match &declaration.payload {
@@ -221,21 +223,64 @@ fn join_branches(left: Type, right: Type) -> Type {
     }
 }
 
-fn payload<'a>(constructor: &str, ty: Option<&'a Type>) -> Option<&'a Type> {
-    let Type::Named { name, args, .. } = ty? else {
-        return None;
-    };
-    match (name.as_str(), constructor, args.as_slice()) {
-        ("Option", "Some", [value])
-        | ("Result", "Ok", [value, _])
-        | ("Result", "Err", [_, value]) => Some(value),
-        _ => None,
+// Use the same imported identity for construction, expected argument
+// types and pattern projection. Only a genuinely absent payload is Never.
+#[derive(Clone, Copy)]
+enum PayloadArm {
+    Present,
+    Absent,
+    Success,
+    Failure,
+}
+
+impl PayloadArm {
+    fn payload(self, ty: Option<&Type>) -> Option<&Type> {
+        let Type::Named { name, args, .. } = ty? else {
+            return None;
+        };
+        match (name.as_str(), self, args.as_slice()) {
+            ("Option", Self::Present, [value])
+            | ("Result", Self::Success, [value, _])
+            | ("Result", Self::Failure, [_, value]) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn result(self, value: Option<Type>) -> Type {
+        match (self, value) {
+            (Self::Present, Some(value)) => named("Option", vec![value]),
+            (Self::Absent, None) => named("Option", vec![Type::Never]),
+            (Self::Success, Some(value)) => named("Result", vec![value, Type::Never]),
+            (Self::Failure, Some(value)) => named("Result", vec![Type::Never, value]),
+            _ => Type::Placeholder,
+        }
     }
 }
 
 // Bind only what is proven by the scrutinee. An unknown or shadowed name
 // must never inherit evidence from an outer binding.
 impl Declarations<'_> {
+    fn payload_arm(&self, name: &str) -> Option<PayloadArm> {
+        let (module, member) = if let Some(target) = self.imports.get(name) {
+            target.rsplit_once('.')?
+        } else {
+            let (prefix, member) = name.rsplit_once('.')?;
+            // The HIR map stores module aliases with a trailing dot.
+            let module = self
+                .imports
+                .get(&name[..=prefix.len()])
+                .map_or(prefix, String::as_str);
+            (module, member)
+        };
+        match (module, member) {
+            ("std.core.Option", "Some") => Some(PayloadArm::Present),
+            ("std.core.Option", "None") => Some(PayloadArm::Absent),
+            ("std.core.Result", "Ok") => Some(PayloadArm::Success),
+            ("std.core.Result", "Err") => Some(PayloadArm::Failure),
+            _ => None,
+        }
+    }
+
     fn bind(&self, pattern: &SyntaxPatternOutput, ty: Option<&Type>, scope: &mut Scope) {
         if matches!(
             pattern.kind,
@@ -256,9 +301,11 @@ impl Declarations<'_> {
                 (SyntaxPatternKind::List | SyntaxPatternKind::ListCons, Some(collection)) => {
                     sequence_element(collection)
                 }
-                (SyntaxPatternKind::Constructor, _) if i == 0 => {
-                    payload(pattern.text.as_deref().unwrap_or_default(), ty)
-                }
+                (SyntaxPatternKind::Constructor, _) if i == 0 => pattern
+                    .text
+                    .as_deref()
+                    .and_then(|name| self.payload_arm(name))
+                    .and_then(|arm| arm.payload(ty)),
                 _ => None,
             };
             self.bind(child, projected, scope);
@@ -319,17 +366,21 @@ impl Declarations<'_> {
 
     // A second pass sees an already folded scalar. Recover the same owner
     // that the expression checker reads, without dropping its module prefix.
-    fn union_arm(&self, expr: &SyntaxExprOutput) -> Option<&str> {
+    fn literal_type(&self, expr: &SyntaxExprOutput, scope: &Scope) -> Option<Type> {
         if let Some(owner) = folded_union_owner(expr) {
-            return self.unions.get(owner).map(String::as_str);
+            return self.unions.get(owner).map(|name| named(name, vec![]));
         }
         if !matches!(expr.kind, SyntaxExprKind::Var | SyntaxExprKind::FieldAccess) {
             return None;
         }
         let qualified = qualified_expr_name(expr)?;
-        self.unions
-            .get(qualified.rsplit_once('.')?.0)
-            .map(String::as_str)
+        if !scope.contains_key(&qualified) {
+            if let Some(arm @ PayloadArm::Absent) = self.payload_arm(&qualified) {
+                return Some(arm.result(None));
+            }
+        }
+        let (owner, _) = qualified.rsplit_once('.')?;
+        self.unions.get(owner).map(|name| named(name, vec![]))
     }
 
     fn require_union(
@@ -367,7 +418,7 @@ impl Declarations<'_> {
         let mut branch_input = Type::Placeholder;
         let mut signature = None;
         let mut constructor = None;
-        let mut callee = None;
+        let mut arm = None;
         let mut args = expr.children.as_slice();
         match expr.kind {
             SyntaxExprKind::Var => {
@@ -389,7 +440,7 @@ impl Declarations<'_> {
                 branch_result = true;
             }
             SyntaxExprKind::Call | SyntaxExprKind::FunctionCall if !args.is_empty() => {
-                callee = args[0].text.as_deref();
+                let callee = args[0].text.as_deref();
                 self.visit(&args[0], None, scope, errors);
                 args = &args[1..];
                 if expr.remote.is_none() {
@@ -400,6 +451,13 @@ impl Declarations<'_> {
                     constructor = callee
                         .filter(|name| !scope.contains_key(*name))
                         .and_then(|name| self.constructor_result(name, args.len()));
+                }
+                if signature.is_none() && constructor.is_none() && args.len() == 1 {
+                    arm = callee.and_then(|name| match &expr.remote {
+                        Some(module) => self.payload_arm(&format!("{module}.{name}")),
+                        None if !scope.contains_key(name) => self.payload_arm(name),
+                        None => None,
+                    });
                 }
             }
             SyntaxExprKind::Case | SyntaxExprKind::If if !expr.clauses.is_empty() => {
@@ -421,19 +479,16 @@ impl Declarations<'_> {
                 }
                 _ => signature
                     .and_then(|(params, _)| params.get(i))
-                    .or_else(|| payload(callee?, expected)),
+                    .or_else(|| arm?.payload(expected)),
             };
             let value = self.visit(child, required, scope, errors);
             match expr.kind {
                 SyntaxExprKind::Call | SyntaxExprKind::FunctionCall
                     if signature.is_none() && args.len() == 1 =>
                 {
-                    inferred = match callee {
-                        Some("Some") => named("Option", vec![value]),
-                        Some("Ok") => named("Result", vec![value, Type::Never]),
-                        Some("Err") => named("Result", vec![Type::Never, value]),
-                        _ => Type::Placeholder,
-                    };
+                    if let Some(arm) = arm {
+                        inferred = arm.result(Some(value));
+                    }
                 }
                 SyntaxExprKind::Tuple
                 | SyntaxExprKind::List
@@ -524,8 +579,10 @@ impl Declarations<'_> {
             .raw
             .as_deref()
             .and_then(|raw| raw.strip_prefix("checked_valued_union_parse:"));
-        if let Some(union) = checked.or_else(|| self.union_arm(expr)) {
+        if let Some(union) = checked {
             inferred = named(union, vec![]);
+        } else if let Some(literal) = self.literal_type(expr, scope) {
+            inferred = literal;
         }
 
         // Project only evidence supplied by the value. Inferring from the

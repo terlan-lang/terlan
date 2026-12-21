@@ -129,6 +129,7 @@ type ResultSite = (usize, usize, CorePrimitiveIntrinsic);
 pub(crate) struct ReceiverCalls {
     html: inline_html::Blocks,
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
+    builtin_indices: HashMap<(usize, usize), bool>,
     results: HashMap<ResultSite, Option<CoreType>>,
     pending_results: Vec<(ResultSite, Type)>,
     function_values: HashMap<MemberSite, Option<FunctionValue>>,
@@ -563,6 +564,32 @@ pub(super) fn selected_trait_provider_modules() -> Vec<String> {
         providers.sort();
         providers.dedup();
         providers
+    })
+}
+
+/// A checked sequence or tuple projection cannot be redirected to a trait
+/// implementation while a closure parameter still awaits specialization.
+pub(super) fn record_index_dispatch(expr: &SyntaxExprOutput, builtin: bool) {
+    if expr.span.start >= expr.span.end {
+        return;
+    }
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(calls) = active {
+            calls
+                .builtin_indices
+                .entry((expr.span.start, expr.span.end))
+                // Speculative checks must agree before bypassing trait dispatch.
+                .and_modify(|previous| *previous &= builtin)
+                .or_insert(builtin);
+        }
+    });
+}
+
+pub(super) fn builtin_index(expr: &SyntaxExprOutput) -> bool {
+    ACTIVE.with_borrow(|active| {
+        active.as_ref().is_some_and(|calls| {
+            calls.builtin_indices.get(&(expr.span.start, expr.span.end)) == Some(&true)
+        })
     })
 }
 

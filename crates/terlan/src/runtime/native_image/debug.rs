@@ -167,18 +167,62 @@ fn read_locations(input: &mut &[u8]) -> ImageResult<OperationLocations> {
     Ok(locations)
 }
 
-/// A stripped image remains executable. Optional debug data never grants
-/// authority to load code, resolve a name or access a source path.
-pub(crate) fn operation_locations(image: &[u8]) -> OperationLocations {
-    debug_section(image)
-        .and_then(|mut section| read_locations(&mut section))
-        .unwrap_or_default()
+/// Optional diagnostic metadata from the bytes admitted for execution.
+/// A stripped image remains executable. This data never grants authority
+/// to load code, resolve names or open the source paths it describes.
+#[derive(Default)]
+pub(crate) struct ImageLocations {
+    pub(crate) operations: OperationLocations,
+    // Only consulted on failure. Share the declaration across all its
+    // resumes without retaining source hashes or debugger capture tables.
+    continuations: Vec<(Vec<u64>, String)>,
+}
+
+impl ImageLocations {
+    pub(crate) fn from_image(image: &[u8]) -> Self {
+        let Ok(mut section) = debug_section(image) else {
+            return Self::default();
+        };
+        let Ok(operations) = read_locations(&mut section) else {
+            return Self::default();
+        };
+        let continuations = read_records(section)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|record| !record.continuation_ids.is_empty())
+            .filter_map(|record| {
+                let owner = record.source_origin.strip_prefix("generated:").map_or_else(
+                    || format!("{}.{}/{}", record.module, record.function, record.arity),
+                    str::to_owned,
+                );
+                let text = format!(
+                    "{owner} ({} bytes {}..{})",
+                    record.source_file, record.span_start, record.span_end
+                );
+                (!text.chars().any(char::is_control)).then_some((record.continuation_ids, text))
+            })
+            .collect();
+        Self {
+            operations,
+            continuations,
+        }
+    }
+
+    pub(crate) fn continuation(&self, id: u64) -> Option<&str> {
+        self.continuations
+            .iter()
+            .find_map(|(ids, location)| ids.contains(&id).then_some(location.as_str()))
+    }
 }
 
 /// Decodes and validates one canonical native debug section.
 pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> ImageResult<Vec<TvmNativeDebugRecord>> {
     let mut input = bytes;
     read_locations(&mut input)?;
+    read_records(input)
+}
+
+fn read_records(mut input: &[u8]) -> ImageResult<Vec<TvmNativeDebugRecord>> {
     // Each record has three u64 fields, arity, seven string lengths and
     // two continuation counts. Each continuation has three u64s and a count.
     const MIN_RECORD_BYTES: usize = 3 * 8 + (1 + 7 + 2) * 4;

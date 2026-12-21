@@ -70,6 +70,27 @@ pub(super) fn parameters(
 ) -> Option<Vec<Type>> {
     if let Some(receiver) = receiver {
         let method = expr.children.first()?.text.as_deref()?;
+        let actual = || {
+            std::iter::once(receiver)
+                .chain(arguments)
+                .map(|ty| apply_subst(ty, subst))
+                .collect::<Vec<_>>()
+        };
+        if !ctx.current_bounds.is_empty() {
+            let inputs = actual();
+            for name in visible_receiver_trait_names(method, ctx) {
+                if let Some(parameters) = function_inference::bound_method_parameters(
+                    name,
+                    method,
+                    &inputs,
+                    &expr.type_args,
+                    ctx,
+                    subst,
+                ) {
+                    return Some(parameters.into_iter().skip(1).collect());
+                }
+            }
+        }
         if let Some(call) = dependent_key_call(expr, method, receiver, arguments, ctx, subst) {
             let (keys, tail) = arguments.split_at(call.key_arity);
             let arguments = std::iter::once(qualify_imported_named_heads(receiver, ctx))
@@ -89,7 +110,8 @@ pub(super) fn parameters(
             return Some(parameters);
         }
         let candidates =
-            receiver_method_candidates_accepting_call(ctx, method, arguments.len(), receiver)?;
+            receiver_method_candidates_accepting_call(ctx, method, arguments.len(), receiver)
+                .unwrap_or_default();
         let mut matching = candidates.iter().filter_map(|candidate| {
             let scheme = receiver_call_scheme(candidate, ctx);
             let names = candidate
@@ -100,8 +122,28 @@ pub(super) fn parameters(
             let receiver = qualify_imported_named_heads(receiver, ctx);
             for_signature(expr, arguments, &scheme, &names, Some(receiver), ctx, subst)
         });
+        if let Some(parameters) = matching.next() {
+            return matching.next().is_none().then_some(parameters);
+        }
+
+        // A trait-backed receiver may have no ordinary method declaration.
+        // Only a unique applicable contract can supply a lambda's domain.
+        let inputs = actual()
+            .iter()
+            .map(|ty| qualify_imported_named_heads(ty, ctx))
+            .collect::<Vec<_>>();
+        let mut matching = trait_receiver_candidates(method, &inputs, ctx, subst).filter_map(
+            |(_, candidate, _)| {
+                let mut scheme = candidate.scheme.clone();
+                scheme.qualify_method_types(ctx);
+                contextual_argument_types(&scheme, &inputs, &expr.type_args, ctx, subst)
+            },
+        );
         let parameters = matching.next()?;
-        return matching.next().is_none().then_some(parameters);
+        return matching
+            .next()
+            .is_none()
+            .then(|| parameters.into_iter().skip(1).collect());
     }
 
     let name = syntax_callee_name(expr)?;

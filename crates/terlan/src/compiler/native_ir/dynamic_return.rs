@@ -6,7 +6,9 @@ use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreTupleTypeEle
 
 mod application;
 mod numbers;
-pub(super) use application::{close_application_returns, specialize_open_inputs};
+pub(super) use application::{
+    close_application_returns, declared_parameters, specialize_open_inputs,
+};
 pub(super) use numbers::lower_numbers;
 
 /// Recovers one concrete return type from a compiler-generated dynamic entry.

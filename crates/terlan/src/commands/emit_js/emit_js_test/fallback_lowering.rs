@@ -361,38 +361,40 @@ pub prepend(head: Int, tail: List[Int]): List[Int] ->
     assert!(js.contains("return [head, ...tail];"), "{js}");
 }
 
-/// Verifies that source index expressions currently fall back in Oxc JS.
-///
-/// Inputs:
-/// - A checked Terlan module with one public array indexing
-///   function.
-///
-/// Output:
-/// - Assertions over direct-AST rejection and fallback JavaScript source.
-///
-/// Transformation:
-/// - Compiles source through the formal pipeline, which lowers bracket
-///   source syntax through `IndexGet.get_at`, verifies direct Oxc emission
-///   declines that trait-backed call, then checks the public Oxc facade
-///   returns the JS stub fallback.
+/// Built-in indexing reaches the direct emitter. A user-defined IndexGet
+/// must never be treated as a JavaScript property read.
 #[test]
-pub(super) fn emit_core_module_with_oxc_codegen_falls_back_for_index_trait_call() {
-    let source = "\
-module js_core_direct_index.
+pub(super) fn emit_core_module_with_oxc_codegen_distinguishes_index_dispatch() {
+    let compile = |source| {
+        compile_syntax_module_through_phases_with_profile(
+            "js_core_direct_index.terl",
+            source,
+            DiagnosticFormat::default(),
+            None,
+            NativePolicy::default(),
+            TargetProfile::JsShared,
+        )
+        .expect("compile source to CoreIR")
+    };
+    let array =
+        compile("module js_core_direct_index. pub first(items: Array[2, Int]): Int -> items[0].");
+    let js = oxc_backend::emit_core_module_with_direct_oxc_ast(&array.core)
+        .expect("direct Oxc AST emits checked array indexing");
+    assert!(js.contains("return items[0];"), "{js}");
+    let js = oxc_backend::emit_core_module_with_oxc_codegen(&array.core)
+        .expect("Oxc facade emits checked array indexing");
+    assert!(js.contains("return items[0];"), "{js}");
 
-pub first(items: Array[2, Int]): Int ->
-    items[0].
-";
-    let artifacts = compile_syntax_module_through_phases_with_profile(
-        "js_core_direct_index.terl",
-        source,
-        DiagnosticFormat::default(),
-        None,
-        NativePolicy::default(),
-        TargetProfile::JsShared,
-    )
-    .expect("compile source to CoreIR");
-
+    let artifacts = compile(
+        r#"module js_core_direct_index.
+pub trait IndexGet[C, I, T] { (collection: C) get_at(index: I): T. }.
+pub struct Cell { value: Int }.
+pub impl IndexGet[Int, Int] for Cell {
+    (cell: Cell) get_at(index: Int): Int -> cell.value + index.
+}.
+pub first(items: Cell): Int -> items[0].
+"#,
+    );
     assert!(oxc_backend::emit_core_module_with_direct_oxc_ast(&artifacts.core).is_none());
 
     let js = oxc_backend::emit_core_module_with_oxc_codegen(&artifacts.core)

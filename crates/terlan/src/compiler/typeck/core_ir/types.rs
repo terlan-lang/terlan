@@ -334,21 +334,8 @@ pub(crate) fn core_type_contract_text(ty: Option<&CoreType>) -> String {
         .unwrap_or_else(|| "unsupported".to_string())
 }
 
-/// Converts textual type annotations into typed Core type payloads.
-///
-/// Inputs:
-/// - `text`: source/interface type annotation text.
-///
-/// Output:
-/// - `Some(CoreType)` for built-in types, simple named/type-variable refs,
-///   parameterized named refs, lists, tuples, function types, and unions whose
-///   members are also supported.
-/// - `None` for compound type syntax that still requires additional CoreType
-///   forms.
-///
-/// Transformation:
-/// - Normalizes surrounding whitespace and maps stable annotations into
-///   backend-neutral Core type payloads.
+/// Parse source and interface annotations before native dispatch. Preserve
+/// type arguments recursively and leave unsupported annotations unresolved.
 pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
     let text = text.trim();
     if let Some(inner) = strip_outer_type_parentheses(text) {
@@ -406,7 +393,15 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
             if let Some((constructor, args)) = core_type_application_parts(application) {
                 return args
                     .into_iter()
-                    .map(core_type_from_text)
+                    // Constant arguments are part of the checked type. Keep
+                    // them before overload selection, even inside another type.
+                    .map(|arg| {
+                        if arg.bytes().all(|byte| byte.is_ascii_digit()) {
+                            Some(CoreType::Named(format!("$const:{arg}")))
+                        } else {
+                            core_type_from_text(arg)
+                        }
+                    })
                     .collect::<Option<Vec<_>>>()
                     .map(|args| CoreType::Apply {
                         constructor: constructor.to_string(),

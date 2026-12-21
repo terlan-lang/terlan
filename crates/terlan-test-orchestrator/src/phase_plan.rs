@@ -55,6 +55,11 @@ pub(super) fn selected_test_phases(
             Ok(vec![workspace_terlan_integration_phase()])
         }
         Some(value)
+            if value == OsStr::new("workspace-integration-types") && coverage_owns_terlc =>
+        {
+            Ok(vec![workspace_types_integration_phase()])
+        }
+        Some(value)
             if value == OsStr::new("workspace-integration-support") && coverage_owns_terlc =>
         {
             Ok(vec![workspace_support_integration_phase()])
@@ -69,6 +74,7 @@ pub(super) fn selected_test_phases(
                     "workspace"
                         | "workspace-support"
                         | "workspace-integration-terlan"
+                        | "workspace-integration-types"
                         | "workspace-integration-support"
                         | "workspace-platform"
                 )
@@ -563,6 +569,14 @@ fn workspace_terlan_integration_phase() -> TestPhase {
     }
 }
 
+fn workspace_types_integration_phase() -> TestPhase {
+    TestPhase {
+        name: "workspace type integration targets",
+        args: workspace_types_integration_arguments(),
+        ..workspace_terlan_integration_phase()
+    }
+}
+
 fn workspace_support_integration_phase() -> TestPhase {
     TestPhase {
         name: "workspace support integration targets",
@@ -605,12 +619,23 @@ pub(super) fn workspace_support_arguments() -> Vec<&'static str> {
 
 /// Runs every integration target without selecting any package library or binary target.
 pub(super) fn workspace_integration_arguments() -> Vec<&'static str> {
-    union_feature_arguments(&["--workspace", "--test", "integration"])
+    union_feature_arguments(&[
+        "--workspace",
+        "--test",
+        "integration",
+        "--test",
+        "integration_types",
+    ])
 }
 
 /// Runs Terlan's integration targets without serializing independent tools behind them.
 pub(super) fn workspace_terlan_integration_arguments() -> Vec<&'static str> {
     union_feature_arguments(&["-p", "terlan", "--test", "integration"])
+}
+
+/// The CLI type matrix grows independently of VM and runtime integration.
+pub(super) fn workspace_types_integration_arguments() -> Vec<&'static str> {
+    union_feature_arguments(&["-p", "terlan", "--test", "integration_types"])
 }
 
 /// Runs non-Terlan integration targets in their own hosted owner.

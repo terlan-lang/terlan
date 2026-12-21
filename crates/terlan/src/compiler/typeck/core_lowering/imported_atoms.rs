@@ -11,6 +11,7 @@ pub(super) fn canonicalize(
     module: &mut SyntaxModuleOutput,
     resolved: &ResolvedModule,
     aliases: &HashMap<String, TypeAlias>,
+    modules: &HashMap<String, String>,
 ) {
     let mut atoms = resolved
         .imported_types
@@ -42,6 +43,22 @@ pub(super) fn canonicalize(
                 local.clone(),
                 if atom == "unit" { "Unit".into() } else { atom },
             );
+        }
+    }
+
+    for (prefix, provider) in modules {
+        let Some(interface) = resolved.interface_map.get(provider) else {
+            continue;
+        };
+        for member in &interface.public_types {
+            if let Some(atom) =
+                super::super::expression::exported_singleton_atom(interface, member, aliases)
+            {
+                atoms.insert(
+                    format!("{prefix}.{member}"),
+                    if atom == "unit" { "Unit".into() } else { atom },
+                );
+            }
         }
     }
 
@@ -98,13 +115,26 @@ fn rewrite_pattern(pattern: &mut SyntaxPatternOutput, atoms: &HashMap<String, St
 fn rewrite(expr: &mut SyntaxExprOutput, atoms: &HashMap<String, String>, bound: &HashSet<String>) {
     // Syntax children can share their enclosing declaration's span. Lexical
     // scope, not span equality, decides whether a name denotes an imported atom.
-    if expr.kind == SyntaxExprKind::Var {
-        if let Some(atom) = expr.text.as_ref().and_then(|name| atoms.get(name)) {
-            if !expr.text.as_ref().is_some_and(|name| bound.contains(name)) {
-                expr.kind = SyntaxExprKind::Atom;
-                expr.text = Some(atom.clone());
-            }
+    let atom = match (expr.kind, expr.text.as_ref(), expr.children.as_slice()) {
+        (SyntaxExprKind::Var, Some(name), []) if !bound.contains(name) => atoms.get(name),
+        (SyntaxExprKind::FieldAccess, Some(member), [receiver])
+            if matches!(receiver.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom)
+                && member.starts_with(char::is_uppercase) =>
+        {
+            receiver
+                .text
+                .as_ref()
+                .filter(|prefix| !bound.contains(*prefix) && !atoms.contains_key(*prefix))
+                .and_then(|prefix| atoms.get(&format!("{prefix}.{member}")))
         }
+        _ => None,
+    };
+    if let Some(atom) = atom {
+        expr.kind = SyntaxExprKind::Atom;
+        expr.text = Some(atom.clone());
+        expr.arity = 0;
+        expr.children.clear();
+        return;
     }
     if matches!(
         expr.kind,

@@ -31,3 +31,90 @@ pub(in super::super) fn check_parameter_independence(
     }
     Ok(())
 }
+
+/// Keep receiver inference and explicit arguments in the same first-use
+/// order, excluding variables bound by nested existentials.
+pub(in super::super) fn collect_type_vars_in_order(ty: &Type, vars: &mut Vec<TypeVarId>) {
+    collect_type_vars_in_order_excluding(ty, vars, &[]);
+}
+
+fn collect_type_vars_in_order_excluding(
+    ty: &Type,
+    vars: &mut Vec<TypeVarId>,
+    excluded: &[TypeVarId],
+) {
+    match ty {
+        Type::Var(id) => {
+            if !excluded.contains(id) && !vars.contains(id) {
+                vars.push(*id);
+            }
+        }
+        Type::Apply { constructor, args } => {
+            if !excluded.contains(constructor) && !vars.contains(constructor) {
+                vars.push(*constructor);
+            }
+            for arg in args {
+                collect_type_vars_in_order_excluding(arg, vars, excluded);
+            }
+        }
+        Type::Existential { params, body } => {
+            let mut nested_excluded = excluded.to_vec();
+            nested_excluded.extend(params);
+            collect_type_vars_in_order_excluding(body, vars, &nested_excluded);
+        }
+        Type::List(inner) => collect_type_vars_in_order_excluding(inner, vars, excluded),
+        Type::Tuple(items) | Type::Union(items) => {
+            for item in items {
+                collect_type_vars_in_order_excluding(item, vars, excluded);
+            }
+        }
+        Type::Map(fields) => {
+            for field in fields {
+                collect_type_vars_in_order_excluding(&field.value, vars, excluded);
+            }
+        }
+        Type::Array { size, elem } => {
+            if let crate::terlan_typeck::types::ArraySize::Param(id) = size {
+                if !excluded.contains(id) && !vars.contains(id) {
+                    vars.push(*id);
+                }
+            }
+            collect_type_vars_in_order_excluding(elem, vars, excluded);
+        }
+        Type::Named { args, .. } => {
+            for arg in args {
+                collect_type_vars_in_order_excluding(arg, vars, excluded);
+            }
+        }
+        Type::Function { params, ret } => {
+            for param in params {
+                collect_type_vars_in_order_excluding(param, vars, excluded);
+            }
+            collect_type_vars_in_order_excluding(ret, vars, excluded);
+        }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            for param in params {
+                collect_type_vars_in_order_excluding(param, vars, excluded);
+            }
+            collect_type_vars_in_order_excluding(ret, vars, excluded);
+            collect_type_vars_in_order_excluding(effects, vars, excluded);
+        }
+        Type::Int
+        | Type::Float
+        | Type::Number
+        | Type::Binary
+        | Type::Atom
+        | Type::Bool
+        | Type::Term
+        | Type::Dynamic
+        | Type::Never
+        | Type::Placeholder
+        | Type::LiteralAtom(_)
+        | Type::LiteralInt(_)
+        | Type::LiteralBool(_) => {}
+    }
+}

@@ -121,7 +121,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             })
             .collect();
         let (mutable, command, internal_return) =
-            super::concrete_impl::implementation_receiver(method);
+            crate::terlan_typeck::declarations::implementation_receiver(method);
         functions.push(CoreFunction {
             receiver_method: false,
             receiver_mutable: mutable,

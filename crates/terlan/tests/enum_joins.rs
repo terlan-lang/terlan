@@ -70,3 +70,101 @@ pub projected(value: Option[Int]): Result[Int, Outer] ->
     run("test", &ambiguous, false);
     run("test", good, true);
 }
+
+#[test]
+fn case_inside_when_retains_nominal_payloads() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+
+pub type Color: Int = RED = 1 | GREEN = 2.
+pub type State: Int = STOP = 1 | GO = 2.
+pub struct Pixel { color: Color }.
+
+decode(code: String): Option[Pixel] ->
+    when {
+        Some(shade) <- case code {
+            "R" -> Some(Color.RED);
+            "G" -> Some(Color.GREEN);
+            _ -> None
+        }
+    } else { _ -> None };
+    Some(Pixel { color: shade }).
+
+assert(decode("R") == Some(Pixel { color: Color.RED }));
+assert(decode("G") == Some(Pixel { color: Color.GREEN }));
+assert(decode("?") == None);
+Unit.
+"#;
+    let run = |program: &str, valid: bool| {
+        fs::write(dir.path().join("Color.terls"), program).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["run", "Color.terls"])
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(if valid { 0 } else { 1 }),
+            "{report}"
+        );
+        if !valid {
+            assert!(
+                report.contains("IMPLICIT_VALUED_UNION_CONVERSION"),
+                "{report}"
+            );
+            assert!(report.contains("color: shade"), "{report}");
+        }
+    };
+    run(source, true);
+    let qualified = source
+        .replace(
+            "import std.core.Option.{None, Option, Some}.",
+            "import std.core.Option.\nimport std.core.Option.{Option, Some}.",
+        )
+        .replace("None", "Option.None");
+    run(&qualified, true);
+    let aliased = r#"import std.core.Option.{None as Absent, Option, Some as Present}.
+import std.core.Result.{Ok as Success, Err as Failure}.
+import std.core.Unit.
+
+pub type Color: Int = RED = 1 | GREEN = 2.
+pub struct Pixel { color: Color }.
+
+decode(code: String): Option[Pixel] ->
+    when {
+        Success(Present(shade)) <- case code {
+            "-" -> Success(Absent);
+            "G" -> Success(Present(Color.GREEN));
+            _ -> Failure("invalid")
+        }
+    } else { _ -> Absent };
+    Present(Pixel { color: shade }).
+
+assert(decode("G") == Present(Pixel { color: Color.GREEN }));
+assert(decode("-") == Absent);
+assert(decode("?") == Absent);
+Unit.
+"#;
+    run(aliased, true);
+    run(
+        &aliased.replace("Present(Color.GREEN)", "Present(2)"),
+        false,
+    );
+    // Without an empty arm the scrutinee is an exact product in NativeIR.
+    run(
+        &source
+            .replace("_ -> None\n", "_ -> Some(Color.GREEN)\n")
+            .replace("decode(\"?\") == None", "decode(\"?\") == decode(\"G\")"),
+        true,
+    );
+    for (red, green) in [("1", "2"), ("Color.RED", "2"), ("State.STOP", "State.GO")] {
+        run(
+            &source
+                .replace("Some(Color.RED)", &format!("Some({red})"))
+                .replace("Some(Color.GREEN)", &format!("Some({green})")),
+            false,
+        );
+    }
+}

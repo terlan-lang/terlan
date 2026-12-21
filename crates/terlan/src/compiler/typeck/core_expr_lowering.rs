@@ -637,34 +637,24 @@ fn core_list_cons_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> 
     })
 }
 
-/// Converts a syntax-output index expression into typed Core.
-///
-/// Inputs:
-/// - `expr`: syntax-output index expression with receiver and index children.
-///
-/// Output:
-/// - `Some(CoreExpr::Call)` to the canonical `IndexGet.get_at` trait method
-///   when both receiver and index lower into typed Core expressions.
-/// - `None` when the shape is not index syntax, has the wrong child count, or
-///   either child remains unsupported.
-///
-/// Transformation:
-/// - Desugars bracket reads into the target-neutral trait call shape selected
-///   by the typechecker. This keeps CoreIR from preserving raw bracket syntax
-///   while still avoiding any list, tuple, map, or backend-specific lookup
-///   semantics.
+/// Preserve built-in projections selected by the checker. Trait-backed reads
+/// and unchecked syntax retain the portable IndexGet call shape.
 fn core_index_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    if !matches!(expr.kind, SyntaxExprKind::Index) || expr.children.len() != 2 {
+    let [base, index] = expr.children.as_slice() else {
         return None;
+    };
+    let base = core_expr_from_syntax(base)?;
+    let index = core_expr_from_syntax(index)?;
+    if super::checked_receiver_calls::builtin_index(expr) {
+        return Some(CoreExpr::Index {
+            base: Box::new(base),
+            index: Box::new(index),
+        });
     }
-
     Some(CoreExpr::Call {
         type_args: Vec::new(),
         function: "IndexGet.get_at".to_string(),
-        args: vec![
-            core_expr_from_syntax(&expr.children[0])?,
-            core_expr_from_syntax(&expr.children[1])?,
-        ],
+        args: vec![base, index],
     })
 }
 

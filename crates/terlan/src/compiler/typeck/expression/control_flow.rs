@@ -795,3 +795,51 @@ pub(super) fn infer_syntax_if_expr(
 
     joins::join(expr, branches, ctx, errors)
 }
+
+/// A mutable command produces its replacement only when its result is
+/// forwarded by another command. Conditions, arguments and intermediate
+/// statements still see the public Unit result.
+impl ExprInferContext<'_> {
+    pub(super) fn command_result(
+        &self,
+        expr: &SyntaxExprOutput,
+        mutable: bool,
+        receiver: &Type,
+        result: Type,
+    ) -> Type {
+        if mutable
+            && (is_unit_named_type(&result) || is_unit_literal_type(&result))
+            && self
+                .command_body
+                .is_some_and(|body| forwards_result(body, expr))
+        {
+            receiver.clone()
+        } else {
+            result
+        }
+    }
+}
+
+fn forwards_result(body: &SyntaxExprOutput, value: &SyntaxExprOutput) -> bool {
+    if std::ptr::eq(body, value) {
+        return true;
+    }
+    let forwards = |child: &SyntaxExprOutput| forwards_result(child, value);
+    match body.kind {
+        SyntaxExprKind::Let | SyntaxExprKind::Sequence => {
+            body.children.last().is_some_and(forwards)
+                || body.clauses.iter().any(|arm| forwards(&arm.body))
+        }
+        SyntaxExprKind::Case | SyntaxExprKind::If | SyntaxExprKind::Try => {
+            (body.kind == SyntaxExprKind::Try
+                && body.clauses.is_empty()
+                && body.children.first().is_some_and(forwards))
+                || body
+                    .clauses
+                    .iter()
+                    .chain(&body.catch_clauses)
+                    .any(|arm| forwards(&arm.body))
+        }
+        _ => false,
+    }
+}

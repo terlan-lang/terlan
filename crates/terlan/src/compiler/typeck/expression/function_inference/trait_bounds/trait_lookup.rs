@@ -130,6 +130,71 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Type> {
+    let (result, inferred) = with_bound_method(
+        trait_name,
+        method_name,
+        arg_types,
+        type_args,
+        ctx,
+        subst,
+        |scheme, mut trial, first| {
+            let result = infer_instantiated_function_with_bounds_from(
+                scheme,
+                Some(method_name),
+                arg_types,
+                ctx,
+                &mut trial,
+                Some(first),
+            )
+            .ok()?;
+            Some((result, trial))
+        },
+    )?;
+    *subst = inferred;
+    Some(result)
+}
+
+pub(in crate::compiler::typeck) fn bound_method_parameters(
+    trait_name: &str,
+    method_name: &str,
+    arg_types: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    with_bound_method(
+        trait_name,
+        method_name,
+        arg_types,
+        type_args,
+        ctx,
+        subst,
+        |scheme, trial, first| {
+            if scheme.params.len() != arg_types.len() {
+                return None;
+            }
+            contextual_instantiated_parameters(
+                scheme,
+                arg_types.iter().map(Some),
+                ctx,
+                trial,
+                first,
+            )
+        },
+    )
+}
+
+/// Instantiate inherited and direct methods once using the caller's bound.
+/// Contextual checks keep substitutions private until normal dispatch succeeds.
+fn with_bound_method<R>(
+    trait_name: &str,
+    method_name: &str,
+    arg_types: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+    mut resolve: impl FnMut(&FunctionScheme, HashMap<TypeVarId, Type>, TypeVarId) -> Option<R>,
+) -> Option<R> {
     let trait_signature = ctx.trait_signatures.get(trait_name)?;
     let inherited_methods = collect_trait_methods_with_inheritance(
         ctx.trait_signatures,
@@ -152,19 +217,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
             ctx.alias_names,
             first,
         )?;
-        for ty in scheme
-            .params
-            .iter_mut()
-            .chain(std::iter::once(&mut scheme.ret))
-            .chain(
-                scheme
-                    .bounds
-                    .iter_mut()
-                    .flat_map(|bound| &mut bound.trait_args),
-            )
-        {
-            *ty = qualify_imported_named_heads(ty, ctx);
-        }
+        scheme.qualify_method_types(ctx);
         ctx.reserve_fresh_types(
             scheme
                 .params
@@ -172,6 +225,15 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
                 .chain(std::iter::once(&scheme.ret))
                 .chain(scheme.bounds.iter().flat_map(|bound| &bound.trait_args)),
         );
+        if !indexing::accepts_index_arguments(
+            trait_name,
+            Some(method_name),
+            arg_types,
+            &scheme.params,
+            ctx,
+        ) {
+            continue;
+        }
         let mut trial_subst = subst.clone();
         if !type_args.is_empty() {
             explicit_type_args::bind_explicit_variables(
@@ -185,19 +247,10 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
             )
             .ok()?;
         }
-        if let Ok(return_type) = infer_instantiated_function_with_bounds_from(
-            &scheme,
-            Some(method_name),
-            arg_types,
-            ctx,
-            &mut trial_subst,
-            Some(first),
-        ) {
-            *subst = trial_subst;
-            return Some(return_type);
+        if let Some(result) = resolve(&scheme, trial_subst, first) {
+            return Some(result);
         }
     }
-
     None
 }
 

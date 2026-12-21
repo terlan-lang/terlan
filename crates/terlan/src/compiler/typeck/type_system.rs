@@ -18,7 +18,7 @@ pub(super) use opaque_aliases::reveal_opaque_aliases;
 pub(crate) use opaque_aliases::LocalOpaqueAliases;
 mod parameters;
 pub(super) mod record_property_at;
-pub(super) use parameters::check_parameter_independence;
+pub(super) use parameters::{check_parameter_independence, collect_type_vars_in_order};
 mod return_type;
 pub(super) use return_type::unify_return_type;
 pub(crate) mod parser;

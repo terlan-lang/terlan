@@ -177,7 +177,7 @@ fn check(
         .into());
     };
     let actual = apply_subst(&arguments.types[receiver], subst);
-    if !receiver::accepts_receiver(&actual, &candidate.receiver_type) {
+    if !accepts_dispatch_type(&actual, &candidate.receiver_type) {
         return Err(CallFailure::Argument(
             0,
             format!("unknown receiver for `{method}`"),

@@ -642,7 +642,7 @@ pub(super) fn collect_type_refs_from_expr(expr: &Expr, counts: &mut BTreeMap<Str
             }
         }
         Expr::ListCons(left, right)
-        | Expr::Index(left, right)
+        | Expr::Index(left, right, _)
         | Expr::BinaryOp { left, right, .. } => {
             collect_type_refs_from_expr(left, counts);
             collect_type_refs_from_expr(right, counts);
@@ -651,6 +651,7 @@ pub(super) fn collect_type_refs_from_expr(expr: &Expr, counts: &mut BTreeMap<Str
             collection,
             index,
             value,
+            ..
         } => {
             collect_type_refs_from_expr(collection, counts);
             collect_type_refs_from_expr(index, counts);

@@ -95,6 +95,15 @@ impl PureNativeBoundary {
             .backend
             .as_deref()
             .expect("prepared native backend remains available");
-        handle_reply(backend, actors, context, prepared, 0, trace_call, reply).map_err(Into::into)
+        handle_reply(
+            backend,
+            actors,
+            context,
+            prepared,
+            Default::default(),
+            trace_call,
+            reply,
+        )
+        .map_err(Into::into)
     }
 }

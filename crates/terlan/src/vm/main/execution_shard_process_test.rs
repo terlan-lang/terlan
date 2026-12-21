@@ -257,37 +257,57 @@ fn framed_protocol_rejects_trailing_and_oversized_input() {
 }
 
 #[test]
-fn bounded_stderr_forwarding_preserves_bytes_and_enforces_limit() {
+fn captured_output_retains_its_independent_limit() {
     let payload = b"native actor trace";
     assert_eq!(
-        read_bounded_with_forwarding(payload.as_slice(), payload.len(), false).unwrap(),
+        read_bounded(payload.as_slice(), payload.len()).unwrap(),
         payload
     );
-    assert_eq!(
-        read_bounded_with_forwarding(payload.as_slice(), payload.len(), true).unwrap(),
-        payload
-    );
-    for forward in [true, false] {
-        assert!(
-            read_bounded_with_forwarding(payload.as_slice(), payload.len() - 1, forward)
-                .unwrap_err()
-                .contains("output exceeded")
-        );
-    }
+    assert!(read_bounded(payload.as_slice(), payload.len() - 1)
+        .unwrap_err()
+        .contains("output exceeded"));
+    assert!(write_frame(
+        std::io::sink(),
+        RESPONSE_MAGIC,
+        &vec![0; MAX_FRAME_BYTES + 1]
+    )
+    .unwrap_err()
+    .contains("exceeds"));
 }
 
 #[test]
 fn live_stderr_preserves_split_scalars_and_rejects_invalid_utf8() {
-    let chunks = [0xe2].as_slice().chain([0x82, 0xac].as_slice());
-    assert_eq!(
-        read_bounded_with_forwarding(chunks, 3, true).unwrap(),
-        "€".as_bytes()
-    );
+    let text = "a🚀€ț";
+    for split in 1..text.len() {
+        let (prefix, suffix) = text.as_bytes().split_at(split);
+        let mut output = Vec::new();
+        forward_diagnostics(prefix.chain(suffix), &mut output).unwrap();
+        assert_eq!(output, text.as_bytes());
+    }
     for bytes in [[0xff], [0xe2]] {
-        assert!(read_bounded_with_forwarding(bytes.as_slice(), 1, true)
+        assert!(forward_diagnostics(bytes.as_slice(), std::io::sink())
             .unwrap_err()
             .contains("UTF-8"));
     }
+}
+
+#[test]
+fn live_stderr_stops_reading_when_the_sink_breaks() {
+    struct Closed;
+    impl Write for Closed {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut input = std::io::repeat(b'x').take(MAX_FRAME_BYTES as u64 + 1);
+    let error = forward_diagnostics(&mut input, Closed).unwrap_err();
+    assert!(error.contains("execution_shard.capture"), "{error}");
+    assert!(input.limit() > 0);
 }
 
 #[test]

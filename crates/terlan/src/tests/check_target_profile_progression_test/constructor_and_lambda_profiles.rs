@@ -589,49 +589,31 @@ module a0_17_vm_rejects_let_expr.\n\npub calc(x: Int): Int ->\n    let y = x + 1
     assert_ne!(exit, ExitCode::SUCCESS);
 }
 
-/// Verifies the `check` command accepts index access under the named A0.19
-/// VM successor target profile.
-///
-/// Inputs:
-/// - Temporary source file with a `values[0]` expression.
-///
-/// Output:
-/// - Test assertion only; the temporary source file is deleted by the OS
-///   temp directory lifecycle.
-///
-/// Transformation:
-/// - Runs the command-level `check` path with `TargetProfile::A019Vm`
-///   and asserts the documented successor matrix exits successfully.
+/// The same well-typed source must cross the A0.19 profile boundary.
+/// An unconstrained Dynamic would fail type checking before profile validation.
 #[test]
 pub(super) fn run_check_single_file_accepts_index_access_for_a0_19_vm_target_profile() {
     let dir = make_temp_dir("check_single_file_a0_19_vm_accepts_index_access");
     let path = fixture(
         &dir,
-        "\
-module a0_19_vm_accepts_index_access.\n\npub first(values: Dynamic): Dynamic ->\n    values[0].\n",
+        "module index_access.\npub first(values: List[Int]): Int -> values[0].\n",
     );
-
-    let exit = commands::check::run(
-        CliCommand {
-            verb: Some("check".into()),
-            args: vec![path],
-        },
-        CliState {
-            target_profile: TargetProfile::A019Vm,
-            ..Default::default()
-        },
-    );
-
-    assert_eq!(exit, ExitCode::SUCCESS);
+    let check = |target_profile| {
+        commands::check::run(
+            CliCommand {
+                verb: Some("check".into()),
+                args: vec![path.clone()],
+            },
+            CliState {
+                target_profile,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(check(TargetProfile::A019Vm), ExitCode::SUCCESS);
+    assert_ne!(check(TargetProfile::A018Vm), ExitCode::SUCCESS);
 }
 
-/// Verifies the A0.18 profile does not silently widen when A0.19 index
-/// access is introduced.
-///
-/// Inputs:
-/// - Temporary source file with a `values[0]` expression.
-///
-/// Output:
 /// Verifies the native vector selection-sort fixture checks successfully.
 ///
 /// Inputs:

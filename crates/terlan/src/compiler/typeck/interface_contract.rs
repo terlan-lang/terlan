@@ -117,12 +117,7 @@ pub(super) fn receiver_parameters(
     names: &HashSet<String>,
     generics: &[String],
 ) -> Vec<String> {
-    let mut vars = generics
-        .iter()
-        .enumerate()
-        .map(|(index, name)| (normalize_type_param_name(name), index))
-        .collect::<HashMap<_, _>>();
-    let mut next = generics.len();
+    let (mut vars, mut next) = generic_type_variables(generics);
     let _ = parse_type_expr(receiver, names, &mut vars, &mut next);
     let mut inherited = vars
         .into_iter()
@@ -154,26 +149,28 @@ pub(super) fn syntax_method_parameters(
     )
 }
 
-/// Match arguments inside an applied receiver by position. The heads can
-/// differ because the implementation specializes the trait constructor.
-/// Conformance still checks the entire specialized receiver afterwards.
-fn receiver_correspondence<'a>(
-    expected: &'a str,
-    actual: &'a str,
-    positions: &mut HashMap<&'a str, &'a str>,
-) {
-    use crate::terlan_hir::trait_application;
-    match (trait_application(expected), trait_application(actual)) {
-        (Some((_, left)), Some((_, right))) if left.len() == right.len() => {
-            for (formal, found) in left.into_iter().zip(right) {
-                receiver_correspondence(formal, found, positions);
-            }
-        }
-        (None, None) => {
-            positions.insert(expected, actual);
-        }
-        _ => {}
-    }
+/// Parse each receiver in its own scope. Trait methods can rename their
+/// local parameters inside any type expression, including tuples and
+/// callbacks. Conformance still checks the entire specialized receiver.
+fn receiver_slots(
+    text: &str,
+    names: &HashSet<String>,
+    binders: &[String],
+) -> Vec<(TypeVarId, String)> {
+    let (mut vars, mut next) = generic_type_variables(binders);
+    let Some(ty) = parse_type_expr(text, names, &mut vars, &mut next) else {
+        return Vec::new();
+    };
+    let mut order = Vec::new();
+    collect_type_vars_in_order(&ty, &mut order);
+    let mut by_id = vars
+        .into_iter()
+        .map(|(name, id)| (id, name))
+        .collect::<HashMap<_, _>>();
+    order
+        .into_iter()
+        .filter_map(|id| by_id.remove(&id).map(|name| (id, name)))
+        .collect()
 }
 
 /// Recover only omitted binders in contract order. Receiver slots may
@@ -193,7 +190,19 @@ pub(super) fn implementation_method_parameters<'a>(
     let mut annotations = annotations.peekable();
     let mut positions = HashMap::new();
     if let Some((expected, actual)) = receiver.zip(annotations.peek()) {
-        receiver_correspondence(expected, actual, &mut positions);
+        // Outer trait and implementation variables belong to different
+        // scopes. Only method-local slots participate in this pairing.
+        let formal = receiver_slots(expected, names, contract)
+            .into_iter()
+            .filter(|(id, _)| *id < contract.len());
+        let local = receiver_slots(actual, names, &bound)
+            .into_iter()
+            .filter(|(id, _)| *id < written.len() || *id >= bound.len());
+        positions.extend(
+            formal
+                .zip(local)
+                .map(|((_, name), (_, value))| (name, value)),
+        );
     }
     let mut free = annotations
         .flat_map(|text| receiver_parameters(text, names, &bound))
@@ -203,8 +212,8 @@ pub(super) fn implementation_method_parameters<'a>(
     let mut inferred = HashMap::new();
     for name in contract {
         let formal = normalize_type_param_name(name);
-        if let Some(&actual) = positions.get(formal.as_str()) {
-            if free.remove(actual) {
+        if let Some(actual) = positions.remove(&formal) {
+            if free.remove(&actual) {
                 inferred.insert(formal, actual);
             }
         }
@@ -213,8 +222,8 @@ pub(super) fn implementation_method_parameters<'a>(
     let mut parameters = Vec::with_capacity(contract.len());
     for name in contract {
         let formal = normalize_type_param_name(name);
-        if let Some(&actual) = inferred.get(&formal) {
-            parameters.push(actual.to_owned());
+        if let Some(actual) = inferred.remove(&formal) {
+            parameters.push(actual);
         } else if free.contains(&formal) {
             parameters.push(name.clone());
         } else if let Some(param) = explicit.next() {

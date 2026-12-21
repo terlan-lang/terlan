@@ -62,6 +62,14 @@ fn command_buffer<T>(count: usize, operation: &'static str) -> VmRuntimeResult<V
     Ok(buffer)
 }
 
+/// Preserve the failing exit status even if the diagnostic pipe itself
+/// is closed. Reporting an error must never cause a second failure.
+fn report_failure(message: impl std::fmt::Display) -> ExitCode {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{message}");
+    ExitCode::FAILURE
+}
+
 /// Runs the standalone VM command using process arguments.
 pub fn run_from_env() -> ExitCode {
     if execution_shard_process::is_child_invocation() {
@@ -70,28 +78,19 @@ pub fn run_from_env() -> ExitCode {
     if execution_shard_process::is_crash_probe_invocation() {
         return match execution_shard_process::run_crash_probe() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
+            Err(error) => report_failure(error),
         };
     }
     if execution_shard_process::is_memory_fault_probe_invocation() {
         return match execution_shard_process::run_memory_fault_probe() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
+            Err(error) => report_failure(error),
         };
     }
     if execution_shard_process::is_restart_probe_invocation() {
         return match execution_shard_process::run_restart_probe() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
+            Err(error) => report_failure(error),
         };
     }
     if embedded::worker_role() {
@@ -100,15 +99,9 @@ pub fn run_from_env() -> ExitCode {
     let application = crate::runtime::executable::EmbeddedApplication::open_current();
     match application {
         Ok(Some(mut application)) => {
-            return embedded::run(&mut application).unwrap_or_else(|message| {
-                eprintln!("{message}");
-                ExitCode::FAILURE
-            })
+            return embedded::run(&mut application).unwrap_or_else(report_failure)
         }
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::FAILURE;
-        }
+        Err(message) => return report_failure(message),
         Ok(None) => {}
     }
     if std::env::args_os()

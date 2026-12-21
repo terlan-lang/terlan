@@ -812,30 +812,18 @@ impl ResolvedTraitMethod {
         ctx: &ExprInferContext<'_>,
         subst: &mut HashMap<TypeVarId, Type>,
     ) -> Result<Type, CandidateFailure> {
-        let scheme = &self.scheme;
-        let qualified = FunctionScheme {
-            skip_inference: scheme.skip_inference.clone(),
-            params: scheme
-                .params
-                .iter()
-                .map(|param| qualify_imported_named_heads(param, ctx))
-                .collect(),
-            ret: qualify_imported_named_heads(&scheme.ret, ctx),
-            generic_params: scheme.generic_params.clone(),
-            bounds: scheme
-                .bounds
-                .iter()
-                .map(|bound| FunctionBound {
-                    trait_name: bound.trait_name.clone(),
-                    trait_args: bound
-                        .trait_args
-                        .iter()
-                        .map(|arg| qualify_imported_named_heads(arg, ctx))
-                        .collect(),
-                })
-                .collect(),
-        };
+        let mut qualified = self.scheme.clone();
+        qualified.qualify_method_types(ctx);
         let function_name = method.map(|(name, _)| name);
+        if !indexing::accepts_index_arguments(
+            &self.dispatch_trait_name,
+            function_name,
+            args,
+            &qualified.params,
+            ctx,
+        ) {
+            return Err(CandidateFailure::Mismatch);
+        }
         let result = function_inference::infer_receiver_call(
             &qualified,
             function_name,

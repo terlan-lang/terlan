@@ -120,7 +120,14 @@ fn contextualize_managed_control_result(
 ) -> CoreExpr {
     core_type
         .filter(|core_type| {
-            matches!(core_type, CoreType::Union(_))
+            // Scalar case patterns become a Let around an If. Even when
+            // every arm builds the same product, its terminal literals need
+            // the checked layout. Preserve the exact scrutinee type here.
+            (matches!(core_type, CoreType::Union(_))
+                || matches!(
+                    expr,
+                    CoreExpr::Let { .. } | CoreExpr::If { .. } | CoreExpr::Case { .. }
+                ))
                 && matches!(
                     super::native_type_with_constructors(
                         Some(core_type),

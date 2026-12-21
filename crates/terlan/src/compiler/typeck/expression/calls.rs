@@ -723,29 +723,30 @@ fn receiver_call_scheme(
     candidate: &ReceiverMethodDispatchSignature,
     ctx: &ExprInferContext,
 ) -> FunctionScheme {
-    let candidate_receiver_type = qualify_imported_named_heads(&candidate.receiver_type, ctx);
-    let method_params = candidate
-        .scheme
-        .params
-        .iter()
-        .map(|param| qualify_imported_named_heads(param, ctx))
-        .collect::<Vec<_>>();
-    let method_return = qualify_imported_named_heads(&candidate.scheme.ret, ctx);
-    let mut params = Vec::with_capacity(method_params.len() + 1);
-    params.push(candidate_receiver_type);
-    params.extend(method_params);
-    FunctionScheme {
-        skip_inference: if candidate.scheme.skip_inference.is_empty() {
-            Vec::new()
-        } else {
-            std::iter::once(false)
-                .chain(candidate.scheme.skip_inference.iter().copied())
-                .collect()
-        },
-        params,
-        ret: method_return,
-        generic_params: candidate.scheme.generic_params.clone(),
-        bounds: candidate.scheme.bounds.clone(),
+    let mut scheme = candidate.scheme.clone();
+    scheme.params.insert(0, candidate.receiver_type.clone());
+    if !scheme.skip_inference.is_empty() {
+        scheme.skip_inference.insert(0, false);
+    }
+    scheme.qualify_method_types(ctx);
+    scheme
+}
+
+impl FunctionScheme {
+    /// Resolve nominal identities in both the call signature and its bounds.
+    pub(super) fn qualify_method_types(&mut self, ctx: &ExprInferContext<'_>) {
+        for ty in self
+            .params
+            .iter_mut()
+            .chain(std::iter::once(&mut self.ret))
+            .chain(
+                self.bounds
+                    .iter_mut()
+                    .flat_map(|bound| &mut bound.trait_args),
+            )
+        {
+            *ty = qualify_imported_named_heads(ty, ctx);
+        }
     }
 }
 

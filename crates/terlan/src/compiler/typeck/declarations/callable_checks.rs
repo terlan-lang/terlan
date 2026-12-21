@@ -9,6 +9,7 @@ pub(super) fn check_syntax_callable_clauses(
 ) {
     let CallableDeclaration {
         label: callable_label,
+        receiver_command,
         name: callable_name,
         params,
         clauses,
@@ -213,6 +214,7 @@ pub(super) fn check_syntax_callable_clauses(
             );
         }
 
+        local_expr_ctx.command_body = receiver_command.then_some(&clause.body);
         let expected_return = expand_resolved_aliases(&instantiated.ret, aliases);
         let inferred = if bounds_error {
             Type::Dynamic

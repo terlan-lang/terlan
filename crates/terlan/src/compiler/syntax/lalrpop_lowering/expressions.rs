@@ -66,6 +66,7 @@ pub(super) fn lower_expression(
             Ok(Expr::Index(
                 Box::new(lower_expression(context, &node.children[0])?),
                 Box::new(lower_expression(context, &node.children[1])?),
+                node.span,
             ))
         }
         Kind::IndexAssign => lower_index_assignment(context, node),
@@ -236,7 +237,7 @@ fn expression_path(expression: &Expr) -> Option<String> {
         Expr::FieldAccess { value, field } => {
             expression_path(value).map(|path| format!("{path}.{field}"))
         }
-        Expr::Index(value, index) => {
+        Expr::Index(value, index, _) => {
             let value = expression_path(value)?;
             let index = expression_path(index)?;
             Some(format!("{value}[{index}]"))
@@ -264,6 +265,7 @@ fn lower_index_assignment(
     let index = &node.children[0];
     require_children(context, index, 2)?;
     Ok(Expr::IndexAssign {
+        span: node.span,
         collection: Box::new(lower_expression(context, &index.children[0])?),
         index: Box::new(lower_expression(context, &index.children[1])?),
         value: Box::new(lower_expression(context, &node.children[1])?),

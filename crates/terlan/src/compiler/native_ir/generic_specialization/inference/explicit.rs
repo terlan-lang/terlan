@@ -9,23 +9,23 @@ pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bind
     if type_args.is_empty() {
         return Ok(HashMap::new());
     }
+    let declared =
+        crate::compiler::native_ir::dynamic_return::declared_parameters(&template.generic_params);
     // Source constructor adapters already checked the declared owner arity.
     // Their generated functions append clause-local witnesses for inference.
-    let constructor_witnesses = type_args.len() < template.generic_params.len()
+    let constructor_witnesses = type_args.len() < declared.len()
         && template
             .name
             .rsplit('.')
             .next()
             .is_some_and(|name| name.starts_with("$constructor_call_"))
-        && template.generic_params[type_args.len()..]
-            .iter()
-            .all(|param| {
-                template.generic_bounds.iter().any(|bound| {
-                    matches!(bound,
+        && declared[type_args.len()..].iter().all(|param| {
+            template.generic_bounds.iter().any(|bound| {
+                matches!(bound,
                 CoreType::Apply { args, .. }
                 if matches!(args.first(), Some(CoreType::Named(name)) if name == param))
-                })
-            });
+            })
+        });
     let receiver = (template.receiver_method
         || template
             .trait_method
@@ -33,13 +33,9 @@ pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bind
             .is_some_and(|identity| identity.has_receiver))
     .then(|| template.params.first()?.core_ty.as_ref())
     .flatten();
-    let slots = crate::terlan_typeck::explicit_method_slots(
-        &template.generic_params,
-        type_args.len(),
-        |name| {
-            receiver.is_some_and(|ty| contains_generic_parameter(ty, std::slice::from_ref(name)))
-        },
-    );
+    let slots = crate::terlan_typeck::explicit_method_slots(declared, type_args.len(), |name| {
+        receiver.is_some_and(|ty| contains_generic_parameter(ty, std::slice::from_ref(name)))
+    });
     if type_args.len() != slots.len() && !constructor_witnesses {
         return Err(format!(
             "error[native_ir.generic_arity]: `{}` expects {} type arguments, found {}",
@@ -51,7 +47,7 @@ pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bind
     }
     Ok(slots
         .into_iter()
-        .map(|index| template.generic_params[index].clone())
+        .map(|index| declared[index].clone())
         .zip(type_args.iter().cloned())
         .collect())
 }

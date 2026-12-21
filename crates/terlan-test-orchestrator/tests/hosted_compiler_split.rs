@@ -102,9 +102,42 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(workflow.contains("LINT_RESULT: ${{ needs['rust-lint'].result }}"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
     assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14"));
-    assert!(suite.contains(
-        "TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration-terlan integration-support platform"
-    ));
+    // Make consumes one report for each scope. Require a matching owner
+    // and target in the workflow, independent of matrix order.
+    let mut scopes = suite
+        .lines()
+        .filter_map(|line| line.split_once(":="))
+        .find(|(name, _)| name.trim() == "TERLAN_HOSTED_RUST_WORKSPACE_SCOPES")
+        .unwrap()
+        .1
+        .split_whitespace()
+        .collect::<Vec<_>>();
+    scopes.sort_unstable();
+    assert_eq!(
+        scopes,
+        [
+            "integration-support",
+            "integration-terlan",
+            "integration-types",
+            "platform",
+            "support"
+        ]
+    );
+    let mut jobs = owners
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- scope: workspace-"))
+        .collect::<Vec<_>>();
+    jobs.sort_unstable();
+    assert_eq!(jobs, scopes);
+    for scope in scopes {
+        let job = owners
+            .split_once(&format!("- scope: workspace-{scope}\n"))
+            .unwrap()
+            .1;
+        let job = job.split("- scope:").next().unwrap();
+        assert!(job.contains(&format!("target: hosted-rust-workspace-{scope}-check")));
+        assert!(job.contains(&format!("report: workspace-{scope}.json")));
+    }
     assert!(suite.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\"));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=contracts"));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));

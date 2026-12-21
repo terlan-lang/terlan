@@ -792,3 +792,256 @@ pub verify(): Bool -> invoke(increment) == 42.
         "{report}"
     );
 }
+
+#[test]
+fn bracket_dispatch_requires_checked_operands() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    let write = |declaration: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import std.collections.Index.{{IndexGet, IndexSet}}.
+import std.collections.List.
+pub struct Cell {{ value: Int }}.
+pub impl IndexGet[Int, Int] for Cell {{
+    (cell: Cell) get_at(key: Int): Int -> cell.value + key.
+}}.
+pub (mut cell: Cell) replace(n: Int): Unit -> Cell {{value: n}}.
+pub impl IndexSet[Int, Int] for Cell {{
+    (mut cell: Cell) set_at(key: Int, n: Int): Unit -> cell.replace(n + key).
+}}.
+{declaration}
+@test
+pub verify(): Bool -> Cell {{value: 41}}[1] == 42.
+"#
+            ),
+        )
+        .unwrap();
+    };
+    for (declaration, cause) in [
+        ("read(c: Dynamic): Int -> c[0].", "IndexGet.get_at"),
+        ("read(c: Cell, k: Dynamic): Int -> c[k].", "IndexGet.get_at"),
+        (
+            "read(c: Array[2, Int], k: Dynamic): Int -> c[k].",
+            "sequence index requires Int",
+        ),
+        (
+            "read(c: List[Int], k: Dynamic): Int -> c[k].",
+            "sequence index requires Int",
+        ),
+        ("write(c: Dynamic): Unit -> c[0] = 1.", "IndexSet.set_at"),
+        (
+            "write(c: Cell, k: Dynamic): Unit -> c[k] = 1.",
+            "IndexSet.set_at",
+        ),
+        (
+            "write(c: Cell, n: Dynamic): Unit -> c[0] = n.",
+            "IndexSet.set_at",
+        ),
+    ] {
+        write(declaration);
+        for command in ["check", "test"] {
+            let report = run(root, command, false);
+            assert!(
+                report.contains(cause) && report.contains("Dynamic"),
+                "{declaration}: {report}"
+            );
+            assert!(report.contains("ReadTest.terl:12:"), "{report}");
+            assert!(!report.contains("native_ir."), "{report}");
+        }
+    }
+    for declaration in [
+        "read(c: Cell, k: Dynamic): Int -> c.get_at(k).",
+        "write(c: Cell, k: Dynamic): Unit -> c.set_at(k, 1).",
+        "read[T: IndexGet[Int, Int]](c: T, k: Dynamic): Int -> c[k].",
+        "read[T: IndexGet[Int, Int]](c: T, k: Dynamic): Int -> c.get_at(k).",
+    ] {
+        write(declaration);
+        for command in ["check", "test"] {
+            let report = run(root, command, false);
+            assert!(
+                report.contains("ReadTest.terl:12:"),
+                "{declaration}: {report}"
+            );
+            assert!(
+                report.contains("get_at") || report.contains("set_at"),
+                "{report}"
+            );
+            assert!(!report.contains("native_ir."), "{report}");
+        }
+    }
+    write("write(): Unit -> absent[0] = 1.");
+    let report = run(root, "check", false);
+    assert!(
+        report.contains("unknown value") && !report.contains("IndexSet.set_at"),
+        "{report}"
+    );
+}
+
+#[test]
+fn explicit_dynamic_index_contract_is_callable() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("ReadTest.terl"),
+        r#"module provider.ReadTest.
+import std.collections.Index.{IndexGet}.
+pub impl IndexGet[Int, Int] for Dynamic {
+    (cell: Dynamic) get_at(key: Int): Int ->
+        case cell { text where is_type(text, String) -> text.length() + key; _ -> 0 }.
+}.
+read(value: Dynamic): Int -> value[1].
+@test
+pub verify(): Bool -> read("abc") == 4 and read(42) == 0.
+"#,
+    )
+    .unwrap();
+    let report = run(root, "test", true);
+    assert!(report.contains("test verify ... ok"), "{report}");
+}
+
+#[test]
+fn mutable_implementation_must_supply_a_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    for body in ["Unit", "noop()", "if { n > 0 -> Unit; _ -> noop() }"] {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+pub struct Cell {{ value: Int }}.
+pub trait Replace[T] {{ (mut cell: T) replace(n: Int): Unit. }}.
+noop(): Unit -> Unit.
+pub impl Replace for Cell {{
+    (mut cell: Cell) replace(n: Int): Unit -> {body}.
+}}.
+@test
+pub verify(): Bool ->
+    let cell = Cell {{value: 0}};
+    cell.replace(42);
+    cell.value == 42.
+"#
+            ),
+        )
+        .unwrap();
+        for command in ["check", "test"] {
+            let report = run(root, command, false);
+            assert!(
+                report.contains("type_mismatch") && report.contains("Cell"),
+                "{body}: {report}"
+            );
+            assert!(!report.contains("native_ir."), "{report}");
+        }
+    }
+}
+
+#[test]
+fn trait_receivers_supply_callback_domains_before_checking_lambda_bodies() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("Source.terl"),
+        r#"module provider.Source.
+pub struct Parcel[Item] { item: Item }.
+pub constructor Parcel[Item] { (item: Item): Parcel[Item] -> Parcel { item: item } }.
+pub trait Project[T] {
+    (value: T) project[U](convert: (T) -> U): U -> convert(value).
+}.
+pub impl Project for Parcel[Item] {}.
+pub trait Visit[T, Input] {
+    (value: T) visit[U](convert: (Input) -> U): U.
+}.
+pub struct Runner { count: Int }.
+pub constructor Runner { (count: Int): Runner -> Runner { count: count } }.
+pub impl Visit[Parcel[Int]] for Runner {
+    (value: Runner) visit[U](convert: (Parcel[Int]) -> U): U ->
+        convert(Parcel(value.count)).
+}.
+"#,
+    )
+    .unwrap();
+    let path = src.join("ReadTest.terl");
+    let source = r#"module provider.ReadTest.
+import provider.Source.{Parcel, Runner, Project, Visit}.
+drive[X: Visit[Parcel[Int]]](x: X): Bool -> x.visit[Bool]((p) -> p.item == 42).
+@test
+pub verify(): Bool ->
+    let parcel = Parcel(42);
+    let runner = Runner(42);
+    parcel.project((x) -> x.item == 42)
+        and parcel.project[Bool]((x) -> x.item == 42)
+        and runner.visit((p) -> p.item == 42)
+        and drive(runner).
+"#;
+    fs::write(&path, source).unwrap();
+    let report = run(root, "test", true);
+    assert!(report.contains("test verify ... ok"), "{report}");
+    for method in ["project", "visit"] {
+        let invalid = source.replace(&format!("{method}[Bool]"), &format!("{method}[String]"));
+        fs::write(&path, invalid).unwrap();
+        let report = run(root, "check", false);
+        assert!(report.contains("error[type_error]"), "{report}");
+        assert!(
+            !report.contains("field access requires struct receiver"),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn nested_trait_receiver_binders_follow_structure_across_modules() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("Source.terl"),
+        r#"module provider.Source.
+pub trait Project[F[_]] {
+    (p: F[{A, B}]) project[U](f: ({A, B}) -> U): U.
+}.
+"#,
+    )
+    .unwrap();
+    let path = src.join("ReadTest.terl");
+    let source = r#"module provider.ReadTest.
+import provider.Source.Project.
+pub struct Parcel[Item] { item: Item }.
+pub impl Project for Parcel {
+    (p: Parcel[{X, Y}]) project[U](f: ({X, Y}) -> U): U -> f(p.item).
+}.
+confirm(pair: {Int, Bool}): Bool -> pair == {42, true}.
+@test
+pub verify(): Bool ->
+    let parcel = Parcel { item: {42, true} };
+    parcel.project(confirm)
+        and parcel.project[Bool](confirm)
+        and parcel.project[Int, Bool, Bool](confirm).
+"#;
+    for params in ["[X, Y, U]", "[U]", ""] {
+        fs::write(
+            &path,
+            source.replace("project[U]", &format!("project{params}")),
+        )
+        .unwrap();
+        let report = run(root, "test", true);
+        assert!(report.contains("test verify ... ok"), "{params}: {report}");
+    }
+    for wrong in ["{Y, X}", "{X, X}"] {
+        fs::write(
+            &path,
+            source.replace("f: ({X, Y})", &format!("f: ({wrong})")),
+        )
+        .unwrap();
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("type_error") && report.contains("project"),
+            "{report}"
+        );
+    }
+}

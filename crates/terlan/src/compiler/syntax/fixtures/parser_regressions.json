@@ -2475,7 +2475,7 @@
     "source": "module lambdas. value(): Value -> [() -> quote 1 | tail]."
   },
   {
-    "expected": "Module { name: \"lambdas\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Value\", span: Span { start: 25, end: 30 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: ListCons(Fun { clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { collection: Var(\"values\"), index: Int(0), value: Int(1) }, span: Span { start: 35, end: 54 }, guard: None }] }, Var(\"tail\")), span: Span { start: 16, end: 62 }, guard: None }], docs: [], span: Span { start: 16, end: 62 } })], declaration_annotations: [[]], span: Span { start: 0, end: 63 } }",
+    "expected": "Module { name: \"lambdas\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Value\", span: Span { start: 25, end: 30 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: ListCons(Fun { clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { span: Span { start: 41, end: 54 }, collection: Var(\"values\"), index: Int(0), value: Int(1) }, span: Span { start: 35, end: 54 }, guard: None }] }, Var(\"tail\")), span: Span { start: 16, end: 62 }, guard: None }], docs: [], span: Span { start: 16, end: 62 } })], declaration_annotations: [[]], span: Span { start: 0, end: 63 } }",
     "mode": "module",
     "source": "module lambdas. value(): Value -> [() -> values[0] = 1 | tail]."
   },
@@ -2890,12 +2890,12 @@
     "source": "module sample.Main. value(): Int -> if { true -> first(); 1; _ -> 0; }."
   },
   {
-    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 29, end: 32 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { collection: Call { callee: FieldAccess { value: Var(\"items\"), field: \"read\" }, type_args: [], args: [], arg_names: [], remote: None, is_fun_value: false }, index: Int(1), value: Var(\"value\") }, span: Span { start: 20, end: 59 }, guard: None }], docs: [], span: Span { start: 20, end: 59 } })], declaration_annotations: [[]], span: Span { start: 0, end: 60 } }",
+    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 29, end: 32 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { span: Span { start: 36, end: 59 }, collection: Call { callee: FieldAccess { value: Var(\"items\"), field: \"read\" }, type_args: [], args: [], arg_names: [], remote: None, is_fun_value: false }, index: Int(1), value: Var(\"value\") }, span: Span { start: 20, end: 59 }, guard: None }], docs: [], span: Span { start: 20, end: 59 } })], declaration_annotations: [[]], span: Span { start: 0, end: 60 } }",
     "mode": "module",
     "source": "module sample.Main. value(): Int -> items.read()[1] = value."
   },
   {
-    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 29, end: 32 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { collection: Var(\"items\"), index: Int(1), value: Int(2) }, span: Span { start: 20, end: 48 }, guard: None }], docs: [], span: Span { start: 20, end: 48 } })], declaration_annotations: [[]], span: Span { start: 0, end: 49 } }",
+    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 29, end: 32 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: IndexAssign { span: Span { start: 36, end: 48 }, collection: Var(\"items\"), index: Int(1), value: Int(2) }, span: Span { start: 20, end: 48 }, guard: None }], docs: [], span: Span { start: 20, end: 48 } })], declaration_annotations: [[]], span: Span { start: 0, end: 49 } }",
     "mode": "module",
     "source": "module sample.Main. value(): Int -> items[1] = 2."
   },
@@ -2955,7 +2955,7 @@
     "source": "module sample.Main. value(): Value -> Binary."
   },
   {
-    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Value\", span: Span { start: 29, end: 34 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: Index(Var(\"Binary\"), Int(8)), span: Span { start: 20, end: 47 }, guard: None }], docs: [], span: Span { start: 20, end: 47 } })], declaration_annotations: [[]], span: Span { start: 0, end: 48 } }",
+    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Value\", span: Span { start: 29, end: 34 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: Index(Var(\"Binary\"), Int(8), Span { start: 38, end: 47 }), span: Span { start: 20, end: 47 }, guard: None }], docs: [], span: Span { start: 20, end: 47 } })], declaration_annotations: [[]], span: Span { start: 0, end: 48 } }",
     "mode": "module",
     "source": "module sample.Main. value(): Value -> Binary[8]."
   },
@@ -3335,7 +3335,7 @@
     "source": "let answer = 42; answer."
   },
   {
-    "expected": "Sequence([IndexAssign { collection: Var(\"values\"), index: Int(0), value: Int(3) }, Var(\"values\")])",
+    "expected": "Sequence([IndexAssign { span: Span { start: 0, end: 13 }, collection: Var(\"values\"), index: Int(0), value: Int(3) }, Var(\"values\")])",
     "mode": "script_body",
     "source": "values[0] = 3; values."
   },

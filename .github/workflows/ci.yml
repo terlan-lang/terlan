@@ -389,6 +389,11 @@ jobs:
         with:
           from-workflow: "true"
 
+      - name: Prepare both compiler integration harnesses
+        run: |
+          cargo test --profile dev --locked -p terlan --features terlan/validation-union \
+            --test integration --test integration_types --no-run
+
       - name: Reuse exact candidate toolchain
         run: |
           mkdir -p target/debug
@@ -486,6 +491,9 @@ jobs:
           - scope: workspace-integration-terlan
             target: hosted-rust-workspace-integration-terlan-check
             report: workspace-integration-terlan.json
+          - scope: workspace-integration-types
+            target: hosted-rust-workspace-integration-types-check
+            report: workspace-integration-types.json
           - scope: workspace-integration-support
             target: hosted-rust-workspace-integration-support-check
             report: workspace-integration-support.json
@@ -544,7 +552,7 @@ jobs:
 
       - name: Validate the disjoint compiler owner
         run: |
-          if [[ "${{ matrix.scope }}" == workspace-integration-terlan ]]; then
+          if [[ "${{ matrix.scope }}" == workspace-integration-terlan || "${{ matrix.scope }}" == workspace-integration-types ]]; then
             export CARGO_LOG=cargo::core::compiler::fingerprint=info
           fi
           TERLAN_VALIDATION_BOOTSTRAPPED=1 \

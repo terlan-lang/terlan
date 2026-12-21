@@ -877,7 +877,7 @@ formal-cli-js-gate:
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_array_like_literals -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_unary_negation -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_list_cons -- --exact
-	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_oxc_codegen_falls_back_for_index_trait_call -- --exact
+	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_oxc_codegen_distinguishes_index_dispatch -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_map_literal -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_field_access -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_record_construct -- --exact

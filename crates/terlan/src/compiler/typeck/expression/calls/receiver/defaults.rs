@@ -24,7 +24,7 @@ pub(in super::super) fn receiver_method_candidates_accepting_call<'a>(
     receiver: &Type,
 ) -> Option<Vec<&'a ReceiverMethodDispatchSignature>> {
     let candidates = receiver_candidates_for_arity(ctx, method, supplied_arity)
-        .filter(|candidate| accepts_receiver(receiver, &candidate.receiver_type))
+        .filter(|candidate| accepts_dispatch_type(receiver, &candidate.receiver_type))
         .collect::<Vec<_>>();
     (!candidates.is_empty()).then_some(candidates)
 }

@@ -91,10 +91,12 @@ fn completed_external_transitions_reset_only_uninterrupted_work() {
         else {
             panic!("mailbox call must suspend");
         };
-        suspension.transition.operation = operation;
-        suspension.resume.resume_count = 7;
+        suspension.transition.operation = operation.clone();
+        suspension.resume.interval.count = 7;
         assert_eq!(suspension.resume_count(), 7);
-        assert_eq!(suspension.into_resume_state().resume_count, expected);
+        let interval = suspension.into_resume_state().interval;
+        assert_eq!(interval.count, expected);
+        assert_eq!(interval.reset, (expected == 0).then_some(operation));
     }
 }
 

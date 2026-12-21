@@ -48,6 +48,15 @@ pub(super) fn infer_current_bound_receiver_call(
             );
         }
     }
+    if let Some(receiver) = arg_types.first() {
+        let mutable = ctx
+            .trait_signatures
+            .get(trait_name)
+            .and_then(|signature| signature.methods.get(method))
+            .and_then(|method| method.params.first())
+            .is_some_and(|param| param.is_mutable);
+        return Some(ctx.command_result(expr, mutable, receiver, result));
+    }
     Some(result)
 }
 
@@ -74,7 +83,7 @@ pub(super) fn can_explain_failure(
         .is_none_or(|signature| signature.params.len() == arity)
 }
 
-pub(super) fn visible_receiver_trait_names<'a>(
+pub(in super::super) fn visible_receiver_trait_names<'a>(
     method: &str,
     ctx: &'a ExprInferContext<'_>,
 ) -> Vec<&'a str> {
@@ -115,4 +124,52 @@ pub(super) fn visible_receiver_trait_names<'a>(
     names.sort_unstable();
     names.dedup();
     names
+}
+
+/// Probe the same visible implementations when contextualizing a callback
+/// and when committing the checked trait dispatch.
+pub(in super::super) fn trait_receiver_candidates<'a, 'ctx: 'a>(
+    method: &'a str,
+    arguments: &'a [Type],
+    ctx: &'ctx ExprInferContext<'_>,
+    subst: &'a HashMap<TypeVarId, Type>,
+) -> impl Iterator<
+    Item = (
+        &'ctx str,
+        &'ctx ResolvedTraitMethod,
+        &'ctx TraitMethodSignature,
+    ),
+> + 'a {
+    ctx.trait_method_calls
+        .iter()
+        .filter_map(move |((name, key), methods)| {
+            if key != method
+                || (name.contains('.')
+                    && ctx.imported_traits.values().any(|imported| {
+                        crate::terlan_hir::public_type_path(
+                            &imported.source_module,
+                            &imported.source_name,
+                        ) == *name
+                    }))
+            {
+                return None;
+            }
+            let signature = ctx.trait_signatures.get(name)?.methods.get(key)?;
+            signature.has_receiver.then_some((name, methods, signature))
+        })
+        .flat_map(move |(name, methods, signature)| {
+            methods
+                .iter()
+                .filter(move |candidate| {
+                    candidate.has_receiver
+                        && candidate.scheme.params.len() == arguments.len()
+                        && candidate
+                            .scheme
+                            .params
+                            .first()
+                            .is_some_and(|ty| accepts_dispatch_type(&arguments[0], ty))
+                        && trait_method_candidate_matches_call(candidate, arguments, ctx, subst)
+                })
+                .map(move |candidate| (name.as_str(), candidate, signature))
+        })
 }

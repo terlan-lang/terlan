@@ -9,7 +9,8 @@ pub(super) use defaults::{
     validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
-use bound_dispatch::{infer_current_bound_receiver_call, visible_receiver_trait_names};
+use bound_dispatch::infer_current_bound_receiver_call;
+pub(super) use bound_dispatch::{trait_receiver_candidates, visible_receiver_trait_names};
 pub(crate) use keyed::qualified_constrained_methods;
 use keyed::{
     checked_key_callback_arguments, contextualize_string_literals,
@@ -20,12 +21,6 @@ pub(super) use keyed::{
     dependent_key_call, infer_direct_constrained_call, infer_direct_indexed_call, option_value,
     projected_key_candidates,
 };
-
-/// Dynamic is assignable to a parameter, but cannot select a concrete
-/// provider. Only a declaration explicitly accepting Dynamic can own the call.
-pub(super) fn accepts_receiver(actual: &Type, declared: &Type) -> bool {
-    !matches!(actual, Type::Dynamic) || matches!(declared, Type::Dynamic)
-}
 
 /// Infers a local receiver-method call.
 ///
@@ -366,7 +361,12 @@ pub(super) fn infer_syntax_receiver_method_call(
                     expr, adapters,
                 );
                 *subst = trial_subst;
-                return Some(ty);
+                return Some(ctx.command_result(
+                    expr,
+                    candidate.receiver_mutable,
+                    receiver_type,
+                    ty,
+                ));
             }
             Err(failure) => {
                 // Slot zero is the receiver. Keep later failures for diagnostics
@@ -584,69 +584,34 @@ fn infer_trait_receiver_method_call(
         }
     }
 
-    for ((trait_name, method_name), impls) in ctx.trait_method_calls {
-        if method_name != method {
-            continue;
-        }
-        let canonical_is_imported_under_alias = trait_name.contains('.')
-            && ctx.imported_traits.values().any(|imported| {
-                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-                    == *trait_name
-            });
-        if canonical_is_imported_under_alias {
-            continue;
-        }
-        let directly_declared_receiver = ctx
-            .trait_signatures
-            .get(trait_name)
-            .and_then(|signature| signature.methods.get(method_name))
-            .is_some_and(|signature| signature.has_receiver);
-        if !directly_declared_receiver {
-            continue;
-        }
-        for impl_candidate in impls {
-            if !impl_candidate.has_receiver
-                || !impl_candidate
-                    .scheme
-                    .params
-                    .first()
-                    .is_some_and(|declared| accepts_receiver(&dispatch_arg_types[0], declared))
-            {
+    for (trait_name, impl_candidate, signature) in
+        trait_receiver_candidates(method, &dispatch_arg_types, ctx, subst)
+    {
+        let mut trial_subst = subst.clone();
+        let ty = match impl_candidate.infer_call(
+            trait_name,
+            Some((method, expr.map_or(&[][..], |call| &call.type_args))),
+            &dispatch_arg_types,
+            ctx,
+            &mut trial_subst,
+        ) {
+            Ok(ty) => ty,
+            Err(remote::CandidateFailure::Mismatch) => continue,
+            Err(remote::CandidateFailure::Evidence(message)) => {
+                evidence_failures.push(message);
                 continue;
             }
-            if !trait_method_candidate_matches_call(impl_candidate, &dispatch_arg_types, ctx, subst)
-            {
-                continue;
-            }
-            let mut trial_subst = subst.clone();
-            let ty = match impl_candidate.infer_call(
-                trait_name,
-                Some((method, expr.map_or(&[][..], |call| &call.type_args))),
-                &dispatch_arg_types,
-                ctx,
-                &mut trial_subst,
-            ) {
-                Ok(ty) => ty,
-                Err(remote::CandidateFailure::Mismatch) => continue,
-                Err(remote::CandidateFailure::Evidence(message)) => {
-                    evidence_failures.push(message);
-                    continue;
-                }
-            };
-            matches += 1;
-            if success.is_none() {
-                success = Some((ty, trial_subst, impl_candidate));
-            } else {
-                break;
-            }
-        }
-        if matches > 1 {
+        };
+        matches += 1;
+        if success.is_none() {
+            success = Some((ty, trial_subst, impl_candidate, signature));
+        } else {
             break;
         }
     }
 
     if matches == 1 {
-        if let Some((ty, inferred_subst, selected)) = success {
+        if let Some((ty, inferred_subst, selected, signature)) = success {
             let provider_module = selected.provider_module.as_str();
             if let Some(expr) = expr {
                 crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
@@ -699,6 +664,10 @@ fn infer_trait_receiver_method_call(
                 }
             }
             *subst = inferred_subst;
+            if let Some(expr) = expr {
+                let mutable = signature.params.first().is_some_and(|p| p.is_mutable);
+                return Some(ctx.command_result(expr, mutable, receiver_type, ty));
+            }
             return Some(ty);
         }
     }

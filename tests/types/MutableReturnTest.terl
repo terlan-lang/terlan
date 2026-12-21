@@ -1,5 +1,7 @@
 module types.MutableReturnTest.
 
+import std.collections.Index.{IndexGet, IndexSet}.
+
 pub struct Gauge {
     reading: Int,
 }.
@@ -46,3 +48,55 @@ pub nested_commands_keep_their_public_result(): Bool ->
         and branch(gauge, false) == Unit
         and identity(gauge.update(7)) == Unit
         and identity(Gauge {reading: 2}.update(3)) == Unit.
+
+pub impl IndexGet[Int, Int] for Gauge {
+    (gauge: Gauge) get_at(offset: Int): Int ->
+        gauge.reading + offset.
+}.
+
+pub impl IndexSet[Int, Int] for Gauge {
+    (mut gauge: Gauge) set_at(offset: Int, n: Int): Unit ->
+        if {
+            offset == 0 -> Gauge {reading: n};
+            _ -> gauge.update(n + offset)
+        }.
+}.
+
+@test
+pub indexed_commands_preserve_snapshot_and_update_owner(): Bool ->
+    let gauge = Gauge {reading: 12};
+    let prior = gauge;
+    gauge[0] = 40;
+    let intermediate = gauge;
+    (gauge[1] = 41; prior[0] == 12 and intermediate[1] == 41 and gauge[0] == 42).
+
+@test
+pub named_and_indexed_commands_agree(): Bool ->
+    let gauge = Gauge {reading: 10};
+    let old = gauge;
+    let returned = gauge.set_at(0, 42);
+    returned == Unit and old.reading == 10 and gauge.reading == 42.
+
+text_at(words: Array[2, String], offset: Int): String ->
+    words[offset].
+
+@test
+pub fixed_array_does_not_dispatch_to_local_index_get(): Bool ->
+    text_at(#["left", "right"], 1) == "right" and Gauge {reading: 40}[2] == 42.
+
+@test
+pub pattern_bound_list_uses_builtin_indexing(): Bool ->
+    let read = (([head | tail]) -> head + tail[0]);
+    let tail = Gauge {reading: 42};
+    read([40, 2]) == 42 and tail[0] == 42.
+
+read_key[T: IndexGet[Int, Int]](owner: T, key: Dynamic): Int ->
+    case key {
+        position where is_type(position, Int) -> owner[position];
+        _ -> 0
+    }.
+
+@test
+pub narrowing_provides_evidence_to_the_index_bound(): Bool ->
+    let gauge = Gauge {reading: 40};
+    read_key(gauge, 2) == 42 and read_key(gauge, "oops") == 0.

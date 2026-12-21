@@ -16,7 +16,8 @@ pub(crate) use trait_bounds::{
     trait_has_bound_implementation, TraitLookupCache,
 };
 pub(super) use trait_bounds::{
-    check_owner_evidence, infer_bound_method, TraitMethodLookupKey, TraitMethodLookupResult,
+    bound_method_parameters, check_owner_evidence, infer_bound_method, TraitMethodLookupKey,
+    TraitMethodLookupResult,
 };
 
 /// Infers a function call while checking generic trait bounds.
@@ -299,16 +300,28 @@ pub(super) fn contextual_parameters<'a>(
     } else {
         bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
     }
+    contextual_instantiated_parameters(&scheme, args, ctx, trial, floor)
+}
+
+/// A bound method already has its owner and independent arguments in the
+/// caller's namespace. Use that same instantiation for callback parameters.
+fn contextual_instantiated_parameters<'a>(
+    scheme: &FunctionScheme,
+    args: impl Iterator<Item = Option<&'a Type>>,
+    ctx: &ExprInferContext<'_>,
+    mut trial: HashMap<TypeVarId, Type>,
+    floor: TypeVarId,
+) -> Option<Vec<Type>> {
     for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
         let Some(actual) = actual else { continue };
-        if actual != &Type::Dynamic && !defer_call_argument(&scheme, index, ctx) {
+        if actual != &Type::Dynamic && !defer_call_argument(scheme, index, ctx) {
             check_argument(expected, actual, ctx, &mut trial).ok()?;
         }
     }
-    trait_bounds::refine_record_field_types(&scheme, ctx, &mut trial, floor);
+    trait_bounds::refine_record_field_types(scheme, ctx, &mut trial, floor);
     // Instantiation already reserved the callee variables. Keep them inside
     // partially solved parameter shapes so the callback can refine them.
-    refine_call_local_trait_bounds(&scheme, ctx, &mut trial, floor);
+    refine_call_local_trait_bounds(scheme, ctx, &mut trial, floor);
     Some(
         scheme
             .params

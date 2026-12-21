@@ -15,6 +15,10 @@ workspace = true
 name = "integration"
 path = "tests/integration.rs"
 
+[[test]]
+name = "integration_types"
+path = "tests/integration_types.rs"
+
 [[bin]]
 name = "terlc"
 path = "src/main.rs"

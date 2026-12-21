@@ -293,7 +293,10 @@ fn infer(
 ) -> Option<Vec<CoreType>> {
     let candidates = callable_templates(templates, module, function, arguments.len())?;
     let mut matching = candidates.iter().filter_map(|template| {
-        if template.generic_params.is_empty() || template.params.len() != arguments.len() {
+        // Context can supply missing source arguments. Native storage slots
+        // must always come from the actual values at specialization time.
+        let declared = super::super::dynamic_return::declared_parameters(&template.generic_params);
+        if declared.is_empty() || template.params.len() != arguments.len() {
             return None;
         }
         let mut bindings = HashMap::new();
@@ -304,8 +307,7 @@ fn infer(
             &mut bindings,
         )
         .ok()?;
-        let contextual_type_args = template
-            .generic_params
+        let contextual_type_args = declared
             .iter()
             .map(|name| bindings.get(name).cloned())
             .collect::<Option<Vec<_>>>();
@@ -327,8 +329,7 @@ fn infer(
             )
             .ok()?;
         }
-        template
-            .generic_params
+        declared
             .iter()
             .map(|name| {
                 let ty = bindings.get(name)?;

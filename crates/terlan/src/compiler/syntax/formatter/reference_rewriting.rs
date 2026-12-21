@@ -19,7 +19,7 @@ pub(super) fn collect_value_call_refs_from_expr(
             }
         }
         Expr::ListCons(left, right)
-        | Expr::Index(left, right)
+        | Expr::Index(left, right, _)
         | Expr::BinaryOp { left, right, .. } => {
             collect_value_call_refs_from_expr(left, counts);
             collect_value_call_refs_from_expr(right, counts);
@@ -28,6 +28,7 @@ pub(super) fn collect_value_call_refs_from_expr(
             collection,
             index,
             value,
+            ..
         } => {
             collect_value_call_refs_from_expr(collection, counts);
             collect_value_call_refs_from_expr(index, counts);
@@ -710,7 +711,7 @@ pub(super) fn rewrite_value_call_refs_in_expr(
             }
         }
         Expr::ListCons(left, right)
-        | Expr::Index(left, right)
+        | Expr::Index(left, right, _)
         | Expr::BinaryOp { left, right, .. } => {
             rewrite_value_call_refs_in_expr(left, replacements);
             rewrite_value_call_refs_in_expr(right, replacements);
@@ -719,6 +720,7 @@ pub(super) fn rewrite_value_call_refs_in_expr(
             collection,
             index,
             value,
+            ..
         } => {
             rewrite_value_call_refs_in_expr(collection, replacements);
             rewrite_value_call_refs_in_expr(index, replacements);

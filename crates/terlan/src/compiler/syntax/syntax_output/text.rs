@@ -50,6 +50,7 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
             collection,
             index,
             value,
+            ..
         } => format!(
             "{}[{}] = {}",
             expr_to_output_text(collection),

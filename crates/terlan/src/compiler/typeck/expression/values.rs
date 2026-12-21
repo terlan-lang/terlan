@@ -231,6 +231,25 @@ pub(in crate::compiler::typeck) fn infer_singleton_alias_value(
         .map(|ty| qualify_type_names(&ty, &qualified_names))
 }
 
+/// A qualified singleton must satisfy the same export, opacity and
+/// payload constraints during inference and Core lowering.
+pub(in crate::compiler::typeck) fn exported_singleton_atom(
+    interface: &ModuleInterface,
+    member: &str,
+    aliases: &HashMap<String, TypeAlias>,
+) -> Option<String> {
+    if !interface.public_types.contains(member) || interface.opaque_types.contains(member) {
+        return None;
+    }
+    let alias = aliases.get(&format!("{}.{member}", interface.module))?;
+    let Type::LiteralAtom(atom) = singleton_alias_value_type(alias, aliases)? else {
+        return None;
+    };
+    super::construction::unique_public_member_signatures(interface, member)
+        .is_empty()
+        .then_some(atom)
+}
+
 /// Returns the value type represented by a zero-payload transparent alias.
 ///
 /// Inputs:

@@ -147,10 +147,7 @@ pub(super) fn run() -> ExitCode {
                 print!("{text}");
                 ExitCode::SUCCESS
             }
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::from(1)
-            }
+            Err(message) => report_failure(message),
         },
         VmCommand::Run {
             source,
@@ -188,26 +185,19 @@ pub(super) fn run() -> ExitCode {
             };
             match result {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(message) => {
-                    eprintln!("{message}");
-                    ExitCode::from(1)
-                }
+                Err(message) => report_failure(message),
             }
         }
         VmCommand::Load { artifact } => {
             if is_vm_artifact_path(&artifact) {
-                eprintln!("{}", tvm_json_runtime_removed_error(&artifact));
-                ExitCode::from(1)
+                report_failure(tvm_json_runtime_removed_error(&artifact))
             } else {
                 match execution_shard_process::load_image(&artifact) {
                     Ok(()) => {
                         println!("loaded native TVM image {}", artifact.display());
                         ExitCode::SUCCESS
                     }
-                    Err(message) => {
-                        eprintln!("{message}");
-                        ExitCode::from(1)
-                    }
+                    Err(message) => report_failure(message),
                 }
             }
         }
@@ -230,10 +220,7 @@ pub(super) fn run() -> ExitCode {
                 println!("{metadata}");
                 ExitCode::SUCCESS
             }
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::from(1)
-            }
+            Err(message) => report_failure(message),
         },
         VmCommand::ValidatePackage { root } => {
             match validate_and_execute_release_package(&root).and_then(|report| {
@@ -251,10 +238,7 @@ pub(super) fn run() -> ExitCode {
                     println!("{report}");
                     ExitCode::SUCCESS
                 }
-                Err(message) => {
-                    eprintln!("{message}");
-                    ExitCode::from(1)
-                }
+                Err(message) => report_failure(message),
             }
         }
         VmCommand::SupportBundle { image } => match render_tvm_support_bundle(&image) {
@@ -262,10 +246,7 @@ pub(super) fn run() -> ExitCode {
                 print!("{bundle}");
                 ExitCode::SUCCESS
             }
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::from(1)
-            }
+            Err(message) => report_failure(message),
         },
         VmCommand::ExportPersistentActor { args } => {
             match render_persistent_actor_export_manifest(&args) {
@@ -273,10 +254,7 @@ pub(super) fn run() -> ExitCode {
                     println!("{manifest}");
                     ExitCode::SUCCESS
                 }
-                Err(message) => {
-                    eprintln!("{message}");
-                    ExitCode::from(1)
-                }
+                Err(message) => report_failure(message),
             }
         }
         VmCommand::RestorePersistentActor { args } => {
@@ -285,10 +263,7 @@ pub(super) fn run() -> ExitCode {
                     println!("{report}");
                     ExitCode::SUCCESS
                 }
-                Err(message) => {
-                    eprintln!("{message}");
-                    ExitCode::from(1)
-                }
+                Err(message) => report_failure(message),
             }
         }
         VmCommand::BenchmarkInMemoryFraming {
@@ -300,13 +275,10 @@ pub(super) fn run() -> ExitCode {
                 println!("{report}");
                 ExitCode::SUCCESS
             }
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::from(1)
-            }
+            Err(message) => report_failure(message),
         },
         VmCommand::Error(message) => {
-            eprintln!("{message}");
+            let _ = report_failure(message);
             print_usage();
             ExitCode::from(2)
         }
