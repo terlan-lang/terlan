@@ -68,6 +68,7 @@ pub(crate) fn infer_function_scheme_overload_with_explicit_type_args(
         subst,
     )
     .map(|(ty, _)| ty)
+    .map_err(CallFailure::into_message)
 }
 
 pub(super) fn infer_function_scheme_overload_with_selection<'a>(
@@ -77,9 +78,9 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(Type, &'a FunctionScheme), String> {
+) -> Result<(Type, &'a FunctionScheme), RejectedCall> {
     if schemes.len() == 1 {
-        return infer_function_with_explicit_type_args(
+        return infer_function_call(
             &schemes[0],
             Some(function_name),
             arg_types,
@@ -87,7 +88,8 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
             ctx,
             subst,
         )
-        .map(|ty| (ty, &schemes[0]));
+        .map(|ty| (ty, &schemes[0]))
+        .map_err(|failure| failure.rejected(&schemes[0]));
     }
 
     let mut matches = Vec::new();
@@ -120,7 +122,8 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
                 .map(pretty_type)
                 .collect::<Vec<_>>()
                 .join(", ")
-        )),
+        )
+        .into()),
         _ => Err(format!(
             "ambiguous overload of {} / {} for [{}]",
             function_name,
@@ -130,13 +133,14 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
                 .map(pretty_type)
                 .collect::<Vec<_>>()
                 .join(", ")
-        )),
+        )
+        .into()),
     }
 }
 
 type InterfaceSelection<'a> = Result<
     Option<(Type, &'a crate::terlan_hir::FunctionSignature)>,
-    CallFailure<(usize, &'a crate::terlan_hir::ParamSignature)>,
+    CallFailure<(usize, &'a crate::terlan_hir::ParamSignature, Box<Type>)>,
 >;
 
 pub(super) fn infer_interface_function_overload_with_selection<'a>(
@@ -201,7 +205,9 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
         .map(|ty| Some((ty, signature)))
         .map_err(|failure| match failure {
             CallFailure::Argument(index, message) => match signature.params.get(index) {
-                Some(param) => CallFailure::Argument((index, param), message),
+                Some(param) => {
+                    CallFailure::Argument((index, param, recovery_result(&scheme)), message)
+                }
                 None => CallFailure::Call(message),
             },
             CallFailure::Call(message) => CallFailure::Call(message),

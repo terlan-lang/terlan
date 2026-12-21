@@ -54,7 +54,7 @@ pub struct Counter[T] { label: T }.
 pub struct State[T] { prior: T, total: Int }.
 pub impl Advance[State[T], Int, T, String] for Counter[T] {
     (model: Counter[T]) advance(state: State[T], input: Int): Result[Change[State[T], T], String] ->
-        Ok(Change {current: State {prior: model.label, total: state.total + input}, output: state.prior}).
+        Ok(Change(current = State {prior: model.label, total: state.total + input}, output = state.prior)).
 }.
 "#,
     );
@@ -68,7 +68,7 @@ forward[M: Advance[S, I, O, E], S, I, O, E](model: M, state: S, input: I): Resul
     model.advance(state, input).
 @test
 pub applied_provider_dispatches_through_bounds(): Bool ->
-    case forward(Counter {label: "new"}, State {prior: "old", total: 40}, 2) {
+    case forward(Counter(label = "new"), State(prior = "old", total = 40), 2) {
         Ok(change) -> change.current.total == 42 and change.output == "old" and change.current.prior == "new";
         Err(_) -> false
     }.
@@ -86,7 +86,7 @@ import contract.Advance.{{Advance, Change}}.
 pub struct Peer{i}[T] {{ item: T }}.
 pub impl Advance[T, Int, T, String] for Peer{i}[T] {{
     (model: Peer{i}[T]) advance(state: T, input: Int): Result[Change[T, T], String] ->
-        Ok(Change {{current: state, output: model.item}}).
+        Ok(Change(current = state, output = model.item)).
 }}.
 "#
             ),

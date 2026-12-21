@@ -433,8 +433,8 @@ import std.core.Option.{None, Option, Some}.
 import provider.selection.Path.{Path}.
 import provider.selection.Study.{Study, report}.
 pub collect(rows: List[Option[Int]]): Option[List[{Int, Int}]] ->
-    let active = Path {producer: 1, state: true, rows: rows};
-    let study = Study {active: active};
+    let active = Path(producer = 1, state = true, rows = rows);
+    let study = Study(active = active);
     when { Some(result) <- study.report() } else { _ -> None };
     Some(result).
 "#,

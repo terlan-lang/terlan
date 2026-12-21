@@ -78,6 +78,21 @@ pub(super) fn infer_syntax_record_construct(
     errors: &mut Vec<String>,
 ) -> Type {
     let name = expr.text.clone().unwrap_or_default();
+    // Resolve the owner before choosing how to infer the field types.
+    // Generic schemes also serve exported constructor calls, which are legal.
+    let imported = ctx.imported_type_names.get(&name);
+    if let Some(imported) = imported {
+        if let Some(module) = imported
+            .module
+            .as_deref()
+            .filter(|module| *module != ctx.current_module)
+        {
+            errors.push(format!(
+                "cannot raw-construct imported struct {} outside defining module; use an exported constructor",
+                crate::terlan_hir::public_type_path(module, &imported.name)
+            ));
+        }
+    }
     if ctx
         .struct_schemes
         .get(&name)
@@ -137,17 +152,7 @@ pub(super) fn infer_syntax_record_construct(
         }
     }
 
-    if let Some(imported) = ctx.imported_type_names.get(&name) {
-        if let Some(module) = imported
-            .module
-            .as_deref()
-            .filter(|module| *module != ctx.current_module)
-        {
-            errors.push(format!(
-                "cannot raw-construct imported struct {} outside defining module; use an exported constructor",
-                crate::terlan_hir::public_type_path(module, &imported.name)
-            ));
-        }
+    if let Some(imported) = imported {
         return Type::Named {
             module: imported.module.clone(),
             name: imported.name.clone(),

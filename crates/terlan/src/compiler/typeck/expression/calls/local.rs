@@ -106,7 +106,7 @@ pub(super) fn infer_syntax_local_call(
                     ctx,
                     subst,
                 );
-                match infer_function_with_explicit_type_args(
+                match infer_function_call(
                     &scheme,
                     Some(function_name),
                     &effective_arg_types,
@@ -118,10 +118,7 @@ pub(super) fn infer_syntax_local_call(
                         call_observations::local(ctx.current_module, function_name, &scheme);
                         return ty;
                     }
-                    Err(message) => {
-                        errors.push(message);
-                        return Type::Dynamic;
-                    }
+                    Err(failure) => return failure.rejected(&scheme).report(errors, None),
                 }
             }
         }
@@ -167,10 +164,7 @@ pub(super) fn infer_syntax_local_call(
                 call_observations::local(ctx.current_module, function_name, scheme);
                 return ty;
             }
-            Err(message) => {
-                errors.push(message);
-                return Type::Dynamic;
-            }
+            Err(failure) => return failure.report(errors, None),
         }
     }
 
@@ -179,7 +173,7 @@ pub(super) fn infer_syntax_local_call(
         .get(&(function_name.to_string(), effective_arg_types.len()))
     {
         if let Some(scheme) = local_symbol_scheme(symbol, ctx) {
-            match infer_function_with_explicit_type_args(
+            match infer_function_call(
                 &scheme,
                 Some(function_name),
                 &effective_arg_types,
@@ -191,10 +185,7 @@ pub(super) fn infer_syntax_local_call(
                     call_observations::local(ctx.current_module, function_name, &scheme);
                     return ty;
                 }
-                Err(message) => {
-                    errors.push(message);
-                    return Type::Dynamic;
-                }
+                Err(failure) => return failure.rejected(&scheme).report(errors, None),
             }
         }
     }

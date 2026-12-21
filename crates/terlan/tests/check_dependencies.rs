@@ -475,3 +475,90 @@ artifact = "terlan-vm"
         }
     }
 }
+
+#[test]
+fn imported_generic_layout_does_not_grant_raw_construction() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("client");
+    for package in ["owner", "client"] {
+        let root = dir.path().join(package);
+        fs::create_dir_all(root.join("src").join(package)).unwrap();
+        let dependency = if package == "client" {
+            "[dependencies]\nowner = { path = \"../owner\" }\n"
+        } else {
+            ""
+        };
+        fs::write(
+            root.join("terlan.toml"),
+            format!(
+                r#"[package]
+name = "{package}"
+namespace = "{package}"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+{dependency}"#
+            ),
+        )
+        .unwrap();
+    }
+    fs::write(
+        dir.path().join("owner/src/owner/Types.terl"),
+        r#"module owner.Types.
+pub struct Tagged[T] { tag: T, value: Int }.
+pub constructor Tagged[T] {
+    (tag: T, value: Int): Tagged[T] -> Tagged { tag: tag, value: value + 1 }
+}.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        app.join("Check.terls"),
+        "import client.Use.{answer}.\nimport std.core.Unit.\nassert(answer() == 42);\nUnit.\n",
+    )
+    .unwrap();
+
+    // Warm the same package interface with both constructor forms. The
+    // consumer may read the exported fields but cannot bypass the increment.
+    for (name, body, valid) in [
+        ("Tagged", "Tagged[Int](1, seed.value)", true),
+        ("Tagged", "Tagged {tag: 1, value: seed.value}", false),
+        (
+            "Tagged as Label",
+            "let copy = Label {tag: 1, value: seed.value}; copy",
+            false,
+        ),
+        ("Tagged", "Tagged(1, seed.value)", true),
+    ] {
+        let local = name.split_whitespace().last().unwrap();
+        fs::write(
+            app.join("src/client/Use.terl"),
+            format!(
+                r#"import owner.Types.{{{name}}}.
+module client.Use.
+make(seed: {local}[Bool]): {local}[Int] -> {body}.
+pub answer(): Int -> make({local}(true, 40)).value.
+"#
+            ),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(&app)
+            .args(["run", "Check.terls", "--cache-dir", "cache"])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(!valid)),
+            "{body}: {error}"
+        );
+        if !valid {
+            assert!(
+                error.contains("cannot raw-construct imported struct owner.Types.Tagged"),
+                "{body}: {error}"
+            );
+        }
+    }
+}

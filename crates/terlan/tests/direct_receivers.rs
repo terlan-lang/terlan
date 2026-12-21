@@ -1045,3 +1045,60 @@ pub verify(): Bool ->
         );
     }
 }
+
+#[test]
+fn rejected_arguments_preserve_a_known_receiver_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("Source.terl"),
+        r#"module provider.Source.
+pub type ReadMode: Int = FIRST = 0 | LAST = 1.
+pub type WriteMode: Int = FIRST = 0 | LAST = 1.
+pub opaque type Handle = Int.
+pub open(mode: ReadMode): Handle -> Handle(42).
+pub (handle: Handle) ready(): Bool -> true.
+pub (handle: Handle) value(): Int -> 42.
+"#,
+    )
+    .unwrap();
+    let path = src.join("ReadTest.terl");
+    for callee in ["open", "Source.open", "local_open"] {
+        let good = format!(
+            r#"import provider.Source.
+import provider.Source.{{Handle, ReadMode, WriteMode, open, ready, value}}.
+module provider.ReadTest.
+local_open(mode: ReadMode): Handle -> open(mode).
+@test
+pub verify(): Bool ->
+    let handle = {callee}(ReadMode.LAST);
+    handle.ready() and handle.value() == 42.
+"#
+        );
+        fs::write(&path, &good).unwrap();
+        assert!(run(root, "test", true).contains("test verify ... ok"));
+        let bad = good.replace("ReadMode.LAST", "WriteMode.LAST");
+        fs::write(
+            &path,
+            format!("{bad}pub independent(other: Dynamic): Bool -> other.ready().\n"),
+        )
+        .unwrap();
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("expected: provider.Source.ReadMode"),
+            "{report}"
+        );
+        assert!(
+            report.contains("found:    provider.Source.WriteMode"),
+            "{report}"
+        );
+        assert_eq!(
+            report.matches("narrow the receiver first").count(),
+            1,
+            "{report}"
+        );
+        assert!(report.contains("other.ready()"), "{report}");
+        assert_eq!(report.matches("error[").count(), 2, "{report}");
+    }
+}

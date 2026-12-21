@@ -325,8 +325,6 @@ crates/terlan/src/compiler/typeck/binding_identity.rs	1	internal-helper	compiler
 crates/terlan/src/compiler/typeck/constructors.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/core_ir/termination.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/calls.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/expression/calls/host_array_arguments.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/expression/calls/imported.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/construction.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/control_flow/comprehension.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference.rs	6	internal-helper	compiler-errors	0.0.9
@@ -342,7 +340,7 @@ crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/rec
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/structural_evidence.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/trait_lookup.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/operators.rs	4	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/expression/overloads.rs	3	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/expression/overloads.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/values.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns/binary_layout.rs	2	internal-helper	compiler-errors	0.0.9

@@ -680,9 +680,9 @@ pub (sample: Sample[T]) first[T](): Bool -> sample.count == 1.
 module probe.SampleTest.
 import probe.Sample.{Sample, ready, first}.
 @test
-pub checks_ready(): Bool -> Sample { data: 1, count: 2 }.ready().
+pub checks_ready(): Bool -> Sample(data = 1, count = 2).ready().
 @test
-pub checks_first(): Bool -> Sample { data: "a", count: 1 }.first().
+pub checks_first(): Bool -> Sample(data = "a", count = 1).first().
 "#,
     )
     .unwrap();

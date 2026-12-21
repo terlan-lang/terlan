@@ -79,10 +79,48 @@ pub(crate) enum CallFailure<P> {
 }
 
 impl<P> CallFailure<P> {
-    fn into_message(self) -> String {
+    pub(super) fn into_message(self) -> String {
         match self {
             Self::Argument(_, message) | Self::Call(message) => message,
         }
+    }
+}
+
+/// Only a unique declaration with a closed return type supplies recovery
+/// evidence. Never expose the provider's type variables or infer a result
+/// from the partial substitution of a rejected call.
+pub(super) fn recovery_result(scheme: &FunctionScheme) -> Box<Type> {
+    let mut vars = Vec::new();
+    collect_type_vars_in_order(&scheme.ret, &mut vars);
+    Box::new(if vars.is_empty() {
+        scheme.ret.clone()
+    } else {
+        Type::Dynamic
+    })
+}
+
+pub(super) type RejectedCall = CallFailure<Box<Type>>;
+
+impl CallFailure<usize> {
+    pub(super) fn rejected(self, scheme: &FunctionScheme) -> RejectedCall {
+        match self {
+            Self::Call(message) => RejectedCall::Call(message),
+            Self::Argument(_, message) => RejectedCall::Argument(recovery_result(scheme), message),
+        }
+    }
+}
+
+impl RejectedCall {
+    pub(super) fn report(self, errors: &mut Vec<String>, span: Option<Span>) -> Type {
+        let (ty, message) = match self {
+            Self::Call(message) => (Type::Dynamic, message),
+            Self::Argument(result, message) => (*result, message),
+        };
+        errors.push(match span {
+            Some(span) => spanned_expression_error(span, message),
+            None => message,
+        });
+        ty
     }
 }
 

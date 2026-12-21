@@ -103,7 +103,7 @@ pub(super) fn infer_interface_call<'interface>(
         &'interface crate::terlan_hir::FunctionSignature,
         HostArrayArguments,
     )>,
-    String,
+    RejectedCall,
 > {
     let ordinary = |subst: &mut _| {
         infer_interface_function_overload_with_selection(
@@ -116,15 +116,15 @@ pub(super) fn infer_interface_call<'interface>(
             subst,
         )
         .map_err(|failure| match failure {
-            CallFailure::Call(message) => message,
-            CallFailure::Argument((slot, param), message) => {
+            CallFailure::Call(message) => RejectedCall::Call(message),
+            CallFailure::Argument((slot, param, recovery), message) => {
                 let name = Some(param.name.as_str());
                 let message = call
                     .argument(slot, name)
                     .and_then(|expr| declared_argument_type(expr, ctx))
                     .and_then(|actual| declared_mismatch(&param.annotation, actual, &message))
                     .unwrap_or(message);
-                call.argument_error(slot, name, message)
+                RejectedCall::Argument(recovery, call.argument_error(slot, name, message))
             }
         })
         .map(|selected| {
@@ -190,7 +190,8 @@ pub(super) fn infer_interface_call<'interface>(
             return Err(format!(
                 "ambiguous overload of {display_name} / {} for JavaScript array arguments",
                 call.types.len()
-            ));
+            )
+            .into());
         }
         selected = Some((ty, signature, adapted.adapters, trial));
     }

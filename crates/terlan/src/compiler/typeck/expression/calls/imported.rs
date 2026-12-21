@@ -39,7 +39,7 @@ pub(super) fn infer_syntax_imported_function_call(
             ) {
                 Ok(ty) => matches.push((ty, trial_subst, target)),
                 Err(message) => {
-                    first_error.get_or_insert((target.span, message));
+                    first_error.get_or_insert((target.span, message.into_message()));
                 }
             }
         }
@@ -77,10 +77,7 @@ pub(super) fn infer_syntax_imported_function_call(
     let target = &targets[0];
     match infer_one_selected_imported_function_call(function_name, target, arguments, ctx, subst) {
         Ok(selection) => Some(selection.commit(arguments.call, ctx)),
-        Err(message) => {
-            errors.push(spanned_expression_error(target.span, message));
-            Some(Type::Dynamic)
-        }
+        Err(failure) => Some(failure.report(errors, Some(target.span))),
     }
 }
 
@@ -114,7 +111,7 @@ fn infer_one_selected_imported_function_call(
     arguments: SyntaxCallArguments<'_>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<ImportedCall, String> {
+) -> Result<ImportedCall, RejectedCall> {
     let SyntaxCallArguments {
         types: arg_types,
         type_args,
@@ -131,7 +128,8 @@ fn infer_one_selected_imported_function_call(
             resolved_module,
             &target.function,
             ctx.interface_map,
-        ));
+        )
+        .into());
     };
 
     if let Some(selected) = direct::select(
@@ -141,7 +139,9 @@ fn infer_one_selected_imported_function_call(
         ctx,
         subst,
     ) {
-        return selected.map(|selection| ImportedCall::Direct(Box::new(selection)));
+        return selected
+            .map(|selection| ImportedCall::Direct(Box::new(selection)))
+            .map_err(Into::into);
     }
     let candidate_signatures =
         interface_function_signatures(interface, &target.function, arg_types.len());
@@ -169,9 +169,13 @@ fn infer_one_selected_imported_function_call(
         ) {
             Some(arg_types) => arg_types,
             None => {
-                return Err(named_errors.into_iter().next().unwrap_or_else(|| {
-                    format!("imported function `{function_name}` arguments did not match")
-                }));
+                return Err(named_errors
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| {
+                        format!("imported function `{function_name}` arguments did not match")
+                    })
+                    .into());
             }
         }
     } else {
@@ -196,7 +200,8 @@ fn infer_one_selected_imported_function_call(
             interface,
             &target.function,
             effective_arg_types.len(),
-        )),
+        )
+        .into()),
         Err(message) => Err(message),
     }
 }
