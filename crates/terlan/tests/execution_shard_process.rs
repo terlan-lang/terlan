@@ -539,3 +539,74 @@ Unit.
         );
     }
 }
+
+/// A concurrent suite hashes the shared tools, including their change time.
+/// Force TMPDIR onto the same filesystem as the tools to exercise local copies.
+#[cfg(unix)]
+#[test]
+fn command_publication_keeps_shared_tool_inodes_unchanged() {
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let tools = [
+        ("linker", "exec ld \"$@\""),
+        (
+            "terlan-vm",
+            "\"$(dirname \"$0\")/terlan-native-worker\"\nexec \"$REAL_VM\" \"$@\"",
+        ),
+        ("terlan-native-worker", "echo worker >> \"$ROOT/used\""),
+    ];
+    let identities = || {
+        tools.map(|(name, _)| {
+            let metadata = fs::metadata(root.join(name)).unwrap();
+            (
+                metadata.ino(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+                metadata.nlink(),
+            )
+        })
+    };
+    for (name, body) in tools {
+        let path = root.join(name);
+        fs::write(&path, format!(
+            "#!/bin/sh\nset -eu\nif [ \"$0\" -ef \"$ROOT/{name}\" ]; then echo '{name} shares its original inode' >&2; exit 97; fi\n{body}\n",
+        )).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    fs::write(
+        root.join("IsolationTest.terl"),
+        "module probe.IsolationTest.\n@test\npub works(): Bool -> [41, 42].length() == 2.\n",
+    )
+    .unwrap();
+    let before = identities();
+    let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(root)
+        .env("ROOT", root)
+        .env("TMPDIR", root)
+        .env("REAL_VM", env!("CARGO_BIN_EXE_terlan-vm"))
+        .env("TERLAN_CACHE_DIR", root.join("cache"))
+        .env("TERLAN_VM_RUNNER", root.join("terlan-vm"))
+        .env("TERLAN_NATIVE_WORKER", root.join("terlan-native-worker"))
+        .env("TERLAN_NATIVE_LINKER", root.join("linker"))
+        .args([
+            "test",
+            "IsolationTest.terl",
+            "--coverage",
+            "--coverage-threshold",
+            "100",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(identities(), before);
+    assert!(fs::read_to_string(root.join("used"))
+        .unwrap()
+        .contains("worker"));
+}

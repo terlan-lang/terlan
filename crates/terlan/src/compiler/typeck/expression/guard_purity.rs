@@ -4,12 +4,22 @@ use crate::terlan_purity::{local_syntax_call_identity, syntax_expression_defers_
 
 mod scopes;
 
-use super::calls::{imported_call_is_pure, receiver_call_is_pure};
+use super::calls::{imported_call_is_pure, local_direct_receiver_is_pure, receiver_call_is_pure};
 use super::{
     apply_subst, check_syntax_pattern, expand_type_aliases, infer_syntax_expr,
     primitive_receiver_method_scheme, refine_by_syntax_guard, ExprInferContext, SyntaxExprKind,
     SyntaxExprOutput, TemplateScheme, Type, TypeVarId,
 };
+
+/// Facts tied to a syntax node, so a local value cannot inherit the effects
+/// of a module or function that happens to have the same spelling.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallResolution {
+    Pure,
+    Receiver,
+    BoundCallback,
+    UnprovenCallback,
+}
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EffectfulCallFacts<'a> {
@@ -21,11 +31,12 @@ pub(crate) struct EffectfulCallFacts<'a> {
     pub(crate) conditional_function_values: Option<&'a HashSet<String>>,
     pub(crate) imported: Option<&'a HashSet<(String, usize)>>,
     pub(crate) qualified: Option<&'a HashSet<(String, String, usize)>>,
+    pub(crate) local_receiver_callbacks: Option<&'a HashSet<(String, usize)>>,
     pub(crate) imported_receiver: Option<&'a HashSet<(String, usize)>>,
     pub(crate) trait_qualified: Option<&'a HashSet<(String, String, usize)>>,
     pub(crate) trait_receiver: Option<&'a HashSet<(String, usize)>>,
     pub(crate) module_aliases: Option<&'a HashSet<String>>,
-    pub(crate) proven_pure_receiver_calls: Option<&'a [usize]>,
+    pub(crate) call_resolutions: Option<&'a HashMap<usize, CallResolution>>,
 }
 
 /// Appends a stable diagnostic when a guard contains an effect-only expression.
@@ -52,27 +63,23 @@ pub(crate) fn check_clause_guard_purity(
     subst: &HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) {
-    let mut proven_pure_receiver_calls = Vec::new();
-    collect_proven_pure_receiver_calls(guard, locals, ctx, subst, &mut proven_pure_receiver_calls);
+    let mut call_resolutions = HashMap::new();
+    collect_call_resolutions(guard, locals, ctx, subst, &mut call_resolutions);
     let facts = EffectfulCallFacts {
-        proven_pure_receiver_calls: Some(&proven_pure_receiver_calls),
+        call_resolutions: Some(&call_resolutions),
         ..ctx.effectful_calls
     };
     check_pure_expression_effects_with_call_facts(guard, label, ctx.templates, &facts, errors);
 }
 
-/// Collects receiver calls that normal dispatch proves are pure primitives.
-///
-/// Primitive dispatch runs before imported and trait receiver dispatch. Recording
-/// the exact syntax node prevents nested calls with coarse shared spans from
-/// proving one another pure while preserving conservative treatment for
-/// user-defined receivers.
-pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
+/// Record lexical dispatch while the parameter, let and pattern bindings
+/// are available. The effect walk later visits the same syntax nodes.
+pub(in crate::compiler::typeck) fn collect_call_resolutions(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
+    calls: &mut HashMap<usize, CallResolution>,
 ) {
     let _restore = crate::terlan_typeck::checked_receiver_calls::suspend_capture();
     collect_pure_calls(expr, locals, ctx, subst, calls);
@@ -83,9 +90,9 @@ fn collect_pure_calls(
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
+    calls: &mut HashMap<usize, CallResolution>,
 ) {
-    if scopes::collect(expr, locals, ctx, subst, calls) {
+    if syntax_expression_defers_body(expr) || scopes::collect(expr, locals, ctx, subst, calls) {
         return;
     }
     collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
@@ -98,11 +105,29 @@ fn collect_pure_calls(
         );
         let primitive = is_primitive_dispatch_receiver(&receiver_type)
             && primitive_receiver_method_scheme(&receiver_type, method, expr.arity).is_some();
+        let shadowed = receiver
+            .text
+            .as_deref()
+            .is_some_and(|name| locals.contains_key(name) && ctx.module_aliases.contains_key(name));
+        if shadowed {
+            calls.insert(call_site_id(expr), CallResolution::Receiver);
+        }
         if primitive
             || (trial_errors.is_empty()
                 && receiver_call_is_pure(method, expr, &receiver_type, locals, ctx, &trial_subst))
         {
-            calls.push(call_site_id(expr));
+            calls.insert(call_site_id(expr), CallResolution::Pure);
+        } else if trial_errors.is_empty()
+            && super::construction::public_record_field(receiver_type, method, ctx).is_some_and(
+                |ty| {
+                    matches!(
+                        expand_type_aliases(&ty, ctx.aliases),
+                        Type::Function { .. } | Type::Callable { .. }
+                    )
+                },
+            )
+        {
+            calls.insert(call_site_id(expr), CallResolution::UnprovenCallback);
         }
     }
 
@@ -137,14 +162,39 @@ fn collect_proven_pure_module_call(
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
+    calls: &mut HashMap<usize, CallResolution>,
 ) {
     let proven = if let Some((module_alias, function)) = module_member_call_identity(expr) {
+        if expr.remote.is_none()
+            && super::construction::module_receiver(&expr.children[0], locals, ctx).is_none()
+        {
+            return;
+        }
         let Some(module) = ctx.module_aliases.get(module_alias) else {
             return;
         };
         imported_call_is_pure(module, function, expr, locals, ctx, subst)
     } else if let Some((function, arity)) = local_syntax_call_identity(expr) {
+        if let Some(ty) = locals.get(function) {
+            if matches!(
+                expand_type_aliases(ty, ctx.aliases),
+                Type::Function { .. } | Type::Callable { .. }
+            ) {
+                let known = ctx
+                    .effectful_calls
+                    .conditional_function_values
+                    .is_some_and(|values| values.contains(function));
+                calls.insert(
+                    call_site_id(expr),
+                    if known {
+                        CallResolution::BoundCallback
+                    } else {
+                        CallResolution::UnprovenCallback
+                    },
+                );
+            }
+            return;
+        }
         let identity = (function.to_string(), arity);
         if ctx
             .effectful_calls
@@ -159,8 +209,28 @@ fn collect_proven_pure_module_call(
                     scheme_callbacks_are_pure(&identity, scheme, expr, locals, ctx, subst)
                 })
             {
-                calls.push(call_site_id(expr));
+                calls.insert(call_site_id(expr), CallResolution::Pure);
             }
+            return;
+        }
+        if arity > 0
+            && ctx
+                .effectful_calls
+                .local_receiver_callbacks
+                .is_some_and(|methods| methods.contains(&(function.to_owned(), arity - 1)))
+            && ctx
+                .local_fns
+                .get(&identity)
+                .is_none_or(|symbol| symbol.receiver_method)
+            && !ctx.function_imports.contains_key(function)
+            && !ctx.signatures.contains_key(&identity)
+        {
+            let resolution = if local_direct_receiver_is_pure(function, expr, locals, ctx, subst) {
+                CallResolution::Pure
+            } else {
+                CallResolution::UnprovenCallback
+            };
+            calls.insert(call_site_id(expr), resolution);
             return;
         }
         let Some(targets) = ctx.function_imports.get(function) else {
@@ -179,7 +249,7 @@ fn collect_proven_pure_module_call(
         return;
     };
     if proven {
-        calls.push(call_site_id(expr));
+        calls.insert(call_site_id(expr), CallResolution::Pure);
     }
 }
 
@@ -203,48 +273,46 @@ fn scheme_callbacks_are_pure(
         return false;
     };
     scheme.params.iter().enumerate().all(|(index, parameter)| {
-        let (Type::Function { params, .. } | Type::Callable { params, .. }) =
-            expand_type_aliases(parameter, ctx.aliases)
-        else {
-            return true;
-        };
-        let Some(argument) = slots
+        let argument = slots
             .get(index)
             .copied()
             .flatten()
-            .and_then(|i| expr.children.get(i + 1))
-        else {
-            return false;
-        };
-        callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls) && {
-            let mut trial_subst = subst.clone();
-            let mut errors = Vec::new();
-            let argument_type =
-                infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors);
-            errors.is_empty()
-                && matches!(
-                    expand_type_aliases(&argument_type, ctx.aliases),
-                    Type::Function { .. } | Type::Callable { .. }
-                )
-        }
+            .and_then(|i| expr.children.get(i + 1));
+        callback_is_proven_pure(argument, parameter, locals, ctx, subst)
     })
 }
 
 /// Proves that invoking a callback expression cannot perform an effect.
 pub(super) fn callback_is_proven_pure(
-    callback: &SyntaxExprOutput,
-    arity: usize,
+    callback: Option<&SyntaxExprOutput>,
+    contract: &Type,
+    locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
-    facts: &EffectfulCallFacts<'_>,
+    subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
+    let contract = expand_type_aliases(contract, ctx.aliases);
+    let (Type::Function { params, .. } | Type::Callable { params, .. }) = &contract else {
+        return true;
+    };
+    let Some(callback) = callback else {
+        return false;
+    };
+    let arity = params.len();
+    let facts = &ctx.effectful_calls;
+    let imported_is_pure = |module: &str, name: &str| {
+        ctx.interface_map
+            .get(module)
+            .and_then(|interface| interface.function_overloads.get(&(name.to_owned(), arity)))
+            .is_some_and(|signatures| {
+                let mut public = signatures
+                    .iter()
+                    .filter(|signature| signature.public)
+                    .peekable();
+                public.peek().is_some() && public.all(|signature| signature.pure)
+            })
+    };
     match callback.kind {
-        SyntaxExprKind::Fun => callback.clauses.iter().all(|clause| {
-            clause
-                .guard
-                .as_deref()
-                .is_none_or(|guard| first_impure_expr(guard, ctx.templates, facts).is_none())
-                && first_impure_expr(&clause.body, ctx.templates, facts).is_none()
-        }),
+        SyntaxExprKind::Fun => scopes::lambda_is_pure(callback, &contract, locals, ctx, subst),
         SyntaxExprKind::Var => {
             let Some(name) = callback.text.as_deref() else {
                 return false;
@@ -254,6 +322,9 @@ pub(super) fn callback_is_proven_pure(
                 .is_some_and(|values| values.contains(name))
             {
                 return true;
+            }
+            if locals.contains_key(name) {
+                return false;
             }
             let identity = (name.to_string(), arity);
             if ctx.signatures.contains_key(&identity) {
@@ -267,47 +338,19 @@ pub(super) fn callback_is_proven_pure(
                             .get(&target.module)
                             .map(String::as_str)
                             .unwrap_or(target.module.as_str());
-                        ctx.interface_map.get(module).is_some_and(|interface| {
-                            interface
-                                .function_overloads
-                                .get(&(target.function.clone(), arity))
-                                .is_some_and(|signatures| {
-                                    !signatures.is_empty()
-                                        && signatures
-                                            .iter()
-                                            .filter(|signature| signature.public)
-                                            .all(|signature| signature.pure)
-                                })
-                        })
+                        imported_is_pure(module, &target.function)
                     })
             })
         }
         SyntaxExprKind::FieldAccess => {
-            let Some(module_alias) = callback
-                .children
-                .first()
-                .and_then(|receiver| receiver.text.as_deref())
+            let Some((_, module)) = super::construction::module_receiver(callback, locals, ctx)
             else {
                 return false;
             };
-            let Some(member) = callback.text.as_deref() else {
-                return false;
-            };
-            let Some(module) = ctx.module_aliases.get(module_alias) else {
-                return false;
-            };
-            ctx.interface_map.get(module).is_some_and(|interface| {
-                interface
-                    .function_overloads
-                    .get(&(member.to_string(), arity))
-                    .is_some_and(|signatures| {
-                        !signatures.is_empty()
-                            && signatures
-                                .iter()
-                                .filter(|signature| signature.public)
-                                .all(|signature| signature.pure)
-                    })
-            })
+            callback
+                .text
+                .as_deref()
+                .is_some_and(|member| imported_is_pure(module, member))
         }
         _ => false,
     }
@@ -424,10 +467,19 @@ fn first_impure_expr(
     if syntax_expr_is_template_call(expr, templates) {
         return Some(ImpureGuardExpr::TemplateCall);
     }
+    let resolution = facts
+        .call_resolutions
+        .and_then(|calls| calls.get(&call_site_id(expr)))
+        .copied();
+    if resolution == Some(CallResolution::UnprovenCallback) {
+        return Some(ImpureGuardExpr::UnprovenFunctionValueCall);
+    }
+    let proven = resolution == Some(CallResolution::Pure);
     if let Some((function_name, arity)) = local_syntax_call_identity(expr) {
-        if facts
-            .conditional_function_values
-            .is_some_and(|names| names.contains(function_name))
+        if resolution == Some(CallResolution::BoundCallback)
+            || facts
+                .conditional_function_values
+                .is_some_and(|names| names.contains(function_name))
         {
             return expr
                 .children
@@ -447,17 +499,14 @@ fn first_impure_expr(
         {
             return Some(ImpureGuardExpr::EffectfulLocalCall);
         }
-        let resolved_as_conditionally_pure = facts
-            .proven_pure_receiver_calls
-            .is_some_and(|calls| calls.contains(&call_site_id(expr)));
-        if !resolved_as_conditionally_pure
+        if !proven
             && facts
                 .conditional_local
                 .is_some_and(|calls| calls.contains(&(function_name.to_string(), arity)))
         {
             return Some(ImpureGuardExpr::EffectfulLocalCall);
         }
-        if !resolved_as_conditionally_pure
+        if !proven
             && facts
                 .imported
                 .is_some_and(|calls| calls.contains(&(function_name.to_string(), arity)))
@@ -465,16 +514,15 @@ fn first_impure_expr(
             return Some(ImpureGuardExpr::EffectfulImportedCall);
         }
     }
-    if let Some((module_alias, function_name)) = module_member_call_identity(expr) {
+    if let Some((module_alias, function_name)) =
+        module_member_call_identity(expr).filter(|_| resolution != Some(CallResolution::Receiver))
+    {
         let identity = (
             module_alias.to_string(),
             function_name.to_string(),
             expr.arity,
         );
-        let resolved_as_conditionally_pure = facts
-            .proven_pure_receiver_calls
-            .is_some_and(|calls| calls.contains(&call_site_id(expr)));
-        if !resolved_as_conditionally_pure
+        if !proven
             && facts
                 .qualified
                 .is_some_and(|calls| calls.contains(&identity))
@@ -492,20 +540,27 @@ fn first_impure_expr(
         }
     }
     let empty_aliases = HashSet::new();
-    let module_aliases = facts.module_aliases.unwrap_or(&empty_aliases);
+    let module_aliases = facts
+        .module_aliases
+        .filter(|_| resolution != Some(CallResolution::Receiver))
+        .unwrap_or(&empty_aliases);
     if let Some((method, arity)) = receiver_method_call_identity(expr, module_aliases) {
         let identity = (method.to_string(), arity);
-        let resolved_as_pure_primitive = facts
-            .proven_pure_receiver_calls
-            .is_some_and(|calls| calls.contains(&call_site_id(expr)));
-        if !resolved_as_pure_primitive
+        if !proven
+            && facts
+                .local_receiver_callbacks
+                .is_some_and(|methods| methods.contains(&identity))
+        {
+            return Some(ImpureGuardExpr::UnprovenFunctionValueCall);
+        }
+        if !proven
             && facts
                 .imported_receiver
                 .is_some_and(|calls| calls.contains(&identity))
         {
             return Some(ImpureGuardExpr::EffectfulImportedReceiverCall);
         }
-        if !resolved_as_pure_primitive
+        if !proven
             && facts
                 .trait_receiver
                 .is_some_and(|calls| calls.contains(&identity))

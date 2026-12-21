@@ -229,7 +229,10 @@ fn receiver_arguments(args: &[Type], ctx: &ExprInferContext) -> Vec<Type> {
 /// In a direct call the first argument supplies the receiver. Use the same
 /// resolved declaration as dot syntax so aliases, bounds and linked type
 /// variables survive. HIR stores the first local declaration for each arity.
-fn local_symbol_scheme(symbol: &FunctionSymbol, ctx: &ExprInferContext) -> Option<FunctionScheme> {
+pub(super) fn local_symbol_scheme(
+    symbol: &FunctionSymbol,
+    ctx: &ExprInferContext,
+) -> Option<FunctionScheme> {
     if symbol.receiver_method {
         let key = (symbol.name.clone(), symbol.arity.checked_sub(1)?);
         let method = ctx

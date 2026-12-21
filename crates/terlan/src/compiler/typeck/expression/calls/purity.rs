@@ -26,20 +26,21 @@ pub(in super::super) fn imported_call_is_pure(
         return false;
     }
     if public.clone().all(|signature| signature.pure) && !call_has_named_args(&expr.arg_names) {
-        return public
-            .all(|signature| signature_callbacks_are_pure(signature, expr, locals, ctx, subst));
+        return public.all(|signature| {
+            signature_callbacks_are_pure(interface, signature, expr, locals, ctx, subst)
+        });
     }
     let mut trial = subst.clone();
     let mut errors = Vec::new();
-    let args = expr
-        .children
-        .iter()
-        .skip(1)
-        .map(|arg| {
-            let ty = infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors);
-            apply_subst(&ty, &trial)
-        })
-        .collect::<Vec<_>>();
+    let qualified = qualified_field_call(expr, locals, ctx);
+    let call = qualified.as_ref().unwrap_or(expr);
+    let Some((mut args, _)) = infer_call_inputs(call, None, locals, ctx, &mut trial, &mut errors)
+    else {
+        return false;
+    };
+    for arg in &mut args {
+        *arg = apply_subst(arg, &trial);
+    }
     if !errors.is_empty()
         || args.len() != expr.arity
         || args
@@ -49,9 +50,12 @@ pub(in super::super) fn imported_call_is_pure(
         return false;
     }
     let arguments = SyntaxCallArguments::new(expr, &args, locals);
-    if let Some(selected) = direct::resolve(Some(module), function, arguments, ctx, &mut trial) {
-        return selected
-            .is_ok_and(|(_, candidate)| receiver_contract_is_pure(candidate, expr, true, ctx));
+    if let Some(selected) =
+        direct::resolve(Some(module), function, arguments, ctx, &mut trial, false)
+    {
+        return selected.is_ok_and(|(_, candidate)| {
+            receiver_contract_is_pure(candidate, expr, true, locals, ctx, &trial)
+        });
     }
     let Some(ordered) = complete_defaulted_imported_call_args_for_any_signature(
         function,
@@ -75,10 +79,11 @@ pub(in super::super) fn imported_call_is_pure(
     ) else {
         return false;
     };
-    signature.pure && signature_callbacks_are_pure(signature, expr, locals, ctx, &trial)
+    signature.pure && signature_callbacks_are_pure(interface, signature, expr, locals, ctx, &trial)
 }
 
 fn signature_callbacks_are_pure(
+    interface: &crate::terlan_hir::ModuleInterface,
     signature: &crate::terlan_hir::FunctionSignature,
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
@@ -93,31 +98,41 @@ fn signature_callbacks_are_pure(
     let Some(slots) = argument_slots(expr.arity, &expr.arg_names, &names) else {
         return false;
     };
-    signature
-        .params
-        .iter()
-        .zip(slots)
-        .all(|(parameter, argument)| {
-            if !parameter.annotation.contains("->") {
-                return true;
-            }
-            let Some(argument) = argument.and_then(|index| expr.children.get(index + 1)) else {
-                return false;
-            };
-            let mut trial_subst = subst.clone();
-            let mut errors = Vec::new();
-            let callback_type = apply_subst(
-                &infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors),
-                &trial_subst,
-            );
-            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
-                expand_type_aliases(&callback_type, ctx.aliases)
-            else {
-                return false;
-            };
-            errors.is_empty()
-                && callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls)
-        })
+    let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        return false;
+    };
+    scheme.params.iter().zip(slots).all(|(parameter, source)| {
+        callback_is_proven_pure(
+            source.and_then(|index| expr.children.get(index + 1)),
+            parameter,
+            locals,
+            ctx,
+            subst,
+        )
+    })
+}
+
+/// A positional call with a single receiver declaration normally uses
+/// the local symbol fast path. Effects still need the selected method.
+pub(in super::super) fn local_direct_receiver_is_pure(
+    method: &str,
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    let mut trial = subst.clone();
+    let mut errors = Vec::new();
+    let Some((types, _)) = infer_call_inputs(expr, None, locals, ctx, &mut trial, &mut errors)
+    else {
+        return false;
+    };
+    if !errors.is_empty() {
+        return false;
+    }
+    let arguments = SyntaxCallArguments::new(expr, &types, locals);
+    matches!(direct::resolve(None, method, arguments, ctx, &mut trial, true),
+        Some(Ok((_, candidate))) if receiver_contract_is_pure(candidate, expr, true, locals, ctx, &trial))
 }
 
 /// Only matching declarations can supply a purity contract. Infer arguments
@@ -135,12 +150,11 @@ pub(in super::super) fn receiver_call_is_pure(
     }
     let mut trial = subst.clone();
     let mut errors = Vec::new();
-    let types = expr
-        .children
-        .iter()
-        .skip(1)
-        .map(|arg| infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors))
-        .collect::<Vec<_>>();
+    let Some((types, _)) =
+        infer_call_inputs(expr, Some(receiver), locals, ctx, &mut trial, &mut errors)
+    else {
+        return false;
+    };
     if !errors.is_empty()
         || types
             .iter()
@@ -187,7 +201,7 @@ pub(in super::super) fn receiver_call_is_pure(
         {
             continue;
         }
-        if !receiver_contract_is_pure(candidate, expr, false, ctx) {
+        if !receiver_contract_is_pure(candidate, expr, false, locals, ctx, &trial) {
             return false;
         }
         matched = true;
@@ -199,7 +213,9 @@ fn receiver_contract_is_pure(
     candidate: &ReceiverMethodDispatchSignature,
     expr: &SyntaxExprOutput,
     direct: bool,
+    locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
     if !candidate.pure {
         return false;
@@ -218,14 +234,12 @@ fn receiver_contract_is_pure(
         .iter()
         .zip(slots.into_iter().skip(usize::from(direct)))
         .all(|(parameter, source)| {
-            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
-                expand_type_aliases(parameter, ctx.aliases)
-            else {
-                return true;
-            };
-            let Some(argument) = source.and_then(|i| expr.children.get(i + 1)) else {
-                return false;
-            };
-            callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls)
+            callback_is_proven_pure(
+                source.and_then(|index| expr.children.get(index + 1)),
+                parameter,
+                locals,
+                ctx,
+                subst,
+            )
         })
 }

@@ -7,7 +7,7 @@ pub(super) fn collect(
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
+    calls: &mut HashMap<usize, CallResolution>,
 ) -> bool {
     if expr.kind != SyntaxExprKind::Case {
         return collect_let(expr, locals, ctx, subst, calls);
@@ -47,7 +47,7 @@ fn collect_let(
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
+    calls: &mut HashMap<usize, CallResolution>,
 ) -> bool {
     if expr.kind != SyntaxExprKind::Let
         || expr.patterns.is_empty()
@@ -56,13 +56,41 @@ fn collect_let(
         return false;
     }
 
+    let mut proven = ctx
+        .effectful_calls
+        .conditional_function_values
+        .cloned()
+        .unwrap_or_default();
     let mut scoped = locals.clone();
     let mut trial_subst = subst.clone();
     for (index, (pattern, value)) in expr.patterns.iter().zip(expr.children.iter()).enumerate() {
-        collect_pure_calls(value, &scoped, ctx, &trial_subst, calls);
+        let mut inner = *ctx;
+        inner.effectful_calls.conditional_function_values = Some(&proven);
+        collect_pure_calls(value, &scoped, &inner, &trial_subst, calls);
         let mut errors = Vec::new();
         let value_type = infer_syntax_expr(value, &scoped, ctx, &mut trial_subst, &mut errors);
         let binding_type = apply_subst(&value_type, &trial_subst);
+        if pattern.kind == crate::terlan_syntax::SyntaxPatternKind::Var {
+            if let Some(name) = pattern.text.as_ref() {
+                let known = errors.is_empty()
+                    && matches!(
+                        expand_type_aliases(&binding_type, ctx.aliases),
+                        Type::Function { .. } | Type::Callable { .. }
+                    )
+                    && callback_is_proven_pure(
+                        Some(value),
+                        &binding_type,
+                        &scoped,
+                        &inner,
+                        &trial_subst,
+                    );
+                if known {
+                    proven.insert(name.clone());
+                } else {
+                    proven.remove(name);
+                }
+            }
+        }
         let _ = check_syntax_pattern(
             pattern,
             &binding_type,
@@ -72,15 +100,19 @@ fn collect_let(
             &mut trial_subst,
         );
         if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {
-            collect_pure_calls(guard, &scoped, ctx, &trial_subst, calls);
+            let mut inner = *ctx;
+            inner.effectful_calls.conditional_function_values = Some(&proven);
+            collect_pure_calls(guard, &scoped, &inner, &trial_subst, calls);
             refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &mut trial_subst);
         }
     }
 
+    let mut inner = *ctx;
+    inner.effectful_calls.conditional_function_values = Some(&proven);
     collect_pure_calls(
         &expr.children[expr.patterns.len()],
         &scoped,
-        ctx,
+        &inner,
         &trial_subst,
         calls,
     );
@@ -91,4 +123,66 @@ fn collect_let(
         collect_pure_calls(&clause.body, locals, ctx, subst, calls);
     }
     true
+}
+
+/// Only an invocation evaluates a closure body. Use the same inferred
+/// parameter types as ordinary checking and bind each clause independently.
+pub(super) fn lambda_is_pure(
+    callback: &SyntaxExprOutput,
+    contract: &Type,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    let mut trial = subst.clone();
+    let mut errors = Vec::new();
+    let ty = super::super::infer_syntax_expr_in_context(
+        callback,
+        Some(contract),
+        locals,
+        ctx,
+        &mut trial,
+        &mut errors,
+    );
+    let (Type::Function { params, .. } | Type::Callable { params, .. }) = ty else {
+        return false;
+    };
+    errors.is_empty()
+        && callback.clauses.iter().all(|clause| {
+            let mut scoped = locals.clone();
+            let mut clause_subst = trial.clone();
+            if clause.patterns.len() != params.len()
+                || clause
+                    .patterns
+                    .iter()
+                    .zip(&params)
+                    .any(|(pattern, parameter)| {
+                        check_syntax_pattern(
+                            pattern,
+                            parameter,
+                            ctx.aliases,
+                            Some(ctx),
+                            &mut scoped,
+                            &mut clause_subst,
+                        )
+                        .is_err()
+                    })
+            {
+                return false;
+            }
+            let mut resolutions = HashMap::new();
+            clause
+                .guard
+                .as_deref()
+                .into_iter()
+                .chain(std::iter::once(clause.body.as_ref()))
+                .all(|expr| {
+                    collect_pure_calls(expr, &scoped, ctx, &clause_subst, &mut resolutions);
+                    let facts = EffectfulCallFacts {
+                        call_resolutions: Some(&resolutions),
+                        ..ctx.effectful_calls
+                    };
+                    first_impure_expr(expr, ctx.templates, &facts).is_none()
+                })
+        })
 }

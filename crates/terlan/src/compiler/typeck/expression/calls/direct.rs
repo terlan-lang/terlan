@@ -28,7 +28,7 @@ pub(super) fn select(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Result<Selection, String>> {
-    resolve(provider, method, arguments, ctx, subst)
+    resolve(provider, method, arguments, ctx, subst, false)
         .map(|result| result.map(|(selection, _)| selection))
 }
 
@@ -39,6 +39,7 @@ pub(super) fn resolve<'a>(
     arguments: SyntaxCallArguments<'_>,
     ctx: &'a ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
+    include_single: bool,
 ) -> Option<Result<(Selection, &'a ReceiverMethodDispatchSignature), String>> {
     let count = arguments.types.len();
     let arity = count.checked_sub(1)?;
@@ -70,7 +71,7 @@ pub(super) fn resolve<'a>(
                 && candidate.overload.is_none()
         })
         .collect::<Vec<_>>();
-    if !named && candidates.len() <= 1 {
+    if !include_single && !named && candidates.len() <= 1 {
         return None;
     }
     if candidates.is_empty() || candidates.iter().any(|method| method.receiver_mutable) {

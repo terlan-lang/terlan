@@ -1,6 +1,7 @@
 use super::super::expression::{
     expression_has_effects_with_call_facts, qualified_constrained_methods, EffectfulCallFacts,
 };
+use super::super::type_system::InterfaceSignatureContext;
 use super::*;
 use crate::terlan_hir::FunctionSignature;
 
@@ -8,6 +9,7 @@ use crate::terlan_hir::FunctionSignature;
 pub(super) struct ImportedEffectFacts {
     pub(super) selected: HashSet<(String, usize)>,
     pub(super) qualified: HashSet<(String, String, usize)>,
+    pub(super) local_callbacks: HashSet<(String, usize)>,
     pub(super) receiver_methods: HashSet<(String, usize)>,
     pub(super) trait_calls: HashSet<(String, String, usize)>,
     pub(super) trait_receiver_calls: HashSet<(String, usize)>,
@@ -169,7 +171,7 @@ fn clause_has_effects(
     }
     let mut local_expr_ctx = *expr_ctx;
     local_expr_ctx.effectful_calls = facts;
-    let mut proven_pure_receiver_calls = Vec::new();
+    let mut call_resolutions = HashMap::new();
     if let Some(scheme) = scheme {
         let instantiated = instantiate_function_scheme(scheme);
         let mut locals = HashMap::new();
@@ -185,22 +187,22 @@ fn clause_has_effects(
             );
         }
         if let Some(guard) = clause.guard.as_ref() {
-            collect_proven_pure_receiver_calls(
+            collect_call_resolutions(
                 guard,
                 &locals,
                 &local_expr_ctx,
                 &subst,
-                &mut proven_pure_receiver_calls,
+                &mut call_resolutions,
             );
         }
-        collect_proven_pure_receiver_calls(
+        collect_call_resolutions(
             &clause.body,
             &locals,
             &local_expr_ctx,
             &subst,
-            &mut proven_pure_receiver_calls,
+            &mut call_resolutions,
         );
-        facts.proven_pure_receiver_calls = Some(&proven_pure_receiver_calls);
+        facts.call_resolutions = Some(&call_resolutions);
     }
     clause.guard.as_ref().is_some_and(|guard| {
         expression_has_effects_with_call_facts(guard, expr_ctx.templates, &facts)
@@ -245,10 +247,11 @@ pub(super) fn effectful_call_facts<'a>(
         imported: Some(&imported.selected),
         qualified: Some(&imported.qualified),
         imported_receiver: Some(&imported.receiver_methods),
+        local_receiver_callbacks: Some(&imported.local_callbacks),
         trait_qualified: Some(&imported.trait_calls),
         trait_receiver: Some(&imported.trait_receiver_calls),
         module_aliases: Some(&imported.module_aliases),
-        proven_pure_receiver_calls: None,
+        call_resolutions: None,
     }
 }
 
@@ -269,16 +272,7 @@ pub(super) fn collect_conditional_pure_local_calls(
             let identity = (name.clone(), params.len());
             function_signatures
                 .get(&identity)
-                .is_some_and(|schemes| {
-                    schemes.iter().any(|scheme| {
-                        scheme.params.iter().any(|parameter| {
-                            matches!(
-                                expand_type_aliases(parameter, aliases),
-                                Type::Function { .. } | Type::Callable { .. }
-                            )
-                        })
-                    })
-                })
+                .is_some_and(|schemes| schemes.iter().any(|scheme| has_callback(scheme, aliases)))
                 .then_some(identity)
         })
         .collect()
@@ -307,6 +301,30 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
             Some((module.as_str(), methods))
         })
         .collect::<HashMap<_, _>>();
+    // Resolve each provider's aliases in its own namespace. A callback can
+    // be named, and a container of callbacks is not itself callable.
+    let mut parsers = HashMap::new();
+    let mut needs_proof = |module: &str, signatures: &[FunctionSignature]| {
+        signatures.iter().any(|signature| {
+            if !signature.public {
+                return false;
+            }
+            if !signature.pure {
+                return true;
+            }
+            if signature.params.is_empty() {
+                return false;
+            }
+            let Some(interface) = expr_ctx.interface_map.get(module) else {
+                return true;
+            };
+            parsers
+                .entry(interface.module.as_str())
+                .or_insert_with(|| InterfaceSignatureContext::new(interface, expr_ctx.aliases))
+                .parse(signature)
+                .is_none_or(|scheme| has_callback(&scheme, expr_ctx.aliases))
+        })
+    };
     let mut selected = HashSet::new();
     for (local_name, targets) in expr_ctx.function_imports {
         for target in targets {
@@ -314,8 +332,7 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
                 continue;
             };
             for ((function_name, arity), signatures) in &interface.function_overloads {
-                if function_name == &target.function && signatures_have_unproven_purity(signatures)
-                {
+                if function_name == &target.function && needs_proof(&target.module, signatures) {
                     selected.insert((local_name.clone(), *arity));
                 }
             }
@@ -341,7 +358,7 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
             continue;
         };
         for ((function_name, arity), signatures) in &interface.function_overloads {
-            if signatures_have_unproven_purity(signatures) {
+            if needs_proof(resolved_module, signatures) {
                 qualified.insert((module_alias.clone(), function_name.clone(), *arity));
             }
         }
@@ -354,29 +371,26 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         }
     }
 
-    let mut receiver_methods = expr_ctx
-        .interface_map
-        .values()
-        .flat_map(|interface| interface.function_overloads.values())
-        .flat_map(|signatures| signatures.iter())
-        .filter(|signature| {
-            signature.public
-                && signature.receiver_method
-                && (!signature.pure
-                    || signature
-                        .params
-                        .iter()
-                        .skip(1)
-                        .any(|parameter| parameter.annotation.contains("->")))
-        })
-        .filter_map(|signature| {
-            signature
-                .params
-                .len()
-                .checked_sub(1)
-                .map(|arity| (signature.name.clone(), arity))
-        })
-        .collect::<HashSet<_>>();
+    let mut local_callbacks = HashSet::new();
+    let mut receiver_methods = HashSet::new();
+    for ((name, _), candidates) in expr_ctx.receiver_methods {
+        for candidate in candidates {
+            let callback = has_callback(&candidate.scheme, expr_ctx.aliases);
+            let targets = match candidate.imported_from {
+                Some(_) if !candidate.pure || callback => &mut receiver_methods,
+                None if callback => &mut local_callbacks,
+                _ => continue,
+            };
+            let required = candidate
+                .param_defaults
+                .iter()
+                .filter(|value| value.is_none())
+                .count();
+            for arity in required..=candidate.scheme.params.len() {
+                targets.insert((name.clone(), arity));
+            }
+        }
+    }
     if let Ok(registry) = crate::support::js_binding_registry::registry() {
         receiver_methods.extend(
             expr_ctx
@@ -416,20 +430,19 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         selected,
         qualified,
         receiver_methods,
+        local_callbacks,
         trait_calls,
         trait_receiver_calls,
         module_aliases: expr_ctx.module_aliases.keys().cloned().collect(),
     }
 }
 
-fn signatures_have_unproven_purity(signatures: &[FunctionSignature]) -> bool {
-    signatures.iter().any(|signature| {
-        signature.public
-            && (!signature.pure
-                || signature
-                    .params
-                    .iter()
-                    .any(|parameter| parameter.annotation.contains("->")))
+fn has_callback(scheme: &FunctionScheme, aliases: &HashMap<String, TypeAlias>) -> bool {
+    scheme.params.iter().any(|parameter| {
+        matches!(
+            expand_type_aliases(parameter, aliases),
+            Type::Function { .. } | Type::Callable { .. }
+        )
     })
 }
 

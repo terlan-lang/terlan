@@ -48,6 +48,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
+    if mode == FormatMode::Check {
+        return check_paths(paths);
+    }
+
     let mut outcome = ExitCode::SUCCESS;
     for path in paths {
         let result = format_path(path, mode);
@@ -64,7 +68,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 fn format_path(path: &str, mode: FormatMode) -> ExitCode {
     let path_ref = Path::new(path);
     if path_ref.is_dir() {
-        return format_directory(path_ref, mode);
+        return format_directory(path_ref);
     }
 
     let source = match crate::support::read_file(path) {
@@ -76,7 +80,6 @@ fn format_path(path: &str, mode: FormatMode) -> ExitCode {
     };
     match parse_source(path, &source) {
         Ok(formatted) => match mode {
-            FormatMode::Check => check_formatted_source(path_ref, &source, &formatted),
             FormatMode::Write => match fs::write(path_ref, formatted) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
@@ -88,7 +91,9 @@ fn format_path(path: &str, mode: FormatMode) -> ExitCode {
                 print!("{formatted}");
                 ExitCode::SUCCESS
             }
-            FormatMode::MigrateRepeatedLets => unreachable!("handled before formatting"),
+            FormatMode::Check | FormatMode::MigrateRepeatedLets => {
+                unreachable!("handled before formatting")
+            }
         },
         Err(err) => {
             eprintln!("{err}");
@@ -105,13 +110,73 @@ enum FormatMode {
     MigrateRepeatedLets,
 }
 
-fn check_formatted_source(path: &Path, source: &str, formatted: &str) -> ExitCode {
-    if formatted == source {
-        ExitCode::SUCCESS
-    } else {
-        eprintln!("would reformat: {}", path.display());
-        ExitCode::from(1)
+/// Keep argument order, including repeated paths and interleaved directories.
+/// Only read-only checks run concurrently. Writes can alias later inputs.
+fn check_paths(mut paths: &[String]) -> ExitCode {
+    let mut outcome = ExitCode::SUCCESS;
+    while !paths.is_empty() {
+        let count = paths
+            .iter()
+            .take_while(|path| !Path::new(path).is_dir())
+            .count();
+        let result = if count == 0 {
+            let directory = Path::new(&paths[0]);
+            paths = &paths[1..];
+            collect_format_paths(directory).and_then(|files| check_files(&files, true))
+        } else {
+            let (files, rest) = paths.split_at(count);
+            paths = rest;
+            check_files(files, false)
+        };
+        match result {
+            Ok(true) => {}
+            Ok(false) => outcome = ExitCode::FAILURE,
+            Err(error) => {
+                eprintln!("{error}");
+                outcome = ExitCode::FAILURE;
+            }
+        }
     }
+    outcome
+}
+
+/// Workers retain only a difference flag or a diagnostic, never a formatted
+/// project. Directory checks report the first read or parse failure before
+/// reporting differences. Explicit lists report every diagnostic in order.
+fn check_files(paths: &[impl AsRef<Path>], directory: bool) -> Result<bool, String> {
+    let mut canonical = true;
+    let mut differences = Vec::new();
+    for batch in paths.chunks(256) {
+        let mut checks: Vec<_> = batch
+            .iter()
+            .map(|path| (path.as_ref(), Ok(false)))
+            .collect();
+        crate::compiler_workers::for_each_mut("fmt", &mut checks, 4, |(path, result)| {
+            *result = if directory {
+                directory_change(path).map(|change| change.is_some())
+            } else {
+                let name = path.to_string_lossy();
+                crate::support::read_file(&name)
+                    .map_err(|error| error.to_string())
+                    .and_then(|source| parse_source(&name, &source).map(|text| text != source))
+            };
+            Ok(())
+        })?;
+        for (path, result) in checks {
+            match result {
+                Ok(false) => continue,
+                Ok(true) if directory => differences.push(path),
+                Ok(true) => eprintln!("would reformat: {}", path.display()),
+                Err(error) if directory => return Err(error),
+                Err(error) => eprintln!("{error}"),
+            }
+            canonical = false;
+        }
+    }
+    for path in differences {
+        eprintln!("would reformat: {}", path.display());
+    }
+    Ok(canonical)
 }
 
 fn migrate_repeated_lets_path(path: &Path) -> ExitCode {
@@ -184,54 +249,34 @@ fn migrate_repeated_lets_path(path: &Path) -> ExitCode {
 }
 
 /// Formats every Terlan source file under a directory in place.
-fn format_directory(root: &Path, mode: FormatMode) -> ExitCode {
-    let paths = match collect_format_paths(root) {
-        Ok(paths) => paths,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-
-    let mut noncanonical = Vec::new();
-    for path in paths {
-        let source = match fs::read_to_string(&path) {
-            Ok(source) => source,
-            Err(err) => {
-                eprintln!("failed to read {}: {err}", path.display());
-                return ExitCode::from(1);
+fn format_directory(root: &Path) -> ExitCode {
+    let result = collect_format_paths(root).and_then(|paths| {
+        for path in paths {
+            if let Some(formatted) = directory_change(&path)? {
+                fs::write(&path, formatted)
+                    .map_err(|err| format!("failed to write {}: {err}", path.display()))?;
             }
-        };
-        if is_generated_do_not_edit(&source) {
-            continue;
         }
-        let path_text = path.to_string_lossy();
-        let formatted = match parse_source(&path_text, &source) {
-            Ok(formatted) => formatted,
-            Err(err) => {
-                eprintln!("{err}");
-                return ExitCode::from(1);
-            }
-        };
-        if formatted == source {
-            continue;
-        }
-        if mode == FormatMode::Check {
-            noncanonical.push(path);
-        } else if let Err(err) = fs::write(&path, formatted) {
-            eprintln!("failed to write {}: {err}", path.display());
-            return ExitCode::from(1);
+        Ok(())
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
         }
     }
+}
 
-    if noncanonical.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        for path in noncanonical {
-            eprintln!("would reformat: {}", path.display());
-        }
-        ExitCode::from(1)
+/// Generated sources are exempt only when discovered through a directory.
+fn directory_change(path: &Path) -> Result<Option<String>, String> {
+    let source = fs::read_to_string(path)
+        .map_err(|err| format!("failed to read {}: {err}", path.display()))?;
+    if is_generated_do_not_edit(&source) {
+        return Ok(None);
     }
+    let formatted = parse_source(&path.to_string_lossy(), &source)?;
+    Ok((formatted != source).then_some(formatted))
 }
 
 /// Returns whether a generated artifact explicitly forbids direct edits.

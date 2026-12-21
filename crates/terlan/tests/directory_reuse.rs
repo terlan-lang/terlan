@@ -254,3 +254,70 @@ fn focused_suite_prepares_the_union_of_selected_test_imports() {
     assert!(result.status.success(), "{log}");
     assert!(log.contains("Terlan declaration coverage: 2/2 "), "{log}");
 }
+
+#[test]
+fn format_checks_preserve_mixed_input_order_and_never_rewrite_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::create_dir(root.join("broken")).unwrap();
+    let dirty = "module sample.\npub value(): Int -> 1.\n";
+    let generated = "/**\n * @generated true\n * @do-not-edit true\n */\nmodule incomplete";
+    let sources = [
+        ("src/Z.terl", dirty),
+        ("src/A.terl", dirty),
+        ("src/Generated.terl", generated),
+        ("broken/B.terl", "module invalid"),
+        ("broken/A.terl", dirty),
+        ("Last.terl", dirty),
+    ];
+    for (name, source) in sources {
+        fs::write(root.join(name), source).unwrap();
+    }
+    let check = |jobs, args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .env("TERLAN_BUILD_JOBS", jobs)
+            .args(["fmt", "--check"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap().replace('\\', "/")
+    };
+    let args = [
+        "src",
+        "missing.terl",
+        "src/Generated.terl",
+        "Last.terl",
+        "broken",
+        "Last.terl",
+    ];
+    let serial = check("1", &args);
+    assert_eq!(check("4", &args), serial);
+    let mut remaining = serial.as_str();
+    for expected in [
+        "would reformat: src/A.terl",
+        "would reformat: src/Z.terl",
+        "failed to read missing.terl",
+        "src/Generated.terl",
+        "would reformat: Last.terl",
+        "broken/B.terl",
+        "would reformat: Last.terl",
+    ] {
+        remaining = remaining
+            .split_once(expected)
+            .unwrap_or_else(|| panic!("{expected} missing from {remaining}"))
+            .1;
+    }
+    assert_eq!(serial.matches("would reformat:").count(), 4);
+    let many = vec!["Last.terl"; 257];
+    assert_eq!(
+        check("4", &many),
+        "would reformat: Last.terl\n".repeat(many.len())
+    );
+    for (name, source) in sources {
+        assert_eq!(fs::read_to_string(root.join(name)).unwrap(), source);
+    }
+}

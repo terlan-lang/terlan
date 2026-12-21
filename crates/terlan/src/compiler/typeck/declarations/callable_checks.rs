@@ -148,16 +148,16 @@ pub(super) fn check_syntax_callable_clauses(
         local_expr_ctx.current_type_parameters = &type_parameters;
         local_expr_ctx.rigid_type_parameters = rigid;
         local_expr_ctx.effectful_calls = facts;
-        let mut proven_pure_receiver_calls = Vec::new();
+        let mut call_resolutions = HashMap::new();
         if requires_pure_body {
-            collect_proven_pure_receiver_calls(
+            collect_call_resolutions(
                 &clause.body,
                 &locals,
                 &local_expr_ctx,
                 &subst,
-                &mut proven_pure_receiver_calls,
+                &mut call_resolutions,
             );
-            facts.proven_pure_receiver_calls = Some(&proven_pure_receiver_calls);
+            facts.call_resolutions = Some(&call_resolutions);
             local_expr_ctx.effectful_calls = facts;
         }
         let mut local_errors = Vec::new();

@@ -524,3 +524,220 @@ pub verify(): Bool -> {expr}.
         );
     }
 }
+
+#[test]
+fn lexical_fields_shadow_module_values_and_their_purity() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("functions.terl"),
+        r#"module provider.functions.
+@pure
+pub step(n: Int): Int -> n + 100.
+@pure
+pub step(n: Int, by: Int): Int -> n + by.
+@pure
+pub only(n: Int): Int -> n + 200.
+"#,
+    )
+    .unwrap();
+    let write = |field: &str, body: &str, test: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import provider.functions.
+struct Box {{ item: Int, only: (Int) -> Int, step: {field} }}.
+@pure
+apply(f: (Int) -> Int): Int -> f(4).
+@pure
+only(n: Int): Int -> n + 3.
+@pure
+qualified(): Int -> apply(functions.only).
+{body}
+@test
+pub verify(): Bool -> {test}.
+"#
+            ),
+        )
+        .unwrap()
+    };
+    write(
+        "(Int) -> Int",
+        r#"shadow(functions: Box): Bool ->
+    let callback = functions.only;
+    functions.item == 7 and apply(callback) == 7 and apply(functions.step) == 7.
+nested(value: Box): Int ->
+    let functions = value;
+    apply(functions.only)."#,
+        r#"let box = Box {item: 7, only: only, step: only};
+    shadow(box) and nested(box) == 7 and apply(functions.step) == 104 and qualified() == 204"#,
+    );
+    run(root, "test", true);
+    write(
+        "Bool",
+        "shadow(functions: Box): Int -> apply(functions.step).",
+        "shadow(Box {item: 7, only: only, step: true}) == 7",
+    );
+    for command in ["check", "test"] {
+        let report = run(root, command, false);
+        assert!(
+            report.contains("Bool") && !report.contains("native_ir."),
+            "{report}"
+        );
+    }
+    for body in [
+        "apply(functions.only)",
+        "functions.only(4)",
+        "let only = functions.only; apply(only)",
+    ] {
+        write(
+            "Bool",
+            &format!("@pure\nshadow(functions: Box): Int -> {body}."),
+            "true",
+        );
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("function shadow annotated @pure must be pure"),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn callback_contracts_resolve_aliases_and_nested_scopes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("functions.terl"),
+        r#"module provider.functions.
+pub type Transform = (Int) -> Int.
+@pure
+pub step(n: Int): Int -> n + 100.
+@pure
+pub step(n: Int, by: Int): Int -> n + by.
+@pure
+pub only(n: Int): Int -> n + 200.
+@pure
+pub aliased(f: Transform): Int -> f(4).
+@pure
+pub explicit(f: (Int) -> Int): Int -> f(4).
+"#,
+    )
+    .unwrap();
+    let write = |body: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import provider.functions.
+import provider.functions.{{aliased}}.
+import std.time.Clock.
+struct Box {{ only: (Int) -> Int }}.
+@pure
+apply(f: (Int) -> Int): Int -> f(4).
+@pure
+run(value: Box, f: (Box) -> Int): Int -> f(value).
+@pure
+only(n: Int): Int -> n + 3.
+effect(n: Int): Int -> Clock.unix_time_ns() + n.
+@pure
+checked(value: Box): Int -> {body}.
+@test
+pub verify(): Bool -> checked(Box {{only: effect}}) == 104.
+"#
+            ),
+        )
+        .unwrap()
+    };
+    write(
+        r#"let increment = functions.only;
+    let a = apply(functions.step);
+    let b = apply((n: Int) -> apply(functions.only));
+    let c = aliased(only);
+    let d = functions.aliased(only);
+    if { a == 104 and b == 204 and c == 7 and d == 7 and increment(4) == 204 -> a; _ -> 0 }"#,
+    );
+    run(root, "test", true);
+    for body in [
+        "apply((n: Int) -> value.only(n))",
+        "run(value, (functions: Box) -> functions.only(4))",
+        "run(value, (functions) -> functions.only(4))",
+        "let only = value.only; only(4)",
+        "functions.aliased(effect)",
+        "aliased(effect)",
+        "functions.explicit(effect)",
+    ] {
+        write(body);
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("function checked annotated @pure must be pure"),
+            "{body}: {report}"
+        );
+    }
+}
+
+#[test]
+fn receiver_callback_effects_follow_the_same_contract_in_both_call_forms() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("functions.terl"),
+        r#"module provider.functions.
+pub type Transform = (Int) -> Int.
+pub struct Cell { n: Int }.
+pub cell(n: Int): Cell -> Cell {n: n}.
+@pure
+pub (cell: Cell) update(f: Transform): Int -> f(cell.n).
+@pure
+pub step(n: Int): Int -> n + 100.
+@pure
+pub step(n: Int, by: Int): Int -> n + by.
+"#,
+    )
+    .unwrap();
+    let write = |body: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import provider.functions.
+import provider.functions.{{Cell, Transform}}.
+import std.time.Clock.
+struct Box {{ n: Int }}.
+@pure
+(box: Box) change(f: Transform): Int -> f(box.n).
+effect(n: Int): Int -> Clock.unix_time_ns() + n.
+@pure
+checked(box: Box, cell: Cell): Int -> {body}.
+@test
+pub verify(): Bool -> checked(Box {{n: 4}}, functions.cell(4)) == 416.
+"#
+            ),
+        )
+        .unwrap()
+    };
+    write(
+        r#"box.change(functions.step) + change(box, functions.step)
+        + cell.update(functions.step) + functions.update(cell, functions.step)"#,
+    );
+    run(root, "test", true);
+    for body in [
+        "box.change(effect)",
+        "change(box, effect)",
+        "change(f = effect, box = box)",
+        "cell.update(effect)",
+        "functions.update(cell, effect)",
+        "functions.update(f = effect, cell = cell)",
+    ] {
+        write(body);
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("function checked annotated @pure must be pure"),
+            "{body}: {report}"
+        );
+    }
+}

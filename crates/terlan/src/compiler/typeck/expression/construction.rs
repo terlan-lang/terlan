@@ -264,7 +264,9 @@ pub(super) fn infer_syntax_field_access(
     errors: &mut Vec<String>,
     call: Option<Span>,
 ) -> Type {
-    if let Some(module_member) = infer_imported_module_member_function_value(expr, ctx, errors) {
+    if let Some(module_member) =
+        infer_imported_module_member_function_value(expr, locals, ctx, errors)
+    {
         return module_member;
     }
 
@@ -550,15 +552,11 @@ pub(super) fn interface_field_type(
 ///   output.
 fn infer_imported_module_member_function_value(
     expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
-    if !matches!(expr.kind, SyntaxExprKind::FieldAccess) || expr.children.len() != 1 {
-        return None;
-    }
-
-    let module_alias = syntax_field_access_receiver_name(expr)?;
-    let resolved_module = ctx.module_aliases.get(module_alias)?;
+    let (module_alias, resolved_module) = module_receiver(expr, locals, ctx)?;
     let member = expr.text.as_deref().unwrap_or_default();
     let Some(interface) = ctx.interface_map.get(resolved_module) else {
         errors.push(format!(
@@ -602,13 +600,13 @@ fn infer_imported_module_member_function_value(
 }
 
 /// Constrained references also need the types of their sibling arguments.
-pub(super) fn contextual_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferContext) -> bool {
-    if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
-        return false;
-    }
-    let Some(interface) = syntax_field_access_receiver_name(expr)
-        .and_then(|alias| ctx.module_aliases.get(alias))
-        .and_then(|module| ctx.interface_map.get(module))
+pub(super) fn contextual_module_member(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+) -> bool {
+    let Some(interface) =
+        module_receiver(expr, locals, ctx).and_then(|(_, module)| ctx.interface_map.get(module))
     else {
         return false;
     };
@@ -659,11 +657,7 @@ pub(super) fn infer_contextual_function_value(
             function,
         )
     } else {
-        if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
-            return None;
-        }
-        let module_alias = syntax_field_access_receiver_name(expr)?;
-        let resolved_module = ctx.module_aliases.get(module_alias)?;
+        let (module_alias, resolved_module) = module_receiver(expr, locals, ctx)?;
         let Some(interface) = ctx.interface_map.get(resolved_module) else {
             errors.push(format!(
                 "cannot find interface for imported module `{resolved_module}`"
@@ -746,24 +740,31 @@ pub(super) fn infer_contextual_function_value(
     }
 }
 
-/// Returns the receiver name from a field access expression.
-///
-/// Inputs:
-/// - `expr`: syntax-output field access node.
-///
-/// Output:
-/// - Receiver identifier text for variable-like receivers.
-/// - `None` when the receiver is not a name expression.
-///
-/// Transformation:
-/// - Accepts both `Var` and `Atom` syntax-output nodes because uppercase
-///   module aliases are currently represented as name-like atom nodes.
-pub(super) fn syntax_field_access_receiver_name(expr: &SyntaxExprOutput) -> Option<&str> {
-    let receiver = expr.children.first()?;
-    match receiver.kind {
-        SyntaxExprKind::Var | SyntaxExprKind::Atom => receiver.text.as_deref(),
-        _ => None,
+/// A lexical value takes precedence over an imported namespace, including
+/// when resolving an overloaded callback before the argument types are known.
+pub(super) fn module_receiver<'a, 'b>(
+    expr: &'a SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &'b ExprInferContext<'_>,
+) -> Option<(&'a str, &'b String)> {
+    if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
+        return None;
     }
+    let receiver = expr.children.first()?;
+    if !matches!(receiver.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {
+        return None;
+    }
+    let name = receiver.text.as_deref()?;
+    if locals.contains_key(name) {
+        return None;
+    }
+    let module = ctx.module_aliases.get(name)?;
+    if receiver.kind == SyntaxExprKind::Var
+        && super::infer_singleton_alias_value(name, ctx).is_some()
+    {
+        return None;
+    }
+    Some((name, module))
 }
 
 /// Returns public interface signatures for one member reference.

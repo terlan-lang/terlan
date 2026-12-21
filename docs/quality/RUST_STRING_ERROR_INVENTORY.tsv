@@ -126,7 +126,7 @@ crates/terlan/src/commands/emit_js/template_runtime.rs	3	internal-helper	command
 crates/terlan/src/commands/emit_native_metadata/artifacts.rs	3	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/emit_rust/mod.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/emit_self_hosted_actor_object/mod.rs	2	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/fmt/mod.rs	3	internal-helper	command-errors	0.0.9
+crates/terlan/src/commands/fmt/mod.rs	5	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/hover/mod.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/init/mod.rs	6	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/inspect.rs	1	internal-helper	command-errors	0.0.9

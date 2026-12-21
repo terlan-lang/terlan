@@ -2,8 +2,8 @@
 //! must only affect commands admitted after publication.
 
 use std::env;
-use std::fs::{self, File};
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, Weak};
 use tempfile::TempDir;
@@ -46,26 +46,27 @@ impl Tool {
     }
 
     fn publish(&self, destination: &Path) -> io::Result<()> {
-        let mut file = self.file.as_ref().map_err(|error| {
+        let file = self.file.as_ref().map_err(|error| {
             io::Error::new(error.kind(), format!("{}: {error}", self.path.display()))
         })?;
         let original = file.metadata()?;
-        // Cargo publishes by replacing names. Keep a private link only if
-        // it names the admitted inode. Cross-device and replaced inputs
-        // are copied from the original open handle, never from a fresh lookup.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if fs::hard_link(&self.path, destination).is_ok() {
-                let linked = destination.symlink_metadata()?;
-                if linked.dev() == original.dev() && linked.ino() == original.ino() {
-                    return Ok(());
-                }
-                fs::remove_file(destination)?;
-            }
-        }
+        // A hard link changes the shared tool's ctime while another command
+        // may be verifying it. Clone or copy the already admitted handle into
+        // a private inode, even when both paths are on the same filesystem.
         let mut output = File::create_new(destination)?;
-        if io::copy(&mut file, &mut output)? != original.len() {
+        #[cfg(target_os = "linux")]
+        let cloned = rustix::fs::ioctl_ficlone(&output, file).is_ok();
+        #[cfg(not(target_os = "linux"))]
+        let cloned = false;
+        if !cloned {
+            io::copy(&mut file.take(original.len()), &mut output)?;
+        }
+        let after = file.metadata()?;
+        if output.metadata()?.len() != original.len()
+            || after.len() != original.len()
+            || after.modified().ok() != original.modified().ok()
+            || after.permissions() != original.permissions()
+        {
             return Err(io::Error::other("tool changed during publication"));
         }
         output.set_permissions(original.permissions())

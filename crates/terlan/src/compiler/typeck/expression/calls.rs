@@ -10,7 +10,9 @@ mod imported;
 mod local;
 mod macro_call;
 mod purity;
-pub(super) use purity::{imported_call_is_pure, receiver_call_is_pure};
+pub(super) use purity::{
+    imported_call_is_pure, local_direct_receiver_is_pure, receiver_call_is_pure,
+};
 mod receiver;
 mod remote;
 pub(super) use remote::qualify_imported_named_heads;
@@ -81,6 +83,32 @@ pub(super) fn infer_syntax_call_expr(
     // unshadowed provider before inferring either receiver or arguments.
     let qualified = qualified_field_call(expr, locals, ctx);
     let expr = qualified.as_ref().unwrap_or(expr);
+    let Some((arg_types, receiver_type)) =
+        infer_call_inputs(expr, None, locals, ctx, subst, errors)
+    else {
+        return Type::Dynamic;
+    };
+    infer_syntax_call_with_arg_types(
+        expr,
+        &arg_types,
+        receiver_type.as_ref(),
+        locals,
+        ctx,
+        subst,
+        errors,
+    )
+}
+
+/// Both ordinary calls and effect checking need the receiver and sibling
+/// arguments before they can select an overloaded or unannotated callback.
+fn infer_call_inputs(
+    expr: &SyntaxExprOutput,
+    known_receiver: Option<&Type>,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Option<(Vec<Type>, Option<Type>)> {
     let deferred = expr
         .children
         .iter()
@@ -89,6 +117,9 @@ pub(super) fn infer_syntax_call_expr(
         .collect::<Vec<_>>();
     let needs_context = deferred.contains(&true);
     let infer_receiver = |subst: &mut HashMap<TypeVarId, Type>, errors: &mut Vec<String>| {
+        if let Some(receiver) = known_receiver {
+            return (Some(receiver.clone()), false);
+        }
         let before = errors.len();
         let ty = syntax_call_receiver(expr)
             .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors));
@@ -104,7 +135,7 @@ pub(super) fn infer_syntax_call_expr(
         other => other,
     });
     if diagnosed && matches!(receiver_type, Some(Type::Dynamic)) {
-        return Type::Dynamic;
+        return None;
     }
     if needs_context {
         let parameters = callback_arguments::parameters(
@@ -147,15 +178,7 @@ pub(super) fn infer_syntax_call_expr(
             }
         }
     }
-    infer_syntax_call_with_arg_types(
-        expr,
-        &arg_types,
-        receiver_type.as_ref(),
-        locals,
-        ctx,
-        subst,
-        errors,
-    )
+    Some((arg_types, receiver_type))
 }
 
 fn qualified_field_call(
@@ -164,17 +187,12 @@ fn qualified_field_call(
     ctx: &ExprInferContext,
 ) -> Option<SyntaxExprOutput> {
     let receiver = syntax_call_receiver(expr)?;
-    let name = receiver.text.as_deref()?;
-    if receiver.kind != SyntaxExprKind::Var || locals.contains_key(name) {
-        return None;
-    }
-    let module = ctx.module_aliases.get(name)?;
-    // A selected singleton is a value even if it also names a namespace.
-    if infer_singleton_alias_value(name, ctx).is_some() {
+    if receiver.kind != SyntaxExprKind::Var {
         return None;
     }
     use crate::terlan_typeck::checked_receiver_calls::{record_function_value, FunctionValue};
     let callee = expr.children.first()?;
+    let (_, module) = construction::module_receiver(callee, locals, ctx)?;
     let target = FunctionValue {
         module: module.clone(),
         function: callee.text.clone()?,
@@ -410,9 +428,7 @@ fn infer_syntax_call_with_arg_types(
             // Lowercase imported module names also parse as field accesses.
             // A local binding shadows that module alias.
             if matches!(receiver_type, Type::Dynamic)
-                && !construction::syntax_field_access_receiver_name(callee).is_some_and(|name| {
-                    !locals.contains_key(name) && ctx.module_aliases.contains_key(name)
-                })
+                && construction::module_receiver(callee, locals, ctx).is_none()
             {
                 let method = callee.text.as_deref().unwrap_or_default();
                 errors.push(spanned_expression_error(

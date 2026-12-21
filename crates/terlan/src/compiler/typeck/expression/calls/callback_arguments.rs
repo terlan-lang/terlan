@@ -54,7 +54,7 @@ pub(in super::super) fn defer_argument(
             .any(|field| defer_argument(&field.value, locals, ctx)),
         _ => {
             needs_context(expr)
-                || super::super::construction::contextual_module_member(expr, ctx)
+                || super::super::construction::contextual_module_member(expr, locals, ctx)
                 || values::contextual_reference(expr, locals, ctx).is_some()
         }
     }
@@ -180,7 +180,7 @@ pub(super) fn parameters(
     let scheme = match ctx.signatures.get(&key).map(Vec::as_slice) {
         Some([scheme]) => scheme.clone(),
         Some(_) => return None,
-        None => parse_symbol_scheme(symbol)?,
+        None => local_symbol_scheme(symbol, ctx)?,
     };
     let names = symbol
         .params
