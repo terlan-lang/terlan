@@ -4,7 +4,7 @@ use crate::terlan_purity::{local_syntax_call_identity, syntax_expression_defers_
 
 mod scopes;
 
-use super::calls::infer_receiver_method_candidate;
+use super::calls::{imported_call_is_pure, receiver_call_is_pure};
 use super::{
     apply_subst, check_syntax_pattern, expand_type_aliases, infer_syntax_expr,
     primitive_receiver_method_scheme, refine_by_syntax_guard, ExprInferContext, SyntaxExprKind,
@@ -98,60 +98,10 @@ fn collect_pure_calls(
         );
         let primitive = is_primitive_dispatch_receiver(&receiver_type)
             && primitive_receiver_method_scheme(&receiver_type, method, expr.arity).is_some();
-        let imported = if !matches!(receiver_type, Type::Dynamic) {
-            let mut argument_errors = Vec::new();
-            let argument_types = expr
-                .children
-                .iter()
-                .skip(1)
-                .map(|argument| {
-                    infer_syntax_expr(
-                        argument,
-                        locals,
-                        ctx,
-                        &mut trial_subst,
-                        &mut argument_errors,
-                    )
-                })
-                .collect::<Vec<_>>();
-            if argument_types
-                .iter()
-                .all(|argument| !matches!(argument, Type::Dynamic))
-            {
-                let matching = ctx
-                    .receiver_methods
-                    .get(&(method.to_string(), expr.arity))
-                    .into_iter()
-                    .flatten()
-                    .filter(|candidate| {
-                        infer_receiver_method_candidate(
-                            candidate,
-                            Some(method),
-                            &receiver_type,
-                            &argument_types,
-                            &expr.type_args,
-                            ctx,
-                            &mut trial_subst.clone(),
-                        )
-                        .is_ok()
-                    })
-                    .collect::<Vec<_>>();
-                !matching.is_empty() && matching.iter().all(|candidate| candidate.pure)
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        let callbacks_are_pure = matching_receiver_callbacks_are_pure(
-            method,
-            expr,
-            &receiver_type,
-            locals,
-            ctx,
-            &trial_subst,
-        );
-        if primitive || (imported && callbacks_are_pure) {
+        if primitive
+            || (trial_errors.is_empty()
+                && receiver_call_is_pure(method, expr, &receiver_type, locals, ctx, &trial_subst))
+        {
             calls.push(call_site_id(expr));
         }
     }
@@ -205,9 +155,9 @@ fn collect_proven_pure_module_call(
                 return;
             };
             if !schemes.is_empty()
-                && schemes
-                    .iter()
-                    .all(|scheme| scheme_callbacks_are_pure(scheme, expr, locals, ctx, subst))
+                && schemes.iter().all(|scheme| {
+                    scheme_callbacks_are_pure(&identity, scheme, expr, locals, ctx, subst)
+                })
             {
                 calls.push(call_site_id(expr));
             }
@@ -233,201 +183,55 @@ fn collect_proven_pure_module_call(
     }
 }
 
-/// A mixed overload set needs the same selection as ordinary dispatch. A
-/// speculative match must never bind the caller's variables or prove purity
-/// from an unknown argument.
-fn imported_call_is_pure(
-    module: &str,
-    function: &str,
-    expr: &SyntaxExprOutput,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-) -> bool {
-    let Some(interface) = ctx.interface_map.get(module) else {
-        return false;
-    };
-    let Some(signatures) = interface
-        .function_overloads
-        .get(&(function.to_string(), expr.arity))
-    else {
-        return false;
-    };
-    let mut public = signatures.iter().filter(|signature| signature.public);
-    if !public.clone().any(|signature| signature.pure) {
-        return false;
-    }
-    if public.clone().all(|signature| signature.pure) {
-        return public
-            .all(|signature| signature_callbacks_are_pure(signature, expr, locals, ctx, subst));
-    }
-    let mut trial = subst.clone();
-    let mut errors = Vec::new();
-    let args = expr
-        .children
-        .iter()
-        .skip(1)
-        .map(|arg| {
-            let ty = infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors);
-            apply_subst(&ty, &trial)
-        })
-        .collect::<Vec<_>>();
-    if !errors.is_empty()
-        || args.len() != expr.arity
-        || args
-            .iter()
-            .any(|ty| matches!(ty, Type::Dynamic | Type::Placeholder))
-    {
-        return false;
-    }
-    let Ok(Some((_, signature))) = super::infer_interface_function_overload_with_selection(
-        interface,
-        function,
-        function,
-        &args,
-        &expr.type_args,
-        ctx,
-        &mut trial,
-    ) else {
-        return false;
-    };
-    signature.pure && signature_callbacks_are_pure(signature, expr, locals, ctx, &trial)
-}
-
 fn scheme_callbacks_are_pure(
+    identity: &(String, usize),
     scheme: &super::super::FunctionScheme,
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
-    scheme
-        .params
-        .iter()
-        .zip(expr.children.iter().skip(1))
-        .all(|(parameter, argument)| {
-            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
-                expand_type_aliases(parameter, ctx.aliases)
-            else {
-                return true;
-            };
-            callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls) && {
-                let mut trial_subst = subst.clone();
-                let mut errors = Vec::new();
-                let argument_type =
-                    infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors);
-                errors.is_empty()
-                    && matches!(
-                        expand_type_aliases(&argument_type, ctx.aliases),
-                        Type::Function { .. } | Type::Callable { .. }
-                    )
-            }
-        })
-}
-
-fn signature_callbacks_are_pure(
-    signature: &crate::terlan_hir::FunctionSignature,
-    expr: &SyntaxExprOutput,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-) -> bool {
-    let arguments = expr.children.iter().skip(1).collect::<Vec<_>>();
-    signature
-        .params
-        .iter()
-        .zip(arguments)
-        .all(|(parameter, argument)| {
-            if !parameter.annotation.contains("->") {
-                return true;
-            }
-            let mut trial_subst = subst.clone();
-            let mut errors = Vec::new();
-            let callback_type = apply_subst(
-                &infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors),
-                &trial_subst,
-            );
-            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
-                expand_type_aliases(&callback_type, ctx.aliases)
-            else {
-                return false;
-            };
-            errors.is_empty()
-                && callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls)
-        })
-}
-
-/// Proves the callback arguments of every matching pure receiver candidate.
-///
-/// A receiver combinator is conditionally pure: calling the method adds no
-/// effect of its own, while invoking an effectful callback still makes the
-/// complete call effectful. Candidates without callback parameters are pure
-/// immediately.
-fn matching_receiver_callbacks_are_pure(
-    method: &str,
-    expr: &SyntaxExprOutput,
-    receiver_type: &Type,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-) -> bool {
-    let Some(candidates) = ctx.receiver_methods.get(&(method.to_string(), expr.arity)) else {
+    let Some(symbol) = ctx.local_fns.get(identity) else {
         return false;
     };
-
-    let arguments = expr.children.iter().skip(1).collect::<Vec<_>>();
-    let matching = candidates
+    let names = symbol
+        .params
         .iter()
-        .filter(|candidate| candidate.pure)
-        .filter(|candidate| {
+        .map(|p| p.name.as_str())
+        .collect::<Vec<_>>();
+    let Some(slots) = super::argument_slots(expr.arity, &expr.arg_names, &names) else {
+        return false;
+    };
+    scheme.params.iter().enumerate().all(|(index, parameter)| {
+        let (Type::Function { params, .. } | Type::Callable { params, .. }) =
+            expand_type_aliases(parameter, ctx.aliases)
+        else {
+            return true;
+        };
+        let Some(argument) = slots
+            .get(index)
+            .copied()
+            .flatten()
+            .and_then(|i| expr.children.get(i + 1))
+        else {
+            return false;
+        };
+        callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls) && {
             let mut trial_subst = subst.clone();
             let mut errors = Vec::new();
-            let argument_types = arguments
-                .iter()
-                .map(|argument| {
-                    infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors)
-                })
-                .collect::<Vec<_>>();
+            let argument_type =
+                infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors);
             errors.is_empty()
-                && infer_receiver_method_candidate(
-                    candidate,
-                    Some(method),
-                    receiver_type,
-                    &argument_types,
-                    &expr.type_args,
-                    ctx,
-                    &mut trial_subst,
+                && matches!(
+                    expand_type_aliases(&argument_type, ctx.aliases),
+                    Type::Function { .. } | Type::Callable { .. }
                 )
-                .is_ok()
-        })
-        .collect::<Vec<_>>();
-
-    !matching.is_empty()
-        && matching.iter().all(|candidate| {
-            candidate
-                .scheme
-                .params
-                .iter()
-                .zip(arguments.iter())
-                .all(|(parameter, argument)| {
-                    let parameter = expand_type_aliases(parameter, ctx.aliases);
-                    match parameter {
-                        Type::Function { params, .. } | Type::Callable { params, .. } => {
-                            callback_is_proven_pure(
-                                argument,
-                                params.len(),
-                                ctx,
-                                &ctx.effectful_calls,
-                            )
-                        }
-                        _ => true,
-                    }
-                })
-        })
+        }
+    })
 }
 
 /// Proves that invoking a callback expression cannot perform an effect.
-fn callback_is_proven_pure(
+pub(super) fn callback_is_proven_pure(
     callback: &SyntaxExprOutput,
     arity: usize,
     ctx: &ExprInferContext<'_>,

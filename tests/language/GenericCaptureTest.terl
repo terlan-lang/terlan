@@ -1,0 +1,87 @@
+module tests.GenericCaptureTest.
+
+import std.collections.List.
+import std.core.Option.{Option, Some}.
+import std.io.Console.{eprintln}.
+
+pub struct Hold[P] {
+    key: P,
+}.
+
+pub struct Entry[P, S] {
+    key: P,
+    value: S,
+}.
+
+pub (holder: Hold[P]) entries[S](other: S): Option[List[Entry[P, S]]] ->
+    Some([Entry {key: holder.key, value: other}]).
+
+/**
+ * Force a resume after the generated binding continuation.
+ */
+pause(n: Int): Option[Int] ->
+    let _seen = eprintln("tick");
+    Some(n).
+
+/**
+ * Reading the list length still requires both element arguments at resume.
+ */
+keep_list(holder: Hold[Int], text: String): Bool ->
+    when {
+        Some(items) <- holder.entries(text);
+        true <- holder.key != 1;
+        true <- holder.key != 2;
+        true <- holder.key != 3;
+        true <- holder.key != 4;
+        true <- holder.key != 5;
+        true <- holder.key != 6;
+        true <- holder.key != 7;
+        true <- holder.key != 8;
+        true <- holder.key != 9;
+        true <- holder.key != 10;
+        true <- holder.key != 11;
+        true <- holder.key != 12;
+        true <- holder.key != 13;
+        true <- holder.key != 14;
+        true <- holder.key != 15;
+        Some(x) <- pause(holder.key)
+    } else {
+        _ -> false
+    };
+    items.length() == 1 and x == holder.key.
+
+/**
+ * Projection must see the same applied type after unpacking the list.
+ */
+keep_fields(holder: Hold[Int], text: String): Bool ->
+    when {
+        Some(items) <- holder.entries(text);
+        true <- holder.key != 1;
+        true <- holder.key != 2;
+        true <- holder.key != 3;
+        true <- holder.key != 4;
+        true <- holder.key != 5;
+        true <- holder.key != 6;
+        true <- holder.key != 7;
+        true <- holder.key != 8;
+        true <- holder.key != 9;
+        true <- holder.key != 10;
+        true <- holder.key != 11;
+        true <- holder.key != 12;
+        true <- holder.key != 13;
+        true <- holder.key != 14;
+        true <- holder.key != 15;
+        Some(x) <- pause(holder.key);
+        [item] <- items
+    } else {
+        _ -> false
+    };
+    item.key == x and item.value == text.
+
+@test
+pub list_identity_crosses_resume(): Bool ->
+    keep_list(Hold {key: 42}, "verified") and not keep_list(Hold {key: 3}, "skip").
+
+@test
+pub applied_fields_cross_resume(): Bool ->
+    keep_fields(Hold {key: 42}, "verified") and not keep_fields(Hold {key: 3}, "skip").

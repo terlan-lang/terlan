@@ -63,3 +63,50 @@ Unit.
         }
     }
 }
+
+#[test]
+fn empty_list_in_optional_tuple_keeps_the_other_fields_receiver_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.collections.List.{List, reverse}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+
+roll(xs: List[List[Int]], n: Int): Option[List[List[Int]]] ->
+    when {
+        Some({start, keep}) <- if {
+            BRANCHES
+        };
+        true <- start == [] or start == [1]
+    } else { _ -> None };
+    let updated = [[n] | keep.reverse()];
+    Some(updated.reverse()).
+
+assert(roll([[1]], 2) == Some([[1], [2]]));
+assert(roll([[1], [2]], 3) == Some([[2], [3]]));
+assert(roll([], 3) == None);
+Unit.
+"#;
+    let empty = "Some({[], xs})";
+    let split = "case xs { [old | rest] -> Some({old, rest}); [] -> None }";
+    for branches in [
+        format!("n <= 2 -> {empty}; true -> {split}"),
+        format!("n > 2 -> {split}; true -> {empty}"),
+    ] {
+        fs::write(
+            dir.path().join("Reverse.terls"),
+            script.replace("BRANCHES", &branches),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["--cache-dir", "cache", "run", "Reverse.terls"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{branches}\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

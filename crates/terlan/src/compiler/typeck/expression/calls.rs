@@ -1,4 +1,5 @@
 use super::*;
+mod arguments;
 mod callback_arguments;
 mod default_struct_constructor;
 mod direct;
@@ -7,6 +8,8 @@ mod host_array_arguments;
 mod imported;
 mod local;
 mod macro_call;
+mod purity;
+pub(super) use purity::{imported_call_is_pure, receiver_call_is_pure};
 mod receiver;
 mod remote;
 pub(super) use remote::qualify_imported_named_heads;
@@ -42,36 +45,7 @@ fn require_explicit_process_value_type(
 }
 mod template;
 
-/// Inferred and source-declared argument metadata for one call site.
-#[derive(Clone, Copy)]
-struct SyntaxCallArguments<'a> {
-    call: &'a SyntaxExprOutput,
-    types: &'a [Type],
-    type_args: &'a [SyntaxTypeOutput],
-    names: &'a [Option<String>],
-    expressions: &'a [SyntaxExprOutput],
-    locals: &'a HashMap<String, Type>,
-}
-
-impl<'a> SyntaxCallArguments<'a> {
-    /// Inference sees declaration order, including defaults. Diagnostics
-    /// need the expression that supplied that slot in source order.
-    fn argument(self, slot: usize, name: Option<&str>) -> Option<&'a SyntaxExprOutput> {
-        self.expressions.iter().enumerate().find_map(|(i, expr)| {
-            let matches = match self.names.get(i).and_then(Option::as_deref) {
-                Some(supplied) => Some(supplied) == name,
-                None => i == slot,
-            };
-            matches.then_some(expr)
-        })
-    }
-
-    fn argument_error(self, slot: usize, name: Option<&str>, message: String) -> String {
-        let span = self.argument(slot, name).unwrap_or(self.call).span;
-        spanned_expression_error(span.into(), message)
-    }
-}
-
+use arguments::{complete_function_arguments, SyntaxCallArguments};
 use default_struct_constructor::*;
 pub(super) use function_value::*;
 use imported::*;
@@ -623,14 +597,7 @@ fn infer_syntax_call_with_arg_types(
         return infer_syntax_remote_call(
             module_name,
             function_name,
-            SyntaxCallArguments {
-                call: expr,
-                types: arg_types,
-                type_args: &expr.type_args,
-                names: &expr.arg_names,
-                expressions: &expr.children[1..],
-                locals,
-            },
+            SyntaxCallArguments::new(expr, arg_types, locals),
             ctx,
             subst,
             errors,
@@ -639,14 +606,7 @@ fn infer_syntax_call_with_arg_types(
 
     infer_syntax_local_call(
         function_name,
-        SyntaxCallArguments {
-            call: expr,
-            types: arg_types,
-            type_args: &expr.type_args,
-            names: &expr.arg_names,
-            expressions: &expr.children[1..],
-            locals,
-        },
+        SyntaxCallArguments::new(expr, arg_types, locals),
         ctx,
         subst,
         errors,
@@ -886,27 +846,4 @@ fn declared_mismatch(expected: &str, actual: &str, detail: &str) -> Option<Strin
         return Some(format!("expected {expected} found {actual}"));
     }
     None
-}
-
-/// Supply checked default types in the caller's inference scope.
-/// Uninstantiated declaration variables can alias the enclosing function or
-/// another call. Constructors already instantiate their parameters up front.
-fn complete_function_arguments(
-    args: &[Type],
-    names: &[Option<String>],
-    parameters: &[&str],
-    scheme: &FunctionScheme,
-    ctx: &ExprInferContext,
-    subst: &HashMap<TypeVarId, Type>,
-) -> Vec<Type> {
-    let fresh;
-    let types = if args.len() < scheme.params.len()
-        && scheme.params.iter().any(|ty| max_type_var(ty).is_some())
-    {
-        fresh = ctx.instantiate_function(scheme, next_function_type_var(args, subst));
-        &fresh.params
-    } else {
-        &scheme.params
-    };
-    complete_defaulted_call_arg_types(args, names, parameters, types)
 }

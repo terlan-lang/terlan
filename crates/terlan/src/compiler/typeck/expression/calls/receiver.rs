@@ -180,14 +180,7 @@ pub(super) fn infer_syntax_receiver_method_call(
     let mut argument_bound_error = None;
     let mut matching_receivers = 0;
     let mut named_errors = None;
-    let source_arguments = SyntaxCallArguments {
-        call: expr,
-        types: arg_types,
-        type_args: &expr.type_args,
-        names: &expr.arg_names,
-        expressions: &expr.children[1..],
-        locals,
-    };
+    let source_arguments = SyntaxCallArguments::new(expr, arg_types, locals);
     let mut can_adapt_arrays = None;
     let attempts = candidates.iter().map(|candidate| (candidate, false)).chain(
         candidates

@@ -40,7 +40,6 @@ crates/terlan/src/compiler/native_ir/constructors.rs	implementation	978	900	1000
 crates/terlan/src/compiler/native_ir/control.rs	implementation	977	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/function.rs	implementation	917	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	994	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/generic_specialization/templates.rs	implementation	997	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/list_comprehension.rs	implementation	916	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/self_host_adapter.rs	implementation	961	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/self_host_adapter/expressions.rs	implementation	989	900	1000	compiler-structure	0.0.9
@@ -51,7 +50,6 @@ crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	965	900	1
 crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	993	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/core_lowering.rs	implementation	907	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/declarations.rs	implementation	939	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/expression/calls.rs	implementation	912	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	implementation	925	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/signature_loading.rs	implementation	953	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9

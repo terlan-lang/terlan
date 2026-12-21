@@ -3,14 +3,21 @@
 //! can walk a chain iteratively. Never cut ordinary case arms or move exits.
 
 use super::{bind_pattern_types_with_templates, infer_type, lambda_type_scope, CallableTemplates};
-use crate::compiler::native_ir::expression::free_variables;
+use crate::compiler::native_ir::expression::free_variable_analysis::{
+    lexical_captures, pattern_bound_names,
+};
 use crate::terlan_typeck::{
     visit_core_expr_children_mut, CoreExpr, CoreExprSummary, CoreFunction, CoreFunctionClause,
     CoreFunctionSource, CoreModule, CoreParam, CorePattern, CoreProofCoverage, CoreType,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-type Scope = HashMap<String, CoreType>;
+/// Lexical scope is known even before every binding has a concrete layout.
+#[derive(Clone, Default)]
+struct Scope {
+    bindings: HashSet<String>,
+    types: HashMap<String, CoreType>,
+}
 
 // Generated matches share the stack with enclosing expressions and each
 // binding's own calls. Leave room for both on a default Rust worker stack.
@@ -22,7 +29,7 @@ const BINDINGS_PER_CONTINUATION: usize = 16;
 pub(in crate::compiler::native_ir) fn prepare(
     core: &mut CoreModule,
     templates: &CallableTemplates,
-) -> Result<(), String> {
+) {
     let mut cursor = 0;
     while cursor < core.functions.len() {
         let function = &mut core.functions[cursor];
@@ -51,21 +58,21 @@ pub(in crate::compiler::native_ir) fn prepare(
                 templates,
                 helpers: &mut helpers,
             };
-            let mut scope = Scope::new();
+            let mut scope = Scope::default();
             for (index, param) in function.params.iter().enumerate() {
+                scope.bindings.insert(param.name.clone());
                 if let Some(ty) = &param.core_ty {
-                    scope.insert(param.name.clone(), ty.clone());
-                    if let Some(Some(pattern)) = clause.core_patterns.get(index) {
-                        context.bind(pattern, Some(ty), &mut scope);
-                    }
+                    scope.types.insert(param.name.clone(), ty.clone());
+                }
+                if let Some(Some(pattern)) = clause.core_patterns.get(index) {
+                    context.bind(pattern, param.core_ty.as_ref(), &mut scope);
                 }
             }
-            context.walk(body, &scope, 0)?;
+            context.walk(body, &scope, 0);
         }
         core.functions.extend(helpers);
         cursor += 1;
     }
-    Ok(())
 }
 
 struct Context<'a> {
@@ -80,54 +87,62 @@ struct Context<'a> {
 
 impl Context<'_> {
     fn bind(&self, pattern: &CorePattern, ty: Option<&CoreType>, scope: &mut Scope) {
-        for name in super::super::expression::pattern_bound_names(pattern) {
-            scope.remove(&name);
+        for name in pattern_bound_names(pattern) {
+            scope.types.remove(&name);
+            scope.bindings.insert(name);
         }
         if let Some(ty) = ty {
-            bind_pattern_types_with_templates(pattern, ty, scope, self.templates, self.module);
+            bind_pattern_types_with_templates(
+                pattern,
+                ty,
+                &mut scope.types,
+                self.templates,
+                self.module,
+            );
         }
     }
 
-    fn walk(&mut self, expr: &mut CoreExpr, scope: &Scope, depth: usize) -> Result<(), String> {
+    fn walk(&mut self, expr: &mut CoreExpr, scope: &Scope, depth: usize) {
         match expr {
             CoreExpr::Case { scrutinee, clauses } => {
-                let ty = infer_type(scrutinee, scope, self.templates, self.module);
-                self.walk(scrutinee, scope, depth)?;
+                let ty = infer_type(scrutinee, &scope.types, self.templates, self.module);
+                self.walk(scrutinee, scope, depth);
                 for clause in clauses {
                     let mut locals = scope.clone();
                     self.bind(&clause.pattern, ty.as_ref(), &mut locals);
                     if let Some(guard) = &mut clause.guard {
-                        self.walk(guard, &locals, depth)?;
+                        self.walk(guard, &locals, depth);
                     }
                     let next = depth + usize::from(clause.binding_success);
                     if clause.binding_success
                         && next >= BINDINGS_PER_CONTINUATION
                         && continues(&clause.body)
-                        && self.split(&mut clause.body, &locals)?
+                        && self.split(&mut clause.body, &locals)
                     {
                         continue;
                     }
-                    self.walk(&mut clause.body, &locals, next)?;
+                    self.walk(&mut clause.body, &locals, next);
                 }
             }
             CoreExpr::Let { bindings, body } => {
                 let mut locals = scope.clone();
                 for binding in bindings {
-                    let ty = infer_type(&binding.value, &locals, self.templates, self.module);
-                    self.walk(&mut binding.value, &locals, depth)?;
+                    let ty = infer_type(&binding.value, &locals.types, self.templates, self.module);
+                    self.walk(&mut binding.value, &locals, depth);
                     self.bind(&binding.pattern, ty.as_ref(), &mut locals);
                 }
-                self.walk(body, &locals, depth)?;
+                self.walk(body, &locals, depth);
             }
             CoreExpr::Lam {
                 params,
                 parameter_types,
                 body,
-            } => self.walk(
-                body,
-                &lambda_type_scope(params, parameter_types, scope),
-                depth,
-            )?,
+            } => {
+                let mut bindings = scope.bindings.clone();
+                bindings.extend(params.iter().flat_map(pattern_bound_names));
+                let types = lambda_type_scope(params, parameter_types, &scope.types);
+                self.walk(body, &Scope { bindings, types }, depth);
+            }
             CoreExpr::ListComprehension {
                 expr,
                 generators,
@@ -136,50 +151,49 @@ impl Context<'_> {
             } => {
                 let mut locals = scope.clone();
                 for generator in generators {
-                    let source =
-                        infer_type(&generator.source, &locals, self.templates, self.module);
-                    self.walk(&mut generator.source, &locals, depth)?;
+                    let source = infer_type(
+                        &generator.source,
+                        &locals.types,
+                        self.templates,
+                        self.module,
+                    );
+                    self.walk(&mut generator.source, &locals, depth);
+                    locals
+                        .bindings
+                        .extend(pattern_bound_names(&generator.pattern));
                     super::super::collection_intrinsic_specialization::bind_generator(
                         &generator.pattern,
                         source.as_ref(),
-                        &mut locals,
+                        &mut locals.types,
                     );
                 }
                 for guard in guards {
-                    self.walk(guard, &locals, depth)?;
+                    self.walk(guard, &locals, depth);
                 }
-                self.walk(expr, &locals, depth)?;
+                self.walk(expr, &locals, depth);
             }
-            _ => {
-                let mut result = Ok(());
-                visit_core_expr_children_mut(expr, &mut |child| {
-                    if result.is_ok() {
-                        result = self.walk(child, scope, depth);
-                    }
-                });
-                result?;
-            }
+            _ => visit_core_expr_children_mut(expr, &mut |child| self.walk(child, scope, depth)),
         }
-        Ok(())
     }
 
     /// The continuation is a private worklist entry, never a new source root.
     /// Pass only live values, with deterministic argument order.
-    fn split(&mut self, tail: &mut CoreExpr, scope: &Scope) -> Result<bool, String> {
+    fn split(&mut self, tail: &mut CoreExpr, scope: &Scope) -> bool {
         let module = self.module;
         let templates = self.templates;
-        let Some(result) = infer_type(tail, scope, templates, module) else {
+        let Some(result) = infer_type(tail, &scope.types, templates, module) else {
             // A later binding may close the result. Leave unresolved expressions
             // under the ordinary traversal limit, never invent a dynamic ABI.
-            return Ok(false);
+            return false;
         };
-        let mut names = free_variables(tail).into_iter().collect::<Vec<_>>();
-        names.sort();
+        let names = lexical_captures(tail, &scope.bindings);
         let mut params = Vec::with_capacity(names.len());
         for name in &names {
-            let ty = scope.get(name).ok_or_else(|| {
-                format!("error[native_ir.binding_capture]: missing type for `{name}` in `{module}`")
-            })?;
+            // Defer this split if a live local still needs collection or
+            // template lowering. Never assign it a guessed representation.
+            let Some(ty) = scope.types.get(name) else {
+                return false;
+            };
             params.push(CoreParam {
                 name: name.clone(),
                 ty: ty.contract_text(),
@@ -214,7 +228,7 @@ impl Context<'_> {
                 CoreProofCoverage::Partial,
             )],
         });
-        Ok(true)
+        true
     }
 }
 

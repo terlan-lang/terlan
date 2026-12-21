@@ -1,0 +1,231 @@
+//! Trial dispatch for guard and pure-body checks. Argument labels must be
+//! interpreted against the same declaration as the ordinary call.
+use super::super::guard_purity::callback_is_proven_pure;
+use super::*;
+
+/// A mixed overload set needs the same selection as ordinary dispatch. A
+/// speculative match must never bind the caller's variables or prove purity
+/// from an unknown argument.
+pub(in super::super) fn imported_call_is_pure(
+    module: &str,
+    function: &str,
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    let Some(interface) = ctx.interface_map.get(module) else {
+        return false;
+    };
+    let signatures = interface_function_signatures(interface, function, expr.arity);
+    let mut public = signatures
+        .iter()
+        .copied()
+        .filter(|signature| signature.public);
+    if !public.clone().any(|signature| signature.pure) {
+        return false;
+    }
+    if public.clone().all(|signature| signature.pure) && !call_has_named_args(&expr.arg_names) {
+        return public
+            .all(|signature| signature_callbacks_are_pure(signature, expr, locals, ctx, subst));
+    }
+    let mut trial = subst.clone();
+    let mut errors = Vec::new();
+    let args = expr
+        .children
+        .iter()
+        .skip(1)
+        .map(|arg| {
+            let ty = infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors);
+            apply_subst(&ty, &trial)
+        })
+        .collect::<Vec<_>>();
+    if !errors.is_empty()
+        || args.len() != expr.arity
+        || args
+            .iter()
+            .any(|ty| matches!(ty, Type::Dynamic | Type::Placeholder))
+    {
+        return false;
+    }
+    let arguments = SyntaxCallArguments::new(expr, &args, locals);
+    if let Some(selected) = direct::resolve(Some(module), function, arguments, ctx, &mut trial) {
+        return selected
+            .is_ok_and(|(_, candidate)| receiver_contract_is_pure(candidate, expr, true, ctx));
+    }
+    let Some(ordered) = complete_defaulted_imported_call_args_for_any_signature(
+        function,
+        arguments,
+        &signatures,
+        interface,
+        ctx,
+        &trial,
+        &mut errors,
+    ) else {
+        return false;
+    };
+    let Ok(Some((_, signature))) = infer_interface_function_overload_with_selection(
+        interface,
+        function,
+        function,
+        &ordered,
+        &expr.type_args,
+        ctx,
+        &mut trial,
+    ) else {
+        return false;
+    };
+    signature.pure && signature_callbacks_are_pure(signature, expr, locals, ctx, &trial)
+}
+
+fn signature_callbacks_are_pure(
+    signature: &crate::terlan_hir::FunctionSignature,
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    let names = signature
+        .params
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect::<Vec<_>>();
+    let Some(slots) = argument_slots(expr.arity, &expr.arg_names, &names) else {
+        return false;
+    };
+    signature
+        .params
+        .iter()
+        .zip(slots)
+        .all(|(parameter, argument)| {
+            if !parameter.annotation.contains("->") {
+                return true;
+            }
+            let Some(argument) = argument.and_then(|index| expr.children.get(index + 1)) else {
+                return false;
+            };
+            let mut trial_subst = subst.clone();
+            let mut errors = Vec::new();
+            let callback_type = apply_subst(
+                &infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors),
+                &trial_subst,
+            );
+            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
+                expand_type_aliases(&callback_type, ctx.aliases)
+            else {
+                return false;
+            };
+            errors.is_empty()
+                && callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls)
+        })
+}
+
+/// Only matching declarations can supply a purity contract. Infer arguments
+/// once, then trial each candidate with its own parameter order and defaults.
+pub(in super::super) fn receiver_call_is_pure(
+    method: &str,
+    expr: &SyntaxExprOutput,
+    receiver: &Type,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    if matches!(receiver, Type::Dynamic | Type::Placeholder) {
+        return false;
+    }
+    let mut trial = subst.clone();
+    let mut errors = Vec::new();
+    let types = expr
+        .children
+        .iter()
+        .skip(1)
+        .map(|arg| infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors))
+        .collect::<Vec<_>>();
+    if !errors.is_empty()
+        || types
+            .iter()
+            .any(|ty| matches!(ty, Type::Dynamic | Type::Placeholder))
+    {
+        return false;
+    }
+    let mut matched = false;
+    for candidate in receiver_candidates_for_arity(ctx, method, expr.arity) {
+        let names = candidate
+            .param_names
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        let mut errors = Vec::new();
+        if !validate_named_call_args(method, &expr.arg_names, &names, &mut errors)
+            || !validate_required_defaulted_receiver_call_args(
+                method,
+                &expr.arg_names,
+                candidate,
+                &mut errors,
+            )
+        {
+            continue;
+        }
+        let ordered = complete_function_arguments(
+            &types,
+            &expr.arg_names,
+            &names,
+            &candidate.scheme,
+            ctx,
+            &trial,
+        );
+        if infer_receiver_method_candidate(
+            candidate,
+            Some(method),
+            receiver,
+            &ordered,
+            &expr.type_args,
+            ctx,
+            &mut trial.clone(),
+        )
+        .is_err()
+        {
+            continue;
+        }
+        if !receiver_contract_is_pure(candidate, expr, false, ctx) {
+            return false;
+        }
+        matched = true;
+    }
+    matched
+}
+
+fn receiver_contract_is_pure(
+    candidate: &ReceiverMethodDispatchSignature,
+    expr: &SyntaxExprOutput,
+    direct: bool,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    if !candidate.pure {
+        return false;
+    }
+    let names = direct
+        .then_some(candidate.receiver_name.as_str())
+        .into_iter()
+        .chain(candidate.param_names.iter().map(String::as_str))
+        .collect::<Vec<_>>();
+    let Some(slots) = argument_slots(expr.arity, &expr.arg_names, &names) else {
+        return false;
+    };
+    candidate
+        .scheme
+        .params
+        .iter()
+        .zip(slots.into_iter().skip(usize::from(direct)))
+        .all(|(parameter, source)| {
+            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
+                expand_type_aliases(parameter, ctx.aliases)
+            else {
+                return true;
+            };
+            let Some(argument) = source.and_then(|i| expr.children.get(i + 1)) else {
+                return false;
+            };
+            callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls)
+        })
+}

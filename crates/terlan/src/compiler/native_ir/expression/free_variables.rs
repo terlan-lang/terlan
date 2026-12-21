@@ -25,6 +25,22 @@ pub(in crate::compiler::native_ir) fn free_variables(expr: &CoreExpr) -> HashSet
     free_variables_with_bindings(expr, [], [])
 }
 
+/// Continuations stay in the same module. Only lexical bindings cross the
+/// split, including bound callbacks represented as direct calls in Core.
+pub(in crate::compiler::native_ir) fn lexical_captures(
+    expr: &CoreExpr,
+    locals: &HashSet<String>,
+) -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    collect_free_variables(expr, &mut HashSet::new(), &mut |read| {
+        let (FreeRead::Value(name) | FreeRead::Call(name, _)) = read;
+        if locals.contains(name) {
+            names.insert(name.to_owned());
+        }
+    });
+    names.into_iter().collect()
+}
+
 /// Returns free reads after admitting enclosing parameters and clause patterns.
 pub(in crate::compiler::native_ir) fn free_variables_with_bindings<'a>(
     expr: &CoreExpr,

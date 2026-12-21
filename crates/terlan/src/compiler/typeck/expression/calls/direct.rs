@@ -28,6 +28,18 @@ pub(super) fn select(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Result<Selection, String>> {
+    resolve(provider, method, arguments, ctx, subst)
+        .map(|result| result.map(|(selection, _)| selection))
+}
+
+/// Purity queries inspect the winner without recording a lowering target.
+pub(super) fn resolve<'a>(
+    provider: Option<&str>,
+    method: &'a str,
+    arguments: SyntaxCallArguments<'_>,
+    ctx: &'a ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Option<Result<(Selection, &'a ReceiverMethodDispatchSignature), String>> {
     let count = arguments.types.len();
     let arity = count.checked_sub(1)?;
     let named = call_has_named_args(arguments.names);
@@ -98,7 +110,7 @@ pub(super) fn select(
         if matched.is_some() {
             return Some(Err(format!("ambiguous overload of {method} / {count}")));
         }
-        matched = Some((selection, trial));
+        matched = Some(((selection, candidate), trial));
     }
     Some(match matched {
         Some((selection, trial)) => {

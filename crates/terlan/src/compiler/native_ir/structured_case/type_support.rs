@@ -577,7 +577,11 @@ pub(in crate::compiler::native_ir) fn control_type_covers(
                     control_type_covers(tuple_element_type(cover), tuple_element_type(inferred))
                 })
         }
-        (CoreType::List(cover), CoreType::List(inferred)) => control_type_covers(cover, inferred),
+        // A checked empty list contributes no element constraints. Keep
+        // coverage directional so it cannot erase a populated arm's type.
+        (CoreType::List(cover), CoreType::List(inferred)) => {
+            **inferred == CoreType::Never || control_type_covers(cover, inferred)
+        }
         (
             CoreType::Apply {
                 constructor: cover_constructor,

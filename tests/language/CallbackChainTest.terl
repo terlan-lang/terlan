@@ -1,0 +1,72 @@
+module tests.language.CallbackChainTest.
+
+report_progress(n: Int): Int ->
+    n + 1.
+
+double(n: Int): Int ->
+    n * 2.
+
+apply_progress(callback: (Int) -> Int, n: Int): Int ->
+    callback(n).
+
+/**
+ * A module function passed as a value needs no continuation parameter.
+ */
+module_reference(n: Int): Int ->
+    when {
+        true <- n != 1;
+        true <- n != 2;
+        true <- n != 3;
+        true <- n != 4;
+        true <- n != 5;
+        true <- n != 6;
+        true <- n != 7;
+        true <- n != 8;
+        true <- n != 9;
+        true <- n != 10;
+        true <- n != 11;
+        true <- n != 12;
+        true <- n != 13;
+        true <- n != 14;
+        true <- n != 15;
+        true <- n != 16;
+        true <- n != 17
+    } else {
+        _ -> 0
+    };
+    apply_progress(report_progress, n).
+
+/**
+ * The callback shadows the module function even after the 16th binding.
+ */
+bound_callback(report_progress: (Int) -> Int, n: Int): Int ->
+    when {
+        true <- n != 1;
+        true <- n != 2;
+        true <- n != 3;
+        true <- n != 4;
+        true <- n != 5;
+        true <- n != 6;
+        true <- n != 7;
+        true <- n != 8;
+        true <- n != 9;
+        true <- n != 10;
+        true <- n != 11;
+        true <- n != 12;
+        true <- n != 13;
+        true <- n != 14;
+        true <- n != 15;
+        true <- n != 16;
+        true <- n != 17
+    } else {
+        _ -> 0
+    };
+    report_progress(n).
+
+@test
+pub keep_module_function(): Bool ->
+    module_reference(42) == 43 and module_reference(17) == 0.
+
+@test
+pub keep_bound_function(): Bool ->
+    bound_callback(double, 42) == 84 and bound_callback(double, 17) == 0.

@@ -230,35 +230,17 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
         bind_pattern_types(pattern, ty, variables);
         return;
     }
-    let structural = templates.pattern_type(ty, module);
-    // Destructure the layout, but retain the original nominal application
-    // wherever a pattern binds a whole record. A phantom parameter may
-    // occur in no field, so reconstructing it from storage is impossible.
-    if matches!(pattern, CorePattern::Var(_)) && applied_record(ty, &structural, module) {
-        bind_pattern_types(pattern, ty, variables);
-        return;
-    }
-    bind_pattern_types(pattern, &structural, variables);
-    if structural != *ty && !matches!(pattern, CorePattern::Var(_)) {
-        let mut declared = HashMap::new();
-        bind_pattern_types(pattern, ty, &mut declared);
-        for (name, application) in declared {
-            if let Some(storage) = variables.get_mut(&name) {
-                if applied_record(&application, storage, module) {
-                    *storage = application;
-                }
-            }
+    // Structural fields are needed only to destructure a pattern. Whole
+    // values, including collection tails, must keep the declaration's ABI.
+    if !matches!(pattern, CorePattern::Var(_)) {
+        let structural = templates.pattern_type(ty, module);
+        bind_pattern_types(pattern, &structural, variables);
+        if structural == *ty {
+            return;
         }
     }
-}
-
-fn applied_record(ty: &CoreType, storage: &CoreType, module: &str) -> bool {
-    let (CoreType::Apply { constructor, .. }, CoreType::Struct { name, .. }) = (ty, storage) else {
-        return false;
-    };
-    constructor == name
-        || (!constructor.contains('.') && name == &format!("{module}.{constructor}"))
-        || (!name.contains('.') && constructor == &format!("{module}.{name}"))
+    let binding = templates.binding_type(ty, module);
+    bind_pattern_types(pattern, &binding, variables);
 }
 
 pub(in crate::compiler::native_ir) fn structural_tuple_variant(
