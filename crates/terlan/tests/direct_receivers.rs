@@ -741,3 +741,54 @@ pub verify(): Bool -> checked(Box {{n: 4}}, functions.cell(4)) == 416.
         );
     }
 }
+
+#[test]
+fn dynamic_values_require_callable_evidence_before_lowering() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    let write = |ty: &str, body: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+struct Holder {{ next: {ty} }}.
+relay(value: {ty}): {ty} -> value.
+increment(value: Int): Int -> value + 1.
+invoke(value: {ty}): Int -> {body}.
+@test
+pub verify(): Bool -> invoke(increment) == 42.
+"#
+            ),
+        )
+        .unwrap();
+    };
+    for body in [
+        "(value)(41)",
+        "(relay(value))(41)",
+        "let holder = Holder {next: value}; holder.next(41)",
+        "let holder = Holder {next: value}; (holder.next)(41)",
+        "value(41)",
+    ] {
+        write("(Int) -> Int", body);
+        let report = run(root, "test", true);
+        assert!(report.contains("test verify ... ok"), "{body}: {report}");
+        write("Dynamic", body);
+        for command in ["check", "test"] {
+            let report = run(root, command, false);
+            assert!(
+                report.contains("cannot call a value of type Dynamic"),
+                "{body}: {report}"
+            );
+            assert!(report.contains("ReadTest.terl:5:"), "{body}: {report}");
+            assert!(!report.contains("native_ir."), "{body}: {report}");
+        }
+    }
+    write("Dynamic", "(unknown(value))(41)");
+    let report = run(root, "check", false);
+    assert!(report.contains("unknown function unknown/1"), "{report}");
+    assert!(
+        !report.contains("cannot call a value of type Dynamic"),
+        "{report}"
+    );
+}

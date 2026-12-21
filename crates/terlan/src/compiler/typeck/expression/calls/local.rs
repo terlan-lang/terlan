@@ -208,6 +208,12 @@ pub(super) fn infer_syntax_local_call(
         format!(
             "`{function_name}/{arity}` is not part of the implicit prelude; import or define it explicitly"
         )
+    } else if arguments
+        .locals
+        .get(function_name)
+        .is_some_and(|ty| matches!(apply_subst(ty, subst), Type::Dynamic))
+    {
+        function_value::DYNAMIC_CALL.to_string()
     } else {
         format!("unknown function {function_name}/{arity}")
     };

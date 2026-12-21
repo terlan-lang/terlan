@@ -154,3 +154,17 @@ map_monad_error[F[_, _]: ResultMonad](value: F[Int, Problem]): F[Int, String] ->
 pub result_monad_error_map_preserves_success(): Bool ->
     assert_equal(Ok(2), map_monad_error[Result](result_positive(1)))
         and assert_equal(Err("problem"), map_monad_error[Result](result_problem())).
+
+result_flag(value: Int): Result[Bool, Problem] ->
+    Ok(value > 0).
+
+bind_result[F[_, _]: ResultMonad](
+    value: F[Int, Problem],
+    callback: (Int) -> F[Bool, Problem],
+): F[Bool, Problem] ->
+    value.flat_map(callback).
+
+@test
+pub result_monad_callback_changes_only_the_success_type(): Bool ->
+    assert_equal(Ok(true), bind_result[Result](result_positive(1), result_flag))
+        and assert_equal(Err(Problem), bind_result[Result](result_problem(), result_flag)).

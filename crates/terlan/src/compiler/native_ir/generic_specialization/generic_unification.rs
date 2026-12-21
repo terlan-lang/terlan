@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::super::expression::structural_option_payload;
 use super::{computed_type_projection, contains_generic_parameter};
-use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
+use crate::terlan_typeck::{CoreTupleTypeElem, CoreType};
 
 /// Keep nominal mismatches local even for records with large nested layouts.
 fn diagnostic_type(ty: &CoreType) -> String {
@@ -697,57 +697,7 @@ pub(in crate::compiler::native_ir) fn substitute(
                 args,
             }
         }
-        CoreType::List(element) => {
-            CoreType::List(Box::new(substitute(element, generic_params, values)))
-        }
-        CoreType::Tuple(elements) => CoreType::Tuple(
-            elements
-                .iter()
-                .map(|element| match element {
-                    CoreTupleTypeElem::Type(ty) => {
-                        CoreTupleTypeElem::Type(substitute(ty, generic_params, values))
-                    }
-                    CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
-                        name: name.clone(),
-                        ty: substitute(ty, generic_params, values),
-                    },
-                })
-                .collect(),
-        ),
-        CoreType::Struct { name, fields } => CoreType::Struct {
-            name: name.clone(),
-            fields: CoreStructTypeField::map_types(fields, |ty| {
-                substitute(ty, generic_params, values)
-            }),
-        },
-        CoreType::Map(fields) => CoreType::Map(
-            fields
-                .iter()
-                .map(|field| CoreMapTypeField {
-                    key: field.key.clone(),
-                    operator: field.operator.clone(),
-                    readonly: field.readonly,
-                    value: substitute(&field.value, generic_params, values),
-                })
-                .collect(),
-        ),
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => CoreType::Arrow {
-            params: params
-                .iter()
-                .map(|ty| substitute(ty, generic_params, values))
-                .collect(),
-            return_type: Box::new(substitute(return_type, generic_params, values)),
-        },
-        CoreType::Union(items) => CoreType::Union(
-            items
-                .iter()
-                .map(|ty| substitute(ty, generic_params, values))
-                .collect(),
-        ),
-        _ => ty.clone(),
+        _ => ty.map_children(|child| substitute(child, generic_params, values)),
     }
 }
 

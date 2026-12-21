@@ -251,7 +251,7 @@ impl ScalarCaseLowerer {
         {
             let left = self.rewrite(left, case_depth)?;
             let right = self.rewrite(right, case_depth)?;
-            if expression_contains_case(&left) || expression_contains_case(&right) {
+            if needs_control_binding(&left) || needs_control_binding(&right) {
                 if operator == "and" {
                     return Ok(CoreExpr::If {
                         clauses: vec![
@@ -280,7 +280,7 @@ impl ScalarCaseLowerer {
                         ],
                     });
                 }
-                return Ok(self.hoist_eager_cases(CoreExpr::BinaryOp {
+                return Ok(self.bind_eager_operands(CoreExpr::BinaryOp {
                     operator: operator.clone(),
                     left: Box::new(left),
                     right: Box::new(right),
@@ -295,7 +295,7 @@ impl ScalarCaseLowerer {
 
         let mut lowered = expr.clone();
         self.rewrite_children(&mut lowered, case_depth)?;
-        Ok(self.hoist_eager_cases(lowered))
+        Ok(self.bind_eager_operands(lowered))
     }
 
     /// Rewrites ordered destructuring bindings into single-evaluation cases.
@@ -695,21 +695,26 @@ fn scalar_pattern(pattern: &CorePattern) -> bool {
     }
 }
 
-/// Reports whether an expression contains a structured or retained case.
-fn expression_contains_case(expr: &CoreExpr) -> bool {
+/// Retained cases and conditionals containing VM transitions need their own
+/// join before an eager consumer can use the result. Bind the conditional
+/// as a whole so only the selected branch can perform its effects.
+fn needs_control_binding(expr: &CoreExpr) -> bool {
     match expr {
         CoreExpr::Case { .. } => true,
         CoreExpr::Let { bindings, body } => {
             bindings
                 .iter()
-                .any(|binding| expression_contains_case(&binding.value))
-                || expression_contains_case(body)
+                .any(|binding| needs_control_binding(&binding.value))
+                || needs_control_binding(body)
         }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            expression_contains_case(&clause.condition) || expression_contains_case(&clause.body)
-        }),
+        CoreExpr::If { clauses } => {
+            super::contains_process_yield(expr)
+                || clauses.iter().any(|clause| {
+                    needs_control_binding(&clause.condition) || needs_control_binding(&clause.body)
+                })
+        }
         CoreExpr::BinaryOp { left, right, .. } => {
-            expression_contains_case(left) || expression_contains_case(right)
+            needs_control_binding(left) || needs_control_binding(right)
         }
         _ => false,
     }

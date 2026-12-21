@@ -438,31 +438,17 @@ fn infer_syntax_call_with_arg_types(
                 return Type::Dynamic;
             }
             let site = Some(expr.span.into());
+            let before = errors.len();
             let ty = infer_syntax_field_access(callee, locals, ctx, subst, errors, site);
             let callee_type = apply_subst(&ty, subst);
-            if let Type::Function {
-                ref params,
-                ref ret,
-            }
-            | Type::Callable {
-                ref params,
-                ref ret,
-                ..
-            } = callee_type
-            {
-                let result =
-                    function_value::check_call(expr, params, ret, arg_types, ctx, subst, errors);
-                super::super::checked_receiver_calls::record_callable_field(expr);
-                return result;
-            }
-            if !matches!(callee_type, Type::Dynamic) {
-                let field = callee.text.as_deref().unwrap_or_default();
-                errors.push(format!(
-                    "field `{field}` is not callable; found {}",
-                    pretty_type(&callee_type)
-                ));
-            }
-            return Type::Dynamic;
+            let Some((params, ret)) = function_value::signature(expr, &callee_type, before, errors)
+            else {
+                return Type::Dynamic;
+            };
+            let result =
+                function_value::check_call(expr, params, ret, arg_types, ctx, subst, errors);
+            super::super::checked_receiver_calls::record_callable_field(expr);
+            return result;
         }
     }
 

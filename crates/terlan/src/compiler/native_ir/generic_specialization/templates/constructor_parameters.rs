@@ -18,13 +18,15 @@ impl CallableTemplates {
             let CoreType::Named(name) = argument else {
                 continue;
             };
+            // The constructor can occur only inside a callback or container.
+            // A plain type argument named F does not supply a constructor.
             let applied = template
                 .params
                 .iter()
                 .filter_map(|p| p.core_ty.as_ref())
                 .chain(&template.core_return_type)
                 .any(
-                    |ty| matches!(ty, CoreType::Apply {constructor,..} if constructor == parameter),
+                    |ty| ty.any_type(|part| matches!(part, CoreType::Apply { constructor, .. } if constructor == parameter)),
                 );
             if !applied {
                 continue;

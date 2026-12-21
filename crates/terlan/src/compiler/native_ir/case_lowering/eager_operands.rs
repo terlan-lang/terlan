@@ -1,24 +1,24 @@
 //! Structured control operands in eager evaluation contexts.
 
-use super::{expression_contains_case, CoreExpr, CoreLetBinding, CorePattern, ScalarCaseLowerer};
+use super::{needs_control_binding, CoreExpr, CoreLetBinding, CorePattern, ScalarCaseLowerer};
 use crate::terlan_typeck::CoreIfClause;
 
 impl ScalarCaseLowerer {
     /// Gives eager operands ordered lexical owners when any operand is control.
     ///
-    /// Capture every operand, including scalar calls before a case: extracting
-    /// only the case would reorder side effects. Nested lexical bindings stay
+    /// Capture every operand, including scalar calls before a branch. Extracting
+    /// only the branch would reorder side effects. Nested lexical bindings stay
     /// inside their own values, so source-local names cannot capture siblings.
     /// Branches, lambdas and comprehensions are not eager operand lists.
-    pub(super) fn hoist_eager_cases(&mut self, mut expression: CoreExpr) -> CoreExpr {
+    pub(super) fn bind_eager_operands(&mut self, mut expression: CoreExpr) -> CoreExpr {
         if let CoreExpr::If { clauses } = expression {
-            return self.hoist_case_conditions(clauses);
+            return self.bind_control_conditions(clauses);
         }
-        let mut has_case = false;
+        let mut needs_binding = false;
         visit_eager_operands(&mut expression, &mut |operand| {
-            has_case |= expression_contains_case(operand);
+            needs_binding |= needs_control_binding(operand);
         });
-        if !has_case {
+        if !needs_binding {
             return expression;
         }
         let mut bindings = Vec::new();
@@ -41,17 +41,17 @@ impl ScalarCaseLowerer {
     /// Later conditions remain inside the preceding clauses' fallback, never
     /// outside the conditional. This lets ordinary suspending-let lowering own
     /// mixed direct runtime effects and calls inside a structured condition.
-    fn hoist_case_conditions(&mut self, clauses: Vec<CoreIfClause>) -> CoreExpr {
+    fn bind_control_conditions(&mut self, clauses: Vec<CoreIfClause>) -> CoreExpr {
         if !clauses
             .iter()
-            .any(|clause| expression_contains_case(&clause.condition))
+            .any(|clause| needs_control_binding(&clause.condition))
         {
             return CoreExpr::If { clauses };
         }
         let mut suffix = Vec::new();
         let mut owned_first = false;
         for clause in clauses.into_iter().rev() {
-            owned_first = expression_contains_case(&clause.condition);
+            owned_first = needs_control_binding(&clause.condition);
             if owned_first {
                 let ordinal = self.scrutinee_ordinal;
                 self.scrutinee_ordinal = self.scrutinee_ordinal.saturating_add(1);

@@ -56,3 +56,47 @@ apply_shadow(describe: (Int) -> String, value: Parcel[Int]): {String, Bool, Stri
 @test
 pub lexical_callback_takes_precedence(): Bool ->
     apply_shadow((n: Int) -> "shadow", Parcel {item: 42}) == {"shadow", false, "local"}.
+
+type Problem.
+
+type Accepted[A] = {Atom["accepted"], value: A}.
+
+type Rejected[E] = {Atom["rejected"], reason: E}.
+
+type Outcome[A, E] = Accepted[A] | Rejected[E].
+
+validate(value: Int): Outcome[Bool, Problem] ->
+    if {
+        value < 0 -> Rejected(Problem);
+        _ -> Accepted(value > 0)
+    }.
+
+is_accepted(value: Outcome[Bool, Problem]): Bool ->
+    case value {
+        Accepted(flag) -> flag;
+        Rejected(_) -> false
+    }.
+
+relay[F[_, _]](
+    make: (Int) -> F[Bool, Problem],
+    use_value: (F[Bool, Problem]) -> Bool,
+    value: Int,
+): Bool ->
+    use_value(make(value)).
+
+@test
+pub constructor_only_in_callback_signatures(): Bool ->
+    relay[Outcome](validate, is_accepted, 42)
+        and not relay[Outcome](validate, is_accepted, 0)
+        and not relay[Outcome](validate, is_accepted, -1).
+
+struct Reading {
+    number: Int,
+}.
+
+@test
+pub callback_context_uses_receiver_and_explicit_output(): Bool ->
+    let packet = Parcel {item: Reading {number: 42}};
+    packet.convert[Bool]((reading) -> reading.number == 42) == {true, false, "default"}
+        and packet.convert[Reading, Bool]((reading) -> reading.number == 43) == {false, false, "default"}
+        and packet.convert[Bool](label = "named", transform = (reading) -> reading.number == 42) == {true, false, "named"}.

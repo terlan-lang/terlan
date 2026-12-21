@@ -1,4 +1,5 @@
 use super::*;
+use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField};
 
 #[test]
 fn imported_standard_string_and_primitive_share_generic_substitution() {

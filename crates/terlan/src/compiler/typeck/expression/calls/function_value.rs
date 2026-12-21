@@ -1,5 +1,38 @@
 use super::*;
 
+pub(super) const DYNAMIC_CALL: &str =
+    "cannot call a value of type Dynamic without a function signature";
+
+/// A failed lookup may already have diagnosed the callee. Otherwise every
+/// computed value and field needs a checked signature before invocation.
+pub(super) fn signature<'a>(
+    expr: &SyntaxExprOutput,
+    ty: &'a Type,
+    prior_errors: usize,
+    errors: &mut Vec<String>,
+) -> Option<(&'a [Type], &'a Type)> {
+    let message = match ty {
+        Type::Function { params, ret } | Type::Callable { params, ret, .. } => {
+            return Some((params, ret));
+        }
+        _ if errors.len() != prior_errors => return None,
+        Type::Dynamic => DYNAMIC_CALL.to_string(),
+        _ => match expr.children.first() {
+            Some(field) if field.kind == SyntaxExprKind::FieldAccess => format!(
+                "field `{}` is not callable; found {}",
+                field.text.as_deref().unwrap_or_default(),
+                pretty_type(ty)
+            ),
+            _ => format!(
+                "function-value invocation requires function value, found {}",
+                pretty_type(ty)
+            ),
+        },
+    };
+    errors.push(spanned_expression_error(expr.span.into(), message));
+    None
+}
+
 /// Infer the callee first so its parameter types reach anonymous arguments.
 pub(crate) fn infer_syntax_function_value_call(
     expr: &SyntaxExprOutput,
@@ -13,14 +46,13 @@ pub(crate) fn infer_syntax_function_value_call(
         return Type::Dynamic;
     };
 
+    let before = errors.len();
     let callee_type = apply_subst(
         &infer_syntax_expr(callee, locals, ctx, subst, errors),
         subst,
     );
-    let expected = match &callee_type {
-        Type::Function { params, .. } | Type::Callable { params, .. } => params.as_slice(),
-        _ => &[],
-    };
+    let signature = signature(expr, &callee_type, before, errors);
+    let expected = signature.map_or(&[][..], |(params, _)| params);
     let args = expr
         .children
         .iter()
@@ -30,19 +62,10 @@ pub(crate) fn infer_syntax_function_value_call(
             infer_syntax_expr_in_context(arg, expected.get(index), locals, ctx, subst, errors)
         })
         .collect::<Vec<_>>();
-    match callee_type {
-        Type::Function { params, ret } | Type::Callable { params, ret, .. } => {
-            check_call(expr, &params, &ret, &args, ctx, subst, errors)
-        }
-        Type::Dynamic => Type::Dynamic,
-        other => {
-            errors.push(format!(
-                "function-value invocation requires function value, found {}",
-                pretty_type(&other)
-            ));
-            Type::Dynamic
-        }
-    }
+    let Some((params, ret)) = signature else {
+        return Type::Dynamic;
+    };
+    check_call(expr, params, ret, &args, ctx, subst, errors)
 }
 
 /// Local names, fields and computed function values obey the same argument

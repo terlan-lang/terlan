@@ -1,6 +1,6 @@
 //! Context for anonymous functions and overloaded module members passed to a declared callable.
 
-use super::super::function_inference::contextual_argument_types;
+use super::super::function_inference::{contextual_argument_types, contextual_parameters};
 use super::*;
 
 pub(super) fn needs_context(expr: &SyntaxExprOutput) -> bool {
@@ -274,9 +274,9 @@ fn for_signature(
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
     let receiver_count = usize::from(receiver.is_some());
-    let mut known = vec![Type::Dynamic; scheme.params.len()];
+    let mut known = vec![None; scheme.params.len()];
     if let Some(receiver) = receiver {
-        known[0] = receiver;
+        *known.first_mut()? = Some(receiver);
     }
     let mut slots = Vec::with_capacity(arguments.len());
     for (index, argument) in arguments.iter().enumerate() {
@@ -285,10 +285,17 @@ fn for_signature(
             None => index,
         };
         let slot = parameter + receiver_count;
-        *known.get_mut(slot)? = qualify_imported_named_heads(argument, ctx);
+        *known.get_mut(slot)? = Some(qualify_imported_named_heads(argument, ctx));
         slots.push(slot);
     }
-    let parameters = contextual_argument_types(scheme, &known, &expr.type_args, ctx, subst)?;
+    let parameters = contextual_parameters(
+        scheme,
+        known.iter().map(Option::as_ref),
+        &expr.type_args,
+        receiver_count != 0,
+        ctx,
+        subst,
+    )?;
     Some(
         slots
             .into_iter()

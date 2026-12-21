@@ -251,3 +251,63 @@ Unit.
         run(&format!("value <= 0 -> prior; true -> [{element}]"), valid);
     }
 }
+
+/// A runtime transition under an argument must resume at the call without
+/// evaluating either the selected effect twice or the unselected branch.
+#[test]
+fn conditional_io_arguments_run_once_in_the_selected_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+import std.io.Console.{eprintln}.
+import std.system.Arguments.
+
+struct Count { value: Int }.
+
+accept(n: Int, s: Option[String]): Bool ->
+    case s { None -> n == 0; Some(text) -> n == 1 and text == "x" }.
+
+(count: Count) matches(s: Option[String]): Bool ->
+    accept(count.value, s).
+
+check(): Bool ->
+    let n = Arguments.count();
+    let count = Count {value: n};
+    CALL.
+
+assert(check());
+Unit.
+"#;
+    let read = r#"let _tick = eprintln("reading argument"); Arguments.get(0)"#;
+    let calls = [
+        "accept(n, if { n == 1 -> Arguments.get(0); true -> None })".to_owned(),
+        format!("accept(n, if {{ n == 1 -> {read}; true -> None }})"),
+        format!("count.matches(if {{ n == 0 -> None; true -> {read} }})"),
+    ];
+    for call in calls {
+        fs::write(
+            dir.path().join("IfGet.terls"),
+            script.replace("CALL", &call),
+        )
+        .unwrap();
+        for args in [&["x"][..], &[]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(dir.path())
+                .args(["--cache-dir", "cache", "run", "IfGet.terls", "--"])
+                .args(args)
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{call} {args:?}: {stderr}");
+            let expected = usize::from(call.contains(read) && !args.is_empty());
+            assert_eq!(
+                stderr
+                    .lines()
+                    .filter(|line| *line == "reading argument")
+                    .count(),
+                expected,
+                "{call} {args:?}: {stderr}"
+            );
+        }
+    }
+}

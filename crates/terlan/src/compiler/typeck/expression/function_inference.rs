@@ -107,6 +107,29 @@ pub(super) fn check_type_argument_arity(
     ))
 }
 
+/// Contextual callbacks and the final method check must project the same
+/// explicit arguments past the variables supplied by the receiver.
+fn bind_receiver_arguments(
+    scheme: &FunctionScheme,
+    function_name: Option<&str>,
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
+    if type_args.is_empty() {
+        return Ok(());
+    }
+    explicit_type_args::bind_explicit_variables(
+        scheme,
+        function_name,
+        type_args,
+        ctx,
+        subst,
+        explicit_type_args::ordered_function_scheme_type_vars(scheme),
+        true,
+    )
+}
+
 /// Only method syntax can omit variables fixed by its receiver. Reuse
 /// ordinary call inference when no explicit arguments need projection.
 pub(super) fn infer_receiver_call(
@@ -122,15 +145,7 @@ pub(super) fn infer_receiver_call(
     }
     let first = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first);
-    explicit_type_args::bind_explicit_variables(
-        &instantiated,
-        function_name,
-        type_args,
-        ctx,
-        subst,
-        explicit_type_args::ordered_function_scheme_type_vars(&instantiated),
-        true,
-    )?;
+    bind_receiver_arguments(&instantiated, function_name, type_args, ctx, subst)?;
     infer_instantiated_function_with_bounds_from(
         &instantiated,
         function_name,
@@ -255,7 +270,7 @@ fn call_type_var_floor(
     ctx.fresh_start(next_function_type_var(args, subst).max(explicit_type_var_floor))
 }
 
-/// Resolve full parameter contracts from arguments whose types are already known.
+/// Project parameter contracts for calls with a receiver in the first slot.
 pub(super) fn contextual_argument_types(
     scheme: &FunctionScheme,
     args: &[Type],
@@ -263,7 +278,7 @@ pub(super) fn contextual_argument_types(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
-    contextual_parameters(scheme, args.iter().map(Some), type_args, ctx, subst)
+    contextual_parameters(scheme, args.iter().map(Some), type_args, true, ctx, subst)
 }
 
 /// Missing arguments are pending checks, never evidence for a substitution.
@@ -271,6 +286,7 @@ pub(super) fn contextual_parameters<'a>(
     scheme: &FunctionScheme,
     args: impl Iterator<Item = Option<&'a Type>> + Clone,
     type_args: &[SyntaxTypeOutput],
+    receiver: bool,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
@@ -278,7 +294,11 @@ pub(super) fn contextual_parameters<'a>(
     let floor = call_type_var_floor(&[], type_args, ctx, subst);
     let scheme = ctx.instantiate_function(scheme, floor);
     let mut trial = subst.clone();
-    bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
+    if receiver {
+        bind_receiver_arguments(&scheme, None, type_args, ctx, &mut trial).ok()?;
+    } else {
+        bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
+    }
     for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
         let Some(actual) = actual else { continue };
         if actual != &Type::Dynamic && !defer_call_argument(&scheme, index, ctx) {

@@ -160,6 +160,10 @@ impl CallableTemplates {
         preserve_records: bool,
     ) -> CoreType {
         let nominal = match ty {
+            // A resolved layout owns the nominal applications stored in its
+            // fields. Expanding those again discards their type arguments
+            // when a projected field is passed to another constructor.
+            CoreType::Struct { .. } | CoreType::ValuedUnion { .. } => return ty.clone(),
             CoreType::Named(name) => Some((name.as_str(), &[][..])),
             CoreType::Apply { constructor, args } => Some((constructor.as_str(), args.as_slice())),
             _ => None,
@@ -196,42 +200,9 @@ impl CallableTemplates {
                 }
             }
         }
-        match ty {
-            CoreType::Apply { constructor, args } => CoreType::Apply {
-                constructor: constructor.clone(),
-                args: args
-                    .iter()
-                    .map(|arg| self.pattern_type_inner(arg, module, active, preserve_records))
-                    .collect(),
-            },
-            CoreType::List(element) => CoreType::List(Box::new(self.pattern_type_inner(
-                element,
-                module,
-                active,
-                preserve_records,
-            ))),
-            CoreType::Tuple(elements) => CoreType::Tuple(
-                elements
-                    .iter()
-                    .map(|element| match element {
-                        CoreTupleTypeElem::Type(ty) => CoreTupleTypeElem::Type(
-                            self.pattern_type_inner(ty, module, active, preserve_records),
-                        ),
-                        CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
-                            name: name.clone(),
-                            ty: self.pattern_type_inner(ty, module, active, preserve_records),
-                        },
-                    })
-                    .collect(),
-            ),
-            CoreType::Union(items) => CoreType::Union(
-                items
-                    .iter()
-                    .map(|item| self.pattern_type_inner(item, module, active, preserve_records))
-                    .collect(),
-            ),
-            _ => ty.clone(),
-        }
+        // A substituted type constructor must expand at the same nesting
+        // depth as its application, including callback inputs and results.
+        ty.map_children(|child| self.pattern_type_inner(child, module, active, preserve_records))
     }
 
     /// Projects one checked field through a nominal generic application.

@@ -1,4 +1,4 @@
-use super::{CoreTupleTypeElem, CoreType};
+use super::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
 /// Trait instance keys must agree between source declarations and checked calls.
 /// Both String spellings lower to the checker's Binary type; other nominal
@@ -108,7 +108,8 @@ impl CoreType {
         self.any_type(|ty| matches!(ty, Self::Deferred))
     }
 
-    fn any_type(&self, predicate: fn(&Self) -> bool) -> bool {
+    /// Test the entire signature, including types nested in callbacks and fields.
+    pub(crate) fn any_type(&self, predicate: impl Fn(&Self) -> bool + Copy) -> bool {
         let nested = |ty: &Self| ty.any_type(predicate);
         predicate(self)
             || match self {
@@ -138,5 +139,75 @@ impl CoreType {
                 | Self::AtomLiteral(_)
                 | Self::Named(_) => false,
             }
+    }
+}
+
+impl CoreType {
+    /// Transform each direct child while retaining nominal identities, field
+    /// metadata and shared record layouts. Callers control recursion so alias
+    /// expansion can guard cycles at the declaration boundary.
+    pub(crate) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
+        match self {
+            Self::Apply { constructor, args } => Self::Apply {
+                constructor: constructor.clone(),
+                args: args.iter().map(map).collect(),
+            },
+            Self::ValuedUnion {
+                owner,
+                representation,
+            } => Self::ValuedUnion {
+                owner: owner.clone(),
+                representation: Box::new(map(representation)),
+            },
+            Self::List(element) => Self::List(Box::new(map(element))),
+            Self::Tuple(elements) => Self::Tuple(
+                elements
+                    .iter()
+                    .map(|element| match element {
+                        CoreTupleTypeElem::Type(ty) => CoreTupleTypeElem::Type(map(ty)),
+                        CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
+                            name: name.clone(),
+                            ty: map(ty),
+                        },
+                    })
+                    .collect(),
+            ),
+            Self::Struct { name, fields } => Self::Struct {
+                name: name.clone(),
+                fields: CoreStructTypeField::map_types(fields, map),
+            },
+            Self::Map(fields) => Self::Map(
+                fields
+                    .iter()
+                    .map(|field| CoreMapTypeField {
+                        key: field.key.clone(),
+                        operator: field.operator.clone(),
+                        readonly: field.readonly,
+                        value: map(&field.value),
+                    })
+                    .collect(),
+            ),
+            Self::Arrow {
+                params,
+                return_type,
+            } => Self::Arrow {
+                params: params.iter().map(&mut map).collect(),
+                return_type: Box::new(map(return_type)),
+            },
+            Self::Union(items) => Self::Union(items.iter().map(&mut map).collect()),
+            Self::Int
+            | Self::Float
+            | Self::Number
+            | Self::String
+            | Self::Binary
+            | Self::Atom
+            | Self::Bool
+            | Self::Term
+            | Self::Dynamic
+            | Self::Deferred
+            | Self::Never
+            | Self::AtomLiteral(_)
+            | Self::Named(_) => self.clone(),
+        }
     }
 }

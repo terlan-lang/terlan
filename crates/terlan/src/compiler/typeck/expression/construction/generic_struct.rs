@@ -111,7 +111,7 @@ pub(in super::super) fn contextual_field_types<'a, 'b>(
         bounds: generic.map(|s| s.bounds.clone()).unwrap_or_default(),
         skip_inference: Vec::new(),
     };
-    contextual_parameters(&scheme, arguments, type_args, ctx, subst)
+    contextual_parameters(&scheme, arguments, type_args, false, ctx, subst)
 }
 
 pub(super) fn infer_field_arguments(

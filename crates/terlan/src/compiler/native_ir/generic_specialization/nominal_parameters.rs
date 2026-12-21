@@ -355,40 +355,13 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
     ty: &CoreType,
     parameters: &[String],
 ) -> bool {
-    match ty {
-        CoreType::Named(name) => parameters.contains(name),
-        CoreType::Apply { constructor, args } => {
-            parameters.contains(constructor)
-                || args
-                    .iter()
-                    .any(|ty| contains_generic_parameter(ty, parameters))
-        }
-        CoreType::Union(args) => args
-            .iter()
-            .any(|ty| contains_generic_parameter(ty, parameters)),
-        CoreType::List(element) => contains_generic_parameter(element, parameters),
-        CoreType::Tuple(elements) => elements.iter().any(|element| match element {
-            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                contains_generic_parameter(ty, parameters)
-            }
-        }),
-        CoreType::Struct { fields, .. } => fields
-            .iter()
-            .any(|field| contains_generic_parameter(&field.ty, parameters)),
-        CoreType::Map(fields) => fields
-            .iter()
-            .any(|field| contains_generic_parameter(&field.value, parameters)),
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => {
-            params
-                .iter()
-                .any(|ty| contains_generic_parameter(ty, parameters))
-                || contains_generic_parameter(return_type, parameters)
-        }
+    ty.any_type(|ty| match ty {
+        CoreType::Named(name)
+        | CoreType::Apply {
+            constructor: name, ..
+        } => parameters.contains(name),
         _ => false,
-    }
+    })
 }
 
 /// Persists receiver-owned nominal parameters before transparent aliases erase

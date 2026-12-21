@@ -843,7 +843,7 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 226596,
+      "physical_lines": 226610,
       "rust_files": 653
     },
     {
@@ -883,7 +883,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 145856,
+      "physical_lines": 145967,
       "rust_files": 707
     },
     {
@@ -1365,7 +1365,7 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 68785,
+      "physical_lines": 68786,
       "rust_files": 269
     },
     {
