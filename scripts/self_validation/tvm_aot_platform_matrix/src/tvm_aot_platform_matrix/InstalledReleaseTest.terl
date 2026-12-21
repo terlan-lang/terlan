@@ -3,9 +3,10 @@ module tvm_aot_platform_matrix.InstalledReleaseTest.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
+import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Platform.
-import tvm_aot_platform_matrix.{InstalledRelease, ReleasePlatform}.
+import tvm_aot_platform_matrix.{InstalledRelease, ReleaseMetadata, ReleasePlatform, ReleaseSmoke}.
 
 expose_std(root: String, linked: Bool): Bool ->
     let target = root + "/generation/std";
@@ -75,3 +76,43 @@ pub detects_changes_through_published_share_links(): Bool ->
 @test
 pub detects_changes_in_windows_layout(): Bool ->
     verify("windows", false).
+
+component_features(os: String, expected: List[String]): Bool ->
+    when {
+        Some(platform) <- ReleasePlatform.resolve(os, "x86_64");
+        Some(metadata) <- ReleaseMetadata.value(".", platform, [], []);
+        true <- ReleaseSmoke.build_contract_valid(metadata, platform);
+        Ok(binaries) <- metadata.get("binaries");
+        Ok(core) <- binaries.at(0);
+        Ok(editor) <- binaries.at(3);
+        Ok(editor_features) <- editor.get("cargo_features")
+    } else {
+        _ -> false
+    };
+    let wrong = core.put("cargo_features", editor_features);
+    let modified = metadata.put("binaries", binaries.set(0, wrong));
+    platform.release_features() == expected
+        and not ReleaseSmoke.build_contract_valid(modified, platform).
+
+@test
+pub release_components_preserve_platform_features(): Bool ->
+    let common = ["native-codegen", "editor-lsp", "serve-runtime-bin"];
+    component_features(
+        "linux",
+        ["native-codegen", "postgres-libpq", "editor-lsp", "serve-runtime-bin"],
+    )
+        and component_features("windows", common)
+        and component_features("macos", common).
+
+@test
+pub release_rejects_unexpected_binaries(): Bool ->
+    when {
+        Some(platform) <- ReleasePlatform.resolve("linux", "aarch64");
+        Some(metadata) <- ReleaseMetadata.value(".", platform, [], []);
+        true <- ReleaseSmoke.build_contract_valid(metadata, platform);
+        Ok(binaries) <- metadata.get("binaries")
+    } else {
+        _ -> false
+    };
+    let extra = Json.object().put("name", Json.string("extra"));
+    not ReleaseSmoke.build_contract_valid(metadata.put("binaries", binaries.push(extra)), platform).

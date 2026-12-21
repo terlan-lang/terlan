@@ -8,7 +8,6 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
-import std.data.Json.StringFieldRow.
 import std.io.Console.{eprintln}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.
@@ -19,7 +18,6 @@ struct MetadataProjection {
     schema: String,
     features: List[String],
     hashes: List[String],
-    binaries: List[String],
 }.
 
 failure(code: String, message: String): Bool ->
@@ -54,18 +52,35 @@ json_strings(value: Json, index: Int, count: Int, reversed: List[String]): Optio
         json_strings(value, index + 1, count, [text | reversed])
     }.
 
-row_paths(rows: List[StringFieldRow], reversed: List[String]): Option[List[String]] ->
-    case rows {
-        [] -> Some(reverse_strings(reversed, []));
-        [row | rest] ->
-            if {
-                not row.object -> None;
-                _ -> case row.values {
-                    [Some(path) | []] -> row_paths(rest, [path | reversed]);
-                    _ -> None
-                }
-            }
-    }.
+binary_matches(rows: Json, index: Int, name: String, path: String, expected: List[String]): Bool ->
+    when {
+        Ok(row) <- rows.at(index);
+        Ok(names) <- row.string_fields(["name", "path"]);
+        Ok(features) <- row.get("cargo_features");
+        Ok(count) <- features.length();
+        Some(actual) <- json_strings(features, 0, count, [])
+    } else {
+        _ -> false
+    };
+    names == [Some(name), Some(path)] and same_strings(actual, expected).
+
+/**
+ * Validate exact component membership before accepting any binary hashes.
+ */
+pub build_contract_valid(metadata: Json, platform: ReleasePlatform): Bool ->
+    when {
+        Ok(defaults) <- metadata.get("default_features");
+        Ok(false) <- defaults.as_bool();
+        Ok(rows) <- metadata.get("binaries");
+        Ok(4) <- rows.length()
+    } else {
+        _ -> false
+    };
+    let core = ReleasePlatform.core_features(platform.operating_system);
+    binary_matches(rows, 0, "terlc", platform.compiler, core)
+        and binary_matches(rows, 1, "terlan-vm", platform.vm, core)
+        and binary_matches(rows, 2, "terlan-native-worker", platform.native_worker, core)
+        and binary_matches(rows, 3, "terlan-lsp", platform.lsp, ReleasePlatform.editor_features()).
 
 metadata_projection(source: String, platform: ReleasePlatform): Option[MetadataProjection] ->
     let names = [platform.compiler, platform.vm, platform.native_worker, platform.lsp];
@@ -79,22 +94,13 @@ metadata_projection(source: String, platform: ReleasePlatform): Option[MetadataP
         Ok(hashes_value) <- metadata.get("binary_hashes");
         Ok(hash_values) <- hashes_value.string_fields(names);
         Some(hashes) <- required_strings(hash_values, []);
-        Ok(binaries_value) <- metadata.get("binaries");
-        Ok(rows) <- binaries_value.string_field_rows(["path"]);
-        Some(binaries) <- row_paths(rows, [])
+        true <- build_contract_valid(metadata, platform)
     } else {
         _ -> None
     };
     case schemas {
         [schema | []] ->
-            Some(
-                MetadataProjection(
-                    schema = schema,
-                    features = features,
-                    hashes = hashes,
-                    binaries = binaries,
-                ),
-            );
+            Some(MetadataProjection(schema = schema, features = features, hashes = hashes));
         _ -> None
     }.
 
@@ -104,12 +110,6 @@ same_strings(left: List[String], right: List[String]): Bool ->
         {[left_value | left_rest], [right_value | right_rest]} ->
             left_value == right_value and same_strings(left_rest, right_rest);
         _ -> false
-    }.
-
-contains_string(values: List[String], expected: String): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] -> value == expected or contains_string(rest, expected)
     }.
 
 verify_binary_hashes(paths: List[String], hashes: List[String]): Bool ->
@@ -122,12 +122,6 @@ verify_binary_hashes(paths: List[String], hashes: List[String]): Bool ->
             };
         _ -> false
     }.
-
-verify_binary_inventory(platform: ReleasePlatform, binaries: List[String]): Bool ->
-    contains_string(binaries, platform.compiler)
-        and contains_string(binaries, platform.vm)
-        and contains_string(binaries, platform.native_worker)
-        and contains_string(binaries, platform.lsp).
 
 directory_exists(path: String): Bool ->
     case Directory.entries(path) {
@@ -239,25 +233,18 @@ inspect_valid(source: String): Bool ->
     };
     runtime_name == "vm" and stdlib_found and editor_found and tree_found.
 
-verify_metadata(
-    repository: String,
-    extracted: String,
-    platform: ReleasePlatform,
-    binary_paths: List[String],
-): Bool ->
+verify_metadata(extracted: String, platform: ReleasePlatform, binary_paths: List[String]): Bool ->
     let metadata_path = child(extracted, "terlan-release.json");
     when {
         Ok(source) <- File.read_text(metadata_path);
-        Some(metadata) <- metadata_projection(source, platform);
-        Some(features) <- ReleasePlatform.release_features(repository)
+        Some(metadata) <- metadata_projection(source, platform)
     } else {
         _ -> failure("metadata", "cannot decode release metadata")
     };
     if {
         metadata.schema != "terlan.release-artifact.v1" -> failure("metadata", "unsupported schema");
-        not same_strings(metadata.features, features) -> failure("metadata", "cargo feature set drifted");
+        not same_strings(metadata.features, platform.release_features()) -> failure("metadata", "cargo feature set drifted");
         not verify_binary_hashes(binary_paths, metadata.hashes) -> failure("metadata", "binary hashes drifted");
-        not verify_binary_inventory(platform, metadata.binaries) -> failure("metadata", "binary inventory is incomplete");
         _ -> true
     }.
 
@@ -330,7 +317,7 @@ smoke_extracted(repository: String, extracted: String, platform: ReleasePlatform
     };
     if {
         not all_files(binaries) -> failure("binaries", "release archive omitted an executable");
-        not verify_metadata(repository, extracted, platform, binaries) -> false;
+        not verify_metadata(extracted, platform, binaries) -> false;
         not required_payloads_exist(extracted) -> failure("payload", "release payload is incomplete");
         _ -> case Hash.verify_sha256_manifest(extracted, child(extracted, "SHA256SUMS")) {
             Ok(true) ->

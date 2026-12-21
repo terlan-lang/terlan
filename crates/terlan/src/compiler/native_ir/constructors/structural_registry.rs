@@ -198,14 +198,25 @@ fn variant_fields(variant: &CoreType) -> Option<super::StructuralFields> {
     }
 }
 
-pub(super) fn install_type<'a>(
-    ty: &'a CoreType,
-    layouts: &mut NativeConstructorLayouts,
-    visited: &mut HashSet<&'a CoreType>,
-) -> Result<(), String> {
-    if !visited.insert(ty) {
-        return Ok(());
+impl NativeConstructorLayouts {
+    /// Control flow can infer closed unions that occur in no declaration.
+    /// Use the same ABI as a declared type, without adding lexical layouts
+    /// to the shared registry or traversing their entire payload graph.
+    pub(in crate::compiler::native_ir) fn local_union_layouts(
+        &self,
+        ty: &CoreType,
+    ) -> Result<Self, String> {
+        let mut local = Self::new();
+        local.recursive_unions = self.recursive_unions.clone();
+        install_root_layouts(ty, &mut local)?;
+        Ok(local)
     }
+}
+
+fn install_root_layouts(
+    ty: &CoreType,
+    layouts: &mut NativeConstructorLayouts,
+) -> Result<(), String> {
     if crate::compiler::native_ir::union_values::is_boxed(ty) {
         let result = native_type(Some(ty), &ty.contract_text())
             .ok_or("closed union has no native identity")?;
@@ -234,6 +245,18 @@ pub(super) fn install_type<'a>(
     {
         install_variant_layouts(ty, ty, variants, layouts)?;
     }
+    Ok(())
+}
+
+pub(super) fn install_type<'a>(
+    ty: &'a CoreType,
+    layouts: &mut NativeConstructorLayouts,
+    visited: &mut HashSet<&'a CoreType>,
+) -> Result<(), String> {
+    if !visited.insert(ty) {
+        return Ok(());
+    }
+    install_root_layouts(ty, layouts)?;
     match ty {
         CoreType::Apply { args, .. } | CoreType::Union(args) => {
             for argument in args {

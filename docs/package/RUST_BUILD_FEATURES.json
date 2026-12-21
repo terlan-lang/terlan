@@ -1,7 +1,7 @@
 {
   "schema": "terlan.rust-build-features.v1",
   "package": "terlan",
-  "version": "0.0.7",
+  "version": "0.0.11",
   "default_features": [
     "native-codegen",
     "registry-network",
@@ -55,6 +55,10 @@
     {
       "name": "serve-runtime-bin",
       "classification": "optional"
+    },
+    {
+      "name": "validation-union",
+      "classification": "test-only"
     }
   ],
   "release_profiles": [
@@ -63,11 +67,14 @@
       "cargo_package": "terlan",
       "profile": "release",
       "feature_set": [
-        "editor-lsp"
+        "native-codegen",
+        "editor-lsp",
+        "serve-runtime-bin"
       ],
       "binaries": [
         "terlc",
         "terlan-vm",
+        "terlan-native-worker",
         "terlan-lsp"
       ],
       "artifact_smoke_tests": [
@@ -75,11 +82,19 @@
         "release-artifact-installer-smoke",
         "cli-terlc-build-executable-check",
         "terlan-vm-run-command-check"
-      ]
+      ],
+      "additional_features": {
+        "linux": [
+          "postgres-libpq"
+        ],
+        "macos": [],
+        "windows": []
+      }
     }
   ],
   "release_metadata_required": [
     "cargo_features",
+    "default_features",
     "target_triple",
     "profile",
     "source_revision",

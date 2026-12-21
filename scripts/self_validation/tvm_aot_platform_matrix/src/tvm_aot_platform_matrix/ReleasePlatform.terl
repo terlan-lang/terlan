@@ -3,10 +3,10 @@
  */
 module tvm_aot_platform_matrix.ReleasePlatform.
 
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
-import std.data.Json.
 import std.io.File.{read_text}.
 import std.system.{Environment, Platform}.
 import std.vcs.Git.
@@ -194,68 +194,30 @@ pub source_revision(root: String): String ->
             }
     }.
 
-json_string_array(
-    value: Json,
-    index: Int,
-    count: Int,
-    reversed: List[String],
-): Option[List[String]] ->
-    if {
-        index >= count -> Some(reverse(reversed, []));
-        _ -> when {
-            Ok(member) <- value.at(index);
-            Ok(text) <- member.as_string()
-        } else {
-            _ -> None
-        };
-        json_string_array(value, index + 1, count, [text | reversed])
-    }.
+/**
+ * Explicit Cargo arguments for the core component, with defaults disabled.
+ */
+pub common_core_features(): List[String] -> ["native-codegen"].
 
-reverse(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse(rest, [value | reversed])
-    }.
-
-release_features_at(profiles: Json, index: Int, count: Int): Option[List[String]] ->
+/**
+ * PostgreSQL linkage is enabled only on the Linux core build.
+ */
+pub core_features(os: String): List[String] ->
     if {
-        index >= count -> None;
-        _ -> case profiles.at(index) {
-            Err(_reason) -> None;
-            Ok(profile) ->
-                when {
-                    Ok(name_value) <- profile.get("name");
-                    Ok(name) <- name_value.as_string()
-                } else {
-                    _ -> release_features_at(profiles, index + 1, count)
-                };
-                if {
-                    name != "release" -> release_features_at(profiles, index + 1, count);
-                    _ -> when {
-                        Ok(features) <- profile.get("feature_set");
-                        Ok(feature_count) <- features.length()
-                    } else {
-                        _ -> None
-                    };
-                    json_string_array(features, 0, feature_count, [])
-                }
-        }
+        os == "linux" -> List.concat(common_core_features(), ["postgres-libpq"]);
+        _ -> common_core_features()
     }.
 
 /**
- * Reads the release feature set from its canonical JSON manifest.
+ * The editor is built separately so that it does not pull in native codegen.
  */
-pub release_features(root: String): Option[List[String]] ->
-    let path = String.append(root, "/docs/package/RUST_BUILD_FEATURES.json");
-    when {
-        Ok(source) <- read_text(path);
-        Ok(manifest) <- Json.parse(source);
-        Ok(profiles) <- manifest.get("release_profiles");
-        Ok(count) <- profiles.length()
-    } else {
-        _ -> None
-    };
-    release_features_at(profiles, 0, count).
+pub editor_features(): List[String] -> ["editor-lsp", "serve-runtime-bin"].
+
+/**
+ * Archive-wide feature inventory. Each binary also records its own component.
+ */
+pub (platform: ReleasePlatform) release_features(): List[String] ->
+    List.concat(core_features(platform.operating_system), editor_features()).
 
 /**
  * Emits the stable line protocol consumed by artifact-matrix checks.

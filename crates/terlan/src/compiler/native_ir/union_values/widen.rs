@@ -39,6 +39,19 @@ pub(in crate::compiler::native_ir) fn lower_widening(
     if boxed != is_boxed(target) || !from.iter().all(|member| to.contains(member)) {
         return Ok(None);
     }
+    let local;
+    if destinations.is_empty() {
+        local = constructors.local_union_layouts(target)?;
+        destinations.extend(
+            local
+                .values()
+                .filter(|layout| {
+                    layout.result == target_native
+                        && layout.result_core_type.as_ref() == Some(target)
+                })
+                .map(AsRef::as_ref),
+        );
+    }
     origins.sort_by_key(|l| l.descriptor.discriminant());
     origins.dedup();
     let count = origins.len();

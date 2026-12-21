@@ -26,15 +26,19 @@ json_strings(values: List[String], result: Json): Json ->
             json_strings(rest, result)
     }.
 
-binary_descriptor(name: String, path: String): Json ->
-    Json.object().put("name", Json.string(name)).put("path", Json.string(path)).
+binary_descriptor(name: String, path: String, features: List[String]): Json ->
+    Json.object()
+        .put("name", Json.string(name))
+        .put("path", Json.string(path))
+        .put("cargo_features", json_strings(features, Json.array())).
 
 binary_descriptors(platform: ReleasePlatform): Json ->
+    let core = ReleasePlatform.core_features(platform.operating_system);
     let result = Json.array();
-    let _compiler = result.push(binary_descriptor("terlc", platform.compiler));
-    let _vm = result.push(binary_descriptor("terlan-vm", platform.vm));
-    let _worker = result.push(binary_descriptor("terlan-native-worker", platform.native_worker));
-    result.push(binary_descriptor("terlan-lsp", platform.lsp)).
+    let _compiler = result.push(binary_descriptor("terlc", platform.compiler, core));
+    let _vm = result.push(binary_descriptor("terlan-vm", platform.vm, core));
+    let _worker = result.push(binary_descriptor("terlan-native-worker", platform.native_worker, core));
+    result.push(binary_descriptor("terlan-lsp", platform.lsp, ReleasePlatform.editor_features())).
 
 binary_hashes(values: List[Payload], result: Json): Option[Json] ->
     case values {
@@ -89,16 +93,12 @@ put_identity(metadata: Json, platform: ReleasePlatform, version: String, revisio
         .put("source_revision", Json.string(revision))
         .put("release_candidate_id", Json.string(candidate_id(version, revision, triple))).
 
-put_build_contract(
-    metadata: Json,
-    platform: ReleasePlatform,
-    version: String,
-    features: List[String],
-): Json ->
+put_build_contract(metadata: Json, platform: ReleasePlatform, version: String): Json ->
     metadata
         .put("profile", Json.string("release"))
         .put("cargo_package", Json.string("terlan"))
-        .put("cargo_features", json_strings(features, Json.array()))
+        .put("default_features", Json.bool(false))
+        .put("cargo_features", json_strings(platform.release_features(), Json.array()))
         .put("crate_versions", Json.object().put("terlan", Json.string(version)))
         .put("binaries", binary_descriptors(platform)).
 
@@ -121,7 +121,6 @@ base_value(
 ): Option[Json] ->
     when {
         Some(version) <- ReleasePlatform.cargo_version(root);
-        Some(features) <- ReleasePlatform.release_features(root);
         Some(hashes) <- payload_hashes(payloads);
         Some(binary_hash_values) <- binary_hashes(binaries, Json.object())
     } else {
@@ -129,7 +128,7 @@ base_value(
     };
     let revision = ReleasePlatform.source_revision(root);
     let identity = put_identity(Json.object(), platform, version, revision);
-    let build = put_build_contract(identity, platform, version, features);
+    let build = put_build_contract(identity, platform, version);
     Some(put_payload_contract(build, payloads, hashes, binary_hash_values)).
 
 /**

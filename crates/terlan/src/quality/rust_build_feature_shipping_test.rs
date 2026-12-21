@@ -190,3 +190,54 @@ fn release_metadata_rejects_missing_exact_build_fields() {
         "diagnostics should report missing source revision: {diagnostics:?}"
     );
 }
+
+#[test]
+fn release_inventory_rejects_unexpected_and_duplicate_binaries() {
+    let profile = json!({"name":"release","binaries":["terlc"]});
+    for extra in ["terlan-native-worker", "terlc"] {
+        let metadata = json!({"binaries":[{"name":"terlc"}, {"name":extra}]});
+        let mut diagnostics = Vec::new();
+        validate_profile_binaries(&profile, &metadata, 1, &mut diagnostics);
+        assert_eq!(diagnostics.len(), 1, "{extra}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn release_platform_features_are_required_only_on_their_targets() {
+    let profile = json!({
+        "name":"release",
+        "feature_set":["core", "editor"],
+        "additional_features":{"linux":["driver"], "windows":[]}
+    });
+    let mut metadata = json!({"os":"linux","cargo_features":["core","driver","editor"]});
+    let mut diagnostics = Vec::new();
+    validate_profile_feature_set(&profile, &metadata, 1, &mut diagnostics);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    metadata["os"] = json!("windows");
+    validate_profile_feature_set(&profile, &metadata, 1, &mut diagnostics);
+    assert_eq!(diagnostics.len(), 1);
+    metadata["cargo_features"] = json!(["core", "editor"]);
+    diagnostics.clear();
+    validate_profile_feature_set(&profile, &metadata, 1, &mut diagnostics);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    metadata["os"] = json!("linux");
+    validate_profile_feature_set(&profile, &metadata, 1, &mut diagnostics);
+    assert_eq!(diagnostics.len(), 1);
+}
+
+#[test]
+fn repository_feature_policy_tracks_the_compiler() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest = read_json(&root, RUST_BUILD_FEATURE_MANIFEST).unwrap();
+    let cargo = collect_cargo_features(&root).unwrap();
+    let mut diagnostics = Vec::new();
+    validate_feature_manifest(&manifest, &cargo, &mut diagnostics);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    let source = fs::read_to_string(root.join("crates/terlan/Cargo.toml")).unwrap();
+    let compiler: Value = toml::from_str(&source).unwrap();
+    assert_eq!(
+        manifest["default_features"],
+        compiler["features"]["default"]
+    );
+}

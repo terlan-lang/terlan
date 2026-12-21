@@ -29,6 +29,7 @@ const FEATURE_CLASSIFICATIONS: &[&str] = &[
 ];
 const RELEASE_METADATA_FIELDS: &[&str] = &[
     "cargo_features",
+    "default_features",
     "target_triple",
     "profile",
     "source_revision",
@@ -293,6 +294,9 @@ fn validate_release_profiles(
         ));
         return 0;
     };
+    if nonempty_string(manifest, "version") != nonempty_string(metadata, "version") {
+        diagnostics.push("release manifest and artifact versions differ".to_string());
+    }
     let mut has_release = false;
     for (index, profile) in profiles.iter().enumerate() {
         let row = index + 1;
@@ -330,17 +334,32 @@ fn validate_profile_feature_set(
     row: usize,
     diagnostics: &mut Vec<String>,
 ) {
-    let Some(feature_set) = string_array(profile, "feature_set") else {
+    let Some(mut feature_set) = string_array(profile, "feature_set") else {
         diagnostics.push(format!(
             "{RUST_BUILD_FEATURE_MANIFEST}: release_profiles[{row}] missing `feature_set` array"
         ));
         return;
     };
     if profile.get("name").and_then(Value::as_str) == Some("release") {
-        let Some(metadata_features) = string_array(metadata, "cargo_features") else {
+        if let Some(extra) = profile.get("additional_features") {
+            let Some(os) = nonempty_string(metadata, "os") else {
+                diagnostics.push("release metadata missing target OS".to_string());
+                return;
+            };
+            let Some(platform) = string_array(extra, os) else {
+                diagnostics.push(format!("missing release feature policy for `{os}`"));
+                return;
+            };
+            feature_set.extend(platform);
+        }
+        let Some(mut metadata_features) = string_array(metadata, "cargo_features") else {
             diagnostics.push("release metadata missing `cargo_features` array".to_string());
             return;
         };
+        // The metadata lists core features first, followed by editor features.
+        // Compare sorted lists so repetitions remain visible.
+        feature_set.sort();
+        metadata_features.sort();
         if metadata_features != feature_set {
             diagnostics.push(format!(
                 "release metadata cargo_features {:?} does not match manifest feature_set {:?}",
@@ -372,6 +391,19 @@ fn validate_profile_binaries(
         return;
     }
     let metadata_binaries = metadata_binary_names(metadata);
+    let actual_count = metadata
+        .get("binaries")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    let promised = binaries.iter().collect::<BTreeSet<_>>();
+    if actual_count != metadata_binaries.len() || promised.len() != binaries.len() {
+        diagnostics.push("release binaries must be named and unique".to_string());
+    }
+    for binary in &metadata_binaries {
+        if !promised.contains(binary) {
+            diagnostics.push(format!("unexpected release binary `{binary}`"));
+        }
+    }
     for binary in binaries {
         if !metadata_binaries.contains(&binary) {
             diagnostics.push(format!(
@@ -391,6 +423,9 @@ fn validate_release_metadata(metadata: &Value, diagnostics: &mut Vec<String>) ->
         if metadata.get(*field).is_none() {
             diagnostics.push(format!("release metadata missing `{field}`"));
         }
+    }
+    if metadata.get("default_features").and_then(Value::as_bool) != Some(false) {
+        diagnostics.push("release components must disable default features".to_string());
     }
     if nonempty_string(metadata, "target_triple").is_none() {
         diagnostics.push("release metadata `target_triple` must be non-empty".to_string());
@@ -483,5 +518,4 @@ fn string_array(value: &Value, field: &str) -> Option<Vec<String>> {
 
 #[cfg(test)]
 #[path = "rust_build_feature_shipping_test.rs"]
-#[cfg(test)]
 mod rust_build_feature_shipping_test;

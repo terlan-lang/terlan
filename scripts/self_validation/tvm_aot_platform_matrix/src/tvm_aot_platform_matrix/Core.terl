@@ -17,6 +17,7 @@ import std.system.Process.Output.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
 import tvm_aot_platform_matrix.ReleasePackage.{package as package_release}.
+import tvm_aot_platform_matrix.ReleasePlatform.
 import tvm_aot_platform_matrix.ReleaseSmoke.{smoke as smoke_release}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
 
@@ -597,16 +598,6 @@ validate_target(root: String, target: Target): Bool ->
         _ -> finish_target(root, target)
     }.
 
-core_features(): String -> "native-codegen".
-
-release_core_features(os: String): String ->
-    if {
-        os == "linux" -> core_features() + ",postgres-libpq";
-        _ -> core_features()
-    }.
-
-editor_features(): String -> "editor-lsp,serve-runtime-bin".
-
 core_binaries(): List[String] -> ["terlc", "terlan-vm", "terlan-native-worker"].
 
 editor_binaries(): List[String] -> ["terlan-lsp"].
@@ -624,13 +615,13 @@ pub run_target(): Bool ->
                 not run_release_component(
                     root,
                     "release core build",
-                    release_core_features(target.os),
+                    ReleasePlatform.core_features(target.os).join(","),
                     core_binaries(),
                 ) -> false;
                 not run_release_component(
                     root,
                     "release editor build",
-                    editor_features(),
+                    ReleasePlatform.editor_features().join(","),
                     editor_binaries(),
                 ) -> false;
                 _ -> validate_target(root, target)
@@ -751,8 +742,18 @@ release_platform_sections_valid(workflow: String): Bool ->
     } else {
         _ -> false
     };
-    release_component_valid(matrix, "core", core_features(), core_binaries())
-        and release_component_valid(matrix, "editor", editor_features(), editor_binaries())
+    release_component_valid(
+        matrix,
+        "core",
+        ReleasePlatform.common_core_features().join(","),
+        core_binaries(),
+    )
+        and release_component_valid(
+            matrix,
+            "editor",
+            ReleasePlatform.editor_features().join(","),
+            editor_binaries(),
+        )
         and build.contains("timeout-minutes: 18")
         and build.contains("runs-on: \${{ matrix.target.build-runner }}")
         and build.contains("RUST_MIN_STACK: \"33554432\"")

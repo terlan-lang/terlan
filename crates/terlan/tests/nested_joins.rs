@@ -110,3 +110,87 @@ Unit.
         );
     }
 }
+
+/// Neither signature names the three-way union produced inside the let.
+/// Both the constructor and a completed function call own a narrower layout.
+#[test]
+fn local_join_rebuilds_completed_results_in_both_branch_orders() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src/provider");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        dir.path().join("terlan.toml"),
+        r#"[package]
+name = "provider"
+namespace = "provider"
+version = "0.0.1"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("Count.terl"),
+        r#"module provider.Count.
+import std.core.Result.{Result, Ok, Err}.
+
+pub struct Count { value: Int }.
+
+pub constructor Count {
+    (n: Int): Result[Count, Int] ->
+        if { n < 0 -> Err(n); _ -> Ok(Count {value: n}) }
+}.
+"#,
+    )
+    .unwrap();
+    let source = r#"module provider.ReadTest.
+import provider.Count.{Count}.
+import std.core.Int.{checked_add}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Result, Ok, Err}.
+
+make(n: Int): Result[Count, Int] -> Count(n).
+
+combine(previous: Option[Count], amount: Int): Option[Int] ->
+    let result = case previous {
+        BRANCHES
+    };
+    case result { Ok(value) -> Some(value.value); Err(reason) -> Some(reason); _ -> None }.
+
+@test
+pub check(): Bool ->
+    let first = case Count(40) { Ok(value) -> Some(value); _ -> None };
+    let last = case Count(9_223_372_036_854_775_807) { Ok(value) -> Some(value); _ -> None };
+    combine(None, 40) == Some(40)
+        and combine(first, 2) == Some(42)
+        and combine(None, -7) == Some(-7)
+        and combine(first, -41) == Some(-1)
+        and combine(last, 1) == None.
+"#;
+    let initial = "None -> Count(amount)";
+    let update = "Some(prior) ->
+            when { Some(sum) <- prior.value.checked_add(amount) } else { _ -> None };
+            Count(sum)";
+    for branches in [
+        format!("{initial}; {update}"),
+        format!("{update}; {initial}").replace("Count(", "make("),
+    ] {
+        fs::write(
+            src.join("ReadTest.terl"),
+            source.replace("BRANCHES", &branches),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["--cache-dir", "cache", "test", "src/provider/ReadTest.terl"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{branches}\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
