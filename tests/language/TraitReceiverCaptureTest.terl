@@ -1,6 +1,6 @@
-module tests.language.TraitReceiverCaptureTest.
-
 import std.collections.List.
+
+module tests.language.TraitReceiverCaptureTest.
 
 struct Tile[V] {
     value: V,

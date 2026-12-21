@@ -1,3 +1,7 @@
+import std.js.Dom.{DOMHighResTimeStamp, PerformanceResourceTiming}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PerformanceResourceTiming
  */
 module std.js.Dom.PerformanceResourceTimingTest.
-
-import std.js.Dom.{DOMHighResTimeStamp, PerformanceResourceTiming}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub connect_end_typechecks(receiver: PerformanceResourceTiming): DOMHighResTimeStamp ->
     receiver.connect_end().

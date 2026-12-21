@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMetaElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLMetaElement
  */
 module std.js.Dom.HTMLMetaElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMetaElement}.
-import std.js.String.{JsString}.
 
 pub content_typechecks(receiver: HTMLMetaElement): JsString ->
     receiver.content().

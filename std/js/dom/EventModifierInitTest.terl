@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.EventModifierInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface EventModifierInit
  */
 module std.js.Dom.EventModifierInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.EventModifierInit.
 
 pub alt_key_typechecks(receiver: EventModifierInit): Option[Bool] ->
     receiver.alt_key().

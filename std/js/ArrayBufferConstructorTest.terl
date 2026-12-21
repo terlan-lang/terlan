@@ -1,3 +1,5 @@
+import std.js.ArrayBufferConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ArrayBufferConstructor
  */
 module std.js.ArrayBufferConstructorTest.
-
-import std.js.ArrayBufferConstructor.
 
 pub prototype_typechecks(receiver: ArrayBufferConstructor): std.js.ArrayBuffer ->
     receiver.prototype().

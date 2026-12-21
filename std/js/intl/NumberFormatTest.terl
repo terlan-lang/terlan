@@ -1,3 +1,5 @@
+import std.js.Intl.NumberFormat.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NumberFormat
  */
 module std.js.Intl.NumberFormatTest.
-
-import std.js.Intl.NumberFormat.
 
 pub format_typechecks(receiver: NumberFormat, value: std.js.Number.JsNumber): std.js.String.JsString ->
     receiver.format(value).

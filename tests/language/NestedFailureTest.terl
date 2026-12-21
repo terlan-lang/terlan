@@ -1,8 +1,8 @@
-module tests.language.NestedFailureTest.
-
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result}.
 import std.vm.Process.yield_now.
+
+module tests.language.NestedFailureTest.
 
 type Missing.
 

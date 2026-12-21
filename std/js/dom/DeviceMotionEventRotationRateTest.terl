@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DeviceMotionEventRotationRate.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DeviceMotionEventRotationRate
  */
 module std.js.Dom.DeviceMotionEventRotationRateTest.
-
-import std.core.{Option}.
-import std.js.Dom.DeviceMotionEventRotationRate.
-import std.js.Number.{JsNumber}.
 
 pub alpha_typechecks(receiver: DeviceMotionEventRotationRate): Option[JsNumber] ->
     receiver.alpha().

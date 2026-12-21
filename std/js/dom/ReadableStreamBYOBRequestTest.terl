@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.ReadableStreamBYOBRequest.
+import std.js.{ArrayBuffer, ArrayBufferView}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ReadableStreamBYOBRequest
  */
 module std.js.Dom.ReadableStreamBYOBRequestTest.
-
-import std.core.{Unit}.
-import std.js.Dom.ReadableStreamBYOBRequest.
-import std.js.{ArrayBuffer, ArrayBufferView}.
 
 pub view_typechecks(
     receiver: ReadableStreamBYOBRequest,

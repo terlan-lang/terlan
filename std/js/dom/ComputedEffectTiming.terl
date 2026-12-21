@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{CSSNumberish}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ComputedEffectTiming
  */
 module std.js.Dom.ComputedEffectTiming.
-
-import std.core.{Option}.
-import std.js.Dom.{CSSNumberish}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type ComputedEffectTiming.
 

@@ -1,3 +1,6 @@
+import std.js.Dom.TextMetrics.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TextMetrics
  */
 module std.js.Dom.TextMetricsTest.
-
-import std.js.Dom.TextMetrics.
-import std.js.Number.{JsNumber}.
 
 pub actual_bounding_box_ascent_typechecks(receiver: TextMetrics): JsNumber ->
     receiver.actual_bounding_box_ascent().

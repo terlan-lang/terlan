@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.EncodedAudioChunkInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface EncodedAudioChunkInit
  */
 module std.js.Dom.EncodedAudioChunkInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.EncodedAudioChunkInit.
-import std.js.Number.{JsNumber}.
 
 pub duration_typechecks(receiver: EncodedAudioChunkInit): Option[JsNumber] ->
     receiver.duration().

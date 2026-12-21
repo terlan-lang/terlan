@@ -1,3 +1,5 @@
+import std.js.Dom.UnderlyingSourceCancelCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface UnderlyingSourceCancelCallback
  */
 module std.js.Dom.UnderlyingSourceCancelCallbackTest.
-
-import std.js.Dom.UnderlyingSourceCancelCallback.

@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGPreserveAspectRatio}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedPreserveAspectRatio
  */
 module std.js.Dom.SVGAnimatedPreserveAspectRatio.
-
-import std.js.Dom.{SVGPreserveAspectRatio}.
 
 /**
  * The **`SVGAnimatedPreserveAspectRatio`** interface represents attributes of type SVGPreserveAspectRatio which can be animated.

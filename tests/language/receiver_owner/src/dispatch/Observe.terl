@@ -1,7 +1,7 @@
-module dispatch.Observe.
-
 import dispatch.domain.Reading.{Reading}.
 import std.core.Option.{Option}.
+
+module dispatch.Observe.
 
 pub trait Observe[Owner] {
     (owner: Owner) read_value(): Reading.

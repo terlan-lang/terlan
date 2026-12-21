@@ -1,9 +1,9 @@
-module tests.types.IntrinsicResultTest.
-
 import std.collections.Iterator.{next as advance}.
 import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
+
+module tests.types.IntrinsicResultTest.
 
 pub type Mode: Int = OFF = 1 | ON = 2.
 

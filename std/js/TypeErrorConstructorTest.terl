@@ -1,3 +1,5 @@
+import std.js.TypeErrorConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TypeErrorConstructor
  */
 module std.js.TypeErrorConstructorTest.
-
-import std.js.TypeErrorConstructor.
 
 pub prototype_typechecks(receiver: TypeErrorConstructor): std.js.TypeError ->
     receiver.prototype().

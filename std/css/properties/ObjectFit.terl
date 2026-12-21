@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Contain, Cover, Fill, None, ScaleDown}.
+
 /**
  * The `object-fit` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how the
  * content of a , such as an `img` or `video`, should be resized to fit its container.
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ObjectFit.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Contain, Cover, Fill, None, ScaleDown}.
 
 pub struct Property {
     object_fit: Fill | None | Contain | Cover | ScaleDown | Inherit | Initial | Unset | Revert | RevertLayer,

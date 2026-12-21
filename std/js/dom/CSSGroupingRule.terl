@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSGroupingRule
  */
 module std.js.Dom.CSSGroupingRule.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`CSSGroupingRule`** interface of the CSS Object Model represents any CSS at-rule that contains other rules nested within it.

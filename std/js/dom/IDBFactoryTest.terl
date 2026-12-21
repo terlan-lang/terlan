@@ -1,3 +1,6 @@
+import std.js.Dom.{IDBFactory, IDBOpenDBRequest}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface IDBFactory
  */
 module std.js.Dom.IDBFactoryTest.
-
-import std.js.Dom.{IDBFactory, IDBOpenDBRequest}.
-import std.js.String.{JsString}.
 
 pub databases_typechecks(
     receiver: IDBFactory,

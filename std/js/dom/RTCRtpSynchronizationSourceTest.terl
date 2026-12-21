@@ -1,3 +1,5 @@
+import std.js.Dom.RTCRtpSynchronizationSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RTCRtpSynchronizationSource
  */
 module std.js.Dom.RTCRtpSynchronizationSourceTest.
-
-import std.js.Dom.RTCRtpSynchronizationSource.

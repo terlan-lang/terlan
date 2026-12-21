@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ShadowRoot}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ShadowRoot
  */
 module std.js.Dom.ShadowRootTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, ShadowRoot}.
-import std.js.String.{JsString}.
 
 pub clonable_typechecks(receiver: ShadowRoot): Bool ->
     receiver.clonable().

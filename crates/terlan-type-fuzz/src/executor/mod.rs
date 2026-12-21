@@ -36,6 +36,33 @@ pub fn execute(action: Action, compiler: &Path, compiler_revision: &str) -> Resu
     }
 }
 
+/// Generated headers use one import per line and can include license and module comments.
+fn generated_module_name(source: &str) -> Option<&str> {
+    let mut header = source.trim_start();
+    loop {
+        if let Some(comment) = header.strip_prefix("/*") {
+            header = comment.split_once("*/")?.1.trim_start();
+        } else if header.starts_with("//") || header.starts_with("import ") {
+            header = header.split_once('\n')?.1.trim_start();
+        } else {
+            let name = header
+                .lines()
+                .next()?
+                .strip_prefix("module ")?
+                .strip_suffix('.')?;
+            return name.split('.').all(valid_module_segment).then_some(name);
+        }
+    }
+}
+
+fn valid_module_segment(segment: &str) -> bool {
+    let mut characters = segment.chars();
+    characters
+        .next()
+        .is_some_and(|character| character.is_ascii_alphabetic() || character == '_')
+        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
 fn generate_case(index: u32, options: &RunOptions, compiler_revision: &str) -> GeneratedCase {
     crate::generate::generate_selected(
         index,

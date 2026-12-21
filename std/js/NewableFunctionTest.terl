@@ -1,3 +1,5 @@
+import std.js.NewableFunction.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NewableFunction
  */
 module std.js.NewableFunctionTest.
-
-import std.js.NewableFunction.
 
 pub apply_typechecks[T](receiver: NewableFunction, this_arg: T): std.core.Unit ->
     receiver.apply(this_arg).

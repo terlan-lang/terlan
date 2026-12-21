@@ -1,3 +1,5 @@
+import std.js.Dom.{PaymentRequestUpdateEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentRequestEventMap
  */
 module std.js.Dom.PaymentRequestEventMap.
-
-import std.js.Dom.{PaymentRequestUpdateEvent}.
 
 pub opaque type PaymentRequestEventMap.
 

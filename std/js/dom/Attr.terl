@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Attr
  */
 module std.js.Dom.Attr.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
 
 /**
  * The **`Attr`** interface represents one of an element's attributes as an object.

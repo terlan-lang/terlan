@@ -1,3 +1,5 @@
+import std.js.Dom.AnimationEffect.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AnimationEffect
  */
 module std.js.Dom.AnimationEffectTest.
-
-import std.js.Dom.AnimationEffect.
 
 pub get_computed_timing_typechecks(receiver: AnimationEffect): std.js.Dom.ComputedEffectTiming ->
     receiver.get_computed_timing().

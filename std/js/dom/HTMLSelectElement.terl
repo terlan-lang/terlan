@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptionElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLSelectElement
  */
 module std.js.Dom.HTMLSelectElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptionElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`HTMLSelectElement`** interface represents a select HTML Element.

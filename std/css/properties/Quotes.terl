@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None}.
+
 /**
  * The [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) `quotes` property sets how the
  * browser should render quotation marks that are automatically added to the HTML `q` element or
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Quotes.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None}.
 
 pub struct Property {
     quotes: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

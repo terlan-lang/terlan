@@ -1,3 +1,7 @@
+import std.core.Option.{None as Absent, Option, Some}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+
 /**
  * The `border-end-end-radius` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * defines a logical border radius on an element, which maps to a physical border radius that
@@ -21,10 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderEndEndRadius.
-
-import std.core.Option.{None as Absent, Option, Some}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
 
 pub opaque type Checked = SerializedValue.
 

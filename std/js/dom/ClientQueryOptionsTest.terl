@@ -1,3 +1,5 @@
+import std.js.Dom.ClientQueryOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ClientQueryOptions
  */
 module std.js.Dom.ClientQueryOptionsTest.
-
-import std.js.Dom.ClientQueryOptions.
 
 pub include_uncontrolled_typechecks(receiver: ClientQueryOptions): std.core.Option[Bool] ->
     receiver.include_uncontrolled().

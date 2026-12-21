@@ -1,11 +1,11 @@
+import std.core.Option.{None, Some}.
+import std.crypto.{Aead, Entropy}.
+import std.encoding.Base64.
+
 /**
  * Verify exact UTF-8, empty messages, authentication and fresh nonces.
  */
 module std.crypto.AeadTest.
-
-import std.core.Option.{None, Some}.
-import std.crypto.{Aead, Entropy}.
-import std.encoding.Base64.
 
 /**
  * Exercise all native operations through the worker.

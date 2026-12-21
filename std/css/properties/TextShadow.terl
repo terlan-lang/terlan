@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `text-shadow` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property adds shadows
  * to text. It accepts a comma-separated list of shadows to be applied to the text and any of its
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextShadow.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     text_shadow: None | Inherit | Initial | Unset | Revert | RevertLayer,

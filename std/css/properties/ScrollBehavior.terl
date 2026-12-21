@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Smooth}.
+
 /**
  * The `scroll-behavior` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * behavior for a scrolling box when scrolling is triggered by the navigation or CSSOM scrolling
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollBehavior.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Smooth}.
 
 pub struct Property {
     scroll_behavior: Auto | Smooth | Inherit | Initial | Unset | Revert | RevertLayer,

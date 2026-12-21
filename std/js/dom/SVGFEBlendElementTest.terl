@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedString, SVGFEBlendElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFEBlendElement
  */
 module std.js.Dom.SVGFEBlendElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedString, SVGFEBlendElement}.
-import std.js.String.{JsString}.
 
 pub in1_typechecks(receiver: SVGFEBlendElement): SVGAnimatedString ->
     receiver.in1().

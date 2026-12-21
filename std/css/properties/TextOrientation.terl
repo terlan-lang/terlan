@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Mixed, Sideways, Upright}.
+
 /**
  * The `text-orientation` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * orientation of the text characters in a line. It only affects text in vertical mode (when
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextOrientation.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Mixed, Sideways, Upright}.
 
 pub struct Property {
     text_orientation: Mixed | Upright | Sideways | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,6 +1,6 @@
-module tests.pattern.PatternMatchingMiniTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.pattern.PatternMatchingMiniTest.
 
 @test
 pub example(): Bool ->

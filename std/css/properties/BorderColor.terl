@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `border-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -18,8 +20,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub type Component = Color | Transparent | CurrentColor.
 

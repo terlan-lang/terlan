@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Hidden, Visible}.
+
 /**
  * The `backface-visibility` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether the back face of an element is visible when turned towards the user.
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BackfaceVisibility.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Hidden, Visible}.
 
 pub struct Property {
     backface_visibility: Visible | Hidden | Inherit | Initial | Unset | Revert | RevertLayer,

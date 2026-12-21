@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.PaymentDetailsUpdate.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PaymentDetailsUpdate
  */
 module std.js.Dom.PaymentDetailsUpdateTest.
-
-import std.core.{Option}.
-import std.js.Dom.PaymentDetailsUpdate.
 
 pub error_typechecks(receiver: PaymentDetailsUpdate): Option[std.js.String.JsString] ->
     receiver.error().

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AudioBuffer
  */
 module std.js.Dom.AudioBuffer.
-
-import std.core.{Option, Unit}.
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Float32Array}.
 
 /**
  * The **`AudioBuffer`** interface represents a short audio asset residing in memory, created from an audio file using the BaseAudioContext/decodeAudioData method, or from raw data using BaseAudioContext/createBuffer.

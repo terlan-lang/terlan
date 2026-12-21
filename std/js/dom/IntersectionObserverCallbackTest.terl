@@ -1,3 +1,5 @@
+import std.js.Dom.IntersectionObserverCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface IntersectionObserverCallback
  */
 module std.js.Dom.IntersectionObserverCallbackTest.
-
-import std.js.Dom.IntersectionObserverCallback.

@@ -1,9 +1,9 @@
-module dispatch.BatchTest.
-
 import dispatch.Batch.{Batch, advance, stage}.
 import dispatch.Contract.{Finish, Snapshot}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+
+module dispatch.BatchTest.
 
 struct Input {
     valid: Bool,

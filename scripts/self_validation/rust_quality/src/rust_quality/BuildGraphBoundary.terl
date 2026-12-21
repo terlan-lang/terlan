@@ -1,9 +1,3 @@
-/**
- * Enforces acyclic Cargo ownership, isolated tool features, and source-level
- * crate boundaries without a Python control plane.
- */
-module rust_quality.BuildGraphBoundary.
-
 import rust_quality.CargoMetadata.GraphNode.
 import rust_quality.{BuildGraphPolicy, CanonicalTypes, CargoMetadata, SourceInventory}.
 import std.collections.List.
@@ -13,6 +7,12 @@ import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+
+/**
+ * Enforces acyclic Cargo ownership, isolated tool features, and source-level
+ * crate boundaries without a Python control plane.
+ */
+module rust_quality.BuildGraphBoundary.
 
 struct WorkItem {
     name: String,

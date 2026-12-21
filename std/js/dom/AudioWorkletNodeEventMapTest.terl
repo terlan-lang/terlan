@@ -1,3 +1,5 @@
+import std.js.Dom.AudioWorkletNodeEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioWorkletNodeEventMap
  */
 module std.js.Dom.AudioWorkletNodeEventMapTest.
-
-import std.js.Dom.AudioWorkletNodeEventMap.
 
 pub processorerror_typechecks(receiver: AudioWorkletNodeEventMap): std.js.Dom.ErrorEvent ->
     receiver.processorerror().

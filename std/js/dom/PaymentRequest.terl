@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, PaymentDetailsUpdate}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface PaymentRequest
  */
 module std.js.Dom.PaymentRequest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, PaymentDetailsUpdate}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The Payment Request API's **`PaymentRequest`** interface is the primary access point into the API, and lets web content and apps accept payments from the end user on behalf of the operator of the site or the publisher of the app.

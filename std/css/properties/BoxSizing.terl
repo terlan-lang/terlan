@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BorderBox, ContentBox}.
+
 /**
  * The `box-sizing` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how the
  * total width and height of an element is calculated.
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BoxSizing.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BorderBox, ContentBox}.
 
 pub struct Property {
     box_sizing: ContentBox | BorderBox | Inherit | Initial | Unset | Revert | RevertLayer,

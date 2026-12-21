@@ -1,6 +1,6 @@
-module dispatch.DefaultReceiverTest.
-
 import dispatch.DefaultValues.{Keep, Original, Replacement, echo, forward}.
+
+module dispatch.DefaultReceiverTest.
 
 @test
 pub default_receiver_supplies_generic_argument(): Bool ->

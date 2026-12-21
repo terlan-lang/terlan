@@ -1,3 +1,5 @@
+import std.js.Dom.{PaymentDetailsUpdate, PaymentRequestUpdateEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentRequestUpdateEvent
  */
 module std.js.Dom.PaymentRequestUpdateEventTest.
-
-import std.js.Dom.{PaymentDetailsUpdate, PaymentRequestUpdateEvent}.
 
 pub update_with_typechecks(
     receiver: PaymentRequestUpdateEvent,

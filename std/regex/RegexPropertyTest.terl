@@ -1,3 +1,8 @@
+import std.core.Result.{Ok}.
+import std.regex.Regex.
+import std.test.Gen.{for_all, strings}.
+import std.test.Test.{assert}.
+
 /**
  * Property coverage for portable regex helpers.
  *
@@ -5,11 +10,6 @@
  * the public regex escape and match APIs on the VM default path.
  */
 module std.regex.RegexPropertyTest.
-
-import std.core.Result.{Ok}.
-import std.regex.Regex.
-import std.test.Gen.{for_all, strings}.
-import std.test.Test.{assert}.
 
 /**
  * Verifies escaped generated text matches as a literal pattern.

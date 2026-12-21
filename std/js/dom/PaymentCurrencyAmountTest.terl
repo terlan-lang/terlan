@@ -1,3 +1,6 @@
+import std.js.Dom.PaymentCurrencyAmount.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PaymentCurrencyAmount
  */
 module std.js.Dom.PaymentCurrencyAmountTest.
-
-import std.js.Dom.PaymentCurrencyAmount.
-import std.js.String.{JsString}.
 
 pub currency_typechecks(receiver: PaymentCurrencyAmount): JsString ->
     receiver.currency().

@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ClipboardItem
  */
 module std.js.Dom.ClipboardItem.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`ClipboardItem`** interface of the Clipboard API represents a single item format, used when reading or writing clipboard data using Clipboard.read() and Clipboard.write() respectively.

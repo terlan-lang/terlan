@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `fill` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines how SVG text
  * content and the interior canvas of SVG shapes are filled or painted. If present, it overrides the
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Fill.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     fill: None | Inherit | Initial | Unset | Revert | RevertLayer,

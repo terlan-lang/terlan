@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Constrained, NoLimit, Standard}.
+
 /**
  * The `dynamic-range-limit` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the maximum luminance allowed for High Dynamic Range (HDR) content.
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.DynamicRangeLimit.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Constrained, NoLimit, Standard}.
 
 pub struct Property {
     dynamic_range_limit: Standard | NoLimit | Constrained | Inherit | Initial | Unset | Revert | RevertLayer,

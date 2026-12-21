@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, Digits, None}.
+
 /**
  * The `text-combine-upright` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the combination of characters into the space of a single character. If the combined text is wider
@@ -25,9 +28,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextCombineUpright.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, Digits, None}.
 
 pub struct Property {
     text_combine_upright: None | All | Digits | Inherit | Initial | Unset | Revert | RevertLayer,

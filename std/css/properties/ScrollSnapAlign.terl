@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Center, End, None, Start}.
+
 /**
  * The `scroll-snap-align` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the box's snap position as an alignment of its [snap
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollSnapAlign.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Center, End, None, Start}.
 
 pub type Component = None | Start | End | Center.
 

@@ -1,3 +1,5 @@
+import std.js.Dom.SVGElementTagNameMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGElementTagNameMap
  */
 module std.js.Dom.SVGElementTagNameMapTest.
-
-import std.js.Dom.SVGElementTagNameMap.
 
 pub a_typechecks(receiver: SVGElementTagNameMap): std.js.Dom.SVGAElement ->
     receiver.a().

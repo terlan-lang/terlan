@@ -1,3 +1,6 @@
+import std.js.Dom.NodeList.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface NodeList
  */
 module std.js.Dom.NodeListTest.
-
-import std.js.Dom.NodeList.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: NodeList): JsNumber ->
     receiver.length().

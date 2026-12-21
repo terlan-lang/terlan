@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGGradientElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGGradientElement
  */
 module std.js.Dom.SVGGradientElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGGradientElement}.
-import std.js.String.{JsString}.
 
 pub gradient_transform_typechecks(receiver: SVGGradientElement): std.js.Dom.SVGAnimatedTransformList ->
     receiver.gradient_transform().

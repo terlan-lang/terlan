@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ImportCallOptions
  */
 module std.js.ImportCallOptions.
-
-import std.core.{Option}.
 
 /**
  * The type for the optional second argument to `import()`.

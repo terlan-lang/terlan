@@ -1,3 +1,7 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Int, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
+
 /**
  * The `orphans` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the minimum
  * number of lines in a block container that must be shown at the _bottom_ of a
@@ -18,10 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Orphans.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Int, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
 
 pub opaque type Checked = SerializedValue.
 

@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAngle, SVGAnimatedAngle}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedAngle
  */
 module std.js.Dom.SVGAnimatedAngleTest.
-
-import std.js.Dom.{SVGAngle, SVGAnimatedAngle}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedAngle): SVGAngle ->
     receiver.anim_val().

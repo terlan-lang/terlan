@@ -1,3 +1,6 @@
+import std.core.Ordering.Comparison.
+import std.core.Unit.
+
 /**
  * Core equality trait.
  *
@@ -5,9 +8,6 @@
  * equality can be represented safely and portably.
  */
 module std.core.Equal.
-
-import std.core.Ordering.Comparison.
-import std.core.Unit.
 
 /**
  * Describes values that can be compared for equality.

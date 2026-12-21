@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.PushSubscriptionOptionsInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PushSubscriptionOptionsInit
  */
 module std.js.Dom.PushSubscriptionOptionsInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.PushSubscriptionOptionsInit.
 
 pub application_server_key_typechecks(
     receiver: PushSubscriptionOptionsInit,

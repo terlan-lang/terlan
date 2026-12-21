@@ -1,3 +1,5 @@
+import std.js.Dom.TransformStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TransformStream
  */
 module std.js.Dom.TransformStreamTest.
-
-import std.js.Dom.TransformStream.
 
 pub readable_typechecks[I, O](receiver: TransformStream[I, O]): std.js.Dom.ReadableStream[O] ->
     receiver.readable().

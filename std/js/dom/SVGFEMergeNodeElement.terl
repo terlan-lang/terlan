@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFEMergeNodeElement
  */
 module std.js.Dom.SVGFEMergeNodeElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEMergeNodeElement`** interface corresponds to the feMergeNode element.

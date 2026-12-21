@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGStringList
  */
 module std.js.Dom.SVGStringList.
-
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGStringList`** interface defines a list of strings.

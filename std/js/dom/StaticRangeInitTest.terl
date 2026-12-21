@@ -1,3 +1,6 @@
+import std.js.Dom.{Node, StaticRangeInit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StaticRangeInit
  */
 module std.js.Dom.StaticRangeInitTest.
-
-import std.js.Dom.{Node, StaticRangeInit}.
-import std.js.Number.{JsNumber}.
 
 pub end_container_typechecks(receiver: StaticRangeInit): Node ->
     receiver.end_container().

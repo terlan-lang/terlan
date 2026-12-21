@@ -1,8 +1,3 @@
-/**
- * Statistical edge cases and fail-closed suite ownership.
- */
-module compilation_benchmark.SuiteTest.
-
 import compilation_benchmark.{Comparison, Suite}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
@@ -10,6 +5,11 @@ import std.core.{String, Unit}.
 import std.io.Directory.{create_temporary, remove_all}.
 import std.io.File.{exists}.
 import std.system.Environment.
+
+/**
+ * Statistical edge cases and fail-closed suite ownership.
+ */
+module compilation_benchmark.SuiteTest.
 
 @test
 pub median_preserves_units_and_handles_unordered_samples(): Bool ->

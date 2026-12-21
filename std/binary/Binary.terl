@@ -1,3 +1,9 @@
+import std.collections.{Enumerable, Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.{Bytes as VmBytes}.
+import std.vm.{BitString, Bytes}.
+
 /**
  * Portable binary descriptor contract.
  *
@@ -8,12 +14,6 @@
  * Run `make binary-descriptor-check` to validate the contract.
  */
 module std.binary.Binary.
-
-import std.collections.{Enumerable, Iterator, List, Map}.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.vm.Bytes.{Bytes as VmBytes}.
-import std.vm.{BitString, Bytes}.
 
 /**
  * UIntSegment marks an unsigned integer segment descriptor.

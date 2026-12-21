@@ -1,11 +1,11 @@
-module release_promotion.PreparationEnvironmentTest.
-
 import release_promotion.{PreparationEnvironment, PreparationOwner}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.system.Process.EnvironmentEntry.
 import std.system.{Environment, Process}.
+
+module release_promotion.PreparationEnvironmentTest.
 
 controls(): List[String] ->
     [

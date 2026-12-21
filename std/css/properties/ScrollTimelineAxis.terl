@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Block, Inline, X, Y}.
+
 /**
  * The `scroll-timeline-axis` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property is
  * used to specify the scrollbar direction that will be used to provide the [timeline for a scroll
@@ -20,9 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollTimelineAxis.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Block, Inline, X, Y}.
 
 pub struct Property {
     scroll_timeline_axis: Block | Inline | X | Y | Inherit | Initial | Unset | Revert | RevertLayer,

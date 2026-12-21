@@ -1,8 +1,3 @@
-/**
- * MCP domain handlers over one explicitly admitted immutable snapshot.
- */
-module semantic.McpService.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{Catalog, CursorStore, JsonRules, Query, QueryRequest, SnapshotStore}.
 import std.core.Result.{Err, Ok, Result}.
@@ -10,6 +5,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.
 import std.mcp.Protocol.
+
+/**
+ * MCP domain handlers over one explicitly admitted immutable snapshot.
+ */
+module semantic.McpService.
 
 pub struct Context {
     store: String,

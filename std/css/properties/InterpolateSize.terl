@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{AllowKeywords, NumericOnly}.
+
 /**
  * The `interpolate-size` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property allows
  * you to enable [animations](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Animations)
@@ -25,9 +28,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.InterpolateSize.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{AllowKeywords, NumericOnly}.
 
 pub struct Property {
     interpolate_size: NumericOnly | AllowKeywords | Inherit | Initial | Unset | Revert | RevertLayer,

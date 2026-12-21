@@ -1,13 +1,13 @@
-/**
- * Bounded external-process orchestration for trusted Terlan tooling.
- */
-module std.system.Process.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result}.
 import std.vm.Bytes.
+
+/**
+ * Bounded external-process orchestration for trusted Terlan tooling.
+ */
+module std.system.Process.
 
 /**
  * One environment variable overlaid on the child process environment.

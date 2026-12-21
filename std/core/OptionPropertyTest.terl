@@ -1,3 +1,7 @@
+import std.core.Option.{None, Option, Some}.
+import std.test.Gen.{elements, for_all, option_of}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Option invariants.
  *
@@ -6,10 +10,6 @@
  * shared property-testing machinery.
  */
 module std.core.OptionPropertyTest.
-
-import std.core.Option.{None, Option, Some}.
-import std.test.Gen.{elements, for_all, option_of}.
-import std.test.Test.{each}.
 
 /**
  * Verifies generated options are classified as exactly one shape.

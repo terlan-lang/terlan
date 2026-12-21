@@ -1,8 +1,3 @@
-/**
- * Adversarial admission checks for the combined query gate.
- */
-module llm_native.QueryGateTest.
-
 import llm_native.{Evidence, QueryGate, QueryInventory}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +6,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Adversarial admission checks for the combined query gate.
+ */
+module llm_native.QueryGateTest.
 
 inventory(): Result[Json, Bool] ->
     QueryInventory.load(Environment.current_directory()).

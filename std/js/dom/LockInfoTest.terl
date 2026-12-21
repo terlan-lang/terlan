@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.LockInfo.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface LockInfo
  */
 module std.js.Dom.LockInfoTest.
-
-import std.core.{Option}.
-import std.js.Dom.LockInfo.
-import std.js.String.{JsString}.
 
 pub client_id_typechecks(receiver: LockInfo): Option[JsString] ->
     receiver.client_id().

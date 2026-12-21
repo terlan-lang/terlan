@@ -1,8 +1,8 @@
-module sample.BasisTest.
-
 import sample.Cadence.{Cadence}.
 import sample.Input.{Input}.
 import std.core.Result.{Err, Ok}.
+
+module sample.BasisTest.
 
 pub struct Model[Basis] {
     basis: Basis,

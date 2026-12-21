@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None}.
+
 /**
  * The `font-optical-sizing` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether text rendering is optimized for viewing at different sizes.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontOpticalSizing.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None}.
 
 pub struct Property {
     font_optical_sizing: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

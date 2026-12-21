@@ -1,3 +1,5 @@
+import std.js.Dom.TextTrackEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextTrackEventMap
  */
 module std.js.Dom.TextTrackEventMapTest.
-
-import std.js.Dom.TextTrackEventMap.
 
 pub cuechange_typechecks(receiver: TextTrackEventMap): std.js.Dom.Event ->
     receiver.cuechange().

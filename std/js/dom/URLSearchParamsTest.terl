@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.URLSearchParams.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface URLSearchParams
  */
 module std.js.Dom.URLSearchParamsTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.URLSearchParams.
-import std.js.String.{JsString}.
 
 pub size_typechecks(receiver: URLSearchParams): std.js.Number.JsNumber ->
     receiver.size().

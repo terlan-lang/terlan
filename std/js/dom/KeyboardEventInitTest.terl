@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.KeyboardEventInit.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface KeyboardEventInit
  */
 module std.js.Dom.KeyboardEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.KeyboardEventInit.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub char_code_typechecks(receiver: KeyboardEventInit): Option[JsNumber] ->
     receiver.char_code().

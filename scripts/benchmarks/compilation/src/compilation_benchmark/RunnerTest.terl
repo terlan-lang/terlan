@@ -1,14 +1,14 @@
-/**
- * Regression checks for benchmark evidence and ownership of output paths.
- */
-module compilation_benchmark.RunnerTest.
-
 import compilation_benchmark.{CacheControl, Evidence, Runner}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{exists, read_text, write_text}.
+
+/**
+ * Regression checks for benchmark evidence and ownership of output paths.
+ */
+module compilation_benchmark.RunnerTest.
 
 @test
 pub existing_output_is_never_overwritten(): Bool ->

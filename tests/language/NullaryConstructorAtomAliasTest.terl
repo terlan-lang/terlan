@@ -1,6 +1,6 @@
-module tests.language.NullaryConstructorAtomAliasTest.
-
 import std.vm.Cluster.{Disconnected as OfflineTag}.
+
+module tests.language.NullaryConstructorAtomAliasTest.
 
 pub type PauseTag = Atom["pause_work"].
 

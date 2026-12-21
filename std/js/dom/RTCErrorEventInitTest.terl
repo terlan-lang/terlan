@@ -1,3 +1,5 @@
+import std.js.Dom.RTCErrorEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCErrorEventInit
  */
 module std.js.Dom.RTCErrorEventInitTest.
-
-import std.js.Dom.RTCErrorEventInit.
 
 pub error_typechecks(receiver: RTCErrorEventInit): std.js.Dom.RTCError ->
     receiver.error().

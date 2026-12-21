@@ -1,3 +1,7 @@
+import std.core.Object.
+import std.test.Gen.{elements, for_all, object_of}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Object invariants.
  *
@@ -6,10 +10,6 @@
  * shared property-testing machinery.
  */
 module std.core.ObjectPropertyTest.
-
-import std.core.Object.
-import std.test.Gen.{elements, for_all, object_of}.
-import std.test.Test.{each}.
 
 /**
  * Verifies generated objects report empty and member states consistently.

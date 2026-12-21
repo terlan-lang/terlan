@@ -1,3 +1,5 @@
+import std.js.Dom.MediaSourceHandle.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface MediaSourceHandle
  */
 module std.js.Dom.MediaSourceHandleTest.
-
-import std.js.Dom.MediaSourceHandle.

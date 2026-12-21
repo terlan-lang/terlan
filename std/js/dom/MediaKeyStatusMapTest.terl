@@ -1,3 +1,5 @@
+import std.js.Dom.MediaKeyStatusMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaKeyStatusMap
  */
 module std.js.Dom.MediaKeyStatusMapTest.
-
-import std.js.Dom.MediaKeyStatusMap.
 
 pub size_typechecks(receiver: MediaKeyStatusMap): std.js.Number.JsNumber ->
     receiver.size().

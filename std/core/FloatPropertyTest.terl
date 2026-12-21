@@ -1,3 +1,7 @@
+import std.core.Float.{abs, ceil, floor, max, min}.
+import std.test.Gen.{floats, for_all}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Float invariants.
  *
@@ -6,10 +10,6 @@
  * covered by the shared property-testing machinery.
  */
 module std.core.FloatPropertyTest.
-
-import std.core.Float.{abs, ceil, floor, max, min}.
-import std.test.Gen.{floats, for_all}.
-import std.test.Test.{each}.
 
 /**
  * Verifies zero is the additive identity for generated finite floats.

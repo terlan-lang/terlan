@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{ReadableStream, WebTransport, WebTransportCloseInfo, WebTransportSendStreamOptions}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface WebTransport
  */
 module std.js.Dom.WebTransportTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{ReadableStream, WebTransport, WebTransportCloseInfo, WebTransportSendStreamOptions}.
-import std.js.{Promise}.
 
 pub closed_typechecks(receiver: WebTransport): Promise[WebTransportCloseInfo] ->
     receiver.closed().

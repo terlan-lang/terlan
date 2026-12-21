@@ -1,9 +1,3 @@
-/**
- * Publishes one verified release plan and its exact artifacts as an immutable
- * content-addressed directory. Shell code never owns bundle construction.
- */
-module release_promotion.PublicationBundle.
-
 import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
@@ -13,6 +7,12 @@ import std.data.Json.
 import std.data.Json.RequiredFieldRow.
 import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
+
+/**
+ * Publishes one verified release plan and its exact artifacts as an immutable
+ * content-addressed directory. Shell code never owns bundle construction.
+ */
+module release_promotion.PublicationBundle.
 
 child(parent: String, relative: String): String ->
     if {

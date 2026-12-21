@@ -1,10 +1,10 @@
+import std.core.Option.{None, Some}.
+import std.core.{Option, String}.
+
 /**
  * Canonical release artifact naming for repository-owned Terlan tools.
  */
 module installer_contract.ReleaseArtifact.
-
-import std.core.Option.{None, Some}.
-import std.core.{Option, String}.
 
 pub struct Platform {
 

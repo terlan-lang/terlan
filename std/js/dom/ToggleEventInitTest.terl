@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.ToggleEventInit.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ToggleEventInit
  */
 module std.js.Dom.ToggleEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.ToggleEventInit.
-import std.js.String.{JsString}.
 
 pub new_state_typechecks(receiver: ToggleEventInit): Option[JsString] ->
     receiver.new_state().

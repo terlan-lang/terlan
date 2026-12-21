@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, IDBRequestEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBRequestEventMap
  */
 module std.js.Dom.IDBRequestEventMapTest.
-
-import std.js.Dom.{Event, IDBRequestEventMap}.
 
 pub error_typechecks(receiver: IDBRequestEventMap): Event ->
     receiver.error().

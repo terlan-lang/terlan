@@ -1,9 +1,9 @@
-module std.core.ObjectTest.
-
 import std.core.Object.
 import std.core.Object.{ToObject}.
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
+
+module std.core.ObjectTest.
 
 @test
 pub constructor_uses_map_backing(): Bool ->

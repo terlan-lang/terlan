@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `grid-template` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.GridTemplate.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     grid_template: None | Inherit | Initial | Unset | Revert | RevertLayer,

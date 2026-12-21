@@ -1,8 +1,3 @@
-/**
- * Exact authored query and independent-client acceptance membership.
- */
-module llm_native.QueryInventory.
-
 import llm_native.Evidence.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -10,6 +5,11 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result}.
 import std.data.Json.
 import std.io.File.
+
+/**
+ * Exact authored query and independent-client acceptance membership.
+ */
+module llm_native.QueryInventory.
 
 pub suites(): List[String] ->
     [

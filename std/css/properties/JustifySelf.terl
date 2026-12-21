@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{AnchorCenter, Auto, Baseline, Center, End, FlexEnd, FlexStart, Left, Normal, Right, SelfEnd, SelfStart, Start, Stretch}.
+
 /**
  * The [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) `justify-self` property sets the way
  * a box is justified inside its alignment container along the appropriate axis.
@@ -59,9 +62,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.JustifySelf.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{AnchorCenter, Auto, Baseline, Center, End, FlexEnd, FlexStart, Left, Normal, Right, SelfEnd, SelfStart, Start, Stretch}.
 
 pub struct Property {
     justify_self: Auto | Normal | Center | Start | End | SelfStart | SelfEnd | FlexStart | FlexEnd | Left | Right | Stretch | Baseline | AnchorCenter | Inherit | Initial | Unset | Revert | RevertLayer,

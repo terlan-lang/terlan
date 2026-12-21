@@ -1,10 +1,10 @@
 #!/usr/bin/env -S terlc run
+import release_promotion.Main.
+import std.core.Unit.
 
 /**
  * Dispatches sealed release-promotion operations through one AOT image.
  */
-import release_promotion.Main.
-import std.core.Unit.
 
 assert(Main.entry());
 Unit.

@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ValidityStateFlags.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ValidityStateFlags
  */
 module std.js.Dom.ValidityStateFlagsTest.
-
-import std.core.{Option}.
-import std.js.Dom.ValidityStateFlags.
 
 pub bad_input_typechecks(receiver: ValidityStateFlags): Option[Bool] ->
     receiver.bad_input().

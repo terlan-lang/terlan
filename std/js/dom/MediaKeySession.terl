@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{BufferSource, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaKeySession
  */
 module std.js.Dom.MediaKeySession.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{BufferSource, EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`MediaKeySession`** interface of the Encrypted Media Extensions API represents a context for message exchange with a content decryption module (CDM).

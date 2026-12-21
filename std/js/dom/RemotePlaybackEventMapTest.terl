@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, RemotePlaybackEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RemotePlaybackEventMap
  */
 module std.js.Dom.RemotePlaybackEventMapTest.
-
-import std.js.Dom.{Event, RemotePlaybackEventMap}.
 
 pub connect_typechecks(receiver: RemotePlaybackEventMap): Event ->
     receiver.connect().

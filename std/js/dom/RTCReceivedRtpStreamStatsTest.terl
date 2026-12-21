@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCReceivedRtpStreamStats.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCReceivedRtpStreamStats
  */
 module std.js.Dom.RTCReceivedRtpStreamStatsTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCReceivedRtpStreamStats.
-import std.js.Number.{JsNumber}.
 
 pub jitter_typechecks(receiver: RTCReceivedRtpStreamStats): Option[JsNumber] ->
     receiver.jitter().

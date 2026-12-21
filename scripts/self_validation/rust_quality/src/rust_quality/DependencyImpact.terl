@@ -1,8 +1,3 @@
-/**
- * Builds and validates the deterministic Rust dependency-impact report.
- */
-module rust_quality.DependencyImpact.
-
 import rust_quality.CargoMetadata.GraphNode.
 import rust_quality.DependencyImpactCargo.{CargoAnalysis, DependencyFeature, Duplicate, PackageFanout}.
 import rust_quality.DependencyImpactGraph.{BlastRadius, Cycle}.
@@ -15,6 +10,11 @@ import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+
+/**
+ * Builds and validates the deterministic Rust dependency-impact report.
+ */
+module rust_quality.DependencyImpact.
 
 struct TimingRow {
     scenario: String,

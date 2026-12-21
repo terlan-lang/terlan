@@ -1,10 +1,10 @@
-module tvm_aot_platform_matrix.ReleaseCleanupTest.
-
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.io.{Directory, File}.
 import std.time.Clock.
 import tvm_aot_platform_matrix.ReleaseCleanup.
+
+module tvm_aot_platform_matrix.ReleaseCleanupTest.
 
 cleanup_result(valid: Bool): Bool ->
     case Directory.create_temporary("terlan-cleanup-test.") {

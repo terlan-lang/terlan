@@ -1,3 +1,5 @@
+import std.js.Dom.RTCLocalSessionDescriptionInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCLocalSessionDescriptionInit
  */
 module std.js.Dom.RTCLocalSessionDescriptionInitTest.
-
-import std.js.Dom.RTCLocalSessionDescriptionInit.
 
 pub sdp_typechecks(
     receiver: RTCLocalSessionDescriptionInit,

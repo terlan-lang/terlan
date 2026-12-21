@@ -1,3 +1,6 @@
+import std.js.String.{JsString}.
+import std.js.{Object, PropertyKey}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Object
  */
 module std.js.ObjectTest.
-
-import std.js.String.{JsString}.
-import std.js.{Object, PropertyKey}.
 
 pub constructor__typechecks(receiver: Object): std.js.Function ->
     receiver.constructor_().

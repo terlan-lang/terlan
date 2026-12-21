@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.WebTransportCloseInfo.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WebTransportCloseInfo
  */
 module std.js.Dom.WebTransportCloseInfoTest.
-
-import std.core.{Option}.
-import std.js.Dom.WebTransportCloseInfo.
 
 pub close_code_typechecks(receiver: WebTransportCloseInfo): Option[std.js.Number.JsNumber] ->
     receiver.close_code().

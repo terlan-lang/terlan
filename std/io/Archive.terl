@@ -1,9 +1,9 @@
+import std.core.{Error, Result}.
+
 /**
  * Safe deterministic creation and extraction of release-owned archives.
  */
 module std.io.Archive.
-
-import std.core.{Error, Result}.
 
 pub type UnsupportedFormat.
 

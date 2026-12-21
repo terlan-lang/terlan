@@ -1,3 +1,5 @@
+import std.js.Dom.RegistrationOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RegistrationOptions
  */
 module std.js.Dom.RegistrationOptionsTest.
-
-import std.js.Dom.RegistrationOptions.
 
 pub scope_typechecks(receiver: RegistrationOptions): std.core.Option[std.js.String.JsString] ->
     receiver.scope().

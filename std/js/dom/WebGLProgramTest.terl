@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLProgram.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLProgram
  */
 module std.js.Dom.WebGLProgramTest.
-
-import std.js.Dom.WebGLProgram.

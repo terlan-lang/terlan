@@ -1,8 +1,3 @@
-/**
- * Verify process ownership using a live POSIX child and signal zero.
- */
-module std.vm.PortTest.
-
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
@@ -10,6 +5,11 @@ import std.system.Process.
 import std.time.Clock.
 import std.vm.Port.{Command, EnvVar, InvalidCommand, InvalidPortReadSize, PortEndOfStream, PortSpawnFailed, PortTimeout, close, open, read, write}.
 import std.vm.{Bytes, Timeout}.
+
+/**
+ * Verify process ownership using a live POSIX child and signal zero.
+ */
+module std.vm.PortTest.
 
 ready(path: String, attempts: Int): Bool ->
     if {

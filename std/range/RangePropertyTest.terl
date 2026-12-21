@@ -1,3 +1,8 @@
+import std.collections.List.
+import std.range.Range.{Range, contains, length, to_list}.
+import std.test.Gen.{for_all, range_of}.
+import std.test.Test.{assert, assert_equal, each}.
+
 /**
  * Property coverage for portable range helpers.
  *
@@ -5,11 +10,6 @@
  * public range APIs on the VM default path.
  */
 module std.range.RangePropertyTest.
-
-import std.collections.List.
-import std.range.Range.{Range, contains, length, to_list}.
-import std.test.Gen.{for_all, range_of}.
-import std.test.Test.{assert, assert_equal, each}.
 
 /**
  * Verifies generated ranges materialize the same number of values they report.

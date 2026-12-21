@@ -1,6 +1,6 @@
-module tests.types.NumberTest.
-
 import std.vm.{Message, Process}.
+
+module tests.types.NumberTest.
 
 choose(flag: Bool): Number ->
     if {

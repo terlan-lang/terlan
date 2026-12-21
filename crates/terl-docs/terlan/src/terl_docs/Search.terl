@@ -1,6 +1,6 @@
-module terl_docs.Search.
-
 import std.core.String.{contains}.
+
+module terl_docs.Search.
 
 /**
  * Scores one normalized query term against one normalized search document.

@@ -1,7 +1,7 @@
-module tests.language.PurityEffectsTest.
-
 import std.core.Effect.
 import std.test.Test.{assert_equal}.
+
+module tests.language.PurityEffectsTest.
 
 is_positive(value: Int): Bool ->
     value > 0.

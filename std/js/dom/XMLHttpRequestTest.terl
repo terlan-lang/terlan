@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Document, EventListenerOrEventListenerObject, URL, XMLHttpRequest}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface XMLHttpRequest
  */
 module std.js.Dom.XMLHttpRequestTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Document, EventListenerOrEventListenerObject, URL, XMLHttpRequest}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub ready_state_typechecks(receiver: XMLHttpRequest): JsNumber ->
     receiver.ready_state().

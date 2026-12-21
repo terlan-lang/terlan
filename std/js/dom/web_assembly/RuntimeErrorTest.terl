@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.RuntimeError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RuntimeError
  */
 module std.js.Dom.WebAssembly.RuntimeErrorTest.
-
-import std.js.Dom.WebAssembly.RuntimeError.

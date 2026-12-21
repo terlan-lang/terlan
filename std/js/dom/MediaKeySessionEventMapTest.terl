@@ -1,3 +1,5 @@
+import std.js.Dom.MediaKeySessionEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaKeySessionEventMap
  */
 module std.js.Dom.MediaKeySessionEventMapTest.
-
-import std.js.Dom.MediaKeySessionEventMap.
 
 pub keystatuseschange_typechecks(receiver: MediaKeySessionEventMap): std.js.Dom.Event ->
     receiver.keystatuseschange().

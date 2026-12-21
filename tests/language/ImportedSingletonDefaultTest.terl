@@ -1,6 +1,6 @@
-module tests.language.ImportedSingletonDefaultTest.
-
 import std.core.Option.{None as Absent, Option, Some}.
+
+module tests.language.ImportedSingletonDefaultTest.
 
 selected(value: Option[Int] = Absent): Int ->
     case value {

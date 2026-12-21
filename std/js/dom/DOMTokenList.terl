@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface DOMTokenList
  */
 module std.js.Dom.DOMTokenList.
-
-import std.core.{Option, Unit}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * The **`DOMTokenList`** interface represents a set of space-separated tokens.

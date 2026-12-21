@@ -1,8 +1,3 @@
-/**
- * Shared semantic query execution with exact selection and bounded result pages.
- */
-module semantic.Query.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.QueryProjection.{Stream}.
@@ -11,6 +6,11 @@ import semantic.{EntityLookup, QueryCursor, QueryProjection, QueryRequest, Snaps
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Shared semantic query execution with exact selection and bounded result pages.
+ */
+module semantic.Query.
 
 struct Page {
     facts: Json,

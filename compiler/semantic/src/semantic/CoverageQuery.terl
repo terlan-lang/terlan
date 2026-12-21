@@ -1,12 +1,12 @@
-/**
- * Bounded selection of authoritative finite-pattern checker observations.
- */
-module semantic.CoverageQuery.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
+
+/**
+ * Bounded selection of authoritative finite-pattern checker observations.
+ */
+module semantic.CoverageQuery.
 
 pub struct Selected {
     rows: Json,

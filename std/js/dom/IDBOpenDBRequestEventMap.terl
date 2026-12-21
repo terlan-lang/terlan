@@ -1,3 +1,5 @@
+import std.js.Dom.{IDBVersionChangeEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBOpenDBRequestEventMap
  */
 module std.js.Dom.IDBOpenDBRequestEventMap.
-
-import std.js.Dom.{IDBVersionChangeEvent}.
 
 pub opaque type IDBOpenDBRequestEventMap.
 

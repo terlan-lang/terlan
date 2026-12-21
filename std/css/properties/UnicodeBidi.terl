@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BidiOverride, Embed, Isolate, IsolateOverride, Normal, Plaintext}.
+
 /**
  * The `unicode-bidi` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property, together
  * with the `direction` property, determines how bidirectional text in a document is handled. For
@@ -43,9 +46,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.UnicodeBidi.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BidiOverride, Embed, Isolate, IsolateOverride, Normal, Plaintext}.
 
 pub struct Property {
     unicode_bidi: Normal | Embed | Isolate | BidiOverride | IsolateOverride | Plaintext | Inherit | Initial | Unset | Revert | RevertLayer,

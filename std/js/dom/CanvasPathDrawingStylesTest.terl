@@ -1,3 +1,7 @@
+import std.js.Dom.CanvasPathDrawingStyles.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasPathDrawingStyles
  */
 module std.js.Dom.CanvasPathDrawingStylesTest.
-
-import std.js.Dom.CanvasPathDrawingStyles.
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 pub line_dash_offset_typechecks(receiver: CanvasPathDrawingStyles): JsNumber ->
     receiver.line_dash_offset().

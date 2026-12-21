@@ -1,7 +1,7 @@
-module tests.js.std.ArrayTest.
-
 import std.collections.List.
 import std.js.Array.{Array, ToArray}.
+
+module tests.js.std.ArrayTest.
 
 pub accepts_array(value: Array[Int]): Array[Int] ->
     value.

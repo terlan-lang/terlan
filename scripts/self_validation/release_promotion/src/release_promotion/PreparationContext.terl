@@ -1,13 +1,13 @@
-/**
- * One clean source and runtime-tool preflight shared by a preparation graph.
- */
-module release_promotion.PreparationContext.
-
 import release_promotion.{OwnerTools, PreparationEnvironment}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains, split, starts_with}.
 import std.system.Platform.{current}.
 import std.system.Process.EnvironmentEntry.
+
+/**
+ * One clean source and runtime-tool preflight shared by a preparation graph.
+ */
+module release_promotion.PreparationContext.
 
 /**
  * Immutable source and runtime-tool evidence shared within one graph invocation.

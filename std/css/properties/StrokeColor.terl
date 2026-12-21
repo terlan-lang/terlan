@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * Sets the solid paint color for strokes around text or SVG shapes. Use the stroke shorthand when
  * changing the complete stroke, and this property when changing only its color.
@@ -16,8 +18,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.StrokeColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     stroke_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

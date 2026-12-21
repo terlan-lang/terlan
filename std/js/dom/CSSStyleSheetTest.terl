@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CSSRuleList, CSSStyleSheet}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface CSSStyleSheet
  */
 module std.js.Dom.CSSStyleSheetTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CSSRuleList, CSSStyleSheet}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub css_rules_typechecks(receiver: CSSStyleSheet): CSSRuleList ->
     receiver.css_rules().

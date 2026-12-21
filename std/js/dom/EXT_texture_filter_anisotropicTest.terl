@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_texture_filter_anisotropic.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_texture_filter_anisotropic
  */
 module std.js.Dom.EXT_texture_filter_anisotropicTest.
-
-import std.js.Dom.EXT_texture_filter_anisotropic.

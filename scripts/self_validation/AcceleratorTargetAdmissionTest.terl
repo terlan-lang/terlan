@@ -1,12 +1,12 @@
-/**
- * Validates deterministic hardware-independent accelerator target plans.
- */
-module scripts.self_validation.AcceleratorTargetAdmission.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Validates deterministic hardware-independent accelerator target plans.
+ */
+module scripts.self_validation.AcceleratorTargetAdmission.
 
 @pure
 report_schema(): String -> "terlan.accelerator-target-admission.v1".

@@ -1,3 +1,6 @@
+import std.core.Option.{None, Option, Some}.
+import std.test.Gen.{elements, for_all}.
+
 /**
  * Property-based List collection invariants.
  *
@@ -6,9 +9,6 @@
  * shared property-testing machinery.
  */
 module std.collections.ListPropertyTest.
-
-import std.core.Option.{None, Option, Some}.
-import std.test.Gen.{elements, for_all}.
 
 /**
  * Verifies generated values can be pushed and read back from the front.

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, TextTrackCue, TextTrackCueList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface TextTrack
  */
 module std.js.Dom.TextTrack.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, TextTrackCue, TextTrackCueList}.
-import std.js.String.{JsString}.
 
 /**
  * The **`TextTrack`** interface of the WebVTT API represents a text track associated with a media element.

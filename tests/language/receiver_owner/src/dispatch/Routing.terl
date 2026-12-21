@@ -1,6 +1,6 @@
-module dispatch.Routing.
-
 import std.core.Option.{Option}.
+
+module dispatch.Routing.
 
 pub struct Router {
 }.

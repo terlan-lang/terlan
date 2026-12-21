@@ -1,9 +1,9 @@
-module durable_storage.
-
 import std.collections.{Map, Set}.
 import std.test.Test.{assert_equal, assert_true}.
 import std.vm.BitString.{from_uint_be}.
 import std.vm.{DistributedState, DistributedStorage}.
+
+module durable_storage.
 
 pub type Ready.
 

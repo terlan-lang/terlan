@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasImageSmoothing.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasImageSmoothing
  */
 module std.js.Dom.CanvasImageSmoothingTest.
-
-import std.js.Dom.CanvasImageSmoothing.
 
 pub image_smoothing_enabled_typechecks(receiver: CanvasImageSmoothing): Bool ->
     receiver.image_smoothing_enabled().

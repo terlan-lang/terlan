@@ -1,6 +1,6 @@
-module dispatch.ThresholdTest.
-
 import dispatch.{Sample, Threshold}.
+
+module dispatch.ThresholdTest.
 
 /**
  * Preserve the independent result argument through a generic implementation,

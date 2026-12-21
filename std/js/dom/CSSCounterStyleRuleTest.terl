@@ -1,3 +1,6 @@
+import std.js.Dom.CSSCounterStyleRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSCounterStyleRule
  */
 module std.js.Dom.CSSCounterStyleRuleTest.
-
-import std.js.Dom.CSSCounterStyleRule.
-import std.js.String.{JsString}.
 
 pub additive_symbols_typechecks(receiver: CSSCounterStyleRule): JsString ->
     receiver.additive_symbols().

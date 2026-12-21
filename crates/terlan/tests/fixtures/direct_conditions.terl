@@ -1,6 +1,6 @@
-module direct_conditions.
-
 import std.vm.Process.
+
+module direct_conditions.
 
 pub yield_condition(flag: Bool): Int ->
     if {

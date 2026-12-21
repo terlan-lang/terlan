@@ -1,7 +1,7 @@
-module std.core.ErrorTest.
-
 import std.core.Error.{Error, to_string}.
 import std.test.Test.{assert_equal}.
+
+module std.core.ErrorTest.
 
 pub type Invalid.
 

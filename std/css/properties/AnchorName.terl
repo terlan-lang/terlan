@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `anchor-name` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property enables
  * defining an element as an anchor element by giving it one or more identifying anchor names. Each
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnchorName.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     anchor_name: None | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,8 +1,3 @@
-/**
- * Rejects new or growing cross-file duplicate Rust helper bodies.
- */
-module scripts.self_validation.SharedHelperCheckMain.
-
 import std.collections.List.{length}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
@@ -15,6 +10,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.Directory.{files_recursive}.
 import std.io.File.{TextFile, read_text, read_text_many, write_text}.
 import std.system.{Arguments, Environment}.
+
+/**
+ * Rejects new or growing cross-file duplicate Rust helper bodies.
+ */
+module scripts.self_validation.SharedHelperCheckMain.
 
 struct FunctionBody {
     path: String,

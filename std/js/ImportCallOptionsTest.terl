@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.ImportCallOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImportCallOptions
  */
 module std.js.ImportCallOptionsTest.
-
-import std.core.{Option}.
-import std.js.ImportCallOptions.
 
 pub assert_typechecks(receiver: ImportCallOptions): Option[std.js.ImportAssertions] ->
     receiver.assert().

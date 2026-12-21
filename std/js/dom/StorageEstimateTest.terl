@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.StorageEstimate.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface StorageEstimate
  */
 module std.js.Dom.StorageEstimateTest.
-
-import std.core.{Option}.
-import std.js.Dom.StorageEstimate.
-import std.js.Number.{JsNumber}.
 
 pub quota_typechecks(receiver: StorageEstimate): Option[JsNumber] ->
     receiver.quota().

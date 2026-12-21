@@ -1,3 +1,6 @@
+import std.core.{Error, Result, Unit}.
+import std.vm.{Bytes, Timeout}.
+
 /**
  * Terlan VM TCP socket contract.
  *
@@ -6,9 +9,6 @@
  * networking API.
  */
 module std.vm.Tcp.
-
-import std.core.{Error, Result, Unit}.
-import std.vm.{Bytes, Timeout}.
 
 /**
  * The socket address or port is invalid.

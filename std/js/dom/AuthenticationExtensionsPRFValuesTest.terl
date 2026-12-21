@@ -1,3 +1,5 @@
+import std.js.Dom.{AuthenticationExtensionsPRFValues, BufferSource}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AuthenticationExtensionsPRFValues
  */
 module std.js.Dom.AuthenticationExtensionsPRFValuesTest.
-
-import std.js.Dom.{AuthenticationExtensionsPRFValues, BufferSource}.
 
 pub first_typechecks(receiver: AuthenticationExtensionsPRFValues): BufferSource ->
     receiver.first().

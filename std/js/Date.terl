@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Date
  */
 module std.js.Date.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * Enables basic storage and retrieval of dates and times.

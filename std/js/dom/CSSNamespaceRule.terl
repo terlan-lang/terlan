@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSNamespaceRule
  */
 module std.js.Dom.CSSNamespaceRule.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`CSSNamespaceRule`** interface describes an object representing a single CSS @namespace at-rule.

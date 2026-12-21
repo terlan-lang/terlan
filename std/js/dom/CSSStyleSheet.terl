@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CSSRuleList}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface CSSStyleSheet
  */
 module std.js.Dom.CSSStyleSheet.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CSSRuleList}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`CSSStyleSheet`** interface represents a single CSS stylesheet, and lets you inspect and modify the list of rules contained in the stylesheet.

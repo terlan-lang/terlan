@@ -1,3 +1,5 @@
+import std.js.Dom.AudioContextOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioContextOptions
  */
 module std.js.Dom.AudioContextOptionsTest.
-
-import std.js.Dom.AudioContextOptions.
 
 pub sample_rate_typechecks(receiver: AudioContextOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.sample_rate().

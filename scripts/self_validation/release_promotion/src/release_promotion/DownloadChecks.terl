@@ -1,14 +1,14 @@
-/**
- * Local subprocess tests for verified hosted-download checkpoints.
- */
-module release_promotion.DownloadChecks.
-
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.crypto.Hash.
 import std.io.{Console, Directory, File}.
 import std.system.{Environment, Process}.
+
+/**
+ * Local subprocess tests for verified hosted-download checkpoints.
+ */
+module release_promotion.DownloadChecks.
 
 child(root: String, path: String): String ->
     String.concat([root, "/", path]).

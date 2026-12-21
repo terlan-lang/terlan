@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.Console.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Console
  */
 module std.js.Dom.ConsoleTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.Console.
-import std.js.String.{JsString}.
 
 pub clear_typechecks(receiver: Console): Unit ->
     receiver.clear().

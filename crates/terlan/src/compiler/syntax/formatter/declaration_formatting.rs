@@ -266,10 +266,8 @@ pub(super) fn rewrite_type_text(text: &mut String, replacements: &BTreeMap<Strin
 /// - Declaration references ordered for canonical rendering.
 ///
 /// Transformation:
-/// - Extracts import declarations, sorts regular imports before type imports,
-///   alphabetizes each group by formatted source text, and places them before
-///   non-import declarations. Non-import declarations preserve source order to
-///   avoid reordering code with semantic bodies.
+/// - Sorts imports by their canonical spelling and preserves source order for
+///   every other declaration, including overloaded functions and methods.
 pub(super) fn ordered_declarations_for_format(module: &Module) -> Vec<(&Decl, &[Annotation])> {
     let declarations = module
         .declarations
@@ -289,7 +287,10 @@ pub(super) fn ordered_declarations_for_format(module: &Module) -> Vec<(&Decl, &[
         .copied()
         .filter(|(decl, _)| matches!(decl, Decl::Import(_)))
         .collect::<Vec<_>>();
-    imports.sort_by_key(|left| import_sort_key(left.0));
+    imports.sort_by_cached_key(|(decl, _)| match decl {
+        Decl::Import(import) => format_import(import),
+        _ => unreachable!("only imports are sorted"),
+    });
 
     let mut ordered = imports;
     ordered.extend(
@@ -298,25 +299,6 @@ pub(super) fn ordered_declarations_for_format(module: &Module) -> Vec<(&Decl, &[
             .filter(|(decl, _)| !matches!(decl, Decl::Import(_))),
     );
     ordered
-}
-
-/// Returns the canonical key used to order import declarations.
-///
-/// Inputs:
-/// - `decl`: declaration known to be an import.
-///
-/// Output:
-/// - Pair of import group and formatted import text.
-///
-/// Transformation:
-/// - Groups non-type imports before type imports, then reuses the import
-///   formatter so sorting follows the same canonical spelling that will be
-///   written to disk.
-pub(super) fn import_sort_key(decl: &Decl) -> (u8, String) {
-    match decl {
-        Decl::Import(import) => (0, format_import(import)),
-        _ => (0, String::new()),
-    }
 }
 
 /// Formats parsed Javadoc-style documentation as canonical block comments.
@@ -342,21 +324,7 @@ pub(super) fn format_docs(docs: &[String], indent: usize) -> String {
     if indent > 0 {
         out.push('\n');
     }
-    out.push_str(&padding);
-    out.push_str("/**");
-    for line in docs.iter().flat_map(|doc| doc.lines()) {
-        out.push('\n');
-        out.push_str(&padding);
-        if line.is_empty() {
-            out.push_str(" *");
-        } else {
-            out.push_str(" * ");
-            out.push_str(line);
-        }
-    }
-    out.push('\n');
-    out.push_str(&padding);
-    out.push_str(" */");
+    comments::write_block(&mut out, &padding, docs.iter().flat_map(|doc| doc.lines()));
     out
 }
 

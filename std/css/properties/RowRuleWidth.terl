@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Medium, Thick, Thin}.
+
 /**
  * The `row-rule-width` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * widths of the lines drawn between rows in multi-row grid, flex, and multi-col layouts.
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.RowRuleWidth.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Medium, Thick, Thin}.
 
 pub struct Property {
     row_rule_width: Thin | Medium | Thick | Inherit | Initial | Unset | Revert | RevertLayer,

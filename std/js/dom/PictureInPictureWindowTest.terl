@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, PictureInPictureWindow}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface PictureInPictureWindow
  */
 module std.js.Dom.PictureInPictureWindowTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, PictureInPictureWindow}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub height_typechecks(receiver: PictureInPictureWindow): JsNumber ->
     receiver.height().

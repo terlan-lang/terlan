@@ -1,12 +1,3 @@
-/**
- * Deterministic property-test generators.
- *
- * `std.test.Gen` provides the first source-level generator surface for
- * property-style tests. Generators are explicit finite values in this initial
- * slice so tests remain replayable without hidden global randomness.
- */
-module std.test.Gen.
-
 import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Object.
@@ -15,6 +6,15 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.range.Range.
 import std.test.Test.{Assertion, each}.
+
+/**
+ * Deterministic property-test generators.
+ *
+ * `std.test.Gen` provides the first source-level generator surface for
+ * property-style tests. Generators are explicit finite values in this initial
+ * slice so tests remain replayable without hidden global randomness.
+ */
+module std.test.Gen.
 
 /**
  * Gen represents a deterministic finite generator.

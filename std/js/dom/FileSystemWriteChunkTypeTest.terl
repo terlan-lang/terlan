@@ -1,3 +1,5 @@
+import std.js.Dom.FileSystemWriteChunkType.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface FileSystemWriteChunkType
  */
 module std.js.Dom.FileSystemWriteChunkTypeTest.
-
-import std.js.Dom.FileSystemWriteChunkType.

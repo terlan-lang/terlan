@@ -1,14 +1,14 @@
-/**
- * Validates Rust adapter symbols and executable test ownership for std natives.
- */
-module scripts.self_validation.RustBackedAdapterTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.Console.{println}.
 import std.io.File.{TextFile, read_text, read_text_many}.
 import std.system.Environment.
+
+/**
+ * Validates Rust adapter symbols and executable test ownership for std natives.
+ */
+module scripts.self_validation.RustBackedAdapterTest.
 
 struct AdapterRow {
     module_name: String,

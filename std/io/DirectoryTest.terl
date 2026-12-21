@@ -1,10 +1,10 @@
-module std.io.DirectoryTest.
-
 import std.core.Result.{Err, Ok}.
 import std.core.Unit.
 import std.io.Directory.{InvalidPath, NotFound, copy_tree_excluding, create_all, create_symbolic_link, create_temporary, entries, files_recursive, files_recursive_excluding, find_named_recursive_excluding, remove_all, tree_usage}.
 import std.io.File.{read_text, write_text}.
 import std.test.Test.{assert_equal}.
+
+module std.io.DirectoryTest.
 
 @test
 pub entries_returns_sorted_children(): Bool ->

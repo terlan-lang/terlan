@@ -1,3 +1,5 @@
+import std.js.Dom.AudioDestinationNode.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioDestinationNode
  */
 module std.js.Dom.AudioDestinationNodeTest.
-
-import std.js.Dom.AudioDestinationNode.
 
 pub max_channel_count_typechecks(receiver: AudioDestinationNode): std.js.Number.JsNumber ->
     receiver.max_channel_count().

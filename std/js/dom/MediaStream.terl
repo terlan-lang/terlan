@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaStream
  */
 module std.js.Dom.MediaStream.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * The **`MediaStream`** interface of the Media Capture and Streams API represents a stream of media content.

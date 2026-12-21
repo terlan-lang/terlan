@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{CanvasDrawPath, Path2D}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasDrawPath
  */
 module std.js.Dom.CanvasDrawPathTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{CanvasDrawPath, Path2D}.
-import std.js.Number.{JsNumber}.
 
 pub begin_path_typechecks(receiver: CanvasDrawPath): Unit ->
     receiver.begin_path().

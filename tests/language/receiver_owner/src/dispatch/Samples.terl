@@ -1,11 +1,11 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Result}.
+
 /**
  * Shared types for testing callbacks across module boundaries.
  */
 module dispatch.Samples.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Result}.
 
 pub struct Sample[Key, Value] {
     key: Key,

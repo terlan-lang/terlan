@@ -1,3 +1,6 @@
+import std.js.Dom.ToggleEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ToggleEvent
  */
 module std.js.Dom.ToggleEventTest.
-
-import std.js.Dom.ToggleEvent.
-import std.js.String.{JsString}.
 
 pub new_state_typechecks(receiver: ToggleEvent): JsString ->
     receiver.new_state().

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Intl.ResolvedDateTimeFormatOptions.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ResolvedDateTimeFormatOptions
  */
 module std.js.Intl.ResolvedDateTimeFormatOptionsTest.
-
-import std.core.{Option}.
-import std.js.Intl.ResolvedDateTimeFormatOptions.
-import std.js.String.{JsString}.
 
 pub locale_typechecks(receiver: ResolvedDateTimeFormatOptions): JsString ->
     receiver.locale().

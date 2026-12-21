@@ -1,3 +1,5 @@
+import std.js.Dom.SVGFitToViewBox.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGFitToViewBox
  */
 module std.js.Dom.SVGFitToViewBoxTest.
-
-import std.js.Dom.SVGFitToViewBox.
 
 pub preserve_aspect_ratio_typechecks(
     receiver: SVGFitToViewBox,

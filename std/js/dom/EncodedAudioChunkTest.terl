@@ -1,3 +1,6 @@
+import std.js.Dom.EncodedAudioChunk.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface EncodedAudioChunk
  */
 module std.js.Dom.EncodedAudioChunkTest.
-
-import std.js.Dom.EncodedAudioChunk.
-import std.js.Number.{JsNumber}.
 
 pub byte_length_typechecks(receiver: EncodedAudioChunk): JsNumber ->
     receiver.byte_length().

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.ProgressEventInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ProgressEventInit
  */
 module std.js.Dom.ProgressEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.ProgressEventInit.
-import std.js.Number.{JsNumber}.
 
 pub length_computable_typechecks(receiver: ProgressEventInit): Option[Bool] ->
     receiver.length_computable().

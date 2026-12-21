@@ -279,3 +279,18 @@ pub value(): Int ->
 
     assert!(error.message.contains("error example mismatch"));
 }
+
+#[test]
+fn doctest_preserves_imports_and_module_docs_after_formatting() {
+    let body = crate::terlan_syntax::format_source_module(
+        "/** Example */\nmodule docs.Sample.\nimport std.core.String.\npub run(): Int -> 1.",
+    )
+    .unwrap();
+    assert!(body.starts_with("import std.core.String."));
+    assert_eq!(
+        super::temporary_doctest_module_source("docs.Parent", 1, &body),
+        body
+    );
+    let snippet = super::temporary_doctest_module_source("docs.Parent", 1, "\"module example.\"");
+    assert!(snippet.contains("pub run(): Dynamic"));
+}

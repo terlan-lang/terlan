@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Uint16Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Uint16ArrayConstructor
  */
 module std.js.Uint16ArrayConstructor.
-
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Uint16Array}.
 
 pub opaque type Uint16ArrayConstructor.
 

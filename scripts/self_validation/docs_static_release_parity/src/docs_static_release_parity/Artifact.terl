@@ -1,14 +1,14 @@
-/**
- * Shared installed-release discovery and checksum validation for Terlan gates.
- */
-module docs_static_release_parity.Artifact.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
 import std.crypto.Hash.
 import std.io.{Archive, Path}.
 import std.system.{Environment, Platform}.
+
+/**
+ * Shared installed-release discovery and checksum validation for Terlan gates.
+ */
+module docs_static_release_parity.Artifact.
 
 /**
  * Current-host release artifact and installed binary naming contract.

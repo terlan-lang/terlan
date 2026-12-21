@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBVersionChangeEvent
  */
 module std.js.Dom.IDBVersionChangeEvent.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`IDBVersionChangeEvent`** interface of the IndexedDB API indicates that the version of the database has changed, as the result of an IDBOpenDBRequest.upgradeneeded_event event handler function.

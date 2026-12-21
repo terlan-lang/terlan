@@ -1,14 +1,14 @@
-/**
- * Cross-unit origins selected only through the compiler's resolved import map.
- */
-module semantic.ImportOrigins.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.{DeclarationEntities, EntityLookup}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Cross-unit origins selected only through the compiler's resolved import map.
+ */
+module semantic.ImportOrigins.
 
 pub struct Found {
     found: Bool,

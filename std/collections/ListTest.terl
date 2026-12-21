@@ -1,8 +1,8 @@
-module std.collections.ListTest.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
+
+module std.collections.ListTest.
 
 @test
 pub new_starts_empty(): Bool ->

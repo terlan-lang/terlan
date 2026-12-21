@@ -1,8 +1,3 @@
-/**
- * Batched JSON-RPC stdio validation for the installed language server.
- */
-module docs_static_release_parity.editor_release_parity.Lsp.
-
 import docs_static_release_parity.editor_release_parity.Support.
 import std.core.Int.{to_string}.
 import std.core.Option.{None, Some}.
@@ -14,6 +9,11 @@ import std.io.Directory.
 import std.io.File.{read_text, write_text}.
 import std.system.Process.
 import std.system.Process.{EnvironmentEntry, FramedExchange}.
+
+/**
+ * Batched JSON-RPC stdio validation for the installed language server.
+ */
+module docs_static_release_parity.editor_release_parity.Lsp.
 
 pub struct LspSummary {
 

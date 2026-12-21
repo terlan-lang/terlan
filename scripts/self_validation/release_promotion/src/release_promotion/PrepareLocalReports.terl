@@ -1,14 +1,14 @@
-/**
- * First production graph: managed-list evidence and multicore composition.
- * The preceding correctness gates retain their Make owners and still execute.
- */
-module release_promotion.PrepareLocalReports.
-
 import release_promotion.PreparationGraph.Summary.
 import release_promotion.{PreparationContext, PreparationGraph, PrepareManagedList, PrepareMulticoreRelease}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.io.Console.
+
+/**
+ * First production graph: managed-list evidence and multicore composition.
+ * The preceding correctness gates retain their Make owners and still execute.
+ */
+module release_promotion.PrepareLocalReports.
 
 /**
  * Runs the owned local reports after Make has completed their prerequisite gates.

@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DOMStringList
  */
 module std.js.Dom.DOMStringList.
-
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`DOMStringList`** interface is a legacy type returned by some APIs and represents a non-modifiable list of strings (`DOMString`).

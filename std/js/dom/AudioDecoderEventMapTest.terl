@@ -1,3 +1,5 @@
+import std.js.Dom.AudioDecoderEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioDecoderEventMap
  */
 module std.js.Dom.AudioDecoderEventMapTest.
-
-import std.js.Dom.AudioDecoderEventMap.
 
 pub dequeue_typechecks(receiver: AudioDecoderEventMap): std.js.Dom.Event ->
     receiver.dequeue().

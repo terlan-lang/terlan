@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, Always, Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion, Column, Left, Page, Recto, Region, Right, Verso}.
+
 /**
  * The `break-before` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how
  * page, column, or region breaks should behave before a generated box. If there is no generated
@@ -49,9 +52,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BreakBefore.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, Always, Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion, Column, Left, Page, Recto, Region, Right, Verso}.
 
 pub struct Property {
     break_before: Auto | Avoid | Always | All | AvoidPage | Page | Left | Right | Recto | Verso | AvoidColumn | Column | AvoidRegion | Region | Inherit | Initial | Unset | Revert | RevertLayer,

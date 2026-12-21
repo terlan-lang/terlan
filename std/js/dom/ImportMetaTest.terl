@@ -1,3 +1,6 @@
+import std.js.Dom.ImportMeta.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImportMeta
  */
 module std.js.Dom.ImportMetaTest.
-
-import std.js.Dom.ImportMeta.
-import std.js.String.{JsString}.
 
 pub url_typechecks(receiver: ImportMeta): JsString ->
     receiver.url().

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFESpotLightElement
  */
 module std.js.Dom.SVGFESpotLightElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGFESpotLightElement`** interface corresponds to the feSpotLight element.

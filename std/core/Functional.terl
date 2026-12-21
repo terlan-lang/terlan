@@ -1,3 +1,7 @@
+import std.collections.{Iterator, List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
 /**
  * Core functional abstraction traits.
  *
@@ -7,10 +11,6 @@
  * specific runtime representation.
  */
 module std.core.Functional.
-
-import std.collections.{Iterator, List, Set}.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Functor describes values that can map over one contained type parameter.

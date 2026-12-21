@@ -1,9 +1,9 @@
+import installer_contract.Main.
+
 /**
  * Executable tests for the installer contract application module.
  */
 module installer_contract.InstallerContractTest.
-
-import installer_contract.Main.
 
 @test
 pub failure_path_returns_false(): Bool ->

@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.CSSKeyframesRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSKeyframesRule
  */
 module std.js.Dom.CSSKeyframesRuleTest.
-
-import std.core.{Unit}.
-import std.js.Dom.CSSKeyframesRule.
-import std.js.String.{JsString}.
 
 pub css_rules_typechecks(receiver: CSSKeyframesRule): std.js.Dom.CSSRuleList ->
     receiver.css_rules().

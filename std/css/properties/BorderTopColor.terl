@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `border-top-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * color of an element's top
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderTopColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     border_top_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

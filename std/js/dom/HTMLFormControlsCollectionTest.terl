@@ -1,3 +1,5 @@
+import std.js.Dom.HTMLFormControlsCollection.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HTMLFormControlsCollection
  */
 module std.js.Dom.HTMLFormControlsCollectionTest.
-
-import std.js.Dom.HTMLFormControlsCollection.
 
 pub named_item_typechecks(
     receiver: HTMLFormControlsCollection,

@@ -1,3 +1,5 @@
+import std.js.Dom.WEBGL_compressed_texture_s3tc.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WEBGL_compressed_texture_s3tc
  */
 module std.js.Dom.WEBGL_compressed_texture_s3tcTest.
-
-import std.js.Dom.WEBGL_compressed_texture_s3tc.

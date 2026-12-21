@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLAudioElement
  */
 module std.js.Dom.HTMLAudioElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`HTMLAudioElement`** interface provides access to the properties of audio elements, as well as methods to manipulate them.

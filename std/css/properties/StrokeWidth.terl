@@ -1,3 +1,7 @@
+import std.core.Option.{None as Absent, Option, Some}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
+
 /**
  * The `stroke-width` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * width of a stroke applied to the [SVG](https://developer.mozilla.org/en-US/docs/Web/SVG) shape.
@@ -18,10 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.StrokeWidth.
-
-import std.core.Option.{None as Absent, Option, Some}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
 
 pub opaque type Checked = SerializedValue.
 

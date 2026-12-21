@@ -1,3 +1,5 @@
+import std.js.Dom.PerformanceMeasure.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PerformanceMeasure
  */
 module std.js.Dom.PerformanceMeasureTest.
-
-import std.js.Dom.PerformanceMeasure.

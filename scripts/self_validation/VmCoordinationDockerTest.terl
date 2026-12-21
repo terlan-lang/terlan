@@ -1,11 +1,11 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.system.{Environment, Process}.
+
 /**
  * Validates deterministic VM coordination scenarios and optional Docker readiness.
  */
 module scripts.self_validation.VmCoordinationDocker.
-
-import std.core.Option.{Some}.
-import std.core.Result.{Ok}.
-import std.system.{Environment, Process}.
 
 pub struct NetworkScenario {
     name: String,

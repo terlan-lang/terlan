@@ -1,12 +1,12 @@
-/**
- * Native dispatch must retain the applied owner and callback field types.
- */
-module dispatch.GenericCallbacksTest.
-
 import dispatch.Samples.{Offset as Shift, Reading, Sample, Sink, Source, adjust, deliver, fetch}.
 import std.collections.List.
 import std.core.Option.Some.
 import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Native dispatch must retain the applied owner and callback field types.
+ */
+module dispatch.GenericCallbacksTest.
 
 struct Pipeline[T, U] {
     #decode: (List[T]) -> Result[List[U], String],

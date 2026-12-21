@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Blob, FormData, FormDataEntryValue}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface FormData
  */
 module std.js.Dom.FormDataTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Blob, FormData, FormDataEntryValue}.
-import std.js.String.{JsString}.
 
 pub append_typechecks(receiver: FormData, name: JsString, value: Blob | JsString): Unit ->
     receiver.append(name, value).

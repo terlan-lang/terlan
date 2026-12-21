@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Always, AnchorValid, AnchorVisible, NoOverflow}.
+
 /**
  * The `position-visibility` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * enables conditionally hiding an anchor-positioned element depending on, for example, whether it
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PositionVisibility.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Always, AnchorValid, AnchorVisible, NoOverflow}.
 
 pub struct Property {
     position_visibility: Always | AnchorValid | AnchorVisible | NoOverflow | Inherit | Initial | Unset | Revert | RevertLayer,

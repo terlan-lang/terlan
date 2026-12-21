@@ -1,3 +1,8 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.{Option, String}.
+import std.http.{Request, Response}.
+
 /**
  * Portable server-sent event contract.
  *
@@ -7,11 +12,6 @@
  * delegates event framing to its maintained native codec.
  */
 module std.http.Sse.
-
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.{Option, String}.
-import std.http.{Request, Response}.
 
 /**
  * Builds one request's endpoint after route middleware admits it.

@@ -94,18 +94,12 @@ pub(super) fn on_import(source: &str, import: &super::ImportDecl) -> bool {
     let Some(text) = source.get(span.start..span.end) else {
         return true;
     };
-    let before = source[..span.start]
-        .trim_end()
-        .rsplit('\n')
-        .next()
-        .unwrap_or_default();
+    // A header before the import group belongs to the module. Only comments
+    // inside an import or on its trailing line need the original tokens.
     let after = source[span.end..].split('\n').next().unwrap_or_default();
-    before.trim_start().starts_with("//")
-        || before.trim_start().starts_with('%')
-        || before.ends_with("*/")
-        || [text, after]
-            .iter()
-            .any(|s| s.contains("//") || s.contains("/*") || s.contains('%'))
+    [text, after]
+        .iter()
+        .any(|s| s.contains("//") || s.contains("/*") || s.contains('%'))
 }
 
 pub(super) fn restore(input: &str, formatted: String) -> String {
@@ -149,7 +143,7 @@ pub(super) fn restore(input: &str, formatted: String) -> String {
     let mut gaps = BTreeMap::<usize, Vec<(&Token, bool)>>::new();
     for (index, comment) in comments {
         let trailing = index > 0 && !input[before[index - 1].end..comment.start].contains('\n');
-        let offset = if aligned {
+        let offset = if aligned || index == 0 {
             index
         } else if trailing {
             locate(&before, &after, index - 1, true)
@@ -209,13 +203,28 @@ pub(super) fn restore(input: &str, formatted: String) -> String {
                 {
                     result.push('\n');
                 }
-                result.push_str(&indent);
+                if !block {
+                    result.push_str(&indent);
+                }
             }
-            write_comment(&mut result, token, &indent, block);
+            if start == 0 && !doc(token) && token.text.starts_with("/*") {
+                // License notices are verbatim file headers. Promoting one to
+                // documentation would move it below imports on the next pass.
+                result.push_str(&token.text);
+            } else {
+                write_comment(&mut result, token, &indent, block);
+            }
             result.push('\n');
         }
         if !next.is_empty() {
-            if next.starts_with("/**") || (gap.contains("\n\n") && ends_inline) {
+            if next.starts_with("/**")
+                || (gap.contains("\n\n") && ends_inline)
+                || (start == 0
+                    && next.starts_with("import ")
+                    && group
+                        .last()
+                        .is_some_and(|(t, _)| doc(t) || t.text.contains('\n')))
+            {
                 result.push('\n');
             }
             result.push_str(&indent);
@@ -239,24 +248,18 @@ fn write_comment(out: &mut String, token: &Token, indent: &str, block: bool) {
             .trim()
     };
     if block {
-        out.push_str("/**");
-        for line in body.lines() {
-            out.push('\n');
-            out.push_str(indent);
-            out.push_str(" *");
-            let line = if doc(token) {
-                line
-            } else {
-                line.trim().strip_prefix('*').unwrap_or(line).trim()
-            };
-            if !line.is_empty() {
-                out.push(' ');
-                out.push_str(line);
+        let lines = body.lines().map(|line| {
+            if doc(token) {
+                return line;
             }
-        }
-        out.push('\n');
-        out.push_str(indent);
-        out.push_str(" */");
+            // Remove the margin and one separator, keeping example indentation.
+            let line = line.trim();
+            match line.strip_prefix('*') {
+                Some(rest) => rest.strip_prefix(' ').unwrap_or(rest),
+                None => line,
+            }
+        });
+        write_block(out, indent, lines);
     } else {
         out.push_str("//");
         if !body.is_empty() {
@@ -264,6 +267,28 @@ fn write_comment(out: &mut String, token: &Token, indent: &str, block: bool) {
             out.push_str(body);
         }
     }
+}
+
+/// Render both parsed documentation and standalone blocks with one margin.
+pub(super) fn write_block<'a>(
+    out: &mut String,
+    indent: &str,
+    lines: impl Iterator<Item = &'a str>,
+) {
+    out.push_str(indent);
+    out.push_str("/**");
+    for line in lines {
+        out.push('\n');
+        out.push_str(indent);
+        out.push_str(" *");
+        if !line.is_empty() {
+            out.push(' ');
+            out.push_str(line);
+        }
+    }
+    out.push('\n');
+    out.push_str(indent);
+    out.push_str(" */");
 }
 
 #[cfg(test)]
@@ -350,6 +375,32 @@ pub sum(): Int ->
     }
 
     #[test]
+    fn license_stays_above_imports_and_docs_follow_them() {
+        for license in [
+            "/*\n * Copyright 2026\n */",
+            "/**\n * SPDX-License-Identifier: MIT\n */",
+        ] {
+            let printed = twice(&format!(
+                "{license}\n\n/** App */\nmodule app.\nimport x.Foo.\npub main(): Int -> 2."
+            ));
+            assert!(
+                printed.starts_with(&format!(
+                    "{license}\n\nimport x.Foo.\n\n/**\n * App\n */\nmodule app."
+                )),
+                "{printed}"
+            );
+        }
+    }
+
+    #[test]
+    fn blocks_preserve_indented_examples_and_blank_lines() {
+        let printed = twice("module demo.\npub a(): Int ->\n    /* Example\n     *\n     *     keep indent\n     */\n    42. //ok");
+        assert!(printed.contains(
+            "->\n\n    /**\n     * Example\n     *\n     *     keep indent\n     */\n    42. // ok"
+        ));
+    }
+
+    #[test]
     fn scripts_retain_shebang_and_utf8_comment_offsets() {
         let printed =
             format_script_source("#!/usr/bin/env terlc\n//input\nx = \"α\"; //letter\nx.").unwrap();
@@ -381,7 +432,8 @@ pub sum(): Int ->
         assert_eq!(run(&["--write".into(), path.clone()]), ExitCode::SUCCESS);
         let text = fs::read_to_string(&file).unwrap();
         assert!(
-            text.starts_with("#!/usr/bin/env terlc\n\n/**\n * Script\n */\n"),
+            text.starts_with("#!/usr/bin/env terlc\nimport ")
+                && text.contains("\n\n/**\n * Script\n */\n\n42."),
             "{text}"
         );
         assert!(

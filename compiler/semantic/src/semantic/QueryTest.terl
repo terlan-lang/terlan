@@ -1,8 +1,3 @@
-/**
- * Real compiler facts, scoped references, bounded pages and stale continuation tests.
- */
-module semantic.QueryTest.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.SourceSet.{Input}.
 import semantic.{Catalog, JsonRules, Query, QueryRequest, Snapshot, SourceSet}.
@@ -13,6 +8,11 @@ import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Real compiler facts, scoped references, bounded pages and stale continuation tests.
+ */
+module semantic.QueryTest.
 
 struct Fixture {
     root: String,

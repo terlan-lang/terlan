@@ -1,3 +1,5 @@
+import std.js.ArrayBufferTypes.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ArrayBufferTypes
  */
 module std.js.ArrayBufferTypesTest.
-
-import std.js.ArrayBufferTypes.
 
 pub array_buffer_typechecks(receiver: ArrayBufferTypes): std.js.ArrayBuffer ->
     receiver.array_buffer().

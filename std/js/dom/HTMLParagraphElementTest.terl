@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLParagraphElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLParagraphElement
  */
 module std.js.Dom.HTMLParagraphElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLParagraphElement}.
-import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLParagraphElement): JsString ->
     receiver.align().

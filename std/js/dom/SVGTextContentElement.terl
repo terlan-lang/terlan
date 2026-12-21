@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMPoint, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGTextContentElement
  */
 module std.js.Dom.SVGTextContentElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMPoint, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGTextContentElement`** interface is implemented by elements that support rendering child text content.

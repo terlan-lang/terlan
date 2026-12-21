@@ -1,9 +1,9 @@
-module std.core.StringInterpolationTest.
-
 import std.core.Result.{Ok}.
 import std.core.String.{Show}.
 import std.data.Json.
 import std.test.Test.{assert_equal}.
+
+module std.core.StringInterpolationTest.
 
 struct Label {
     value: Int,

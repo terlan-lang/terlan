@@ -1,3 +1,7 @@
+import std.collections.Index.{IndexGet}.
+import std.collections.{Iterable, Iterator, List}.
+import std.js.ReadonlyArray.
+
 /**
  * JavaScript-native array wrapper.
  *
@@ -7,10 +11,6 @@
  * when they need JavaScript interop shape.
  */
 module std.js.Array.
-
-import std.collections.Index.{IndexGet}.
-import std.collections.{Iterable, Iterator, List}.
-import std.js.ReadonlyArray.
 
 /**
  * Represents a JavaScript-native array value.

@@ -1,3 +1,6 @@
+import std.js.Dom.{ResizeObserverEntry, ResizeObserverSize}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ResizeObserverEntry
  */
 module std.js.Dom.ResizeObserverEntryTest.
-
-import std.js.Dom.{ResizeObserverEntry, ResizeObserverSize}.
-import std.js.{Array}.
 
 pub border_box_size_typechecks(receiver: ResizeObserverEntry): Array[ResizeObserverSize] ->
     receiver.border_box_size().

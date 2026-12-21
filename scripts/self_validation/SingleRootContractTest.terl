@@ -1,13 +1,13 @@
-/**
- * Proves release entrypoints remain owned by the published repository root.
- */
-module scripts.self_validation.SingleRootContract.
-
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
+
+/**
+ * Proves release entrypoints remain owned by the published repository root.
+ */
+module scripts.self_validation.SingleRootContract.
 
 repository_contract_holds(root: String): Bool ->
     let makefile = read_text(child(root, "Makefile"));

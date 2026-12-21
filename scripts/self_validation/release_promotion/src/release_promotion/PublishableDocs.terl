@@ -1,14 +1,14 @@
-/**
- * Loads the exact public documentation set bound into a release candidate.
- */
-module release_promotion.PublishableDocs.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
 import std.io.File.
+
+/**
+ * Loads the exact public documentation set bound into a release candidate.
+ */
+module release_promotion.PublishableDocs.
 
 pub struct Manifest {
 

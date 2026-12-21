@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Block, Both, Inline, None, Pair, X, Y}.
+
 /**
  * The `scroll-snap-type` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property is set on
  * a `scroll container`, opting it into scroll snapping by setting the direction and strictness of
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollSnapType.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Block, Both, Inline, None, Pair, X, Y}.
 
 pub struct Property {
     scroll_snap_type: None | X | Y | Block | Inline | Both | Pair | Inherit | Initial | Unset | Revert | RevertLayer,

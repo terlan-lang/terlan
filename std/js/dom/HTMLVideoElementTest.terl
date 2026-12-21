@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLVideoElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLVideoElement
  */
 module std.js.Dom.HTMLVideoElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLVideoElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub disable_picture_in_picture_typechecks(receiver: HTMLVideoElement): Bool ->
     receiver.disable_picture_in_picture().

@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ProgressEvent
  */
 module std.js.Dom.ProgressEvent.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`ProgressEvent`** interface represents events that measure the progress of an underlying process, like an HTTP request (e.g., an `XMLHttpRequest`, or the loading of the underlying resource of an img, audio, video, style or link).

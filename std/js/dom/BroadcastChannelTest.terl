@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{BroadcastChannel, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface BroadcastChannel
  */
 module std.js.Dom.BroadcastChannelTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{BroadcastChannel, EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: BroadcastChannel): JsString ->
     receiver.name().

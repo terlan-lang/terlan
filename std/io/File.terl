@@ -1,3 +1,6 @@
+import std.core.{Error, Result, Unit}.
+import std.vm.Bytes.
+
 /**
  * Portable filesystem access.
  *
@@ -6,9 +9,6 @@
  * errors into the neutral `FileError` values defined here.
  */
 module std.io.File.
-
-import std.core.{Error, Result, Unit}.
-import std.vm.Bytes.
 
 /**
  * The file path did not resolve to an existing file.

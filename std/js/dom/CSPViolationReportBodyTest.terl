@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.CSPViolationReportBody.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface CSPViolationReportBody
  */
 module std.js.Dom.CSPViolationReportBodyTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSPViolationReportBody.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub blocked_url_typechecks(receiver: CSPViolationReportBody): Option[JsString] ->
     receiver.blocked_url().

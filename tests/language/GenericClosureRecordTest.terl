@@ -1,6 +1,6 @@
-module tests.language.GenericClosureRecordTest.
-
 import std.collections.List.
+
+module tests.language.GenericClosureRecordTest.
 
 type Fragment = {text: String, values: List[Int]}.
 

@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.CompileError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface CompileError
  */
 module std.js.Dom.WebAssembly.CompileErrorTest.
-
-import std.js.Dom.WebAssembly.CompileError.

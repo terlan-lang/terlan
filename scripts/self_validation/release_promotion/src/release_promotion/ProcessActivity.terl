@@ -1,9 +1,3 @@
-/**
- * Validates observations, not successful-build identities. Expected nonzero
- * exits and failed command probes remain distinguishable from missing records.
- */
-module release_promotion.ProcessActivity.
-
 import release_promotion.ActivityField.{flag, hex, integer, nullable, put_count}.
 import release_promotion.OwnerStorage.
 import std.collections.Map.
@@ -11,6 +5,12 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains}.
 import std.data.Json.
+
+/**
+ * Validates observations, not successful-build identities. Expected nonzero
+ * exits and failed command probes remain distinguishable from missing records.
+ */
+module release_promotion.ProcessActivity.
 
 struct Event {
     attempt: String,

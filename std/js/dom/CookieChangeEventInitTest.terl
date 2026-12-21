@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{CookieChangeEventInit, CookieList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CookieChangeEventInit
  */
 module std.js.Dom.CookieChangeEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.{CookieChangeEventInit, CookieList}.
 
 pub changed_typechecks(receiver: CookieChangeEventInit): Option[CookieList] ->
     receiver.changed().

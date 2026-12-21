@@ -1,3 +1,5 @@
+import std.js.Dom.RTCRtpSendParameters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCRtpSendParameters
  */
 module std.js.Dom.RTCRtpSendParametersTest.
-
-import std.js.Dom.RTCRtpSendParameters.
 
 pub encodings_typechecks(
     receiver: RTCRtpSendParameters,

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGEllipseElement
  */
 module std.js.Dom.SVGEllipseElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGEllipseElement`** interface provides access to the properties of ellipse elements.

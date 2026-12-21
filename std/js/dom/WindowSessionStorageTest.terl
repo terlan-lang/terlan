@@ -1,3 +1,5 @@
+import std.js.Dom.WindowSessionStorage.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WindowSessionStorage
  */
 module std.js.Dom.WindowSessionStorageTest.
-
-import std.js.Dom.WindowSessionStorage.
 
 pub session_storage_typechecks(receiver: WindowSessionStorage): std.js.Dom.Storage ->
     receiver.session_storage().

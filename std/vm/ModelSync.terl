@@ -1,3 +1,5 @@
+import std.vm.PersistentActor.{ActorId}.
+
 /**
  * Terlan VM model synchronization contract.
  *
@@ -7,8 +9,6 @@
  * mechanics; Terlan code owns when to build and pass these descriptors.
  */
 module std.vm.ModelSync.
-
-import std.vm.PersistentActor.{ActorId}.
 
 /**
  * Key represents one synchronized model row.

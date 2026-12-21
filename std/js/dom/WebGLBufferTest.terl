@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLBuffer.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLBuffer
  */
 module std.js.Dom.WebGLBufferTest.
-
-import std.js.Dom.WebGLBuffer.

@@ -1,3 +1,5 @@
+import std.js.Dom.RadioNodeList.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RadioNodeList
  */
 module std.js.Dom.RadioNodeListTest.
-
-import std.js.Dom.RadioNodeList.
 
 pub value_typechecks(receiver: RadioNodeList): std.js.String.JsString ->
     receiver.value().

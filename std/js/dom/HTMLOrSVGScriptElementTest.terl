@@ -1,3 +1,5 @@
+import std.js.Dom.HTMLOrSVGScriptElement.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface HTMLOrSVGScriptElement
  */
 module std.js.Dom.HTMLOrSVGScriptElementTest.
-
-import std.js.Dom.HTMLOrSVGScriptElement.

@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
+
 /**
  * The `fill-opacity` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * opacity of the painting operation (color, gradient, pattern, etc.) applied to SVG shapes or text
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FillOpacity.
-
-import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     fill_opacity: Float | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

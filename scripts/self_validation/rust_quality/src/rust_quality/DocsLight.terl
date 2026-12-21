@@ -1,8 +1,3 @@
-/**
- * Validates repository Markdown whitespace through the sealed AOT tool.
- */
-module rust_quality.DocsLight.
-
 import rust_quality.{CargoMetadata, SourceInventory}.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Int, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.TextFile.
 import std.io.{Directory, File}.
+
+/**
+ * Validates repository Markdown whitespace through the sealed AOT tool.
+ */
+module rust_quality.DocsLight.
 
 @pure
 markdown_paths(root: String, paths: List[String], output: List[String]): List[String] ->

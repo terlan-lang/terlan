@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, RTCDtlsTransport}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCDtlsTransport
  */
 module std.js.Dom.RTCDtlsTransportTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, RTCDtlsTransport}.
-import std.js.String.{JsString}.
 
 pub ice_transport_typechecks(receiver: RTCDtlsTransport): std.js.Dom.RTCIceTransport ->
     receiver.ice_transport().

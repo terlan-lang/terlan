@@ -21,9 +21,10 @@ pub(super) fn lower_module(
 ) -> LalrpopLoweringResult<Module> {
     let context = LalrpopLoweringContext::new(source);
     let declarations = output.root.children.get(1..).unwrap_or_default();
-    let docs = module_docs(tokens);
-    reject_misplaced_module_docs(tokens, &output.root.children[0])?;
-    let item_docs = declaration_docs(tokens, &output.root.children[0], declarations);
+    let header = &output.root.children[0];
+    reject_misplaced_module_docs(tokens, header)?;
+    let (docs, docs_end) = module_docs(source, tokens, header, declarations);
+    let item_docs = declaration_docs(tokens, header.span.end.max(docs_end), declarations);
     let mut lowered = Vec::with_capacity(declarations.len());
     let mut declaration_annotations = Vec::with_capacity(declarations.len());
     for (node, docs) in declarations.iter().zip(item_docs) {
@@ -127,31 +128,74 @@ fn split_annotations(node: &LalrpopSyntaxNode) -> (&[LalrpopSyntaxNode], &Lalrpo
     (&node.children[..count], node)
 }
 
-fn module_docs(tokens: &[Token]) -> Vec<String> {
-    tokens
+/// Module docs follow the import group. Also accept headers from module-first
+/// files so formatting can migrate them without changing documentation owners.
+fn module_docs(
+    source: &str,
+    tokens: &[Token],
+    header: &LalrpopSyntaxNode,
+    declarations: &[LalrpopSyntaxNode],
+) -> (Vec<String>, usize) {
+    let script = header.span.end == 0;
+    let imports = &declarations[..declarations
         .iter()
-        .take_while(|token| {
-            matches!(
+        .take_while(|item| item.kind == Kind::ImportDeclaration)
+        .count()];
+    let first = imports.iter().find(|item| item.span.end > 0);
+    let last = imports.last();
+    let start = first.map_or(0, |item| item.span.start);
+    let end_imports = last.map_or(0, |item| item.span.end);
+    let mut docs = Vec::new();
+    let mut end = 0;
+    for (i, token) in tokens.iter().enumerate() {
+        if token.start >= header.span.end.max(end_imports)
+            && (!script
+                || !matches!(
+                    token.kind,
+                    TokenKind::Comment | TokenKind::DocBlockComment | TokenKind::ModuleDocComment
+                ))
+        {
+            break;
+        }
+        if (start..end_imports).contains(&token.start)
+            || !matches!(
                 token.kind,
-                TokenKind::Comment | TokenKind::ModuleDocComment | TokenKind::DocBlockComment
+                TokenKind::DocBlockComment | TokenKind::ModuleDocComment
             )
-        })
-        .filter(|token| {
-            matches!(
-                token.kind,
-                TokenKind::ModuleDocComment | TokenKind::DocBlockComment
-            )
-        })
-        .map(|token| token.text.clone())
-        .collect()
+        {
+            continue;
+        }
+        if i == 0 && is_license_header(&token.text) {
+            continue;
+        }
+        if script && end_imports > 0 && token.start >= end_imports {
+            // With no named module, a blank line separates the script header
+            // from declaration docs, which stay adjacent to their declaration.
+            let next = tokens.get(i + 1).map_or(source.len(), |next| next.start);
+            if source[token.end..next].matches('\n').count() < 2 {
+                break;
+            }
+        }
+        docs.push(token.text.clone());
+        end = token.end;
+    }
+    (docs, end)
+}
+
+fn is_license_header(text: &str) -> bool {
+    text.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with("SPDX-License-Identifier:")
+            || line.starts_with("Copyright ")
+            || line.starts_with("@license ")
+    })
 }
 
 fn declaration_docs(
     tokens: &[Token],
-    module: &LalrpopSyntaxNode,
+    mut previous_end: usize,
     declarations: &[LalrpopSyntaxNode],
 ) -> Vec<Vec<String>> {
-    let mut previous_end = module.span.end;
     declarations
         .iter()
         .map(|declaration| {
@@ -169,7 +213,7 @@ fn declaration_docs(
                 })
                 .map(|token| token.text.clone())
                 .collect();
-            previous_end = declaration.span.end;
+            previous_end = previous_end.max(declaration.span.end);
             docs
         })
         .collect()

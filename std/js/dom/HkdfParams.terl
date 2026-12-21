@@ -1,3 +1,5 @@
+import std.js.Dom.{BufferSource}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HkdfParams
  */
 module std.js.Dom.HkdfParams.
-
-import std.js.Dom.{BufferSource}.
 
 pub opaque type HkdfParams.
 

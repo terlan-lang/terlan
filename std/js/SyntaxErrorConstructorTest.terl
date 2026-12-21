@@ -1,3 +1,5 @@
+import std.js.SyntaxErrorConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SyntaxErrorConstructor
  */
 module std.js.SyntaxErrorConstructorTest.
-
-import std.js.SyntaxErrorConstructor.
 
 pub prototype_typechecks(receiver: SyntaxErrorConstructor): std.js.SyntaxError ->
     receiver.prototype().

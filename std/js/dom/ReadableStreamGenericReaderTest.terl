@@ -1,3 +1,5 @@
+import std.js.Dom.ReadableStreamGenericReader.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadableStreamGenericReader
  */
 module std.js.Dom.ReadableStreamGenericReaderTest.
-
-import std.js.Dom.ReadableStreamGenericReader.
 
 pub closed_typechecks(receiver: ReadableStreamGenericReader): std.js.Promise[std.core.Unit] ->
     receiver.closed().

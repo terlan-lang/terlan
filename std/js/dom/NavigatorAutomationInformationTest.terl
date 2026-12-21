@@ -1,3 +1,5 @@
+import std.js.Dom.NavigatorAutomationInformation.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NavigatorAutomationInformation
  */
 module std.js.Dom.NavigatorAutomationInformationTest.
-
-import std.js.Dom.NavigatorAutomationInformation.
 
 pub webdriver_typechecks(receiver: NavigatorAutomationInformation): Bool ->
     receiver.webdriver().

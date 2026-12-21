@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.CacheQueryOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CacheQueryOptions
  */
 module std.js.Dom.CacheQueryOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.CacheQueryOptions.
 
 pub ignore_method_typechecks(receiver: CacheQueryOptions): Option[Bool] ->
     receiver.ignore_method().

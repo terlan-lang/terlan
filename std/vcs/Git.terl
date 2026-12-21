@@ -1,9 +1,9 @@
+import std.core.{Error, Result}.
+
 /**
  * Typed Git repository identity for deterministic build and release tooling.
  */
 module std.vcs.Git.
-
-import std.core.{Error, Result}.
 
 /**
  * One full revision and the exact tracked/untracked source-tree digest.

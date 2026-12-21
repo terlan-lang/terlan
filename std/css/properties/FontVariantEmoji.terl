@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Emoji, Normal, TextKeyword, Unicode}.
+
 /**
  * The `font-variant-emoji` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the default presentation style for displaying emojis.
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontVariantEmoji.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Emoji, Normal, TextKeyword, Unicode}.
 
 pub struct Property {
     font_variant_emoji: Normal | TextKeyword | Emoji | Unicode | Inherit | Initial | Unset | Revert | RevertLayer,

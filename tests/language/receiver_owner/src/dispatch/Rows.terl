@@ -1,7 +1,7 @@
-module dispatch.Rows.
-
 import std.core.Option.
 import std.core.Option.{Some}.
+
+module dispatch.Rows.
 
 pub struct Field[V, M] {
     value: V,

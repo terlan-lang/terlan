@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Attr, DOMTokenList, EventListenerOrEventListenerObject, HTMLCollectionOf, ScrollToOptions, ShadowRoot}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface Element
  */
 module std.js.Dom.Element.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Attr, DOMTokenList, EventListenerOrEventListenerObject, HTMLCollectionOf, ScrollToOptions, ShadowRoot}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * **`Element`** is the most general base class from which all element objects (i.e., objects that represent elements) in a Document inherit.

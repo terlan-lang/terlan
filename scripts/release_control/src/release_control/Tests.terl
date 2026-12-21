@@ -1,11 +1,11 @@
+import release_control.{Status, Support, Tag, Version}.
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+
 /**
  * Offline release state-machine regressions.
  */
 module release_control.Tests.
-
-import release_control.{Status, Support, Tag, Version}.
-import std.core.Result.{Err, Ok}.
-import std.data.Json.
 
 job(name: String, status: String, conclusion: String): Json ->
     Json.object()

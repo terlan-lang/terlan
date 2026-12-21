@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `stroke-dasharray` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines a
  * pattern of dashes and gaps used in the painting of the
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.StrokeDasharray.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     stroke_dasharray: None | Length | Percentage | Float | Inherit | Initial | Unset | Revert | RevertLayer,

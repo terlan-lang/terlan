@@ -1,3 +1,7 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.Result.{Err, Ok, Result}.
+
 /**
  * Core float conformance helpers.
  *
@@ -5,10 +9,6 @@
  * implementations for primitive `Float`.
  */
 module std.core.Float.
-
-import std.core.Option.{None, Option, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Returns whether two finite `Float` values are equal.

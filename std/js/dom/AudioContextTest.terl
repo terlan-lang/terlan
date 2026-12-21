@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioContext, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface AudioContext
  */
 module std.js.Dom.AudioContextTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioContext, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub base_latency_typechecks(receiver: AudioContext): JsNumber ->
     receiver.base_latency().

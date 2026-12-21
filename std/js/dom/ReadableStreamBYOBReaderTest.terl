@@ -1,3 +1,5 @@
+import std.js.Dom.ReadableStreamBYOBReader.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadableStreamBYOBReader
  */
 module std.js.Dom.ReadableStreamBYOBReaderTest.
-
-import std.js.Dom.ReadableStreamBYOBReader.
 
 pub release_lock_typechecks(receiver: ReadableStreamBYOBReader): std.core.Unit ->
     receiver.release_lock().

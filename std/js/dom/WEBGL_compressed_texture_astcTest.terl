@@ -1,3 +1,5 @@
+import std.js.Dom.WEBGL_compressed_texture_astc.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WEBGL_compressed_texture_astc
  */
 module std.js.Dom.WEBGL_compressed_texture_astcTest.
-
-import std.js.Dom.WEBGL_compressed_texture_astc.
 
 pub get_supported_profiles_typechecks(
     receiver: WEBGL_compressed_texture_astc,

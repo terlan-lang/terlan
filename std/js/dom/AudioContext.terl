@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface AudioContext
  */
 module std.js.Dom.AudioContext.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The `AudioContext` interface represents an audio-processing graph built from audio modules linked together, each represented by an AudioNode.

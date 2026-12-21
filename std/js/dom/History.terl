@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface History
  */
 module std.js.Dom.History.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`History`** interface of the History API allows manipulation of the browser _session history_, that is the pages visited in the tab or frame that the current page is loaded in.

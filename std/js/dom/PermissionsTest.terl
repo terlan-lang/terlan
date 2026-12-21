@@ -1,3 +1,5 @@
+import std.js.Dom.Permissions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Permissions
  */
 module std.js.Dom.PermissionsTest.
-
-import std.js.Dom.Permissions.
 
 pub query_typechecks(
     receiver: Permissions,

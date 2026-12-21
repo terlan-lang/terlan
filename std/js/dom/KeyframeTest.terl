@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.Keyframe.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Keyframe
  */
 module std.js.Dom.KeyframeTest.
-
-import std.core.{Option}.
-import std.js.Dom.Keyframe.
 
 pub easing_typechecks(receiver: Keyframe): Option[std.js.String.JsString] ->
     receiver.easing().

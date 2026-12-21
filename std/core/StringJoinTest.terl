@@ -1,10 +1,10 @@
+import std.collections.List.
+import std.core.String.{ConcatStrings, JoinStrings}.
+
 /**
  * Executable standard-library validation for deterministic string joining.
  */
 module std.core.StringJoinTest.
-
-import std.collections.List.
-import std.core.String.{ConcatStrings, JoinStrings}.
 
 @test
 pub separator_is_placed_only_between_values(): Bool ->

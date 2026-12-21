@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CacheStorage
  */
 module std.js.Dom.CacheStorage.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`CacheStorage`** interface represents the storage for Cache objects.

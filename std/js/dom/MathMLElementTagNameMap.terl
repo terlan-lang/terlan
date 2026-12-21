@@ -1,3 +1,5 @@
+import std.js.Dom.{MathMLElement}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MathMLElementTagNameMap
  */
 module std.js.Dom.MathMLElementTagNameMap.
-
-import std.js.Dom.{MathMLElement}.
 
 pub opaque type MathMLElementTagNameMap.
 

@@ -1,3 +1,5 @@
+import std.js.Dom.PerformanceEntryList.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PerformanceEntryList
  */
 module std.js.Dom.PerformanceEntryListTest.
-
-import std.js.Dom.PerformanceEntryList.

@@ -1,3 +1,6 @@
+import std.js.Dom.{DOMHighResTimeStamp}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PerformanceEntry
  */
 module std.js.Dom.PerformanceEntry.
-
-import std.js.Dom.{DOMHighResTimeStamp}.
-import std.js.String.{JsString}.
 
 /**
  * The **`PerformanceEntry`** object encapsulates a single performance metric that is part of the browser's performance timeline.

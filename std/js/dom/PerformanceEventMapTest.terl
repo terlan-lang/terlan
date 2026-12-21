@@ -1,3 +1,5 @@
+import std.js.Dom.PerformanceEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceEventMap
  */
 module std.js.Dom.PerformanceEventMapTest.
-
-import std.js.Dom.PerformanceEventMap.
 
 pub resourcetimingbufferfull_typechecks(receiver: PerformanceEventMap): std.js.Dom.Event ->
     receiver.resourcetimingbufferfull().

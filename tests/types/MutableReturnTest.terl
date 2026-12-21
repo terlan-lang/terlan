@@ -1,6 +1,6 @@
-module types.MutableReturnTest.
-
 import std.collections.Index.{IndexGet, IndexSet}.
+
+module types.MutableReturnTest.
 
 pub struct Gauge {
     reading: Int,

@@ -1,9 +1,3 @@
-/**
- * Exercises the real publisher with isolated local Git/GitHub/VM stand-ins.
- * No test contacts GitHub or writes into the repository's release distribution.
- */
-module release_promotion.PublicationChecks.
-
 import release_promotion.DownloadChecks.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
@@ -12,6 +6,12 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
+
+/**
+ * Exercises the real publisher with isolated local Git/GitHub/VM stand-ins.
+ * No test contacts GitHub or writes into the repository's release distribution.
+ */
+module release_promotion.PublicationChecks.
 
 child(root: String, path: String): String ->
     String.concat([root, "/", path]).

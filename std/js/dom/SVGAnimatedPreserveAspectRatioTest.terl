@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAnimatedPreserveAspectRatio, SVGPreserveAspectRatio}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedPreserveAspectRatio
  */
 module std.js.Dom.SVGAnimatedPreserveAspectRatioTest.
-
-import std.js.Dom.{SVGAnimatedPreserveAspectRatio, SVGPreserveAspectRatio}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedPreserveAspectRatio): SVGPreserveAspectRatio ->
     receiver.anim_val().

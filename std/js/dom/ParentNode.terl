@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Element, Node}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ParentNode
  */
 module std.js.Dom.ParentNode.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Element, Node}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub opaque type ParentNode.
 

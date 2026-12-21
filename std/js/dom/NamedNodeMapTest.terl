@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{Attr, NamedNodeMap}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface NamedNodeMap
  */
 module std.js.Dom.NamedNodeMapTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Attr, NamedNodeMap}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: NamedNodeMap): JsNumber ->
     receiver.length().

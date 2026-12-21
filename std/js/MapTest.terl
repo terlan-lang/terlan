@@ -1,3 +1,5 @@
+import std.js.Map.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Map
  */
 module std.js.MapTest.
-
-import std.js.Map.
 
 pub clear_typechecks[K, V](receiver: Map[K, V]): std.core.Unit ->
     receiver.clear().

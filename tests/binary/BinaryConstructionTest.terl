@@ -1,8 +1,8 @@
-module tests.binary.BinaryConstructionTest.
-
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_bytes}.
 import std.vm.Bytes.{from_list}.
+
+module tests.binary.BinaryConstructionTest.
 
 @test
 pub fixed_integer_layout_constructs_big_endian_bitstring(): Bool ->

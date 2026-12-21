@@ -1,5 +1,3 @@
-module tests.language.VmPortProgressTest.
-
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
@@ -7,6 +5,8 @@ import std.system.Process.{command}.
 import std.vm.Port.{Command, EnvVar, close, open, read}.
 import std.vm.Process.{Process}.
 import std.vm.{Bytes, Message, Process, Timeout}.
+
+module tests.language.VmPortProgressTest.
 
 type Request = {reply: Process[Bool], path: String}.
 

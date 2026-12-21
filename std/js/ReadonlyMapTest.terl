@@ -1,3 +1,5 @@
+import std.js.ReadonlyMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadonlyMap
  */
 module std.js.ReadonlyMapTest.
-
-import std.js.ReadonlyMap.
 
 pub get_typechecks[K, V](receiver: ReadonlyMap[K, V], key: K): std.core.Option[V] ->
     receiver.get(key).

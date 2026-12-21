@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.AudioBuffer.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface AudioBuffer
  */
 module std.js.Dom.AudioBufferTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.AudioBuffer.
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Float32Array}.
 
 pub duration_typechecks(receiver: AudioBuffer): JsNumber ->
     receiver.duration().

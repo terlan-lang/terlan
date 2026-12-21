@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SourceBuffer}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SourceBuffer
  */
 module std.js.Dom.SourceBufferTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SourceBuffer}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub append_window_end_typechecks(receiver: SourceBuffer): JsNumber ->
     receiver.append_window_end().

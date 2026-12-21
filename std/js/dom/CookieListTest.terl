@@ -1,3 +1,5 @@
+import std.js.Dom.CookieList.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface CookieList
  */
 module std.js.Dom.CookieListTest.
-
-import std.js.Dom.CookieList.

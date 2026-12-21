@@ -6,6 +6,8 @@ use std::process::ExitCode;
 use crate::runtime::vm::process::VmProcessId;
 use crate::runtime::vm::pure_native::PureNativeExecutionRuntime;
 use crate::support::test_fs::TestDirectory;
+use crate::terlan_syntax::lalrpop_boundary::parse_lalrpop_module_syntax;
+use crate::terlan_syntax::lalrpop_syntax::LalrpopSyntaxNodeKind;
 use crate::{CliCommand, CliState};
 
 use super::*;
@@ -50,12 +52,15 @@ impl Fixture {
                 include_str!("../../../../tests/fixtures/direct_conditions.terl"),
             ),
         ] {
-            let header = format!("module {module}.\n\nimport std.vm.Process.\n");
-            program.push_str(
-                fixture
-                    .strip_prefix(&header)
-                    .expect("fixture module header"),
-            );
+            let parsed = parse_lalrpop_module_syntax(fixture).expect("parse direct fixture");
+            assert_eq!(parsed.module_name, module);
+            // Semantic function spans start at the name, after the visibility modifier.
+            let nodes = &parsed.root.children;
+            let header_end = nodes[1..]
+                .iter()
+                .take_while(|node| node.kind == LalrpopSyntaxNodeKind::ImportDeclaration)
+                .fold(nodes[0].span.end, |end, node| end.max(node.span.end));
+            program.push_str(&fixture[header_end..]);
         }
         fs::write(&source, program).expect("write compiled boundary source");
         let output = directory.join("build");
@@ -104,7 +109,7 @@ impl Fixture {
             .exports
             .iter()
             .find(|entry| entry.name == format!("direct_boundary.{name}/{}", args.len()))
-            .expect("fixture export")
+            .unwrap_or_else(|| panic!("missing fixture export {name}/{}", args.len()))
             .id;
         let request = self
             .runtime

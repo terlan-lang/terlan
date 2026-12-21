@@ -1,3 +1,5 @@
+import std.js.Dom.GLint64.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface GLint64
  */
 module std.js.Dom.GLint64Test.
-
-import std.js.Dom.GLint64.

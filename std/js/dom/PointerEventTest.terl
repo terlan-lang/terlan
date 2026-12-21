@@ -1,3 +1,7 @@
+import std.js.Dom.PointerEvent.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PointerEvent
  */
 module std.js.Dom.PointerEventTest.
-
-import std.js.Dom.PointerEvent.
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 pub altitude_angle_typechecks(receiver: PointerEvent): JsNumber ->
     receiver.altitude_angle().

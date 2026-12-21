@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Caption, Icon, Menu, MessageBox, SmallCaption, StatusBar}.
+
 /**
  * The `font` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Font.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Caption, Icon, Menu, MessageBox, SmallCaption, StatusBar}.
 
 pub struct Property {
     font: Caption | Icon | Menu | MessageBox | SmallCaption | StatusBar | Inherit | Initial | Unset | Revert | RevertLayer,

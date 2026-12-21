@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SharedWorker}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SharedWorker
  */
 module std.js.Dom.SharedWorkerTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SharedWorker}.
-import std.js.String.{JsString}.
 
 pub port_typechecks(receiver: SharedWorker): std.js.Dom.MessagePort ->
     receiver.port().

@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{CSSNumberish}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AnimationPlaybackEvent
  */
 module std.js.Dom.AnimationPlaybackEvent.
-
-import std.core.{Option}.
-import std.js.Dom.{CSSNumberish}.
 
 /**
  * The AnimationPlaybackEvent interface of the Web Animations API represents animation events.

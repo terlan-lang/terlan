@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.ErrorEventInit.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ErrorEventInit
  */
 module std.js.Dom.ErrorEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.ErrorEventInit.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub colno_typechecks(receiver: ErrorEventInit): Option[JsNumber] ->
     receiver.colno().

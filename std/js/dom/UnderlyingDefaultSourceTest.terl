@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.UnderlyingDefaultSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface UnderlyingDefaultSource
  */
 module std.js.Dom.UnderlyingDefaultSourceTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.UnderlyingDefaultSource.
 
 pub cancel_typechecks[R](
     receiver: UnderlyingDefaultSource[R],

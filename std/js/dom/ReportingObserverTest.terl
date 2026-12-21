@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.ReportingObserver.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ReportingObserver
  */
 module std.js.Dom.ReportingObserverTest.
-
-import std.core.{Unit}.
-import std.js.Dom.ReportingObserver.
 
 pub disconnect_typechecks(receiver: ReportingObserver): Unit ->
     receiver.disconnect().

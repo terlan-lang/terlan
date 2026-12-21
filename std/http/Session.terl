@@ -1,3 +1,10 @@
+import std.core.Option.{None, Some}.
+import std.core.{Effect, Option, String, Unit}.
+import std.crypto.Entropy.
+import std.encoding.Base64.
+import std.http.Cookies.{delete_header, set_header_with_options}.
+import std.http.{Request, Response}.
+
 /**
  * Portable HTTP session contract.
  *
@@ -8,13 +15,6 @@
  * entropy and atomically reserve or replace source-selected identities.
  */
 module std.http.Session.
-
-import std.core.Option.{None, Some}.
-import std.core.{Effect, Option, String, Unit}.
-import std.crypto.Entropy.
-import std.encoding.Base64.
-import std.http.Cookies.{delete_header, set_header_with_options}.
-import std.http.{Request, Response}.
 
 /**
  * Session represents a source-owned reference to an HTTP session actor.

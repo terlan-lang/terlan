@@ -1,8 +1,3 @@
-/**
- * Continuous release control around the existing verified preparation and publisher.
- */
-module release_control.Main.
-
 import release_control.{Acceptance, CandidatePlan, Fixtures, Status, Submit, Support, Tag, Tests, Version}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -13,6 +8,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
 import std.time.Clock.
+
+/**
+ * Continuous release control around the existing verified preparation and publisher.
+ */
+module release_control.Main.
 
 struct DispatchState {
     compiler: Bool,

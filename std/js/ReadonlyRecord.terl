@@ -1,6 +1,6 @@
-module std.js.ReadonlyRecord.
-
 import std.js.Record.{StringKey}.
+
+module std.js.ReadonlyRecord.
 
 /**
  * A shallow read-only view of the same JavaScript object.

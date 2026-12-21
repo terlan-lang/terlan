@@ -1,9 +1,3 @@
-/**
- * Executable bounded-output preparation checkpoint, not a documentation gate.
- * The caller serializes owners with the publication preparation flock.
- */
-module release_promotion.PreparationOwner.
-
 import release_promotion.OwnerArtifacts.Artifact.
 import release_promotion.OwnerNative.Snapshot.
 import release_promotion.{OwnerArtifacts, OwnerCommit, OwnerNative, OwnerOutputs, OwnerStorage}.
@@ -16,6 +10,12 @@ import std.io.File.{NotFound}.
 import std.io.{Console, Directory, File}.
 import std.system.Process.
 import std.system.Process.{EnvironmentEntry, Output, ProcessError}.
+
+/**
+ * Executable bounded-output preparation checkpoint, not a documentation gate.
+ * The caller serializes owners with the publication preparation flock.
+ */
+module release_promotion.PreparationOwner.
 
 pub struct Owner {
     name: String,

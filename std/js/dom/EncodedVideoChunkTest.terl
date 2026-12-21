@@ -1,3 +1,6 @@
+import std.js.Dom.EncodedVideoChunk.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface EncodedVideoChunk
  */
 module std.js.Dom.EncodedVideoChunkTest.
-
-import std.js.Dom.EncodedVideoChunk.
-import std.js.Number.{JsNumber}.
 
 pub byte_length_typechecks(receiver: EncodedVideoChunk): JsNumber ->
     receiver.byte_length().

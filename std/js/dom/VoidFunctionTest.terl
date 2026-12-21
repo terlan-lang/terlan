@@ -1,3 +1,5 @@
+import std.js.Dom.VoidFunction.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface VoidFunction
  */
 module std.js.Dom.VoidFunctionTest.
-
-import std.js.Dom.VoidFunction.

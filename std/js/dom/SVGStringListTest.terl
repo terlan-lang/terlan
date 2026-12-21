@@ -1,3 +1,7 @@
+import std.js.Dom.SVGStringList.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGStringList
  */
 module std.js.Dom.SVGStringListTest.
-
-import std.js.Dom.SVGStringList.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: SVGStringList): JsNumber ->
     receiver.length().

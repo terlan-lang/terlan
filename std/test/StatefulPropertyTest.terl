@@ -1,3 +1,7 @@
+import std.collections.{Map}.
+import std.test.Gen.{elements, for_all}.
+import std.test.Test.{assert_false}.
+
 /**
  * Stateful property coverage over VM-owned std values.
  *
@@ -6,10 +10,6 @@
  * pass-through assertions.
  */
 module std.test.StatefulPropertyTest.
-
-import std.collections.{Map}.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{assert_false}.
 
 /**
  * Verifies generated values update map presence and size.

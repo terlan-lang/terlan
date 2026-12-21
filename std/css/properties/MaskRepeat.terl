@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{NoRepeat, Repeat, RepeatX, RepeatY, Round, Space}.
+
 /**
  * The `mask-repeat` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how mask
  * images are repeated. A mask image can be repeated along the horizontal axis, the vertical axis,
@@ -44,9 +47,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskRepeat.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{NoRepeat, Repeat, RepeatX, RepeatY, Round, Space}.
 
 pub struct Property {
     mask_repeat: RepeatX | RepeatY | Repeat | Space | Round | NoRepeat | Inherit | Initial | Unset | Revert | RevertLayer,

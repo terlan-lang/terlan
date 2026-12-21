@@ -1,9 +1,3 @@
-/**
- * Bounded filesystem operations for Linux publication preparation owners.
- * Callers hold the preparation flock for the entire read/execute/commit cycle.
- */
-module release_promotion.OwnerStorage.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
@@ -13,6 +7,12 @@ import std.io.Directory.{NotFound}.
 import std.io.File.{NotFound as FileNotFound}.
 import std.io.{Directory, File}.
 import std.system.Process.
+
+/**
+ * Bounded filesystem operations for Linux publication preparation owners.
+ * Callers hold the preparation flock for the entire read/execute/commit cycle.
+ */
+module release_promotion.OwnerStorage.
 
 pub child(root: String, path: String): String ->
     String.concat([root, "/", path]).

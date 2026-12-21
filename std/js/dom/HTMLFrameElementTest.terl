@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFrameElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLFrameElement
  */
 module std.js.Dom.HTMLFrameElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFrameElement}.
-import std.js.String.{JsString}.
 
 pub content_document_typechecks(receiver: HTMLFrameElement): Option[std.js.Dom.Document] ->
     receiver.content_document().

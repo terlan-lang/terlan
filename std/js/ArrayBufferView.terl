@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ArrayBufferView
  */
 module std.js.ArrayBufferView.
-
-import std.js.Number.{JsNumber}.
 
 pub opaque type ArrayBufferView[TArrayBuffer].
 

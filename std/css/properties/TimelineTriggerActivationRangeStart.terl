@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Normal.
+
 /**
  * The `timeline-trigger-activation-range-start`
  * [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies the start of a
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TimelineTriggerActivationRangeStart.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Normal.
 
 pub struct Property {
     timeline_trigger_activation_range_start: Normal | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

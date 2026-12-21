@@ -1,13 +1,13 @@
-/**
- * Mutation checks inside the promotion verifier's disposable sealed fixture.
- */
-module release_promotion.CandidateEvidenceTest.
-
 import release_promotion.{CandidateEvidence, OwnerStorage}.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.String.{append}.
 import std.io.{Directory, File}.
+
+/**
+ * Mutation checks inside the promotion verifier's disposable sealed fixture.
+ */
+module release_promotion.CandidateEvidenceTest.
 
 write(root: String, path: String, contents: String): Bool ->
     case File.write_text(OwnerStorage.child(root, path), contents) {

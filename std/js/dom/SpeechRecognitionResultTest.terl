@@ -1,3 +1,6 @@
+import std.js.Dom.SpeechRecognitionResult.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SpeechRecognitionResult
  */
 module std.js.Dom.SpeechRecognitionResultTest.
-
-import std.js.Dom.SpeechRecognitionResult.
-import std.js.Number.{JsNumber}.
 
 pub is_final_typechecks(receiver: SpeechRecognitionResult): Bool ->
     receiver.is_final().

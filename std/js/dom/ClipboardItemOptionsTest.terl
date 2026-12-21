@@ -1,3 +1,5 @@
+import std.js.Dom.ClipboardItemOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ClipboardItemOptions
  */
 module std.js.Dom.ClipboardItemOptionsTest.
-
-import std.js.Dom.ClipboardItemOptions.

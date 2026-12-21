@@ -1,9 +1,9 @@
-module std.http.WebSocketTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.http.WebSocket.
 import std.http.WebSocket.{CloseFrame, Endpoint, Frame, PingFrame, PongFrame, TextFrame}.
+
+module std.http.WebSocketTest.
 
 pub accepts_frame(value: Frame): Frame ->
     value.

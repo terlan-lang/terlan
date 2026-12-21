@@ -1,3 +1,5 @@
+import std.js.Dom.OffscreenCanvasRenderingContext2D.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface OffscreenCanvasRenderingContext2D
  */
 module std.js.Dom.OffscreenCanvasRenderingContext2DTest.
-
-import std.js.Dom.OffscreenCanvasRenderingContext2D.
 
 pub canvas_typechecks(receiver: OffscreenCanvasRenderingContext2D): std.js.Dom.OffscreenCanvas ->
     receiver.canvas().

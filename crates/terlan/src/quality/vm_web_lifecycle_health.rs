@@ -221,13 +221,13 @@ pub fn run_vm_web_lifecycle_health(root: &Path) -> QualityResult<VmWebLifecycleH
     )?);
     diagnostics.extend(validate_required_terms(
         root,
-        "crates/terlan/src/commands/dev_dependencies.rs",
+        "crates/terlan-dev-dependencies/src/lib.rs",
         REQUIRED_COMPOSE_HEALTH_ANCHORS,
         "dependency health validation",
     )?);
     diagnostics.extend(validate_required_terms(
         root,
-        "crates/terlan/src/commands/serve/compose_test.rs",
+        "crates/terlan-dev-dependencies/src/compose_test.rs",
         REQUIRED_COMPOSE_TEST_ANCHORS,
         "dependency health tests",
     )?);

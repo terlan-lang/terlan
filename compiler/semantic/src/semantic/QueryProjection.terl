@@ -1,14 +1,14 @@
-/**
- * Facts projected from admitted compiler data; unavailable evidence stays unknown.
- */
-module semantic.QueryProjection.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.{BindingTypes, CallReferences, CoverageQuery, EffectsQuery, EntityLookup, JsonRules, RelationsQuery, TypeQuery}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Facts projected from admitted compiler data; unavailable evidence stays unknown.
+ */
+module semantic.QueryProjection.
 
 pub struct Stream {
     rows: Json,

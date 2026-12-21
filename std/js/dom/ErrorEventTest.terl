@@ -1,3 +1,7 @@
+import std.js.Dom.ErrorEvent.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ErrorEvent
  */
 module std.js.Dom.ErrorEventTest.
-
-import std.js.Dom.ErrorEvent.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub colno_typechecks(receiver: ErrorEvent): JsNumber ->
     receiver.colno().

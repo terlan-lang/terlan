@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{ChildNode}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Node
  */
 module std.js.Dom.Node.
-
-import std.core.{Option}.
-import std.js.Dom.{ChildNode}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The DOM **`Node`** interface is an abstract base class upon which many other DOM API objects are based, thus letting those object types to be used similarly and often interchangeably.

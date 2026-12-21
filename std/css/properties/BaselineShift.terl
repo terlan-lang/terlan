@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Bottom, Center, Sub, Super, Top}.
+
 /**
  * The `baseline-shift` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property repositions
  * the dominant-baseline of a text element relative to the dominant-baseline of its parent text
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BaselineShift.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Bottom, Center, Sub, Super, Top}.
 
 pub struct Property {
     baseline_shift: Sub | Super | Top | Center | Bottom | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

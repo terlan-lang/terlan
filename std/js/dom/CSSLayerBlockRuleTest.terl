@@ -1,3 +1,5 @@
+import std.js.Dom.CSSLayerBlockRule.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSLayerBlockRule
  */
 module std.js.Dom.CSSLayerBlockRuleTest.
-
-import std.js.Dom.CSSLayerBlockRule.
 
 pub name_typechecks(receiver: CSSLayerBlockRule): std.js.String.JsString ->
     receiver.name().

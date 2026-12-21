@@ -1,3 +1,5 @@
+import std.js.Dom.KeySystemTrackConfiguration.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface KeySystemTrackConfiguration
  */
 module std.js.Dom.KeySystemTrackConfigurationTest.
-
-import std.js.Dom.KeySystemTrackConfiguration.
 
 pub robustness_typechecks(
     receiver: KeySystemTrackConfiguration,

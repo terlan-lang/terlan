@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, TextTrack, TextTrackCue, TextTrackCueList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface TextTrack
  */
 module std.js.Dom.TextTrackTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, TextTrack, TextTrackCue, TextTrackCueList}.
-import std.js.String.{JsString}.
 
 pub active_cues_typechecks(receiver: TextTrack): Option[TextTrackCueList] ->
     receiver.active_cues().

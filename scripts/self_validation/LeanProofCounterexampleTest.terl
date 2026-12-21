@@ -1,8 +1,3 @@
-/**
- * Converts classified Lean counterexamples into executable VM regression evidence.
- */
-module scripts.self_validation.LeanProofCounterexampleTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
@@ -12,6 +7,11 @@ import std.io.Directory.{create_all, entries}.
 import std.io.File.{TextFile, exists, read_text_many, write_text}.
 import std.system.Process.Output.
 import std.system.{Environment, Process}.
+
+/**
+ * Converts classified Lean counterexamples into executable VM regression evidence.
+ */
+module scripts.self_validation.LeanProofCounterexampleTest.
 
 struct Inputs {
     policy: String,

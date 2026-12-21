@@ -1,13 +1,13 @@
-/**
- * Loads the repository's composed Make source graph for contract validation.
- */
-module tvm_aot_platform_matrix.RepositoryMake.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Option, String}.
 import std.io.File.{TextFile, read_text, read_text_tree_matching}.
+
+/**
+ * Loads the repository's composed Make source graph for contract validation.
+ */
+module tvm_aot_platform_matrix.RepositoryMake.
 
 child(root: String, relative: String): String ->
     if {

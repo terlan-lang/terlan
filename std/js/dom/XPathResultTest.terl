@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Node, XPathResult}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface XPathResult
  */
 module std.js.Dom.XPathResultTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Node, XPathResult}.
-import std.js.Number.{JsNumber}.
 
 pub boolean_value_typechecks(receiver: XPathResult): Bool ->
     receiver.boolean_value().

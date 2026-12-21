@@ -1,8 +1,3 @@
-/**
- * LNC-005: one source-bound semantic-query and standard MCP acceptance gate.
- */
-module llm_native.QueryGate.
-
 import llm_native.{Baseline, Evidence, QueryInventory}.
 import std.collections.List.
 import std.core.Option.{Some}.
@@ -12,6 +7,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
+
+/**
+ * LNC-005: one source-bound semantic-query and standard MCP acceptance gate.
+ */
+module llm_native.QueryGate.
 
 load(path: String): Result[Json, Bool] ->
     when {

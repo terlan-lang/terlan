@@ -1,3 +1,5 @@
+import std.js.Dom.FileSystemFileEntry.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FileSystemFileEntry
  */
 module std.js.Dom.FileSystemFileEntryTest.
-
-import std.js.Dom.FileSystemFileEntry.
 
 pub file__typechecks(
     receiver: FileSystemFileEntry,

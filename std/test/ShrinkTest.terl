@@ -1,3 +1,10 @@
+import std.collections.{List, Map}.
+import std.core.Object.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Shrink.{guard_self, limit, shrink_bool, shrink_float, shrink_int, shrink_list, shrink_map, shrink_object, shrink_option, shrink_pair, shrink_result, shrink_string}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Deterministic shrinker helper coverage.
  *
@@ -5,13 +12,6 @@
  * property-style tests.
  */
 module std.test.ShrinkTest.
-
-import std.collections.{List, Map}.
-import std.core.Object.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.test.Shrink.{guard_self, limit, shrink_bool, shrink_float, shrink_int, shrink_list, shrink_map, shrink_object, shrink_option, shrink_pair, shrink_result, shrink_string}.
-import std.test.Test.{assert_equal}.
 
 /**
  * Verifies non-zero integers shrink toward zero.

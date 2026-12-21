@@ -1,8 +1,3 @@
-/**
- * Deterministic release payload discovery, hashing, staging, and manifests.
- */
-module tvm_aot_platform_matrix.ReleasePayload.
-
 import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.Lt.
@@ -15,6 +10,11 @@ import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePlatform.{target_triple}.
 import tvm_aot_platform_matrix.{ReleaseChecksums, ReleasePlatform}.
+
+/**
+ * Deterministic release payload discovery, hashing, staging, and manifests.
+ */
+module tvm_aot_platform_matrix.ReleasePayload.
 
 /**
  * One repository source file and its canonical path inside a release archive.

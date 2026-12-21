@@ -1,3 +1,5 @@
+import std.js.Dom.PaymentMethodChangeEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentMethodChangeEventInit
  */
 module std.js.Dom.PaymentMethodChangeEventInitTest.
-
-import std.js.Dom.PaymentMethodChangeEventInit.
 
 pub method_name_typechecks(
     receiver: PaymentMethodChangeEventInit,

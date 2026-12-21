@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_color_buffer_float.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_color_buffer_float
  */
 module std.js.Dom.EXT_color_buffer_floatTest.
-
-import std.js.Dom.EXT_color_buffer_float.

@@ -1,8 +1,3 @@
-/**
- * Keeps Make as a dependency graph and moves validation logic into Terlan.
- */
-module scripts.self_validation.MakeRecipeThinnessMain.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Int, Option, String, Unit}.
 import std.io.Console.{println}.
 import std.io.File.{TextFile, read_text_tree_matching}.
 import std.system.Environment.
+
+/**
+ * Keeps Make as a dependency graph and moves validation logic into Terlan.
+ */
+module scripts.self_validation.MakeRecipeThinnessMain.
 
 environment_or(name: String, fallback: String): String ->
     case Environment.get(name) {

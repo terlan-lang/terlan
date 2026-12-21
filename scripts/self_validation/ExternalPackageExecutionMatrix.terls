@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.ExternalPackageExecutionMatrixMain.
 
 /**
  * Dispatches external-package matrix validation through reusable modules.
  */
-import scripts.self_validation.ExternalPackageExecutionMatrixMain.
 
 assert(ExternalPackageExecutionMatrixMain.run()).

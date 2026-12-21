@@ -1,3 +1,5 @@
+import std.js.Dom.ConvolverNode.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ConvolverNode
  */
 module std.js.Dom.ConvolverNodeTest.
-
-import std.js.Dom.ConvolverNode.
 
 pub buffer_typechecks(receiver: ConvolverNode): std.core.Option[std.js.Dom.AudioBuffer] ->
     receiver.buffer().

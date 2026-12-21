@@ -1,3 +1,6 @@
+import std.js.Dom.DOMException.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DOMException
  */
 module std.js.Dom.DOMExceptionTest.
-
-import std.js.Dom.DOMException.
-import std.js.String.{JsString}.
 
 pub code_typechecks(receiver: DOMException): std.js.Number.JsNumber ->
     receiver.code().

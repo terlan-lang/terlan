@@ -1,3 +1,5 @@
+import std.js.Dom.Algorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Algorithm
  */
 module std.js.Dom.AlgorithmTest.
-
-import std.js.Dom.Algorithm.
 
 pub name_typechecks(receiver: Algorithm): std.js.String.JsString ->
     receiver.name().

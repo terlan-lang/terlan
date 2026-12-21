@@ -1,3 +1,5 @@
+import std.js.Dom.AudioParamMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface AudioParamMap
  */
 module std.js.Dom.AudioParamMapTest.
-
-import std.js.Dom.AudioParamMap.

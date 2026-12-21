@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioParam, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface OscillatorNode
  */
 module std.js.Dom.OscillatorNode.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioParam, EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`OscillatorNode`** interface represents a periodic waveform, such as a sine wave.

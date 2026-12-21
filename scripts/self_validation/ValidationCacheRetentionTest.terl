@@ -1,8 +1,3 @@
-/**
- * Bounds revision-scoped local validation caches without touching named caches.
- */
-module scripts.self_validation.ValidationCacheRetentionTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,6 +7,11 @@ import std.io.Directory.{create_all, create_temporary, entries, remove_all, tree
 import std.io.File.{exists, read_text, set_timestamps, timestamps, write_text}.
 import std.system.Environment.
 import std.time.Clock.
+
+/**
+ * Bounds revision-scoped local validation caches without touching named caches.
+ */
+module scripts.self_validation.ValidationCacheRetentionTest.
 
 pub struct CacheEntry {
     path: String,

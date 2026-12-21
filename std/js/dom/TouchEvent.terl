@@ -1,3 +1,5 @@
+import std.js.Dom.{TouchList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TouchEvent
  */
 module std.js.Dom.TouchEvent.
-
-import std.js.Dom.{TouchList}.
 
 /**
  * The **`TouchEvent`** interface represents an UIEvent which is sent when the state of contacts with a touch-sensitive surface changes.

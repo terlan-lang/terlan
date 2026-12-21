@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGMarkerElement
  */
 module std.js.Dom.SVGMarkerElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGMarkerElement`** interface provides access to the properties of marker elements, as well as methods to manipulate them.

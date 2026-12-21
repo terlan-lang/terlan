@@ -1,13 +1,13 @@
-/**
- * Compiler-owned lexical identities projected into snapshot-bound handles.
- */
-module semantic.Entities.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{SnapshotStore}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Compiler-owned lexical identities projected into snapshot-bound handles.
+ */
+module semantic.Entities.
 
 text(value: Json, key: String): String ->
     when {

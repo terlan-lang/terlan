@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface OfflineAudioContext
  */
 module std.js.Dom.OfflineAudioContext.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The `OfflineAudioContext` interface is an AudioContext interface representing an audio-processing graph built from linked together AudioNodes.

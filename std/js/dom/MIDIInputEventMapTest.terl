@@ -1,3 +1,5 @@
+import std.js.Dom.MIDIInputEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MIDIInputEventMap
  */
 module std.js.Dom.MIDIInputEventMapTest.
-
-import std.js.Dom.MIDIInputEventMap.
 
 pub midimessage_typechecks(receiver: MIDIInputEventMap): std.js.Dom.MIDIMessageEvent ->
     receiver.midimessage().

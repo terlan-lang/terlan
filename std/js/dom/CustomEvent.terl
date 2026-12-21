@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CustomEvent
  */
 module std.js.Dom.CustomEvent.
-
-import std.core.{Option}.
 
 /**
  * The **`CustomEvent`** interface represents events initialized by an application for any purpose.

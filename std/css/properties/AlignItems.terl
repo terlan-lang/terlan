@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SelfEnd, SelfStart, Start, Stretch}.
+
 /**
  * The [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) `align-items` property sets the
  * `align-self` value on all direct children as a group. In flexbox, it controls the alignment of
@@ -54,9 +57,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AlignItems.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SelfEnd, SelfStart, Start, Stretch}.
 
 pub struct Property {
     align_items: Normal | Stretch | Baseline | Center | Start | End | SelfStart | SelfEnd | FlexStart | FlexEnd | Inherit | Initial | Unset | Revert | RevertLayer,

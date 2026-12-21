@@ -1,4 +1,5 @@
 path	count	classification	owner	milestone
+crates/terlan-dev-dependencies/src/lib.rs	15	internal-helper	command-errors	0.0.9
 crates/terlan-project-manifest/src/accelerator.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan-project-manifest/src/config.rs	7	internal-helper	command-errors	0.0.9
 crates/terlan-project-manifest/src/dependencies.rs	11	internal-helper	command-errors	0.0.9
@@ -114,7 +115,6 @@ crates/terlan/src/commands/db/mod.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/deploy/mod.rs	4	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/deploy/routes.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/deploy/semantic.rs	9	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/dev_dependencies.rs	18	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/doc/mod.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/doc/validation.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/doctor/mod.rs	2	internal-helper	command-errors	0.0.9

@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HashChangeEvent
  */
 module std.js.Dom.HashChangeEvent.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`HashChangeEvent`** interface represents events that fire when the fragment identifier of the URL has changed.

@@ -1,3 +1,5 @@
+import std.js.Dom.PositionErrorCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PositionErrorCallback
  */
 module std.js.Dom.PositionErrorCallbackTest.
-
-import std.js.Dom.PositionErrorCallback.

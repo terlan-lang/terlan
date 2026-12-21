@@ -1,3 +1,5 @@
+import std.js.Dom.AesKeyAlgorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AesKeyAlgorithm
  */
 module std.js.Dom.AesKeyAlgorithmTest.
-
-import std.js.Dom.AesKeyAlgorithm.
 
 pub length_typechecks(receiver: AesKeyAlgorithm): std.js.Number.JsNumber ->
     receiver.length().

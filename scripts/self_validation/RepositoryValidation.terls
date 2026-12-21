@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.RepositoryValidationMain.
 
 /**
  * Dispatches repository validation through reusable modules.
  */
-import scripts.self_validation.RepositoryValidationMain.
 
 assert(RepositoryValidationMain.run()).

@@ -1,11 +1,11 @@
+import std.collections.{Iterator, List, Map, Set}.
+
 /**
  * Core iterable trait.
  *
  * `std.collections.Iterable` is the portable contract used by collection traversal.
  */
 module std.collections.Iterable.
-
-import std.collections.{Iterator, List, Map, Set}.
 
 /**
  * Iterable connects a collection type `C` to the item type `T` it yields.

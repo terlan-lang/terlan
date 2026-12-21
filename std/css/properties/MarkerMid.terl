@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `marker-mid` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property points to a
  * marker that will be drawn on the middle vertices of the element's path; that is, at each of its
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MarkerMid.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     marker_mid: None | Inherit | Initial | Unset | Revert | RevertLayer,

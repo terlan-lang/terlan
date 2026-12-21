@@ -1,3 +1,5 @@
+import std.js.Dom.{CSSNumericValue}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMathClamp
  */
 module std.js.Dom.CSSMathClamp.
-
-import std.js.Dom.{CSSNumericValue}.
 
 pub opaque type CSSMathClamp.
 

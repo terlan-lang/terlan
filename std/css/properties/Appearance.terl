@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, BaseSelect, Button, Checkbox, Listbox, Menulist, MenulistButton, Meter, None, ProgressBar, Radio, Searchfield, Textarea, Textfield}.
+
 /**
  * The `appearance` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies the
  * rendered appearance of replaced UI widget elements such as form controls. Most commonly, such
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Appearance.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, BaseSelect, Button, Checkbox, Listbox, Menulist, MenulistButton, Meter, None, ProgressBar, Radio, Searchfield, Textarea, Textfield}.
 
 pub struct Property {
     appearance: None | Auto | BaseSelect | Searchfield | Textarea | Checkbox | Radio | Menulist | Listbox | Meter | ProgressBar | Button | Textfield | MenulistButton | Inherit | Initial | Unset | Revert | RevertLayer,

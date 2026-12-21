@@ -1,3 +1,5 @@
+import std.js.Dom.OnErrorEventHandler.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface OnErrorEventHandler
  */
 module std.js.Dom.OnErrorEventHandlerTest.
-
-import std.js.Dom.OnErrorEventHandler.

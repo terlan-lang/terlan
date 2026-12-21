@@ -1,7 +1,7 @@
-module std.core.AtomTest.
-
 import std.core.Atom.{equal, to_string}.
 import std.test.Test.{assert, assert_equal}.
+
+module std.core.AtomTest.
 
 pub type Ready.
 

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Content, Fixed}.
+
 /**
  * The `field-sizing` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property enables you
  * to control the sizing behavior of elements that are given a default preferred size, such as form
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FieldSizing.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Content, Fixed}.
 
 pub struct Property {
     field_sizing: Fixed | Content | Inherit | Initial | Unset | Revert | RevertLayer,

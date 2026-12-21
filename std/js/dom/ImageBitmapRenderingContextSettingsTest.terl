@@ -1,3 +1,5 @@
+import std.js.Dom.ImageBitmapRenderingContextSettings.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ImageBitmapRenderingContextSettings
  */
 module std.js.Dom.ImageBitmapRenderingContextSettingsTest.
-
-import std.js.Dom.ImageBitmapRenderingContextSettings.
 
 pub alpha_typechecks(receiver: ImageBitmapRenderingContextSettings): std.core.Option[Bool] ->
     receiver.alpha().

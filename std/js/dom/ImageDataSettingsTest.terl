@@ -1,3 +1,5 @@
+import std.js.Dom.ImageDataSettings.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ImageDataSettings
  */
 module std.js.Dom.ImageDataSettingsTest.
-
-import std.js.Dom.ImageDataSettings.

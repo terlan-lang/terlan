@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ServiceWorker
  */
 module std.js.Dom.ServiceWorkerTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
-import std.js.String.{JsString}.
 
 pub script_url_typechecks(receiver: ServiceWorker): JsString ->
     receiver.script_url().

@@ -1,3 +1,5 @@
+import std.js.Dom.NamedCurve.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface NamedCurve
  */
 module std.js.Dom.NamedCurveTest.
-
-import std.js.Dom.NamedCurve.

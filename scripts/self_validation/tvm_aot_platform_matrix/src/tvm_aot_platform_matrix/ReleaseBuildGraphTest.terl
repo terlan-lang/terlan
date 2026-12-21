@@ -1,10 +1,10 @@
-module tvm_aot_platform_matrix.ReleaseBuildGraphTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
 import tvm_aot_platform_matrix.MakeContract.
+
+module tvm_aot_platform_matrix.ReleaseBuildGraphTest.
 
 @pure
 contains(values: List[String], expected: String): Bool ->

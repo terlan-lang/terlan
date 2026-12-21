@@ -1,6 +1,6 @@
-module tests.types.ValuedProjectionTest.
-
 import std.collections.List.
+
+module tests.types.ValuedProjectionTest.
 
 pub type Mode: Int = OFF = 1 | ON = 2.
 

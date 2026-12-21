@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.NavigatorBadge.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface NavigatorBadge
  */
 module std.js.Dom.NavigatorBadgeTest.
-
-import std.core.{Unit}.
-import std.js.Dom.NavigatorBadge.
-import std.js.{Promise}.
 
 pub clear_app_badge_typechecks(receiver: NavigatorBadge): Promise[Unit] ->
     receiver.clear_app_badge().

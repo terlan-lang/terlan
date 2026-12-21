@@ -1,3 +1,5 @@
+import std.js.Dom.AssignedNodesOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AssignedNodesOptions
  */
 module std.js.Dom.AssignedNodesOptionsTest.
-
-import std.js.Dom.AssignedNodesOptions.
 
 pub flatten_typechecks(receiver: AssignedNodesOptions): std.core.Option[Bool] ->
     receiver.flatten().

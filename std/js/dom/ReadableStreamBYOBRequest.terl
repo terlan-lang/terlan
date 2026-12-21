@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.{ArrayBuffer, ArrayBufferView}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ReadableStreamBYOBRequest
  */
 module std.js.Dom.ReadableStreamBYOBRequest.
-
-import std.core.{Unit}.
-import std.js.{ArrayBuffer, ArrayBufferView}.
 
 /**
  * The **`ReadableStreamBYOBRequest`** interface of the Streams API represents a 'pull request' for data from an underlying source that will made as a zero-copy transfer to a consumer (bypassing the stream's internal queues).

@@ -1,8 +1,8 @@
-module tvm_aot_platform_matrix.MulticoreReleaseTest.
-
 import std.core.Option.{None, Some}.
 import std.data.Json.
 import tvm_aot_platform_matrix.MulticoreRelease.{build_closeout, self_test}.
+
+module tvm_aot_platform_matrix.MulticoreReleaseTest.
 
 @test
 pub multicore_release_contract_is_self_consistent(): Bool ->

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGViewElement
  */
 module std.js.Dom.SVGViewElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGViewElement`** interface provides access to the properties of view elements, as well as methods to manipulate them.

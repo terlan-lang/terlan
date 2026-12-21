@@ -1,3 +1,5 @@
+import std.js.Dom.AvcEncoderConfig.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface AvcEncoderConfig
  */
 module std.js.Dom.AvcEncoderConfigTest.
-
-import std.js.Dom.AvcEncoderConfig.

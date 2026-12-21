@@ -1,3 +1,5 @@
+import std.js.Dom.OES_element_index_uint.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface OES_element_index_uint
  */
 module std.js.Dom.OES_element_index_uintTest.
-
-import std.js.Dom.OES_element_index_uint.

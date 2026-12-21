@@ -1,3 +1,5 @@
+import std.core.Option.{None, Option, Some}.
+
 /**
  * Terlan VM timeout contract.
  *
@@ -5,8 +7,6 @@
  * duration value for receive, socket, and port operations.
  */
 module std.vm.Timeout.
-
-import std.core.Option.{None, Option, Some}.
 
 /**
  * Timeout represents a millisecond timeout value.

@@ -1,10 +1,10 @@
+import std.core.Option.{None, Some}.
+import std.vm.Timeout.
+
 /**
  * Source-owned timeout boundary and deadline checks without runtime waits.
  */
 module std.vm.TimeoutTest.
-
-import std.core.Option.{None, Some}.
-import std.vm.Timeout.
 
 required_timeout(milliseconds: Int): Timeout ->
     case Timeout.milliseconds(milliseconds) {

@@ -1,6 +1,6 @@
-module ci.ChangeClassifierTest.
-
 import ci.ChangeClassifier.
+
+module ci.ChangeClassifierTest.
 
 @test
 pub workflow_and_documentation_changes_avoid_compiler_validation(): Bool ->

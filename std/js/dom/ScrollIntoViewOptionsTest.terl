@@ -1,3 +1,5 @@
+import std.js.Dom.ScrollIntoViewOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ScrollIntoViewOptions
  */
 module std.js.Dom.ScrollIntoViewOptionsTest.
-
-import std.js.Dom.ScrollIntoViewOptions.

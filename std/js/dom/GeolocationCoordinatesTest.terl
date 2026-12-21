@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.GeolocationCoordinates.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface GeolocationCoordinates
  */
 module std.js.Dom.GeolocationCoordinatesTest.
-
-import std.core.{Option}.
-import std.js.Dom.GeolocationCoordinates.
-import std.js.Number.{JsNumber}.
 
 pub accuracy_typechecks(receiver: GeolocationCoordinates): JsNumber ->
     receiver.accuracy().

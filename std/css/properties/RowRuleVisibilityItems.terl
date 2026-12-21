@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, Around, Between, Normal}.
+
 /**
  * The `row-rule-visibility-items` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * defines whether a row-rule segment is painted in gaps adjacent to empty areas.
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.RowRuleVisibilityItems.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, Around, Between, Normal}.
 
 pub struct Property {
     row_rule_visibility_items: All | Around | Between | Normal | Inherit | Initial | Unset | Revert | RevertLayer,

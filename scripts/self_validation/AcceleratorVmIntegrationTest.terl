@@ -1,12 +1,12 @@
-/**
- * Validates VM-owned asynchronous accelerator integration evidence.
- */
-module scripts.self_validation.AcceleratorVmIntegrationTest.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Validates VM-owned asynchronous accelerator integration evidence.
+ */
+module scripts.self_validation.AcceleratorVmIntegrationTest.
 
 string_field(value: Json, field: String): String ->
     case value.get(field) {

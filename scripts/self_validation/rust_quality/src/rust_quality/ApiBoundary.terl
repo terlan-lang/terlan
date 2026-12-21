@@ -1,8 +1,3 @@
-/**
- * Enforces typed Rust failure boundaries from the compiler-owned AST audit.
- */
-module rust_quality.ApiBoundary.
-
 import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -13,6 +8,11 @@ import std.data.Json.
 import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+
+/**
+ * Enforces typed Rust failure boundaries from the compiler-owned AST audit.
+ */
+module rust_quality.ApiBoundary.
 
 struct FunctionRow {
     valid: Bool,
@@ -415,6 +415,7 @@ owner(path: String): String ->
             or String.starts_with(path, "crates/terlan/src/runtime/native_boundary/") -> "native-boundary-errors";
         String.starts_with(path, "crates/terlan/src/runtime/") -> "runtime-errors";
         String.starts_with(path, "crates/terlan/src/commands/")
+            or String.starts_with(path, "crates/terlan-dev-dependencies/src/")
             or String.starts_with(path, "crates/terlan-project-manifest/src/")
             or String.starts_with(path, "crates/terlan/src/vm/") -> "command-errors";
         String.starts_with(path, "crates/terlan/src/benchmark/") -> "benchmark-errors";

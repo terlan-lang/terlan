@@ -1,8 +1,3 @@
-/**
- * Installed compiler diagnostics, compatibility and release notes.
- */
-module release_closeout.Diagnostics.
-
 import release_closeout.Support.
 import release_closeout.Support.{Candidate}.
 import std.collections.{List, Set}.
@@ -12,6 +7,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.File.
+
+/**
+ * Installed compiler diagnostics, compatibility and release notes.
+ */
+module release_closeout.Diagnostics.
 
 /**
  * Check the installed compiler against the same invalid input in both formats.

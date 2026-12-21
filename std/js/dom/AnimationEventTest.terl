@@ -1,3 +1,6 @@
+import std.js.Dom.AnimationEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AnimationEvent
  */
 module std.js.Dom.AnimationEventTest.
-
-import std.js.Dom.AnimationEvent.
-import std.js.String.{JsString}.
 
 pub animation_name_typechecks(receiver: AnimationEvent): JsString ->
     receiver.animation_name().

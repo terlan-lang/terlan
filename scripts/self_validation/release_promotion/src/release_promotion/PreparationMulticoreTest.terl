@@ -1,14 +1,14 @@
-/**
- * Real multicore composer admission and recovery against disposable evidence.
- */
-module release_promotion.PreparationMulticoreTest.
-
 import release_promotion.PreparationOwner.Decision.
 import release_promotion.{OwnerStorage, PreparationFixture, PrepareMulticoreRelease}.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
+
+/**
+ * Real multicore composer admission and recovery against disposable evidence.
+ */
+module release_promotion.PreparationMulticoreTest.
 
 vm_path(): String -> "target/tools/terlan-vm".
 

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alternate, InterCharacter, Over, Under}.
+
 /**
  * The `ruby-position` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * position of a ruby element relative to its base element. It can be positioned over the element
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.RubyPosition.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alternate, InterCharacter, Over, Under}.
 
 pub struct Property {
     ruby_position: Alternate | Over | Under | InterCharacter | Inherit | Initial | Unset | Revert | RevertLayer,

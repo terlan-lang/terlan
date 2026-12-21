@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{AnchorCenter, Auto, Baseline, Center, End, FlexEnd, FlexStart, Normal, SelfEnd, SelfStart, Start, Stretch}.
+
 /**
  * The `place-self` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -60,9 +63,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PlaceSelf.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{AnchorCenter, Auto, Baseline, Center, End, FlexEnd, FlexStart, Normal, SelfEnd, SelfStart, Start, Stretch}.
 
 pub struct Property {
     place_self: Auto | Normal | Center | Start | End | SelfStart | SelfEnd | FlexStart | FlexEnd | Stretch | Baseline | AnchorCenter | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGFETileElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFETileElement
  */
 module std.js.Dom.SVGFETileElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGFETileElement}.
-import std.js.String.{JsString}.
 
 pub in1_typechecks(receiver: SVGFETileElement): std.js.Dom.SVGAnimatedString ->
     receiver.in1().

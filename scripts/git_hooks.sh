@@ -158,6 +158,12 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   fi
   test "$(git -C "$snapshot" remote get-url origin)" = "$root"
   test -d "$snapshot/.git"
+  # read-tree updates the index and files but leaves a reused clone's
+  # revision unchanged. Identity checks must compare against this commit's
+  # parent. Detach HEAD so no branch moves. An unborn parent is a tree.
+  if [[ "$(git cat-file -t "$base")" == commit ]]; then
+    git -C "$snapshot" update-ref --no-deref HEAD "$base"
+  fi
   # Only this hook-owned clone is reset/cleaned. Build caches live beside it.
   git -C "$snapshot" read-tree --reset -u "$tree"
   git -C "$snapshot" clean -ffdqx

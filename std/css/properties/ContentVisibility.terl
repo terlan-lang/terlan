@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Hidden, Visible}.
+
 /**
  * The `content-visibility` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * controls whether or not an element renders its contents at all, along with forcing a strong set
@@ -36,9 +39,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ContentVisibility.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Hidden, Visible}.
 
 pub struct Property {
     content_visibility: Visible | Auto | Hidden | Inherit | Initial | Unset | Revert | RevertLayer,

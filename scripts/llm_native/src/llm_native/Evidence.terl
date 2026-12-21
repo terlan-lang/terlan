@@ -1,15 +1,15 @@
-/**
- * Validates independent schema and compiler test evidence without accepting
- * an empty inventory or a stale input closure as a successful gate.
- */
-module llm_native.Evidence.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Validates independent schema and compiler test evidence without accepting
+ * an empty inventory or a stale input closure as a successful gate.
+ */
+module llm_native.Evidence.
 
 /**
  * Exact string membership for fixed evidence inventories.

@@ -1,6 +1,6 @@
-module tests.language.ValueLifecycleTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.language.ValueLifecycleTest.
 
 const BASE: Int = 40.
 

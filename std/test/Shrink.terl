@@ -1,3 +1,7 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
 /**
  * Deterministic property-test shrinkers.
  *
@@ -6,10 +10,6 @@
  * so failing cases can become smaller without hidden randomness.
  */
 module std.test.Shrink.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Returns smaller integer candidates.

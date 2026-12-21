@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCDtlsFingerprint.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCDtlsFingerprint
  */
 module std.js.Dom.RTCDtlsFingerprintTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCDtlsFingerprint.
-import std.js.String.{JsString}.
 
 pub algorithm_typechecks(receiver: RTCDtlsFingerprint): Option[JsString] ->
     receiver.algorithm().

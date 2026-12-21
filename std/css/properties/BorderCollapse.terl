@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Collapse, Separate}.
+
 /**
  * The `border-collapse` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether cells inside a `table` have shared or separate borders.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderCollapse.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Collapse, Separate}.
 
 pub struct Property {
     border_collapse: Separate | Collapse | Inherit | Initial | Unset | Revert | RevertLayer,

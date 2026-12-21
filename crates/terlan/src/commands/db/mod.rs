@@ -374,7 +374,9 @@ fn prepare_local_database_dependencies(
     if !is_local_database_host(&target.host) {
         return Ok(None);
     }
-    dev_dependencies::start_project_dependencies_for_path(directory).map(Some)
+    dev_dependencies::start_project_dependencies_for_path(directory)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 /// Counted summary of migration status rows.

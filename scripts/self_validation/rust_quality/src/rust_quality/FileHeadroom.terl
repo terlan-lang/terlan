@@ -1,9 +1,3 @@
-/**
- * Keeps handwritten Rust sources away from their hard source and test size
- * ceilings with reviewed, expiring no-growth schedules.
- */
-module rust_quality.FileHeadroom.
-
 import rust_quality.SourceInventory.
 import rust_quality.SourceInventory.RustSource.
 import std.collections.List.
@@ -13,6 +7,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+
+/**
+ * Keeps handwritten Rust sources away from their hard source and test size
+ * ceilings with reviewed, expiring no-growth schedules.
+ */
+module rust_quality.FileHeadroom.
 
 struct HeadroomRow {
     valid: Bool,

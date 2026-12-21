@@ -1,10 +1,10 @@
+import std.core.Option.{None}.
+import std.system.Arguments.
+
 /**
  * Executable contracts for VM application arguments.
  */
 module std.system.ArgumentsTest.
-
-import std.core.Option.{None}.
-import std.system.Arguments.
 
 @test
 pub empty_test_run_has_no_application_arguments(): Bool ->

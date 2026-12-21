@@ -1,7 +1,7 @@
-module std.http.ErrorTest.
-
 import std.http.Error.{HttpError}.
 import std.test.Test.{assert_equal}.
+
+module std.http.ErrorTest.
 
 pub type InvalidBody.
 

@@ -1,8 +1,3 @@
-/**
- * Runs and validates the pinned multicore VM ThreadSanitizer lane.
- */
-module tvm_aot_platform_matrix.MulticoreThreadSanitizer.
-
 import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -17,6 +12,11 @@ import std.system.{Environment, Platform, Process}.
 import std.vcs.Git.{source_tree_identity}.
 import tvm_aot_platform_matrix.Core.{child, current_provenance_input, is_sha256, json_bool, json_int, json_string, json_value, load_json, official_repository, provenance, write_json}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
+
+/**
+ * Runs and validates the pinned multicore VM ThreadSanitizer lane.
+ */
+module tvm_aot_platform_matrix.MulticoreThreadSanitizer.
 
 pub schema(): String ->
     ReportContract.multicore_sanitizer().

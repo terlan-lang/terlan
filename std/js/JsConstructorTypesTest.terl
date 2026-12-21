@@ -1,9 +1,9 @@
+import std.js.{MapConstructor, SetConstructor, WeakMapConstructor, WeakSetConstructor}.
+
 /**
  * Compile-time consumers for opaque JavaScript constructor binding types.
  */
 module std.js.JsConstructorTypesTest.
-
-import std.js.{MapConstructor, SetConstructor, WeakMapConstructor, WeakSetConstructor}.
 
 pub accepts_map_constructor(value: MapConstructor): MapConstructor ->
     value.

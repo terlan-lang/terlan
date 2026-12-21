@@ -1,3 +1,6 @@
+import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}.
+
 /**
  * Core dynamic object type.
  *
@@ -6,9 +9,6 @@
  * configuration fragments and other variable-key values.
  */
 module std.core.Object.
-
-import std.collections.Map.{ToMap}.
-import std.collections.{List, Map}.
 
 /**
  * Object represents a dynamic string-keyed value map.

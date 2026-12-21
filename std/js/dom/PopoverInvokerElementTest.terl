@@ -1,3 +1,5 @@
+import std.js.Dom.PopoverInvokerElement.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PopoverInvokerElement
  */
 module std.js.Dom.PopoverInvokerElementTest.
-
-import std.js.Dom.PopoverInvokerElement.
 
 pub popover_target_action_typechecks(receiver: PopoverInvokerElement): std.js.String.JsString ->
     receiver.popover_target_action().

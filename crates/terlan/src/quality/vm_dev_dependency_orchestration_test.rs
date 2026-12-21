@@ -104,7 +104,7 @@ fn gate_rejects_missing_db_dependency_wiring() {
 fn gate_rejects_missing_typed_docker_diagnostic() {
     let repo = TestRepo::new("missing-docker-diagnostic");
     repo.write_complete_fixture();
-    let path = "crates/terlan/src/commands/dev_dependencies.rs";
+    let path = "crates/terlan-dev-dependencies/src/lib.rs";
     let source = fs::read_to_string(repo.root().join(path)).expect("read fixture");
     repo.write(
         path,
@@ -120,7 +120,7 @@ fn gate_rejects_missing_typed_docker_diagnostic() {
 fn gate_rejects_missing_log_redaction() {
     let repo = TestRepo::new("missing-log-redaction");
     repo.write_complete_fixture();
-    let path = "crates/terlan/src/commands/dev_dependencies.rs";
+    let path = "crates/terlan-dev-dependencies/src/lib.rs";
     let source = fs::read_to_string(repo.root().join(path)).expect("read fixture");
     repo.write(path, &source.replace("redact_compose_logs", ""));
 
@@ -133,7 +133,7 @@ fn gate_rejects_missing_log_redaction() {
 fn gate_rejects_missing_external_preservation_proof() {
     let repo = TestRepo::new("missing-external-preservation");
     repo.write_complete_fixture();
-    let path = "crates/terlan/src/commands/dev_dependencies.rs";
+    let path = "crates/terlan-dev-dependencies/src/lib.rs";
     let source = fs::read_to_string(repo.root().join(path)).expect("read fixture");
     repo.write(path, &source.replace("DependencyOwnership::External", ""));
 

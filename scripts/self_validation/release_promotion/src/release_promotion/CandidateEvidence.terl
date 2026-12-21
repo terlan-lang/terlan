@@ -1,3 +1,7 @@
+import std.core.Result.{Err, Ok}.
+import std.core.{Result, String}.
+import std.io.Directory.
+
 /**
  * Candidate evidence excludes mutable preparation bookkeeping and documents
  * derived from the candidate itself. The live hosted owner ledger and release
@@ -6,10 +10,6 @@
  * outputs must not become inputs to the verification that produces them.
  */
 module release_promotion.CandidateEvidence.
-
-import std.core.Result.{Err, Ok}.
-import std.core.{Result, String}.
-import std.io.Directory.
 
 @pure
 excluded_record(path: String): Bool ->

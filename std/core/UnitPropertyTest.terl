@@ -1,3 +1,9 @@
+import std.core.Option.{None, Some}.
+import std.core.Ordering.{Eq}.
+import std.core.Unit.{Unit, compare, equal, from_string, to_string}.
+import std.test.Gen.{constant, for_all}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Unit invariants.
  *
@@ -6,12 +12,6 @@
  * property-testing machinery.
  */
 module std.core.UnitPropertyTest.
-
-import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq}.
-import std.core.Unit.{Unit, compare, equal, from_string, to_string}.
-import std.test.Gen.{constant, for_all}.
-import std.test.Test.{each}.
 
 /**
  * Verifies equality is reflexive for generated Unit values.

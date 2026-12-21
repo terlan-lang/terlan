@@ -1,3 +1,5 @@
+import std.js.Dom.MediaEncodingConfiguration.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface MediaEncodingConfiguration
  */
 module std.js.Dom.MediaEncodingConfigurationTest.
-
-import std.js.Dom.MediaEncodingConfiguration.

@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{CookieStoreGetOptions, CookieStoreManager}.
+import std.js.{Array, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CookieStoreManager
  */
 module std.js.Dom.CookieStoreManagerTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{CookieStoreGetOptions, CookieStoreManager}.
-import std.js.{Array, Promise}.
 
 pub get_subscriptions_typechecks(
     receiver: CookieStoreManager,

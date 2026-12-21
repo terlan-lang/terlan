@@ -1,8 +1,8 @@
-module std.core.GuardResultTest.
-
 import std.core.Effect.
 import std.core.GuardResult.{GuardResult, accept, both, either, from_bool, reject, value}.
 import std.test.Test.{assert_equal}.
+
+module std.core.GuardResultTest.
 
 @test
 pub deferred_guard_keeps_the_effect_decision(): Bool ->

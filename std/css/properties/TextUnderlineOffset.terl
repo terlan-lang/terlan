@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `text-underline-offset` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the offset distance of an underline text decoration line (applied using `text-decoration`) from
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextUnderlineOffset.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     text_underline_offset: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,5 +1,3 @@
-module tests.language.VmTypedPersistenceTest.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.
@@ -8,6 +6,8 @@ import std.io.Directory.
 import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Persistence, Recovery, Supervisor, SupervisorError}.
 import std.vm.{Message, Process, Supervisor}.
+
+module tests.language.VmTypedPersistenceTest.
 
 pub struct Inventory {
     units: Int,

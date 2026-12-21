@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimationElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGAnimationElement
  */
 module std.js.Dom.SVGAnimationElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimationElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub target_element_typechecks(receiver: SVGAnimationElement): Option[std.js.Dom.SVGElement] ->
     receiver.target_element().

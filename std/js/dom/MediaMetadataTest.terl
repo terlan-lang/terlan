@@ -1,3 +1,6 @@
+import std.js.Dom.MediaMetadata.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface MediaMetadata
  */
 module std.js.Dom.MediaMetadataTest.
-
-import std.js.Dom.MediaMetadata.
-import std.js.String.{JsString}.
 
 pub album_typechecks(receiver: MediaMetadata): JsString ->
     receiver.album().

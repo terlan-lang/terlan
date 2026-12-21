@@ -1,8 +1,3 @@
-/**
- * Validates the external CUDA package from an isolated Terlan-owned stage.
- */
-module scripts.self_validation.CudaPackageContractTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
@@ -12,6 +7,11 @@ import std.io.Directory.{DirectoryError, copy_tree_excluding, create_all, create
 import std.io.File.{FileError, exists, read_text, write_text}.
 import std.io.Path.
 import std.system.{Environment, Process}.
+
+/**
+ * Validates the external CUDA package from an isolated Terlan-owned stage.
+ */
+module scripts.self_validation.CudaPackageContractTest.
 
 pub struct EcosystemRoots {
     ndarray: String,

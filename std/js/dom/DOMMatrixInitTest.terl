@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DOMMatrixInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DOMMatrixInit
  */
 module std.js.Dom.DOMMatrixInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.DOMMatrixInit.
-import std.js.Number.{JsNumber}.
 
 pub is2_d_typechecks(receiver: DOMMatrixInit): Option[Bool] ->
     receiver.is2_d().

@@ -1,3 +1,6 @@
+import std.collections.List.
+import std.core.Option.
+
 /**
  * Terlan VM cluster coordination contract.
  *
@@ -29,9 +32,6 @@
  * external workers retain their separate, narrower wire vocabulary.
  */
 module std.vm.Cluster.
-
-import std.collections.List.
-import std.core.Option.
 
 /**
  * Profile represents one VM node identity in a cluster.

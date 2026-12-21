@@ -1,8 +1,3 @@
-/**
- * Installed-candidate reproducibility, adversarial, mutation, and fault evidence.
- */
-module release_closeout.ReleaseEvidence.
-
 import release_closeout.MulticoreEvidence.{matches_reports}.
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
@@ -16,6 +11,11 @@ import std.io.Console.println.
 import std.io.{Directory, File}.
 import std.system.Platform.
 import std.system.Platform.{HostMetrics}.
+
+/**
+ * Installed-candidate reproducibility, adversarial, mutation, and fault evidence.
+ */
+module release_closeout.ReleaseEvidence.
 
 support_fixture(project: String, diagnostic: String): Bool ->
     let manifest = "[package]\nname = \"support-project\"\nversion = \"0.0.7\"\nsecret = \"release-secret-must-not-leak\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"terlan-vm\"\n";

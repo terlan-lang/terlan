@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.WebAssemblyInstantiatedSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebAssemblyInstantiatedSource
  */
 module std.js.Dom.WebAssembly.WebAssemblyInstantiatedSourceTest.
-
-import std.js.Dom.WebAssembly.WebAssemblyInstantiatedSource.
 
 pub instance_typechecks(receiver: WebAssemblyInstantiatedSource): std.js.Dom.WebAssembly.Instance ->
     receiver.instance().

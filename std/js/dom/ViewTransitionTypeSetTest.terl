@@ -1,3 +1,5 @@
+import std.js.Dom.ViewTransitionTypeSet.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ViewTransitionTypeSet
  */
 module std.js.Dom.ViewTransitionTypeSetTest.
-
-import std.js.Dom.ViewTransitionTypeSet.

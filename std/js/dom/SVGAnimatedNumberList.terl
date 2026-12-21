@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGNumberList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedNumberList
  */
 module std.js.Dom.SVGAnimatedNumberList.
-
-import std.js.Dom.{SVGNumberList}.
 
 /**
  * The **`SVGAnimatedNumberList`** interface represents a list of attributes of type \<number> which can be animated.

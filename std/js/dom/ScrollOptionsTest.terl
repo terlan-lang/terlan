@@ -1,3 +1,5 @@
+import std.js.Dom.ScrollOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ScrollOptions
  */
 module std.js.Dom.ScrollOptionsTest.
-
-import std.js.Dom.ScrollOptions.

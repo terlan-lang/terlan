@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, IDBTransactionEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBTransactionEventMap
  */
 module std.js.Dom.IDBTransactionEventMapTest.
-
-import std.js.Dom.{Event, IDBTransactionEventMap}.
 
 pub abort_typechecks(receiver: IDBTransactionEventMap): Event ->
     receiver.abort().

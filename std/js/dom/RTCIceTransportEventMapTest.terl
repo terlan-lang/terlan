@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, RTCIceTransportEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCIceTransportEventMap
  */
 module std.js.Dom.RTCIceTransportEventMapTest.
-
-import std.js.Dom.{Event, RTCIceTransportEventMap}.
 
 pub gatheringstatechange_typechecks(receiver: RTCIceTransportEventMap): Event ->
     receiver.gatheringstatechange().

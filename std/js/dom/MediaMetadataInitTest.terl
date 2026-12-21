@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.MediaMetadataInit.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MediaMetadataInit
  */
 module std.js.Dom.MediaMetadataInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.MediaMetadataInit.
-import std.js.String.{JsString}.
 
 pub album_typechecks(receiver: MediaMetadataInit): Option[JsString] ->
     receiver.album().

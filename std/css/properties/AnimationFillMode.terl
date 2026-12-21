@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Backwards, Both, Forwards, None}.
+
 /**
  * The `animation-fill-mode` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * how a CSS animation applies styles to its target before and after its execution.
@@ -32,9 +35,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationFillMode.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Backwards, Both, Forwards, None}.
 
 pub struct Property {
     animation_fill_mode: None | Forwards | Backwards | Both | Inherit | Initial | Unset | Revert | RevertLayer,

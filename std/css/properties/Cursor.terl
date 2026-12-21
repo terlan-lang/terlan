@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alias, AllScroll, Auto, Cell, ColResize, ContextMenu, Copy, Crosshair, Default, EResize, EwResize, Grab, Grabbing, Help, Move, NResize, NeResize, NeswResize, NoDrop, None, NotAllowed, NsResize, NwResize, NwseResize, Pointer, Progress, RowResize, SResize, SeResize, SwResize, TextKeyword, VerticalText, WResize, Wait, ZoomIn, ZoomOut}.
+
 /**
  * The `cursor` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the mouse
  * cursor, if any, to show when the mouse pointer is over an element.
@@ -71,9 +74,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Cursor.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alias, AllScroll, Auto, Cell, ColResize, ContextMenu, Copy, Crosshair, Default, EResize, EwResize, Grab, Grabbing, Help, Move, NResize, NeResize, NeswResize, NoDrop, None, NotAllowed, NsResize, NwResize, NwseResize, Pointer, Progress, RowResize, SResize, SeResize, SwResize, TextKeyword, VerticalText, WResize, Wait, ZoomIn, ZoomOut}.
 
 pub struct Property {
     cursor: Auto | Default | None | ContextMenu | Help | Pointer | Progress | Wait | Cell | Crosshair | TextKeyword | VerticalText | Alias | Copy | Move | NoDrop | NotAllowed | Grab | Grabbing | EResize | NResize | NeResize | NwResize | SResize | SeResize | SwResize | WResize | EwResize | NsResize | NeswResize | NwseResize | ColResize | RowResize | AllScroll | ZoomIn | ZoomOut | Inherit | Initial | Unset | Revert | RevertLayer,

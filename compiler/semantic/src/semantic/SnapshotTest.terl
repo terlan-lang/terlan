@@ -1,8 +1,3 @@
-/**
- * Snapshot immutability, stable identity, publication, and tamper rejection.
- */
-module semantic.SnapshotTest.
-
 import semantic.{Snapshot, SnapshotStore}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +6,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Snapshot immutability, stable identity, publication, and tamper rejection.
+ */
+module semantic.SnapshotTest.
 
 compiler(): String ->
     case Environment.get("TERLAN_SEMANTIC_TEST_COMPILER") {

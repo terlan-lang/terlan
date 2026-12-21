@@ -306,7 +306,7 @@ pub fn run_vm_web_config_secret_boundary(
     )?);
     diagnostics.extend(validate_required_terms(
         root,
-        "crates/terlan/src/commands/dev_dependencies.rs",
+        "crates/terlan-dev-dependencies/src/lib.rs",
         REQUIRED_COMPOSE_ANCHORS,
         "Docker dependency config validation",
     )?);
@@ -749,7 +749,7 @@ fn validate_required_test_terms(root: &Path) -> QualityResult<Vec<String>> {
     let files = [
         "crates/terlan-project-manifest/src/project_manifest_test.rs",
         "crates/terlan/src/commands/build/project_manifest/vm_tls_test.rs",
-        "crates/terlan/src/commands/serve/compose_test.rs",
+        "crates/terlan-dev-dependencies/src/compose_test.rs",
         "crates/terlan/src/commands/run/run_test.rs",
         "std/http/TlsTest.terl",
         "std/db/PostgresTest.terl",

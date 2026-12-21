@@ -132,7 +132,7 @@ fn classifies_project_level_complete_modules() {
         path: PathBuf::from("docs/http.md"),
         line: 1,
         language: "terlan".to_string(),
-        body: "module docs.Http.\n\nimport std.http.Request.\n".to_string(),
+        body: "import std.http.Request.\n\nmodule docs.Http.\n".to_string(),
     };
     let template = TerlanDocBlock {
         path: PathBuf::from("docs/template.md"),
@@ -448,7 +448,7 @@ fn report_classification_uses_roadmap_vocabulary() {
         path: PathBuf::from("docs/http.md"),
         line: 1,
         language: "terlan".to_string(),
-        body: "module docs.Http.\n\nimport std.http.Request.\n".to_string(),
+        body: "import std.http.Request.\n\nmodule docs.Http.\n".to_string(),
     };
     let illustrative = TerlanDocBlock {
         path: PathBuf::from("docs/grammar.md"),
@@ -574,7 +574,7 @@ fn run_executable_docs_vm_writes_report_artifact() {
     .expect("write readme");
     fs::write(
         root.join("docs/http.md"),
-        "```terlan\nmodule docs.Http.\n\nimport std.http.Request.\n\npub value(): Int -> 1.\n```\n",
+        "```terlan\nimport std.http.Request.\n\nmodule docs.Http.\n\npub value(): Int -> 1.\n```\n",
     )
     .expect("write docs");
     fs::write(
@@ -649,7 +649,7 @@ fn project_level_examples_report_missing_manifest_context() {
     fs::create_dir_all(root.join("docs")).expect("create docs");
     fs::write(
         root.join("docs/assets.md"),
-        "```terlan\nmodule docs.Assets.\n\nimport file \"./logo.txt\" as Logo.\n\npub value(): Int -> 1.\n```\n",
+        "```terlan\nimport file \"./logo.txt\" as Logo.\n\nmodule docs.Assets.\n\npub value(): Int -> 1.\n```\n",
     )
     .expect("write docs");
 
@@ -738,4 +738,16 @@ fn unique_temp_root(prefix: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{prefix}_{nanos}"));
     fs::create_dir_all(&path).expect("create temp root");
     path
+}
+
+#[test]
+fn imports_before_module_keep_broken_examples_in_the_gate() {
+    let markdown = "```terl\n// License\nimport std.core.String.\n/** Docs */\nmodule demo.\npub broken() -> \\.\n```\n";
+    let blocks = extract_terlan_doc_blocks(Path::new("README.md"), markdown);
+    assert!(blocks[0].is_complete_module());
+    let result = formatter_result_for_block(&blocks[0]).unwrap();
+    assert!(result.diagnostic.is_some());
+    let fragment = "```terl\nimport std.core.String.\n/** module example. */\n@module\n```\n";
+    let blocks = extract_terlan_doc_blocks(Path::new("README.md"), fragment);
+    assert!(!blocks[0].is_complete_module());
 }

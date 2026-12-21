@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface DOMPointReadOnly
  */
 module std.js.Dom.DOMPointReadOnly.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`DOMPointReadOnly`** interface specifies the coordinate and perspective fields used by DOMPoint to define a 2D or 3D point in a coordinate system.

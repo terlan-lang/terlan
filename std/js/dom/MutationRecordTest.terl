@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{MutationRecord, Node, NodeList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MutationRecord
  */
 module std.js.Dom.MutationRecordTest.
-
-import std.core.{Option}.
-import std.js.Dom.{MutationRecord, Node, NodeList}.
-import std.js.String.{JsString}.
 
 pub added_nodes_typechecks(receiver: MutationRecord): NodeList ->
     receiver.added_nodes().

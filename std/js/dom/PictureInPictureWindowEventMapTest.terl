@@ -1,3 +1,5 @@
+import std.js.Dom.PictureInPictureWindowEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PictureInPictureWindowEventMap
  */
 module std.js.Dom.PictureInPictureWindowEventMapTest.
-
-import std.js.Dom.PictureInPictureWindowEventMap.
 
 pub resize_typechecks(receiver: PictureInPictureWindowEventMap): std.js.Dom.Event ->
     receiver.resize().

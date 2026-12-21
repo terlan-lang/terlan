@@ -1,3 +1,5 @@
+import std.js.Dom.XMLSerializer.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface XMLSerializer
  */
 module std.js.Dom.XMLSerializerTest.
-
-import std.js.Dom.XMLSerializer.
 
 pub serialize_to_string_typechecks(
     receiver: XMLSerializer,

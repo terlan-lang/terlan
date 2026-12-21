@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, InterCharacter, InterWord, None}.
+
 /**
  * The `text-justify` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets what
  * type of justification should be applied to text when `text-align: justify;` is set on an element.
@@ -32,9 +35,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextJustify.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, InterCharacter, InterWord, None}.
 
 pub struct Property {
     text_justify: Auto | None | InterWord | InterCharacter | Inherit | Initial | Unset | Revert | RevertLayer,

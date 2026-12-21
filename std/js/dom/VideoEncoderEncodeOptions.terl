@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface VideoEncoderEncodeOptions
  */
 module std.js.Dom.VideoEncoderEncodeOptions.
-
-import std.core.{Option}.
 
 pub opaque type VideoEncoderEncodeOptions.
 

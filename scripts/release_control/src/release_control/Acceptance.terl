@@ -1,8 +1,3 @@
-/**
- * Executes the real controller against isolated fake GitHub, Git, and publication commands.
- */
-module release_control.Acceptance.
-
 import release_control.Support.
 import std.collections.List.
 import std.core.Option.{Some}.
@@ -12,6 +7,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
 import std.time.Clock.
+
+/**
+ * Executes the real controller against isolated fake GitHub, Git, and publication commands.
+ */
+module release_control.Acceptance.
 
 shell_quoted(value: String): String ->
     String.concat(["'", String.replace(value, "'", "'\"'\"'"), "'"]).

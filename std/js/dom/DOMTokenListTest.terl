@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.DOMTokenList.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface DOMTokenList
  */
 module std.js.Dom.DOMTokenListTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.DOMTokenList.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub length_typechecks(receiver: DOMTokenList): JsNumber ->
     receiver.length().

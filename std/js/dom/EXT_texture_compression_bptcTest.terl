@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_texture_compression_bptc.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_texture_compression_bptc
  */
 module std.js.Dom.EXT_texture_compression_bptcTest.
-
-import std.js.Dom.EXT_texture_compression_bptc.

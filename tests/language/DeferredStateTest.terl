@@ -1,9 +1,9 @@
+import std.core.Option.{None, Option, Some}.
+
 /**
  * A case-bound argument can depend on the preceding trait provider.
  */
 module tests.language.DeferredStateTest.
-
-import std.core.Option.{None, Option, Some}.
 
 trait Measure[Owner, State] {
     (owner: Owner) measure(value: State): Int.

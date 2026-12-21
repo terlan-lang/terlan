@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMHighResTimeStamp}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface RTCInboundRtpStreamStats
  */
 module std.js.Dom.RTCInboundRtpStreamStats.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMHighResTimeStamp}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub opaque type RTCInboundRtpStreamStats.
 

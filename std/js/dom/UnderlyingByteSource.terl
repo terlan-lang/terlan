@@ -1,3 +1,5 @@
+import std.core.{Option, Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface UnderlyingByteSource
  */
 module std.js.Dom.UnderlyingByteSource.
-
-import std.core.{Option, Unit}.
 
 pub opaque type UnderlyingByteSource.
 

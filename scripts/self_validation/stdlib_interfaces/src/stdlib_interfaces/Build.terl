@@ -1,8 +1,3 @@
-/**
- * Regenerates release-owned standard-library interface artifacts.
- */
-module stdlib_interfaces.Build.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,6 +7,11 @@ import std.io.Directory.{create_all, entries, files_recursive_excluding}.
 import std.io.File.{TextFile, delete, exists, read_text_many}.
 import std.system.Process.{BatchCompletion, Command}.
 import std.system.{Arguments, Environment, Process}.
+
+/**
+ * Regenerates release-owned standard-library interface artifacts.
+ */
+module stdlib_interfaces.Build.
 
 struct HeaderMarkers {
     generated: Bool,

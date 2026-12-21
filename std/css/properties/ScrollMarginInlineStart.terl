@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+
 /**
  * The `scroll-margin-inline-start` property defines the margin of the scroll snap area at the start
  * of the inline dimension that is used for snapping this box to the
@@ -20,8 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollMarginInlineStart.
-
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_margin_inline_start: Length | Inherit | Initial | Unset | Revert | RevertLayer,

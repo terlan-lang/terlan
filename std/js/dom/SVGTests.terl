@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGStringList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGTests
  */
 module std.js.Dom.SVGTests.
-
-import std.js.Dom.{SVGStringList}.
 
 pub opaque type SVGTests.
 

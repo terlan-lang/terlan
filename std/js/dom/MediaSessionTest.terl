@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.MediaSession.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MediaSession
  */
 module std.js.Dom.MediaSessionTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.MediaSession.
-import std.js.{Promise}.
 
 pub metadata_typechecks(receiver: MediaSession): Option[std.js.Dom.MediaMetadata] ->
     receiver.metadata().

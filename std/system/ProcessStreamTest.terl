@@ -1,12 +1,12 @@
-/**
- * A stream handle is usable only by its owning VM actor.
- */
-module std.system.ProcessStreamTest.
-
 import std.core.Result.{Err, Ok}.
 import std.system.Process.{InvalidRequest, Stream, command}.
 import std.vm.Process.Process.
 import std.vm.{Message, Process}.
+
+/**
+ * A stream handle is usable only by its owning VM actor.
+ */
+module std.system.ProcessStreamTest.
 
 struct Attempt {
     stream: Stream,

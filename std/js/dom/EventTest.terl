@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Event, EventTarget}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Event
  */
 module std.js.Dom.EventTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Event, EventTarget}.
-import std.js.String.{JsString}.
 
 pub bubbles_typechecks(receiver: Event): Bool ->
     receiver.bubbles().

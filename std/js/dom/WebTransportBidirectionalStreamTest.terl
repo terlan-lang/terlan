@@ -1,3 +1,5 @@
+import std.js.Dom.WebTransportBidirectionalStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebTransportBidirectionalStream
  */
 module std.js.Dom.WebTransportBidirectionalStreamTest.
-
-import std.js.Dom.WebTransportBidirectionalStream.
 
 pub readable_typechecks(receiver: WebTransportBidirectionalStream): std.js.Dom.ReadableStream ->
     receiver.readable().

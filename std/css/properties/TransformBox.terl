@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BorderBox, ContentBox, FillBox, StrokeBox, ViewBox}.
+
 /**
  * The `transform-box` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * layout box to which the `transform`, individual transform properties `translate`, `scale`, and
@@ -34,9 +37,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TransformBox.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BorderBox, ContentBox, FillBox, StrokeBox, ViewBox}.
 
 pub struct Property {
     transform_box: ContentBox | BorderBox | FillBox | StrokeBox | ViewBox | Inherit | Initial | Unset | Revert | RevertLayer,

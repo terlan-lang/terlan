@@ -1,3 +1,5 @@
+import std.js.Dom.TextEncoder.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextEncoder
  */
 module std.js.Dom.TextEncoderTest.
-
-import std.js.Dom.TextEncoder.
 
 pub encode_typechecks(
     receiver: TextEncoder,

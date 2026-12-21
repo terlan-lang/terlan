@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Contents, ScrollPosition}.
+
 /**
  * The `will-change` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property enables
  * optimizing animations by providing a rendering hint to a browser about how an element is expected
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.WillChange.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Contents, ScrollPosition}.
 
 pub struct Property {
     will_change: Auto | ScrollPosition | Contents | Inherit | Initial | Unset | Revert | RevertLayer,

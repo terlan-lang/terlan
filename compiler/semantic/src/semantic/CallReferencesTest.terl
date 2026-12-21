@@ -1,5 +1,3 @@
-module semantic.CallReferencesTest.
-
 import semantic.EntityLookup.{Selection}.
 import semantic.SourceSet.{Input}.
 import semantic.{CallReferences, Catalog, EntityLookup, Query, SourceSet}.
@@ -10,6 +8,8 @@ import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.Directory.
 import std.system.Environment.
+
+module semantic.CallReferencesTest.
 
 struct Fixture {
     root: String,

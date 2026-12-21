@@ -1,3 +1,9 @@
+import std.core.{Option}.
+import std.js.Dom.{IDBIndex, IDBKeyRange, IDBRequest, IDBValidKey}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, Undefined}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface IDBObjectStore
  */
 module std.js.Dom.IDBObjectStore.
-
-import std.core.{Option}.
-import std.js.Dom.{IDBIndex, IDBKeyRange, IDBRequest, IDBValidKey}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, Undefined}.
 
 /**
  * The **`IDBObjectStore`** interface of the IndexedDB API represents an object store in a database.

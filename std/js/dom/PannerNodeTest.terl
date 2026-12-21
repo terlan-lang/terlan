@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{AudioParam, PannerNode}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PannerNode
  */
 module std.js.Dom.PannerNodeTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{AudioParam, PannerNode}.
-import std.js.Number.{JsNumber}.
 
 pub cone_inner_angle_typechecks(receiver: PannerNode): JsNumber ->
     receiver.cone_inner_angle().

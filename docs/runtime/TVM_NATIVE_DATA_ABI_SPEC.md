@@ -977,11 +977,20 @@ receive retry preserves the existing count.
 For a million-path simulation, measure a small batch such as 16,384 paths.
 Reduce each batch in input order, carrying the generator state, processed
 count and running sums into the next batch. Keep the original update order
-for floating-point sums. Publish progress or checkpoint the accumulator
-through a capability after each batch and wait for completion before
-continuing. Use the remaining count for the last batch. A recursive helper
-that only yields still shares the same interval. If the runtime reports
-`pure_native_resume_budget`, reduce the work between completed operations.
+for floating-point sums. Use the remaining count for the last batch.
+
+For CPU-only work, import `std.vm.Process` and call
+`Process.timer(1).sleep()` between completed batches. The process parks
+until the scheduler delivers the one-shot timer after one logical tick.
+This gives other actors a turn without writing a progress report or
+sending a message to the caller's mailbox. The timer request itself
+counts toward the current interval. Leave room for it when sizing a batch.
+If the application already waits for a progress report or checkpoint
+capability to complete between batches, that completion suffices.
+
+A helper that only calls `Process.yield_now()` still shares the same
+interval. If the runtime reports `pure_native_resume_budget`, reduce the
+work between completed operations.
 
 ### Scheduling operations
 

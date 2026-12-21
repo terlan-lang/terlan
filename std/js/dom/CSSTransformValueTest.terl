@@ -1,3 +1,5 @@
+import std.js.Dom.CSSTransformValue.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSTransformValue
  */
 module std.js.Dom.CSSTransformValueTest.
-
-import std.js.Dom.CSSTransformValue.
 
 pub is2_d_typechecks(receiver: CSSTransformValue): Bool ->
     receiver.is2_d().

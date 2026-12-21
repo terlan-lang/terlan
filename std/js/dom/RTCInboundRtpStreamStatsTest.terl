@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMHighResTimeStamp, RTCInboundRtpStreamStats}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface RTCInboundRtpStreamStats
  */
 module std.js.Dom.RTCInboundRtpStreamStatsTest.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMHighResTimeStamp, RTCInboundRtpStreamStats}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub audio_level_typechecks(receiver: RTCInboundRtpStreamStats): Option[JsNumber] ->
     receiver.audio_level().

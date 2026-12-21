@@ -1,7 +1,7 @@
-module compiler_big_parity.
-
 import std.collections.Map.
 import std.core.Option.{None, Option, Some}.
+
+module compiler_big_parity.
 
 pub totals(limit: Int): Option[Map[String, Int]] ->
     case limit >= 0 {

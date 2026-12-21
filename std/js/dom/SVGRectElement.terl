@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGRectElement
  */
 module std.js.Dom.SVGRectElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
-import std.js.String.{JsString}.
 
 /**
  * The `SVGRectElement` interface provides access to the properties of rect elements, as well as methods to manipulate them.

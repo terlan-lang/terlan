@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.TextDecoderOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TextDecoderOptions
  */
 module std.js.Dom.TextDecoderOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.TextDecoderOptions.
 
 pub fatal_typechecks(receiver: TextDecoderOptions): Option[Bool] ->
     receiver.fatal().

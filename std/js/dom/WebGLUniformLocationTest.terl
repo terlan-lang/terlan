@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLUniformLocation.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLUniformLocation
  */
 module std.js.Dom.WebGLUniformLocationTest.
-
-import std.js.Dom.WebGLUniformLocation.

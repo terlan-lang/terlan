@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CanvasTransform
  */
 module std.js.Dom.CanvasTransform.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type CanvasTransform.
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.TvmPackageInstallConsumerMain.
 
 /**
  * Dispatches TVM package-install validation through reusable modules.
  */
-import scripts.self_validation.TvmPackageInstallConsumerMain.
 
 assert(TvmPackageInstallConsumerMain.run()).

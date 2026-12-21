@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker, ServiceWorkerRegistration}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ServiceWorkerRegistration
  */
 module std.js.Dom.ServiceWorkerRegistrationTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker, ServiceWorkerRegistration}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub active_typechecks(receiver: ServiceWorkerRegistration): Option[ServiceWorker] ->
     receiver.active().

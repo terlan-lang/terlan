@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MIDIOutput}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MIDIOutput
  */
 module std.js.Dom.MIDIOutputTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, MIDIOutput}.
-import std.js.String.{JsString}.
 
 pub send_typechecks(
     receiver: MIDIOutput,

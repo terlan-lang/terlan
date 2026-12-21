@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Headers
  */
 module std.js.Dom.Headers.
-
-import std.core.{Option, Unit}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * The **`Headers`** interface of the Fetch API allows you to perform various actions on HTTP request and response headers.

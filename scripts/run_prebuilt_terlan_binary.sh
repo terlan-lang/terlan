@@ -45,7 +45,7 @@ binary_is_stale() {
   find \
     Cargo.toml Cargo.lock rust-toolchain.toml \
     crates/terlan/Cargo.toml crates/terlan/build.rs crates/terlan/src \
-    crates/terlan-archive crates/terlan-runtime-abi \
+    crates/terlan-archive crates/terlan-dev-dependencies crates/terlan-runtime-abi \
     std/native/libpq/generated/native/rust \
     -type f -newer "$executable" -print -quit 2>/dev/null \
     | grep -q .

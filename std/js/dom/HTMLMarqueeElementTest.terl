@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMarqueeElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLMarqueeElement
  */
 module std.js.Dom.HTMLMarqueeElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMarqueeElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub behavior_typechecks(receiver: HTMLMarqueeElement): JsString ->
     receiver.behavior().

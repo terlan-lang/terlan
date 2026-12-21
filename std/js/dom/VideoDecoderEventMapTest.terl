@@ -1,3 +1,5 @@
+import std.js.Dom.VideoDecoderEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface VideoDecoderEventMap
  */
 module std.js.Dom.VideoDecoderEventMapTest.
-
-import std.js.Dom.VideoDecoderEventMap.
 
 pub dequeue_typechecks(receiver: VideoDecoderEventMap): std.js.Dom.Event ->
     receiver.dequeue().

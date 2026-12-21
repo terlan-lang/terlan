@@ -1,3 +1,6 @@
+import std.js.Dom.Report.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Report
  */
 module std.js.Dom.ReportTest.
-
-import std.js.Dom.Report.
-import std.js.String.{JsString}.
 
 pub body_typechecks(receiver: Report): std.core.Option[std.js.Dom.ReportBody] ->
     receiver.body().

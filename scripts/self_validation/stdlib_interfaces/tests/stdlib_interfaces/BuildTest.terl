@@ -1,9 +1,9 @@
+import stdlib_interfaces.Build.
+
 /**
  * Verifies deterministic standard-library interface generation helpers.
  */
 module stdlib_interfaces.BuildTest.
-
-import stdlib_interfaces.Build.
 
 @test
 pub css_source_partition_preserves_paths_and_order(): Bool ->

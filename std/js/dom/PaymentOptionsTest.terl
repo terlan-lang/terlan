@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.PaymentOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PaymentOptions
  */
 module std.js.Dom.PaymentOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.PaymentOptions.
 
 pub request_payer_email_typechecks(receiver: PaymentOptions): Option[Bool] ->
     receiver.request_payer_email().

@@ -1,3 +1,5 @@
+import std.js.Dom.AudioDecoderInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioDecoderInit
  */
 module std.js.Dom.AudioDecoderInitTest.
-
-import std.js.Dom.AudioDecoderInit.
 
 pub error_typechecks(receiver: AudioDecoderInit): std.js.Dom.WebCodecsErrorCallback ->
     receiver.error().

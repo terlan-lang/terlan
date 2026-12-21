@@ -1,3 +1,5 @@
+import std.js.Dom.FocusOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FocusOptions
  */
 module std.js.Dom.FocusOptionsTest.
-
-import std.js.Dom.FocusOptions.
 
 pub prevent_scroll_typechecks(receiver: FocusOptions): std.core.Option[Bool] ->
     receiver.prevent_scroll().

@@ -1,3 +1,5 @@
+import std.js.Dom.RTCDtlsTransportEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCDtlsTransportEventMap
  */
 module std.js.Dom.RTCDtlsTransportEventMapTest.
-
-import std.js.Dom.RTCDtlsTransportEventMap.
 
 pub error_typechecks(receiver: RTCDtlsTransportEventMap): std.js.Dom.RTCErrorEvent ->
     receiver.error().

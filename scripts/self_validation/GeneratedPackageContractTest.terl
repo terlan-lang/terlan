@@ -1,13 +1,13 @@
-/**
- * Validates deterministic generated C++ package execution evidence.
- */
-module scripts.self_validation.GeneratedPackageContract.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 import std.regex.Regex.
+
+/**
+ * Validates deterministic generated C++ package execution evidence.
+ */
+module scripts.self_validation.GeneratedPackageContract.
 
 @pure
 schema(): String -> "terlan.cpp.generated-package-report.v1".

@@ -1,3 +1,7 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result, String}.
+
 /**
  * Portable JSON value contract.
  *
@@ -6,10 +10,6 @@
  * `serde_json`, but source code sees only `Json`, `JsonError`, and `Result`.
  */
 module std.data.Json.
-
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result, String}.
 
 /**
  * Json represents a parsed JSON value.

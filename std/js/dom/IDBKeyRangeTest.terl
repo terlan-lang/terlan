@@ -1,3 +1,5 @@
+import std.js.Dom.IDBKeyRange.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBKeyRange
  */
 module std.js.Dom.IDBKeyRangeTest.
-
-import std.js.Dom.IDBKeyRange.
 
 pub lower_open_typechecks(receiver: IDBKeyRange): Bool ->
     receiver.lower_open().

@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGLength}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedLength
  */
 module std.js.Dom.SVGAnimatedLength.
-
-import std.js.Dom.{SVGLength}.
 
 /**
  * The **`SVGAnimatedLength`** interface represents attributes of type \<length> which can be animated.

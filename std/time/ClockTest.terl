@@ -1,6 +1,6 @@
-module std.time.ClockTest.
-
 import std.time.Clock.{monotonic_time_ns, sleep_ms, unix_time_ns}.
+
+module std.time.ClockTest.
 
 @test
 pub sleep_observes_elapsed_time(): Bool ->

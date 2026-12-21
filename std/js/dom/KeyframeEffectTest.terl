@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.KeyframeEffect.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface KeyframeEffect
  */
 module std.js.Dom.KeyframeEffectTest.
-
-import std.core.{Option}.
-import std.js.Dom.KeyframeEffect.
-import std.js.{Array}.
 
 pub pseudo_element_typechecks(receiver: KeyframeEffect): Option[std.js.String.JsString] ->
     receiver.pseudo_element().

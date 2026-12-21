@@ -1,3 +1,5 @@
+import std.js.Dom.GetRootNodeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GetRootNodeOptions
  */
 module std.js.Dom.GetRootNodeOptionsTest.
-
-import std.js.Dom.GetRootNodeOptions.
 
 pub composed_typechecks(receiver: GetRootNodeOptions): std.core.Option[Bool] ->
     receiver.composed().

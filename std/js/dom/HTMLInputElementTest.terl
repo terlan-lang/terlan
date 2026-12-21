@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLInputElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLInputElement
  */
 module std.js.Dom.HTMLInputElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLInputElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub accept_typechecks(receiver: HTMLInputElement): JsString ->
     receiver.accept().

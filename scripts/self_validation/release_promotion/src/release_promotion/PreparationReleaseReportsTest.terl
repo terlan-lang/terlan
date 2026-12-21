@@ -1,9 +1,3 @@
-/**
- * Production three-owner graph with real Cargo and report composers.
- * Fixture admission documents do not certify hosted or sanitizer execution.
- */
-module release_promotion.PreparationReleaseReportsTest.
-
 import release_promotion.{OwnerStorage, PreparationAotTest, PreparationCandidateTest, PreparationGraph, PrepareReleaseReports}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +5,12 @@ import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
+
+/**
+ * Production three-owner graph with real Cargo and report composers.
+ * Fixture admission documents do not certify hosted or sanitizer execution.
+ */
+module release_promotion.PreparationReleaseReportsTest.
 
 stage(root: String, label: String): Bool ->
     let _printed = Console.println(label);

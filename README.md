@@ -96,10 +96,13 @@ cd hello
 `terlc init` creates a runnable Terlan module:
 
 ```terlan
-module hello.Main.
-
 import std.io.Console.{println}.
 
+module hello.Main.
+
+/**
+ * Runs the generated hello-world program.
+ */
 pub main(): Unit ->
     println("hello from Terlan").
 ```

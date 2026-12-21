@@ -156,6 +156,13 @@
       ]
     },
     {
+      "name": "terlan-dev-dependencies",
+      "responsibility": "Validate project Compose files and manage local development containers for compiler commands.",
+      "top_level_feature_modules": [
+        "lib"
+      ]
+    },
+    {
       "name": "terlan-foundations-adapter",
       "responsibility": "Own the optional conversion from portable Terlan service events into Foundations telemetry without owning VM scheduling.",
       "top_level_feature_modules": [

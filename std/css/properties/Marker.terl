@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `marker` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property points to a marker
  * that will be drawn on the first, middle, and last vertices of the element's path; that is, at all
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Marker.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     marker: None | Inherit | Initial | Unset | Revert | RevertLayer,

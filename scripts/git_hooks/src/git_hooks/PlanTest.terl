@@ -1,9 +1,9 @@
-module git_hooks.PlanTest.
-
 import git_hooks.Plan.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.File.
+
+module git_hooks.PlanTest.
 
 contains_lane(values: List[String], expected: String): Bool ->
     case values {

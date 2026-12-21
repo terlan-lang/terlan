@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, SourceBufferListEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SourceBufferListEventMap
  */
 module std.js.Dom.SourceBufferListEventMapTest.
-
-import std.js.Dom.{Event, SourceBufferListEventMap}.
 
 pub addsourcebuffer_typechecks(receiver: SourceBufferListEventMap): Event ->
     receiver.addsourcebuffer().

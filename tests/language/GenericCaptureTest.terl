@@ -1,8 +1,8 @@
-module tests.GenericCaptureTest.
-
 import std.collections.List.
 import std.core.Option.{Option, Some}.
 import std.io.Console.{eprintln}.
+
+module tests.GenericCaptureTest.
 
 pub struct Hold[P] {
     key: P,

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `scrollbar-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * color of the scrollbar track and thumb.
@@ -17,9 +20,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollbarColor.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     scrollbar_color: Auto | Inherit | Initial | Unset | Revert | RevertLayer,

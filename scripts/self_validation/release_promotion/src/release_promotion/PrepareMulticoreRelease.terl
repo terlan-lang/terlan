@@ -1,9 +1,3 @@
-/**
- * Checkpoints multicore report composition only, not the preceding local gates.
- * Make holds the preparation flock through validation, execution, and sealing.
- */
-module release_promotion.PrepareMulticoreRelease.
-
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
@@ -11,6 +5,12 @@ import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
+
+/**
+ * Checkpoints multicore report composition only, not the preceding local gates.
+ * Make holds the preparation flock through validation, execution, and sealing.
+ */
+module release_promotion.PrepareMulticoreRelease.
 
 require(condition: Bool, message: String): Result[Bool, String] ->
     if {

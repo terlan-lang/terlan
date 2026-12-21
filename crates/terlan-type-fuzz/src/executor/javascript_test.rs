@@ -32,12 +32,20 @@ fn module_paths_are_canonical_and_reject_malformed_declarations() {
         module_relative_path(&source("type_fuzz.Case000001")),
         Ok(PathBuf::from("type_fuzz/Case000001"))
     );
+    let formatted =
+        "import std.core.String.\n\n/**\n * Example\n */\nmodule type_fuzz.Case000001.\n";
+    assert_eq!(
+        module_relative_path(formatted),
+        Ok(PathBuf::from("type_fuzz/Case000001"))
+    );
     for malformed in [
         "",
         "module missing_terminator",
         "module bad-name.Case.",
         "module valid..Missing.",
         "module 7invalid.Case.",
+        "import std.vm.Process.\n/*\nmodule wrong.Name.",
+        "pub value(): Int -> 1.\nmodule wrong.Name.",
     ] {
         assert!(module_relative_path(malformed).is_err(), "{malformed}");
     }

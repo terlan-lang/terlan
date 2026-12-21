@@ -1,3 +1,6 @@
+import std.js.Dom.Screen.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Screen
  */
 module std.js.Dom.ScreenTest.
-
-import std.js.Dom.Screen.
-import std.js.Number.{JsNumber}.
 
 pub avail_height_typechecks(receiver: Screen): JsNumber ->
     receiver.avail_height().

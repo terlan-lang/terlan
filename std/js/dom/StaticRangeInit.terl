@@ -1,3 +1,6 @@
+import std.js.Dom.{Node}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StaticRangeInit
  */
 module std.js.Dom.StaticRangeInit.
-
-import std.js.Dom.{Node}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type StaticRangeInit.
 

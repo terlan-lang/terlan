@@ -1,8 +1,3 @@
-/**
- * Validates that one sealed release candidate owns all local closeout evidence.
- */
-module release_promotion.Readiness.
-
 import release_promotion.EvidenceReports.
 import release_reports.ReportContract.
 import std.collections.List.
@@ -15,6 +10,11 @@ import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Validates that one sealed release candidate owns all local closeout evidence.
+ */
+module release_promotion.Readiness.
 
 required_reports(): List[{String, String}] ->
     EvidenceReports.readiness_reports().

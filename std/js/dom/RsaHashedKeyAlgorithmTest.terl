@@ -1,3 +1,5 @@
+import std.js.Dom.RsaHashedKeyAlgorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RsaHashedKeyAlgorithm
  */
 module std.js.Dom.RsaHashedKeyAlgorithmTest.
-
-import std.js.Dom.RsaHashedKeyAlgorithm.
 
 pub hash_typechecks(receiver: RsaHashedKeyAlgorithm): std.js.Dom.KeyAlgorithm ->
     receiver.hash().

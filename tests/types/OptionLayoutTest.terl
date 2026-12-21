@@ -1,6 +1,6 @@
-module tests.types.OptionLayoutTest.
-
 import std.core.Option.{None, Option, Some}.
+
+module tests.types.OptionLayoutTest.
 
 pub type Pending.
 

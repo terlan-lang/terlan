@@ -1,3 +1,5 @@
+import std.js.Dom.MediaStreamTrackEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaStreamTrackEvent
  */
 module std.js.Dom.MediaStreamTrackEventTest.
-
-import std.js.Dom.MediaStreamTrackEvent.
 
 pub track_typechecks(receiver: MediaStreamTrackEvent): std.js.Dom.MediaStreamTrack ->
     receiver.track().

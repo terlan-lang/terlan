@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.GamepadEffectParameters.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface GamepadEffectParameters
  */
 module std.js.Dom.GamepadEffectParametersTest.
-
-import std.core.{Option}.
-import std.js.Dom.GamepadEffectParameters.
-import std.js.Number.{JsNumber}.
 
 pub duration_typechecks(receiver: GamepadEffectParameters): Option[JsNumber] ->
     receiver.duration().

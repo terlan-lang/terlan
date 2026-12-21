@@ -1,3 +1,8 @@
+import std.collections.Map.
+import std.core.Option.{None, Some}.
+import std.test.Gen.{elements, for_all}.
+import std.test.Test.{assert_false}.
+
 /**
  * Property-based Map collection invariants.
  *
@@ -6,11 +11,6 @@
  * property-testing machinery.
  */
 module std.collections.MapPropertyTest.
-
-import std.collections.Map.
-import std.core.Option.{None, Some}.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{assert_false}.
 
 /**
  * Verifies generated keys can be inserted and observed.

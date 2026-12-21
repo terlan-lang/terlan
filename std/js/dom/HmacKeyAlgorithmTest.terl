@@ -1,3 +1,5 @@
+import std.js.Dom.HmacKeyAlgorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HmacKeyAlgorithm
  */
 module std.js.Dom.HmacKeyAlgorithmTest.
-
-import std.js.Dom.HmacKeyAlgorithm.
 
 pub hash_typechecks(receiver: HmacKeyAlgorithm): std.js.Dom.KeyAlgorithm ->
     receiver.hash().

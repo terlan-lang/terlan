@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Uint8ClampedArray
  */
 module std.js.Uint8ClampedArray.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * A typed array of 8-bit unsigned integer (clamped) values. The contents are initialized to 0.

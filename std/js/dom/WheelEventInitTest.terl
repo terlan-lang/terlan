@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.WheelEventInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface WheelEventInit
  */
 module std.js.Dom.WheelEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.WheelEventInit.
-import std.js.Number.{JsNumber}.
 
 pub delta_mode_typechecks(receiver: WheelEventInit): Option[JsNumber] ->
     receiver.delta_mode().

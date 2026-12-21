@@ -1,3 +1,5 @@
+import std.js.Dom.Crypto.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Crypto
  */
 module std.js.Dom.CryptoTest.
-
-import std.js.Dom.Crypto.
 
 pub subtle_typechecks(receiver: Crypto): std.js.Dom.SubtleCrypto ->
     receiver.subtle().

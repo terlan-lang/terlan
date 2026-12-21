@@ -1,3 +1,5 @@
+import std.js.Dom.{FontFaceSetEventMap, FontFaceSetLoadEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FontFaceSetEventMap
  */
 module std.js.Dom.FontFaceSetEventMapTest.
-
-import std.js.Dom.{FontFaceSetEventMap, FontFaceSetLoadEvent}.
 
 pub loading_typechecks(receiver: FontFaceSetEventMap): FontFaceSetLoadEvent ->
     receiver.loading().

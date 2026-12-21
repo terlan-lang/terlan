@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableCellElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLTableCellElement
  */
 module std.js.Dom.HTMLTableCellElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableCellElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub abbr_typechecks(receiver: HTMLTableCellElement): JsString ->
     receiver.abbr().

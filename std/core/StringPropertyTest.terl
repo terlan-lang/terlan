@@ -1,3 +1,6 @@
+import std.test.Gen.{for_all, strings}.
+import std.test.Test.{each}.
+
 /**
  * Property-based String invariants.
  *
@@ -6,9 +9,6 @@
  * property-testing machinery.
  */
 module std.core.StringPropertyTest.
-
-import std.test.Gen.{for_all, strings}.
-import std.test.Test.{each}.
 
 /**
  * Verifies generated strings have at least as many UTF-8 bytes as text units.

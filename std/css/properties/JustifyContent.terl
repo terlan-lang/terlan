@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Center, End, FlexEnd, FlexStart, Left, Normal, Right, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
+
 /**
  * The [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) `justify-content` property defines
  * how the browser distributes space between and around content items along the `main axis` of a
@@ -64,9 +67,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.JustifyContent.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Center, End, FlexEnd, FlexStart, Left, Normal, Right, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
 
 pub struct Property {
     justify_content: Normal | SpaceBetween | SpaceAround | SpaceEvenly | Stretch | Center | Start | End | FlexStart | FlexEnd | Left | Right | Inherit | Initial | Unset | Revert | RevertLayer,

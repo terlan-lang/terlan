@@ -1,12 +1,12 @@
-/**
- * Validates whole-program accelerator placement and differential evidence.
- */
-module scripts.self_validation.AcceleratorPlacement.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Validates whole-program accelerator placement and differential evidence.
+ */
+module scripts.self_validation.AcceleratorPlacement.
 
 /**
  * Parses and validates one placement report.

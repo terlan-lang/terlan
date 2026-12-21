@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.Transformer.
+import std.js.{Undefined}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Transformer
  */
 module std.js.Dom.TransformerTest.
-
-import std.core.{Option}.
-import std.js.Dom.Transformer.
-import std.js.{Undefined}.
 
 pub flush_typechecks[I, O](
     receiver: Transformer[I, O],

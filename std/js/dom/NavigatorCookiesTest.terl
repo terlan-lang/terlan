@@ -1,3 +1,5 @@
+import std.js.Dom.NavigatorCookies.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NavigatorCookies
  */
 module std.js.Dom.NavigatorCookiesTest.
-
-import std.js.Dom.NavigatorCookies.
 
 pub cookie_enabled_typechecks(receiver: NavigatorCookies): Bool ->
     receiver.cookie_enabled().

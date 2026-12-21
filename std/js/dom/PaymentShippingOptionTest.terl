@@ -1,3 +1,6 @@
+import std.js.Dom.PaymentShippingOption.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PaymentShippingOption
  */
 module std.js.Dom.PaymentShippingOptionTest.
-
-import std.js.Dom.PaymentShippingOption.
-import std.js.String.{JsString}.
 
 pub amount_typechecks(receiver: PaymentShippingOption): std.js.Dom.PaymentCurrencyAmount ->
     receiver.amount().

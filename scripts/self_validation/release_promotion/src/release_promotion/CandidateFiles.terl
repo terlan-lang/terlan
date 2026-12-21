@@ -1,14 +1,14 @@
-/**
- * Deterministic file selection shared by candidate sealing and owner inputs.
- * Failed traversal cannot stand in for a successful empty inventory.
- */
-module release_promotion.CandidateFiles.
-
 import std.collections.List.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Directory.
+
+/**
+ * Deterministic file selection shared by candidate sealing and owner inputs.
+ * Failed traversal cannot stand in for a successful empty inventory.
+ */
+module release_promotion.CandidateFiles.
 
 /**
  * Joins the release root and a repository-relative path.

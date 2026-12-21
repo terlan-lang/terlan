@@ -1,10 +1,10 @@
-module tests.language.VmMailboxIdentityTest.
-
 import std.collections.Iterator.{Iterator, next}.
 import std.core.Option.{None, Some}.
 import std.vm.Message.{Message}.
 import std.vm.Process.{ActorMessage, Process}.
 import std.vm.{Message, Process}.
+
+module tests.language.VmMailboxIdentityTest.
 
 pub type Blue.
 

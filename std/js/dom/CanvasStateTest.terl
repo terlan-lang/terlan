@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.CanvasState.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CanvasState
  */
 module std.js.Dom.CanvasStateTest.
-
-import std.core.{Unit}.
-import std.js.Dom.CanvasState.
 
 pub is_context_lost_typechecks(receiver: CanvasState): Bool ->
     receiver.is_context_lost().

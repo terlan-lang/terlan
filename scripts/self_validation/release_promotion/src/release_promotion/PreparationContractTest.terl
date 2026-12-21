@@ -1,15 +1,15 @@
-/**
- * Executes real prebuilt contract validators in a disposable committed fixture.
- * A fixture-only VM launcher counts executions independently of owner receipts.
- */
-module release_promotion.PreparationContractTest.
-
 import release_promotion.PreparationContext.Context.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationFixture, PreparationOwner, PrepareContracts}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Executes real prebuilt contract validators in a disposable committed fixture.
+ * A fixture-only VM launcher counts executions independently of owner receipts.
+ */
+module release_promotion.PreparationContractTest.
 
 fail(message: String): Bool ->
     let _printed = Console.eprintln(String.append("[contract owner diagnostic] ", message));

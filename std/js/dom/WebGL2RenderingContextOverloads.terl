@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.{GLenum, GLint, GLintptr, GLsizei, TexImageSource}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WebGL2RenderingContextOverloads
  */
 module std.js.Dom.WebGL2RenderingContextOverloads.
-
-import std.core.{Unit}.
-import std.js.Dom.{GLenum, GLint, GLintptr, GLsizei, TexImageSource}.
 
 pub opaque type WebGL2RenderingContextOverloads.
 

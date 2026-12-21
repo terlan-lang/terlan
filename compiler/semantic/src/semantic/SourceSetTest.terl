@@ -1,8 +1,3 @@
-/**
- * Shared-graph snapshots, canonical source order, and dependency freshness.
- */
-module semantic.SourceSetTest.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.SourceSet.{Input}.
 import semantic.{Catalog, SnapshotStore, SourceSet}.
@@ -13,6 +8,11 @@ import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Shared-graph snapshots, canonical source order, and dependency freshness.
+ */
+module semantic.SourceSetTest.
 
 compiler(): String ->
     case Environment.get("TERLAN_SEMANTIC_TEST_COMPILER") {

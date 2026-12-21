@@ -1,7 +1,7 @@
-module std.log.LogTest.
-
 import std.core.Unit.
 import std.test.Test.{assert_equal}.
+
+module std.log.LogTest.
 
 @test
 pub debug_returns_unit(): Bool ->

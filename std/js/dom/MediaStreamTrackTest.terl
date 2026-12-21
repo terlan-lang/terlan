@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, MediaTrackConstraints}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MediaStreamTrack
  */
 module std.js.Dom.MediaStreamTrackTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, MediaTrackConstraints}.
-import std.js.String.{JsString}.
 
 pub content_hint_typechecks(receiver: MediaStreamTrack): JsString ->
     receiver.content_hint().

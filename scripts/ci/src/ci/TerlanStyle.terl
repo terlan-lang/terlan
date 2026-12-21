@@ -1,10 +1,10 @@
+import std.collections.List.
+import std.core.String.
+
 /**
  * Selects the Terlan sources whose style contract changed.
  */
 module ci.TerlanStyle.
-
-import std.collections.List.
-import std.core.String.
 
 pub is_source(path: String): Bool ->
     not String.starts_with(path, "compiler/self_host/")

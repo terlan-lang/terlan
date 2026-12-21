@@ -1,12 +1,12 @@
-/**
- * Budgeted syntax traversal selecting the catalog's exact pattern handles.
- */
-module semantic.PatternLookup.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{DeclarationEntities, JsonRules, PatternEntities}.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
+
+/**
+ * Budgeted syntax traversal selecting the catalog's exact pattern handles.
+ */
+module semantic.PatternLookup.
 
 pub struct Found {
     found: Bool,

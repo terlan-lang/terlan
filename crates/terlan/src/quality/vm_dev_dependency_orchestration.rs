@@ -29,7 +29,7 @@ const DB_DEPENDENCY_PREPARE_CALL: &str = "prepare_local_database_dependencies(&d
 const EXPECTED_DB_DEPENDENCY_PREPARE_CALLS: usize = 4;
 const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
     (
-        "crates/terlan/src/commands/dev_dependencies.rs",
+        "crates/terlan-dev-dependencies/src/lib.rs",
         &[
             "docker_compose_types",
             "serde_yaml::from_str::<Compose>",

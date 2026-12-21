@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, ContentBlockSize, ContentHeight, ContentInlineSize, ContentWidth}.
+
 /**
  * The `frame-sizing` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property can be used
  * to set an `iframe` element's horizontal or vertical size to equal the layout size of its embedded
@@ -30,9 +33,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FrameSizing.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, ContentBlockSize, ContentHeight, ContentInlineSize, ContentWidth}.
 
 pub struct Property {
     frame_sizing: Auto | ContentWidth | ContentHeight | ContentBlockSize | ContentInlineSize | Inherit | Initial | Unset | Revert | RevertLayer,

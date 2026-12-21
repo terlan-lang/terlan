@@ -1,3 +1,5 @@
+import std.js.Dom.TimerHandler.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface TimerHandler
  */
 module std.js.Dom.TimerHandlerTest.
-
-import std.js.Dom.TimerHandler.

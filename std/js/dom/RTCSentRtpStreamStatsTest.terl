@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCSentRtpStreamStats.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCSentRtpStreamStats
  */
 module std.js.Dom.RTCSentRtpStreamStatsTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCSentRtpStreamStats.
-import std.js.Number.{JsNumber}.
 
 pub bytes_sent_typechecks(receiver: RTCSentRtpStreamStats): Option[JsNumber] ->
     receiver.bytes_sent().

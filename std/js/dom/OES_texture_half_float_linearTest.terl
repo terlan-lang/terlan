@@ -1,3 +1,5 @@
+import std.js.Dom.OES_texture_half_float_linear.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface OES_texture_half_float_linear
  */
 module std.js.Dom.OES_texture_half_float_linearTest.
-
-import std.js.Dom.OES_texture_half_float_linear.

@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.Instance.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Instance
  */
 module std.js.Dom.WebAssembly.InstanceTest.
-
-import std.js.Dom.WebAssembly.Instance.
 
 pub exports_typechecks(receiver: Instance): std.js.Dom.WebAssembly.Exports ->
     receiver.exports().

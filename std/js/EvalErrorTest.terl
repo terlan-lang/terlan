@@ -1,3 +1,5 @@
+import std.js.EvalError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EvalError
  */
 module std.js.EvalErrorTest.
-
-import std.js.EvalError.

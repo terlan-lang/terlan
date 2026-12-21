@@ -1,3 +1,5 @@
+import std.js.ReferenceErrorConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReferenceErrorConstructor
  */
 module std.js.ReferenceErrorConstructorTest.
-
-import std.js.ReferenceErrorConstructor.
 
 pub prototype_typechecks(receiver: ReferenceErrorConstructor): std.js.ReferenceError ->
     receiver.prototype().

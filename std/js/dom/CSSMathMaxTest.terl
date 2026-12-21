@@ -1,3 +1,5 @@
+import std.js.Dom.CSSMathMax.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMathMax
  */
 module std.js.Dom.CSSMathMaxTest.
-
-import std.js.Dom.CSSMathMax.
 
 pub values_typechecks(receiver: CSSMathMax): std.js.Dom.CSSNumericArray ->
     receiver.values().

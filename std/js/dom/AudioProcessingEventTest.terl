@@ -1,3 +1,5 @@
+import std.js.Dom.{AudioBuffer, AudioProcessingEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioProcessingEvent
  */
 module std.js.Dom.AudioProcessingEventTest.
-
-import std.js.Dom.{AudioBuffer, AudioProcessingEvent}.
 
 pub input_buffer_typechecks(receiver: AudioProcessingEvent): AudioBuffer ->
     receiver.input_buffer().

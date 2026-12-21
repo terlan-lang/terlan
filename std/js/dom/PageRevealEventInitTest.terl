@@ -1,3 +1,5 @@
+import std.js.Dom.PageRevealEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PageRevealEventInit
  */
 module std.js.Dom.PageRevealEventInitTest.
-
-import std.js.Dom.PageRevealEventInit.
 
 pub view_transition_typechecks(
     receiver: PageRevealEventInit,

@@ -1,8 +1,8 @@
-module dispatch.Gauge.
-
 import dispatch.Observe.{Observe}.
 import dispatch.domain.Reading.{Reading}.
 import std.core.Option.{Option, Some}.
+
+module dispatch.Gauge.
 
 pub struct Gauge {
     level: Int,

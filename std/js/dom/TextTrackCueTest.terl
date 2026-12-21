@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, TextTrackCue}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface TextTrackCue
  */
 module std.js.Dom.TextTrackCueTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, TextTrackCue}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub end_time_typechecks(receiver: TextTrackCue): JsNumber ->
     receiver.end_time().

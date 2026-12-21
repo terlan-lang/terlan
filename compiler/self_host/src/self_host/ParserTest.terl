@@ -1,12 +1,12 @@
-/**
- * Positive and negative contracts for the self-hosted surface parser.
- */
-module self_host.ParserTest.
-
 import self_host.Parser.
 import self_host.Syntax.{DeclarationClass, FunctionDeclaration, ImportDeclaration, ShapeDeclaration}.
 import std.collections.List.
 import std.core.String.
+
+/**
+ * Positive and negative contracts for the self-hosted surface parser.
+ */
+module self_host.ParserTest.
 
 @pure
 declaration_classes(values: List[self_host.Syntax.SurfaceDeclaration]): List[DeclarationClass] ->
@@ -57,3 +57,24 @@ pub self_test(): Bool ->
         and positive_native_function_signature()
         and negative_missing_module()
         and negative_unterminated_declaration().
+
+@test
+pub imports_before_module_keep_source_order_and_spans(): Bool ->
+    let first = "import std.core.String.";
+    let source = first + "\nimport std.core.Option.{\n    Some, None\n}.\n/** Example */\nmodule demo.Header.\npub answer(): Int -> 42.\n";
+    let parsed = Parser.parse_surface(source);
+    parsed.valid
+        and parsed.name == "demo.Header"
+        and declaration_classes(parsed.declarations) == [ImportDeclaration, ImportDeclaration, FunctionDeclaration]
+        and (case parsed.declarations {
+            [head | _] ->
+                head.text == first
+                    and head.span.start_byte == 0
+                    and head.span.end_byte == first.byte_size();
+            _ -> false
+        }).
+
+@test
+pub imports_do_not_replace_the_module_or_allow_other_declarations(): Bool ->
+    not Parser.parse_surface("import std.core.String.\n").valid
+        and not Parser.parse_surface("import std.core.String.\npub answer(): Int -> 42.\nmodule demo.Late.\n").valid.

@@ -1,3 +1,5 @@
+import std.js.Dom.MessageEventSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface MessageEventSource
  */
 module std.js.Dom.MessageEventSourceTest.
-
-import std.js.Dom.MessageEventSource.

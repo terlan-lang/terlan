@@ -1,3 +1,6 @@
+import std.js.Dom.Touch.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Touch
  */
 module std.js.Dom.TouchTest.
-
-import std.js.Dom.Touch.
-import std.js.Number.{JsNumber}.
 
 pub client_x_typechecks(receiver: Touch): JsNumber ->
     receiver.client_x().

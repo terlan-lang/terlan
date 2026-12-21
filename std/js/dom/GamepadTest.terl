@@ -1,3 +1,7 @@
+import std.js.Dom.Gamepad.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Gamepad
  */
 module std.js.Dom.GamepadTest.
-
-import std.js.Dom.Gamepad.
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 pub axes_typechecks(receiver: Gamepad): Array[JsNumber] ->
     receiver.axes().

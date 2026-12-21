@@ -1,6 +1,6 @@
-module tests.pattern.StringPatternLongTailTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.pattern.StringPatternLongTailTest.
 
 pub route_target(value: String): String.
 route_target("GET /users/${id: Int}") where id > 0 ->

@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Int8Array.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Int8Array
  */
 module std.js.Int8ArrayTest.
-
-import std.core.{Option}.
-import std.js.Int8Array.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub bytes_per_element_typechecks[TArrayBuffer](receiver: Int8Array[TArrayBuffer]): JsNumber ->
     receiver.bytes_per_element().

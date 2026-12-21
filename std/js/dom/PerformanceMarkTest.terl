@@ -1,3 +1,5 @@
+import std.js.Dom.PerformanceMark.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PerformanceMark
  */
 module std.js.Dom.PerformanceMarkTest.
-
-import std.js.Dom.PerformanceMark.

@@ -1,3 +1,5 @@
+import std.js.Dom.SVGPoint.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface SVGPoint
  */
 module std.js.Dom.SVGPointTest.
-
-import std.js.Dom.SVGPoint.

@@ -1,13 +1,13 @@
-/**
- * Snapshot-bound catalog and exact entity selection shared by service clients.
- */
-module semantic.Catalog.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{DeclarationEntities, Entities, PatternEntities, SnapshotStore}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Snapshot-bound catalog and exact entity selection shared by service clients.
+ */
+module semantic.Catalog.
 
 text(value: Json, key: String): String ->
     when {

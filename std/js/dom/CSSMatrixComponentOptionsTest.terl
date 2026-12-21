@@ -1,3 +1,5 @@
+import std.js.Dom.CSSMatrixComponentOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMatrixComponentOptions
  */
 module std.js.Dom.CSSMatrixComponentOptionsTest.
-
-import std.js.Dom.CSSMatrixComponentOptions.
 
 pub is2_d_typechecks(receiver: CSSMatrixComponentOptions): std.core.Option[Bool] ->
     receiver.is2_d().

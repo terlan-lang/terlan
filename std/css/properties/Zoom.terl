@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
+
 /**
  * The `zoom` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property can be used to
  * control the magnification level of an element. `transform: scale()` can be used as an alternative
@@ -17,11 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Zoom.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
 
 pub opaque type Checked = SerializedValue.
 

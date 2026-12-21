@@ -1,3 +1,5 @@
+import std.js.Dom.MediaElementAudioSourceNode.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaElementAudioSourceNode
  */
 module std.js.Dom.MediaElementAudioSourceNodeTest.
-
-import std.js.Dom.MediaElementAudioSourceNode.
 
 pub media_element_typechecks(receiver: MediaElementAudioSourceNode): std.js.Dom.HTMLMediaElement ->
     receiver.media_element().

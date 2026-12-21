@@ -1,3 +1,5 @@
+import std.js.Dom.PaymentItem.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentItem
  */
 module std.js.Dom.PaymentItemTest.
-
-import std.js.Dom.PaymentItem.
 
 pub amount_typechecks(receiver: PaymentItem): std.js.Dom.PaymentCurrencyAmount ->
     receiver.amount().

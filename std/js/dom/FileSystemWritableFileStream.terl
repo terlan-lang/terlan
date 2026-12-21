@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.{FileSystemWriteChunkType}.
+import std.js.Number.{JsNumber}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface FileSystemWritableFileStream
  */
 module std.js.Dom.FileSystemWritableFileStream.
-
-import std.core.{Unit}.
-import std.js.Dom.{FileSystemWriteChunkType}.
-import std.js.Number.{JsNumber}.
-import std.js.{Promise}.
 
 /**
  * The **`FileSystemWritableFileStream`** interface of the File System API is a WritableStream object with additional convenience methods, which operates on a single file on disk.

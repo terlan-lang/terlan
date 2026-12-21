@@ -1,3 +1,5 @@
+import std.js.Dom.AesDerivedKeyParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AesDerivedKeyParams
  */
 module std.js.Dom.AesDerivedKeyParamsTest.
-
-import std.js.Dom.AesDerivedKeyParams.
 
 pub length_typechecks(receiver: AesDerivedKeyParams): std.js.Number.JsNumber ->
     receiver.length().

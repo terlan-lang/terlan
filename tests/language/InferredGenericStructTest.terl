@@ -1,6 +1,6 @@
-module tests.language.InferredGenericStructTest.
-
 import std.collections.List.
+
+module tests.language.InferredGenericStructTest.
 
 struct Entry[T] {
     name: String,

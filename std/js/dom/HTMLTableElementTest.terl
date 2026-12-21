@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLCollectionOf, HTMLTableCaptionElement, HTMLTableElement, HTMLTableRowElement, HTMLTableSectionElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLTableElement
  */
 module std.js.Dom.HTMLTableElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLCollectionOf, HTMLTableCaptionElement, HTMLTableElement, HTMLTableRowElement, HTMLTableSectionElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLTableElement): JsString ->
     receiver.align().

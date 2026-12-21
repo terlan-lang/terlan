@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface URLSearchParams
  */
 module std.js.Dom.URLSearchParams.
-
-import std.core.{Option, Unit}.
-import std.js.String.{JsString}.
 
 /**
  * The **`URLSearchParams`** interface defines utility methods to work with the query string of a URL.

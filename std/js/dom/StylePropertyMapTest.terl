@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.{CSSStyleValue, StylePropertyMap}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface StylePropertyMap
  */
 module std.js.Dom.StylePropertyMapTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{CSSStyleValue, StylePropertyMap}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub append_typechecks(
     receiver: StylePropertyMap,

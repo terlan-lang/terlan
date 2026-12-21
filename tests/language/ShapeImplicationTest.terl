@@ -1,6 +1,6 @@
-module tests.language.ShapeImplicationTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.language.ShapeImplicationTest.
 
 pub struct Profile {
     title: String,

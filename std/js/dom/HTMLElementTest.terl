@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLElement
  */
 module std.js.Dom.HTMLElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub access_key_typechecks(receiver: HTMLElement): JsString ->
     receiver.access_key().

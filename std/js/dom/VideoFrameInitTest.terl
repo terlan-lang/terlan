@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.VideoFrameInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface VideoFrameInit
  */
 module std.js.Dom.VideoFrameInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.VideoFrameInit.
-import std.js.Number.{JsNumber}.
 
 pub display_height_typechecks(receiver: VideoFrameInit): Option[JsNumber] ->
     receiver.display_height().

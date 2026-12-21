@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.VideoEncoderEncodeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface VideoEncoderEncodeOptions
  */
 module std.js.Dom.VideoEncoderEncodeOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.VideoEncoderEncodeOptions.
 
 pub avc_typechecks(
     receiver: VideoEncoderEncodeOptions,

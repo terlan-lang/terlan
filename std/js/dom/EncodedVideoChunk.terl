@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EncodedVideoChunk
  */
 module std.js.Dom.EncodedVideoChunk.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`EncodedVideoChunk`** interface of the WebCodecs API represents a chunk of encoded video data.

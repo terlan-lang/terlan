@@ -1,3 +1,5 @@
+import std.js.Dom.FocusEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FocusEvent
  */
 module std.js.Dom.FocusEventTest.
-
-import std.js.Dom.FocusEvent.
 
 pub related_target_typechecks(receiver: FocusEvent): std.core.Option[std.js.Dom.EventTarget] ->
     receiver.related_target().

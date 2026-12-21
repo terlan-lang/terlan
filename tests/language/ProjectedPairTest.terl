@@ -1,7 +1,7 @@
-module tests.language.ProjectedPairTest.
-
 import std.core.Result.
 import std.core.Result.{Err, Ok}.
+
+module tests.language.ProjectedPairTest.
 
 struct Projection[T] {
     value: T,

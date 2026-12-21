@@ -1,5 +1,3 @@
-module std.http.ResponseTest.
-
 import std.core.Option.{None, Some}.
 import std.data.Json.
 import std.http.Cookies.{delete_header, parse, set_header_with_options}.
@@ -7,6 +5,8 @@ import std.http.Response.
 import std.http.Response.{Deny, FrameOptions, NoReferrer, ReferrerPolicy, Response, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
 import std.template.Template.{Html, trusted}.
 import std.test.Test.{assert}.
+
+module std.http.ResponseTest.
 
 pub accepts_response(value: Response): Response ->
     value.

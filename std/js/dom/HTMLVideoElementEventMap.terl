@@ -1,3 +1,5 @@
+import std.js.Dom.{PictureInPictureEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HTMLVideoElementEventMap
  */
 module std.js.Dom.HTMLVideoElementEventMap.
-
-import std.js.Dom.{PictureInPictureEvent}.
 
 pub opaque type HTMLVideoElementEventMap.
 

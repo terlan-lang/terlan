@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CookieListItem.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CookieListItem
  */
 module std.js.Dom.CookieListItemTest.
-
-import std.core.{Option}.
-import std.js.Dom.CookieListItem.
-import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: CookieListItem): Option[JsString] ->
     receiver.name().

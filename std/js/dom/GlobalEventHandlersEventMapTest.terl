@@ -1,3 +1,5 @@
+import std.js.Dom.{AnimationEvent, ClipboardEvent, CompositionEvent, DragEvent, Event, FocusEvent, GlobalEventHandlersEventMap, KeyboardEvent, MouseEvent, PointerEvent, ToggleEvent, TouchEvent, TransitionEvent, UIEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GlobalEventHandlersEventMap
  */
 module std.js.Dom.GlobalEventHandlersEventMapTest.
-
-import std.js.Dom.{AnimationEvent, ClipboardEvent, CompositionEvent, DragEvent, Event, FocusEvent, GlobalEventHandlersEventMap, KeyboardEvent, MouseEvent, PointerEvent, ToggleEvent, TouchEvent, TransitionEvent, UIEvent}.
 
 pub abort_typechecks(receiver: GlobalEventHandlersEventMap): UIEvent ->
     receiver.abort().

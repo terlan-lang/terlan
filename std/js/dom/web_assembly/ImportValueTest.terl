@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.ImportValue.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ImportValue
  */
 module std.js.Dom.WebAssembly.ImportValueTest.
-
-import std.js.Dom.WebAssembly.ImportValue.

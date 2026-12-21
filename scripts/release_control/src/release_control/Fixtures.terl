@@ -1,8 +1,3 @@
-/**
- * Deterministic fake external commands for offline controller acceptance tests.
- */
-module release_control.Fixtures.
-
 import release_control.Support.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +6,11 @@ import std.data.Json.
 import std.io.Console.{println}.
 import std.io.File.
 import std.system.{Arguments, Environment}.
+
+/**
+ * Deterministic fake external commands for offline controller acceptance tests.
+ */
+module release_control.Fixtures.
 
 /**
  * Uses the same exact candidate in every mocked external observation.

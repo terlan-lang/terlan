@@ -227,11 +227,10 @@ impl TerlanDocBlock {
     /// - `true` for examples that can be written directly to `.terl` source.
     ///
     /// Transformation:
-    /// - Uses the canonical module declaration prefix as the executable-docs
-    ///   boundary. Smaller fragments stay inventoried but are not promoted to
-    ///   compiler checks by this gate.
+    /// - Recognizes a module header after imports and comments, including
+    ///   when the example body needs syntax diagnostics.
     pub(crate) fn is_complete_module(&self) -> bool {
-        self.body.trim_start().starts_with("module ")
+        crate::terlan_syntax::lalrpop_boundary::has_module_declaration(&self.body)
     }
 
     /// Returns whether this complete module depends on project/browser runtime

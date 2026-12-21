@@ -1,9 +1,9 @@
-module tvm_aot_platform_matrix.CandidatePlanWorkflowTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
+
+module tvm_aot_platform_matrix.CandidatePlanWorkflowTest.
 
 candidate_plan_precedes_compiler_suite(compiler: String): Bool ->
     case compiler.split_once("name: Generate the exact release candidate plan") {

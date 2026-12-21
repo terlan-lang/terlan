@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.RTCTransportStats.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface RTCTransportStats
  */
 module std.js.Dom.RTCTransportStatsTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCTransportStats.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub bytes_received_typechecks(receiver: RTCTransportStats): Option[JsNumber] ->
     receiver.bytes_received().

@@ -1,3 +1,5 @@
+import std.js.Dom.CSSKeyframeRule.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSKeyframeRule
  */
 module std.js.Dom.CSSKeyframeRuleTest.
-
-import std.js.Dom.CSSKeyframeRule.
 
 pub key_text_typechecks(receiver: CSSKeyframeRule): std.js.String.JsString ->
     receiver.key_text().

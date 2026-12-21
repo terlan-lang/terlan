@@ -1,9 +1,3 @@
-/**
- * Adversarial structural report admission and real readiness/preflight consumers.
- * Constructed report/archive bytes are fixtures, not hosted release evidence.
- */
-module release_promotion.EvidenceReportsTest.
-
 import release_promotion.{EvidenceReports, OwnerStorage, Preflight, Readiness}.
 import std.collections.List.
 import std.core.Result.{Ok}.
@@ -11,6 +5,12 @@ import std.core.String.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Adversarial structural report admission and real readiness/preflight consumers.
+ * Constructed report/archive bytes are fixtures, not hosted release evidence.
+ */
+module release_promotion.EvidenceReportsTest.
 
 render(value: Json): String ->
     case Json.stringify_pretty(value) {

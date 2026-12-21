@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ImageDecodeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImageDecodeOptions
  */
 module std.js.Dom.ImageDecodeOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.ImageDecodeOptions.
 
 pub complete_frames_only_typechecks(receiver: ImageDecodeOptions): Option[Bool] ->
     receiver.complete_frames_only().

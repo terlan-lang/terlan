@@ -1,12 +1,12 @@
-/**
- * MCP lifecycle, standard error envelopes and capability-gated dispatch.
- */
-module std.mcp.ProtocolTest.
-
 import std.core.Result.{Ok}.
 import std.data.Json.
 import std.mcp.Protocol.
 import std.mcp.Protocol.{Session}.
+
+/**
+ * MCP lifecycle, standard error envelopes and capability-gated dispatch.
+ */
+module std.mcp.ProtocolTest.
 
 text(value: Json, key: String): String ->
     when {

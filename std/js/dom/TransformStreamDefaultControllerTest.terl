@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.TransformStreamDefaultController.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TransformStreamDefaultController
  */
 module std.js.Dom.TransformStreamDefaultControllerTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.TransformStreamDefaultController.
 
 pub desired_size_typechecks[O](
     receiver: TransformStreamDefaultController[O],

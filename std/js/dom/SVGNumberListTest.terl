@@ -1,3 +1,6 @@
+import std.js.Dom.{SVGNumber, SVGNumberList}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGNumberList
  */
 module std.js.Dom.SVGNumberListTest.
-
-import std.js.Dom.{SVGNumber, SVGNumberList}.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: SVGNumberList): JsNumber ->
     receiver.length().

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMenuElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLMenuElement
  */
 module std.js.Dom.HTMLMenuElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMenuElement}.
-import std.js.String.{JsString}.
 
 pub compact_typechecks(receiver: HTMLMenuElement): Bool ->
     receiver.compact().

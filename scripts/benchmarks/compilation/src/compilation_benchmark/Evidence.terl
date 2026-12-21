@@ -1,8 +1,3 @@
-/**
- * Stable identities and actual native work observed during one benchmark.
- */
-module compilation_benchmark.Evidence.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
@@ -11,6 +6,11 @@ import std.data.Json.
 import std.io.Directory.{files_recursive_excluding}.
 import std.io.File.{exists, read_text}.
 import std.system.Platform.
+
+/**
+ * Stable identities and actual native work observed during one benchmark.
+ */
+module compilation_benchmark.Evidence.
 
 selected(root: String, files: List[String], accumulated: List[String]): List[String] ->
     case files {

@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLCanvasElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLCanvasElement
  */
 module std.js.Dom.HTMLCanvasElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLCanvasElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub height_typechecks(receiver: HTMLCanvasElement): JsNumber ->
     receiver.height().

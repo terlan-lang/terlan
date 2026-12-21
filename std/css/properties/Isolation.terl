@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Isolate}.
+
 /**
  * The `isolation` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property determines
  * whether an element must create a new `stacking context`.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Isolation.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Isolate}.
 
 pub struct Property {
     isolation: Auto | Isolate | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -455,6 +455,21 @@ jobs:
         run: |
           test "$BUILD_OUTCOME" = success
 
+      - name: Verify the deployed VM excludes development dependencies
+        if: ${{ matrix.component.id == 'core' }}
+        shell: bash
+        env:
+          VM: ${{ matrix.target.binary-dir }}/terlan-vm${{ matrix.target.suffix }}
+        run: |
+          # Release linkers can retain diagnostics discarded by debug builds.
+          test -s "$VM"
+          if LC_ALL=C grep -aFq 'dev_dependency.' "$VM"; then
+            echo "Development dependency diagnostics linked into $VM" >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+
       - name: Upload exact target-native core component
         if: ${{ matrix.component.id == 'core' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

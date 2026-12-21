@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Evenodd, Nonzero}.
+
 /**
  * The `clip-rule` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property determines, when
  * parts of the path overlap other parts, which pixels in a mask's box are inside the clipping shape
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ClipRule.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Evenodd, Nonzero}.
 
 pub struct Property {
     clip_rule: Nonzero | Evenodd | Inherit | Initial | Unset | Revert | RevertLayer,

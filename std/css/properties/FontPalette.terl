@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Dark, Light, Normal}.
+
 /**
  * The `font-palette` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property allows
  * specifying one of the many palettes contained in a [color font](https://www.colorfonts.wtf/) that
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontPalette.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Dark, Light, Normal}.
 
 pub struct Property {
     font_palette: Normal | Light | Dark | Inherit | Initial | Unset | Revert | RevertLayer,

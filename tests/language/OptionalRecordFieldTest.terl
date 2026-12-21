@@ -1,6 +1,6 @@
-module tests.language.OptionalRecordFieldTest.
-
 import std.core.Option.{None, Option, Some}.
+
+module tests.language.OptionalRecordFieldTest.
 
 struct Reading {
     value: Int,

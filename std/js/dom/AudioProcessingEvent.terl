@@ -1,3 +1,5 @@
+import std.js.Dom.{AudioBuffer}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioProcessingEvent
  */
 module std.js.Dom.AudioProcessingEvent.
-
-import std.js.Dom.{AudioBuffer}.
 
 /**
  * The `AudioProcessingEvent` interface of the Web Audio API represents events that occur when a ScriptProcessorNode input buffer is ready to be processed.

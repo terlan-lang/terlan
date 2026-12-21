@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_texture_norm16.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_texture_norm16
  */
 module std.js.Dom.EXT_texture_norm16Test.
-
-import std.js.Dom.EXT_texture_norm16.

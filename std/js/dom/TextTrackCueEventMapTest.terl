@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, TextTrackCueEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextTrackCueEventMap
  */
 module std.js.Dom.TextTrackCueEventMapTest.
-
-import std.js.Dom.{Event, TextTrackCueEventMap}.
 
 pub enter_typechecks(receiver: TextTrackCueEventMap): Event ->
     receiver.enter().

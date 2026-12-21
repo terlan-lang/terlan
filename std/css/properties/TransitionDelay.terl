@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
+
 /**
  * The `transition-delay` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies
  * the duration to wait before starting a property's [transition
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TransitionDelay.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     transition_delay: Time | Inherit | Initial | Unset | Revert | RevertLayer,

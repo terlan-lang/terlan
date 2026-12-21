@@ -1,11 +1,11 @@
-module std.binary.BinaryCodecTest.
-
 import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, CountedLength, DecodedProtocol, InvalidAlignment, InvalidValue, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, TrailingPayload, TruncatedPayload, bits_codec, bounded_bytes_codec, bytes_codec, construct, decode_exact, decode_prefix, decoded_protocol, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_remaining_bytes, dependent_codec, int_bits_codec, make_counted_bytes, make_rest, make_uint, mapped_codec, pair_codec, protocol_codec, repeated_codec, rest_codec, uint_codec}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
+
+module std.binary.BinaryCodecTest.
 
 @test
 pub uint_codec_decodes_and_constructs_typed_values(): Bool ->

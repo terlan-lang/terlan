@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
+import std.css.keywords.{All, AllowDiscrete, Ease, EaseIn, EaseInOut, EaseOut, Linear, None, Normal, StepEnd, StepStart}.
+
 /**
  * The `transition` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -65,9 +68,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Transition.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
-import std.css.keywords.{All, AllowDiscrete, Ease, EaseIn, EaseInOut, EaseOut, Linear, None, Normal, StepEnd, StepStart}.
 
 pub struct Property {
     transition: None | All | Linear | Ease | EaseIn | EaseOut | EaseInOut | StepStart | StepEnd | Normal | AllowDiscrete | Time | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,5 @@
+import std.js.Dom.{MessageEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MessageEventTargetEventMap
  */
 module std.js.Dom.MessageEventTargetEventMap.
-
-import std.js.Dom.{MessageEvent}.
 
 pub opaque type MessageEventTargetEventMap.
 

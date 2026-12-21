@@ -1,3 +1,5 @@
+import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent, WindowEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WindowEventMap
  */
 module std.js.Dom.WindowEventMapTest.
-
-import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent, WindowEventMap}.
 
 pub dom_content_loaded_typechecks(receiver: WindowEventMap): Event ->
     receiver.dom_content_loaded().

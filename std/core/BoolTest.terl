@@ -1,9 +1,9 @@
-module std.core.BoolTest.
-
 import std.core.Bool.{compare, equal, from_string, is_false, is_true, to_string}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert, assert_equal, assert_false}.
+
+module std.core.BoolTest.
 
 pub ordering_compare(left: Bool, right: Bool): Comparison ->
     left.compare(right).

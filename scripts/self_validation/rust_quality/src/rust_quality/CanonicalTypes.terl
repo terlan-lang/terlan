@@ -1,3 +1,11 @@
+import rust_quality.SourceInventory.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, Option, String}.
+import std.data.Json.
+import std.io.File.
+
 /**
  * Validates canonical Rust type invariants directly from the AST audit.
  *
@@ -7,14 +15,6 @@
  * identifiers to be copied into the repository.
  */
 module rust_quality.CanonicalTypes.
-
-import rust_quality.SourceInventory.
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option, String}.
-import std.data.Json.
-import std.io.File.
 
 pub struct CanonicalResult {
     valid: Bool,

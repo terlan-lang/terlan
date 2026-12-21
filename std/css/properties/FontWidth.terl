@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Option, Some}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
+import std.css.keywords.{Condensed, Expanded, ExtraCondensed, ExtraExpanded, Normal, SemiCondensed, SemiExpanded, UltraCondensed, UltraExpanded}.
+
 /**
  * The `font-width` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property selects a
  * normal, condensed, or expanded face from a font.
@@ -36,11 +41,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontWidth.
-
-import std.core.Option.{None as Absent, Option, Some}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{Condensed, Expanded, ExtraCondensed, ExtraExpanded, Normal, SemiCondensed, SemiExpanded, UltraCondensed, UltraExpanded}.
 
 pub opaque type Checked = SerializedValue.
 

@@ -1,11 +1,11 @@
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+
 /**
  * Core optional value type.
  *
  * `std.core.Option` represents either no value or one present value.
  */
 module std.core.Option.
-
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 
 /**
  * None represents a missing optional value.

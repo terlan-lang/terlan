@@ -935,7 +935,7 @@ fn doc_code_blocks(docs: &[String], source: &str) -> Vec<DocCodeBlock> {
 ///   generated `run/0` function.
 fn temporary_doctest_module_source(module_name: &str, index: usize, body: &str) -> String {
     let body = body.trim();
-    if body.starts_with("module ") {
+    if crate::terlan_syntax::lalrpop_boundary::has_module_declaration(body) {
         format!("{}\n", body)
     } else {
         format!(

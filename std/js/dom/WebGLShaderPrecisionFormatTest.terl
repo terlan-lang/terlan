@@ -1,3 +1,5 @@
+import std.js.Dom.{GLint, WebGLShaderPrecisionFormat}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebGLShaderPrecisionFormat
  */
 module std.js.Dom.WebGLShaderPrecisionFormatTest.
-
-import std.js.Dom.{GLint, WebGLShaderPrecisionFormat}.
 
 pub precision_typechecks(receiver: WebGLShaderPrecisionFormat): GLint ->
     receiver.precision().

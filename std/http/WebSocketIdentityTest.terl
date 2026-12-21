@@ -1,11 +1,11 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok, Result}.
+import std.http.WebSocketIdentity.{resolve}.
+
 /**
  * Executable reconnect policy checks through the maintained URI decoder.
  */
 module std.http.WebSocketIdentityTest.
-
-import std.core.Option.{None, Some}.
-import std.core.Result.{Ok, Result}.
-import std.http.WebSocketIdentity.{resolve}.
 
 @test
 pub fresh_or_restored_identity_follows_source_policy(): Bool ->

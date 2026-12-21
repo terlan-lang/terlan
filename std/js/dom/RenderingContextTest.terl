@@ -1,3 +1,5 @@
+import std.js.Dom.RenderingContext.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RenderingContext
  */
 module std.js.Dom.RenderingContextTest.
-
-import std.js.Dom.RenderingContext.

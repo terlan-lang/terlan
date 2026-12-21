@@ -1,3 +1,5 @@
+import std.js.Dom.PerformanceMarkOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceMarkOptions
  */
 module std.js.Dom.PerformanceMarkOptionsTest.
-
-import std.js.Dom.PerformanceMarkOptions.
 
 pub start_time_typechecks(
     receiver: PerformanceMarkOptions,

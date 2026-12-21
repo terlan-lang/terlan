@@ -1,8 +1,3 @@
-/**
- * Installed VS Code and Tree-sitter release-surface validation.
- */
-module docs_static_release_parity.editor_release_parity.Editor.
-
 import docs_static_release_parity.editor_release_parity.Support.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Option, String}.
 import std.data.Json.
 import std.data.Json.{Json, StringFieldRow}.
 import std.io.File.{read_text}.
+
+/**
+ * Installed VS Code and Tree-sitter release-surface validation.
+ */
+module docs_static_release_parity.editor_release_parity.Editor.
 
 /**
  * Exact installed editor evidence retained in the release report.

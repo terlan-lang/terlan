@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, IDBTransaction}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface IDBTransaction
  */
 module std.js.Dom.IDBTransactionTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, IDBTransaction}.
-import std.js.String.{JsString}.
 
 pub db_typechecks(receiver: IDBTransaction): std.js.Dom.IDBDatabase ->
     receiver.db().

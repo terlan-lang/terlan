@@ -166,27 +166,14 @@ pub(super) fn support_modules(sources: &[GeneratedSource]) -> Result<Vec<String>
 }
 
 fn source_module(source: &GeneratedSource) -> Result<String, String> {
-    let module = source
-        .source
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("module "))
-        .and_then(|line| line.strip_suffix('.'))
-        .filter(|module| !module.is_empty() && module.split('.').all(valid_module_segment))
+    super::generated_module_name(&source.source)
+        .map(str::to_owned)
         .ok_or_else(|| {
             format!(
                 "generated support source `{}` has no valid module declaration",
                 source.path.display()
             )
-        })?;
-    Ok(module.to_string())
-}
-
-fn valid_module_segment(segment: &str) -> bool {
-    let mut characters = segment.chars();
-    characters
-        .next()
-        .is_some_and(|character| character.is_ascii_alphabetic() || character == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
+        })
 }
 
 fn copy(from: &Path, to: &Path, name: &str) -> Result<(), String> {
@@ -270,7 +257,10 @@ mod tests {
     fn support_modules_are_sorted_unique_and_syntax_checked() {
         assert_eq!(
             support_modules(&[
-                source("src/Z.terl", "module demo.Z.\n"),
+                source(
+                    "src/Z.terl",
+                    "// License\nimport std.vm.Process.\n\nmodule demo.Z.\n"
+                ),
                 source("src/A.terl", "module demo.A.\n"),
             ]),
             Ok(vec!["demo.A".into(), "demo.Z".into()])
@@ -287,6 +277,7 @@ mod tests {
             "module demo..A.\n",
             "module demo.A-B.\n",
             "module demo.1A.\n",
+            "/*\nmodule demo.Fake.\n*/\n",
         ] {
             assert!(support_modules(&[source("src/Invalid.terl", invalid)])
                 .unwrap_err()

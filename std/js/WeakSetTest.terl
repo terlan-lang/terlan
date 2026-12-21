@@ -1,3 +1,5 @@
+import std.js.WeakSet.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WeakSet
  */
 module std.js.WeakSetTest.
-
-import std.js.WeakSet.
 
 pub add_typechecks[T](receiver: WeakSet[T], value: T): WeakSet[T] ->
     receiver.add(value).

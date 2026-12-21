@@ -1,12 +1,12 @@
-/**
- * Deterministically derives committed syntax-contract metadata.
- */
-module ci.SyntaxContractArtifacts.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
 import std.data.Json.
+
+/**
+ * Deterministically derives committed syntax-contract metadata.
+ */
+module ci.SyntaxContractArtifacts.
 
 pub struct GeneratedArtifacts {
     specification_summary: String,

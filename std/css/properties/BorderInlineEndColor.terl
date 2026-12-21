@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `border-inline-end-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * defines the color of the logical inline-end border of an element, which maps to a physical border
@@ -21,8 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderInlineEndColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     border_inline_end_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Chain, Contain, None}.
+
 /**
  * The `overscroll-behavior-x` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the browser's behavior when the horizontal boundary of a scrolling area is reached.
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.OverscrollBehaviorX.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Chain, Contain, None}.
 
 pub struct Property {
     overscroll_behavior_x: Contain | None | Auto | Chain | Inherit | Initial | Unset | Revert | RevertLayer,

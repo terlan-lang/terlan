@@ -138,6 +138,7 @@ pub(super) fn next_resume_count(
         return Err(format!(
             "error[pure_native_resume_budget]: native call exceeded {limit} continuation resumes at {continuation_id} while executing {operation:?}. \
              Split long reductions into batches and carry the accumulator across batches. \
+             For CPU-only work, use Process.timer(1).sleep() between batches. \
              A completed capability, timer or receive starts a new interval. \
              Yield and pending retries do not reset the count."
         ));

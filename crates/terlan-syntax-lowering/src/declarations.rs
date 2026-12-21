@@ -31,7 +31,7 @@ pub fn lower_interface_module(source: &str, node: &SyntaxNode) -> Result<Output>
 }
 
 fn lower_module_with_mode(source: &str, node: &SyntaxNode, interface: bool) -> Result<Output> {
-    let values = match rule(node) {
+    let mut values = match rule(node) {
         Some(Rule::SyntaxSpec) => {
             let mut sequence = child(node, Rule::SourceSequence)?;
             let mut values = Vec::new();
@@ -57,27 +57,39 @@ fn lower_module_with_mode(source: &str, node: &SyntaxNode, interface: bool) -> R
         }
         _ => return Err(error(node, "expected complete source")),
     };
-    let first = values
+    let start = values
         .first()
-        .ok_or_else(|| error(node, "missing module declaration"))?;
-    if first.kind != Kind::ModuleDeclaration
-        || values
-            .iter()
-            .skip(1)
-            .any(|child| child.kind == Kind::ModuleDeclaration)
-    {
-        return Err(error(
-            node,
-            "expected exactly one leading module declaration",
-        ));
+        .ok_or_else(|| error(node, "missing module declaration"))?
+        .span
+        .start;
+    let end = values.last().unwrap().span.end;
+    let Some(header) = values
+        .iter()
+        .position(|item| item.kind != Kind::ImportDeclaration)
+    else {
+        return Err(error(node, "missing module declaration"));
+    };
+    if values[header].kind != Kind::ModuleDeclaration {
+        let span = values[header].span;
+        return Err(LoweringError {
+            start: span.start,
+            end: span.end,
+            ..error(node, "only imports may precede the module declaration")
+        });
     }
-    Ok(Output::branch(
-        Kind::Module,
-        first.span.start,
-        values.last().unwrap().span.end,
-        None,
-        values,
-    ))
+    if let Some(duplicate) = values[header + 1..]
+        .iter()
+        .find(|item| item.kind == Kind::ModuleDeclaration)
+    {
+        return Err(LoweringError {
+            start: duplicate.span.start,
+            end: duplicate.span.end,
+            ..error(node, "duplicate module declaration")
+        });
+    }
+    // Consumers expect the header first. Keep original spans and import order.
+    values[..=header].rotate_right(1);
+    Ok(Output::branch(Kind::Module, start, end, None, values))
 }
 
 pub(super) fn reject_source_export(node: &SyntaxNode, value: &Output) -> Result<()> {

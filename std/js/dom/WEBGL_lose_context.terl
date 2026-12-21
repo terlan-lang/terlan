@@ -1,3 +1,5 @@
+import std.core.{Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WEBGL_lose_context
  */
 module std.js.Dom.WEBGL_lose_context.
-
-import std.core.{Unit}.
 
 /**
  * The **WEBGL_lose_context** extension is part of the WebGL API and exposes functions to simulate losing and restoring a WebGLRenderingContext.

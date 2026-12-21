@@ -1,8 +1,3 @@
-/**
- * Stable declarations and distinct same-name overloads from checked syntax.
- */
-module semantic.DeclarationEntitiesTest.
-
 import semantic.{DeclarationEntities, Snapshot, SnapshotStore}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Stable declarations and distinct same-name overloads from checked syntax.
+ */
+module semantic.DeclarationEntitiesTest.
 
 compiler(): String ->
     case Environment.get("TERLAN_SEMANTIC_TEST_COMPILER") {

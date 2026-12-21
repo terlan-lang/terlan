@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface MediaSession
  */
 module std.js.Dom.MediaSession.
-
-import std.core.{Option, Unit}.
-import std.js.{Promise}.
 
 /**
  * The **`MediaSession`** interface of the Media Session API allows a web page to provide custom behaviors for standard media playback interactions, and to report metadata that can be sent by the user agent to the device or operating system for presentation in standardized user interface elements.

@@ -1,3 +1,5 @@
+import std.collections.List.
+
 /**
  * Terlan VM distributed scheduler contract.
  *
@@ -9,8 +11,6 @@
  * Node membership and load are supplied explicitly by the caller.
  */
 module std.vm.Scheduler.
-
-import std.collections.List.
 
 /**
  * Node represents one schedulable VM cluster node.

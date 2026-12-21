@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGPathElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGPathElement
  */
 module std.js.Dom.SVGPathElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGPathElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub path_length_typechecks(receiver: SVGPathElement): std.js.Dom.SVGAnimatedNumber ->
     receiver.path_length().

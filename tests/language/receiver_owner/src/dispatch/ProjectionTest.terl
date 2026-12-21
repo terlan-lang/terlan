@@ -1,9 +1,9 @@
-module dispatch.ProjectionTest.
-
 import dispatch.Contract.{Opening, Snapshot}.
 import dispatch.Projection.{Projection}.
 import std.core.Result.{Ok}.
 import std.core.Unit.
+
+module dispatch.ProjectionTest.
 
 @test
 pub imported_projection_survives_when(): Bool ->

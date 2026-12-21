@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Balance, Nowrap, Wrap, WrapReverse}.
+
 /**
  * The `flex-wrap` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets whether
  * flex items are forced onto one line or can wrap onto multiple lines. If wrapping is allowed, it
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FlexWrap.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Balance, Nowrap, Wrap, WrapReverse}.
 
 pub struct Property {
     flex_wrap: Nowrap | Wrap | WrapReverse | Balance | Inherit | Initial | Unset | Revert | RevertLayer,

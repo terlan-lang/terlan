@@ -1,7 +1,7 @@
-module std.core.MemoryImportsTest.
-
 import std.core.Memory.{layout_of as layout, retained_size, shallow_size as measure}.
 import std.test.Test.{assert_equal}.
+
+module std.core.MemoryImportsTest.
 
 @test
 pub imported_layout_preserves_explicit_type(): Bool ->

@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.SVGTransform.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTransform
  */
 module std.js.Dom.SVGTransformTest.
-
-import std.core.{Unit}.
-import std.js.Dom.SVGTransform.
-import std.js.Number.{JsNumber}.
 
 pub angle_typechecks(receiver: SVGTransform): JsNumber ->
     receiver.angle().

@@ -1,6 +1,6 @@
-module tests.operator.OperatorCoverageTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.operator.OperatorCoverageTest.
 
 pub add_one(value: Int): Int ->
     value + 1.

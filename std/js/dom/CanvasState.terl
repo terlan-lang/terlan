@@ -1,3 +1,5 @@
+import std.core.{Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasState
  */
 module std.js.Dom.CanvasState.
-
-import std.core.{Unit}.
 
 pub opaque type CanvasState.
 

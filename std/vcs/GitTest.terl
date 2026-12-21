@@ -1,13 +1,13 @@
-/**
- * Executable direct-AOT checks for typed Git source identity.
- */
-module std.vcs.GitTest.
-
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.system.Environment.
 import std.test.Test.{assert}.
 import std.vcs.Git.{SourceTreeIdentityFailed, source_tree_identity}.
+
+/**
+ * Executable direct-AOT checks for typed Git source identity.
+ */
+module std.vcs.GitTest.
 
 @test
 pub repository_identity_is_full_and_deterministic(): Bool ->

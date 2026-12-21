@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCIceServer.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCIceServer
  */
 module std.js.Dom.RTCIceServerTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCIceServer.
-import std.js.String.{JsString}.
 
 pub credential_typechecks(receiver: RTCIceServer): Option[JsString] ->
     receiver.credential().

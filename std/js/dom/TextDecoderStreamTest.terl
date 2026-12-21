@@ -1,3 +1,5 @@
+import std.js.Dom.TextDecoderStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextDecoderStream
  */
 module std.js.Dom.TextDecoderStreamTest.
-
-import std.js.Dom.TextDecoderStream.
 
 pub readable_typechecks(
     receiver: TextDecoderStream,

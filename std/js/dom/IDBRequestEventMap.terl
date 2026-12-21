@@ -1,3 +1,5 @@
+import std.js.Dom.{Event}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBRequestEventMap
  */
 module std.js.Dom.IDBRequestEventMap.
-
-import std.js.Dom.{Event}.
 
 pub opaque type IDBRequestEventMap.
 

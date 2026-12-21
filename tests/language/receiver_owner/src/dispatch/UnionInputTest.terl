@@ -1,7 +1,7 @@
-module dispatch.UnionInputTest.
-
 import dispatch.Routing.{Router, forward}.
 import std.core.Option.{None, Option, Some}.
+
+module dispatch.UnionInputTest.
 
 @test
 pub some_value(): Bool ->

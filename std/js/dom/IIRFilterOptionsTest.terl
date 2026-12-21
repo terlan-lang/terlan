@@ -1,3 +1,7 @@
+import std.js.Dom.IIRFilterOptions.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface IIRFilterOptions
  */
 module std.js.Dom.IIRFilterOptionsTest.
-
-import std.js.Dom.IIRFilterOptions.
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 pub feedback_typechecks(receiver: IIRFilterOptions): Array[JsNumber] ->
     receiver.feedback().

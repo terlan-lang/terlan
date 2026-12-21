@@ -1,3 +1,5 @@
+import std.js.Dom.ClientRect.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ClientRect
  */
 module std.js.Dom.ClientRectTest.
-
-import std.js.Dom.ClientRect.

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDirectoryElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLDirectoryElement
  */
 module std.js.Dom.HTMLDirectoryElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDirectoryElement}.
-import std.js.String.{JsString}.
 
 pub compact_typechecks(receiver: HTMLDirectoryElement): Bool ->
     receiver.compact().

@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasImageSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface CanvasImageSource
  */
 module std.js.Dom.CanvasImageSourceTest.
-
-import std.js.Dom.CanvasImageSource.

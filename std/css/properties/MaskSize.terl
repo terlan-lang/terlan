@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Option, Some}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+import std.css.keywords.{Auto, Contain, Cover}.
+
 /**
  * The `mask-size` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies the
  * sizes of specified mask images. Mask image sizes can be fully or partially constrained to
@@ -29,11 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskSize.
-
-import std.core.Option.{None as Absent, Option, Some}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{Auto, Contain, Cover}.
 
 pub opaque type Checked = SerializedValue.
 

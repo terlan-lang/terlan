@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLSpanElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLSpanElement
  */
 module std.js.Dom.HTMLSpanElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLSpanElement}.
-import std.js.String.{JsString}.
 
 pub add_event_listener_typechecks(
     receiver: HTMLSpanElement,

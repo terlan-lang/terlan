@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TextEvent
  */
 module std.js.Dom.TextEvent.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
 
 /**
  * The **`TextEvent`** interface is a legacy UI event interface for reporting changes to text UI elements.

@@ -1,3 +1,5 @@
+import std.js.Dom.IDBValidKey.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface IDBValidKey
  */
 module std.js.Dom.IDBValidKeyTest.
-
-import std.js.Dom.IDBValidKey.

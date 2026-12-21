@@ -1,6 +1,6 @@
-module tests.js.std.StringTest.
-
 import std.js.String.{JsString}.
+
+module tests.js.std.StringTest.
 
 pub accepts_js_string(value: JsString): JsString ->
     value.

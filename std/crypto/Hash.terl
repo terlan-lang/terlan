@@ -1,3 +1,6 @@
+import std.core.Result.
+import std.io.File.FileError.
+
 /**
  * Deterministic cryptographic digests for validation and application code.
  *
@@ -7,9 +10,6 @@
  * hashing objects or a host-language escape hatch.
  */
 module std.crypto.Hash.
-
-import std.core.Result.
-import std.io.File.FileError.
 
 /**
  * One regular file and the portable label incorporated into an artifact digest.

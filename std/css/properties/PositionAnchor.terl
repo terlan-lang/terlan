@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, MatchParent, None, Normal}.
+
 /**
  * The `position-anchor` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies
  * the default anchor element for a positioned element. This default is used by `position-area` and
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PositionAnchor.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, MatchParent, None, Normal}.
 
 pub struct Property {
     position_anchor: Normal | None | Auto | MatchParent | Inherit | Initial | Unset | Revert | RevertLayer,

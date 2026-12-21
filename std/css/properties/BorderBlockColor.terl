@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `border-block-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines
  * the color of the logical block borders of an element, which maps to a physical border color
@@ -21,8 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderBlockColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub type Component = Color | Transparent | CurrentColor.
 

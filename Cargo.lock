@@ -4037,7 +4037,6 @@ dependencies = [
  "cssparser",
  "cxx",
  "cxx-build",
- "docker-compose-types",
  "html5ever",
  "http",
  "http-body-util",
@@ -4081,6 +4080,7 @@ dependencies = [
  "terl-docs",
  "terlan-archive",
  "terlan-data-native",
+ "terlan-dev-dependencies",
  "terlan-grammar",
  "terlan-grammar-validation",
  "terlan-http-native",
@@ -4154,6 +4154,15 @@ version = "0.0.11"
 dependencies = [
  "serde_json",
  "terlan-runtime-abi",
+]
+
+[[package]]
+name = "terlan-dev-dependencies"
+version = "0.0.11"
+dependencies = [
+ "docker-compose-types",
+ "serde_norway",
+ "tempfile",
 ]
 
 [[package]]

@@ -1,12 +1,3 @@
-/**
- * Portable HTTP request contract.
- *
- * `std.http.Request` exposes request helpers used by Terlan HTTP handlers.
- * The package owns the request value and its accessors. Servers populate its
- * fields after parsing HTTP; no native handle is needed to read a request.
- */
-module std.http.Request.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -16,6 +7,15 @@ import std.http.Cookies.
 import std.http.Cookies.Jar.
 import std.net.Uri.
 import std.service.Context.RequestContext.
+
+/**
+ * Portable HTTP request contract.
+ *
+ * `std.http.Request` exposes request helpers used by Terlan HTTP handlers.
+ * The package owns the request value and its accessors. Servers populate its
+ * fields after parsing HTTP; no native handle is needed to read a request.
+ */
+module std.http.Request.
 
 type InvalidBody = Atom["http.body_json"].
 

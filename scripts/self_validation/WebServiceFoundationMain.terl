@@ -1,8 +1,3 @@
-/**
- * Validates and inventories the SF1.0 service-foundation boundary.
- */
-module scripts.self_validation.WebServiceFoundationMain.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
@@ -14,6 +9,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Process.{Command, Output}.
 import std.system.{Arguments, Environment, Process}.
+
+/**
+ * Validates and inventories the SF1.0 service-foundation boundary.
+ */
+module scripts.self_validation.WebServiceFoundationMain.
 
 /**
  * A normalized Cargo dependency tree used by contract and pruning checks.

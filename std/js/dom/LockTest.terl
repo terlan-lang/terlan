@@ -1,3 +1,5 @@
+import std.js.Dom.Lock.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Lock
  */
 module std.js.Dom.LockTest.
-
-import std.js.Dom.Lock.
 
 pub name_typechecks(receiver: Lock): std.js.String.JsString ->
     receiver.name().

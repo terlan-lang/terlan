@@ -1,11 +1,11 @@
+import std.crypto.Entropy.
+import std.test.Test.{assert_equal, each, row}.
+import std.vm.Bytes.
+
 /**
  * Executable checks for the package-owned OS entropy boundary.
  */
 module std.crypto.EntropyTest.
-
-import std.crypto.Entropy.
-import std.test.Test.{assert_equal, each, row}.
-import std.vm.Bytes.
 
 @test
 pub entropy_returns_exact_requested_byte_counts(): Bool ->

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DeviceOrientationEvent.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DeviceOrientationEvent
  */
 module std.js.Dom.DeviceOrientationEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.DeviceOrientationEvent.
-import std.js.Number.{JsNumber}.
 
 pub absolute_typechecks(receiver: DeviceOrientationEvent): Bool ->
     receiver.absolute().

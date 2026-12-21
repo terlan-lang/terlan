@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{Attr}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface NamedNodeMap
  */
 module std.js.Dom.NamedNodeMap.
-
-import std.core.{Option}.
-import std.js.Dom.{Attr}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`NamedNodeMap`** interface represents a collection of Attr objects.

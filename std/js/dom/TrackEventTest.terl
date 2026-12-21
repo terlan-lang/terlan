@@ -1,3 +1,5 @@
+import std.js.Dom.TrackEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TrackEvent
  */
 module std.js.Dom.TrackEventTest.
-
-import std.js.Dom.TrackEvent.
 
 pub track_typechecks(receiver: TrackEvent): std.core.Option[std.js.Dom.TextTrack] ->
     receiver.track().

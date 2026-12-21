@@ -1,3 +1,5 @@
+import std.js.Dom.FontFaceSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FontFaceSource
  */
 module std.js.Dom.FontFaceSourceTest.
-
-import std.js.Dom.FontFaceSource.
 
 pub fonts_typechecks(receiver: FontFaceSource): std.js.Dom.FontFaceSet ->
     receiver.fonts().

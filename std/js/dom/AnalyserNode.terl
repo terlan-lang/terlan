@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Float32Array, Uint8Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AnalyserNode
  */
 module std.js.Dom.AnalyserNode.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Float32Array, Uint8Array}.
 
 /**
  * The **`AnalyserNode`** interface represents a node able to provide real-time frequency and time-domain analysis information.

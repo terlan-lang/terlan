@@ -1,3 +1,7 @@
+import std.js.Dom.{CSSNumberish, CSSNumericValue}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSNumericValue
  */
 module std.js.Dom.CSSNumericValueTest.
-
-import std.js.Dom.{CSSNumberish, CSSNumericValue}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub add_typechecks(receiver: CSSNumericValue, values: Array[CSSNumberish]): CSSNumericValue ->
     receiver.add(values).

@@ -1,3 +1,5 @@
+import std.js.FunctionConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FunctionConstructor
  */
 module std.js.FunctionConstructorTest.
-
-import std.js.FunctionConstructor.
 
 pub prototype_typechecks(receiver: FunctionConstructor): std.js.Function ->
     receiver.prototype().

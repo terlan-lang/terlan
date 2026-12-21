@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ServiceWorkerRegistration
  */
 module std.js.Dom.ServiceWorkerRegistration.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`ServiceWorkerRegistration`** interface of the Service Worker API represents the service worker registration.

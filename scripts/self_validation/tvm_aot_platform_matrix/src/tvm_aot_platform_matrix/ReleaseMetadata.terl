@@ -1,8 +1,3 @@
-/**
- * Canonical release metadata, payload digests, and candidate identity.
- */
-module tvm_aot_platform_matrix.ReleaseMetadata.
-
 import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -13,6 +8,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.File.
 import tvm_aot_platform_matrix.ReleasePayload.Payload.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleasePayload, ReleasePlatform}.
+
+/**
+ * Canonical release metadata, payload digests, and candidate identity.
+ */
+module tvm_aot_platform_matrix.ReleaseMetadata.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[release_artifact.metadata]: ", message));

@@ -1,6 +1,6 @@
-module std.system.PlatformTest.
-
 import std.system.Platform.
+
+module std.system.PlatformTest.
 
 @test
 pub current_host_has_portable_path_properties(): Bool ->

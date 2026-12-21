@@ -1,14 +1,14 @@
-/**
- * One source/tool admission and dependency graph for publication's local reports.
- * Correctness gates remain owned by the enclosing live Make coverage graph.
- */
-module release_promotion.PrepareReleaseReports.
-
 import release_promotion.PreparationGraph.Node.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationGraph, PrepareAotRelease, PrepareManagedList, PrepareMulticoreRelease}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String}.
 import std.io.Console.
+
+/**
+ * One source/tool admission and dependency graph for publication's local reports.
+ * Correctness gates remain owned by the enclosing live Make coverage graph.
+ */
+module release_promotion.PrepareReleaseReports.
 
 pub declare(root: String, vm: String, image: String): Result[List[Node], String] ->
     when {

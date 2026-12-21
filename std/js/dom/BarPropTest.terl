@@ -1,3 +1,5 @@
+import std.js.Dom.BarProp.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface BarProp
  */
 module std.js.Dom.BarPropTest.
-
-import std.js.Dom.BarProp.
 
 pub visible_typechecks(receiver: BarProp): Bool ->
     receiver.visible().

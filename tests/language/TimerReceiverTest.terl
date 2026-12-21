@@ -1,6 +1,6 @@
-module tests.language.TimerReceiverTest.
-
 import std.vm.Process.
+
+module tests.language.TimerReceiverTest.
 
 @test
 pub temporary_receiver(): Bool ->

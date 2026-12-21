@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, Auto, None, TextKeyword}.
+
 /**
  * The `user-select` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property controls
  * whether the user can select text. This doesn't have any effect on content loaded as part of a
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.UserSelect.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, Auto, None, TextKeyword}.
 
 pub struct Property {
     user_select: Auto | TextKeyword | None | All | Inherit | Initial | Unset | Revert | RevertLayer,

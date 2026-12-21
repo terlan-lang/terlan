@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaSource, SourceBuffer, SourceBufferList}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaSource
  */
 module std.js.Dom.MediaSourceTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, MediaSource, SourceBuffer, SourceBufferList}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub active_source_buffers_typechecks(receiver: MediaSource): SourceBufferList ->
     receiver.active_source_buffers().

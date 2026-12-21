@@ -1,12 +1,12 @@
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.{contains as string_contains}.
+
 /**
  * Deterministic retention planning for immutable, exclusively owned generations.
  * Planning never removes files. Active and recently created generations remain
  * pinned even when that makes the requested budget impossible to satisfy.
  */
 module release_promotion.CacheRetention.
-
-import std.core.Result.{Err, Ok, Result}.
-import std.core.String.{contains as string_contains}.
 
 /**
  * One immutable generation measured while holding its storage owner's lock.

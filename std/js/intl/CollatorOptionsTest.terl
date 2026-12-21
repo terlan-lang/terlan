@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Intl.CollatorOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CollatorOptions
  */
 module std.js.Intl.CollatorOptionsTest.
-
-import std.core.{Option}.
-import std.js.Intl.CollatorOptions.
 
 pub numeric_typechecks(receiver: CollatorOptions): Option[Bool] ->
     receiver.numeric().

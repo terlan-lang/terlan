@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedNumber, SVGFETurbulenceElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFETurbulenceElement
  */
 module std.js.Dom.SVGFETurbulenceElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedNumber, SVGFETurbulenceElement}.
-import std.js.String.{JsString}.
 
 pub base_frequency_x_typechecks(receiver: SVGFETurbulenceElement): SVGAnimatedNumber ->
     receiver.base_frequency_x().

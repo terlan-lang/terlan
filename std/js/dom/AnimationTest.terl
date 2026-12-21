@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Animation, CSSNumberish, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface Animation
  */
 module std.js.Dom.AnimationTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Animation, CSSNumberish, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub current_time_typechecks(receiver: Animation): Option[CSSNumberish] ->
     receiver.current_time().

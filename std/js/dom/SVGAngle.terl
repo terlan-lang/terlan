@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGAngle
  */
 module std.js.Dom.SVGAngle.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The `SVGAngle` interface is used to represent a value that can be an &lt;angle&gt; or &lt;number&gt; value.

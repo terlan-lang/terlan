@@ -1,3 +1,7 @@
+import std.core.Option.{Some}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.{Bool, Float, Int, Option, Unit}.
+
 /**
  * Core UTF-8 string contract.
  *
@@ -28,10 +32,6 @@
  *  std tests as the documentation pipeline hardens.
  */
 module std.core.String.
-
-import std.core.Option.{Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.{Bool, Float, Int, Option, Unit}.
 
 /**
  * Describes values that can be rendered as a `String`.

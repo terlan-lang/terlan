@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSPropertyRule
  */
 module std.js.Dom.CSSPropertyRule.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`CSSPropertyRule`** interface of the CSS Properties and Values API represents a single CSS @property rule.

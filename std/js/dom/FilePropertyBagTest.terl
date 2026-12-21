@@ -1,3 +1,5 @@
+import std.js.Dom.FilePropertyBag.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FilePropertyBag
  */
 module std.js.Dom.FilePropertyBagTest.
-
-import std.js.Dom.FilePropertyBag.
 
 pub last_modified_typechecks(receiver: FilePropertyBag): std.core.Option[std.js.Number.JsNumber] ->
     receiver.last_modified().

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface FileSystemDirectoryHandle
  */
 module std.js.Dom.FileSystemDirectoryHandle.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`FileSystemDirectoryHandle`** interface of the File System API provides a handle to a file system directory.

@@ -1,3 +1,5 @@
+import std.js.BooleanConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface BooleanConstructor
  */
 module std.js.BooleanConstructorTest.
-
-import std.js.BooleanConstructor.
 
 pub prototype_typechecks(receiver: BooleanConstructor): std.js.Boolean ->
     receiver.prototype().

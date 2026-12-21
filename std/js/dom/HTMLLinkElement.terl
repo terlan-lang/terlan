@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMTokenList, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLLinkElement
  */
 module std.js.Dom.HTMLLinkElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMTokenList, EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`HTMLLinkElement`** interface represents reference information for external resources and the relationship of those resources to a document and vice versa (corresponds to `<link>` element; not to be confused with `<a>`, which is represented by `HTMLAnchorElement`).

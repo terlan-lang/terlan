@@ -1,6 +1,6 @@
-module tvm_aot_platform_matrix.LinuxCompatibilityTest.
-
 import tvm_aot_platform_matrix.LinuxCompatibility.
+
+module tvm_aot_platform_matrix.LinuxCompatibilityTest.
 
 @test
 pub glibc_versions_are_compared_numerically(): Bool ->

@@ -1,3 +1,5 @@
+import std.js.Dom.{DocumentEventMap, Event}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface DocumentEventMap
  */
 module std.js.Dom.DocumentEventMapTest.
-
-import std.js.Dom.{DocumentEventMap, Event}.
 
 pub dom_content_loaded_typechecks(receiver: DocumentEventMap): Event ->
     receiver.dom_content_loaded().

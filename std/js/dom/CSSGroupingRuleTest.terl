@@ -1,3 +1,6 @@
+import std.js.Dom.CSSGroupingRule.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSGroupingRule
  */
 module std.js.Dom.CSSGroupingRuleTest.
-
-import std.js.Dom.CSSGroupingRule.
-import std.js.Number.{JsNumber}.
 
 pub css_rules_typechecks(receiver: CSSGroupingRule): std.js.Dom.CSSRuleList ->
     receiver.css_rules().

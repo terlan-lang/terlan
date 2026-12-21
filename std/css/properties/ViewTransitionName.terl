@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `view-transition-name` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the [view
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ViewTransitionName.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     view_transition_name: None | Inherit | Initial | Unset | Revert | RevertLayer,

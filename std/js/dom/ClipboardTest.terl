@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.{Clipboard, ClipboardItems}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Clipboard
  */
 module std.js.Dom.ClipboardTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{Clipboard, ClipboardItems}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub read_typechecks(receiver: Clipboard): Promise[ClipboardItems] ->
     receiver.read().

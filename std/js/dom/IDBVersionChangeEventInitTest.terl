@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.IDBVersionChangeEventInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface IDBVersionChangeEventInit
  */
 module std.js.Dom.IDBVersionChangeEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.IDBVersionChangeEventInit.
-import std.js.Number.{JsNumber}.
 
 pub new_version_typechecks(receiver: IDBVersionChangeEventInit): Option[JsNumber] ->
     receiver.new_version().

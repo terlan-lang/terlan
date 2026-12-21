@@ -1,3 +1,6 @@
+import std.js.Dom.CSSViewTransitionRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSViewTransitionRule
  */
 module std.js.Dom.CSSViewTransitionRuleTest.
-
-import std.js.Dom.CSSViewTransitionRule.
-import std.js.String.{JsString}.
 
 pub navigation_typechecks(receiver: CSSViewTransitionRule): JsString ->
     receiver.navigation().

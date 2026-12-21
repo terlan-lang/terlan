@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `scroll-timeline-name` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property is
  * used to define the name of a [named scroll progress
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollTimelineName.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     scroll_timeline_name: None | Inherit | Initial | Unset | Revert | RevertLayer,

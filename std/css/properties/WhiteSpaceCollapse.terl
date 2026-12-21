@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BreakSpaces, Collapse, Preserve, PreserveBreaks, PreserveSpaces}.
+
 /**
  * The `white-space-collapse` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * controls how `white space` inside an element is collapsed.
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.WhiteSpaceCollapse.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BreakSpaces, Collapse, Preserve, PreserveBreaks, PreserveSpaces}.
 
 pub struct Property {
     white_space_collapse: Collapse | Preserve | PreserveBreaks | PreserveSpaces | BreakSpaces | Inherit | Initial | Unset | Revert | RevertLayer,

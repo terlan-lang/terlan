@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ConvolverOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ConvolverOptions
  */
 module std.js.Dom.ConvolverOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.ConvolverOptions.
 
 pub buffer_typechecks(receiver: ConvolverOptions): Option[std.js.Dom.AudioBuffer] ->
     receiver.buffer().

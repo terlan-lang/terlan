@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{DoubleRange, MediaTrackCapabilities, ULongRange}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaTrackCapabilities
  */
 module std.js.Dom.MediaTrackCapabilitiesTest.
-
-import std.core.{Option}.
-import std.js.Dom.{DoubleRange, MediaTrackCapabilities, ULongRange}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub aspect_ratio_typechecks(receiver: MediaTrackCapabilities): Option[DoubleRange] ->
     receiver.aspect_ratio().

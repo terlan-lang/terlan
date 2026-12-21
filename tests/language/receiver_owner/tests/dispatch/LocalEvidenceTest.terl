@@ -1,8 +1,8 @@
-module dispatch.LocalEvidenceTest.
-
 import dispatch.Contract.{Finish, Snapshot}.
 import dispatch.Driver.{run}.
 import std.core.Result.{Ok, Result}.
+
+module dispatch.LocalEvidenceTest.
 
 pub type State: Int = READY = 0 | DONE = 1.
 

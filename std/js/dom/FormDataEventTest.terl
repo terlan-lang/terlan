@@ -1,3 +1,5 @@
+import std.js.Dom.FormDataEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FormDataEvent
  */
 module std.js.Dom.FormDataEventTest.
-
-import std.js.Dom.FormDataEvent.
 
 pub form_data_typechecks(receiver: FormDataEvent): std.js.Dom.FormData ->
     receiver.form_data().

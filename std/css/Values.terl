@@ -1,12 +1,12 @@
-/**
- * Shared typed CSS values. Property constructors enforce property-specific ranges.
- */
-module std.css.Values.
-
 import std.core.Float.{to_string as float_text}.
 import std.core.Int.{to_string as int_text}.
 import std.core.Option.{None, Some}.
 import std.core.{Atom, Float, Int, Option}.
+
+/**
+ * Shared typed CSS values. Property constructors enforce property-specific ranges.
+ */
+module std.css.Values.
 
 /**
  * Uses the parent element's computed value for this property.

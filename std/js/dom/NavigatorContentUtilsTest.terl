@@ -1,3 +1,6 @@
+import std.js.Dom.NavigatorContentUtils.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface NavigatorContentUtils
  */
 module std.js.Dom.NavigatorContentUtilsTest.
-
-import std.js.Dom.NavigatorContentUtils.
-import std.js.String.{JsString}.
 
 pub register_protocol_handler_typechecks(
     receiver: NavigatorContentUtils,

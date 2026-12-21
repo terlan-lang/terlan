@@ -1,3 +1,5 @@
+import std.js.Dom.ClipboardEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ClipboardEvent
  */
 module std.js.Dom.ClipboardEventTest.
-
-import std.js.Dom.ClipboardEvent.
 
 pub clipboard_data_typechecks(receiver: ClipboardEvent): std.core.Option[std.js.Dom.DataTransfer] ->
     receiver.clipboard_data().

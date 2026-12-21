@@ -873,3 +873,55 @@ fn fmt_formats_headerless_script_with_shebang_idempotently() {
         formatted
     );
 }
+
+#[test]
+fn fmt_organizes_imports_before_module_docs_in_one_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Sample.terl");
+    fs::write(
+        &path,
+        r#"// SPDX-License-Identifier: MIT
+/** Sample */
+module sample.
+import z.Tools.{z, a, a, a as first, a as first}.
+import a.Other.{*}.
+import z.Tools.{a, b}.
+import a.Other.{*}.
+import file "p.txt" as P.
+import file "p.txt" as P.
+import file "p.txt" as Q.
+/** Last by name, first in source. */
+pub z(): Int -> 2.
+(value: Int) last(): Int -> value.
+pub a(): Int -> 1.
+(value: Int) first(): Int -> value.
+"#,
+    )
+    .unwrap();
+    let name = path.display().to_string();
+    assert_eq!(run(&["--write".into(), name.clone()]), ExitCode::SUCCESS);
+    let output = fs::read_to_string(&path).unwrap();
+    assert!(output.starts_with("// SPDX-License-Identifier: MIT\n"));
+    assert!(output.contains("import a.Other.{*}.\nimport file \"p.txt\" as P.\nimport file \"p.txt\" as Q.\nimport z.Tools.{a, a as first, b, z}.\n\n/**\n * Sample\n */\nmodule sample.\n\n/**\n * Last by name, first in source.\n */\npub z()"), "{output}");
+    assert_eq!(output.matches("import ").count(), 4);
+    let names = [
+        "pub z()",
+        "(value: Int) last()",
+        "pub a()",
+        "(value: Int) first()",
+    ];
+    let positions = names.map(|name| output.find(name).unwrap());
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "{output}"
+    );
+    assert_eq!(run(&["--check".into(), name]), ExitCode::SUCCESS);
+}
+
+#[test]
+fn fmt_moves_script_header_below_the_normalized_import_block() {
+    let source = "/** Measure a single numerical rule; no order, fill or financial simulation. */\nimport z.List.{reverse, length, length}.\nimport alpha.Bar.\nimport z.List.{length, map}.\n42.\n";
+    let output = parse_source("Bench.terls", source).unwrap();
+    assert_eq!(output, "import alpha.Bar.\nimport z.List.{length, map, reverse}.\n\n/**\n * Measure a single numerical rule; no order, fill or financial simulation.\n */\n\n42.\n");
+    assert_eq!(parse_source("Bench.terls", &output).unwrap(), output);
+}

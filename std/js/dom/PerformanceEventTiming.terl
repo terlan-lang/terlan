@@ -1,3 +1,5 @@
+import std.js.Dom.{DOMHighResTimeStamp}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceEventTiming
  */
 module std.js.Dom.PerformanceEventTiming.
-
-import std.js.Dom.{DOMHighResTimeStamp}.
 
 /**
  * The `PerformanceEventTiming` interface of the Event Timing API provides insights into the latency of certain event types triggered by user interaction.

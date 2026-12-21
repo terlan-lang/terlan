@@ -1,6 +1,6 @@
-module types.ForwardedEvidenceTest.
-
 import std.vm.PersistentActor.{ActorId, Persistable as Durable, SchemaId, SnapshotPlan, actor_id, schema_id, snapshot}.
+
+module types.ForwardedEvidenceTest.
 
 pub trait Portable[T] {
     (value: T) measure(): Int.

@@ -1,8 +1,3 @@
-/**
- * Proves a complete offline release closure against one candidate.
- */
-module release_promotion.Preflight.
-
 import release_promotion.{EvidenceReports, PreflightReport}.
 import release_reports.ReportContract.
 import std.collections.List.
@@ -11,6 +6,11 @@ import std.core.{Int, String}.
 import std.io.Console.{eprintln}.
 import std.io.File.
 import std.io.File.TextFile.
+
+/**
+ * Proves a complete offline release closure against one candidate.
+ */
+module release_promotion.Preflight.
 
 @pure
 child(parent: String, relative: String): String ->

@@ -1,3 +1,5 @@
+import std.js.Dom.AesCtrParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AesCtrParams
  */
 module std.js.Dom.AesCtrParamsTest.
-
-import std.js.Dom.AesCtrParams.
 
 pub counter_typechecks(receiver: AesCtrParams): std.js.Dom.BufferSource ->
     receiver.counter().

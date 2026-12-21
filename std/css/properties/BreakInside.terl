@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion}.
+
 /**
  * The `break-inside` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how
  * page, column, or region breaks should behave inside a generated box. If there is no generated
@@ -25,9 +28,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BreakInside.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion}.
 
 pub struct Property {
     break_inside: Auto | Avoid | AvoidPage | AvoidColumn | AvoidRegion | Inherit | Initial | Unset | Revert | RevertLayer,

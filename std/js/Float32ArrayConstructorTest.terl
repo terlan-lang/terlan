@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Float32Array, Float32ArrayConstructor}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Float32ArrayConstructor
  */
 module std.js.Float32ArrayConstructorTest.
-
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Float32Array, Float32ArrayConstructor}.
 
 pub bytes_per_element_typechecks(receiver: Float32ArrayConstructor): JsNumber ->
     receiver.bytes_per_element().

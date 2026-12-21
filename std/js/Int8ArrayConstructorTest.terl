@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Int8Array, Int8ArrayConstructor}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Int8ArrayConstructor
  */
 module std.js.Int8ArrayConstructorTest.
-
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Int8Array, Int8ArrayConstructor}.
 
 pub bytes_per_element_typechecks(receiver: Int8ArrayConstructor): JsNumber ->
     receiver.bytes_per_element().

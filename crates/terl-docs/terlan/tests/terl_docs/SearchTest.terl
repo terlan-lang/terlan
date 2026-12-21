@@ -1,6 +1,6 @@
-module terl_docs.SearchTest.
-
 import terl_docs.Search.
+
+module terl_docs.SearchTest.
 
 @test
 pub exact_title_match_has_highest_weight(): Bool ->

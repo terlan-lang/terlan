@@ -1,8 +1,8 @@
-module tests.language.DistinctErrorTest.
-
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result}.
 import std.data.Json.parse.
+
+module tests.language.DistinctErrorTest.
 
 type Missing.
 

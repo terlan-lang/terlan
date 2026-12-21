@@ -1,3 +1,5 @@
+import std.core.{Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MutationObserver
  */
 module std.js.Dom.MutationObserver.
-
-import std.core.{Unit}.
 
 /**
  * The **`MutationObserver`** interface provides the ability to watch for changes being made to the DOM tree.

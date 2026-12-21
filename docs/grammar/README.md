@@ -302,16 +302,25 @@ When two factories need to wrap independently, give both factories distinct
 names and leave the type name available for wrapping inside the module.
 
 ```terlan
+import std.core.Result.{Err, Ok, Result}.
+
 module measures.Weight.
-import std.core.Result.{Result, Ok, Err}.
+
 pub opaque type Weight = Int.
+
 pub type Failure: Int = NEGATIVE = 1.
 
 pub from_total(n: Int): Result[Weight, Failure] ->
-    if { n < 0 -> Err(Failure.NEGATIVE); _ -> Ok(Weight(n)) }.
+    if {
+        n < 0 -> Err(Failure.NEGATIVE);
+        _ -> Ok(Weight(n))
+    }.
 
 pub from_net(gross: Int, tare: Int): Result[Weight, Failure] ->
-    if { tare < 0 or gross < tare -> Err(Failure.NEGATIVE); _ -> Ok(Weight(gross - tare)) }.
+    if {
+        tare < 0 or gross < tare -> Err(Failure.NEGATIVE);
+        _ -> Ok(Weight(gross - tare))
+    }.
 ```
 
 ## Module interfaces

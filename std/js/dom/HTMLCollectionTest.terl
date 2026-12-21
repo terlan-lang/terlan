@@ -1,3 +1,5 @@
+import std.js.Dom.HTMLCollection.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface HTMLCollection
  */
 module std.js.Dom.HTMLCollectionTest.
-
-import std.js.Dom.HTMLCollection.
 
 pub named_item_typechecks(
     receiver: HTMLCollection,

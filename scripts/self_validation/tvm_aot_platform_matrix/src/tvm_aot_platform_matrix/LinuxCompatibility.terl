@@ -1,13 +1,13 @@
-/**
- * Hard Linux ABI ceilings, checked against the packaged executables.
- */
-module tvm_aot_platform_matrix.LinuxCompatibility.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.io.Console.{eprintln}.
 import std.system.Process.
+
+/**
+ * Hard Linux ABI ceilings, checked against the packaged executables.
+ */
+module tvm_aot_platform_matrix.LinuxCompatibility.
 
 /**
  * Linux releases require glibc; other operating systems have no glibc contract.

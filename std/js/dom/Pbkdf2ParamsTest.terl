@@ -1,3 +1,5 @@
+import std.js.Dom.Pbkdf2Params.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Pbkdf2Params
  */
 module std.js.Dom.Pbkdf2ParamsTest.
-
-import std.js.Dom.Pbkdf2Params.
 
 pub hash_typechecks(receiver: Pbkdf2Params): std.js.Dom.HashAlgorithmIdentifier ->
     receiver.hash().

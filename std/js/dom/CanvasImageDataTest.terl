@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CanvasImageData, ImageData, ImageDataSettings}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasImageData
  */
 module std.js.Dom.CanvasImageDataTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CanvasImageData, ImageData, ImageDataSettings}.
-import std.js.Number.{JsNumber}.
 
 pub create_image_data_typechecks(
     receiver: CanvasImageData,

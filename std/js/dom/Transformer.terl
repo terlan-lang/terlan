@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.{Undefined}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Transformer
  */
 module std.js.Dom.Transformer.
-
-import std.core.{Option}.
-import std.js.{Undefined}.
 
 pub opaque type Transformer[I, O].
 

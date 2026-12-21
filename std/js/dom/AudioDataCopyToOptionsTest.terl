@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.AudioDataCopyToOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AudioDataCopyToOptions
  */
 module std.js.Dom.AudioDataCopyToOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.AudioDataCopyToOptions.
-import std.js.Number.{JsNumber}.
 
 pub frame_count_typechecks(receiver: AudioDataCopyToOptions): Option[JsNumber] ->
     receiver.frame_count().

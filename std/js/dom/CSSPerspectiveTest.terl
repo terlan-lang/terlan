@@ -1,3 +1,5 @@
+import std.js.Dom.CSSPerspective.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSPerspective
  */
 module std.js.Dom.CSSPerspectiveTest.
-
-import std.js.Dom.CSSPerspective.
 
 pub length_typechecks(receiver: CSSPerspective): std.js.Dom.CSSPerspectiveValue ->
     receiver.length().

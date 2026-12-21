@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Compact, Normal}.
+
 /**
  * The `math-style` property indicates whether MathML equations should render with normal or compact
  * height.
@@ -20,9 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MathStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Compact, Normal}.
 
 pub struct Property {
     math_style: Normal | Compact | Inherit | Initial | Unset | Revert | RevertLayer,

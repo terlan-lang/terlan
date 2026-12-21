@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGTransformList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedTransformList
  */
 module std.js.Dom.SVGAnimatedTransformList.
-
-import std.js.Dom.{SVGTransformList}.
 
 /**
  * The **`SVGAnimatedTransformList`** interface represents attributes which take a list of numbers and which can be animated.

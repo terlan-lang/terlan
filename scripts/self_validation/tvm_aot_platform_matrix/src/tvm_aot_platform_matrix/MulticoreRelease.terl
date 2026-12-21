@@ -1,8 +1,3 @@
-/**
- * Validates and records the distributed multicore VM release closeout.
- */
-module tvm_aot_platform_matrix.MulticoreRelease.
-
 import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -17,6 +12,11 @@ import std.system.Environment.
 import std.vcs.Git.{SourceTreeIdentity, source_tree_identity}.
 import tvm_aot_platform_matrix.Core.{child, is_sha256, json_bool, json_equals, json_string, json_value, load_json, write_json}.
 import tvm_aot_platform_matrix.MulticoreContract.{validate_repository}.
+
+/**
+ * Validates and records the distributed multicore VM release closeout.
+ */
+module tvm_aot_platform_matrix.MulticoreRelease.
 
 pub schema(): String ->
     ReportContract.multicore_closeout().

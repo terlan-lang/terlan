@@ -120,10 +120,17 @@ pub fn parse_lalrpop_module_header(
             span: error.span,
         }
     })?;
+    parse_module_header_tokens(input, tokens)
+}
+
+pub(crate) fn parse_module_header_tokens(
+    input: &str,
+    tokens: Vec<Token>,
+) -> LalrpopBoundaryResult<LalrpopModuleHeaderOutput> {
     let first = tokens
         .iter()
         .find(|token| !is_trivia(&token.kind) && token.kind != TokenKind::EOF);
-    if first.is_none_or(|token| token.kind != TokenKind::Module) {
+    if first.is_none_or(|token| !matches!(token.kind, TokenKind::Module | TokenKind::Import)) {
         return Err(LalrpopBoundaryError {
             message: if first.is_some() {
                 "unexpected token; expected `module`"

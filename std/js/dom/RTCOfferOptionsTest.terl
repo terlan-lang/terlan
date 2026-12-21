@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.RTCOfferOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface RTCOfferOptions
  */
 module std.js.Dom.RTCOfferOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCOfferOptions.
 
 pub ice_restart_typechecks(receiver: RTCOfferOptions): Option[Bool] ->
     receiver.ice_restart().

@@ -1,3 +1,5 @@
+import std.js.Dom.EventListenerObject.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EventListenerObject
  */
 module std.js.Dom.EventListenerObjectTest.
-
-import std.js.Dom.EventListenerObject.
 
 pub handle_event_typechecks(receiver: EventListenerObject, object: std.js.Dom.Event): std.core.Unit ->
     receiver.handle_event(object).

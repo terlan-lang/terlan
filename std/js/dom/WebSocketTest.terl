@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, WebSocket}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface WebSocket
  */
 module std.js.Dom.WebSocketTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, WebSocket}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub buffered_amount_typechecks(receiver: WebSocket): JsNumber ->
     receiver.buffered_amount().

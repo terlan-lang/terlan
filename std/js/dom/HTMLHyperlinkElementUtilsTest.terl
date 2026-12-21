@@ -1,3 +1,6 @@
+import std.js.Dom.HTMLHyperlinkElementUtils.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface HTMLHyperlinkElementUtils
  */
 module std.js.Dom.HTMLHyperlinkElementUtilsTest.
-
-import std.js.Dom.HTMLHyperlinkElementUtils.
-import std.js.String.{JsString}.
 
 pub hash_typechecks(receiver: HTMLHyperlinkElementUtils): JsString ->
     receiver.hash().

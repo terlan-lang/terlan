@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioBuffer, BaseAudioContext, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface BaseAudioContext
  */
 module std.js.Dom.BaseAudioContextTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioBuffer, BaseAudioContext, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, Float32Array}.
 
 pub audio_worklet_typechecks(receiver: BaseAudioContext): std.js.Dom.AudioWorklet ->
     receiver.audio_worklet().

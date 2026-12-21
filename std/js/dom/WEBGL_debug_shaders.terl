@@ -1,3 +1,6 @@
+import std.js.Dom.{WebGLShader}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WEBGL_debug_shaders
  */
 module std.js.Dom.WEBGL_debug_shaders.
-
-import std.js.Dom.{WebGLShader}.
-import std.js.String.{JsString}.
 
 /**
  * The **`WEBGL_debug_shaders`** extension is part of the WebGL API and exposes a method to debug shaders from privileged contexts.

@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_sRGB.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_sRGB
  */
 module std.js.Dom.EXT_sRGBTest.
-
-import std.js.Dom.EXT_sRGB.

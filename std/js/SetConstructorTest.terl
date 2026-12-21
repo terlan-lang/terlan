@@ -1,3 +1,5 @@
+import std.js.SetConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface SetConstructor
  */
 module std.js.SetConstructorTest.
-
-import std.js.SetConstructor.

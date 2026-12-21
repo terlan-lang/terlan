@@ -1,3 +1,5 @@
+import std.js.Dom.StructuredSerializeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface StructuredSerializeOptions
  */
 module std.js.Dom.StructuredSerializeOptionsTest.
-
-import std.js.Dom.StructuredSerializeOptions.
 
 pub transfer_typechecks(
     receiver: StructuredSerializeOptions,

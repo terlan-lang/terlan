@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTimeElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLTimeElement
  */
 module std.js.Dom.HTMLTimeElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTimeElement}.
-import std.js.String.{JsString}.
 
 pub date_time_typechecks(receiver: HTMLTimeElement): JsString ->
     receiver.date_time().

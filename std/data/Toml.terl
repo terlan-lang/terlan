@@ -1,3 +1,6 @@
+import std.core.{Error, Result}.
+import std.data.Json.
+
 /**
  * Portable TOML parsing contract.
  *
@@ -7,9 +10,6 @@
  * selected backend owns TOML syntax and parser errors.
  */
 module std.data.Toml.
-
-import std.core.{Error, Result}.
-import std.data.Json.
 
 /**
  * Stable portable TOML parser error.

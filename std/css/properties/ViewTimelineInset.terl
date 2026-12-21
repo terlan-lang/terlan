@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `view-timeline-inset` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property is
  * used to specify one or two values representing an adjustment to the position of the scrollport
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ViewTimelineInset.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     view_timeline_inset: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

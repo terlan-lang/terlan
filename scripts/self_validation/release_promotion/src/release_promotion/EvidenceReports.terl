@@ -1,14 +1,14 @@
-/**
- * Structural admission of release outcomes and their candidate/artifact bindings.
- * Unrelated strings and nested decisions never establish a passing outcome.
- */
-module release_promotion.EvidenceReports.
-
 import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
 import std.data.Json.
+
+/**
+ * Structural admission of release outcomes and their candidate/artifact bindings.
+ * Unrelated strings and nested decisions never establish a passing outcome.
+ */
+module release_promotion.EvidenceReports.
 
 @pure
 pub readiness_reports(): List[{String, String}] ->

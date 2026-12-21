@@ -1,3 +1,5 @@
+import std.js.Dom.HTMLElementEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface HTMLElementEventMap
  */
 module std.js.Dom.HTMLElementEventMapTest.
-
-import std.js.Dom.HTMLElementEventMap.

@@ -1,3 +1,5 @@
+import std.js.Dom.MIDIAccessEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MIDIAccessEventMap
  */
 module std.js.Dom.MIDIAccessEventMapTest.
-
-import std.js.Dom.MIDIAccessEventMap.
 
 pub statechange_typechecks(receiver: MIDIAccessEventMap): std.js.Dom.MIDIConnectionEvent ->
     receiver.statechange().

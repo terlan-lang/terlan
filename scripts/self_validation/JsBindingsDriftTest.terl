@@ -1,8 +1,3 @@
-/**
- * Validates committed generated std.js bindings against pinned inputs.
- */
-module scripts.self_validation.JsBindingsDriftTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +6,11 @@ import std.io.Console.{println}.
 import std.io.Directory.{create_temporary, files_recursive, remove_all}.
 import std.io.File.{TextFile, read_text_many}.
 import std.system.{Environment, Process}.
+
+/**
+ * Validates committed generated std.js bindings against pinned inputs.
+ */
+module scripts.self_validation.JsBindingsDriftTest.
 
 struct PathPage {
     paths: List[String],

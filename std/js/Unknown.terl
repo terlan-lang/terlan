@@ -1,8 +1,8 @@
-module std.js.Unknown.
-
 import std.core.{Option}.
 import std.js.Object.
 import std.js.String.{JsString}.
+
+module std.js.Unknown.
 
 /**
  * A JavaScript value whose type must be checked before it is used.

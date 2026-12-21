@@ -1,3 +1,5 @@
+import std.js.Dom.RTCDTMFToneChangeEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCDTMFToneChangeEventInit
  */
 module std.js.Dom.RTCDTMFToneChangeEventInitTest.
-
-import std.js.Dom.RTCDTMFToneChangeEventInit.
 
 pub tone_typechecks(receiver: RTCDTMFToneChangeEventInit): std.core.Option[std.js.String.JsString] ->
     receiver.tone().

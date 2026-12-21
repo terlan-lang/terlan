@@ -1,8 +1,3 @@
-/**
- * Deterministic final release support and preflight report writer.
- */
-module release_promotion.PreflightReport.
-
 import release_promotion.EvidenceReports.
 import std.core.Option.Some.
 import std.core.Result.{Ok}.
@@ -10,6 +5,11 @@ import std.core.{Int, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.
+
+/**
+ * Deterministic final release support and preflight report writer.
+ */
+module release_promotion.PreflightReport.
 
 @pure
 child(parent: String, relative: String): String ->

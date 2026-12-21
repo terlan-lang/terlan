@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.Global.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface Global
  */
 module std.js.Dom.WebAssembly.GlobalTest.
-
-import std.js.Dom.WebAssembly.Global.

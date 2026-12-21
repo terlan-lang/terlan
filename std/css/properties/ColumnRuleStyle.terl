@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
+
 /**
  * The `column-rule-style` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines
  * the line style of the lines drawn between columns in multi-column grid, flex, and multi-col
@@ -57,9 +60,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ColumnRuleStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
 
 pub struct Property {
     column_rule_style: None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Inherit | Initial | Unset | Revert | RevertLayer,

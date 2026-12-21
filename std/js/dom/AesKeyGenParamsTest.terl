@@ -1,3 +1,5 @@
+import std.js.Dom.AesKeyGenParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AesKeyGenParams
  */
 module std.js.Dom.AesKeyGenParamsTest.
-
-import std.js.Dom.AesKeyGenParams.
 
 pub length_typechecks(receiver: AesKeyGenParams): std.js.Number.JsNumber ->
     receiver.length().

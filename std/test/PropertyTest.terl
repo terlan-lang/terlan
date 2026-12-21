@@ -1,3 +1,9 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.test.Gen.{case_count, classify, collect, cover, discard_report, elements, expect_failure, filter, for_all, for_all_limit, implies, int_range, label, replay, report, run_report, sample, shrink_failure, shrink_report, step_report}.
+import std.test.Shrink.{shrink_int}.
+import std.test.Test.{assert_equal, assert_false, lifecycle}.
+
 /**
  * Property-style testing helper coverage.
  *
@@ -5,12 +11,6 @@
  * deterministic generators.
  */
 module std.test.PropertyTest.
-
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.test.Gen.{case_count, classify, collect, cover, discard_report, elements, expect_failure, filter, for_all, for_all_limit, implies, int_range, label, replay, report, run_report, sample, shrink_failure, shrink_report, step_report}.
-import std.test.Shrink.{shrink_int}.
-import std.test.Test.{assert_equal, assert_false, lifecycle}.
 
 /**
  * Verifies a property passes for every generated value.

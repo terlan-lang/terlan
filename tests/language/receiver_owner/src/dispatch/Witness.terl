@@ -1,6 +1,6 @@
-module dispatch.Witness.
-
 import dispatch.Claim.{Claim}.
+
+module dispatch.Witness.
 
 /**
  * Records the originating claim with its original payload type.

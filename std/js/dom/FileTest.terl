@@ -1,3 +1,6 @@
+import std.js.Dom.File.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface File
  */
 module std.js.Dom.FileTest.
-
-import std.js.Dom.File.
-import std.js.String.{JsString}.
 
 pub last_modified_typechecks(receiver: File): std.js.Number.JsNumber ->
     receiver.last_modified().

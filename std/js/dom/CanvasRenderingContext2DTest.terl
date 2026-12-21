@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasRenderingContext2D.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasRenderingContext2D
  */
 module std.js.Dom.CanvasRenderingContext2DTest.
-
-import std.js.Dom.CanvasRenderingContext2D.
 
 pub canvas_typechecks(receiver: CanvasRenderingContext2D): std.js.Dom.HTMLCanvasElement ->
     receiver.canvas().

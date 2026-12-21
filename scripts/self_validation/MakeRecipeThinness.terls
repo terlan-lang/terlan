@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.MakeRecipeThinnessMain.
 
 /**
  * Dispatches Make recipe validation through reusable modules.
  */
-import scripts.self_validation.MakeRecipeThinnessMain.
 
 assert(MakeRecipeThinnessMain.run()).

@@ -1,3 +1,6 @@
+import std.js.Dom.AnimationFrameProvider.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AnimationFrameProvider
  */
 module std.js.Dom.AnimationFrameProviderTest.
-
-import std.js.Dom.AnimationFrameProvider.
-import std.js.Number.{JsNumber}.
 
 pub cancel_animation_frame_typechecks(
     receiver: AnimationFrameProvider,

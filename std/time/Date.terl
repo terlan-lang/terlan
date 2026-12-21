@@ -1,11 +1,11 @@
+import std.core.Option.{None, Some}.
+import std.core.{Int, Option, String}.
+import std.time.Clock.
+
 /**
  * Portable UTC civil dates for validation, release evidence, and applications.
  */
 module std.time.Date.
-
-import std.core.Option.{None, Some}.
-import std.core.{Int, Option, String}.
-import std.time.Clock.
 
 /**
  * One proleptic-Gregorian calendar date.

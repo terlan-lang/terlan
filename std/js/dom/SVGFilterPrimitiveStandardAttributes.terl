@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAnimatedLength}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGFilterPrimitiveStandardAttributes
  */
 module std.js.Dom.SVGFilterPrimitiveStandardAttributes.
-
-import std.js.Dom.{SVGAnimatedLength}.
 
 pub opaque type SVGFilterPrimitiveStandardAttributes.
 

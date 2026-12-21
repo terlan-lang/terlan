@@ -1,3 +1,5 @@
+import std.js.Dom.RTCDTMFSenderEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCDTMFSenderEventMap
  */
 module std.js.Dom.RTCDTMFSenderEventMapTest.
-
-import std.js.Dom.RTCDTMFSenderEventMap.
 
 pub tonechange_typechecks(receiver: RTCDTMFSenderEventMap): std.js.Dom.RTCDTMFToneChangeEvent ->
     receiver.tonechange().

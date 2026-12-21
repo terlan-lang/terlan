@@ -1,14 +1,14 @@
-/**
- * Immutable, content-addressed snapshot artifacts with checked publication.
- */
-module semantic.SnapshotStore.
-
 import semantic.CompilerBridge.{Failure}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
+
+/**
+ * Immutable, content-addressed snapshot artifacts with checked publication.
+ */
+module semantic.SnapshotStore.
 
 text(value: Json, key: String): String ->
     when {

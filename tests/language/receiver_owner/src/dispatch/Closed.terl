@@ -1,6 +1,6 @@
-module dispatch.Closed.
-
 import std.core.Option.{None, Option, Some}.
+
+module dispatch.Closed.
 
 /**
  * Captures the projected state and the second result payload.

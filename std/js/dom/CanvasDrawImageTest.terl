@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{CanvasDrawImage, CanvasImageSource}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasDrawImage
  */
 module std.js.Dom.CanvasDrawImageTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{CanvasDrawImage, CanvasImageSource}.
-import std.js.Number.{JsNumber}.
 
 pub draw_image_typechecks(
     receiver: CanvasDrawImage,

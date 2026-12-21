@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.AuthenticationExtensionsClientInputsJSON.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AuthenticationExtensionsClientInputsJSON
  */
 module std.js.Dom.AuthenticationExtensionsClientInputsJSONTest.
-
-import std.core.{Option}.
-import std.js.Dom.AuthenticationExtensionsClientInputsJSON.
 
 pub appid_typechecks(
     receiver: AuthenticationExtensionsClientInputsJSON,

@@ -1,3 +1,5 @@
+import std.js.Dom.ConstrainDOMString.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ConstrainDOMString
  */
 module std.js.Dom.ConstrainDOMStringTest.
-
-import std.js.Dom.ConstrainDOMString.

@@ -1,3 +1,5 @@
+import std.js.Dom.CompositionEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CompositionEventInit
  */
 module std.js.Dom.CompositionEventInitTest.
-
-import std.js.Dom.CompositionEventInit.
 
 pub data_typechecks(receiver: CompositionEventInit): std.core.Option[std.js.String.JsString] ->
     receiver.data().

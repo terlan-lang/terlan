@@ -1,5 +1,3 @@
-module std.service.ServiceFoundationTest.
-
 import std.log.Field.{bool, int, string}.
 import std.log.Log.{event}.
 import std.service.Config.{SecretRef, ValueRef}.
@@ -7,6 +5,8 @@ import std.service.Context.{current}.
 import std.service.Lifecycle.{health}.
 import std.service.Metrics.{declared_counter, record}.
 import std.service.Trace.{begin, finish}.
+
+module std.service.ServiceFoundationTest.
 
 @test
 pub references_preserve_names_without_accessing_configuration(): Bool ->

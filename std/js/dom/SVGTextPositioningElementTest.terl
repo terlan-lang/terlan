@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLengthList, SVGTextPositioningElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTextPositioningElement
  */
 module std.js.Dom.SVGTextPositioningElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLengthList, SVGTextPositioningElement}.
-import std.js.String.{JsString}.
 
 pub dx_typechecks(receiver: SVGTextPositioningElement): SVGAnimatedLengthList ->
     receiver.dx().

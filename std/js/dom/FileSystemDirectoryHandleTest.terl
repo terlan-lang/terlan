@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.FileSystemDirectoryHandle.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface FileSystemDirectoryHandle
  */
 module std.js.Dom.FileSystemDirectoryHandleTest.
-
-import std.core.{Option}.
-import std.js.Dom.FileSystemDirectoryHandle.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub get_directory_handle_typechecks(
     receiver: FileSystemDirectoryHandle,

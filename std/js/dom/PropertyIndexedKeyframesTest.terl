@@ -1,3 +1,9 @@
+import std.core.{Option}.
+import std.js.Dom.PropertyIndexedKeyframes.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface PropertyIndexedKeyframes
  */
 module std.js.Dom.PropertyIndexedKeyframesTest.
-
-import std.core.{Option}.
-import std.js.Dom.PropertyIndexedKeyframes.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub easing_typechecks(receiver: PropertyIndexedKeyframes): Option[Array[JsString] | JsString] ->
     receiver.easing().

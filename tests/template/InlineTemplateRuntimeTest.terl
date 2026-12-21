@@ -1,7 +1,7 @@
-module tests.InlineTemplateRuntimeTest.
-
 import std.http.Response.
 import std.template.Template.
+
+module tests.InlineTemplateRuntimeTest.
 
 template Heading from "./inline-heading.terl.html" {
     title: String,

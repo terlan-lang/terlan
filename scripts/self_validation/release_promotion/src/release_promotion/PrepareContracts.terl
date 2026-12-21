@@ -1,9 +1,3 @@
-/**
- * Independent checkpoints for the four publication contract self-test producers.
- * No Boolean skip flag is evidence: every reuse verifies source, tool and bytes.
- */
-module release_promotion.PrepareContracts.
-
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationOwner}.
@@ -13,6 +7,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
 import std.system.Arguments.
+
+/**
+ * Independent checkpoints for the four publication contract self-test producers.
+ * No Boolean skip flag is evidence: every reuse verifies source, tool and bytes.
+ */
+module release_promotion.PrepareContracts.
 
 pub commands(): List[String] ->
     ["self-test", "tsan-self-test", "release-self-test", "multicore-release-self-test"].

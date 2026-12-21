@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasPattern.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasPattern
  */
 module std.js.Dom.CanvasPatternTest.
-
-import std.js.Dom.CanvasPattern.
 
 pub set_transform_typechecks(
     receiver: CanvasPattern,

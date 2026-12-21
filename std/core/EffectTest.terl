@@ -1,8 +1,8 @@
-module std.core.EffectTest.
-
 import std.core.Effect.
 import std.core.Effect.{Cancelled, Failed, FlatMap, Mapped}.
 import std.test.Test.{assert_equal}.
+
+module std.core.EffectTest.
 
 @pure
 increment(value: Int): Int ->

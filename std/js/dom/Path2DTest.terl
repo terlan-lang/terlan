@@ -1,3 +1,5 @@
+import std.js.Dom.Path2D.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Path2D
  */
 module std.js.Dom.Path2DTest.
-
-import std.js.Dom.Path2D.
 
 pub add_path_typechecks(
     receiver: Path2D,

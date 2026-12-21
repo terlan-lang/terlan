@@ -1,3 +1,5 @@
+import std.js.Dom.RTCStatsReport.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RTCStatsReport
  */
 module std.js.Dom.RTCStatsReportTest.
-
-import std.js.Dom.RTCStatsReport.

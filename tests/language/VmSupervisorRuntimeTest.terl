@@ -1,11 +1,11 @@
-module tests.language.VmSupervisorRuntimeTest.
-
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.Supervisor.{ChildSpec, OneForAll, OneForOne, Permanent, Recovery, RecoveryState, RestForOne, RestartStrategy, Supervisor, Temporary, Transient}.
 import std.vm.{Bytes, Message, Process, Supervisor}.
+
+module tests.language.VmSupervisorRuntimeTest.
 
 /**
  * Initial entry commits a snapshot and event before an actual process crash.

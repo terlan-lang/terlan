@@ -1,8 +1,3 @@
-/**
- * Explicit real-Cargo checkpoint rehearsal in a disposable Git project.
- */
-module release_promotion.PreparationCandidateTest.
-
 import release_promotion.{OwnerNative, OwnerStorage, PreparationFixture, PrepareManagedList}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
@@ -10,6 +5,11 @@ import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
+
+/**
+ * Explicit real-Cargo checkpoint rehearsal in a disposable Git project.
+ */
+module release_promotion.PreparationCandidateTest.
 
 pub fixture(root: String): Bool ->
     when {

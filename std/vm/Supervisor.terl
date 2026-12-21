@@ -1,14 +1,14 @@
-/**
- * Typed supervision policy composed over VM-owned lifecycle mechanics.
- */
-module std.vm.Supervisor.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, Unit}.
 import std.vm.Bytes.
 import std.vm.PersistentActor.{Persistable}.
 import std.vm.Process.{Entry, Process}.
+
+/**
+ * Typed supervision policy composed over VM-owned lifecycle mechanics.
+ */
+module std.vm.Supervisor.
 
 pub type OneForOne.
 

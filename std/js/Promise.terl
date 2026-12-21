@@ -1,3 +1,6 @@
+import std.core.Task.
+import std.js.Unknown.
+
 /**
  * JavaScript-native Promise wrapper.
  *
@@ -7,9 +10,6 @@
  * promise shape.
  */
 module std.js.Promise.
-
-import std.core.Task.
-import std.js.Unknown.
 
 /**
  * Represents a JavaScript-native promise.

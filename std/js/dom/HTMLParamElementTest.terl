@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLParamElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLParamElement
  */
 module std.js.Dom.HTMLParamElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLParamElement}.
-import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: HTMLParamElement): JsString ->
     receiver.name().

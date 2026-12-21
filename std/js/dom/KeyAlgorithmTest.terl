@@ -1,3 +1,5 @@
+import std.js.Dom.KeyAlgorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface KeyAlgorithm
  */
 module std.js.Dom.KeyAlgorithmTest.
-
-import std.js.Dom.KeyAlgorithm.
 
 pub name_typechecks(receiver: KeyAlgorithm): std.js.String.JsString ->
     receiver.name().

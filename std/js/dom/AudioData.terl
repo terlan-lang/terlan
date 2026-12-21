@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioData
  */
 module std.js.Dom.AudioData.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`AudioData`** interface of the WebCodecs API represents an audio sample.

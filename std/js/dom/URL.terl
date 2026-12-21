@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface URL
  */
 module std.js.Dom.URL.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`URL`** interface is used to parse, construct, normalize, and encode URL.

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.MediaRecorderOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MediaRecorderOptions
  */
 module std.js.Dom.MediaRecorderOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.MediaRecorderOptions.
-import std.js.Number.{JsNumber}.
 
 pub audio_bits_per_second_typechecks(receiver: MediaRecorderOptions): Option[JsNumber] ->
     receiver.audio_bits_per_second().

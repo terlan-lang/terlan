@@ -1,8 +1,8 @@
-module tests.binary.BinaryPropertyTest.
-
 import std.test.Gen.{elements, for_all, int_range}.
 import std.vm.BitString.{from_bytes}.
 import std.vm.Bytes.{from_list}.
+
+module tests.binary.BinaryPropertyTest.
 
 pub roundtrip_uint16_big(value: Int): Bool ->
     let packet = Binary[big] {value: UInt[16]};

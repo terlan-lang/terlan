@@ -1,3 +1,5 @@
+import std.js.Dom.RsaOaepParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RsaOaepParams
  */
 module std.js.Dom.RsaOaepParamsTest.
-
-import std.js.Dom.RsaOaepParams.
 
 pub label_typechecks(receiver: RsaOaepParams): std.core.Option[std.js.Dom.BufferSource] ->
     receiver.label().

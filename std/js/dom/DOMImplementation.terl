@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{DocumentType}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DOMImplementation
  */
 module std.js.Dom.DOMImplementation.
-
-import std.core.{Option}.
-import std.js.Dom.{DocumentType}.
-import std.js.String.{JsString}.
 
 /**
  * The **`DOMImplementation`** interface represents an object providing methods which are not dependent on any particular document.

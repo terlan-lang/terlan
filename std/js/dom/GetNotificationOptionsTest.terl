@@ -1,3 +1,5 @@
+import std.js.Dom.GetNotificationOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GetNotificationOptions
  */
 module std.js.Dom.GetNotificationOptionsTest.
-
-import std.js.Dom.GetNotificationOptions.
 
 pub tag_typechecks(receiver: GetNotificationOptions): std.core.Option[std.js.String.JsString] ->
     receiver.tag().

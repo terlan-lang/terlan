@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.OverlapJoin.
+
 /**
  * Adjusts the end endpoints of column gap decoration segments. Positive lengths shorten segments
  * inward; negative lengths extend them outward.
@@ -17,9 +20,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ColumnRuleInsetEnd.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.OverlapJoin.
 
 pub struct Property {
     column_rule_inset_end: OverlapJoin | Inherit | Initial | Unset | Revert | RevertLayer,

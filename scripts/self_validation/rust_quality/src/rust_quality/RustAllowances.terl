@@ -1,14 +1,14 @@
-/**
- * Lexes Rust lint-allowance attributes without mistaking comments or literals
- * for executable attributes.
- */
-module rust_quality.RustAllowances.
-
 import rust_quality.SourceInventory.
 import rust_quality.SourceInventory.RustSource.
 import std.collections.List.
 import std.core.Ordering.{Lt}.
 import std.core.String.
+
+/**
+ * Lexes Rust lint-allowance attributes without mistaking comments or literals
+ * for executable attributes.
+ */
+module rust_quality.RustAllowances.
 
 pub struct Allowance {
     path: String,

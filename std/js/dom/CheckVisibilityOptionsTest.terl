@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.CheckVisibilityOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CheckVisibilityOptions
  */
 module std.js.Dom.CheckVisibilityOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.CheckVisibilityOptions.
 
 pub check_opacity_typechecks(receiver: CheckVisibilityOptions): Option[Bool] ->
     receiver.check_opacity().

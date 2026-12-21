@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Element, HTMLAllCollection, HTMLCollection}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLAllCollection
  */
 module std.js.Dom.HTMLAllCollectionTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Element, HTMLAllCollection, HTMLCollection}.
-import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: HTMLAllCollection): std.js.Number.JsNumber ->
     receiver.length().

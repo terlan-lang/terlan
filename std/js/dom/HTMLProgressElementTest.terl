@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLProgressElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLProgressElement
  */
 module std.js.Dom.HTMLProgressElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLProgressElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub labels_typechecks(
     receiver: HTMLProgressElement,

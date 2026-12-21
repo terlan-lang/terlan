@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Request
  */
 module std.js.Dom.Request.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`Request`** interface of the Fetch API represents a resource request.

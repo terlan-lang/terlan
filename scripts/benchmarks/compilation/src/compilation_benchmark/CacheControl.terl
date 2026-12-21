@@ -1,14 +1,14 @@
-/**
- * Removes only checked-Core lookup indices from a benchmark-owned cache.
- * Native objects, sealed images, manifests, and frontend entries stay intact.
- */
-module compilation_benchmark.CacheControl.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
 import std.io.Directory.{entries}.
 import std.io.File.{delete, exists}.
+
+/**
+ * Removes only checked-Core lookup indices from a benchmark-owned cache.
+ * Native objects, sealed images, manifests, and frontend entries stay intact.
+ */
+module compilation_benchmark.CacheControl.
 
 pub prepare(cache: String, retain: Bool): Option[Int] ->
     let directory = String.append(cache, "/native-aot");

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Italic, Normal, Oblique}.
+
 /**
  * The `font-style` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets whether a
  * font should be styled with a normal, italic, or oblique face from its `font-family`.
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Italic, Normal, Oblique}.
 
 pub struct Property {
     font_style: Normal | Italic | Oblique | Inherit | Initial | Unset | Revert | RevertLayer,

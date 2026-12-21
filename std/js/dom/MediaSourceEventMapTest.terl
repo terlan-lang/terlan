@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, MediaSourceEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaSourceEventMap
  */
 module std.js.Dom.MediaSourceEventMapTest.
-
-import std.js.Dom.{Event, MediaSourceEventMap}.
 
 pub sourceclose_typechecks(receiver: MediaSourceEventMap): Event ->
     receiver.sourceclose().

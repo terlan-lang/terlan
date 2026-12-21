@@ -77,35 +77,7 @@ fn format_script_module(module: &Module, source: &str) -> String {
     script.declaration_annotations.remove(entry_index);
     let body = &entry.clauses[0].body;
 
-    let mut out = String::new();
-    if !script.docs.is_empty() {
-        out.push_str(&format_docs(&script.docs, 0));
-        out.push('\n');
-    }
-    let ordered_declarations = ordered_declarations_for_format(&script);
-    for (index, (declaration, annotations)) in ordered_declarations.iter().enumerate() {
-        if index > 0 {
-            let previous = ordered_declarations[index - 1].0;
-            if declarations_need_blank_line(previous, declaration) {
-                out.push('\n');
-            }
-        }
-        let docs = format_decl_docs(declaration);
-        if !docs.is_empty() {
-            out.push_str(&docs);
-            out.push('\n');
-        }
-        let annotations = format_decl_annotations(annotations);
-        if !annotations.is_empty() {
-            out.push_str(&annotations);
-            out.push('\n');
-        }
-        out.push_str(&format_decl(declaration));
-        out.push('\n');
-    }
-    if !ordered_declarations.is_empty() {
-        out.push('\n');
-    }
+    let mut out = format_prelude(&script, true);
     out.push_str(&format_script_body(body));
     out.push_str(".\n");
     out
@@ -162,16 +134,43 @@ pub(super) fn format_module(module: &Module, source: &str) -> String {
 
 /// Formats a parsed module after formatter-owned normalization passes.
 pub(super) fn format_module_inner(module: &Module) -> String {
+    format_prelude(module, false)
+}
+
+/// Keep imports outside the module documentation. Scripts have no explicit
+/// module line, so a blank line separates their header from the first item.
+fn format_prelude(module: &Module, script: bool) -> String {
+    let ordered = ordered_declarations_for_format(module);
+    let (imports, declarations) =
+        ordered.split_at(ordered.partition_point(|(decl, _)| matches!(decl, Decl::Import(_))));
     let mut out = String::new();
+    format_declarations(&mut out, imports);
+    if !imports.is_empty() {
+        out.push('\n');
+    }
     if !module.docs.is_empty() {
         out.push_str(&format_docs(&module.docs, 0));
         out.push('\n');
+        if script {
+            out.push('\n');
+        }
     }
-    out.push_str("module ");
-    out.push_str(&module.name);
-    out.push_str(".\n\n");
+    if !script {
+        out.push_str("module ");
+        out.push_str(&module.name);
+        out.push_str(".\n");
+        if !declarations.is_empty() {
+            out.push('\n');
+        }
+    }
+    format_declarations(&mut out, declarations);
+    if script && !declarations.is_empty() {
+        out.push('\n');
+    }
+    out
+}
 
-    let ordered_declarations = ordered_declarations_for_format(module);
+fn format_declarations(out: &mut String, ordered_declarations: &[(&Decl, &[Annotation])]) {
     for (i, (decl, annotations)) in ordered_declarations.iter().enumerate() {
         if i > 0 {
             let previous = ordered_declarations[i - 1].0;
@@ -192,8 +191,6 @@ pub(super) fn format_module_inner(module: &Module) -> String {
         out.push_str(&format_decl(decl));
         out.push('\n');
     }
-
-    out
 }
 
 /// Promotes repeated fully-qualified type references into selected type imports.
@@ -322,6 +319,7 @@ fn collapse_compatible_imports(module: &Module, source: &str) -> Module {
     let mut declarations = Vec::new();
     let mut annotations = Vec::new();
     let mut import_indexes = BTreeMap::new();
+    let mut standalone = BTreeSet::new();
 
     for (index, decl) in module.declarations.iter().enumerate() {
         let decl_annotations = module
@@ -334,42 +332,36 @@ fn collapse_compatible_imports(module: &Module, source: &str) -> Module {
             annotations.push(decl_annotations);
             continue;
         };
-        if !decl_annotations.is_empty()
-            || !is_collapsible_import(import)
-            || comments::on_import(source, import)
-        {
-            declarations.push(decl.clone());
-            annotations.push(decl_annotations);
-            continue;
-        }
-
-        let import = import.clone();
-        let key = import.module_name.clone();
-        if let Some(existing_index) = import_indexes.get(&key).copied() {
-            let Decl::Import(existing) = &mut declarations[existing_index] else {
-                unreachable!("import index points at non-import declaration");
-            };
-            existing.is_selected = existing.is_selected || import.is_selected;
-            for item in &import.items {
-                if !existing
-                    .items
-                    .iter()
-                    .any(|existing_item| import_items_equal(existing_item, item))
-                {
-                    existing.items.push(item.clone());
+        if decl_annotations.is_empty() && !comments::on_import(source, import) {
+            if is_collapsible_import(import) {
+                if let Some(&slot) = import_indexes.get(&import.module_name) {
+                    let Decl::Import(existing) = &mut declarations[slot] else {
+                        unreachable!("import index points at non-import declaration");
+                    };
+                    existing.is_selected |= import.is_selected;
+                    existing.items.extend_from_slice(&import.items);
+                    continue;
                 }
+                import_indexes.insert(&import.module_name, declarations.len());
+            } else if !standalone.insert(format_import(import)) {
+                // Wildcards and assets can only be removed as exact duplicates.
+                continue;
             }
-            existing.items.sort_by(import_item_sort_key);
-            if existing.items.len() > 1 {
-                existing.is_selected = true;
-            }
-        } else {
-            let mut merged_import = import;
-            merged_import.items.sort_by(import_item_sort_key);
-            import_indexes.insert(key, declarations.len());
-            declarations.push(Decl::Import(merged_import));
-            annotations.push(decl_annotations);
         }
+        declarations.push(decl.clone());
+        annotations.push(decl_annotations);
+    }
+
+    // Normalize once per provider, including a single authored selector list.
+    for slot in import_indexes.into_values() {
+        let Decl::Import(import) = &mut declarations[slot] else {
+            unreachable!("import index points at non-import declaration");
+        };
+        import.items.sort_by(import_item_sort_key);
+        import
+            .items
+            .dedup_by(|a, b| import_item_sort_key(a, b).is_eq());
+        import.is_selected |= import.items.len() > 1;
     }
 
     collapsed.declarations = declarations;

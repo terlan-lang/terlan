@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.VideoDecoderConfig.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface VideoDecoderConfig
  */
 module std.js.Dom.VideoDecoderConfigTest.
-
-import std.core.{Option}.
-import std.js.Dom.VideoDecoderConfig.
-import std.js.Number.{JsNumber}.
 
 pub codec_typechecks(receiver: VideoDecoderConfig): std.js.String.JsString ->
     receiver.codec().

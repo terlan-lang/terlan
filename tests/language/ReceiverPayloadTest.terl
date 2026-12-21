@@ -1,9 +1,9 @@
-module tests.language.ReceiverPayloadTest.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import std.vm.Bytes.{Bytes as VmBytes}.
+
+module tests.language.ReceiverPayloadTest.
 
 pub struct Input {
     text: String,

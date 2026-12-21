@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.NavigationPreloadState.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface NavigationPreloadState
  */
 module std.js.Dom.NavigationPreloadStateTest.
-
-import std.core.{Option}.
-import std.js.Dom.NavigationPreloadState.
 
 pub enabled_typechecks(receiver: NavigationPreloadState): Option[Bool] ->
     receiver.enabled().

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFESpecularLightingElement
  */
 module std.js.Dom.SVGFESpecularLightingElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGFESpecularLightingElement`** interface corresponds to the feSpecularLighting element.

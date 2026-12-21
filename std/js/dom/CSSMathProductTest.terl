@@ -1,3 +1,5 @@
+import std.js.Dom.CSSMathProduct.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMathProduct
  */
 module std.js.Dom.CSSMathProductTest.
-
-import std.js.Dom.CSSMathProduct.
 
 pub values_typechecks(receiver: CSSMathProduct): std.js.Dom.CSSNumericArray ->
     receiver.values().

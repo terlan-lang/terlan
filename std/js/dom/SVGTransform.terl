@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGTransform
  */
 module std.js.Dom.SVGTransform.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGTransform`** interface reflects one of the component transformations within an SVGTransformList; thus, an `SVGTransform` object corresponds to a single component (e.g., `scale(…)` or `matrix(…)`) within a transform attribute.

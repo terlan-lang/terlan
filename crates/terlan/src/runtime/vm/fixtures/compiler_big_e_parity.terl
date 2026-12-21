@@ -1,7 +1,7 @@
-module compiler_big_e_parity.
-
 import std.core.Option.{None, Option, Some}.
 import std.vm.Message.
+
+module compiler_big_e_parity.
 
 pub struct R {
     a: Int,

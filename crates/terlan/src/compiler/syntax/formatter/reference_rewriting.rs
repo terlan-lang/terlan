@@ -310,10 +310,6 @@ pub(super) fn is_collapsible_import(import: &ImportDecl) -> bool {
         && import.items.iter().all(|item| item.name != "*")
 }
 
-pub(super) fn import_items_equal(left: &ImportItem, right: &ImportItem) -> bool {
-    left.name == right.name && left.as_alias == right.as_alias
-}
-
 pub(super) fn import_item_sort_key(left: &ImportItem, right: &ImportItem) -> std::cmp::Ordering {
     (&left.name, &left.as_alias).cmp(&(&right.name, &right.as_alias))
 }

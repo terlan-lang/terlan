@@ -1,3 +1,5 @@
+import std.js.Dom.DragEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface DragEvent
  */
 module std.js.Dom.DragEventTest.
-
-import std.js.Dom.DragEvent.
 
 pub data_transfer_typechecks(receiver: DragEvent): std.core.Option[std.js.Dom.DataTransfer] ->
     receiver.data_transfer().

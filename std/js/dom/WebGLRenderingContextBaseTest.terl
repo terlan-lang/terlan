@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{GLboolean, GLclampf, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLuint, WebGLActiveInfo, WebGLBuffer, WebGLFramebuffer, WebGLProgram, WebGLRenderbuffer, WebGLRenderingContextBase, WebGLShader, WebGLTexture, WebGLUniformLocation}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface WebGLRenderingContextBase
  */
 module std.js.Dom.WebGLRenderingContextBaseTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{GLboolean, GLclampf, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLuint, WebGLActiveInfo, WebGLBuffer, WebGLFramebuffer, WebGLProgram, WebGLRenderbuffer, WebGLRenderingContextBase, WebGLShader, WebGLTexture, WebGLUniformLocation}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub canvas_typechecks(
     receiver: WebGLRenderingContextBase,

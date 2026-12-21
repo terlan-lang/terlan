@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ImageTrack
  */
 module std.js.Dom.ImageTrack.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`ImageTrack`** interface of the WebCodecs API represents an individual image track.

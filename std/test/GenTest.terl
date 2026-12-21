@@ -1,3 +1,10 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.range.Range.
+import std.test.Gen.{Gen, atoms, booleans, constant, elements, err_values, filter, floats, frequency, int_range, list_of, map, map_of, object_of, ok_values, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Deterministic generator helper coverage.
  *
@@ -5,13 +12,6 @@
  * property-style tests.
  */
 module std.test.GenTest.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.range.Range.
-import std.test.Gen.{Gen, atoms, booleans, constant, elements, err_values, filter, floats, frequency, int_range, list_of, map, map_of, object_of, ok_values, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
-import std.test.Test.{assert_equal}.
 
 pub type GeneratedUser = {name: String, age: Int}.
 

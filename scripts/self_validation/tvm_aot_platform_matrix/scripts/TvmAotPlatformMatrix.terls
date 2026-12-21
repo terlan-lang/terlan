@@ -1,8 +1,4 @@
 #!/usr/bin/env -S terlc run
-
-/**
- * Dispatches the typed TVM AOT platform target and aggregation checks.
- */
 import std.core.Option.{None, Some}.
 import std.core.{String, Unit}.
 import std.io.Console.{eprintln}.
@@ -19,6 +15,10 @@ import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{staged as verify_staged_di
 import tvm_aot_platform_matrix.RuntimeReleaseDependencies.{check as check_runtime_release_dependencies, self_test as runtime_release_dependencies_self_test}.
 import tvm_aot_platform_matrix.SelfTest.{self_test}.
 import tvm_aot_platform_matrix.VmHttpAotConcurrency.{check as check_vm_http_aot_concurrency, self_test as vm_http_aot_concurrency_self_test}.
+
+/**
+ * Dispatches the typed TVM AOT platform target and aggregation checks.
+ */
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_platform_matrix.arguments]: ", message));

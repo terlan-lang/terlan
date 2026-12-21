@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, VTTCue}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface VTTCue
  */
 module std.js.Dom.VTTCueTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, VTTCue}.
-import std.js.String.{JsString}.
 
 pub region_typechecks(receiver: VTTCue): Option[std.js.Dom.VTTRegion] ->
     receiver.region().

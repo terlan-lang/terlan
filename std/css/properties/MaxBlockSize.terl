@@ -1,3 +1,8 @@
+import std.core.Option.{None, Option, Some}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+import std.css.keywords.{FitContent, MaxContent, MinContent, Stretch}.
+
 /**
  * The `max-block-size` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies
  * the maximum size of an element in the direction opposite that of the writing direction as
@@ -23,11 +28,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaxBlockSize.
-
-import std.core.Option.{None, Option, Some}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{FitContent, MaxContent, MinContent, Stretch}.
 
 pub opaque type Checked = SerializedValue.
 

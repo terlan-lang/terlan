@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.StartViewTransitionOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StartViewTransitionOptions
  */
 module std.js.Dom.StartViewTransitionOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.StartViewTransitionOptions.
 
 pub types_typechecks(
     receiver: StartViewTransitionOptions,

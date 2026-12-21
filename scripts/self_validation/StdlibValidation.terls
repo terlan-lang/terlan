@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.StdlibValidationMain.
 
 /**
  * Dispatches standard-library validation through reusable modules.
  */
-import scripts.self_validation.StdlibValidationMain.
 
 assert(StdlibValidationMain.run()).

@@ -1,14 +1,14 @@
-/**
- * Removes installer smoke directories, allowing bounded Windows lock delays.
- */
-module tvm_aot_platform_matrix.ReleaseCleanup.
-
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String, Unit}.
 import std.io.Console.{eprintln}.
 import std.io.Directory.
 import std.io.Directory.DirectoryError.
 import std.system.{Platform, Process}.
+
+/**
+ * Removes installer smoke directories, allowing bounded Windows lock delays.
+ */
+module tvm_aot_platform_matrix.ReleaseCleanup.
 
 /**
  * Wait on the host clock: script VM timers can advance logical time directly.

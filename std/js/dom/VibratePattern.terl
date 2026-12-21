@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,7 +13,5 @@
  * @source-interface VibratePattern
  */
 module std.js.Dom.VibratePattern.
-
-import std.js.Number.{JsNumber}.
 
 pub type VibratePattern = std.js.Array[JsNumber] | JsNumber.

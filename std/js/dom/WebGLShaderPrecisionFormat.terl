@@ -1,3 +1,5 @@
+import std.js.Dom.{GLint}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebGLShaderPrecisionFormat
  */
 module std.js.Dom.WebGLShaderPrecisionFormat.
-
-import std.js.Dom.{GLint}.
 
 /**
  * The **WebGLShaderPrecisionFormat** interface is part of the WebGL API and represents the information returned by calling the WebGLRenderingContext.getShaderPrecisionFormat() method.

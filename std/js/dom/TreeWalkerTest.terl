@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{Node, TreeWalker}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TreeWalker
  */
 module std.js.Dom.TreeWalkerTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Node, TreeWalker}.
 
 pub current_node_typechecks(receiver: TreeWalker): Node ->
     receiver.current_node().

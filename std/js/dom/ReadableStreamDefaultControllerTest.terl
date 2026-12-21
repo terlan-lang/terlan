@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.ReadableStreamDefaultController.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ReadableStreamDefaultController
  */
 module std.js.Dom.ReadableStreamDefaultControllerTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.ReadableStreamDefaultController.
 
 pub desired_size_typechecks[R](
     receiver: ReadableStreamDefaultController[R],

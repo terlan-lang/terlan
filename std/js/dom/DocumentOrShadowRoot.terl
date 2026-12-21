@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{Element}.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface DocumentOrShadowRoot
  */
 module std.js.Dom.DocumentOrShadowRoot.
-
-import std.core.{Option}.
-import std.js.Dom.{Element}.
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 pub opaque type DocumentOrShadowRoot.
 

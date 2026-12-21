@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Int8Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Int8ArrayConstructor
  */
 module std.js.Int8ArrayConstructor.
-
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer, Int8Array}.
 
 pub opaque type Int8ArrayConstructor.
 

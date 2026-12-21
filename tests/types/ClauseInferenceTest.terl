@@ -1,8 +1,8 @@
-module tests.types.ClauseInferenceTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+
+module tests.types.ClauseInferenceTest.
 
 pub struct Packet[Item] {
     item: Item,

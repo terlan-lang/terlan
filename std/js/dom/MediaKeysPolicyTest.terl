@@ -1,3 +1,5 @@
+import std.js.Dom.MediaKeysPolicy.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaKeysPolicy
  */
 module std.js.Dom.MediaKeysPolicyTest.
-
-import std.js.Dom.MediaKeysPolicy.
 
 pub min_hdcp_version_typechecks(receiver: MediaKeysPolicy): std.core.Option[std.js.String.JsString] ->
     receiver.min_hdcp_version().

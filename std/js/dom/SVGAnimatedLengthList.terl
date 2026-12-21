@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGLengthList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedLengthList
  */
 module std.js.Dom.SVGAnimatedLengthList.
-
-import std.js.Dom.{SVGLengthList}.
 
 /**
  * The **`SVGAnimatedLengthList`** interface is used for attributes of type SVGLengthList which can be animated.

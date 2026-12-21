@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
+import std.css.keywords.Normal.
+
 /**
  * The `initial-letter` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * size and sink for dropped, raised, and sunken initial letters. This property applies to
@@ -21,11 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.InitialLetter.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
-import std.css.keywords.Normal.
 
 pub opaque type Checked = SerializedValue.
 

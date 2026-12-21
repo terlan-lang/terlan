@@ -1,3 +1,5 @@
+import std.js.Dom.WritableStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WritableStream
  */
 module std.js.Dom.WritableStreamTest.
-
-import std.js.Dom.WritableStream.
 
 pub locked_typechecks[W](receiver: WritableStream[W]): Bool ->
     receiver.locked().

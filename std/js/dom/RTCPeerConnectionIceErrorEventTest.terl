@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.RTCPeerConnectionIceErrorEvent.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface RTCPeerConnectionIceErrorEvent
  */
 module std.js.Dom.RTCPeerConnectionIceErrorEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCPeerConnectionIceErrorEvent.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub address_typechecks(receiver: RTCPeerConnectionIceErrorEvent): Option[JsString] ->
     receiver.address().

@@ -1,3 +1,5 @@
+import std.js.Dom.EcKeyGenParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EcKeyGenParams
  */
 module std.js.Dom.EcKeyGenParamsTest.
-
-import std.js.Dom.EcKeyGenParams.
 
 pub named_curve_typechecks(receiver: EcKeyGenParams): std.js.Dom.NamedCurve ->
     receiver.named_curve().

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RsaOtherPrimesInfo.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RsaOtherPrimesInfo
  */
 module std.js.Dom.RsaOtherPrimesInfoTest.
-
-import std.core.{Option}.
-import std.js.Dom.RsaOtherPrimesInfo.
-import std.js.String.{JsString}.
 
 pub d_typechecks(receiver: RsaOtherPrimesInfo): Option[JsString] ->
     receiver.d().

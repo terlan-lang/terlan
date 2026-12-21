@@ -1,14 +1,14 @@
-/**
- * Exact declaration links for compiler-accepted call targets.
- */
-module semantic.CallOrigins.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.{DeclarationEntities, EntityLookup}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Exact declaration links for compiler-accepted call targets.
+ */
+module semantic.CallOrigins.
 
 pub struct Found {
     entity: Json,

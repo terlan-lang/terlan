@@ -1,14 +1,14 @@
-/**
- * Mixed-stream admission distinguishes real outcomes from incomplete observation.
- */
-module release_promotion.ProcessActivityTest.
-
 import release_promotion.ActivityField.{put_count, put_text}.
 import release_promotion.{NativeActivity, NativeActivityTest, OwnerStorage}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
+
+/**
+ * Mixed-stream admission distinguishes real outcomes from incomplete observation.
+ */
+module release_promotion.ProcessActivityTest.
 
 row(attempt: String, phase: String, child: Int, elapsed: Int): Json ->
     observed_row(row_header(attempt), phase, child, elapsed).

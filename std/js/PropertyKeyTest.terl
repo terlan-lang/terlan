@@ -1,3 +1,5 @@
+import std.js.PropertyKey.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PropertyKey
  */
 module std.js.PropertyKeyTest.
-
-import std.js.PropertyKey.

@@ -1,3 +1,5 @@
+import std.js.Dom.{MathMLElement, MathMLElementTagNameMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MathMLElementTagNameMap
  */
 module std.js.Dom.MathMLElementTagNameMapTest.
-
-import std.js.Dom.{MathMLElement, MathMLElementTagNameMap}.
 
 pub annotation__typechecks(receiver: MathMLElementTagNameMap): MathMLElement ->
     receiver.annotation_().

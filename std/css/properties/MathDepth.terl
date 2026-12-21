@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.AutoAdd.
+
 /**
  * The `math-depth` property describes a notion of _depth_ for each element of a mathematical
  * formula, with respect to the top-level container of that formula. This is used to scale the
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MathDepth.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.AutoAdd.
 
 pub struct Property {
     math_depth: AutoAdd | Int | Inherit | Initial | Unset | Revert | RevertLayer,

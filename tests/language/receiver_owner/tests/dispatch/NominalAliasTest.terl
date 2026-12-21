@@ -1,9 +1,9 @@
-module dispatch.NominalAliasTest.
-
 import dispatch.Closed.{Closed, current}.
 import dispatch.Direction.{Direction, name as direction_name}.
 import dispatch.Mode.{Mode, name as mode_name}.
 import std.core.Option.Some.
+
+module dispatch.NominalAliasTest.
 
 identity[T](value: T): T ->
     value.

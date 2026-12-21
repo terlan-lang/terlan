@@ -171,7 +171,7 @@ bindings.push((native.helper_env.clone(), helper_path))
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/dev_dependencies.rs",
+            "crates/terlan-dev-dependencies/src/lib.rs",
             r#"
 validate_docker_compose_file docker-compose-types validate_postgres_environment
 POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD docker compose
@@ -193,7 +193,7 @@ project_manifest_rejects_partial_native_rust_helper_metadata
             "project_tls_manual_converts_to_vm_tls_plan_without_dropping_fields",
         )?;
         self.write(
-            "crates/terlan/src/commands/serve/compose_test.rs",
+            "crates/terlan-dev-dependencies/src/compose_test.rs",
             r#"
 validate_project_compose_rejects_malformed_yaml
 validate_project_compose_rejects_missing_postgres_service
@@ -464,10 +464,10 @@ fn vm_web_config_secret_boundary_rejects_missing_compose_anchor() {
     repo.write_complete_fixture().expect("write fixture");
     let path = repo
         .root()
-        .join("crates/terlan/src/commands/dev_dependencies.rs");
+        .join("crates/terlan-dev-dependencies/src/lib.rs");
     let source = fs::read_to_string(&path).expect("compose source");
     repo.write(
-        "crates/terlan/src/commands/dev_dependencies.rs",
+        "crates/terlan-dev-dependencies/src/lib.rs",
         &source.replace("POSTGRES_PASSWORD", ""),
     )
     .expect("rewrite compose source");

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGLineElement
  */
 module std.js.Dom.SVGLineElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGLineElement`** interface provides access to the properties of line elements, as well as methods to manipulate them.

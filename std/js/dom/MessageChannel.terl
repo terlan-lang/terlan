@@ -1,3 +1,5 @@
+import std.js.Dom.{MessagePort}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MessageChannel
  */
 module std.js.Dom.MessageChannel.
-
-import std.js.Dom.{MessagePort}.
 
 /**
  * The **`MessageChannel`** interface of the Channel Messaging API allows us to create a new message channel and send data through it via its two MessagePort properties.

@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLTexture.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLTexture
  */
 module std.js.Dom.WebGLTextureTest.
-
-import std.js.Dom.WebGLTexture.

@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAnimatedNumberList, SVGNumberList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedNumberList
  */
 module std.js.Dom.SVGAnimatedNumberListTest.
-
-import std.js.Dom.{SVGAnimatedNumberList, SVGNumberList}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedNumberList): SVGNumberList ->
     receiver.anim_val().

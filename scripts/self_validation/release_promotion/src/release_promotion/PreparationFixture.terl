@@ -1,9 +1,9 @@
+import release_promotion.OwnerStorage.
+
 /**
  * Git history created only inside disposable preparation-test projects.
  */
 module release_promotion.PreparationFixture.
-
-import release_promotion.OwnerStorage.
 
 pub commit(root: String): Bool ->
     OwnerStorage.command(root, "git", ["init", "--quiet"])

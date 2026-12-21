@@ -1,3 +1,5 @@
+import std.js.Dom.WebTransportError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebTransportError
  */
 module std.js.Dom.WebTransportErrorTest.
-
-import std.js.Dom.WebTransportError.
 
 pub stream_error_code_typechecks(
     receiver: WebTransportError,

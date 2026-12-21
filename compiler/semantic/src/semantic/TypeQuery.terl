@@ -1,14 +1,14 @@
-/**
- * Checked type declarations, including compiler-expanded struct fields.
- */
-module semantic.TypeQuery.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.{DeclarationEntities, EntityLookup, ImportOrigins}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Checked type declarations, including compiler-expanded struct fields.
+ */
+module semantic.TypeQuery.
 
 pub struct Found {
     row: Json,

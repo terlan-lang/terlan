@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedString}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFEBlendElement
  */
 module std.js.Dom.SVGFEBlendElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedString}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEBlendElement`** interface corresponds to the feBlend element.

@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.ImageDecoder.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ImageDecoder
  */
 module std.js.Dom.ImageDecoderTest.
-
-import std.core.{Unit}.
-import std.js.Dom.ImageDecoder.
-import std.js.{Promise}.
 
 pub complete_typechecks(receiver: ImageDecoder): Bool ->
     receiver.complete().

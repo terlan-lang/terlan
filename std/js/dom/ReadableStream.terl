@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{StreamPipeOptions}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ReadableStream
  */
 module std.js.Dom.ReadableStream.
-
-import std.core.{Option}.
-import std.js.Dom.{StreamPipeOptions}.
 
 /**
  * The `ReadableStream` interface of the Streams API represents a readable stream of byte data.

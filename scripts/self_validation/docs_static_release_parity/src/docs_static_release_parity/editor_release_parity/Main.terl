@@ -1,8 +1,3 @@
-/**
- * Validates installed editor, Tree-sitter, compiler, and LSP release parity.
- */
-module docs_static_release_parity.editor_release_parity.Main.
-
 import docs_static_release_parity.Artifact.
 import docs_static_release_parity.Artifact.ReleasePlatform.
 import docs_static_release_parity.editor_release_parity.Editor.{EditorSummary, TreeSummary}.
@@ -19,6 +14,11 @@ import std.io.File.{size}.
 import std.system.Process.{BatchCompletion, Command, EnvironmentEntry}.
 import std.system.{Environment, Process}.
 import std.vm.Process.{exit_reason, fail}.
+
+/**
+ * Validates installed editor, Tree-sitter, compiler, and LSP release parity.
+ */
+module docs_static_release_parity.editor_release_parity.Main.
 
 struct Smoke {
     root: String,

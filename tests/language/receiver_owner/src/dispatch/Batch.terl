@@ -1,7 +1,7 @@
-module dispatch.Batch.
-
 import dispatch.Contract.{Finish, Snapshot}.
 import std.core.Result.{Err, Ok, Result}.
+
+module dispatch.Batch.
 
 pub type Closed.
 

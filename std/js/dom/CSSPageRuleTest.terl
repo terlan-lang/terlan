@@ -1,3 +1,5 @@
+import std.js.Dom.CSSPageRule.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSPageRule
  */
 module std.js.Dom.CSSPageRuleTest.
-
-import std.js.Dom.CSSPageRule.
 
 pub selector_text_typechecks(receiver: CSSPageRule): std.js.String.JsString ->
     receiver.selector_text().

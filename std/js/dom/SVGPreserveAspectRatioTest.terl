@@ -1,3 +1,6 @@
+import std.js.Dom.SVGPreserveAspectRatio.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGPreserveAspectRatio
  */
 module std.js.Dom.SVGPreserveAspectRatioTest.
-
-import std.js.Dom.SVGPreserveAspectRatio.
-import std.js.Number.{JsNumber}.
 
 pub align_typechecks(receiver: SVGPreserveAspectRatio): JsNumber ->
     receiver.align().

@@ -1,3 +1,8 @@
+import std.core.Result.{Ok}.
+import std.io.Path.
+import std.test.Gen.{elements, for_all}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Property coverage for portable lexical paths.
  *
@@ -5,11 +10,6 @@
  * the public Path parse/render API on the VM default path.
  */
 module std.io.PathPropertyTest.
-
-import std.core.Result.{Ok}.
-import std.io.Path.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{assert_equal}.
 
 /**
  * Verifies generated lexical path text reaches a stable rendered form.

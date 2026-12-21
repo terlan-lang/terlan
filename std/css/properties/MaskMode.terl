@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alpha, Luminance, MatchSource}.
+
 /**
  * The `mask-mode` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property is set on the
  * element being masked. It sets whether the mask reference defined by the `mask-image` is treated
@@ -30,9 +33,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskMode.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alpha, Luminance, MatchSource}.
 
 pub struct Property {
     mask_mode: Alpha | Luminance | MatchSource | Inherit | Initial | Unset | Revert | RevertLayer,

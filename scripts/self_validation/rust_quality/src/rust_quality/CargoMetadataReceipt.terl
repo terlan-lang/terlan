@@ -1,15 +1,15 @@
-/**
- * Admits a completed metadata handoff, not cross-cycle cache freshness.
- * The Make producer owns generation; its output and attempt must agree.
- */
-module rust_quality.CargoMetadataReceipt.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
 import std.crypto.Hash.{sha256}.
 import std.data.Json.
 import std.io.{Directory, File}.
+
+/**
+ * Admits a completed metadata handoff, not cross-cycle cache freshness.
+ * The Make producer owns generation; its output and attempt must agree.
+ */
+module rust_quality.CargoMetadataReceipt.
 
 text(document: Json, key: String): Option[String] ->
     when {

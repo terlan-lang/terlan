@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.ViewTransition.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ViewTransition
  */
 module std.js.Dom.ViewTransitionTest.
-
-import std.core.{Unit}.
-import std.js.Dom.ViewTransition.
-import std.js.{Promise}.
 
 pub finished_typechecks(receiver: ViewTransition): Promise[Unit] ->
     receiver.finished().

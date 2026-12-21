@@ -674,9 +674,9 @@ does not inspect the upstream crate or produce broad bindings yet.
 
 The TypeScript DOM implementation reads a pinned input manifest, validates
 committed `.d.ts` hashes, parses declarations through Oxc, maps supported
-interfaces into `std.js.Dom.*` module plans, and writes deterministic `.terl`,
-`.typi`, and generated binding manifest files. It does not use npm
-resolution, Node package lookup, or the network during normal generation.
+interfaces into `std.js.Dom.*` module plans, and writes deterministic `.terl`
+modules and tests. The binding manifest records their paths and SHA-256
+digests. Normal generation uses only the pinned local inputs.
 
 Generated TypeScript bindings can use package namespaces as well as `std.js`.
 Select their metadata when compiling a consumer:

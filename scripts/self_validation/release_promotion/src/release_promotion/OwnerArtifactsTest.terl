@@ -1,13 +1,13 @@
-/**
- * Tests output-set admission and actual incomplete producer failures.
- */
-module release_promotion.OwnerArtifactsTest.
-
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{NativeCycle, OwnerArtifacts, OwnerStorage, OwnerTableTest, PreparationGraph, PreparationOwner}.
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
 import std.system.Process.{environment_entry}.
+
+/**
+ * Tests output-set admission and actual incomplete producer failures.
+ */
+module release_promotion.OwnerArtifactsTest.
 
 selected(mode: String): Owner ->
     PreparationOwner.with_additional_outputs(

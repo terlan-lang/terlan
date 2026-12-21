@@ -1,13 +1,13 @@
-/**
- * Runs the explicitly enabled live ACME smoke through typed Terlan APIs.
- */
-module scripts.self_validation.HttpAcmeLiveTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
+
+/**
+ * Runs the explicitly enabled live ACME smoke through typed Terlan APIs.
+ */
+module scripts.self_validation.HttpAcmeLiveTest.
 
 const DEFAULT_HOST: String = "0.0.0.0".
 

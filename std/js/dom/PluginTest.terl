@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{MimeType, Plugin}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Plugin
  */
 module std.js.Dom.PluginTest.
-
-import std.core.{Option}.
-import std.js.Dom.{MimeType, Plugin}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub description_typechecks(receiver: Plugin): JsString ->
     receiver.description().

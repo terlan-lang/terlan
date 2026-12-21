@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Plugin, PluginArray}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PluginArray
  */
 module std.js.Dom.PluginArrayTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Plugin, PluginArray}.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: PluginArray): JsNumber ->
     receiver.length().

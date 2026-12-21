@@ -1,3 +1,5 @@
+import std.js.Dom.HTMLBodyElementEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface HTMLBodyElementEventMap
  */
 module std.js.Dom.HTMLBodyElementEventMapTest.
-
-import std.js.Dom.HTMLBodyElementEventMap.

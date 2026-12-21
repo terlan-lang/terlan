@@ -1,7 +1,7 @@
-module tests.language.TraitOutputTest.
-
 import std.core.Option.{Option, Some}.
 import std.core.Result.{Ok, Result}.
+
+module tests.language.TraitOutputTest.
 
 pub type Cell[X, Y] = {key: X, payload: Option[Y]}.
 

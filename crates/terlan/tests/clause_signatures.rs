@@ -49,7 +49,8 @@ pub identity(value) -> value.
     let caller = "src/provider/LabelTest.terl";
     fs::write(
         root.join(caller),
-        r#"module provider.LabelTest.
+        r#"/** Call the inferred exports. */
+module provider.LabelTest.
 import provider.Label.
 @test
 pub inferred_calls(): Bool ->
@@ -62,6 +63,12 @@ pub inferred_calls(): Bool ->
         if formatted {
             run(root, &["fmt", "--write", provider], true);
             run(root, &["fmt", "--check", provider], true);
+            run(root, &["fmt", "--write", caller], true);
+            run(root, &["fmt", "--check", caller], true);
+            let source = fs::read_to_string(root.join(caller)).unwrap();
+            assert!(source.starts_with(
+                "import provider.Label.\n\n/**\n * Call the inferred exports.\n */\nmodule provider.LabelTest.\n"
+            ), "{source}");
             assert!(!fs::read_to_string(root.join(provider))
                 .unwrap()
                 .contains("Dynamic"));

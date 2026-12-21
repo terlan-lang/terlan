@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alternate, AlternateReverse, Normal, Reverse}.
+
 /**
  * The `animation-direction` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether an animation should play forward, backward, or alternate back and forth between playing
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationDirection.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alternate, AlternateReverse, Normal, Reverse}.
 
 pub struct Property {
     animation_direction: Normal | Reverse | Alternate | AlternateReverse | Inherit | Initial | Unset | Revert | RevertLayer,

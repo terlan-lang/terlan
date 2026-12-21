@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{Location, URL}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Location
  */
 module std.js.Dom.LocationTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{Location, URL}.
-import std.js.String.{JsString}.
 
 pub ancestor_origins_typechecks(receiver: Location): std.js.Dom.DOMStringList ->
     receiver.ancestor_origins().

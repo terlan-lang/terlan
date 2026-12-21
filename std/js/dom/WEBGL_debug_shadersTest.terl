@@ -1,3 +1,5 @@
+import std.js.Dom.WEBGL_debug_shaders.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WEBGL_debug_shaders
  */
 module std.js.Dom.WEBGL_debug_shadersTest.
-
-import std.js.Dom.WEBGL_debug_shaders.
 
 pub get_translated_shader_source_typechecks(
     receiver: WEBGL_debug_shaders,

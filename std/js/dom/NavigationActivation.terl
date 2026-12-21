@@ -1,3 +1,5 @@
+import std.js.Dom.{NavigationHistoryEntry}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NavigationActivation
  */
 module std.js.Dom.NavigationActivation.
-
-import std.js.Dom.{NavigationHistoryEntry}.
 
 /**
  * The **`NavigationActivation`** interface of the Navigation API represents a recent cross-document navigation.

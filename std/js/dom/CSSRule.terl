@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSRule
  */
 module std.js.Dom.CSSRule.
-
-import std.core.{Option}.
 
 /**
  * The **`CSSRule`** interface represents a single CSS rule.

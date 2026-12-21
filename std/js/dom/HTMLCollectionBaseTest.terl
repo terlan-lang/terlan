@@ -1,3 +1,6 @@
+import std.js.Dom.HTMLCollectionBase.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface HTMLCollectionBase
  */
 module std.js.Dom.HTMLCollectionBaseTest.
-
-import std.js.Dom.HTMLCollectionBase.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: HTMLCollectionBase): JsNumber ->
     receiver.length().

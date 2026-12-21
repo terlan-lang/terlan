@@ -1,3 +1,5 @@
+import std.js.Dom.PushSubscription.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PushSubscription
  */
 module std.js.Dom.PushSubscriptionTest.
-
-import std.js.Dom.PushSubscription.
 
 pub endpoint_typechecks(receiver: PushSubscription): std.js.String.JsString ->
     receiver.endpoint().

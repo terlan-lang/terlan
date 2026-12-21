@@ -1,3 +1,5 @@
+import std.js.Dom.RTCTrackEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCTrackEvent
  */
 module std.js.Dom.RTCTrackEventTest.
-
-import std.js.Dom.RTCTrackEvent.
 
 pub receiver_typechecks(receiver: RTCTrackEvent): std.js.Dom.RTCRtpReceiver ->
     receiver.receiver().

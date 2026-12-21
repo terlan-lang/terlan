@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{CookieStoreGetOptions}.
+import std.js.{Array, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CookieStoreManager
  */
 module std.js.Dom.CookieStoreManager.
-
-import std.core.{Unit}.
-import std.js.Dom.{CookieStoreGetOptions}.
-import std.js.{Array, Promise}.
 
 /**
  * The **`CookieStoreManager`** interface of the Cookie Store API allows service workers to subscribe to cookie change events.

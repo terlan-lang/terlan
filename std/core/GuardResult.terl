@@ -1,3 +1,5 @@
+import std.core.Effect.
+
 /**
  * Core comprehension guard-result contract value.
  *
@@ -7,8 +9,6 @@
  * comprehension.
  */
 module std.core.GuardResult.
-
-import std.core.Effect.
 
 /**
  * Pure represents a completed guard decision.

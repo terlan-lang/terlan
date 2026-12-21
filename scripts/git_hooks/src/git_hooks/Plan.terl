@@ -1,11 +1,11 @@
+import ci.RustFormatting.
+import std.collections.List.
+import std.core.String.
+
 /**
  * Selects local gates from staged paths, including deleted and renamed inputs.
  */
 module git_hooks.Plan.
-
-import ci.RustFormatting.
-import std.collections.List.
-import std.core.String.
 
 pub affected(paths: List[String], prefix: String, suffix: String): Bool ->
     case paths {

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Fixed, Local, Scroll}.
+
 /**
  * The `background-attachment` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether a background image's position is fixed within the `viewport`, or scrolls with its
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BackgroundAttachment.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Fixed, Local, Scroll}.
 
 pub struct Property {
     background_attachment: Scroll | Fixed | Local | Inherit | Initial | Unset | Revert | RevertLayer,

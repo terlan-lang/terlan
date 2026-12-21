@@ -1,11 +1,11 @@
+import std.core.Option.
+import std.core.Option.None.
+import std.time.Clock.
+
 /**
  * Read-only request identity supplied by the active service host.
  */
 module std.service.Context.
-
-import std.core.Option.
-import std.core.Option.None.
-import std.time.Clock.
 
 /**
  * Process-local monotonic deadline; values from different processes cannot be compared.

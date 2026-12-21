@@ -1,3 +1,6 @@
+import std.js.Dom.IIRFilterNode.
+import std.js.{ArrayBuffer, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface IIRFilterNode
  */
 module std.js.Dom.IIRFilterNodeTest.
-
-import std.js.Dom.IIRFilterNode.
-import std.js.{ArrayBuffer, Float32Array}.
 
 pub get_frequency_response_typechecks(
     receiver: IIRFilterNode,

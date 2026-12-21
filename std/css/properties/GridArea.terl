@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+
 /**
  * The `grid-area` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -22,8 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.GridArea.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     grid_area: Inherit | Initial | Unset | Revert | RevertLayer,

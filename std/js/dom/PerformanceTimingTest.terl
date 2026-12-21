@@ -1,3 +1,6 @@
+import std.js.Dom.PerformanceTiming.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PerformanceTiming
  */
 module std.js.Dom.PerformanceTimingTest.
-
-import std.js.Dom.PerformanceTiming.
-import std.js.Number.{JsNumber}.
 
 pub connect_end_typechecks(receiver: PerformanceTiming): JsNumber ->
     receiver.connect_end().

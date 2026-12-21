@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.Attr.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Attr
  */
 module std.js.Dom.AttrTest.
-
-import std.core.{Option}.
-import std.js.Dom.Attr.
-import std.js.String.{JsString}.
 
 pub local_name_typechecks(receiver: Attr): JsString ->
     receiver.local_name().

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.HTMLOptionsCollection.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLOptionsCollection
  */
 module std.js.Dom.HTMLOptionsCollectionTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.HTMLOptionsCollection.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: HTMLOptionsCollection): JsNumber ->
     receiver.length().

@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{FrameRequestCallback}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AnimationFrameProvider
  */
 module std.js.Dom.AnimationFrameProvider.
-
-import std.core.{Unit}.
-import std.js.Dom.{FrameRequestCallback}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type AnimationFrameProvider.
 

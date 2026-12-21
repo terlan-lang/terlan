@@ -1,3 +1,6 @@
+import std.js.Dom.{CookieChangeEvent, CookieListItem}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CookieChangeEvent
  */
 module std.js.Dom.CookieChangeEventTest.
-
-import std.js.Dom.{CookieChangeEvent, CookieListItem}.
-import std.js.{Array}.
 
 pub changed_typechecks(receiver: CookieChangeEvent): Array[CookieListItem] ->
     receiver.changed().

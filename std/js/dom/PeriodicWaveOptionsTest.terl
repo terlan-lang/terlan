@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.PeriodicWaveOptions.
+import std.js.Number.{JsNumber}.
+import std.js.{Array, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface PeriodicWaveOptions
  */
 module std.js.Dom.PeriodicWaveOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.PeriodicWaveOptions.
-import std.js.Number.{JsNumber}.
-import std.js.{Array, Float32Array}.
 
 pub imag_typechecks(receiver: PeriodicWaveOptions): Option[Float32Array | Array[JsNumber]] ->
     receiver.imag().

@@ -1,12 +1,12 @@
-/**
- * Keeps release changelog bullets free of internal validation language.
- */
-module scripts.self_validation.ChangelogPublicScope.
-
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.Console.{println}.
 import std.io.File.{read_text}.
+
+/**
+ * Keeps release changelog bullets free of internal validation language.
+ */
+module scripts.self_validation.ChangelogPublicScope.
 
 pub changelog_is_release_facing(path: String): Bool ->
     case read_text(path) {

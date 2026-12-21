@@ -1,3 +1,9 @@
+import std.core.{Option}.
+import std.js.Dom.Blob.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{ArrayBuffer, Promise, Uint8Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface Blob
  */
 module std.js.Dom.BlobTest.
-
-import std.core.{Option}.
-import std.js.Dom.Blob.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{ArrayBuffer, Promise, Uint8Array}.
 
 pub size_typechecks(receiver: Blob): JsNumber ->
     receiver.size().

@@ -1,3 +1,5 @@
+import std.js.Dom.OES_standard_derivatives.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface OES_standard_derivatives
  */
 module std.js.Dom.OES_standard_derivativesTest.
-
-import std.js.Dom.OES_standard_derivatives.

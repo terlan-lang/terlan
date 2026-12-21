@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.PannerOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PannerOptions
  */
 module std.js.Dom.PannerOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.PannerOptions.
-import std.js.Number.{JsNumber}.
 
 pub cone_inner_angle_typechecks(receiver: PannerOptions): Option[JsNumber] ->
     receiver.cone_inner_angle().

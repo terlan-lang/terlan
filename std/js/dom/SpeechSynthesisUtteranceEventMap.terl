@@ -1,3 +1,5 @@
+import std.js.Dom.{SpeechSynthesisEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SpeechSynthesisUtteranceEventMap
  */
 module std.js.Dom.SpeechSynthesisUtteranceEventMap.
-
-import std.js.Dom.{SpeechSynthesisEvent}.
 
 pub opaque type SpeechSynthesisUtteranceEventMap.
 

@@ -1,14 +1,14 @@
-/**
- * Computes one deterministic digest over Rust compilation inputs.
- */
-module rust_quality.CompilationInputs.
-
 import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.crypto.Hash.
 import std.crypto.Hash.LabeledFile.
+
+/**
+ * Computes one deterministic digest over Rust compilation inputs.
+ */
+module rust_quality.CompilationInputs.
 
 pub struct DigestResult {
 

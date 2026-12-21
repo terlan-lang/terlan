@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None, Thin}.
+
 /**
  * The `scrollbar-width` property allows the author to set the desired thickness of an element's
  * scrollbars when they are shown.
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollbarWidth.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None, Thin}.
 
 pub struct Property {
     scrollbar_width: Auto | Thin | None | Inherit | Initial | Unset | Revert | RevertLayer,

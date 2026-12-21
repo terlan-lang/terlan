@@ -1,11 +1,11 @@
-module std.http.CookiesTest.
-
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
 import std.core.{Option, Unit}.
 import std.http.Cookies.{Jar, Lax, None as CrossSite, Options, SameSite, Strict, delete_header, set_header, set_header_options, set_header_with_options}.
 import std.http.{Cookies, Request, Response}.
 import std.test.Test.{Row, assert_equal, each, row}.
+
+module std.http.CookiesTest.
 
 pub accepts_same_site(value: SameSite): SameSite ->
     value.

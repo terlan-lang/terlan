@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.MediaTrackSupportedConstraints.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface MediaTrackSupportedConstraints
  */
 module std.js.Dom.MediaTrackSupportedConstraintsTest.
-
-import std.core.{Option}.
-import std.js.Dom.MediaTrackSupportedConstraints.
 
 pub aspect_ratio_typechecks(receiver: MediaTrackSupportedConstraints): Option[Bool] ->
     receiver.aspect_ratio().

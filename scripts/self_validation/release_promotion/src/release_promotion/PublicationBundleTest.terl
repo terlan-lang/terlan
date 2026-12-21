@@ -1,14 +1,14 @@
-/**
- * Publication bundle construction, fail-closed inputs, and immutable output.
- */
-module release_promotion.PublicationBundleTest.
-
 import release_promotion.{CandidateFixture, PublicationBundle}.
 import std.core.Result.{Ok}.
 import std.core.Unit.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
+
+/**
+ * Publication bundle construction, fail-closed inputs, and immutable output.
+ */
+module release_promotion.PublicationBundleTest.
 
 artifact(path: String, contents: String): Json ->
     Json.object()

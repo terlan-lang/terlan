@@ -1,3 +1,5 @@
+import std.js.Dom.{FileReader, FileReaderEventMap, ProgressEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FileReaderEventMap
  */
 module std.js.Dom.FileReaderEventMapTest.
-
-import std.js.Dom.{FileReader, FileReaderEventMap, ProgressEvent}.
 
 pub abort_typechecks(receiver: FileReaderEventMap): ProgressEvent[FileReader] ->
     receiver.abort().

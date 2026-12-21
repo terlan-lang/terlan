@@ -1,3 +1,5 @@
+import std.js.Dom.PopStateEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PopStateEvent
  */
 module std.js.Dom.PopStateEventTest.
-
-import std.js.Dom.PopStateEvent.
 
 pub has_ua_visual_transition_typechecks(receiver: PopStateEvent): Bool ->
     receiver.has_ua_visual_transition().

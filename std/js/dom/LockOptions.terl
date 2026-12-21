@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface LockOptions
  */
 module std.js.Dom.LockOptions.
-
-import std.core.{Option}.
 
 pub opaque type LockOptions.
 

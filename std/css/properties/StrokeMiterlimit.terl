@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+
 /**
  * The `stroke-miterlimit` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines
  * a limit on the ratio of the miter length to the when the shape to be used at the corners of an
@@ -20,8 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.StrokeMiterlimit.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     stroke_miterlimit: Float | Inherit | Initial | Unset | Revert | RevertLayer,

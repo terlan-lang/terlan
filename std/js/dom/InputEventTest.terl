@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.InputEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface InputEvent
  */
 module std.js.Dom.InputEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.InputEvent.
-import std.js.String.{JsString}.
 
 pub data_typechecks(receiver: InputEvent): Option[JsString] ->
     receiver.data().

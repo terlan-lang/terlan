@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
+
 /**
  * The `place-content` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -55,9 +58,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PlaceContent.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
 
 pub struct Property {
     place_content: Normal | Baseline | SpaceBetween | SpaceAround | SpaceEvenly | Stretch | Center | Start | End | FlexStart | FlexEnd | Inherit | Initial | Unset | Revert | RevertLayer,

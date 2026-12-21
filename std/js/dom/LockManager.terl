@@ -1,3 +1,7 @@
+import std.js.Dom.{LockGrantedCallback}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface LockManager
  */
 module std.js.Dom.LockManager.
-
-import std.js.Dom.{LockGrantedCallback}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`LockManager`** interface of the Web Locks API provides methods for requesting a new Lock object and querying for an existing `Lock` object.

@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEDropShadowElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGFEDropShadowElement
  */
 module std.js.Dom.SVGFEDropShadowElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEDropShadowElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub dx_typechecks(receiver: SVGFEDropShadowElement): SVGAnimatedNumber ->
     receiver.dx().

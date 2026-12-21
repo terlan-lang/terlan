@@ -1,3 +1,11 @@
+import std.binary.Binary.{BigEndian, BitsSegment, BytesSegment, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, IntSegment, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, ProtocolShapeAlias, RestNotTerminal, UIntSegment, UnknownShape, compact_frame_shape, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_int_field, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_int_bits, make_rest, make_uint, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, rest_codec, split_protocol_header, validate_descriptor, validate_protocol_shape}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.test.Gen.{elements, for_all, int_range, strings}.
+import std.test.Test.{assert_equal}.
+import std.vm.{BitString, Bytes}.
+
 /**
  * Property-based binary descriptor invariants.
  *
@@ -6,14 +14,6 @@
  * VM-owned protocol encoding/decoding contract.
  */
 module std.binary.BinaryPropertyTest.
-
-import std.binary.Binary.{BigEndian, BitsSegment, BytesSegment, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, IntSegment, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, ProtocolShapeAlias, RestNotTerminal, UIntSegment, UnknownShape, compact_frame_shape, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_int_field, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_int_bits, make_rest, make_uint, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, rest_codec, split_protocol_header, validate_descriptor, validate_protocol_shape}.
-import std.collections.List.
-import std.core.Option.{Some}.
-import std.core.Result.{Err, Ok}.
-import std.test.Gen.{elements, for_all, int_range, strings}.
-import std.test.Test.{assert_equal}.
-import std.vm.{BitString, Bytes}.
 
 pub property_decoded_int_field(name: String, value: Int): DecodedField ->
     decoded_int_field(name, value).

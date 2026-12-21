@@ -1,3 +1,5 @@
+import std.js.Dom.MediaKeyMessageEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaKeyMessageEventInit
  */
 module std.js.Dom.MediaKeyMessageEventInitTest.
-
-import std.js.Dom.MediaKeyMessageEventInit.
 
 pub message_typechecks(receiver: MediaKeyMessageEventInit): std.js.ArrayBuffer ->
     receiver.message().

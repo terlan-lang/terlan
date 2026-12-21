@@ -1,6 +1,6 @@
-module tests.types.IndependentOwnerTest.
-
 import std.core.Option.{Option, Some}.
+
+module tests.types.IndependentOwnerTest.
 
 pub trait Compare[T] {
     (value: T) before(other: T): Bool.

@@ -1,12 +1,12 @@
+import std.collections.{Iterator, List}.
+import std.core.Unit.
+
 /**
  * Core set collection contract.
  *
  * `std.collections.Set` is the portable unique-value collection surface.
  */
 module std.collections.Set.
-
-import std.collections.{Iterator, List}.
-import std.core.Unit.
 
 /**
  * Set represents a collection of unique values.

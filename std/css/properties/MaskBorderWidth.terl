@@ -1,3 +1,10 @@
+import std.core.Float.{to_string}.
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+import std.css.keywords.Auto.
+
 /**
  * The `mask-border-width` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * width of an element's [mask
@@ -23,13 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskBorderWidth.
-
-import std.core.Float.{to_string}.
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.Auto.
 
 pub opaque type CheckedComponent = SerializedValue.
 

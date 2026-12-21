@@ -1,3 +1,7 @@
+import std.collections.{Set}.
+import std.test.Gen.{elements, for_all}.
+import std.test.Test.{assert_false}.
+
 /**
  * Property-based Set collection invariants.
  *
@@ -6,10 +10,6 @@
  * the shared property-testing machinery.
  */
 module std.collections.SetPropertyTest.
-
-import std.collections.{Set}.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{assert_false}.
 
 /**
  * Verifies generated values can be added and observed.

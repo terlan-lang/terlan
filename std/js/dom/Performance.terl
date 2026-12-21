@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMHighResTimeStamp, EventListenerOrEventListenerObject, PerformanceEntryList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Performance
  */
 module std.js.Dom.Performance.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMHighResTimeStamp, EventListenerOrEventListenerObject, PerformanceEntryList}.
-import std.js.String.{JsString}.
 
 /**
  * The **`Performance`** interface provides access to performance-related information for the current page.

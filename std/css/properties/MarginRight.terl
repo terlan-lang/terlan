@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `margin-right` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * [margin
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MarginRight.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     margin_right: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

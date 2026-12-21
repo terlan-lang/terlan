@@ -462,7 +462,7 @@ fn render_makefile() -> &'static str {
 ///   an explicit import for portable `std.io.Console.println`.
 fn render_main_module(source_root: &str) -> String {
     format!(
-        "module {source_root}.Main.\n\nimport std.io.Console.{{println}}.\n\n/**\n * Runs the generated hello-world program.\n */\npub main(): Unit ->\n    println(\"hello from Terlan\").\n"
+        "import std.io.Console.{{println}}.\n\nmodule {source_root}.Main.\n\n/**\n * Runs the generated hello-world program.\n */\npub main(): Unit ->\n    println(\"hello from Terlan\").\n"
     )
 }
 
@@ -479,7 +479,7 @@ fn render_main_module(source_root: &str) -> String {
 ///   browser target without depending on DOM bindings or generated assets.
 fn render_web_module(source_root: &str) -> String {
     format!(
-        "module {source_root}.Web.\n\n/**\n * Returns the generated browser greeting.\n */\npub message(): String ->\n    \"hello from Terlan web\".\n"
+        "module {source_root}.Web.\n\n/**\n * Returns the generated browser greeting.\n */\npub message(): String -> \"hello from Terlan web\".\n"
     )
 }
 
@@ -497,7 +497,7 @@ fn render_web_module(source_root: &str) -> String {
 ///   HTTP source API without exposing internal server bridge shapes.
 fn render_http_handler_module(source_root: &str) -> String {
     format!(
-        "module {source_root}.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport std.template.Template.\nimport std.http.Request.{{Request}}.\nimport std.http.Response.{{Response}}.\nimport std.http.Router.{{Router}}.\n\ntemplate Page from \"../../templates/page.terl.html\" {{\n    title: String\n}}.\n\npub page(): Template.Html ->\n    Page(title = \"Hello from Terlan\").\n\npub router(): Router ->\n    Router()\n        .get(\"/\", home)\n        .get(\"/users/:id\", show_user)\n        .fallback(not_found).\n\npub home(_request: Request): Response ->\n    Response.html(page()).\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user route\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n"
+        "import std.http.Request.{{Request}}.\nimport std.http.Response.{{Response}}.\nimport std.http.Router.{{Router}}.\nimport std.http.{{Response, Router}}.\nimport std.template.Template.\n\nmodule {source_root}.Http.\n\ntemplate Page from \"../../templates/page.terl.html\" {{\n    title: String,\n}}.\n\npub page(): Template.Html ->\n    Page(title = \"Hello from Terlan\").\n\npub router(): Router ->\n    Router().get(\"/\", home).get(\"/users/:id\", show_user).fallback(not_found).\n\npub home(_request: Request): Response ->\n    Response.html(page()).\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user route\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n"
     )
 }
 
@@ -564,7 +564,7 @@ volumes:
 ///   project exercises the default static-site pipeline without duplicating `/`.
 fn render_static_site_module(source_root: &str) -> String {
     format!(
-        "module {source_root}.Site.\n\nimport markdown \"../../content/index.terl.md\" as HomeContent.\n\ntemplate Layout from \"../../templates/layout.terl.html\" {{\n    title: String\n}}.\n"
+        "import markdown \"../../content/index.terl.md\" as HomeContent.\n\nmodule {source_root}.Site.\n\ntemplate Layout from \"../../templates/layout.terl.html\" {{\n    title: String,\n}}.\n"
     )
 }
 

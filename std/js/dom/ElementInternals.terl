@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{File, FormData}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ElementInternals
  */
 module std.js.Dom.ElementInternals.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{File, FormData}.
-import std.js.String.{JsString}.
 
 /**
  * The **`ElementInternals`** interface of the Document Object Model gives web developers a way to allow custom elements to fully participate in HTML forms.

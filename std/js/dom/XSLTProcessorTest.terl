@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{Document, Node, XSLTProcessor}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface XSLTProcessor
  */
 module std.js.Dom.XSLTProcessorTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{Document, Node, XSLTProcessor}.
-import std.js.String.{JsString}.
 
 pub clear_parameters_typechecks(receiver: XSLTProcessor): Unit ->
     receiver.clear_parameters().

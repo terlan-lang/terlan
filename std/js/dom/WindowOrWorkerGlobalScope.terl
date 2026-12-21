@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{ImageBitmap, ImageBitmapOptions, ImageBitmapSource}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface WindowOrWorkerGlobalScope
  */
 module std.js.Dom.WindowOrWorkerGlobalScope.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{ImageBitmap, ImageBitmapOptions, ImageBitmapSource}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub opaque type WindowOrWorkerGlobalScope.
 

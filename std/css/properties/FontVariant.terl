@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{AllPetiteCaps, AllSmallCaps, CommonLigatures, Contextual, DiagonalFractions, DiscretionaryLigatures, Emoji, FullWidth, HistoricalForms, HistoricalLigatures, Jis04, Jis78, Jis83, Jis90, LiningNums, NoCommonLigatures, NoContextual, NoDiscretionaryLigatures, NoHistoricalLigatures, None, Normal, OldstyleNums, Ordinal, PetiteCaps, ProportionalNums, ProportionalWidth, Ruby, Simplified, SlashedZero, SmallCaps, StackedFractions, Sub, Super, TabularNums, TextKeyword, TitlingCaps, Traditional, Unicase, Unicode}.
+
 /**
  * The `font-variant` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -69,9 +72,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontVariant.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{AllPetiteCaps, AllSmallCaps, CommonLigatures, Contextual, DiagonalFractions, DiscretionaryLigatures, Emoji, FullWidth, HistoricalForms, HistoricalLigatures, Jis04, Jis78, Jis83, Jis90, LiningNums, NoCommonLigatures, NoContextual, NoDiscretionaryLigatures, NoHistoricalLigatures, None, Normal, OldstyleNums, Ordinal, PetiteCaps, ProportionalNums, ProportionalWidth, Ruby, Simplified, SlashedZero, SmallCaps, StackedFractions, Sub, Super, TabularNums, TextKeyword, TitlingCaps, Traditional, Unicase, Unicode}.
 
 pub struct Property {
     font_variant: Normal | None | CommonLigatures | NoCommonLigatures | DiscretionaryLigatures | NoDiscretionaryLigatures | HistoricalLigatures | NoHistoricalLigatures | Contextual | NoContextual | SmallCaps | AllSmallCaps | PetiteCaps | AllPetiteCaps | Unicase | TitlingCaps | HistoricalForms | LiningNums | OldstyleNums | ProportionalNums | TabularNums | DiagonalFractions | StackedFractions | Ordinal | SlashedZero | Jis78 | Jis83 | Jis90 | Jis04 | Simplified | Traditional | FullWidth | ProportionalWidth | Ruby | Sub | Super | TextKeyword | Emoji | Unicode | Inherit | Initial | Unset | Revert | RevertLayer,

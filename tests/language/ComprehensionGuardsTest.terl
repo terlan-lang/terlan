@@ -1,10 +1,10 @@
-module tests.language.ComprehensionGuardsTest.
-
 import std.collections.List.{length}.
 import std.collections.{Iterable, Map, Set}.
 import std.core.Effect.
 import std.core.GuardResult.{GuardResult, from_bool, reject}.
 import std.test.Test.{assert_equal}.
+
+module tests.language.ComprehensionGuardsTest.
 
 @test
 pub list_comprehension_yields_transformed_values(): Bool ->

@@ -1,13 +1,13 @@
-/**
- * Proves command-line Rust feedback gates reject representative defects.
- */
-module scripts.self_validation.RustCodeQualityAdversarial.
-
 import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{append_text, write_text}.
 import std.system.Process.
+
+/**
+ * Proves command-line Rust feedback gates reject representative defects.
+ */
+module scripts.self_validation.RustCodeQualityAdversarial.
 
 pub fixtures_hold(): Bool ->
     case create_temporary("terlan-rust-quality") {

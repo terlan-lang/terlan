@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.RTCIceCandidate.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface RTCIceCandidate
  */
 module std.js.Dom.RTCIceCandidateTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCIceCandidate.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub address_typechecks(receiver: RTCIceCandidate): Option[JsString] ->
     receiver.address().

@@ -1,13 +1,13 @@
-/**
- * Exact member/schema declarations for flat generated evidence directories.
- */
-module release_promotion.OwnerDirectoryContract.
-
 import release_promotion.{OwnerDirectory, OwnerStorage}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.data.Json.
+
+/**
+ * Exact member/schema declarations for flat generated evidence directories.
+ */
+module release_promotion.OwnerDirectoryContract.
 
 /**
  * One required basename and exact JSON schema in the generation.

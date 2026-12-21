@@ -2,29 +2,21 @@ use std::path::Path;
 
 use super::lint_source;
 
-/// Verifies imports before the module declaration are rejected.
 #[test]
-fn lint_reports_import_before_module_declaration() {
-    let diagnostics = lint_source(
-        Path::new("Sample.terl"),
-        r#"
-import std.io.Console.{println}.
-
-module sample.
-
-pub main(): Unit ->
-    println("hello").
-"#,
-    );
-
-    let rendered = diagnostics
+fn lint_accepts_imports_before_module_and_rejects_other_declarations() {
+    let path = Path::new("Sample.terl");
+    let source = "import std.io.Console.{\n    println\n}.\n/** Sample */\nmodule sample.\n";
+    assert!(lint_source(path, source)
         .iter()
-        .map(super::super::render_diagnostic)
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(rendered.contains("Sample.terl:2:1"));
-    assert!(rendered.contains("error[TL0501:consistency.module-order]"));
-    assert!(rendered.contains("module declaration must be the first non-comment declaration"));
+        .all(|d| d.rule_id != "TL0501"));
+    let invalid = "pub value(): Int -> 1.\nmodule sample.\n";
+    assert!(lint_source(path, invalid)
+        .iter()
+        .any(|d| d.rule_id == "TL0501" && d.line == 1));
+    let misplaced = "import std.io.Console.\n  pub value(): Int -> 1.\nmodule sample.\n";
+    assert!(lint_source(path, misplaced)
+        .iter()
+        .any(|d| d.rule_id == "TL0501" && d.line == 2 && d.column == 3));
 }
 
 /// Verifies leading module docs are allowed before the module declaration.

@@ -152,29 +152,9 @@ fn stage_source(stage: &Path, module: &Path, text: &str) -> Result<(), String> {
 }
 
 fn module_relative_path(source: &str) -> Result<PathBuf, String> {
-    let declaration = source
-        .lines()
-        .next()
-        .and_then(|line| line.strip_prefix("module "))
-        .and_then(|line| line.strip_suffix('.'))
-        .ok_or_else(|| {
-            "generated JavaScript case has no canonical module declaration".to_string()
-        })?;
-    let mut path = PathBuf::new();
-    for segment in declaration.split('.') {
-        let mut characters = segment.chars();
-        let valid = characters
-            .next()
-            .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-            && characters.all(|character| character.is_ascii_alphanumeric() || character == '_');
-        if !valid {
-            return Err(format!(
-                "generated JavaScript module has invalid segment `{segment}`"
-            ));
-        }
-        path.push(segment);
-    }
-    Ok(path)
+    super::generated_module_name(source)
+        .map(|module| module.split('.').collect())
+        .ok_or_else(|| "generated JavaScript case has no canonical module declaration".to_owned())
 }
 
 fn write_harness(js_root: &Path, modules: &[PathBuf]) -> Result<(), String> {

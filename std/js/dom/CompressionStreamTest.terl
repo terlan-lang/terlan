@@ -1,3 +1,5 @@
+import std.js.Dom.CompressionStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CompressionStream
  */
 module std.js.Dom.CompressionStreamTest.
-
-import std.js.Dom.CompressionStream.
 
 pub readable_typechecks(
     receiver: CompressionStream,

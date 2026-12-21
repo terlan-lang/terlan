@@ -1,10 +1,10 @@
+import std.core.Option.{Some}.
+import std.core.{Int, String}.
+
 /**
  * Canonical release-version arguments, separate from source metadata admission.
  */
 module release_control.Version.
-
-import std.core.Option.{Some}.
-import std.core.{Int, String}.
 
 number(value: String): Bool ->
     case Int.from_string(value) {

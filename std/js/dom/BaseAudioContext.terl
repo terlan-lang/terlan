@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioBuffer, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface BaseAudioContext
  */
 module std.js.Dom.BaseAudioContext.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioBuffer, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, Float32Array}.
 
 /**
  * The `BaseAudioContext` interface of the Web Audio API acts as a base definition for online and offline audio-processing graphs, as represented by AudioContext and OfflineAudioContext respectively.

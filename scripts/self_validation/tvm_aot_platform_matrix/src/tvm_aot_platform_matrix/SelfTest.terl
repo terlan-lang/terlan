@@ -1,8 +1,3 @@
-/**
- * Adversarial fixtures for the TVM AOT platform matrix contract.
- */
-module tvm_aot_platform_matrix.SelfTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Option, String}.
@@ -12,6 +7,11 @@ import std.io.Directory.
 import std.io.File.{read_text}.
 import std.system.Environment.
 import tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target, build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, host_target, hosted_matrix_valid, json_equals, json_string, load_json, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, stage_hosted_target, string_array, targets, workflow_contract, workflow_text_valid, write_json}.
+
+/**
+ * Adversarial fixtures for the TVM AOT platform matrix contract.
+ */
+module tvm_aot_platform_matrix.SelfTest.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_platform_matrix.self_test]: ", message));

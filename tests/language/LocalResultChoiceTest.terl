@@ -1,8 +1,8 @@
-module tests.language.LocalResultChoiceTest.
-
 import std.collections.List.{List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+
+module tests.language.LocalResultChoiceTest.
 
 read(x: Int): Result[Int, Int] ->
     if {

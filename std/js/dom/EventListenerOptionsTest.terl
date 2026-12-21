@@ -1,3 +1,5 @@
+import std.js.Dom.EventListenerOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EventListenerOptions
  */
 module std.js.Dom.EventListenerOptionsTest.
-
-import std.js.Dom.EventListenerOptions.
 
 pub capture_typechecks(receiver: EventListenerOptions): std.core.Option[Bool] ->
     receiver.capture().

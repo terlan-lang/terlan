@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `text-decoration-inset` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * enables adjusting the start and end points of an element's text decoration so it can be
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextDecorationInset.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     text_decoration_inset: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

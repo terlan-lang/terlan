@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{DiagonalFractions, LiningNums, Normal, OldstyleNums, Ordinal, ProportionalNums, SlashedZero, StackedFractions, TabularNums}.
+
 /**
  * The `font-variant-numeric` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * controls the usage of alternate glyphs for numbers, fractions, and ordinal markers.
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontVariantNumeric.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{DiagonalFractions, LiningNums, Normal, OldstyleNums, Ordinal, ProportionalNums, SlashedZero, StackedFractions, TabularNums}.
 
 pub struct Property {
     font_variant_numeric: Normal | LiningNums | OldstyleNums | ProportionalNums | TabularNums | DiagonalFractions | StackedFractions | Ordinal | SlashedZero | Inherit | Initial | Unset | Revert | RevertLayer,

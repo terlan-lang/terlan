@@ -1,8 +1,3 @@
-/**
- * Nontrivial multi-module installed-candidate reference application suite.
- */
-module release_closeout.ReferenceApps.
-
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
@@ -12,6 +7,11 @@ import std.core.{String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.{Directory, File}.
+
+/**
+ * Nontrivial multi-module installed-candidate reference application suite.
+ */
+module release_closeout.ReferenceApps.
 
 write_app(candidate: Candidate, name: String, feature: String): String ->
     let project = Support.child(candidate.workspace, name);

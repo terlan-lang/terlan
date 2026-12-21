@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.PropertyDescriptor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PropertyDescriptor
  */
 module std.js.PropertyDescriptorTest.
-
-import std.core.{Option}.
-import std.js.PropertyDescriptor.
 
 pub configurable_typechecks(receiver: PropertyDescriptor): Option[Bool] ->
     receiver.configurable().

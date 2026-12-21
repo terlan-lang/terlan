@@ -1,10 +1,10 @@
-module std.css.ValuesTest.
-
 import std.core.Atom.
 import std.core.Option.{None, Some}.
 import std.css.Values.
 import std.css.Values.{CurrentColor, Transparent}.
 import std.test.Test.{assert_equal}.
+
+module std.css.ValuesTest.
 
 @test
 pub lengths_preserve_units_and_signed_magnitudes(): Bool ->

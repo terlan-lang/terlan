@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Block, BlockEnd, BlockStart, None}.
+
 /**
  * The `margin-trim` property allows the container to trim the margins of its children where they
  * adjoin the container's edges.
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MarginTrim.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Block, BlockEnd, BlockStart, None}.
 
 pub struct Property {
     margin_trim: None | Block | BlockStart | BlockEnd | Inherit | Initial | Unset | Revert | RevertLayer,

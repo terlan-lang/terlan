@@ -1,7 +1,7 @@
-module tests.types.EnumJoinTest.
-
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+
+module tests.types.EnumJoinTest.
 
 pub type Inner: Int = BAD = 1 | OTHER = 2.
 

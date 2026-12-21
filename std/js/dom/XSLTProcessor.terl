@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Document, DocumentFragment, Node}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface XSLTProcessor
  */
 module std.js.Dom.XSLTProcessor.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Document, DocumentFragment, Node}.
-import std.js.String.{JsString}.
 
 /**
  * An **`XSLTProcessor`** applies an XSLT stylesheet transformation to an XML document to produce a new XML document as output.

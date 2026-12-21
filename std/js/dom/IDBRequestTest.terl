@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, IDBRequest}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface IDBRequest
  */
 module std.js.Dom.IDBRequestTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, IDBRequest}.
-import std.js.String.{JsString}.
 
 pub error_typechecks[T](receiver: IDBRequest[T]): Option[std.js.Dom.DOMException] ->
     receiver.error().

@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Screen
  */
 module std.js.Dom.Screen.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The `Screen` interface represents a screen, usually the one on which the current window is being rendered, and is obtained using window.screen.

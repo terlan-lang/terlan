@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Center, SpaceAround, SpaceBetween, Start}.
+
 /**
  * The `ruby-align` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * distribution of the different ruby elements over the base.
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.RubyAlign.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Center, SpaceAround, SpaceBetween, Start}.
 
 pub struct Property {
     ruby_align: Start | Center | SpaceBetween | SpaceAround | Inherit | Initial | Unset | Revert | RevertLayer,

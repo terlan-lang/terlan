@@ -1,10 +1,10 @@
+import std.collections.List.{List}.
+import std.core.Result.{Err, Ok, Result}.
+
 /**
  * Imported List state must keep one representation across a generic receiver call.
  */
 module dispatch.ImportedListStateTest.
-
-import std.collections.List.{List}.
-import std.core.Result.{Err, Ok, Result}.
 
 pub struct Tick {
     n: Int,

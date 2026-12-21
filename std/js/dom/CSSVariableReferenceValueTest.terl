@@ -1,3 +1,5 @@
+import std.js.Dom.CSSVariableReferenceValue.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSVariableReferenceValue
  */
 module std.js.Dom.CSSVariableReferenceValueTest.
-
-import std.js.Dom.CSSVariableReferenceValue.
 
 pub fallback_typechecks(
     receiver: CSSVariableReferenceValue,

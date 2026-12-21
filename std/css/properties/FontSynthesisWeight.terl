@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None}.
+
 /**
  * The `font-synthesis-weight` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property lets
  * you specify whether or not the browser may synthesize the bold typeface when it is missing in a
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontSynthesisWeight.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None}.
 
 pub struct Property {
     font_synthesis_weight: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

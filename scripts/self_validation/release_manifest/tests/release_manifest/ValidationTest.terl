@@ -1,8 +1,3 @@
-/**
- * Validates the complete standard-library release manifest.
- */
-module release_manifest.ValidationTest.
-
 import std.collections.Set.{ToSet}.
 import std.collections.{List, Set}.
 import std.core.Option.{None, Some}.
@@ -12,6 +7,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.File.{TextFile, exists, read_text, read_text_many, read_text_tree_matching}.
 import std.regex.Regex.
 import std.system.Environment.
+
+/**
+ * Validates the complete standard-library release manifest.
+ */
+module release_manifest.ValidationTest.
 
 pub struct ManifestRow {
     kind: String,

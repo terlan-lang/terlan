@@ -1,7 +1,7 @@
-module std.core.AddTest.
-
 import std.core.Add.{Add}.
 import std.test.Test.{assert_equal}.
+
+module std.core.AddTest.
 
 @test
 pub integer_receiver_adds_signed_values(): Bool ->

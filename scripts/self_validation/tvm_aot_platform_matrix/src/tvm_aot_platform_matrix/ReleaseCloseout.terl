@@ -1,8 +1,3 @@
-/**
- * Validates and records repository-local direct-AOT closeout evidence.
- */
-module tvm_aot_platform_matrix.ReleaseCloseout.
-
 import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -17,6 +12,11 @@ import std.vcs.Git.{source_tree_identity}.
 import tvm_aot_platform_matrix.AotThreadSanitizer.{target as sanitizer_target, validate_report as validate_sanitizer_report}.
 import tvm_aot_platform_matrix.Core.{Target, child, host_target, json_equals, json_string, load_json, report_valid, targets, write_json}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
+
+/**
+ * Validates and records repository-local direct-AOT closeout evidence.
+ */
+module tvm_aot_platform_matrix.ReleaseCloseout.
 
 pub schema(): String ->
     ReportContract.aot_closeout().

@@ -1,9 +1,3 @@
-/**
- * Ordered, dependency-bound preparation owners under one external flock.
- * Graph summaries are audit records; reuse always revalidates each owner.
- */
-module release_promotion.PreparationGraph.
-
 import release_promotion.PreparationOwner.{Admission, Owner}.
 import release_promotion.{NativeCycle, OwnerArtifacts, OwnerStorage, PreparationOwner}.
 import std.collections.List.{List, concat, subtract}.
@@ -12,6 +6,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result, String}.
 import std.data.Json.
 import std.io.{Console, Directory}.
+
+/**
+ * Ordered, dependency-bound preparation owners under one external flock.
+ * Graph summaries are audit records; reuse always revalidates each owner.
+ */
+module release_promotion.PreparationGraph.
 
 /**
  * One declared producer and its explicit predecessor owner names.

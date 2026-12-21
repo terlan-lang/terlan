@@ -1,3 +1,7 @@
+import std.core.Int.{abs, max, min}.
+import std.test.Gen.{for_all, int_range}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Int invariants.
  *
@@ -6,10 +10,6 @@
  * by the shared property-testing machinery.
  */
 module std.core.IntPropertyTest.
-
-import std.core.Int.{abs, max, min}.
-import std.test.Gen.{for_all, int_range}.
-import std.test.Test.{each}.
 
 /**
  * Verifies zero is the additive identity for generated integers.

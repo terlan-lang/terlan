@@ -1,9 +1,9 @@
-module std.http.SseTest.
-
 import std.core.Option.{None, Some}.
 import std.http.Sse.{Endpoint, Event}.
 import std.http.{Response, Sse}.
 import std.test.Test.{Row, each, row}.
+
+module std.http.SseTest.
 
 pub accepts_event(value: Event): Event ->
     value.

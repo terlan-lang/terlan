@@ -1,13 +1,13 @@
-/**
- * Exports upload metadata from one verified candidate without rehashing its inputs.
- */
-module release_promotion.PublicationPlan.
-
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, File}.
+
+/**
+ * Exports upload metadata from one verified candidate without rehashing its inputs.
+ */
+module release_promotion.PublicationPlan.
 
 /**
  * Includes the candidate file itself without changing the verified document.

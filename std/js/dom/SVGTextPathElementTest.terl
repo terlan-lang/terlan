@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGTextPathElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTextPathElement
  */
 module std.js.Dom.SVGTextPathElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGTextPathElement}.
-import std.js.String.{JsString}.
 
 pub method_typechecks(receiver: SVGTextPathElement): SVGAnimatedEnumeration ->
     receiver.method().

@@ -1,3 +1,5 @@
+import std.js.Dom.WebTransportSendOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebTransportSendOptions
  */
 module std.js.Dom.WebTransportSendOptionsTest.
-
-import std.js.Dom.WebTransportSendOptions.
 
 pub send_order_typechecks(
     receiver: WebTransportSendOptions,

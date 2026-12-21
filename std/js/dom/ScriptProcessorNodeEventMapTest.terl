@@ -1,3 +1,5 @@
+import std.js.Dom.ScriptProcessorNodeEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ScriptProcessorNodeEventMap
  */
 module std.js.Dom.ScriptProcessorNodeEventMapTest.
-
-import std.js.Dom.ScriptProcessorNodeEventMap.
 
 pub audioprocess_typechecks(receiver: ScriptProcessorNodeEventMap): std.js.Dom.AudioProcessingEvent ->
     receiver.audioprocess().

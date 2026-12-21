@@ -1,3 +1,9 @@
+import std.core.Bool.{compare, equal, from_string, is_false, is_true, to_string}.
+import std.core.Option.{Some}.
+import std.core.Ordering.{Eq}.
+import std.test.Gen.{booleans, for_all}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Bool invariants.
  *
@@ -6,12 +12,6 @@
  * property-testing machinery.
  */
 module std.core.BoolPropertyTest.
-
-import std.core.Bool.{compare, equal, from_string, is_false, is_true, to_string}.
-import std.core.Option.{Some}.
-import std.core.Ordering.{Eq}.
-import std.test.Gen.{booleans, for_all}.
-import std.test.Test.{each}.
 
 /**
  * Verifies equality is reflexive for generated boolean values.

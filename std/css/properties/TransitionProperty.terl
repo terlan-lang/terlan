@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, None}.
+
 /**
  * The `transition-property` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the CSS properties to which a [transition
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TransitionProperty.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, None}.
 
 pub struct Property {
     transition_property: None | All | Inherit | Initial | Unset | Revert | RevertLayer,

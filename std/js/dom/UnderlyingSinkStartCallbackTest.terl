@@ -1,3 +1,5 @@
+import std.js.Dom.UnderlyingSinkStartCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface UnderlyingSinkStartCallback
  */
 module std.js.Dom.UnderlyingSinkStartCallbackTest.
-
-import std.js.Dom.UnderlyingSinkStartCallback.

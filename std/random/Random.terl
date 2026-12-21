@@ -1,3 +1,6 @@
+import std.collections.List.
+import std.core.{Error, Result}.
+
 /**
  * Portable random generator contract.
  *
@@ -7,9 +10,6 @@
  * `rand_chacha` crates.
  */
 module std.random.Random.
-
-import std.collections.List.
-import std.core.{Error, Result}.
 
 /**
  * Generator represents explicit random generator state.

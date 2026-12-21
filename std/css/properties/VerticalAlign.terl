@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alphabetic, Baseline, Bottom, Center, Central, First, Hanging, Ideographic, Last, Mathematical, Middle, Sub, Super, TextBottom, TextTop, Top}.
+
 /**
  * The `vertical-align` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -50,9 +53,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.VerticalAlign.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alphabetic, Baseline, Bottom, Center, Central, First, Hanging, Ideographic, Last, Mathematical, Middle, Sub, Super, TextBottom, TextTop, Top}.
 
 pub struct Property {
     vertical_align: First | Last | Baseline | TextBottom | Alphabetic | Ideographic | Middle | Central | Mathematical | Hanging | TextTop | Sub | Super | Top | Center | Bottom | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

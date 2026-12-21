@@ -1,3 +1,5 @@
+import std.js.Dom.Text.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Text
  */
 module std.js.Dom.TextTest.
-
-import std.js.Dom.Text.
 
 pub whole_text_typechecks(receiver: Text): std.js.String.JsString ->
     receiver.whole_text().

@@ -1,3 +1,10 @@
+import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
+import std.data.Json.
+import std.data.Json.{Json, JsonError}.
+import std.test.Gen.{elements, for_all}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Property-based JSON parser and serializer invariants.
  *
@@ -5,13 +12,6 @@
  * shared property-testing machinery and the VM-backed JSON implementation.
  */
 module std.data.JsonPropertyTest.
-
-import std.core.Result.{Err, Ok}.
-import std.core.{Option, Result}.
-import std.data.Json.
-import std.data.Json.{Json, JsonError}.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{assert_equal}.
 
 /**
  * Verifies generated strings survive JSON stringify/parse roundtrips.

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Normal}.
+
 /**
  * The `timeline-trigger-active-range-end` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * property specifies the end of a [scroll-triggered
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TimelineTriggerActiveRangeEnd.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Normal}.
 
 pub struct Property {
     timeline_trigger_active_range_end: Auto | Normal | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

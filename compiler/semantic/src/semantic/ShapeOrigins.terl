@@ -1,13 +1,13 @@
-/**
- * Exact provider links for provenance retained by the actual shape expander.
- */
-module semantic.ShapeOrigins.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.ImportOrigins.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
+
+/**
+ * Exact provider links for provenance retained by the actual shape expander.
+ */
+module semantic.ShapeOrigins.
 
 pub struct Selected {
     rows: Json,

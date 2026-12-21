@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `mask-image` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the image
  * that is used as the mask layer for an element, hiding sections of the element on which the
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskImage.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     mask_image: None | Inherit | Initial | Unset | Revert | RevertLayer,

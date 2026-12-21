@@ -1,3 +1,5 @@
+import std.js.ObjectConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ObjectConstructor
  */
 module std.js.ObjectConstructorTest.
-
-import std.js.ObjectConstructor.
 
 pub prototype_typechecks(receiver: ObjectConstructor): std.js.Object ->
     receiver.prototype().

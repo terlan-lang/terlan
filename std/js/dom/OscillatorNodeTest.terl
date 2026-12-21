@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioParam, EventListenerOrEventListenerObject, OscillatorNode}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface OscillatorNode
  */
 module std.js.Dom.OscillatorNodeTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioParam, EventListenerOrEventListenerObject, OscillatorNode}.
-import std.js.String.{JsString}.
 
 pub detune_typechecks(receiver: OscillatorNode): AudioParam ->
     receiver.detune().

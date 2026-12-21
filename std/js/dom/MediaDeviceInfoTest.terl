@@ -1,3 +1,6 @@
+import std.js.Dom.MediaDeviceInfo.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface MediaDeviceInfo
  */
 module std.js.Dom.MediaDeviceInfoTest.
-
-import std.js.Dom.MediaDeviceInfo.
-import std.js.String.{JsString}.
 
 pub device_id_typechecks(receiver: MediaDeviceInfo): JsString ->
     receiver.device_id().

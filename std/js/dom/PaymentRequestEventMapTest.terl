@@ -1,3 +1,5 @@
+import std.js.Dom.{PaymentRequestEventMap, PaymentRequestUpdateEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentRequestEventMap
  */
 module std.js.Dom.PaymentRequestEventMapTest.
-
-import std.js.Dom.{PaymentRequestEventMap, PaymentRequestUpdateEvent}.
 
 pub paymentmethodchange_typechecks(
     receiver: PaymentRequestEventMap,

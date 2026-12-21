@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CustomElementConstructor}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CustomElementRegistry
  */
 module std.js.Dom.CustomElementRegistry.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CustomElementConstructor}.
-import std.js.String.{JsString}.
 
 /**
  * The **`CustomElementRegistry`** interface provides methods for registering custom elements and querying registered elements.

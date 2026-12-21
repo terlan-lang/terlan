@@ -1,10 +1,10 @@
+import std.system.Environment.
+import std.test.Test.{assert}.
+
 /**
  * Executable contracts for process environment access.
  */
 module std.system.EnvironmentTest.
-
-import std.system.Environment.
-import std.test.Test.{assert}.
 
 @test
 pub current_directory_is_not_empty(): Bool ->

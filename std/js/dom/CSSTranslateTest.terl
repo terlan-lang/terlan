@@ -1,3 +1,5 @@
+import std.js.Dom.{CSSNumericValue, CSSTranslate}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSTranslate
  */
 module std.js.Dom.CSSTranslateTest.
-
-import std.js.Dom.{CSSNumericValue, CSSTranslate}.
 
 pub x_typechecks(receiver: CSSTranslate): CSSNumericValue ->
     receiver.x().

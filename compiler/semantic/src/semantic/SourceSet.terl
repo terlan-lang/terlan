@@ -1,8 +1,3 @@
-/**
- * Frozen, versioned source sets checked through the shared compiler graph.
- */
-module semantic.SourceSet.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{CompilerBridge, Snapshot, SnapshotStore}.
 import std.collections.List.
@@ -12,6 +7,11 @@ import std.core.{Result, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
+
+/**
+ * Frozen, versioned source sets checked through the shared compiler graph.
+ */
+module semantic.SourceSet.
 
 /**
  * Paths are relative to the supplied compiler source root, not host paths.

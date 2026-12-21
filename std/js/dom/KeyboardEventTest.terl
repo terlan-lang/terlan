@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.KeyboardEvent.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface KeyboardEvent
  */
 module std.js.Dom.KeyboardEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.KeyboardEvent.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub alt_key_typechecks(receiver: KeyboardEvent): Bool ->
     receiver.alt_key().

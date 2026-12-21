@@ -1,3 +1,5 @@
+import std.js.Dom.PageTransitionEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PageTransitionEventInit
  */
 module std.js.Dom.PageTransitionEventInitTest.
-
-import std.js.Dom.PageTransitionEventInit.
 
 pub persisted_typechecks(receiver: PageTransitionEventInit): std.core.Option[Bool] ->
     receiver.persisted().

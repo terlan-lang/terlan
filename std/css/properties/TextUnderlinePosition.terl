@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, FromFont, Left, Right, Under}.
+
 /**
  * The `text-underline-position` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the position of the underline which is set using the `text-decoration` property's
@@ -34,9 +37,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextUnderlinePosition.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, FromFont, Left, Right, Under}.
 
 pub struct Property {
     text_underline_position: Auto | FromFont | Under | Left | Right | Inherit | Initial | Unset | Revert | RevertLayer,

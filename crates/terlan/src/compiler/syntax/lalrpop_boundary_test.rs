@@ -61,6 +61,33 @@ mod tests {
     }
 
     #[test]
+    fn header_after_imports_keeps_the_module_span() {
+        let source = "import std.io.Console.{println}.\n/** Header */\nmodule app.Main.\npub main(): Int -> 1.";
+        let output = parse_lalrpop_module_header(source).expect("imports before module");
+        assert_eq!(output.module_name, "app.Main");
+        assert_eq!(
+            &source[output.span.start..output.span.end],
+            "module app.Main."
+        );
+    }
+
+    #[test]
+    fn header_order_errors_point_to_the_offending_declaration() {
+        let source = "import std.io.Console.\n  pub value(): Int -> 1.\nmodule sample.";
+        let error = parse_lalrpop_module_header(source).unwrap_err();
+        assert_eq!(
+            &source[error.span.start..error.span.end],
+            "pub value(): Int -> 1."
+        );
+        let duplicate = "import std.io.Console.\nmodule first.\nmodule second.";
+        let error = parse_lalrpop_module_syntax(duplicate).unwrap_err();
+        assert_eq!(
+            &duplicate[error.span.start..error.span.end],
+            "module second."
+        );
+    }
+
+    #[test]
     fn generated_module_header_rejects_missing_terminator_at_exact_span() {
         let source = "module app.Main";
         let error = parse_lalrpop_module_header(source).expect_err("missing dot must fail");
@@ -433,7 +460,7 @@ fn header_rejects_missing_misplaced_and_lexically_invalid_declarations() {
     for source in [
         "",
         "module app.Main",
-        "import foo. module app.Main.",
+        "import foo.Bar. pub value(): Int -> 1. module app.Main.",
         "@docs {} module app.Main.",
         "module app.Main. \"",
     ] {

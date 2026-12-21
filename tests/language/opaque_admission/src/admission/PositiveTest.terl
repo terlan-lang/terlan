@@ -1,7 +1,7 @@
-module admission.PositiveTest.
-
 import admission.Positive.{Positive, admit}.
 import std.core.Result.{Err, Ok, Result}.
+
+module admission.PositiveTest.
 
 forward[T](value: T): T ->
     value.

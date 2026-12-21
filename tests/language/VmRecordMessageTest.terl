@@ -1,7 +1,7 @@
-module tests.language.VmRecordMessageTest.
-
 import std.vm.Process.{Process}.
 import std.vm.{Message, Process}.
+
+module tests.language.VmRecordMessageTest.
 
 type Request = {reply: Process[Int], delay: Int, value: Int}.
 

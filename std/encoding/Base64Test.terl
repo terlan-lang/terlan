@@ -1,3 +1,9 @@
+import std.core.Result.{Err, Ok, Result}.
+import std.encoding.Base64.
+import std.encoding.Base64.Base64Error.
+import std.test.Test.{assert, assert_equal, each, row}.
+import std.vm.Bytes.{Bytes, from_list}.
+
 /**
  * Executable release checks for `std.encoding.Base64`.
  *
@@ -5,12 +11,6 @@
  * adapter and keep the public Result/Error shapes visible to release coverage.
  */
 module std.encoding.Base64Test.
-
-import std.core.Result.{Err, Ok, Result}.
-import std.encoding.Base64.
-import std.encoding.Base64.Base64Error.
-import std.test.Test.{assert, assert_equal, each, row}.
-import std.vm.Bytes.{Bytes, from_list}.
 
 /**
  * Accepts one Base64 error value and returns it unchanged.

@@ -1,8 +1,3 @@
-/**
- * Measures and enforces the canonical Cargo build-artifact budget.
- */
-module scripts.self_validation.BuildArtifactBudgetTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
@@ -15,6 +10,11 @@ import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Arguments, Environment, Process}.
 import std.time.Clock.{monotonic_time_ns, unix_time_ns}.
 import std.vm.Process.{exit_reason}.
+
+/**
+ * Measures and enforces the canonical Cargo build-artifact budget.
+ */
+module scripts.self_validation.BuildArtifactBudgetTest.
 
 struct Lane {
     name: String,

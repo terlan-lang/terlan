@@ -1,15 +1,15 @@
-/**
- * Admission of authoritative bootstrap compiler artifacts. This module does
- * not infer types from source or accept model-supplied verification success.
- */
-module semantic.CompilerBridge.
-
 import std.core.Ordering.{Gt}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.system.Process.
 import std.system.Process.{Cancelled, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
+
+/**
+ * Admission of authoritative bootstrap compiler artifacts. This module does
+ * not infer types from source or accept model-supplied verification success.
+ */
+module semantic.CompilerBridge.
 
 /**
  * Failure to obtain a trustworthy compiler artifact for the selected inputs.

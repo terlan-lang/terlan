@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{InlineEnd, InlineStart, Left, None, Right}.
+
 /**
  * The `float` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property places an element on
  * the left or right side of its container, allowing text and inline elements to wrap around it. The
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Float.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{InlineEnd, InlineStart, Left, None, Right}.
 
 pub struct Property {
     float: InlineStart | InlineEnd | Left | Right | None | Inherit | Initial | Unset | Revert | RevertLayer,

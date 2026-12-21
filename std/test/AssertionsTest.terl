@@ -1,6 +1,6 @@
-module std.test.Test.AssertionsTest.
-
 import std.test.Test.{assert, assert_equal, assert_false, assert_not_equal, assert_true, fail}.
+
+module std.test.Test.AssertionsTest.
 
 @test
 pub assert_accepts_computed_true(): Bool ->

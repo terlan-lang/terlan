@@ -1,3 +1,6 @@
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WEBGL_compressed_texture_astc
  */
 module std.js.Dom.WEBGL_compressed_texture_astc.
-
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * The **`WEBGL_compressed_texture_astc`** extension is part of the WebGL API and exposes Adaptive Scalable Texture Compression (ASTC) compressed texture formats to WebGL.

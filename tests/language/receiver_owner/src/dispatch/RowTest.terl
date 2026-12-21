@@ -1,7 +1,7 @@
-module dispatch.RowTest.
-
 import dispatch.Rows.
 import std.core.Option.{Some}.
+
+module dispatch.RowTest.
 
 /**
  * Reusing the string projection in a later specialization must select the

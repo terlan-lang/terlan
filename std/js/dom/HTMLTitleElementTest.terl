@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTitleElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLTitleElement
  */
 module std.js.Dom.HTMLTitleElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTitleElement}.
-import std.js.String.{JsString}.
 
 pub text_typechecks(receiver: HTMLTitleElement): JsString ->
     receiver.text().

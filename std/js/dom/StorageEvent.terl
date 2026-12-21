@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Storage}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface StorageEvent
  */
 module std.js.Dom.StorageEvent.
-
-import std.core.{Option}.
-import std.js.Dom.{Storage}.
-import std.js.String.{JsString}.
 
 /**
  * The **`StorageEvent`** interface is implemented by the Window/storage_event event, which is sent to a window when a storage area the window has access to is changed within the context of another document.

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Arcs, Bevel, Miter, Round}.
+
 /**
  * The `stroke-linejoin` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines
  * the shape to be used at the corners of an [SVG](https://developer.mozilla.org/en-US/docs/Web/SVG)
@@ -32,9 +35,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.StrokeLinejoin.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Arcs, Bevel, Miter, Round}.
 
 pub struct Property {
     stroke_linejoin: Arcs | Miter | Bevel | Round | Inherit | Initial | Unset | Revert | RevertLayer,

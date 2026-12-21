@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasFilters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasFilters
  */
 module std.js.Dom.CanvasFiltersTest.
-
-import std.js.Dom.CanvasFilters.
 
 pub filter_typechecks(receiver: CanvasFilters): std.js.String.JsString ->
     receiver.filter().

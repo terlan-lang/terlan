@@ -1,3 +1,5 @@
+import std.js.Dom.RsaPssParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RsaPssParams
  */
 module std.js.Dom.RsaPssParamsTest.
-
-import std.js.Dom.RsaPssParams.
 
 pub salt_length_typechecks(receiver: RsaPssParams): std.js.Number.JsNumber ->
     receiver.salt_length().

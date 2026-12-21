@@ -1,3 +1,5 @@
+import std.js.Dom.RTCRtpHeaderExtensionParameters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCRtpHeaderExtensionParameters
  */
 module std.js.Dom.RTCRtpHeaderExtensionParametersTest.
-
-import std.js.Dom.RTCRtpHeaderExtensionParameters.
 
 pub encrypted_typechecks(receiver: RTCRtpHeaderExtensionParameters): std.core.Option[Bool] ->
     receiver.encrypted().

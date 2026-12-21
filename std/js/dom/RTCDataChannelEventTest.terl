@@ -1,3 +1,5 @@
+import std.js.Dom.RTCDataChannelEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCDataChannelEvent
  */
 module std.js.Dom.RTCDataChannelEventTest.
-
-import std.js.Dom.RTCDataChannelEvent.
 
 pub channel_typechecks(receiver: RTCDataChannelEvent): std.js.Dom.RTCDataChannel ->
     receiver.channel().

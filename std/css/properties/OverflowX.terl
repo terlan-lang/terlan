@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Clip, Hidden, Scroll, Visible}.
+
 /**
  * The `overflow-x` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets what shows
  * when content overflows a block-level element's left and right edges. This may be nothing, a
@@ -39,9 +42,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.OverflowX.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Clip, Hidden, Scroll, Visible}.
 
 pub struct Property {
     overflow_x: Visible | Hidden | Clip | Scroll | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

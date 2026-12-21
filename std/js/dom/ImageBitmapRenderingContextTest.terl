@@ -1,3 +1,5 @@
+import std.js.Dom.ImageBitmapRenderingContext.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ImageBitmapRenderingContext
  */
 module std.js.Dom.ImageBitmapRenderingContextTest.
-
-import std.js.Dom.ImageBitmapRenderingContext.
 
 pub canvas_typechecks(
     receiver: ImageBitmapRenderingContext,

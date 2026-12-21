@@ -1,3 +1,5 @@
+import std.js.Dom.RTCRtpCodecParameters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCRtpCodecParameters
  */
 module std.js.Dom.RTCRtpCodecParametersTest.
-
-import std.js.Dom.RTCRtpCodecParameters.
 
 pub payload_type_typechecks(receiver: RTCRtpCodecParameters): std.js.Number.JsNumber ->
     receiver.payload_type().

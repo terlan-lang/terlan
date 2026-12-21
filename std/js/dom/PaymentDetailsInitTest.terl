@@ -1,3 +1,5 @@
+import std.js.Dom.PaymentDetailsInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PaymentDetailsInit
  */
 module std.js.Dom.PaymentDetailsInitTest.
-
-import std.js.Dom.PaymentDetailsInit.
 
 pub id_typechecks(receiver: PaymentDetailsInit): std.core.Option[std.js.String.JsString] ->
     receiver.id().

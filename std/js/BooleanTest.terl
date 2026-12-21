@@ -1,3 +1,5 @@
+import std.js.Boolean.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Boolean
  */
 module std.js.BooleanTest.
-
-import std.js.Boolean.
 
 pub value_of_typechecks(receiver: Boolean): Bool ->
     receiver.value_of().

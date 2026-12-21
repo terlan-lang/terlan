@@ -1,8 +1,3 @@
-/**
- * Bound provider links from checked trait identities and resolver bindings.
- */
-module semantic.BoundOrigins.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.ImportOrigins.{Found}.
@@ -10,6 +5,11 @@ import semantic.{DeclarationEntities, EntityLookup, ImportOrigins}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Bound provider links from checked trait identities and resolver bindings.
+ */
+module semantic.BoundOrigins.
 
 pub struct Selected {
     origins: Json,

@@ -1,8 +1,8 @@
-module ci.HostedFormattingContractTest.
-
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.File.
+
+module ci.HostedFormattingContractTest.
 
 @test
 pub local_and_hosted_formatting_share_changed_input_ownership(): Bool ->

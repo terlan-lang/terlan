@@ -1,3 +1,6 @@
+import std.js.Dom.NavigatorLanguage.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface NavigatorLanguage
  */
 module std.js.Dom.NavigatorLanguageTest.
-
-import std.js.Dom.NavigatorLanguage.
-import std.js.String.{JsString}.
 
 pub language_typechecks(receiver: NavigatorLanguage): JsString ->
     receiver.language().

@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface HTMLOptionsCollection
  */
 module std.js.Dom.HTMLOptionsCollection.
-
-import std.core.{Option, Unit}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`HTMLOptionsCollection`** interface represents a collection of `<option>` HTML elements (in document order) and offers methods and properties for selecting from the list as well as optionally altering its items.

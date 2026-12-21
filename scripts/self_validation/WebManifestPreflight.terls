@@ -1,9 +1,4 @@
 #!/usr/bin/env -S terlc run
-
-/**
- * Validates browser and web-profile manifests without delegating JSON work to
- * an untyped host-language snippet.
- */
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
@@ -12,6 +7,11 @@ import std.data.Json.{RequiredFieldRow}.
 import std.io.Console.{eprintln}.
 import std.io.File.
 import std.system.Arguments.
+
+/**
+ * Validates browser and web-profile manifests without delegating JSON work to
+ * an untyped host-language snippet.
+ */
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[web.manifest.preflight]: ", message));

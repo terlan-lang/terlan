@@ -1,9 +1,9 @@
-module tests.language.VmNominalIdentityTest.
-
 import std.core.Option.{Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.Message.
 import std.vm.Process.{Process, current, entry, receive, send, spawn, yield_now}.
+
+module tests.language.VmNominalIdentityTest.
 
 pub struct BitString {
     number: Int,

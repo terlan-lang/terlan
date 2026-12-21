@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.AudioBufferSourceOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AudioBufferSourceOptions
  */
 module std.js.Dom.AudioBufferSourceOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.AudioBufferSourceOptions.
-import std.js.Number.{JsNumber}.
 
 pub buffer_typechecks(receiver: AudioBufferSourceOptions): Option[std.js.Dom.AudioBuffer] ->
     receiver.buffer().

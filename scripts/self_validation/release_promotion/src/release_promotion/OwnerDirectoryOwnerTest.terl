@@ -1,14 +1,14 @@
-/**
- * Directory generations participate in normal owner and dependency reuse.
- */
-module release_promotion.OwnerDirectoryOwnerTest.
-
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{OwnerArtifacts, OwnerCommit, OwnerDirectory, OwnerDirectoryContract, OwnerNative, OwnerOutputs, OwnerStorage, PreparationGraph, PreparationOwner}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.{Console, Directory, File}.
 import std.system.Process.{environment_entry}.
+
+/**
+ * Directory generations participate in normal owner and dependency reuse.
+ */
+module release_promotion.OwnerDirectoryOwnerTest.
 
 contracts(): Bool ->
     let old = OwnerDirectoryContract.declare_member("old.json", "directory.v1");

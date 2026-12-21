@@ -1,3 +1,5 @@
+import std.js.Dom.RTCSetParameterOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RTCSetParameterOptions
  */
 module std.js.Dom.RTCSetParameterOptionsTest.
-
-import std.js.Dom.RTCSetParameterOptions.

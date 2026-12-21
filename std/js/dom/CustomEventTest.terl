@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.CustomEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CustomEvent
  */
 module std.js.Dom.CustomEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.CustomEvent.
 
 pub detail_typechecks[T](receiver: CustomEvent[T]): T ->
     receiver.detail().

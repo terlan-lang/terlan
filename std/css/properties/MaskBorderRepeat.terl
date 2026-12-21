@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Repeat, Round, Space, Stretch}.
+
 /**
  * The `mask-border-repeat` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies how the images for the sides and the middle part of the [mask border
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskBorderRepeat.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Repeat, Round, Space, Stretch}.
 
 pub type Component = Stretch | Repeat | Round | Space.
 

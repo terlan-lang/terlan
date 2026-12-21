@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGTSpanElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTSpanElement
  */
 module std.js.Dom.SVGTSpanElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGTSpanElement}.
-import std.js.String.{JsString}.
 
 pub add_event_listener_typechecks(
     receiver: SVGTSpanElement,

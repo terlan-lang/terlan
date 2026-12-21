@@ -1,6 +1,6 @@
-module types.DeclaredOwnerTest.
-
 import std.core.Unit.
+
+module types.DeclaredOwnerTest.
 
 pub trait Carry[T] {
     (owner: T) carry[Item](item: Item): Item.

@@ -1,3 +1,7 @@
+import std.core.Error.{Error, to_string}.
+import std.test.Gen.{atoms, for_all, pair_of, strings}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Error invariants.
  *
@@ -6,10 +10,6 @@
  * under the VM property-testing path.
  */
 module std.core.ErrorPropertyTest.
-
-import std.core.Error.{Error, to_string}.
-import std.test.Gen.{atoms, for_all, pair_of, strings}.
-import std.test.Test.{each}.
 
 /**
  * Verifies constructor readers preserve generated fields exactly.

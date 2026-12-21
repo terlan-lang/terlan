@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+
 /**
  * The `y` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the y-axis
  * coordinate of the top left corner of the SVG `rect` shape, `image` image, `foreignObject`
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Y.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     y: Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

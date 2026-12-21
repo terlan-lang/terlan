@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBRElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLBRElement
  */
 module std.js.Dom.HTMLBRElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBRElement}.
-import std.js.String.{JsString}.
 
 pub clear_typechecks(receiver: HTMLBRElement): JsString ->
     receiver.clear().

@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.{NavigationPreloadState}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface NavigationPreloadManager
  */
 module std.js.Dom.NavigationPreloadManager.
-
-import std.core.{Unit}.
-import std.js.Dom.{NavigationPreloadState}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`NavigationPreloadManager`** interface of the Service Worker API provides methods for managing the preloading of resources in parallel with service worker bootup.

@@ -1,9 +1,9 @@
-module std.vm.TcpTest.
-
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Tcp.{InvalidTcpAddress, InvalidTcpBacklog, InvalidTcpReadSize, TcpEndOfStream, TcpIoFailed, TcpTimeout, accept, close, close_listener, connect, listen, listen_with_backlog, local_port, receive, send}.
 import std.vm.{Bytes, Timeout}.
+
+module std.vm.TcpTest.
 
 /**
  * Port zero avoids collisions with concurrent test processes.

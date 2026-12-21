@@ -1,6 +1,6 @@
-module tests.types.KeyedPatternTest.
-
 import std.collections.{List, Map}.
+
+module tests.types.KeyedPatternTest.
 
 pub type Scores[T] = Map[String, T].
 

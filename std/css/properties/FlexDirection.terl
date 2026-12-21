@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Column, ColumnReverse, Row, RowReverse}.
+
 /**
  * The `flex-direction` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets how
  * flex items are placed in the flex container defining the main axis and the direction (normal or
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FlexDirection.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Column, ColumnReverse, Row, RowReverse}.
 
 pub struct Property {
     flex_direction: Row | RowReverse | Column | ColumnReverse | Inherit | Initial | Unset | Revert | RevertLayer,

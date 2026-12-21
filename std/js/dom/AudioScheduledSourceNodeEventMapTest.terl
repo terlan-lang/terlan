@@ -1,3 +1,5 @@
+import std.js.Dom.AudioScheduledSourceNodeEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioScheduledSourceNodeEventMap
  */
 module std.js.Dom.AudioScheduledSourceNodeEventMapTest.
-
-import std.js.Dom.AudioScheduledSourceNodeEventMap.
 
 pub ended_typechecks(receiver: AudioScheduledSourceNodeEventMap): std.js.Dom.Event ->
     receiver.ended().

@@ -1,6 +1,6 @@
-module std.vm.PersistentActor.PersistentActorRejectsDeniedStateTest.
-
 import std.vm.PersistentActor.{ActorId, Persistable, SchemaId, SnapshotPlan, snapshot}.
+
+module std.vm.PersistentActor.PersistentActorRejectsDeniedStateTest.
 
 pub struct EphemeralState {
     value: Int,

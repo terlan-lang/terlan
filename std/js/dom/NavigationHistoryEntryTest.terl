@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, NavigationHistoryEntry}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface NavigationHistoryEntry
  */
 module std.js.Dom.NavigationHistoryEntryTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, NavigationHistoryEntry}.
-import std.js.String.{JsString}.
 
 pub id_typechecks(receiver: NavigationHistoryEntry): JsString ->
     receiver.id().

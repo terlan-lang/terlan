@@ -1,3 +1,5 @@
+import std.js.Dom.ReportBody.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ReportBody
  */
 module std.js.Dom.ReportBodyTest.
-
-import std.js.Dom.ReportBody.

@@ -1,15 +1,15 @@
-/**
- * Runs the production two-owner graph with a real Cargo fixture and composer.
- * Hosted/sanitizer documents are admission fixtures, not certified CI evidence.
- */
-module release_promotion.PreparationLocalReportsTest.
-
 import release_promotion.{OwnerStorage, PreparationCandidateTest, PreparationGraph, PreparationMulticoreTest, PrepareLocalReports}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
+
+/**
+ * Runs the production two-owner graph with a real Cargo fixture and composer.
+ * Hosted/sanitizer documents are admission fixtures, not certified CI evidence.
+ */
+module release_promotion.PreparationLocalReportsTest.
 
 stage(root: String, label: String): Bool ->
     let _printed = Console.println(label);

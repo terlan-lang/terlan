@@ -1,8 +1,8 @@
-module tests.types.CollectionIdentityTest.
-
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.{Message, Process}.
+
+module tests.types.CollectionIdentityTest.
 
 iterate(): Iterator[Int] ->
     [1].iterator().

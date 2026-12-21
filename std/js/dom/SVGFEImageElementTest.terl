@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGFEImageElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFEImageElement
  */
 module std.js.Dom.SVGFEImageElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGFEImageElement}.
-import std.js.String.{JsString}.
 
 pub preserve_aspect_ratio_typechecks(
     receiver: SVGFEImageElement,

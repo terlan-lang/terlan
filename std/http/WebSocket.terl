@@ -1,3 +1,9 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, Option, Result}.
+import std.http.{Request, WebSocketIdentity}.
+
 /**
  * Portable WebSocket channel contract.
  *
@@ -6,12 +12,6 @@
  * parsing, backpressure, cancellation, and handler scheduling.
  */
 module std.http.WebSocket.
-
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option, Result}.
-import std.http.{Request, WebSocketIdentity}.
 
 /**
  * Builds one request's endpoint after route middleware admits it.

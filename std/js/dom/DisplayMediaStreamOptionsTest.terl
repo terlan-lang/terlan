@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{DisplayMediaStreamOptions, MediaTrackConstraints}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DisplayMediaStreamOptions
  */
 module std.js.Dom.DisplayMediaStreamOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.{DisplayMediaStreamOptions, MediaTrackConstraints}.
 
 pub audio_typechecks(receiver: DisplayMediaStreamOptions): Option[Bool | MediaTrackConstraints] ->
     receiver.audio().

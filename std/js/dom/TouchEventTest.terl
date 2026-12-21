@@ -1,3 +1,5 @@
+import std.js.Dom.{TouchEvent, TouchList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TouchEvent
  */
 module std.js.Dom.TouchEventTest.
-
-import std.js.Dom.{TouchEvent, TouchList}.
 
 pub alt_key_typechecks(receiver: TouchEvent): Bool ->
     receiver.alt_key().

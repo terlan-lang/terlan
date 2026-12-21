@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ElementCreationOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ElementCreationOptions
  */
 module std.js.Dom.ElementCreationOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.ElementCreationOptions.
 
 pub custom_element_registry_typechecks(
     receiver: ElementCreationOptions,

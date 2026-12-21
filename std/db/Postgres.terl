@@ -1,3 +1,8 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result}.
+import std.data.Json.
+
 /**
  * Portable Postgres capability contract.
  *
@@ -11,11 +16,6 @@
  * unknown. An `Err` does not authorize retrying a write automatically.
  */
 module std.db.Postgres.
-
-import std.collections.List.
-import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result}.
-import std.data.Json.
 
 /**
  * Pool represents a configured Postgres connection pool.

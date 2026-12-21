@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{LockInfo}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface LockManagerSnapshot
  */
 module std.js.Dom.LockManagerSnapshot.
-
-import std.core.{Option}.
-import std.js.Dom.{LockInfo}.
-import std.js.{Array}.
 
 pub opaque type LockManagerSnapshot.
 

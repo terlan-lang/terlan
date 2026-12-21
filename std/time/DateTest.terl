@@ -1,7 +1,7 @@
-module std.time.DateTest.
-
 import std.core.Option.{None, Some}.
 import std.time.Date.
+
+module std.time.DateTest.
 
 @test
 pub iso_dates_roundtrip(): Bool ->

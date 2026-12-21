@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `list-style-image` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets an
  * image to be used as the list item marker.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ListStyleImage.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     list_style_image: None | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,7 @@
+import std.js.Intl.DateTimeFormatConstructor.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DateTimeFormatConstructor
  */
 module std.js.Intl.DateTimeFormatConstructorTest.
-
-import std.js.Intl.DateTimeFormatConstructor.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub supported_locales_of_typechecks(
     receiver: DateTimeFormatConstructor,

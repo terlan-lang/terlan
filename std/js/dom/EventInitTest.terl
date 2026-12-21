@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.EventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface EventInit
  */
 module std.js.Dom.EventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.EventInit.
 
 pub bubbles_typechecks(receiver: EventInit): Option[Bool] ->
     receiver.bubbles().

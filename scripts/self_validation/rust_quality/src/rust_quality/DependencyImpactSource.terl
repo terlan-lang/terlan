@@ -1,8 +1,3 @@
-/**
- * Aggregates AST-backed Rust source-domain coupling evidence.
- */
-module rust_quality.DependencyImpactSource.
-
 import rust_quality.{CargoMetadata, SourceInventory}.
 import std.collections.List.
 import std.core.Ordering.{Lt}.
@@ -10,6 +5,11 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.data.Json.
 import std.data.Json.RequiredFieldRow.
+
+/**
+ * Aggregates AST-backed Rust source-domain coupling evidence.
+ */
+module rust_quality.DependencyImpactSource.
 
 pub struct DomainMetric {
 

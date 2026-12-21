@@ -1,3 +1,5 @@
+import std.js.Dom.AudioNodeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AudioNodeOptions
  */
 module std.js.Dom.AudioNodeOptionsTest.
-
-import std.js.Dom.AudioNodeOptions.
 
 pub channel_count_typechecks(receiver: AudioNodeOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.channel_count().

@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Document, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLObjectElement
  */
 module std.js.Dom.HTMLObjectElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Document, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`HTMLObjectElement`** interface provides special properties and methods (beyond those on the HTMLElement interface it also has available to it by inheritance) for manipulating the layout and presentation of object element, representing external resources.

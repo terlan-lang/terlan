@@ -88,6 +88,13 @@ impl std::ops::Deref for ServeError {
     }
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+impl From<dev_dependencies::DevDependencyError> for ServeError {
+    fn from(error: dev_dependencies::DevDependencyError) -> Self {
+        Self::message(error.to_string())
+    }
+}
+
 impl From<String> for ServeError {
     fn from(rendered: String) -> Self {
         Self::message(rendered)

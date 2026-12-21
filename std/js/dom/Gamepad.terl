@@ -1,3 +1,6 @@
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Gamepad
  */
 module std.js.Dom.Gamepad.
-
-import std.js.Number.{JsNumber}.
-import std.js.{Array}.
 
 /**
  * The **`Gamepad`** interface of the Gamepad API defines an individual gamepad or other controller, allowing access to information such as button presses, axis positions, and id.

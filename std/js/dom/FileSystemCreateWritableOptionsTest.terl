@@ -1,3 +1,5 @@
+import std.js.Dom.FileSystemCreateWritableOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FileSystemCreateWritableOptions
  */
 module std.js.Dom.FileSystemCreateWritableOptionsTest.
-
-import std.js.Dom.FileSystemCreateWritableOptions.
 
 pub keep_existing_data_typechecks(receiver: FileSystemCreateWritableOptions): std.core.Option[Bool] ->
     receiver.keep_existing_data().

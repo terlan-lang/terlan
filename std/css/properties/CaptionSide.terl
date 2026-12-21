@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Bottom, Top}.
+
 /**
  * The `caption-side` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property puts the
  * content of a table's `caption` on the specified side. The values are relative to the
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.CaptionSide.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Bottom, Top}.
 
 pub struct Property {
     caption_side: Top | Bottom | Inherit | Initial | Unset | Revert | RevertLayer,

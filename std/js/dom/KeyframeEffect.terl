@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface KeyframeEffect
  */
 module std.js.Dom.KeyframeEffect.
-
-import std.core.{Option}.
-import std.js.{Array}.
 
 /**
  * The **`KeyframeEffect`** interface of the Web Animations API lets us create sets of animatable properties and values, called **keyframes.** These can then be played using the Animation.Animation constructor.

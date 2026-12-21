@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.{ANGLE_instanced_arrays, GLenum, GLsizei, GLuint}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ANGLE_instanced_arrays
  */
 module std.js.Dom.ANGLE_instanced_arraysTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{ANGLE_instanced_arrays, GLenum, GLsizei, GLuint}.
 
 pub draw_arrays_instanced_angle_typechecks(
     receiver: ANGLE_instanced_arrays,

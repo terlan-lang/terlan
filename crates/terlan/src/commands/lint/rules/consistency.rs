@@ -211,47 +211,43 @@ fn source_line_column_at(source: &str, index: usize) -> (usize, usize) {
     (line, column)
 }
 
-/// Builds a diagnostic when the module declaration is not first after docs.
+/// Only imports and documentation may precede the module declaration.
 pub(super) fn module_order_diagnostic(path: &Path, source: &str) -> Option<LintDiagnostic> {
     if path.extension().and_then(|extension| extension.to_str()) == Some("terls") {
         return None;
     }
 
-    let mut in_block_comment = false;
+    use crate::terlan_syntax::{
+        lalrpop_boundary::{module_keyword, parse_module_header_tokens},
+        lex, TokenKind,
+    };
+    use terlan_lexer::lalrpop_projection::is_trivia;
 
-    for (line_index, line) in source.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with("//") {
-            continue;
-        }
-        if in_block_comment {
-            if trimmed.contains("*/") {
-                in_block_comment = false;
+    let tokens = lex(source).ok()?;
+    let first = tokens.iter().find(|token| !is_trivia(&token.kind))?;
+    let offset = match first.kind {
+        TokenKind::Module | TokenKind::EOF => return None,
+        TokenKind::Import => {
+            let module_start = tokens[module_keyword(&tokens)?].start;
+            let error = parse_module_header_tokens(source, tokens).err()?;
+            if error.span.start >= module_start {
+                return None;
             }
-            continue;
+            error.span.start
         }
-        if trimmed.starts_with("/*") {
-            if !trimmed.contains("*/") {
-                in_block_comment = true;
-            }
-            continue;
-        }
-        if trimmed.starts_with("module ") {
-            return None;
-        }
-        return Some(LintDiagnostic {
-            path: path.to_path_buf(),
-            line: line_index + 1,
-            column: line.len() - line.trim_start().len() + 1,
-            rule_id: MODULE_ORDER_RULE_ID,
-            rule_name: MODULE_ORDER_RULE_NAME,
-            severity: Severity::Error,
-            message: "module declaration must be the first non-comment declaration",
-            fix_available: false,
-        });
-    }
-
-    None
+        _ => first.start,
+    };
+    let (line, column) = source_line_column_at(source, offset);
+    Some(LintDiagnostic {
+        path: path.to_path_buf(),
+        line,
+        column,
+        rule_id: MODULE_ORDER_RULE_ID,
+        rule_name: MODULE_ORDER_RULE_NAME,
+        severity: Severity::Error,
+        message: "only imports may precede the module declaration",
+        fix_available: false,
+    })
 }
 
 /// Builds diagnostics when imports appear after real declarations.

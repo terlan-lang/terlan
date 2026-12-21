@@ -44,7 +44,7 @@ runtime_tls_config_for_serve
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/dev_dependencies.rs",
+            "crates/terlan-dev-dependencies/src/lib.rs",
             r#"
 validate_postgres_healthcheck must define a healthcheck
 healthcheck must not be disabled
@@ -53,7 +53,7 @@ healthcheck_has_enabled_test healthcheck_command_is_enabled
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/serve/compose_test.rs",
+            "crates/terlan-dev-dependencies/src/compose_test.rs",
             r#"
 validate_project_compose_rejects_postgres_without_healthcheck
 validate_project_compose_rejects_disabled_postgres_healthcheck
@@ -200,10 +200,10 @@ fn vm_web_lifecycle_health_rejects_missing_healthcheck_anchor() {
     repo.write_complete_fixture().expect("write fixture");
     let path = repo
         .root()
-        .join("crates/terlan/src/commands/dev_dependencies.rs");
+        .join("crates/terlan-dev-dependencies/src/lib.rs");
     let source = fs::read_to_string(&path).expect("compose source");
     repo.write(
-        "crates/terlan/src/commands/dev_dependencies.rs",
+        "crates/terlan-dev-dependencies/src/lib.rs",
         &source.replace("validate_postgres_healthcheck", ""),
     )
     .expect("rewrite compose source");

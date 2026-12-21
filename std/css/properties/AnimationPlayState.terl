@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Paused, Running}.
+
 /**
  * The `animation-play-state` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether an animation is running or paused.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationPlayState.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Paused, Running}.
 
 pub struct Property {
     animation_play_state: Running | Paused | Inherit | Initial | Unset | Revert | RevertLayer,

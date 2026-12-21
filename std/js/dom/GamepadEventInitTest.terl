@@ -1,3 +1,5 @@
+import std.js.Dom.GamepadEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GamepadEventInit
  */
 module std.js.Dom.GamepadEventInitTest.
-
-import std.js.Dom.GamepadEventInit.
 
 pub gamepad_typechecks(receiver: GamepadEventInit): std.js.Dom.Gamepad ->
     receiver.gamepad().

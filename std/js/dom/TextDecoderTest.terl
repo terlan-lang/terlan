@@ -1,3 +1,5 @@
+import std.js.Dom.TextDecoder.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextDecoder
  */
 module std.js.Dom.TextDecoderTest.
-
-import std.js.Dom.TextDecoder.
 
 pub decode_typechecks(receiver: TextDecoder): std.js.String.JsString ->
     receiver.decode().

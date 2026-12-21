@@ -1,3 +1,6 @@
+import std.js.Dom.WebAssembly.Memory.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Memory
  */
 module std.js.Dom.WebAssembly.MemoryTest.
-
-import std.js.Dom.WebAssembly.Memory.
-import std.js.Number.{JsNumber}.
 
 pub buffer_typechecks(receiver: Memory): std.js.ArrayBuffer ->
     receiver.buffer().

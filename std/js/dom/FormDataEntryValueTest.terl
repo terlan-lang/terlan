@@ -1,3 +1,5 @@
+import std.js.Dom.FormDataEntryValue.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface FormDataEntryValue
  */
 module std.js.Dom.FormDataEntryValueTest.
-
-import std.js.Dom.FormDataEntryValue.

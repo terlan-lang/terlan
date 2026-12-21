@@ -1,3 +1,5 @@
+import std.js.Dom.ImageDecodeResult.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ImageDecodeResult
  */
 module std.js.Dom.ImageDecodeResultTest.
-
-import std.js.Dom.ImageDecodeResult.
 
 pub complete_typechecks(receiver: ImageDecodeResult): Bool ->
     receiver.complete().

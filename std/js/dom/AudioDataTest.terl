@@ -1,3 +1,6 @@
+import std.js.Dom.AudioData.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AudioData
  */
 module std.js.Dom.AudioDataTest.
-
-import std.js.Dom.AudioData.
-import std.js.Number.{JsNumber}.
 
 pub duration_typechecks(receiver: AudioData): JsNumber ->
     receiver.duration().

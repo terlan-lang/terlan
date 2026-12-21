@@ -1,3 +1,5 @@
+import std.js.Dom.DecodeErrorCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface DecodeErrorCallback
  */
 module std.js.Dom.DecodeErrorCallbackTest.
-
-import std.js.Dom.DecodeErrorCallback.

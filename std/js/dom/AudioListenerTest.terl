@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{AudioListener, AudioParam}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface AudioListener
  */
 module std.js.Dom.AudioListenerTest.
-
-import std.core.{Unit}.
-import std.js.Dom.{AudioListener, AudioParam}.
-import std.js.Number.{JsNumber}.
 
 pub forward_x_typechecks(receiver: AudioListener): AudioParam ->
     receiver.forward_x().

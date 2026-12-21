@@ -1,8 +1,3 @@
-/**
- * Reads the compact Rust audit projection used by workspace policy checks.
- */
-module rust_quality.WorkspacePolicyInput.
-
 import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -10,6 +5,11 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Bool, Int, Option, String}.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Reads the compact Rust audit projection used by workspace policy checks.
+ */
+module rust_quality.WorkspacePolicyInput.
 
 pub struct Allowance {
     path: String,

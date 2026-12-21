@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
+import std.css.keywords.Auto.
+
 /**
  * The `aspect-ratio` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property allows you to
  * define the desired width-to-height ratio of an element's box.
@@ -21,11 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AspectRatio.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
-import std.css.keywords.Auto.
 
 pub opaque type Checked = SerializedValue.
 

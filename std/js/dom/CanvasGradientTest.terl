@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasGradient.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasGradient
  */
 module std.js.Dom.CanvasGradientTest.
-
-import std.js.Dom.CanvasGradient.
 
 pub add_color_stop_typechecks(
     receiver: CanvasGradient,

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Animation}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Animatable
  */
 module std.js.Dom.Animatable.
-
-import std.core.{Option}.
-import std.js.Dom.{Animation}.
-import std.js.{Array}.
 
 pub opaque type Animatable.
 

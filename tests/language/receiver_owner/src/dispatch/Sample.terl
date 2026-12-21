@@ -1,6 +1,6 @@
-module dispatch.Sample.
-
 import dispatch.Threshold.{Compare, Threshold}.
+
+module dispatch.Sample.
 
 pub struct Sample[V] {
     value: V,

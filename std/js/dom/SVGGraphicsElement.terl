@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMMatrix, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGGraphicsElement
  */
 module std.js.Dom.SVGGraphicsElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMMatrix, EventListenerOrEventListenerObject}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGGraphicsElement`** interface represents SVG elements whose primary purpose is to directly render graphics into a group.

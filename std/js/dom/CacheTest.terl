@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Cache, CacheQueryOptions, RequestInfo, Response, URL}.
+import std.js.{Array, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Cache
  */
 module std.js.Dom.CacheTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Cache, CacheQueryOptions, RequestInfo, Response, URL}.
-import std.js.{Array, Promise}.
 
 pub add_typechecks(receiver: Cache, request: RequestInfo | URL): Promise[Unit] ->
     receiver.add(request).

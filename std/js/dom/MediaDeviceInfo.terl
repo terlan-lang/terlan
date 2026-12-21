@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaDeviceInfo
  */
 module std.js.Dom.MediaDeviceInfo.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`MediaDeviceInfo`** interface of the Media Capture and Streams API contains information that describes a single media input or output device.

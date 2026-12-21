@@ -1,6 +1,6 @@
-module direct_multi_stage_calls.
-
 import std.vm.Process.
+
+module direct_multi_stage_calls.
 
 pub yielded_add_twice(value: Int): Int ->
     Process.yield_now();

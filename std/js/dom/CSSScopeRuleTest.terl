@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CSSScopeRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSScopeRule
  */
 module std.js.Dom.CSSScopeRuleTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSSScopeRule.
-import std.js.String.{JsString}.
 
 pub end_typechecks(receiver: CSSScopeRule): Option[JsString] ->
     receiver.end().

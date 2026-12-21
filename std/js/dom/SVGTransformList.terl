@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{SVGTransform}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTransformList
  */
 module std.js.Dom.SVGTransformList.
-
-import std.core.{Option}.
-import std.js.Dom.{SVGTransform}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGTransformList`** interface defines a list of SVGTransform objects.

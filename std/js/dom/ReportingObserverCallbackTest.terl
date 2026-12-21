@@ -1,3 +1,5 @@
+import std.js.Dom.ReportingObserverCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ReportingObserverCallback
  */
 module std.js.Dom.ReportingObserverCallbackTest.
-
-import std.js.Dom.ReportingObserverCallback.

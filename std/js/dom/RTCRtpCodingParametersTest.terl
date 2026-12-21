@@ -1,3 +1,5 @@
+import std.js.Dom.RTCRtpCodingParameters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCRtpCodingParameters
  */
 module std.js.Dom.RTCRtpCodingParametersTest.
-
-import std.js.Dom.RTCRtpCodingParameters.
 
 pub rid_typechecks(receiver: RTCRtpCodingParameters): std.core.Option[std.js.String.JsString] ->
     receiver.rid().

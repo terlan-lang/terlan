@@ -1,3 +1,6 @@
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result}.
+
 /**
  * Portable URI parsing contract.
  *
@@ -6,9 +9,6 @@
  * adapter once; values, accessors, and portable errors are Terlan-owned.
  */
 module std.net.Uri.
-
-import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result}.
 
 /**
  * Decodes raw form-url-encoded query text in wire order, retaining duplicate keys.

@@ -1,3 +1,5 @@
+import std.js.Dom.{IDBOpenDBRequestEventMap, IDBVersionChangeEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IDBOpenDBRequestEventMap
  */
 module std.js.Dom.IDBOpenDBRequestEventMapTest.
-
-import std.js.Dom.{IDBOpenDBRequestEventMap, IDBVersionChangeEvent}.
 
 pub blocked_typechecks(receiver: IDBOpenDBRequestEventMap): IDBVersionChangeEvent ->
     receiver.blocked().

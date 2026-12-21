@@ -1,3 +1,7 @@
+import std.core.Atom.{equal, to_string}.
+import std.test.Gen.{atoms, for_all}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Atom invariants.
  *
@@ -5,10 +9,6 @@
  * the public Atom API without introducing runtime text-to-atom construction.
  */
 module std.core.AtomPropertyTest.
-
-import std.core.Atom.{equal, to_string}.
-import std.test.Gen.{atoms, for_all}.
-import std.test.Test.{each}.
 
 /**
  * Verifies equality is reflexive for generated atoms.

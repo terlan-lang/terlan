@@ -1,9 +1,9 @@
+import std.core.Option.
+
 /**
  * Authenticated encryption of UTF-8 strings with ChaCha20-Poly1305.
  */
 module std.crypto.Aead.
-
-import std.core.Option.
 
 /**
  * Check that the key is exactly 32 bytes in canonical unpadded base64url.

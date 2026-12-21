@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.ConstrainDOMStringParameters.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ConstrainDOMStringParameters
  */
 module std.js.Dom.ConstrainDOMStringParametersTest.
-
-import std.core.{Option}.
-import std.js.Dom.ConstrainDOMStringParameters.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub exact_typechecks(receiver: ConstrainDOMStringParameters): Option[Array[JsString] | JsString] ->
     receiver.exact().

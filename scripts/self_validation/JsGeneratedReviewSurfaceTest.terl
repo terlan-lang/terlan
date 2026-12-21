@@ -1,8 +1,3 @@
-/**
- * Validates generated std.js provenance and skipped-declaration review data.
- */
-module scripts.self_validation.JsGeneratedReviewSurfaceTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,6 +7,11 @@ import std.data.Json.{Json, StringFieldRow}.
 import std.io.Console.{println}.
 import std.io.File.{TextFile, read_text, read_text_many}.
 import std.system.Environment.
+
+/**
+ * Validates generated std.js provenance and skipped-declaration review data.
+ */
+module scripts.self_validation.JsGeneratedReviewSurfaceTest.
 
 struct Metadata {
     skipped_path: String,
@@ -27,7 +27,6 @@ struct ArtifactCheck {
     relative: String,
     absolute: String,
     kind: String,
-    missing_message: String,
 }.
 
 struct ArtifactPlan {
@@ -111,19 +110,35 @@ pub safe_repository_path(value: String): Bool ->
         and not path_has_parent_segment(String.split(value, "/")).
 
 @pure
-leading_contains(lines: List[String], pattern: String, remaining: Int): Bool ->
-    if {
-        remaining == 0 -> false;
-        _ -> case lines {
-            [] -> false;
-            [line | rest] ->
-                String.contains(line, pattern) or leading_contains(rest, pattern, remaining - 1)
-        }
+header_lines(lines: List[String]): List[String] ->
+    case lines {
+        [] -> [];
+        [line | rest] ->
+            let trimmed = line.trim();
+            if {
+                trimmed == "" or trimmed.starts_with("import ") -> header_lines(rest);
+                trimmed.starts_with("/**") -> comment_lines(lines);
+                _ -> []
+            }
     }.
 
 @pure
-header_lines(contents: String): List[String] ->
-    String.split(contents, "\n").
+comment_lines(lines: List[String]): List[String] ->
+    case lines {
+        [] -> [];
+        [line | rest] ->
+            if {
+                line.contains("*/") -> [line];
+                _ -> [line | comment_lines(rest)]
+            }
+    }.
+
+@pure
+header_contains(lines: List[String], pattern: String): Bool ->
+    case lines {
+        [] -> false;
+        [line | rest] -> line.contains(pattern) or header_contains(rest, pattern)
+    }.
 
 @pure
 header_diagnostics(
@@ -132,11 +147,10 @@ header_diagnostics(
     contents: String,
     diagnostics: List[String],
 ): List[String] ->
-    let header = header_lines(contents);
+    let header = header_lines(contents.split("\n"));
     let with_keys = missing_header_keys(relative, header, required_header_keys(), diagnostics);
     if {
-        kind == "" -> with_keys;
-        leading_contains(header, String.append("@artifact-kind ", kind), 16) -> with_keys;
+        header_contains(header, "@artifact-kind " + kind) -> with_keys;
         _ -> add_diagnostic(
             with_keys,
             relative,
@@ -159,7 +173,7 @@ missing_header_keys(
         [key | rest] ->
             let next =
                 if {
-                    leading_contains(header, key, 16) -> diagnostics;
+                    header_contains(header, key) -> diagnostics;
                     _ -> add_diagnostic(
                         diagnostics,
                         relative,
@@ -578,7 +592,7 @@ read_output_length(root: String, outputs: Json, diagnostics: List[String]): Bool
     }.
 
 project_outputs(root: String, outputs: Json, diagnostics: List[String]): Bool ->
-    case outputs.string_field_rows(["module", "source", "interface", "test", "summary"]) {
+    case outputs.string_field_rows(["module", "source", "test"]) {
         Err(_reason) ->
             report(
                 add_diagnostic(
@@ -698,38 +712,9 @@ output_artifacts(
             diagnostics = add_diagnostic(diagnostics, binding_manifest_path(), "output entry must be an object"),
         );
         _ -> case row.values {
-            [_module | [source | [interface | [test | [summary | []]]]]] ->
-                let p1 =
-                    add_artifact(
-                        root,
-                        checks,
-                        diagnostics,
-                        "source",
-                        source,
-                        "source",
-                        "missing generated artifact",
-                    );
-                let p2 =
-                    add_artifact(
-                        root,
-                        p1.checks,
-                        p1.diagnostics,
-                        "interface",
-                        interface,
-                        "interface",
-                        "missing generated artifact",
-                    );
-                let p3 =
-                    add_artifact(
-                        root,
-                        p2.checks,
-                        p2.diagnostics,
-                        "test",
-                        test,
-                        "test",
-                        "missing generated artifact",
-                    );
-                add_summary_artifacts(root, p3, summary);
+            [Some(_module), source, test] ->
+                let plan = add_artifact(root, checks, diagnostics, "source", source);
+                add_artifact(root, plan.checks, plan.diagnostics, "test", test);
             _ ->
                 ArtifactPlan(
                     checks = checks,
@@ -747,26 +732,19 @@ add_artifact(
     root: String,
     checks: List[ArtifactCheck],
     diagnostics: List[String],
-    field: String,
-    value: Option[String],
     kind: String,
-    missing_message: String,
+    value: Option[String],
 ): ArtifactPlan ->
     case value {
         Some(relative) ->
             if {
                 safe_repository_path(relative) -> ArtifactPlan(
-                    checks = [ArtifactCheck(
-    relative = relative,
-    absolute = child(root, relative),
-    kind = kind,
-    missing_message = missing_message,
-) | checks],
+                    checks = [ArtifactCheck(relative = relative, absolute = child(root, relative), kind = kind) | checks],
                     diagnostics = diagnostics,
                 );
-                _ -> unsafe_output_field(checks, diagnostics, field)
+                _ -> unsafe_output_field(checks, diagnostics, kind)
             };
-        None -> unsafe_output_field(checks, diagnostics, field)
+        None -> unsafe_output_field(checks, diagnostics, kind)
     }.
 
 @pure
@@ -783,25 +761,6 @@ unsafe_output_field(
             String.append("output field `", String.append(field, "` must be a safe path")),
         ),
     ).
-
-@pure
-add_summary_artifacts(root: String, plan: ArtifactPlan, value: Option[String]): ArtifactPlan ->
-    case value {
-        Some(relative) ->
-            if {
-                safe_repository_path(relative) -> ArtifactPlan(
-                    checks = [ArtifactCheck(
-    relative = relative,
-    absolute = child(root, relative),
-    kind = "",
-    missing_message = "missing normalized summary artifact",
-) | plan.checks],
-                    diagnostics = plan.diagnostics,
-                );
-                _ -> unsafe_output_field(plan.checks, plan.diagnostics, "summary")
-            };
-        None -> unsafe_output_field(plan.checks, plan.diagnostics, "summary")
-    }.
 
 @pure
 reverse_checks(checks: List[ArtifactCheck]): List[ArtifactCheck] ->
@@ -841,11 +800,7 @@ validate_artifact_files(
     case {checks, files} {
         {[], []} -> diagnostics;
         {[check | check_rest], [file | file_rest]} ->
-            let next =
-                if {
-                    check.kind == "" -> diagnostics;
-                    _ -> header_diagnostics(check.relative, check.kind, file.contents, diagnostics)
-                };
+            let next = header_diagnostics(check.relative, check.kind, file.contents, diagnostics);
             validate_artifact_files(check_rest, file_rest, next);
         _ ->
             add_diagnostic(
@@ -870,19 +825,10 @@ read_artifacts_individually(
                         root,
                         remaining,
                         rest,
-                        add_diagnostic(diagnostics, check.relative, check.missing_message),
+                        add_diagnostic(diagnostics, check.relative, "missing generated artifact"),
                     );
                 Ok([file | []]) ->
-                    let next =
-                        if {
-                            check.kind == "" -> diagnostics;
-                            _ -> header_diagnostics(
-                                check.relative,
-                                check.kind,
-                                file.contents,
-                                diagnostics,
-                            )
-                        };
+                    let next = header_diagnostics(check.relative, check.kind, file.contents, diagnostics);
                     read_artifacts_individually(root, remaining, rest, next);
                 Ok(_files) ->
                     read_artifacts_individually(
@@ -944,6 +890,15 @@ list_length_at(values: List[String], count: Int): Int ->
         [] -> count;
         [_value | rest] -> list_length_at(rest, count + 1)
     }.
+
+@test
+pub generated_header_is_independent_of_import_count(): Bool ->
+    let lines = "import a.A.\nimport b.B.\nimport c.C.\nimport d.D.\nimport e.E.\n\n/**\n * @generated true\n * @do-not-edit true\n * @generator terlc\n * @generator-version 0.0.11\n * @generator-profile typescript-standard-js-dom\n * @artifact-kind test\n * @input-manifest example\n * @source-package example\n * @source-input example\n * @source-interface Example\n */\nmodule example.Test.";
+    header_diagnostics("example.terl", "test", lines, []) == []
+        and not header_contains(
+            header_lines(["/** Docs */", "module example.", "// @generated true"]),
+            "@generated true",
+        ).
 
 @test
 pub repository_review_surface_is_complete(): Bool ->

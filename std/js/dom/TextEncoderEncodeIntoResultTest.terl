@@ -1,3 +1,6 @@
+import std.js.Dom.TextEncoderEncodeIntoResult.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TextEncoderEncodeIntoResult
  */
 module std.js.Dom.TextEncoderEncodeIntoResultTest.
-
-import std.js.Dom.TextEncoderEncodeIntoResult.
-import std.js.Number.{JsNumber}.
 
 pub read_typechecks(receiver: TextEncoderEncodeIntoResult): JsNumber ->
     receiver.read().

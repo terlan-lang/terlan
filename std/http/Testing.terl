@@ -1,10 +1,10 @@
+import std.core.Option.
+import std.http.{Request, Response, Router}.
+
 /**
  * VM-owned, in-process HTTP dispatch for application tests.
  */
 module std.http.Testing.
-
-import std.core.Option.
-import std.http.{Request, Response, Router}.
 
 /**
  * Executes a router's callbacks in request-owned scopes without opening a socket.

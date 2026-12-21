@@ -1,3 +1,6 @@
+import std.js.Dom.EncodedVideoChunkInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface EncodedVideoChunkInit
  */
 module std.js.Dom.EncodedVideoChunkInitTest.
-
-import std.js.Dom.EncodedVideoChunkInit.
-import std.js.Number.{JsNumber}.
 
 pub duration_typechecks(receiver: EncodedVideoChunkInit): std.core.Option[JsNumber] ->
     receiver.duration().

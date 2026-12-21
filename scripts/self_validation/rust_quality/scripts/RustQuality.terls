@@ -1,9 +1,4 @@
 #!/usr/bin/env -S terlc run
-
-/**
- * Dispatches repository Rust structural-quality validation through one sealed
- * Terlan AOT image.
- */
 import rust_quality.SourceInventory.{repository_root, self_test as inventory_self_test}.
 import rust_quality.{ApiBoundary, BuildGraphBoundary, BuildGraphPolicy, BuildGraphTimings, CanonicalTypes, CargoMetadata, CompilationInputs, DependencyImpact, DependencyImpactCargo, DependencyImpactGraph, DependencyImpactSource, DocsLight, FileHeadroom, LintAllowances, ModuleStructure, StructureTimings, WorkspacePolicy}.
 import std.collections.List.
@@ -11,6 +6,11 @@ import std.core.Option.{None, Some}.
 import std.core.{Int, String, Unit}.
 import std.io.Console.{eprintln, println}.
 import std.system.Arguments.{count, get}.
+
+/**
+ * Dispatches repository Rust structural-quality validation through one sealed
+ * Terlan AOT image.
+ */
 
 arguments_at(index: Int, total: Int, output: List[String]): List[String] ->
     if {

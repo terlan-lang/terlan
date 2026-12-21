@@ -1,3 +1,5 @@
+import std.js.Dom.SVGMatrix.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface SVGMatrix
  */
 module std.js.Dom.SVGMatrixTest.
-
-import std.js.Dom.SVGMatrix.

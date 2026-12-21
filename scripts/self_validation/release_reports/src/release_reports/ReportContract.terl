@@ -1,12 +1,12 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.data.Json.
+
 /**
  * Internal report kinds are stable. The producer and its readers ship together.
  * A kind distinguishes outcomes even when their JSON fields happen to overlap.
  */
 module release_reports.ReportContract.
-
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Ok}.
-import std.data.Json.
 
 @pure
 pub memory_model(): String -> "terlan.vm-multicore-memory-model".

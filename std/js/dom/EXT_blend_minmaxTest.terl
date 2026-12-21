@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_blend_minmax.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_blend_minmax
  */
 module std.js.Dom.EXT_blend_minmaxTest.
-
-import std.js.Dom.EXT_blend_minmax.

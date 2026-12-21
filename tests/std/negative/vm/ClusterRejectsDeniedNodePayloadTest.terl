@@ -1,7 +1,7 @@
-module std.vm.Cluster.ClusterRejectsDeniedNodePayloadTest.
-
 import std.vm.Cluster.
 import std.vm.Cluster.{SendAcrossNode, SendResult, Session}.
+
+module std.vm.Cluster.ClusterRejectsDeniedNodePayloadTest.
 
 pub struct LocalOnlyPayload {
     value: Int,

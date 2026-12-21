@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Bar, Block, Underscore}.
+
 /**
  * The `caret-shape` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the shape
  * of the insertion caret, the visible marker that appears in editable elements to indicate where
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.CaretShape.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Bar, Block, Underscore}.
 
 pub struct Property {
     caret_shape: Auto | Bar | Block | Underscore | Inherit | Initial | Unset | Revert | RevertLayer,

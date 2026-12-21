@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLShader.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLShader
  */
 module std.js.Dom.WebGLShaderTest.
-
-import std.js.Dom.WebGLShader.

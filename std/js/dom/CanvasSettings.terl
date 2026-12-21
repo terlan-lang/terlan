@@ -1,3 +1,5 @@
+import std.js.Dom.{CanvasRenderingContext2DSettings}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasSettings
  */
 module std.js.Dom.CanvasSettings.
-
-import std.js.Dom.{CanvasRenderingContext2DSettings}.
 
 pub opaque type CanvasSettings.
 

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DataTransferItem.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DataTransferItem
  */
 module std.js.Dom.DataTransferItemTest.
-
-import std.core.{Option}.
-import std.js.Dom.DataTransferItem.
-import std.js.String.{JsString}.
 
 pub kind_typechecks(receiver: DataTransferItem): JsString ->
     receiver.kind().

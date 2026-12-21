@@ -1,3 +1,5 @@
+import std.js.Dom.BufferSource.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface BufferSource
  */
 module std.js.Dom.BufferSourceTest.
-
-import std.js.Dom.BufferSource.

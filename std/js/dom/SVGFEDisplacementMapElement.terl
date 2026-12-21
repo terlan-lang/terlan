@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGFEDisplacementMapElement
  */
 module std.js.Dom.SVGFEDisplacementMapElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEDisplacementMapElement`** interface corresponds to the feDisplacementMap element.

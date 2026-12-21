@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{UIEvent, Window}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface UIEvent
  */
 module std.js.Dom.UIEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.{UIEvent, Window}.
-import std.js.Number.{JsNumber}.
 
 pub detail_typechecks(receiver: UIEvent): JsNumber ->
     receiver.detail().

@@ -1,3 +1,5 @@
+import std.js.Dom.MediaError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaError
  */
 module std.js.Dom.MediaErrorTest.
-
-import std.js.Dom.MediaError.
 
 pub code_typechecks(receiver: MediaError): std.js.Number.JsNumber ->
     receiver.code().

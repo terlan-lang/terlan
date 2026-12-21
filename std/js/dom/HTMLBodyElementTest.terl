@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBodyElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLBodyElement
  */
 module std.js.Dom.HTMLBodyElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBodyElement}.
-import std.js.String.{JsString}.
 
 pub a_link_typechecks(receiver: HTMLBodyElement): JsString ->
     receiver.a_link().

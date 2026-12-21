@@ -1,3 +1,5 @@
+import std.js.Dom.WakeLockSentinelEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WakeLockSentinelEventMap
  */
 module std.js.Dom.WakeLockSentinelEventMapTest.
-
-import std.js.Dom.WakeLockSentinelEventMap.
 
 pub release_typechecks(receiver: WakeLockSentinelEventMap): std.js.Dom.Event ->
     receiver.release().

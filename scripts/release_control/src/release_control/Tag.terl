@@ -1,12 +1,12 @@
-/**
- * Validates the immutable release tag independently of later main commits.
- */
-module release_control.Tag.
-
 import release_control.{Support, Version}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.File.
+
+/**
+ * Validates the immutable release tag independently of later main commits.
+ */
+module release_control.Tag.
 
 /**
  * Reads the version only from the workspace package table.

@@ -1,3 +1,5 @@
+import std.js.ImportMeta.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ImportMeta
  */
 module std.js.ImportMetaTest.
-
-import std.js.ImportMeta.

@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMRectReadOnly, EventListenerOrEventListenerObject, NodeListOf, SVGAnimatedLength, SVGCircleElement, SVGElement, SVGEllipseElement, SVGImageElement, SVGLineElement, SVGPathElement, SVGPolygonElement, SVGPolylineElement, SVGRectElement, SVGTextElement, SVGTransform, SVGUseElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGSVGElement
  */
 module std.js.Dom.SVGSVGElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMRectReadOnly, EventListenerOrEventListenerObject, NodeListOf, SVGAnimatedLength, SVGCircleElement, SVGElement, SVGEllipseElement, SVGImageElement, SVGLineElement, SVGPathElement, SVGPolygonElement, SVGPolylineElement, SVGRectElement, SVGTextElement, SVGTransform, SVGUseElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGSVGElement`** interface provides access to the properties of svg elements, as well as methods to manipulate them.

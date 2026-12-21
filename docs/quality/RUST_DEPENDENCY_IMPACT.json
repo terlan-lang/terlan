@@ -5,7 +5,7 @@
     "target_dependents": 9
   },
   "dependency_fanout_policy": {
-    "external_non_optional_normal_dependencies": 49,
+    "external_non_optional_normal_dependencies": 48,
     "maximum_external_non_optional_normal_dependencies": 50,
     "maximum_resolved_duplicate_families": 34,
     "milestone": "0.0.9",
@@ -829,7 +829,7 @@
     },
     {
       "name": "bin",
-      "physical_lines": 1633,
+      "physical_lines": 1650,
       "rust_files": 14
     },
     {
@@ -839,12 +839,12 @@
     },
     {
       "name": "commands",
-      "physical_lines": 175558,
-      "rust_files": 503
+      "physical_lines": 174681,
+      "rust_files": 502
     },
     {
       "name": "compiler",
-      "physical_lines": 226611,
+      "physical_lines": 226712,
       "rust_files": 653
     },
     {
@@ -879,13 +879,13 @@
     },
     {
       "name": "quality",
-      "physical_lines": 43477,
+      "physical_lines": 43476,
       "rust_files": 131
     },
     {
       "name": "root:",
-      "physical_lines": 146639,
-      "rust_files": 708
+      "physical_lines": 148352,
+      "rust_files": 710
     },
     {
       "name": "root:accelerator_contract",
@@ -984,7 +984,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 151932,
+      "physical_lines": 151933,
       "rust_files": 524
     },
     {
@@ -1361,12 +1361,12 @@
     },
     {
       "name": "commands",
-      "physical_lines": 68541,
-      "rust_files": 262
+      "physical_lines": 67872,
+      "rust_files": 261
     },
     {
       "name": "compiler",
-      "physical_lines": 68786,
+      "physical_lines": 68813,
       "rust_files": 269
     },
     {
@@ -1396,7 +1396,7 @@
     },
     {
       "name": "quality",
-      "physical_lines": 24526,
+      "physical_lines": 24538,
       "rust_files": 110
     },
     {
@@ -1446,7 +1446,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87115,
+      "physical_lines": 87120,
       "rust_files": 369
     },
     {
@@ -1695,17 +1695,6 @@
           "features": [],
           "kind": "normal",
           "name": "cssparser",
-          "optional": false
-        },
-        {
-          "default_features": false,
-          "external": true,
-          "features": [
-            "indexmap",
-            "norway"
-          ],
-          "kind": "normal",
-          "name": "docker-compose-types",
           "optional": false
         },
         {
@@ -2050,6 +2039,14 @@
           "features": [],
           "kind": "normal",
           "name": "terlan-data-native",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-dev-dependencies",
           "optional": false
         },
         {
@@ -2475,6 +2472,38 @@
         }
       ],
       "package": "terlan-data-native"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "dev",
+          "name": "tempfile",
+          "optional": false
+        },
+        {
+          "default_features": false,
+          "external": true,
+          "features": [
+            "indexmap",
+            "norway"
+          ],
+          "kind": "normal",
+          "name": "docker-compose-types",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "serde_yaml",
+          "optional": false
+        }
+      ],
+      "package": "terlan-dev-dependencies"
     },
     {
       "dependencies": [
@@ -3826,6 +3855,7 @@
         "terl-docs",
         "terlan-archive",
         "terlan-data-native",
+        "terlan-dev-dependencies",
         "terlan-grammar",
         "terlan-grammar-validation",
         "terlan-http-native",
@@ -3882,6 +3912,13 @@
         "terlan",
         "terlan-http-native",
         "terlan-std-native"
+      ]
+    },
+    {
+      "direct_dependencies": [],
+      "name": "terlan-dev-dependencies",
+      "reverse_dependents": [
+        "terlan"
       ]
     },
     {

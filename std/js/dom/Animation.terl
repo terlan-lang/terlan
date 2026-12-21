@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CSSNumberish, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface Animation
  */
 module std.js.Dom.Animation.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CSSNumberish, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`Animation`** interface of the Web Animations API represents a single animation player and provides playback controls and a timeline for an animation node or source.

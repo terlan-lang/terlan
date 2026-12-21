@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLQuoteElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLQuoteElement
  */
 module std.js.Dom.HTMLQuoteElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLQuoteElement}.
-import std.js.String.{JsString}.
 
 pub cite_typechecks(receiver: HTMLQuoteElement): JsString ->
     receiver.cite().

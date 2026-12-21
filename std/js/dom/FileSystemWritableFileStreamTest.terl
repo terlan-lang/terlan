@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.FileSystemWritableFileStream.
+import std.js.Number.{JsNumber}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface FileSystemWritableFileStream
  */
 module std.js.Dom.FileSystemWritableFileStreamTest.
-
-import std.core.{Unit}.
-import std.js.Dom.FileSystemWritableFileStream.
-import std.js.Number.{JsNumber}.
-import std.js.{Promise}.
 
 pub seek_typechecks(receiver: FileSystemWritableFileStream, position: JsNumber): Promise[Unit] ->
     receiver.seek(position).

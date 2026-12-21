@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMHighResTimeStamp}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface VideoFrameCallbackMetadata
  */
 module std.js.Dom.VideoFrameCallbackMetadata.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMHighResTimeStamp}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type VideoFrameCallbackMetadata.
 

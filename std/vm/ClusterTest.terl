@@ -1,11 +1,11 @@
-module std.vm.ClusterTest.
-
 import std.collections.{Map, Set}.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_uint_be}.
 import std.vm.Cluster.
 import std.vm.Cluster.{AcceptResult, Accepted, AcknowledgeResult, Active, AlreadyConnected, AtMostOnce, Connected, Degraded, Delivery, DisconnectEvent, DisconnectReason, DisconnectResult, Disconnected, Duplicate, Fenced, Frame, Healthy, HeartbeatTimeout, InboundOutcome, Left, LocalClose, Membership, Missing, NeedsAck, Node, OutOfOrder, Profile, ReconnectOutcome, ReconnectResult, Reconnected, RemoteClose, SendAcrossNode, SendResult, Session, SessionFenced, SessionState, TransportFailure, Unreachable}.
+
+module std.vm.ClusterTest.
 
 transfer_value[T](message: SendAcrossNode[T]): T ->
     message.transfer().

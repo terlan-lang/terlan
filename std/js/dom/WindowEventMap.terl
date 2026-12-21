@@ -1,3 +1,5 @@
+import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WindowEventMap
  */
 module std.js.Dom.WindowEventMap.
-
-import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
 
 pub opaque type WindowEventMap.
 

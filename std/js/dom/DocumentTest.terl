@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Attr, Document, Element, ElementCreationOptions, EventListenerOrEventListenerObject, HTMLAnchorElement, HTMLCollectionOf, HTMLElement, HTMLEmbedElement, Node, Range}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, Null, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface Document
  */
 module std.js.Dom.DocumentTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Attr, Document, Element, ElementCreationOptions, EventListenerOrEventListenerObject, HTMLAnchorElement, HTMLCollectionOf, HTMLElement, HTMLEmbedElement, Node, Range}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, Null, Promise}.
 
 pub url_typechecks(receiver: Document): JsString ->
     receiver.url().

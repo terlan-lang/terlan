@@ -1,3 +1,6 @@
+import std.js.Dom.DOMRectReadOnly.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DOMRectReadOnly
  */
 module std.js.Dom.DOMRectReadOnlyTest.
-
-import std.js.Dom.DOMRectReadOnly.
-import std.js.Number.{JsNumber}.
 
 pub bottom_typechecks(receiver: DOMRectReadOnly): JsNumber ->
     receiver.bottom().

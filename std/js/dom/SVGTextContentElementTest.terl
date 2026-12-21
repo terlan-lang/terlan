@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMPoint, EventListenerOrEventListenerObject, SVGTextContentElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGTextContentElement
  */
 module std.js.Dom.SVGTextContentElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMPoint, EventListenerOrEventListenerObject, SVGTextContentElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub length_adjust_typechecks(receiver: SVGTextContentElement): std.js.Dom.SVGAnimatedEnumeration ->
     receiver.length_adjust().

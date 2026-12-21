@@ -1,9 +1,3 @@
-/**
- * Roadmap gate orchestration in Terlan. Unimplemented milestones fail and
- * retain a report instead of pretending that passing schema tests closes them.
- */
-module llm_native.Gate.
-
 import llm_native.{Baseline, Evidence, QueryGate, SnapshotGate}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -14,6 +8,12 @@ import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
 import std.time.Clock.
+
+/**
+ * Roadmap gate orchestration in Terlan. Unimplemented milestones fail and
+ * retain a report instead of pretending that passing schema tests closes them.
+ */
+module llm_native.Gate.
 
 /**
  * Exact harness acceptance inventory; each name is checked in compiler results.

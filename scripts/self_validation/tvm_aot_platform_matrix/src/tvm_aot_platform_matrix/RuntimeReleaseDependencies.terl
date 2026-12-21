@@ -1,9 +1,3 @@
-/**
- * Validates that release runtime crates are both direct dependencies and
- * resolved in the committed Cargo lockfile.
- */
-module tvm_aot_platform_matrix.RuntimeReleaseDependencies.
-
 import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +5,12 @@ import std.core.{Option, String, Unit}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.{read_text}.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
+
+/**
+ * Validates that release runtime crates are both direct dependencies and
+ * resolved in the committed Cargo lockfile.
+ */
+module tvm_aot_platform_matrix.RuntimeReleaseDependencies.
 
 struct Requirement {
     name: String,

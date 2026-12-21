@@ -1,3 +1,5 @@
+import std.js.Dom.NavigatorLocks.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NavigatorLocks
  */
 module std.js.Dom.NavigatorLocksTest.
-
-import std.js.Dom.NavigatorLocks.
 
 pub locks_typechecks(receiver: NavigatorLocks): std.js.Dom.LockManager ->
     receiver.locks().

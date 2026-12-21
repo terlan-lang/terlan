@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, PaymentResponse}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface PaymentResponse
  */
 module std.js.Dom.PaymentResponseTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, PaymentResponse}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub method_name_typechecks(receiver: PaymentResponse): JsString ->
     receiver.method_name().

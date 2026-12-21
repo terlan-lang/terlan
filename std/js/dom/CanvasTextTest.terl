@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.CanvasText.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface CanvasText
  */
 module std.js.Dom.CanvasTextTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.CanvasText.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub fill_text_typechecks(
     receiver: CanvasText,

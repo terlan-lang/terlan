@@ -9,26 +9,26 @@ committed so normal builds do not need network or npm discovery.
 - Provide browser DOM bindings under `std.js.Dom`.
 - Keep generated Terlan names idiomatic while preserving JavaScript runtime
   mappings.
-- Record generated interfaces and summaries needed by import/type checking.
+- Record the source and test paths for each binding in the manifest.
 - Keep the seed DOM surface intentionally small and reproducible.
 
 ## Public Surface
 
 - `std.js.Dom.Document`: generated document wrapper functions.
 - `std.js.Dom.HtmlElement`: generated HTML element wrapper functions.
-- `*.terli`: generated interface summaries for DOM modules.
+- Each generated module has a companion `*Test.terl` file.
 
 ## Core Model
 
 The DOM generator reads pinned TypeScript declarations, maps supported shapes
-into Terlan source/interfaces, and records skipped shapes in manifests. The
+into Terlan modules, and records skipped shapes in manifests. The
 compiler then treats these files like any other std module while target-profile
 validation enforces that DOM imports require `js.browser`.
 
 The main flow is:
 
 1. Parse pinned TypeScript DOM declarations through the selected JS tooling.
-2. Generate Terlan module and interface files under `std/js/dom`.
+2. Generate Terlan modules and their tests under `std/js/dom`.
 3. Commit the generated outputs and manifests.
 4. Validate generated outputs through stdlib and JS target gates.
 

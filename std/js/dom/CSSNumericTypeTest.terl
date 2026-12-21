@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CSSNumericType.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSNumericType
  */
 module std.js.Dom.CSSNumericTypeTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSSNumericType.
-import std.js.Number.{JsNumber}.
 
 pub angle_typechecks(receiver: CSSNumericType): Option[JsNumber] ->
     receiver.angle().

@@ -1,3 +1,5 @@
+import std.js.Dom.SVGNumber.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGNumber
  */
 module std.js.Dom.SVGNumberTest.
-
-import std.js.Dom.SVGNumber.
 
 pub value_typechecks(receiver: SVGNumber): std.js.Number.JsNumber ->
     receiver.value().

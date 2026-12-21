@@ -1,8 +1,3 @@
-/**
- * Release supply-chain provenance and security-boundary closeout.
- */
-module release_closeout.SupplyChain.
-
 import release_closeout.SupplyChainMetadata.Inventory.
 import release_closeout.Support.Candidate.
 import release_closeout.{SupplyChainMetadata, Support}.
@@ -14,6 +9,11 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.println.
 import std.io.{Directory, File}.
+
+/**
+ * Release supply-chain provenance and security-boundary closeout.
+ */
+module release_closeout.SupplyChain.
 
 unsafe_construct(source: String): Bool ->
     String.contains(source, "unsafe {")

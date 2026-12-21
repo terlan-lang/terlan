@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMMatrix}.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface DOMMatrixReadOnly
  */
 module std.js.Dom.DOMMatrixReadOnly.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMMatrix}.
-import std.js.Number.{JsNumber}.
-import std.js.{ArrayBuffer}.
 
 /**
  * The **`DOMMatrixReadOnly`** interface represents a read-only 4×4 matrix, suitable for 2D and 3D operations.

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.StyleSheet.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface StyleSheet
  */
 module std.js.Dom.StyleSheetTest.
-
-import std.core.{Option}.
-import std.js.Dom.StyleSheet.
-import std.js.String.{JsString}.
 
 pub disabled_typechecks(receiver: StyleSheet): Bool ->
     receiver.disabled().

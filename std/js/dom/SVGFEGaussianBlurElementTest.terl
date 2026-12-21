@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEGaussianBlurElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGFEGaussianBlurElement
  */
 module std.js.Dom.SVGFEGaussianBlurElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEGaussianBlurElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub in1_typechecks(receiver: SVGFEGaussianBlurElement): std.js.Dom.SVGAnimatedString ->
     receiver.in1().

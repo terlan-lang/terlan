@@ -1,3 +1,5 @@
+import std.js.Dom.CSSMathMin.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMathMin
  */
 module std.js.Dom.CSSMathMinTest.
-
-import std.js.Dom.CSSMathMin.
 
 pub values_typechecks(receiver: CSSMathMin): std.js.Dom.CSSNumericArray ->
     receiver.values().

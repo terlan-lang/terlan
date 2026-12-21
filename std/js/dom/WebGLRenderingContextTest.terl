@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLRenderingContext.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebGLRenderingContext
  */
 module std.js.Dom.WebGLRenderingContextTest.
-
-import std.js.Dom.WebGLRenderingContext.

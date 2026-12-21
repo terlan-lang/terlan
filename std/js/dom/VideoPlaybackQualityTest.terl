@@ -1,3 +1,6 @@
+import std.js.Dom.VideoPlaybackQuality.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface VideoPlaybackQuality
  */
 module std.js.Dom.VideoPlaybackQualityTest.
-
-import std.js.Dom.VideoPlaybackQuality.
-import std.js.Number.{JsNumber}.
 
 pub corrupted_video_frames_typechecks(receiver: VideoPlaybackQuality): JsNumber ->
     receiver.corrupted_video_frames().

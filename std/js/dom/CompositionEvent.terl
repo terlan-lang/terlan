@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CompositionEvent
  */
 module std.js.Dom.CompositionEvent.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
 
 /**
  * The DOM **`CompositionEvent`** represents events that occur due to the user indirectly entering text.

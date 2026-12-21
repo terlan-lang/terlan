@@ -1,9 +1,3 @@
-/**
- * Typed workspace membership and license admission for release provenance.
- * Dependency package licenses are not the workspace's Apache-2.0 policy.
- */
-module release_closeout.SupplyChainMetadata.
-
 import rust_quality.CargoMetadata.{workspace_packages}.
 import rust_quality.CargoMetadataReceipt.{read}.
 import std.core.Option.{None, Some}.
@@ -11,6 +5,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.String.{replace}.
 import std.core.{Option, Result}.
 import std.data.Json.{Json, parse, stringify}.
+
+/**
+ * Typed workspace membership and license admission for release provenance.
+ * Dependency package licenses are not the workspace's Apache-2.0 policy.
+ */
+module release_closeout.SupplyChainMetadata.
 
 /**
  * One admitted Make-owned document supplies the SBOM bytes and license count.

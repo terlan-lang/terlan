@@ -1,3 +1,5 @@
+import std.js.Dom.QueuingStrategyInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface QueuingStrategyInit
  */
 module std.js.Dom.QueuingStrategyInitTest.
-
-import std.js.Dom.QueuingStrategyInit.
 
 pub high_water_mark_typechecks(receiver: QueuingStrategyInit): std.js.Number.JsNumber ->
     receiver.high_water_mark().

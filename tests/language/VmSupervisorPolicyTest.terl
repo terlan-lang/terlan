@@ -1,7 +1,7 @@
-module tests.language.VmSupervisorPolicyTest.
-
 import std.test.Test.{assert_equal}.
 import std.vm.Supervisor.{OneForAll, OneForOne, Permanent, RestForOne, Temporary, Transient, restart_backoff, shutdown_expired, within_intensity}.
+
+module tests.language.VmSupervisorPolicyTest.
 
 @test
 pub restart_strategies_select_ordered_children(): Bool ->

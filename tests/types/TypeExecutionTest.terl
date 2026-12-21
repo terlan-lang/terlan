@@ -1,8 +1,8 @@
-module tests.types.TypeExecutionTest.
-
 import std.collections.List.
 import std.core.Unit.
 import std.vm.{BitString, Bytes}.
+
+module tests.types.TypeExecutionTest.
 
 identity[T](value: T): T ->
     value.

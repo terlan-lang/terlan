@@ -1,3 +1,5 @@
+import std.js.Dom.CSSMatrixComponent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSMatrixComponent
  */
 module std.js.Dom.CSSMatrixComponentTest.
-
-import std.js.Dom.CSSMatrixComponent.
 
 pub matrix_typechecks(receiver: CSSMatrixComponent): std.js.Dom.DOMMatrix ->
     receiver.matrix().

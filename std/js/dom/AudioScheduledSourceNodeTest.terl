@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioScheduledSourceNode, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface AudioScheduledSourceNode
  */
 module std.js.Dom.AudioScheduledSourceNodeTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AudioScheduledSourceNode, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub start_typechecks(receiver: AudioScheduledSourceNode, when_: Option[JsNumber]): Unit ->
     receiver.start(when_).

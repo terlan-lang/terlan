@@ -1,3 +1,5 @@
+import std.js.Dom.ResizeObserverCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ResizeObserverCallback
  */
 module std.js.Dom.ResizeObserverCallbackTest.
-
-import std.js.Dom.ResizeObserverCallback.

@@ -1,3 +1,5 @@
+import std.js.Dom.EXT_float_blend.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EXT_float_blend
  */
 module std.js.Dom.EXT_float_blendTest.
-
-import std.js.Dom.EXT_float_blend.

@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.ReadableByteStreamController.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ReadableByteStreamController
  */
 module std.js.Dom.ReadableByteStreamControllerTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.ReadableByteStreamController.
 
 pub byob_request_typechecks(
     receiver: ReadableByteStreamController,

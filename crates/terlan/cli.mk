@@ -446,19 +446,7 @@ http-acme-live-check:
 	target/debug/terlc test scripts/self_validation/HttpAcmeLiveTest.terl
 
 web-compose-check:
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_accepts_postgres_dev_service -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_accepts_long_loopback_postgres_port -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_accepts_list_form_postgres_environment -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_empty_map_form_postgres_environment -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_empty_list_form_postgres_environment -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_malformed_yaml -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_missing_postgres_service -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_disabled_postgres_healthcheck -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_postgres_healthcheck_without_test -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_postgres_healthcheck_none_test -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_postgres_without_healthcheck -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::validate_project_compose_rejects_public_postgres_port_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::dev_dependencies::compose_test::docker_compose_up_command_targets_postgres_service_only -- --exact
+	$(RUST_TEST) -p terlan-dev-dependencies --lib
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_accepts_adjacent_postgres_compose -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_rejects_invalid_adjacent_postgres_compose -- --exact
 

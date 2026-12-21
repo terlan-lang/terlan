@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{BarProp, Element, EventListenerOrEventListenerObject, Navigator, ScrollToOptions, Window, WindowProxy}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Window
  */
 module std.js.Dom.WindowTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{BarProp, Element, EventListenerOrEventListenerObject, Navigator, ScrollToOptions, Window, WindowProxy}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub client_information_typechecks(receiver: Window): Navigator ->
     receiver.client_information().

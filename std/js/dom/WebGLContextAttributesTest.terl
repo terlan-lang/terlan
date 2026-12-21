@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.WebGLContextAttributes.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WebGLContextAttributes
  */
 module std.js.Dom.WebGLContextAttributesTest.
-
-import std.core.{Option}.
-import std.js.Dom.WebGLContextAttributes.
 
 pub alpha_typechecks(receiver: WebGLContextAttributes): Option[Bool] ->
     receiver.alpha().

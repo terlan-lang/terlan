@@ -14,7 +14,7 @@ for Terlan-native bridge types such as `JsString`, `Array`, `Promise`, and
 - Record generated binding inputs and skipped declarations.
 - Preserve TypeScript declaration documentation on generated Terlan wrappers
   whenever the source declaration supplies JSDoc.
-- Preserve deterministic generated sources and summaries for release builds.
+- Preserve deterministic generated sources, tests, and manifests for release builds.
 - Treat every unsupported TypeScript declaration as a reviewed skip entry with
   a stable source, reason, and detail.
 
@@ -49,8 +49,8 @@ Important invariants:
 - `std.js` APIs are rejected for non-JS targets.
 - DOM APIs require a browser-capable target profile.
 - Supported TypeScript declarations are included in committed Terlan sources.
-- Supported TypeScript JSDoc is copied into generated `.terl`, `.terli`, and
-  `.typi` artifacts instead of being discarded.
+- Generated `.terl` modules retain the original TypeScript JSDoc.
+  The compiler derives interfaces from these modules.
 - Unsupported TypeScript shapes are skipped with stable manifest diagnostics.
 - Missing TypeScript declarations without a corresponding generated module or
   skip row are generator defects.

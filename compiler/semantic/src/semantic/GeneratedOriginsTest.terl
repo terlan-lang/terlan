@@ -1,8 +1,3 @@
-/**
- * Generated receiver defaults retain their exact checked source declaration.
- */
-module semantic.GeneratedOriginsTest.
-
 import semantic.{Catalog, JsonRules, Query, Snapshot}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
+
+/**
+ * Generated receiver defaults retain their exact checked source declaration.
+ */
+module semantic.GeneratedOriginsTest.
 
 text(value: Json, key: String): String ->
     case JsonRules.text(value, key) {

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.IDBObjectStoreParameters.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface IDBObjectStoreParameters
  */
 module std.js.Dom.IDBObjectStoreParametersTest.
-
-import std.core.{Option}.
-import std.js.Dom.IDBObjectStoreParameters.
-import std.js.String.{JsString}.
 
 pub auto_increment_typechecks(receiver: IDBObjectStoreParameters): Option[Bool] ->
     receiver.auto_increment().

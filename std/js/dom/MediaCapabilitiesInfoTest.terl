@@ -1,3 +1,5 @@
+import std.js.Dom.MediaCapabilitiesInfo.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaCapabilitiesInfo
  */
 module std.js.Dom.MediaCapabilitiesInfoTest.
-
-import std.js.Dom.MediaCapabilitiesInfo.
 
 pub power_efficient_typechecks(receiver: MediaCapabilitiesInfo): Bool ->
     receiver.power_efficient().

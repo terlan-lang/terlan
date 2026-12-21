@@ -1,3 +1,6 @@
+import std.js.Dom.HashChangeEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface HashChangeEvent
  */
 module std.js.Dom.HashChangeEventTest.
-
-import std.js.Dom.HashChangeEvent.
-import std.js.String.{JsString}.
 
 pub new_url_typechecks(receiver: HashChangeEvent): JsString ->
     receiver.new_url().

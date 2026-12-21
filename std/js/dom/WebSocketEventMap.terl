@@ -1,3 +1,5 @@
+import std.js.Dom.{Event}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebSocketEventMap
  */
 module std.js.Dom.WebSocketEventMap.
-
-import std.js.Dom.{Event}.
 
 pub opaque type WebSocketEventMap.
 

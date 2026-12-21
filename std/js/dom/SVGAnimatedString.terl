@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedString
  */
 module std.js.Dom.SVGAnimatedString.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`SVGAnimatedString`** interface represents string attributes which can be animated from each SVG declaration.

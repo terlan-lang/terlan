@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+import std.js.{Array, Float32Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PeriodicWaveOptions
  */
 module std.js.Dom.PeriodicWaveOptions.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
-import std.js.{Array, Float32Array}.
 
 pub opaque type PeriodicWaveOptions.
 

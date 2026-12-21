@@ -1,3 +1,5 @@
+import std.core.{Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface External
  */
 module std.js.Dom.External.
-
-import std.core.{Unit}.
 
 /**
  * @deprecated

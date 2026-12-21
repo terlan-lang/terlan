@@ -1,3 +1,5 @@
+import std.js.Dom.WebkitURL.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface webkitURL
  */
 module std.js.Dom.WebkitURLTest.
-
-import std.js.Dom.WebkitURL.

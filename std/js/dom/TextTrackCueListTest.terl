@@ -1,3 +1,5 @@
+import std.js.Dom.TextTrackCueList.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextTrackCueList
  */
 module std.js.Dom.TextTrackCueListTest.
-
-import std.js.Dom.TextTrackCueList.
 
 pub length_typechecks(receiver: TextTrackCueList): std.js.Number.JsNumber ->
     receiver.length().

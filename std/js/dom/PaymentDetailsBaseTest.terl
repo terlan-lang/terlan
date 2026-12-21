@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.PaymentDetailsBase.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PaymentDetailsBase
  */
 module std.js.Dom.PaymentDetailsBaseTest.
-
-import std.core.{Option}.
-import std.js.Dom.PaymentDetailsBase.
-import std.js.{Array}.
 
 pub display_items_typechecks(receiver: PaymentDetailsBase): Option[Array[std.js.Dom.PaymentItem]] ->
     receiver.display_items().

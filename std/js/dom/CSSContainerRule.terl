@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSContainerRule
  */
 module std.js.Dom.CSSContainerRule.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`CSSContainerRule`** interface represents a single CSS @container rule.

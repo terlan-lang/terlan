@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Ease, EaseIn, EaseInOut, EaseOut, Linear, StepEnd, StepStart}.
+
 /**
  * The `transition-timing-function` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * sets how intermediate values are calculated for CSS properties being affected by a [transition
@@ -55,9 +58,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TransitionTimingFunction.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Ease, EaseIn, EaseInOut, EaseOut, Linear, StepEnd, StepStart}.
 
 pub struct Property {
     transition_timing_function: Linear | Ease | EaseIn | EaseOut | EaseInOut | StepStart | StepEnd | Inherit | Initial | Unset | Revert | RevertLayer,

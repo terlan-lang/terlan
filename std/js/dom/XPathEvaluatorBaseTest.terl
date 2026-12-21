@@ -1,3 +1,6 @@
+import std.js.Dom.{Node, XPathEvaluatorBase}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface XPathEvaluatorBase
  */
 module std.js.Dom.XPathEvaluatorBaseTest.
-
-import std.js.Dom.{Node, XPathEvaluatorBase}.
-import std.js.String.{JsString}.
 
 pub create_expression_typechecks(
     receiver: XPathEvaluatorBase,

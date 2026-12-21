@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceNavigation
  */
 module std.js.Dom.PerformanceNavigation.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The legacy **`PerformanceNavigation`** interface represents information about how the navigation to the current document was done.

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
+
 /**
  * The `border-style` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -57,9 +60,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
 
 pub type Component =
       None

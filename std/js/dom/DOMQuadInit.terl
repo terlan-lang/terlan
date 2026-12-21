@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMPointInit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DOMQuadInit
  */
 module std.js.Dom.DOMQuadInit.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMPointInit}.
 
 pub opaque type DOMQuadInit.
 

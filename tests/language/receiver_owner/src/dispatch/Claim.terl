@@ -1,6 +1,6 @@
-module dispatch.Claim.
-
 import dispatch.Witness.{Witness}.
+
+module dispatch.Claim.
 
 /**
  * Carries a typed amount back through the witness provider.

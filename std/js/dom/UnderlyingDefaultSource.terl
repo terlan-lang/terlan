@@ -1,3 +1,5 @@
+import std.core.{Option, Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface UnderlyingDefaultSource
  */
 module std.js.Dom.UnderlyingDefaultSource.
-
-import std.core.{Option, Unit}.
 
 pub opaque type UnderlyingDefaultSource[R].
 

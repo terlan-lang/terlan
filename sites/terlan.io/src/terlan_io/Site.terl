@@ -1,5 +1,3 @@
-module terlan_io.Site.
-
 import css "../../assets/site.css" as SiteStyles.
 import css "../../vendor/angular.css/angular.css" as AngularStyles.
 import file "../../assets/CNAME" as CustomDomain.
@@ -12,6 +10,8 @@ import markdown "../../content/docs/index.terl.md" as Documentation.
 import markdown "../../content/docs/language.terl.md" as LanguageGuide.
 import markdown "../../content/index.terl.md" as Home.
 import std.template.Template.
+
+module terlan_io.Site.
 
 template DocsLayout from "../../templates/docs-layout.terl.html" {
     title: String,

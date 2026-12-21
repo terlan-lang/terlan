@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `rx` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the x-axis, or
  * horizontal, radius of an SVG `ellipse` and the horizontal curve of the corners of an SVG `rect`
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Rx.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     rx: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

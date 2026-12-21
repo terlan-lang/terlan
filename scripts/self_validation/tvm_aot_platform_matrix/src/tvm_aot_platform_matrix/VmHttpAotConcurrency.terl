@@ -1,8 +1,3 @@
-/**
- * Validates fresh VM-owned AOT HTTP concurrency evidence.
- */
-module tvm_aot_platform_matrix.VmHttpAotConcurrency.
-
 import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,6 +7,11 @@ import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
+
+/**
+ * Validates fresh VM-owned AOT HTTP concurrency evidence.
+ */
+module tvm_aot_platform_matrix.VmHttpAotConcurrency.
 
 report_relative(): String -> "target/quality/http-paired-performance.json".
 

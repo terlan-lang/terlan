@@ -1,8 +1,3 @@
-/**
- * Mixed JSON/table output admission and recovery use real bounded producers.
- */
-module release_promotion.OwnerTableTest.
-
 import release_promotion.OwnerArtifacts.Artifact.
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{OwnerArtifacts, OwnerStorage, PreparationOwner}.
@@ -11,6 +6,11 @@ import std.core.{Int, String}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.system.Process.{environment_entry}.
+
+/**
+ * Mixed JSON/table output admission and recovery use real bounded producers.
+ */
+module release_promotion.OwnerTableTest.
 
 table(header: String): Artifact ->
     OwnerArtifacts.declare_tsv("target/quality/baseline.tsv", "TABLE_OUTPUT", header).

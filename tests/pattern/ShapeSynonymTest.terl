@@ -1,6 +1,6 @@
-module tests.pattern.ShapeSynonymTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.pattern.ShapeSynonymTest.
 
 shape Pair(value) = {Atom["pair"], value}.
 

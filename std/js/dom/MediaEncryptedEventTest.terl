@@ -1,3 +1,5 @@
+import std.js.Dom.MediaEncryptedEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaEncryptedEvent
  */
 module std.js.Dom.MediaEncryptedEventTest.
-
-import std.js.Dom.MediaEncryptedEvent.
 
 pub init_data_typechecks(receiver: MediaEncryptedEvent): std.core.Option[std.js.ArrayBuffer] ->
     receiver.init_data().

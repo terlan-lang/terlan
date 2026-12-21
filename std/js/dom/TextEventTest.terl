@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.TextEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface TextEvent
  */
 module std.js.Dom.TextEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.TextEvent.
-import std.js.String.{JsString}.
 
 pub data_typechecks(receiver: TextEvent): JsString ->
     receiver.data().

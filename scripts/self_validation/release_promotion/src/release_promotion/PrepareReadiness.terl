@@ -1,9 +1,3 @@
-/**
- * Candidate sealing and readiness share an input inventory and recovery graph.
- * The caller holds the preparation flock through both output transactions.
- */
-module release_promotion.PrepareReadiness.
-
 import release_promotion.CandidateInputs.Inputs.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationGraph.{Node, Summary}.
@@ -13,6 +7,12 @@ import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String}.
 import std.io.Console.
+
+/**
+ * Candidate sealing and readiness share an input inventory and recovery graph.
+ * The caller holds the preparation flock through both output transactions.
+ */
+module release_promotion.PrepareReadiness.
 
 struct Binding {
     root: String,

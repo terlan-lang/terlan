@@ -1,3 +1,6 @@
+import std.js.Dom.{DOMHighResTimeStamp}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface LargestContentfulPaint
  */
 module std.js.Dom.LargestContentfulPaint.
-
-import std.js.Dom.{DOMHighResTimeStamp}.
-import std.js.String.{JsString}.
 
 /**
  * The `LargestContentfulPaint` interface provides timing information about the largest image or text paint before user input on a web page.

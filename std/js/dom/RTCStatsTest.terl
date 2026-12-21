@@ -1,3 +1,5 @@
+import std.js.Dom.RTCStats.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCStats
  */
 module std.js.Dom.RTCStatsTest.
-
-import std.js.Dom.RTCStats.
 
 pub id_typechecks(receiver: RTCStats): std.js.String.JsString ->
     receiver.id().

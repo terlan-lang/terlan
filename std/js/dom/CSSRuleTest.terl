@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.CSSRule.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSRule
  */
 module std.js.Dom.CSSRuleTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSSRule.
 
 pub css_text_typechecks(receiver: CSSRule): std.js.String.JsString ->
     receiver.css_text().

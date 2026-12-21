@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Hide, Show}.
+
 /**
  * The `empty-cells` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets whether
  * borders and backgrounds appear around `table` cells that have no visible content.
@@ -20,9 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.EmptyCells.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Hide, Show}.
 
 pub struct Property {
     empty_cells: Show | Hide | Inherit | Initial | Unset | Revert | RevertLayer,

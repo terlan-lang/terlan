@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ResponseInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ResponseInit
  */
 module std.js.Dom.ResponseInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.ResponseInit.
 
 pub status_typechecks(receiver: ResponseInit): Option[std.js.Number.JsNumber] ->
     receiver.status().

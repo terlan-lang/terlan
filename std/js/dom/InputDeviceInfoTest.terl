@@ -1,3 +1,5 @@
+import std.js.Dom.InputDeviceInfo.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface InputDeviceInfo
  */
 module std.js.Dom.InputDeviceInfoTest.
-
-import std.js.Dom.InputDeviceInfo.
 
 pub get_capabilities_typechecks(receiver: InputDeviceInfo): std.js.Dom.MediaTrackCapabilities ->
     receiver.get_capabilities().

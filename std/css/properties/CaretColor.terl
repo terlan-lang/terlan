@@ -1,3 +1,6 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `caret-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the color
  * of the insertion caret, sometimes referred to as the text input cursor. This is the visible
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.CaretColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     caret_color: Auto | Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,5 @@
+import std.js.Dom.DocumentTimelineOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface DocumentTimelineOptions
  */
 module std.js.Dom.DocumentTimelineOptionsTest.
-
-import std.js.Dom.DocumentTimelineOptions.
 
 pub origin_time_typechecks(
     receiver: DocumentTimelineOptions,

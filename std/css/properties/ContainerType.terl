@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{InlineSize, Normal, ScrollState, Size}.
+
 /**
  * The container-type [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies the
  * type of container context used in a container query.
@@ -43,9 +46,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ContainerType.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{InlineSize, Normal, ScrollState, Size}.
 
 pub struct Property {
     container_type: Normal | Size | InlineSize | ScrollState | Inherit | Initial | Unset | Revert | RevertLayer,

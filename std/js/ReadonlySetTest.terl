@@ -1,3 +1,5 @@
+import std.js.ReadonlySet.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadonlySet
  */
 module std.js.ReadonlySetTest.
-
-import std.js.ReadonlySet.
 
 pub has_typechecks[T](receiver: ReadonlySet[T], value: T): Bool ->
     receiver.has(value).

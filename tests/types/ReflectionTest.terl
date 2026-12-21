@@ -1,8 +1,8 @@
-module tests.types.ReflectionTest.
-
 import std.core.Int.{from_string}.
 import std.core.Option.{Option}.
 import std.vm.{Message, Process}.
+
+module tests.types.ReflectionTest.
 
 pub struct First {
     value: Int,

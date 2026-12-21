@@ -1,3 +1,5 @@
+import std.js.Dom.{DOMHighResTimeStamp, PerformanceEventTiming}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceEventTiming
  */
 module std.js.Dom.PerformanceEventTimingTest.
-
-import std.js.Dom.{DOMHighResTimeStamp, PerformanceEventTiming}.
 
 pub cancelable_typechecks(receiver: PerformanceEventTiming): Bool ->
     receiver.cancelable().

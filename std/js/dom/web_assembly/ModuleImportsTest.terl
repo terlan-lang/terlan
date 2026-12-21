@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.ModuleImports.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ModuleImports
  */
 module std.js.Dom.WebAssembly.ModuleImportsTest.
-
-import std.js.Dom.WebAssembly.ModuleImports.

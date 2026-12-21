@@ -1,10 +1,10 @@
-module std.collections.EnumerableTest.
-
 import std.collections.Enumerable.{Enumerable}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 import std.test.Test.{assert_equal}.
+
+module std.collections.EnumerableTest.
 
 value_of(entry: {String, Int}): Int ->
     case entry {

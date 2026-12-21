@@ -1,8 +1,3 @@
-/**
- * Records the deterministic CQ-3 clean and incremental build timing matrix.
- */
-module rust_quality.BuildGraphTimings.
-
 import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
@@ -13,6 +8,11 @@ import std.io.{Directory, File}.
 import std.system.Process.
 import std.system.Process.Command.
 import std.time.Clock.
+
+/**
+ * Records the deterministic CQ-3 clean and incremental build timing matrix.
+ */
+module rust_quality.BuildGraphTimings.
 
 struct Scenario {
     name: String,

@@ -1,9 +1,3 @@
-/**
- * Publication owner for the release-profile managed-list evidence producer.
- * No timing threshold or quiet-host requirement is used for publication.
- */
-module release_promotion.PrepareManagedList.
-
 import release_promotion.OwnerTools.BuildIdentity.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.Owner.
@@ -13,6 +7,12 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
+
+/**
+ * Publication owner for the release-profile managed-list evidence producer.
+ * No timing threshold or quiet-host requirement is used for publication.
+ */
+module release_promotion.PrepareManagedList.
 
 source_inputs(paths: List[String]): List[String] ->
     source_inputs_at(paths, List[String]()).

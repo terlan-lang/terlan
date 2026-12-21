@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{End, Middle, Start}.
+
 /**
  * The `text-anchor` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property aligns a box
  * containing a string of text where the wrapping area is determined from the `inline-size`
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextAnchor.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{End, Middle, Start}.
 
 pub struct Property {
     text_anchor: Start | Middle | End | Inherit | Initial | Unset | Revert | RevertLayer,

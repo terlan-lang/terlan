@@ -1,8 +1,8 @@
-module std.core.MemoryTest.
-
 import std.core.Memory.
 import std.core.Memory.{Inline, Managed}.
 import std.test.Test.{assert_equal}.
+
+module std.core.MemoryTest.
 
 pub struct Pair {
     first: String,

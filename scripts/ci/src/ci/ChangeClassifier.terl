@@ -1,11 +1,11 @@
+import ci.{RustFormatting, TerlanStyle}.
+import std.collections.List.
+import std.core.{Int, String}.
+
 /**
  * Deterministic change classification for hosted validation.
  */
 module ci.ChangeClassifier.
-
-import ci.{RustFormatting, TerlanStyle}.
-import std.collections.List.
-import std.core.{Int, String}.
 
 pub struct Classification {
     source: Bool,

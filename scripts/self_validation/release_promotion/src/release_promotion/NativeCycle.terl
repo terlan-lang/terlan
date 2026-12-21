@@ -1,9 +1,3 @@
-/**
- * Durable accounting for successful native work within one preparation graph.
- * Callers hold the preparation lock until the graph is completed or interrupted.
- */
-module release_promotion.NativeCycle.
-
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{NativeActivity, OwnerNative, OwnerStorage, PreparationOwner}.
 import std.collections.List.{concat}.
@@ -14,6 +8,12 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.
 import std.io.File.{NotFound}.
+
+/**
+ * Durable accounting for successful native work within one preparation graph.
+ * Callers hold the preparation lock until the graph is completed or interrupted.
+ */
+module release_promotion.NativeCycle.
 
 pub path(candidate: String, graph: String): String ->
     String.concat(["target/quality/preparation/", candidate, "/graphs/", graph, ".native.json"]).

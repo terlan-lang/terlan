@@ -1,13 +1,13 @@
-/**
- * Real filesystem transitions exercise generation replacement and recovery.
- */
-module release_promotion.OwnerDirectoryTest.
-
 import release_promotion.{OwnerDirectory, OwnerStorage}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Real filesystem transitions exercise generation replacement and recovery.
+ */
+module release_promotion.OwnerDirectoryTest.
 
 staged(): String -> "target/quality/preparation/candidate/directory.work/output-1.json".
 

@@ -1,3 +1,5 @@
+import std.js.Dom.CookieStoreEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CookieStoreEventMap
  */
 module std.js.Dom.CookieStoreEventMapTest.
-
-import std.js.Dom.CookieStoreEventMap.
 
 pub change_typechecks(receiver: CookieStoreEventMap): std.js.Dom.CookieChangeEvent ->
     receiver.change().

@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{Element, NonDocumentTypeChildNode}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface NonDocumentTypeChildNode
  */
 module std.js.Dom.NonDocumentTypeChildNodeTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Element, NonDocumentTypeChildNode}.
 
 pub next_element_sibling_typechecks(receiver: NonDocumentTypeChildNode): Option[Element] ->
     receiver.next_element_sibling().

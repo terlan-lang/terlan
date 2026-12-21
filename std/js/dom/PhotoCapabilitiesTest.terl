@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{MediaSettingsRange, PhotoCapabilities}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PhotoCapabilities
  */
 module std.js.Dom.PhotoCapabilitiesTest.
-
-import std.core.{Option}.
-import std.js.Dom.{MediaSettingsRange, PhotoCapabilities}.
 
 pub image_height_typechecks(receiver: PhotoCapabilities): Option[MediaSettingsRange] ->
     receiver.image_height().

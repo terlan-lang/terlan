@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.FileSystemFlags.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface FileSystemFlags
  */
 module std.js.Dom.FileSystemFlagsTest.
-
-import std.core.{Option}.
-import std.js.Dom.FileSystemFlags.
 
 pub create_typechecks(receiver: FileSystemFlags): Option[Bool] ->
     receiver.create().

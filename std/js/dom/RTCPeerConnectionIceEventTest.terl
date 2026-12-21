@@ -1,3 +1,5 @@
+import std.js.Dom.RTCPeerConnectionIceEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCPeerConnectionIceEvent
  */
 module std.js.Dom.RTCPeerConnectionIceEventTest.
-
-import std.js.Dom.RTCPeerConnectionIceEvent.
 
 pub candidate_typechecks(
     receiver: RTCPeerConnectionIceEvent,

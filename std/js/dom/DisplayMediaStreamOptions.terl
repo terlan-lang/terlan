@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{MediaTrackConstraints}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DisplayMediaStreamOptions
  */
 module std.js.Dom.DisplayMediaStreamOptions.
-
-import std.core.{Option}.
-import std.js.Dom.{MediaTrackConstraints}.
 
 pub opaque type DisplayMediaStreamOptions.
 

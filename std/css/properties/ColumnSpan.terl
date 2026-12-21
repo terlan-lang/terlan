@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, None}.
+
 /**
  * The `column-span` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property makes it
  * possible for an element to span across all columns when its value is set to `all`.
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ColumnSpan.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, None}.
 
 pub struct Property {
     column_span: None | All | Inherit | Initial | Unset | Revert | RevertLayer,

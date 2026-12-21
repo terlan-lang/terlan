@@ -1,3 +1,5 @@
+import std.js.Dom.AbortController.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AbortController
  */
 module std.js.Dom.AbortControllerTest.
-
-import std.js.Dom.AbortController.
 
 pub signal_typechecks(receiver: AbortController): std.js.Dom.AbortSignal ->
     receiver.signal().

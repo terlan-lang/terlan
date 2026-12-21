@@ -1,9 +1,3 @@
-/**
- * Recoverable output-set publication under the preparation owner's exclusive lock.
- * The prepared ledger seals every staged file before any final name changes.
- */
-module release_promotion.OwnerCommit.
-
 import release_promotion.OwnerNative.Snapshot.
 import release_promotion.{CandidateFiles, OwnerDirectory, OwnerNative, OwnerStorage}.
 import std.collections.List.{List, concat}.
@@ -12,6 +6,12 @@ import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Directory, File, Path}.
+
+/**
+ * Recoverable output-set publication under the preparation owner's exclusive lock.
+ * The prepared ledger seals every staged file before any final name changes.
+ */
+module release_promotion.OwnerCommit.
 
 /**
  * Paths come from the validated producer declaration, never from its ledger.

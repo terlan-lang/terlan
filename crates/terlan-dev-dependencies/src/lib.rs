@@ -1,3 +1,6 @@
+//! Docker Compose lifecycle for compiler commands that run local projects.
+//! Keep this code out of the VM prefix linked into deployed applications.
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -36,6 +39,28 @@ const COMPOSE_FILE_NAMES: &[&str] = &[
     "compose.yaml",
 ];
 
+/// The operation that failed while preparing a local development project.
+#[derive(Debug)]
+pub enum DevDependencyError {
+    Discovery(String),
+    Validation(String),
+    Inspection(String),
+    Startup(String),
+}
+
+impl std::fmt::Display for DevDependencyError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Discovery(message)
+            | Self::Validation(message)
+            | Self::Inspection(message)
+            | Self::Startup(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for DevDependencyError {}
+
 /// Ownership classification for one declared development dependency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum DependencyOwnership {
@@ -49,7 +74,7 @@ enum DependencyOwnership {
 /// Existing Compose containers are classified as external and preserved.
 /// Containers created by this session are removed when the command scope ends.
 #[derive(Debug)]
-pub(crate) struct DevDependencySession {
+pub struct DevDependencySession {
     ownership: DependencyOwnership,
     finished: bool,
 }
@@ -84,7 +109,7 @@ impl DevDependencySession {
     }
 
     /// Completes this session and reports owned-container removal failures.
-    pub(crate) fn finish(mut self) -> Result<(), String> {
+    fn finish(mut self) -> Result<(), String> {
         let command = self.shutdown_command();
         self.finished = true;
         match command {
@@ -109,7 +134,7 @@ impl Drop for DevDependencySession {
 }
 
 /// Finalizes an optional dependency session without hiding cleanup failures.
-pub(crate) fn finish_dependency_session(
+pub fn finish_dependency_session(
     session: Option<DevDependencySession>,
     outcome: ExitCode,
 ) -> ExitCode {
@@ -125,56 +150,32 @@ pub(crate) fn finish_dependency_session(
     }
 }
 
-/// Validates the Docker Compose file in a project root when one exists.
-///
-/// Inputs:
-/// - `project_root`: directory that owns `terlan.toml`.
-///
-/// Output:
-/// - `Ok(())` when no Compose file exists or when the first supported Compose
-///   file validates.
-/// - `Err(String)` when Compose parsing or required service validation fails.
-///
-/// Transformation:
-/// - Uses `docker-compose-types` plus Serde YAML deserialization to parse the
-///   Compose model, then applies only Terlan's strict web-profile Postgres
-///   service contract.
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) fn validate_project_compose(project_root: &Path) -> Result<(), String> {
+/// Validate the first Compose file found in the project root, if any.
+/// Parse it with `docker-compose-types` and check the web profile's Postgres service.
+pub fn validate_project_compose(project_root: &Path) -> Result<(), DevDependencyError> {
     let Some(path) = project_compose_path(project_root) else {
         return Ok(());
     };
-    validate_docker_compose_file(&path)
+    validate_docker_compose_file(&path).map_err(DevDependencyError::Validation)
 }
 
-/// Starts validated project-owned Docker Compose dependencies for dev serve.
-///
-/// Inputs:
-/// - `project_root`: directory that may contain a Docker Compose file.
-///
-/// Output:
-/// - A scoped session when no Compose file exists or Docker Compose reports
-///   the Postgres service healthy within the bounded readiness timeout.
-/// - `Err(String)` when Compose validation fails, Docker is unavailable, or
-///   dependency startup fails.
-///
-/// Transformation:
-/// - Reuses Terlan's strict Compose validation, classifies any existing
-///   container as external, then invokes Docker only for the declared
-///   `postgres` dependency. The returned session preserves external containers
-///   and removes only a container created by this invocation.
-pub(crate) fn start_project_dependencies(
+/// Validate and start the declared Postgres service, waiting for its health check.
+/// An absent Compose file yields an inactive session. Cleanup only removes a
+/// container created by this invocation, preserving existing containers.
+pub fn start_project_dependencies(
     project_root: &Path,
-) -> Result<DevDependencySession, String> {
+) -> Result<DevDependencySession, DevDependencyError> {
     let Some(path) = project_compose_path(project_root) else {
         return Ok(DevDependencySession::inactive());
     };
-    validate_docker_compose_file(&path)?;
-    let existed_before_start = run_compose_inspect(&docker_compose_inspect_command(&path))?;
+    validate_docker_compose_file(&path).map_err(DevDependencyError::Validation)?;
+    let existed_before_start = run_compose_inspect(&docker_compose_inspect_command(&path))
+        .map_err(DevDependencyError::Inspection)?;
     run_compose_up(
         &docker_compose_up_command(&path),
         &docker_compose_logs_command(&path),
-    )?;
+    )
+    .map_err(DevDependencyError::Startup)?;
     Ok(classify_dependency_ownership(existed_before_start, path))
 }
 
@@ -194,25 +195,14 @@ fn classify_dependency_ownership(
     }
 }
 
-/// Starts dependencies declared by the project owning one command input path.
-///
-/// Inputs:
-/// - `path`: project-relative or absolute command input, such as
-///   `db/migrations`.
-///
-/// Output:
-/// - A scoped session when no owning project or Compose file exists, or
-///   dependencies become ready.
-/// - `Err(String)` when project discovery or dependency startup fails.
-///
-/// Transformation:
-/// - Resolves relative inputs against the current directory, walks ancestors
-///   to the nearest `terlan.toml`, and delegates to the same typed Compose
-///   validation and startup path used by `terlc serve`.
-pub(crate) fn start_project_dependencies_for_path(
+/// Walk up from a command input such as `db/migrations` to the nearest
+/// `terlan.toml` and start that project's dependencies. Paths outside a
+/// project return an inactive session.
+pub fn start_project_dependencies_for_path(
     path: &Path,
-) -> Result<DevDependencySession, String> {
-    let Some(project_root) = project_root_for_path(path)? else {
+) -> Result<DevDependencySession, DevDependencyError> {
+    let Some(project_root) = project_root_for_path(path).map_err(DevDependencyError::Discovery)?
+    else {
         return Ok(DevDependencySession::inactive());
     };
     start_project_dependencies(&project_root)
@@ -876,7 +866,5 @@ fn healthcheck_command_is_enabled(command: &str) -> bool {
     !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("NONE")
 }
 
-#[cfg(test)]
-#[path = "serve/compose_test.rs"]
 #[cfg(test)]
 mod compose_test;

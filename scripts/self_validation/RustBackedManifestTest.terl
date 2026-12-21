@@ -1,8 +1,3 @@
-/**
- * Validates Rust-backed std manifest rows against compiler-owned metadata.
- */
-module scripts.self_validation.RustBackedManifestTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -11,6 +6,11 @@ import std.data.Json.{Json, StringFieldRow}.
 import std.io.Console.{println}.
 import std.io.File.{TextFile, read_text, read_text_many}.
 import std.system.Environment.
+
+/**
+ * Validates Rust-backed std manifest rows against compiler-owned metadata.
+ */
+module scripts.self_validation.RustBackedManifestTest.
 
 struct ManifestRow {
     module_name: String,

@@ -1,13 +1,13 @@
-/**
- * One complete candidate inventory for sealing and preparation invalidation.
- */
-module release_promotion.CandidateInputs.
-
 import release_promotion.{CandidateEvidence, CandidateFiles, PublishableDocs}.
 import std.collections.List.{List, is_empty}.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * One complete candidate inventory for sealing and preparation invalidation.
+ */
+module release_promotion.CandidateInputs.
 
 /**
  * Candidate identity read from the retained distribution metadata.

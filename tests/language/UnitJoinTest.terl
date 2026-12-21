@@ -1,8 +1,8 @@
-module tests.language.UnitJoinTest.
-
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 import std.vm.Process.yield_now.
+
+module tests.language.UnitJoinTest.
 
 progress(value: Option[Int], show: Bool): Bool ->
     let status =

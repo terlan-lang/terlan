@@ -1,3 +1,5 @@
+import std.js.Dom.Base64URLString.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface Base64URLString
  */
 module std.js.Dom.Base64URLStringTest.
-
-import std.js.Dom.Base64URLString.

@@ -1,3 +1,5 @@
+import std.js.Dom.GLuint.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface GLuint
  */
 module std.js.Dom.GLuintTest.
-
-import std.js.Dom.GLuint.

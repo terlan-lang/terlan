@@ -1,3 +1,5 @@
+import std.js.Dom.{CSSNumberish}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSScale
  */
 module std.js.Dom.CSSScale.
-
-import std.js.Dom.{CSSNumberish}.
 
 /**
  * The **`CSSScale`** interface of the CSS Typed Object Model API represents the scale() and scale3d() values of the individual transform property in CSS.

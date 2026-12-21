@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{DeviceMotionEventAccelerationInit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DeviceMotionEventInit
  */
 module std.js.Dom.DeviceMotionEventInit.
-
-import std.core.{Option}.
-import std.js.Dom.{DeviceMotionEventAccelerationInit}.
 
 pub opaque type DeviceMotionEventInit.
 

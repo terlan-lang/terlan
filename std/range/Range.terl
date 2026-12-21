@@ -1,3 +1,6 @@
+import std.collections.{Iterator, List}.
+import std.core.Result.{Err, Ok, Result}.
+
 /**
  * Core finite integer range contract.
  *
@@ -6,9 +9,6 @@
  * standard library.
  */
 module std.range.Range.
-
-import std.collections.{Iterator, List}.
-import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Range represents a finite integer range.

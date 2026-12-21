@@ -1,10 +1,10 @@
-module tests.language.VmTcpProgressTest.
-
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Process.{Process}.
 import std.vm.Tcp.{TcpEndOfStream, TcpIoFailed, accept, close, close_listener, connect, listen, local_port, receive, send}.
 import std.vm.{Bytes, Message, Process, Timeout}.
+
+module tests.language.VmTcpProgressTest.
 
 /**
  * Only the port number crosses the mailbox. Both sockets on this side

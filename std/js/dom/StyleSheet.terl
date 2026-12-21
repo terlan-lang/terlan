@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StyleSheet
  */
 module std.js.Dom.StyleSheet.
-
-import std.core.{Option}.
-import std.js.String.{JsString}.
 
 /**
  * An object implementing the `StyleSheet` interface represents a single style sheet.

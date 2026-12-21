@@ -1,7 +1,7 @@
-module tests.language.CaseGenericInferenceTest.
-
 import std.core.Result.{Ok}.
 import std.data.Json.
+
+module tests.language.CaseGenericInferenceTest.
 
 choose(row: Json, first: Bool): Json ->
     let core_type =

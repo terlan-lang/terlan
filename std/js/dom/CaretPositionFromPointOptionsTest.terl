@@ -1,3 +1,5 @@
+import std.js.Dom.CaretPositionFromPointOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CaretPositionFromPointOptions
  */
 module std.js.Dom.CaretPositionFromPointOptionsTest.
-
-import std.js.Dom.CaretPositionFromPointOptions.
 
 pub shadow_roots_typechecks(
     receiver: CaretPositionFromPointOptions,

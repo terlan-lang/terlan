@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.AuthenticationExtensionsLargeBlobInputs.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AuthenticationExtensionsLargeBlobInputs
  */
 module std.js.Dom.AuthenticationExtensionsLargeBlobInputsTest.
-
-import std.core.{Option}.
-import std.js.Dom.AuthenticationExtensionsLargeBlobInputs.
 
 pub read_typechecks(receiver: AuthenticationExtensionsLargeBlobInputs): Option[Bool] ->
     receiver.read().

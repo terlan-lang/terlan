@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Accumulate, Add, Replace}.
+
 /**
  * The `animation-composition` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the `composite operation` to use when multiple animations affect the same property
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationComposition.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Accumulate, Add, Replace}.
 
 pub struct Property {
     animation_composition: Replace | Add | Accumulate | Inherit | Initial | Unset | Revert | RevertLayer,

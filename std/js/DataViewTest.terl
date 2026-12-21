@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.DataView.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DataView
  */
 module std.js.DataViewTest.
-
-import std.core.{Option, Unit}.
-import std.js.DataView.
-import std.js.Number.{JsNumber}.
 
 pub buffer_typechecks[TArrayBuffer](receiver: DataView[TArrayBuffer]): TArrayBuffer ->
     receiver.buffer().

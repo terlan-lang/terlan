@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ScreenOrientation}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ScreenOrientation
  */
 module std.js.Dom.ScreenOrientationTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, ScreenOrientation}.
-import std.js.String.{JsString}.
 
 pub angle_typechecks(receiver: ScreenOrientation): std.js.Number.JsNumber ->
     receiver.angle().

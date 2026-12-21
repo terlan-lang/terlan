@@ -1,9 +1,3 @@
-/**
- * Enforces one workspace-owned Rust package, dependency, formatter, and lint
- * policy using typed TOML and the shared Rust allowance lexer.
- */
-module rust_quality.WorkspacePolicy.
-
 import rust_quality.SourceInventory.SourceDiscovery.
 import rust_quality.WorkspacePolicyInput.Allowance.
 import rust_quality.{SourceInventory, WorkspacePolicyInput}.
@@ -16,6 +10,12 @@ import std.data.{Json, Toml}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
 import std.io.File.TextFile.
+
+/**
+ * Enforces one workspace-owned Rust package, dependency, formatter, and lint
+ * policy using typed TOML and the shared Rust allowance lexer.
+ */
+module rust_quality.WorkspacePolicy.
 
 struct Manifest {
     relative: String,

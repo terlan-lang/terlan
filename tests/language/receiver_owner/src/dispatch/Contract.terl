@@ -1,6 +1,6 @@
-module dispatch.Contract.
-
 import std.core.Result.{Result}.
+
+module dispatch.Contract.
 
 /**
  * Preserves the state returned by the trait.

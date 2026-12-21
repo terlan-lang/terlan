@@ -1,3 +1,5 @@
+import std.js.Dom.ChannelMergerNode.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ChannelMergerNode
  */
 module std.js.Dom.ChannelMergerNodeTest.
-
-import std.js.Dom.ChannelMergerNode.

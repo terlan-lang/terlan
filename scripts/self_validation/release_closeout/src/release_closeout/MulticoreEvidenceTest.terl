@@ -1,8 +1,8 @@
-module release_closeout.MulticoreEvidenceTest.
-
 import release_closeout.MulticoreEvidence.{matches_reports}.
 import std.core.String.
 import std.crypto.Hash.
+
+module release_closeout.MulticoreEvidenceTest.
 
 memory(): String -> "{\"schema\":\"terlan.vm-multicore-memory-model\",\"decision\":\"pass\"}".
 

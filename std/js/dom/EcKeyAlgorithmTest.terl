@@ -1,3 +1,5 @@
+import std.js.Dom.EcKeyAlgorithm.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EcKeyAlgorithm
  */
 module std.js.Dom.EcKeyAlgorithmTest.
-
-import std.js.Dom.EcKeyAlgorithm.
 
 pub named_curve_typechecks(receiver: EcKeyAlgorithm): std.js.Dom.NamedCurve ->
     receiver.named_curve().

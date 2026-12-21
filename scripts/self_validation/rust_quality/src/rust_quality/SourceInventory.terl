@@ -1,12 +1,3 @@
-/**
- * Discovers workspace-owned Rust sources once for typed structural validators.
- *
- * Cargo remains the authority for workspace membership and Git remains the
- * authority for tracked plus non-ignored untracked source visibility. Terlan
- * owns all parsing, classification, batching, and policy decisions.
- */
-module rust_quality.SourceInventory.
-
 import rust_quality.CargoMetadata.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -17,6 +8,15 @@ import std.io.Console.{eprintln}.
 import std.io.File.
 import std.io.File.TextFile.
 import std.system.{Environment, Process}.
+
+/**
+ * Discovers workspace-owned Rust sources once for typed structural validators.
+ *
+ * Cargo remains the authority for workspace membership and Git remains the
+ * authority for tracked plus non-ignored untracked source visibility. Terlan
+ * owns all parsing, classification, batching, and policy decisions.
+ */
+module rust_quality.SourceInventory.
 
 pub struct RustSource {
     path: String,

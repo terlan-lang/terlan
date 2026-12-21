@@ -1,3 +1,6 @@
+import std.js.Dom.TimeRanges.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface TimeRanges
  */
 module std.js.Dom.TimeRangesTest.
-
-import std.js.Dom.TimeRanges.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: TimeRanges): JsNumber ->
     receiver.length().

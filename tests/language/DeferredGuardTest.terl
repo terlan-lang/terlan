@@ -1,6 +1,6 @@
-module tests.language.DeferredGuardTest.
-
 import std.data.Json.
+
+module tests.language.DeferredGuardTest.
 
 struct Field {
     name: String,

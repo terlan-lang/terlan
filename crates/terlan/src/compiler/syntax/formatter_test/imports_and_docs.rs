@@ -303,7 +303,7 @@ pub main(): Int -> 1.
     ));
     assert!(!output.contains("import std.collections.Iterator."));
     assert!(!output.contains("import std.collections.List."));
-    assert!(!output.contains("import std.collections.List."));
+    assert!(!output.contains("import std.collections.Map."));
 }
 
 /// Selected sibling types retain their provider paths and import scope.
@@ -872,4 +872,16 @@ pub(super) fn formatter_deduplicates_shared_request_response_imports() {
             .count(),
         1
     );
+}
+
+#[test]
+fn empty_modules_end_after_the_header() {
+    for source in [
+        "module demo.\n",
+        "import std.core.String.\n\n/**\n * Demo\n */\nmodule demo.\n",
+    ] {
+        let formatted = format_source_module(source).unwrap();
+        assert_eq!(formatted, source);
+        assert_eq!(format_source_module(&formatted).unwrap(), formatted);
+    }
 }

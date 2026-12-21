@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CSSImportRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSImportRule
  */
 module std.js.Dom.CSSImportRuleTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSSImportRule.
-import std.js.String.{JsString}.
 
 pub href_typechecks(receiver: CSSImportRule): JsString ->
     receiver.href().

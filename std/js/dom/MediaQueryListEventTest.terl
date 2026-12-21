@@ -1,3 +1,5 @@
+import std.js.Dom.MediaQueryListEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaQueryListEvent
  */
 module std.js.Dom.MediaQueryListEventTest.
-
-import std.js.Dom.MediaQueryListEvent.
 
 pub matches_typechecks(receiver: MediaQueryListEvent): Bool ->
     receiver.matches().

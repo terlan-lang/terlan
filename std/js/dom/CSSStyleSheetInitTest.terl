@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CSSStyleSheetInit.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CSSStyleSheetInit
  */
 module std.js.Dom.CSSStyleSheetInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.CSSStyleSheetInit.
-import std.js.String.{JsString}.
 
 pub base_url_typechecks(receiver: CSSStyleSheetInit): Option[JsString] ->
     receiver.base_url().

@@ -1,13 +1,13 @@
+import std.collections.List.
+import std.core.{Error, Result, Unit}.
+import std.vm.{Bytes, Timeout}.
+
 /**
  * Terlan VM external port contract.
  *
  * `std.vm.Port` models runtime-owned external OS processes and ports.
  */
 module std.vm.Port.
-
-import std.collections.List.
-import std.core.{Error, Result, Unit}.
-import std.vm.{Bytes, Timeout}.
 
 /**
  * The command or environment entry is invalid.

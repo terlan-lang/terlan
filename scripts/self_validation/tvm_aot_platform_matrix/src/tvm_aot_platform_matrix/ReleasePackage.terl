@@ -1,8 +1,3 @@
-/**
- * Deterministic construction of a complete Terlan release archive.
- */
-module tvm_aot_platform_matrix.ReleasePackage.
-
 import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -15,6 +10,11 @@ import std.system.Process.
 import std.system.Process.Output.
 import tvm_aot_platform_matrix.ReleasePayload.{GeneratedMetadata, Payload}.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform}.
+
+/**
+ * Deterministic construction of a complete Terlan release archive.
+ */
+module tvm_aot_platform_matrix.ReleasePackage.
 
 struct ReleaseBinaries {
     compiler: String,

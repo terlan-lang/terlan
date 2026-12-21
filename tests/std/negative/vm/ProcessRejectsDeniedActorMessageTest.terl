@@ -1,7 +1,7 @@
-module std.vm.Process.ProcessRejectsDeniedActorMessageTest.
-
 import std.vm.Process.{ActorMessage, Process as ProcessHandle}.
 import std.vm.{Message, Process}.
+
+module std.vm.Process.ProcessRejectsDeniedActorMessageTest.
 
 pub struct LocalOnlyMessage {
     value: Int,

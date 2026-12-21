@@ -1,3 +1,5 @@
+import std.js.Dom.GPUError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GPUError
  */
 module std.js.Dom.GPUErrorTest.
-
-import std.js.Dom.GPUError.
 
 pub message_typechecks(receiver: GPUError): std.js.String.JsString ->
     receiver.message().

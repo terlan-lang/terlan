@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{CloseQuote, NoCloseQuote, NoOpenQuote, None, Normal, OpenQuote}.
+
 /**
  * The `content` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property replaces content
  * with a generated value. It can be used to define what is rendered inside an element or
@@ -31,9 +34,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Content.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{CloseQuote, NoCloseQuote, NoOpenQuote, None, Normal, OpenQuote}.
 
 pub struct Property {
     content: Normal | None | OpenQuote | CloseQuote | NoOpenQuote | NoCloseQuote | Inherit | Initial | Unset | Revert | RevertLayer,

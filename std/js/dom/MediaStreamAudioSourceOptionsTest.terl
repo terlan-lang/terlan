@@ -1,3 +1,5 @@
+import std.js.Dom.MediaStreamAudioSourceOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaStreamAudioSourceOptions
  */
 module std.js.Dom.MediaStreamAudioSourceOptionsTest.
-
-import std.js.Dom.MediaStreamAudioSourceOptions.
 
 pub media_stream_typechecks(receiver: MediaStreamAudioSourceOptions): std.js.Dom.MediaStream ->
     receiver.media_stream().

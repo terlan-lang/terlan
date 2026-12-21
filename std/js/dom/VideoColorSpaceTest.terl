@@ -1,3 +1,5 @@
+import std.js.Dom.VideoColorSpace.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface VideoColorSpace
  */
 module std.js.Dom.VideoColorSpaceTest.
-
-import std.js.Dom.VideoColorSpace.
 
 pub full_range_typechecks(receiver: VideoColorSpace): std.core.Option[Bool] ->
     receiver.full_range().

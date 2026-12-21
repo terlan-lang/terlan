@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.HTMLCollectionOf.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface HTMLCollectionOf
  */
 module std.js.Dom.HTMLCollectionOfTest.
-
-import std.core.{Option}.
-import std.js.Dom.HTMLCollectionOf.
 
 pub item_typechecks[T](receiver: HTMLCollectionOf[T], index: std.js.Number.JsNumber): Option[T] ->
     receiver.item(index).

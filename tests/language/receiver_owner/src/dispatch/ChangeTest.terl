@@ -1,8 +1,8 @@
-module dispatch.ChangeTest.
-
 import dispatch.Change.{Change, Meter, Step, current_value}.
 import dispatch.Gauge.{Gauge}.
 import std.core.Result.{Ok, Result}.
+
+module dispatch.ChangeTest.
 
 advance_with[M: Step[State, Input, Failure], State, Input, Failure](
     meter: M,

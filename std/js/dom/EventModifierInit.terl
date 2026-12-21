@@ -1,3 +1,5 @@
+import std.core.{Option}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EventModifierInit
  */
 module std.js.Dom.EventModifierInit.
-
-import std.core.{Option}.
 
 pub opaque type EventModifierInit.
 

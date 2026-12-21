@@ -1,3 +1,6 @@
+import std.collections.List.
+import std.core.{Error, Option, Result}.
+
 /**
  * Portable regular expression contract.
  *
@@ -7,9 +10,6 @@
  * `regex` crate.
  */
 module std.regex.Regex.
-
-import std.collections.List.
-import std.core.{Error, Option, Result}.
 
 /**
  * Regex represents a compiled regular expression.

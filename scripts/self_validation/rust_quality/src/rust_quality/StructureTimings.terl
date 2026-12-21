@@ -1,8 +1,3 @@
-/**
- * Validates the reproducible CQ-0 Rust structure timing evidence.
- */
-module rust_quality.StructureTimings.
-
 import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -15,6 +10,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Process.
 import std.time.Clock.
+
+/**
+ * Validates the reproducible CQ-0 Rust structure timing evidence.
+ */
+module rust_quality.StructureTimings.
 
 pub struct TimingRow {
     name: String,

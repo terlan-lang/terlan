@@ -1,3 +1,6 @@
+import std.js.Dom.{DOMPoint}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGPointList
  */
 module std.js.Dom.SVGPointList.
-
-import std.js.Dom.{DOMPoint}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGPointList`** interface represents a list of DOMPoint objects.

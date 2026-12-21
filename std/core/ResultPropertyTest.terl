@@ -1,3 +1,7 @@
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Gen.{elements, for_all, result_of}.
+import std.test.Test.{each}.
+
 /**
  * Property-based Result invariants.
  *
@@ -6,10 +10,6 @@
  * property-testing machinery.
  */
 module std.core.ResultPropertyTest.
-
-import std.core.Result.{Err, Ok, Result}.
-import std.test.Gen.{elements, for_all, result_of}.
-import std.test.Test.{each}.
 
 /**
  * Increments an integer payload.

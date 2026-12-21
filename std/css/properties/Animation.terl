@@ -1,3 +1,8 @@
+import std.core.Option.{None, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Time, Unset, serialize}.
+import std.css.keywords.{Alternate, AlternateReverse, Auto, Backwards, Both, Ease, EaseIn, EaseInOut, EaseOut, Forwards, Infinite, Linear, Normal, Paused, Reverse, Running, StepEnd, StepStart}.
+
 /**
  * The `animation` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
  * [shorthand](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Shorthand_properties)
@@ -78,11 +83,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Animation.
-
-import std.core.Option.{None, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Time, Unset, serialize}.
-import std.css.keywords.{Alternate, AlternateReverse, Auto, Backwards, Both, Ease, EaseIn, EaseInOut, EaseOut, Forwards, Infinite, Linear, Normal, Paused, Reverse, Running, StepEnd, StepStart}.
 
 pub opaque type Checked = SerializedValue.
 

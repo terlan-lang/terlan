@@ -1,8 +1,3 @@
-/**
- * Shared deterministic filesystem, JSON, process, and ordering support.
- */
-module docs_static_release_parity.editor_release_parity.Support.
-
 import docs_static_release_parity.Artifact.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -14,6 +9,11 @@ import std.data.Json.
 import std.io.File.{exists, read_text, size, write_text}.
 import std.system.Process.
 import std.system.Process.{Command, EnvironmentEntry, Output}.
+
+/**
+ * Shared deterministic filesystem, JSON, process, and ordering support.
+ */
+module docs_static_release_parity.editor_release_parity.Support.
 
 pub child(parent: String, name: String): String ->
     Artifact.child(parent, name).

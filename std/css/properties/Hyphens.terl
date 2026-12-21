@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Manual, None}.
+
 /**
  * The `hyphens` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies how
  * words should be hyphenated when text wraps across multiple lines.
@@ -29,9 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Hyphens.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Manual, None}.
 
 pub struct Property {
     hyphens: None | Manual | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

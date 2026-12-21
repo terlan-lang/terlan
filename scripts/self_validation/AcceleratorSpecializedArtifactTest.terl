@@ -1,12 +1,12 @@
-/**
- * Validates deterministic reachability-specialized accelerator artifacts.
- */
-module scripts.self_validation.AcceleratorSpecializedArtifactTest.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Validates deterministic reachability-specialized accelerator artifacts.
+ */
+module scripts.self_validation.AcceleratorSpecializedArtifactTest.
 
 string_field(value: Json, field: String): String ->
     case value.get(field) {

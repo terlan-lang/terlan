@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.Center.
+
 /**
  * The `background-position-y` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the initial vertical position for each background image. The position is relative to the position
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BackgroundPositionY.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.Center.
 
 pub struct Property {
     background_position_y: Center | Inherit | Initial | Unset | Revert | RevertLayer,

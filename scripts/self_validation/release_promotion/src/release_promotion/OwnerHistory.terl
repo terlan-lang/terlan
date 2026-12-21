@@ -1,9 +1,3 @@
-/**
- * Freezes a prior output as a candidate-local comparison input under the
- * preparation lock. A newly published output never rewrites this baseline.
- */
-module release_promotion.OwnerHistory.
-
 import release_promotion.{OwnerArtifacts, OwnerStorage}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +5,12 @@ import std.core.{Result, String}.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Directory, File}.
+
+/**
+ * Freezes a prior output as a candidate-local comparison input under the
+ * preparation lock. A newly published output never rewrites this baseline.
+ */
+module release_promotion.OwnerHistory.
 
 prior(root: String, path: String): Result[String, String] ->
     case File.size(OwnerStorage.child(root, path)) {

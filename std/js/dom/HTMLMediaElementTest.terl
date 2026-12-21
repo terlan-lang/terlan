@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMediaElement, MediaKeys, TimeRanges}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface HTMLMediaElement
  */
 module std.js.Dom.HTMLMediaElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMediaElement, MediaKeys, TimeRanges}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 pub autoplay_typechecks(receiver: HTMLMediaElement): Bool ->
     receiver.autoplay().

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Normal.
+
 /**
  * The `animation-range-start` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the point on the timeline where an animation should start.
@@ -21,9 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationRangeStart.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Normal.
 
 pub struct Property {
     animation_range_start: Normal | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

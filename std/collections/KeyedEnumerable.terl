@@ -1,3 +1,8 @@
+import std.collections.Map.{ToMap}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Unit.
+
 /**
  * Core keyed enumerable trait.
  *
@@ -5,11 +10,6 @@
  * collection transformations that preserve the key channel.
  */
 module std.collections.KeyedEnumerable.
-
-import std.collections.Map.{ToMap}.
-import std.collections.{Iterator, List, Map}.
-import std.core.Option.{None, Some}.
-import std.core.Unit.
 
 /**
  * KeyedEnumerable connects a binary key-value collection constructor `C[_, _]`

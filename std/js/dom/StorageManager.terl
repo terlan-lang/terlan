@@ -1,3 +1,6 @@
+import std.js.Dom.{FileSystemDirectoryHandle, StorageEstimate}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StorageManager
  */
 module std.js.Dom.StorageManager.
-
-import std.js.Dom.{FileSystemDirectoryHandle, StorageEstimate}.
-import std.js.{Promise}.
 
 /**
  * The **`StorageManager`** interface of the Storage API provides an interface for managing persistence permissions and estimating available storage.

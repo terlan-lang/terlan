@@ -1,9 +1,3 @@
-/**
- * An optional owner-local receipt for a contract self-test that actually passed.
- * PreparationOwner publishes the staged receipt after checking the subprocess.
- */
-module tvm_aot_platform_matrix.ContractReceipt.
-
 import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,6 +5,12 @@ import std.core.String.
 import std.data.Json.
 import std.io.{Console, File}.
 import std.system.Environment.
+
+/**
+ * An optional owner-local receipt for a contract self-test that actually passed.
+ * PreparationOwner publishes the staged receipt after checking the subprocess.
+ */
+module tvm_aot_platform_matrix.ContractReceipt.
 
 pub record(command: String, passed: Bool): Bool ->
     if {

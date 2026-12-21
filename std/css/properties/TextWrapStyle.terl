@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, Balance, Pretty, Stable}.
+
 /**
  * The `text-wrap-style` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property controls
  * how text inside an element is wrapped, providing alternate ways of determining where to create
@@ -33,9 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextWrapStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, Balance, Pretty, Stable}.
 
 pub struct Property {
     text_wrap_style: Auto | Balance | Stable | Pretty | Inherit | Initial | Unset | Revert | RevertLayer,

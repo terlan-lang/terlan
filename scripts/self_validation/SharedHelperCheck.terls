@@ -1,8 +1,8 @@
 #!/usr/bin/env -S terlc run
+import scripts.self_validation.SharedHelperCheckMain.
 
 /**
  * Dispatches shared-helper validation through reusable modules.
  */
-import scripts.self_validation.SharedHelperCheckMain.
 
 assert(SharedHelperCheckMain.run()).

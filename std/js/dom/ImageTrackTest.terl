@@ -1,3 +1,6 @@
+import std.js.Dom.ImageTrack.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImageTrack
  */
 module std.js.Dom.ImageTrackTest.
-
-import std.js.Dom.ImageTrack.
-import std.js.Number.{JsNumber}.
 
 pub animated_typechecks(receiver: ImageTrack): Bool ->
     receiver.animated().

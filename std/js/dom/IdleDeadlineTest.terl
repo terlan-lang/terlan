@@ -1,3 +1,5 @@
+import std.js.Dom.IdleDeadline.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IdleDeadline
  */
 module std.js.Dom.IdleDeadlineTest.
-
-import std.js.Dom.IdleDeadline.
 
 pub did_timeout_typechecks(receiver: IdleDeadline): Bool ->
     receiver.did_timeout().

@@ -1,3 +1,5 @@
+import std.js.Dom.WindowLocalStorage.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WindowLocalStorage
  */
 module std.js.Dom.WindowLocalStorageTest.
-
-import std.js.Dom.WindowLocalStorage.
 
 pub local_storage_typechecks(receiver: WindowLocalStorage): std.js.Dom.Storage ->
     receiver.local_storage().

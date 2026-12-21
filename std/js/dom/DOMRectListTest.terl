@@ -1,3 +1,6 @@
+import std.js.Dom.DOMRectList.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DOMRectList
  */
 module std.js.Dom.DOMRectListTest.
-
-import std.js.Dom.DOMRectList.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: DOMRectList): JsNumber ->
     receiver.length().

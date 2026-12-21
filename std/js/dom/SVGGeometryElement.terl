@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMPointInit, EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SVGGeometryElement
  */
 module std.js.Dom.SVGGeometryElement.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{DOMPointInit, EventListenerOrEventListenerObject}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The `SVGGeometryElement` interface represents SVG elements whose rendering is defined by geometry with an equivalent path, and which can be filled and stroked.

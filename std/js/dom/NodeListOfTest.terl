@@ -1,3 +1,5 @@
+import std.js.Dom.NodeListOf.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NodeListOf
  */
 module std.js.Dom.NodeListOfTest.
-
-import std.js.Dom.NodeListOf.
 
 pub item_typechecks[TNode](receiver: NodeListOf[TNode], index: std.js.Number.JsNumber): TNode ->
     receiver.item(index).

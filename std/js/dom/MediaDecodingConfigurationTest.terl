@@ -1,3 +1,5 @@
+import std.js.Dom.MediaDecodingConfiguration.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaDecodingConfiguration
  */
 module std.js.Dom.MediaDecodingConfigurationTest.
-
-import std.js.Dom.MediaDecodingConfiguration.
 
 pub key_system_configuration_typechecks(
     receiver: MediaDecodingConfiguration,

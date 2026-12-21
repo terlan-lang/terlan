@@ -1,3 +1,5 @@
+import std.js.Dom.WebGLContextEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WebGLContextEvent
  */
 module std.js.Dom.WebGLContextEventTest.
-
-import std.js.Dom.WebGLContextEvent.
 
 pub status_message_typechecks(receiver: WebGLContextEvent): std.js.String.JsString ->
     receiver.status_message().

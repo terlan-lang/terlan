@@ -1,3 +1,5 @@
+import std.js.Dom.ReadableStreamReadDoneResult.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadableStreamReadDoneResult
  */
 module std.js.Dom.ReadableStreamReadDoneResultTest.
-
-import std.js.Dom.ReadableStreamReadDoneResult.
 
 pub value_typechecks[T](receiver: ReadableStreamReadDoneResult[T]): std.core.Option[T] ->
     receiver.value().

@@ -1,3 +1,5 @@
+import std.js.Dom.WebCodecsErrorCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebCodecsErrorCallback
  */
 module std.js.Dom.WebCodecsErrorCallbackTest.
-
-import std.js.Dom.WebCodecsErrorCallback.

@@ -1,3 +1,6 @@
+import std.js.Dom.Response.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Response
  */
 module std.js.Dom.ResponseTest.
-
-import std.js.Dom.Response.
-import std.js.String.{JsString}.
 
 pub headers_typechecks(receiver: Response): std.js.Dom.Headers ->
     receiver.headers().

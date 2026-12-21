@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{GLbitfield, GLboolean, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLsizeiptr, GLuint, TexImageSource, WebGL2RenderingContextBase, WebGLBuffer, WebGLProgram, WebGLQuery, WebGLSampler, WebGLSync, WebGLTransformFeedback, WebGLUniformLocation, WebGLVertexArrayObject}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface WebGL2RenderingContextBase
  */
 module std.js.Dom.WebGL2RenderingContextBaseTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{GLbitfield, GLboolean, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLsizeiptr, GLuint, TexImageSource, WebGL2RenderingContextBase, WebGLBuffer, WebGLProgram, WebGLQuery, WebGLSampler, WebGLSync, WebGLTransformFeedback, WebGLUniformLocation, WebGLVertexArrayObject}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub begin_query_typechecks(
     receiver: WebGL2RenderingContextBase,

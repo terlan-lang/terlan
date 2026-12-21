@@ -1,3 +1,9 @@
+import std.core.{Option}.
+import std.js.Dom.{IDBKeyRange, IDBRequest, IDBValidKey}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface IDBIndex
  */
 module std.js.Dom.IDBIndex.
-
-import std.core.{Option}.
-import std.js.Dom.{IDBKeyRange, IDBRequest, IDBValidKey}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 /**
  * `IDBIndex` interface of the IndexedDB API provides asynchronous access to an index in a database.

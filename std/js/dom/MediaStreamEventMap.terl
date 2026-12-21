@@ -1,3 +1,5 @@
+import std.js.Dom.{MediaStreamTrackEvent}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaStreamEventMap
  */
 module std.js.Dom.MediaStreamEventMap.
-
-import std.js.Dom.{MediaStreamTrackEvent}.
 
 pub opaque type MediaStreamEventMap.
 

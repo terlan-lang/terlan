@@ -1,3 +1,5 @@
+import std.js.Dom.PeriodicWaveConstraints.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PeriodicWaveConstraints
  */
 module std.js.Dom.PeriodicWaveConstraintsTest.
-
-import std.js.Dom.PeriodicWaveConstraints.
 
 pub disable_normalization_typechecks(receiver: PeriodicWaveConstraints): std.core.Option[Bool] ->
     receiver.disable_normalization().

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `bottom` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property participates in
  * setting the vertical position of a [positioned
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Bottom.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     bottom: Auto | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

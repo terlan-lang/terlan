@@ -1,12 +1,12 @@
-/**
- * Validates maintained AcceleratorIR-to-PTX backend evidence.
- */
-module scripts.self_validation.AcceleratorAotBackend.
-
 import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
+
+/**
+ * Validates maintained AcceleratorIR-to-PTX backend evidence.
+ */
+module scripts.self_validation.AcceleratorAotBackend.
 
 /**
  * Parses and validates one accelerator AOT backend report.

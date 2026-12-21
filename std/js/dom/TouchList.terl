@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TouchList
  */
 module std.js.Dom.TouchList.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`TouchList`** interface represents a list of contact points on a touch surface.

@@ -1,6 +1,6 @@
-module owner.ImportedTest.
-
 import owner.OtherOwner.{Mode as OtherMode, default_kind, other}.
+
+module owner.ImportedTest.
 
 pub type Mode: Int = OFF = 1 | ON = 2.
 

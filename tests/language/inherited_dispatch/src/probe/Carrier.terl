@@ -1,7 +1,7 @@
-module probe.Carrier.
-
 import probe.Direction.{Ascending}.
 import probe.Order.{Compare}.
+
+module probe.Carrier.
 
 pub struct Reading {
     number: Int,

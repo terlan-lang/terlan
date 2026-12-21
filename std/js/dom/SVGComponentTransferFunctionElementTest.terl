@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGComponentTransferFunctionElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGComponentTransferFunctionElement
  */
 module std.js.Dom.SVGComponentTransferFunctionElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGComponentTransferFunctionElement}.
-import std.js.String.{JsString}.
 
 pub amplitude_typechecks(receiver: SVGComponentTransferFunctionElement): SVGAnimatedNumber ->
     receiver.amplitude().

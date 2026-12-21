@@ -1,3 +1,5 @@
+import std.js.Dom.ServiceWorkerEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ServiceWorkerEventMap
  */
 module std.js.Dom.ServiceWorkerEventMapTest.
-
-import std.js.Dom.ServiceWorkerEventMap.
 
 pub statechange_typechecks(receiver: ServiceWorkerEventMap): std.js.Dom.Event ->
     receiver.statechange().

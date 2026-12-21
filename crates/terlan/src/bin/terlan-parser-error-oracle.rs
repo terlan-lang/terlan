@@ -72,16 +72,17 @@ fn classify(source: &str, message: &str, offset: usize) -> &'static str {
 }
 
 fn classify_source_region(source: &str, offset: usize) -> &'static str {
-    let trimmed = source.trim_start();
-    if !trimmed.starts_with("module ") {
-        return if source
-            .lines()
-            .any(|line| line.trim_start().starts_with("module "))
-        {
-            "source-before-module"
-        } else {
-            "missing-module"
-        };
+    let Ok(tokens) = lex(source) else {
+        return "lexical";
+    };
+    let Some(module) = tokens.iter().find(|token| token.kind == TokenKind::Module) else {
+        return "missing-module";
+    };
+    if offset < module.start {
+        return "source-before-module";
+    }
+    if terlan::compiler::syntax::lalrpop_boundary::parse_lalrpop_module_header(source).is_err() {
+        return "invalid-module";
     }
 
     let Some((start, end)) = enclosing_declaration(source, offset) else {
@@ -142,4 +143,20 @@ fn enclosing_declaration(source: &str, offset: usize) -> Option<(usize, usize)> 
         }
     }
     Some((declaration_start, source.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_and_docs_do_not_mask_body_errors() {
+        let source =
+            "import std.io.Console.\n/** Docs */\nmodule sample.\npub broken(): Int -> + .";
+        let Err(EbnfCompileError::Parse(message, span)) = parse_module_as_syntax_output(source)
+        else {
+            panic!("expected invalid expression");
+        };
+        assert_eq!(classify(source, &message, span.start), "expression");
+    }
 }

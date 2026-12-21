@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BorderBox, ContentBox, FillBox, MarginBox, None, PaddingBox, StrokeBox, ViewBox}.
+
 /**
  * The `clip-path` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property creates a
  * clipping region that sets what part of an element should be shown. Parts that are inside the
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ClipPath.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BorderBox, ContentBox, FillBox, MarginBox, None, PaddingBox, StrokeBox, ViewBox}.
 
 pub struct Property {
     clip_path: ContentBox | PaddingBox | BorderBox | MarginBox | FillBox | StrokeBox | ViewBox | None | Inherit | Initial | Unset | Revert | RevertLayer,

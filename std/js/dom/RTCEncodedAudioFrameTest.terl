@@ -1,3 +1,5 @@
+import std.js.Dom.RTCEncodedAudioFrame.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCEncodedAudioFrame
  */
 module std.js.Dom.RTCEncodedAudioFrameTest.
-
-import std.js.Dom.RTCEncodedAudioFrame.
 
 pub data_typechecks(receiver: RTCEncodedAudioFrame): std.js.ArrayBuffer ->
     receiver.data().

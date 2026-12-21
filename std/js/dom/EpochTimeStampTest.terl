@@ -1,3 +1,5 @@
+import std.js.Dom.EpochTimeStamp.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface EpochTimeStamp
  */
 module std.js.Dom.EpochTimeStampTest.
-
-import std.js.Dom.EpochTimeStamp.

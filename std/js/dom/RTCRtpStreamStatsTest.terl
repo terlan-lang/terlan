@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCRtpStreamStats.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCRtpStreamStats
  */
 module std.js.Dom.RTCRtpStreamStatsTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCRtpStreamStats.
-import std.js.String.{JsString}.
 
 pub codec_id_typechecks(receiver: RTCRtpStreamStats): Option[JsString] ->
     receiver.codec_id().

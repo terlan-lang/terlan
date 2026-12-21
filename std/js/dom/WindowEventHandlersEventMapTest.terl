@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, GamepadEvent, MessageEvent, PageTransitionEvent, PromiseRejectionEvent, WindowEventHandlersEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface WindowEventHandlersEventMap
  */
 module std.js.Dom.WindowEventHandlersEventMapTest.
-
-import std.js.Dom.{Event, GamepadEvent, MessageEvent, PageTransitionEvent, PromiseRejectionEvent, WindowEventHandlersEventMap}.
 
 pub afterprint_typechecks(receiver: WindowEventHandlersEventMap): Event ->
     receiver.afterprint().

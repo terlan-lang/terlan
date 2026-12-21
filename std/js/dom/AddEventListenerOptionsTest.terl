@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.AddEventListenerOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AddEventListenerOptions
  */
 module std.js.Dom.AddEventListenerOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.AddEventListenerOptions.
 
 pub once_typechecks(receiver: AddEventListenerOptions): Option[Bool] ->
     receiver.once().

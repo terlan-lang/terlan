@@ -1,3 +1,7 @@
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Result}.
+import std.vm.Bytes.
+
 /**
  * Portable Base64 encoding contract.
  *
@@ -7,10 +11,6 @@
  * `Result`.
  */
 module std.encoding.Base64.
-
-import std.core.Result.{Err, Ok}.
-import std.core.{Error, Result}.
-import std.vm.Bytes.
 
 type DecodeFailure = Atom["base64.decode"].
 

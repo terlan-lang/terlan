@@ -1,7 +1,7 @@
-module dispatch.LocalProjectionTest.
-
 import std.core.Result.{Ok, Result}.
 import std.core.Unit.
+
+module dispatch.LocalProjectionTest.
 
 pub struct Step[S] {
     value: S,

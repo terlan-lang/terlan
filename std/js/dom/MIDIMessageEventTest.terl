@@ -1,3 +1,5 @@
+import std.js.Dom.MIDIMessageEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MIDIMessageEvent
  */
 module std.js.Dom.MIDIMessageEventTest.
-
-import std.js.Dom.MIDIMessageEvent.
 
 pub data_typechecks(
     receiver: MIDIMessageEvent,

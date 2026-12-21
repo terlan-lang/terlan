@@ -1,3 +1,5 @@
+import std.js.Dom.ProcessingInstruction.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ProcessingInstruction
  */
 module std.js.Dom.ProcessingInstructionTest.
-
-import std.js.Dom.ProcessingInstruction.
 
 pub owner_document_typechecks(receiver: ProcessingInstruction): std.js.Dom.Document ->
     receiver.owner_document().

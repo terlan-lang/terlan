@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.{BufferSource}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AesGcmParams
  */
 module std.js.Dom.AesGcmParams.
-
-import std.core.{Option}.
-import std.js.Dom.{BufferSource}.
 
 pub opaque type AesGcmParams.
 

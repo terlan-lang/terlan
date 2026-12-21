@@ -1,3 +1,5 @@
+import std.js.JSON.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface JSON
  */
 module std.js.JSONTest.
-
-import std.js.JSON.

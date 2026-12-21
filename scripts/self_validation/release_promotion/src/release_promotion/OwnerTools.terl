@@ -1,8 +1,3 @@
-/**
- * Linux preparation tool and Cargo configuration identity.
- */
-module release_promotion.OwnerTools.
-
 import release_promotion.{OwnerStorage, PreparationOwner}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -14,6 +9,11 @@ import std.io.File.{NotFound}.
 import std.io.{Directory, File, Path}.
 import std.system.Process.
 import std.system.Process.EnvironmentEntry.
+
+/**
+ * Linux preparation tool and Cargo configuration identity.
+ */
+module release_promotion.OwnerTools.
 
 /**
  * Build-tool observations shared by declarations in one preparation graph.

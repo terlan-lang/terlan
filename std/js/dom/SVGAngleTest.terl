@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.SVGAngle.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGAngle
  */
 module std.js.Dom.SVGAngleTest.
-
-import std.core.{Unit}.
-import std.js.Dom.SVGAngle.
-import std.js.Number.{JsNumber}.
 
 pub unit_type_typechecks(receiver: SVGAngle): JsNumber ->
     receiver.unit_type().

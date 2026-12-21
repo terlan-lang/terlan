@@ -1,8 +1,3 @@
-/**
- * Validates installer mapping, local installation, rollback, and Windows surface.
- */
-module installer_contract.Main.
-
 import installer_contract.ReleaseArtifact.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -15,6 +10,11 @@ import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{delete, exists, is_executable, read_text, set_executable, write_text}.
 import std.system.Process.{Command, EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
+
+/**
+ * Validates installer mapping, local installation, rollback, and Windows surface.
+ */
+module installer_contract.Main.
 
 struct InstallerCase {
     raw_os: String,

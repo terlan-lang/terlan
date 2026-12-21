@@ -1,8 +1,3 @@
-/**
- * Owns standard-library policy and release-test orchestration without a shell.
- */
-module scripts.self_validation.StdlibValidationMain.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -13,6 +8,11 @@ import std.io.{Directory, File}.
 import std.regex.Regex.
 import std.system.Process.{Command, Output}.
 import std.system.{Arguments, Environment, Process}.
+
+/**
+ * Owns standard-library policy and release-test orchestration without a shell.
+ */
+module scripts.self_validation.StdlibValidationMain.
 
 struct ApiRow {
     api_id: String,

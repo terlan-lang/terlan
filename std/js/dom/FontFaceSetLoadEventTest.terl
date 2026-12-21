@@ -1,3 +1,5 @@
+import std.js.Dom.FontFaceSetLoadEvent.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface FontFaceSetLoadEvent
  */
 module std.js.Dom.FontFaceSetLoadEventTest.
-
-import std.js.Dom.FontFaceSetLoadEvent.
 
 pub fontfaces_typechecks(receiver: FontFaceSetLoadEvent): std.js.Array[std.js.Dom.FontFace] ->
     receiver.fontfaces().

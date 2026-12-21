@@ -1,3 +1,6 @@
+import std.js.Dom.CSSRuleList.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSRuleList
  */
 module std.js.Dom.CSSRuleListTest.
-
-import std.js.Dom.CSSRuleList.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: CSSRuleList): JsNumber ->
     receiver.length().

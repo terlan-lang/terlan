@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAnimatedTransformList, SVGTransformList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedTransformList
  */
 module std.js.Dom.SVGAnimatedTransformListTest.
-
-import std.js.Dom.{SVGAnimatedTransformList, SVGTransformList}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedTransformList): SVGTransformList ->
     receiver.anim_val().

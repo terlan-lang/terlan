@@ -1,13 +1,13 @@
-/**
- * Identities for checked pattern nodes, including wildcards and nested fields.
- */
-module semantic.PatternEntities.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.{DeclarationEntities, SnapshotStore}.
 import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Identities for checked pattern nodes, including wildcards and nested fields.
+ */
+module semantic.PatternEntities.
 
 struct Context {
     snapshot: String,

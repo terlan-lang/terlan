@@ -1,3 +1,5 @@
+import std.js.Dom.UserActivation.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface UserActivation
  */
 module std.js.Dom.UserActivationTest.
-
-import std.js.Dom.UserActivation.
 
 pub has_been_active_typechecks(receiver: UserActivation): Bool ->
     receiver.has_been_active().

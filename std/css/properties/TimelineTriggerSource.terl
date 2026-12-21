@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None}.
+
 /**
  * The `timeline-trigger-source` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies the timeline that will trigger a [scroll-triggered
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TimelineTriggerSource.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None}.
 
 pub struct Property {
     timeline_trigger_source: None | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

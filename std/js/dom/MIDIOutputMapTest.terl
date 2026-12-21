@@ -1,3 +1,5 @@
+import std.js.Dom.MIDIOutputMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface MIDIOutputMap
  */
 module std.js.Dom.MIDIOutputMapTest.
-
-import std.js.Dom.MIDIOutputMap.

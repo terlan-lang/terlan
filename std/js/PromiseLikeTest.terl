@@ -1,3 +1,5 @@
+import std.js.PromiseLike.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface PromiseLike
  */
 module std.js.PromiseLikeTest.
-
-import std.js.PromiseLike.

@@ -1,3 +1,5 @@
+import std.js.Dom.WebKitCSSMatrix.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WebKitCSSMatrix
  */
 module std.js.Dom.WebKitCSSMatrixTest.
-
-import std.js.Dom.WebKitCSSMatrix.

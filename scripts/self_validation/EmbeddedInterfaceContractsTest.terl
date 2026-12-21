@@ -1,14 +1,14 @@
-/**
- * Verifies release-critical embedded standard interfaces are canonical and fresh.
- */
-module scripts.self_validation.EmbeddedInterfaceContracts.
-
 import std.core.Result.{Ok}.
 import std.core.String.{append}.
 import std.core.Unit.
 import std.io.Directory.{create_temporary, remove_all}.
 import std.io.File.{read_text}.
 import std.system.Process.
+
+/**
+ * Verifies release-critical embedded standard interfaces are canonical and fresh.
+ */
+module scripts.self_validation.EmbeddedInterfaceContracts.
 
 pub contracts_are_fresh(): Bool ->
     case create_temporary("terlan-embedded-interfaces") {

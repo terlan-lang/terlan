@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.TouchInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface TouchInit
  */
 module std.js.Dom.TouchInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.TouchInit.
-import std.js.Number.{JsNumber}.
 
 pub altitude_angle_typechecks(receiver: TouchInit): Option[JsNumber] ->
     receiver.altitude_angle().

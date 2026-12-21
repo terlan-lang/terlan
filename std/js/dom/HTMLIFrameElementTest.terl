@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{Document, EventListenerOrEventListenerObject, HTMLIFrameElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLIFrameElement
  */
 module std.js.Dom.HTMLIFrameElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{Document, EventListenerOrEventListenerObject, HTMLIFrameElement}.
-import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLIFrameElement): JsString ->
     receiver.align().

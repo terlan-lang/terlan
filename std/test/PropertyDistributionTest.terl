@@ -1,3 +1,7 @@
+import std.collections.List.
+import std.test.Gen.{classify, collect, cover, discard_ratio_report, discard_report, elements, int_range, label}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Property distribution metadata coverage.
  *
@@ -6,10 +10,6 @@
  * coverage thresholds, and discard-limit diagnostics.
  */
 module std.test.PropertyDistributionTest.
-
-import std.collections.List.
-import std.test.Gen.{classify, collect, cover, discard_ratio_report, discard_report, elements, int_range, label}.
-import std.test.Test.{assert_equal}.
 
 /**
  * Verifies distribution observations remain stable.

@@ -1,3 +1,7 @@
+import std.collections.Index.{IndexGet, IndexSet}.
+import std.collections.List.{List, first}.
+import std.core.{Option, Unit}.
+
 /**
  * Native vector collection contract.
  *
@@ -6,10 +10,6 @@
  * an indexed-storage capability before this module can execute.
  */
 module std.native.collections.Vector.
-
-import std.collections.Index.{IndexGet, IndexSet}.
-import std.collections.List.{List, first}.
-import std.core.{Option, Unit}.
 
 /**
  * Vector represents a native indexed collection.

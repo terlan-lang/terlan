@@ -1,3 +1,5 @@
+import std.js.Dom.DecompressionStream.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface DecompressionStream
  */
 module std.js.Dom.DecompressionStreamTest.
-
-import std.js.Dom.DecompressionStream.
 
 pub readable_typechecks(
     receiver: DecompressionStream,

@@ -1,3 +1,6 @@
+import std.js.Dom.ElementContentEditable.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ElementContentEditable
  */
 module std.js.Dom.ElementContentEditableTest.
-
-import std.js.Dom.ElementContentEditable.
-import std.js.String.{JsString}.
 
 pub content_editable_typechecks(receiver: ElementContentEditable): JsString ->
     receiver.content_editable().

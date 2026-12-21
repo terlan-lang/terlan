@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Capitalize, FullSizeKana, FullWidth, Lowercase, MathAuto, None, Uppercase}.
+
 /**
  * The `text-transform` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies
  * how to capitalize an element's text. It can be used to make text appear in all-uppercase or
@@ -39,9 +42,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextTransform.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Capitalize, FullSizeKana, FullWidth, Lowercase, MathAuto, None, Uppercase}.
 
 pub struct Property {
     text_transform: None | Capitalize | Uppercase | Lowercase | FullWidth | FullSizeKana | MathAuto | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,3 +1,8 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
+import std.css.keywords.{Bold, Bolder, Lighter, Normal}.
+
 /**
  * The `font-weight` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * weight (or boldness) of the font. The weights available depend on the `font-family` that is
@@ -31,11 +36,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontWeight.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
-import std.css.keywords.{Bold, Bolder, Lighter, Normal}.
 
 pub opaque type Checked = SerializedValue.
 

@@ -1,10 +1,10 @@
+import std.encoding.Md5.
+import std.test.Test.{assert_equal, each, row}.
+
 /**
  * Executable compatibility checks for `std.encoding.Md5`.
  */
 module std.encoding.Md5Test.
-
-import std.encoding.Md5.
-import std.test.Test.{assert_equal, each, row}.
 
 @test
 pub digest_matches_rfc_vectors(): Bool ->

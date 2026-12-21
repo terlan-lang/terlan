@@ -1,11 +1,11 @@
-module tests.binary.BinaryProtocolHelperTest.
-
 import std.binary.Binary.{ProtocolShapeAlias, compact_frame_shape, decode_fixed_header, decoded_int_field, decoded_protocol, decoded_protocol_int_value, decoded_protocol_remaining_bytes, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, tcp_header_shape}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
 import std.vm.Bytes.
+
+module tests.binary.BinaryProtocolHelperTest.
 
 @test
 pub resolves_and_splits_a_tcp_header(): Bool ->

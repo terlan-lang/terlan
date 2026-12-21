@@ -1,3 +1,5 @@
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SpeechSynthesisEvent
  */
 module std.js.Dom.SpeechSynthesisEvent.
-
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`SpeechSynthesisEvent`** interface of the Web Speech API contains information about the current state of SpeechSynthesisUtterance objects that have been processed in the speech service.

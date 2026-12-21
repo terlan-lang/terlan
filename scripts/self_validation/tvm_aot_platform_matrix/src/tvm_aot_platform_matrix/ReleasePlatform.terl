@@ -1,8 +1,3 @@
-/**
- * Canonical host and release identity used by artifact construction and smoke gates.
- */
-module tvm_aot_platform_matrix.ReleasePlatform.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Option, String}.
 import std.io.File.{read_text}.
 import std.system.{Environment, Platform}.
 import std.vcs.Git.
+
+/**
+ * Canonical host and release identity used by artifact construction and smoke gates.
+ */
+module tvm_aot_platform_matrix.ReleasePlatform.
 
 /**
  * Normalized release platform and every public executable/artifact name.

@@ -1,6 +1,6 @@
-module dispatch.WitnessTest.
-
 import dispatch.Claim.{Claim, witness}.
+
+module dispatch.WitnessTest.
 
 @test
 pub generic_constructor_sees_the_owning_type(): Bool ->

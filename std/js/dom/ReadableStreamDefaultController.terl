@@ -1,3 +1,5 @@
+import std.core.{Option, Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ReadableStreamDefaultController
  */
 module std.js.Dom.ReadableStreamDefaultController.
-
-import std.core.{Option, Unit}.
 
 /**
  * The **`ReadableStreamDefaultController`** interface of the Streams API represents a controller allowing control of a ReadableStream's state and internal queue.

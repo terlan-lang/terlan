@@ -1,3 +1,5 @@
+import std.js.Dom.WorkerEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WorkerEventMap
  */
 module std.js.Dom.WorkerEventMapTest.
-
-import std.js.Dom.WorkerEventMap.

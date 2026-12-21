@@ -1,3 +1,5 @@
+import std.js.Dom.GLsizeiptr.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface GLsizeiptr
  */
 module std.js.Dom.GLsizeiptrTest.
-
-import std.js.Dom.GLsizeiptr.

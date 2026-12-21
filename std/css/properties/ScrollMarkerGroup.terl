@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{After, Before, None}.
+
 /**
  * The `scroll-marker-group` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * controls whether a `scroll container` element has a `::scroll-marker-group` pseudo-element
@@ -32,9 +35,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollMarkerGroup.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{After, Before, None}.
 
 pub struct Property {
     scroll_marker_group: None | Before | After | Inherit | Initial | Unset | Revert | RevertLayer,

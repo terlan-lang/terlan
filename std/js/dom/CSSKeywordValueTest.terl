@@ -1,3 +1,5 @@
+import std.js.Dom.CSSKeywordValue.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSKeywordValue
  */
 module std.js.Dom.CSSKeywordValueTest.
-
-import std.js.Dom.CSSKeywordValue.
 
 pub value_typechecks(receiver: CSSKeywordValue): std.js.String.JsString ->
     receiver.value().

@@ -1,8 +1,3 @@
-/**
- * Installed-candidate example, template, and diagnostic validation.
- */
-module release_closeout.Examples.
-
 import release_closeout.Diagnostics.{rejects}.
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
@@ -13,6 +8,11 @@ import std.core.{String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.{Directory, File}.
+
+/**
+ * Installed-candidate example, template, and diagnostic validation.
+ */
+module release_closeout.Examples.
 
 source(module_name: String, body: String): String ->
     String.concat(["module ", module_name, ".\n\n", body, "\n"]).

@@ -1,3 +1,5 @@
+import std.js.Dom.ReadableStreamReadResult.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ReadableStreamReadResult
  */
 module std.js.Dom.ReadableStreamReadResultTest.
-
-import std.js.Dom.ReadableStreamReadResult.

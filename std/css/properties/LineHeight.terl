@@ -1,3 +1,9 @@
+import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+import std.css.keywords.Normal.
+
 /**
  * The `line-height` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * height of a line box in horizontal [writing
@@ -26,12 +32,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.LineHeight.
-
-import std.core.Option.{None as Absent, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.Normal.
 
 pub opaque type Checked = SerializedValue.
 

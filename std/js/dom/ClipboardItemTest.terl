@@ -1,3 +1,6 @@
+import std.js.Dom.ClipboardItem.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ClipboardItem
  */
 module std.js.Dom.ClipboardItemTest.
-
-import std.js.Dom.ClipboardItem.
-import std.js.String.{JsString}.
 
 pub types_typechecks(receiver: ClipboardItem): std.js.Array[JsString] ->
     receiver.types().

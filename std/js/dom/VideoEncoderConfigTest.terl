@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.VideoEncoderConfig.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface VideoEncoderConfig
  */
 module std.js.Dom.VideoEncoderConfigTest.
-
-import std.core.{Option}.
-import std.js.Dom.VideoEncoderConfig.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub avc_typechecks(receiver: VideoEncoderConfig): Option[std.js.Dom.AvcEncoderConfig] ->
     receiver.avc().

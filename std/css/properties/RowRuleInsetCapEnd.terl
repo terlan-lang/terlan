@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.OverlapJoin.
+
 /**
  * The `row-rule-inset-cap-end` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property can
  * be used to offset the end of row rule segment [cap
@@ -18,9 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.RowRuleInsetCapEnd.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.OverlapJoin.
 
 pub struct Property {
     row_rule_inset_cap_end: OverlapJoin | Inherit | Initial | Unset | Revert | RevertLayer,

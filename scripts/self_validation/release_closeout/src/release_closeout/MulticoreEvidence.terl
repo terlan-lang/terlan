@@ -1,12 +1,12 @@
-/**
- * Verify the measured reports used by the multicore release composer.
- */
-module release_closeout.MulticoreEvidence.
-
 import release_reports.ReportContract.
 import std.core.Result.{Ok}.
 import std.crypto.Hash.
 import std.data.Json.
+
+/**
+ * Verify the measured reports used by the multicore release composer.
+ */
+module release_closeout.MulticoreEvidence.
 
 matches(evidence: Json, key: String, source: String, schema: String): Bool ->
     when {

@@ -1,3 +1,6 @@
+import std.js.Dom.DocumentType.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DocumentType
  */
 module std.js.Dom.DocumentTypeTest.
-
-import std.js.Dom.DocumentType.
-import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: DocumentType): JsString ->
     receiver.name().

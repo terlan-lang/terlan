@@ -1,7 +1,7 @@
-module compiler_bitstring_construction_parity.
-
 import std.vm.BitString.{BitString, from_bytes, from_uint_be}.
 import std.vm.Bytes.{Bytes, from_list}.
+
+module compiler_bitstring_construction_parity.
 
 empty_bits(): BitString ->
     from_bytes(from_list([]), 0).

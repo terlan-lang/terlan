@@ -1,3 +1,6 @@
+import std.js.Dom.{ImageCapture, PhotoSettings}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImageCapture
  */
 module std.js.Dom.ImageCaptureTest.
-
-import std.js.Dom.{ImageCapture, PhotoSettings}.
-import std.js.{Promise}.
 
 pub track_typechecks(receiver: ImageCapture): std.js.Dom.MediaStreamTrack ->
     receiver.track().

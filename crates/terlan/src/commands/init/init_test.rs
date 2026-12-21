@@ -505,3 +505,17 @@ fn next_steps_for_static_profile_emit_and_serve_static_site() {
         ]
     );
 }
+
+#[test]
+fn generated_modules_are_already_formatted() {
+    for source in [
+        render_main_module("hello"),
+        render_test_module("hello"),
+        render_web_module("hello"),
+        render_http_handler_module("hello"),
+        render_static_site_module("hello"),
+    ] {
+        let formatted = crate::terlan_syntax::format_source_module(&source).unwrap();
+        assert_eq!(source, formatted);
+    }
+}

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BorderArea, BorderBox, ContentBox, PaddingBox, TextKeyword}.
+
 /**
  * The `background-clip` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * whether an element's background extends underneath its border box, padding box, or content box.
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BackgroundClip.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BorderArea, BorderBox, ContentBox, PaddingBox, TextKeyword}.
 
 pub struct Property {
     background_clip: ContentBox | PaddingBox | BorderBox | BorderArea | TextKeyword | Inherit | Initial | Unset | Revert | RevertLayer,

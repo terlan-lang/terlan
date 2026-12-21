@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{ErrorCallback, FileSystemEntryCallback, FileSystemFlags}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface FileSystemDirectoryEntry
  */
 module std.js.Dom.FileSystemDirectoryEntry.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{ErrorCallback, FileSystemEntryCallback, FileSystemFlags}.
-import std.js.String.{JsString}.
 
 /**
  * The **`FileSystemDirectoryEntry`** interface of the File and Directory Entries API represents a directory in a file system.

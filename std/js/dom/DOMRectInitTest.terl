@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DOMRectInit.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DOMRectInit
  */
 module std.js.Dom.DOMRectInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.DOMRectInit.
-import std.js.Number.{JsNumber}.
 
 pub height_typechecks(receiver: DOMRectInit): Option[JsNumber] ->
     receiver.height().

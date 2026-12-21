@@ -1,3 +1,6 @@
+import std.js.Dom.{PerformanceEntryList, PerformanceObserverEntryList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PerformanceObserverEntryList
  */
 module std.js.Dom.PerformanceObserverEntryListTest.
-
-import std.js.Dom.{PerformanceEntryList, PerformanceObserverEntryList}.
-import std.js.String.{JsString}.
 
 pub get_entries_typechecks(receiver: PerformanceObserverEntryList): PerformanceEntryList ->
     receiver.get_entries().

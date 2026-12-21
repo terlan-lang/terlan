@@ -1,8 +1,3 @@
-/**
- * Records and validates the release external-package execution matrix.
- */
-module scripts.self_validation.ExternalPackageExecutionMatrixMain.
-
 import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
@@ -13,6 +8,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{exists, read_text, write_text}.
 import std.system.{Arguments, Environment}.
+
+/**
+ * Records and validates the release external-package execution matrix.
+ */
+module scripts.self_validation.ExternalPackageExecutionMatrixMain.
 
 struct Options {
     valid: Bool,

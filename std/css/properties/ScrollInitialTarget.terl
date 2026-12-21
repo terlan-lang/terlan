@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Nearest, None}.
+
 /**
  * The `scroll-initial-target` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * enables the definition of elements that are potential snap targets when their ancestor `scroll
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollInitialTarget.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Nearest, None}.
 
 pub struct Property {
     scroll_initial_target: None | Nearest | Inherit | Initial | Unset | Revert | RevertLayer,

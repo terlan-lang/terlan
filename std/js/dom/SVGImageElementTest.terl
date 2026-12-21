@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGImageElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGImageElement
  */
 module std.js.Dom.SVGImageElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGImageElement}.
-import std.js.String.{JsString}.
 
 pub cross_origin_typechecks(receiver: SVGImageElement): Option[JsString] ->
     receiver.cross_origin().

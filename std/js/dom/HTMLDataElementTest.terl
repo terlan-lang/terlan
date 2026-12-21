@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDataElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLDataElement
  */
 module std.js.Dom.HTMLDataElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDataElement}.
-import std.js.String.{JsString}.
 
 pub value_typechecks(receiver: HTMLDataElement): JsString ->
     receiver.value().

@@ -1,3 +1,5 @@
+import std.js.Dom.ElementDefinitionOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ElementDefinitionOptions
  */
 module std.js.Dom.ElementDefinitionOptionsTest.
-
-import std.js.Dom.ElementDefinitionOptions.
 
 pub extends__typechecks(receiver: ElementDefinitionOptions): std.core.Option[std.js.String.JsString] ->
     receiver.extends_().

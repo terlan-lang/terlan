@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.NavigationPreloadManager.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface NavigationPreloadManager
  */
 module std.js.Dom.NavigationPreloadManagerTest.
-
-import std.core.{Unit}.
-import std.js.Dom.NavigationPreloadManager.
-import std.js.{Promise}.
 
 pub disable_typechecks(receiver: NavigationPreloadManager): Promise[Unit] ->
     receiver.disable().

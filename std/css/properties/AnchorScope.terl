@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, None}.
+
 /**
  * The `anchor-scope` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property can be used
  * to limit the scope in which a positioned element can be associated with anchor elements to a
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnchorScope.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, None}.
 
 pub struct Property {
     anchor_scope: None | All | Inherit | Initial | Unset | Revert | RevertLayer,

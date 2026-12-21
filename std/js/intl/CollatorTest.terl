@@ -1,3 +1,6 @@
+import std.js.Intl.Collator.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface Collator
  */
 module std.js.Intl.CollatorTest.
-
-import std.js.Intl.Collator.
-import std.js.String.{JsString}.
 
 pub compare_typechecks(receiver: Collator, x: JsString, y: JsString): std.js.Number.JsNumber ->
     receiver.compare(x, y).

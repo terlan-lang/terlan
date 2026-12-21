@@ -1,8 +1,3 @@
-/**
- * Seals and verifies prebuilt release artifacts without rebuilding them.
- */
-module release_promotion.Main.
-
 import release_promotion.CandidateFiles.{basename}.
 import release_promotion.CandidateInputs.Inputs.
 import release_promotion.{CandidateEvidenceTest, CandidateFixture, CandidateInputs, Preflight, PreparationCommands, PreparationGraphTest, PreparationOwnerTest, ProcessActivityTest, PublicationBundle, PublicationCacheTest, PublicationChecks, PublicationPlan, Readiness}.
@@ -17,6 +12,11 @@ import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
+
+/**
+ * Seals and verifies prebuilt release artifacts without rebuilding them.
+ */
+module release_promotion.Main.
 
 struct DocumentResult {
     valid: Bool,

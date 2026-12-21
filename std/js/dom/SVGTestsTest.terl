@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGStringList, SVGTests}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGTests
  */
 module std.js.Dom.SVGTestsTest.
-
-import std.js.Dom.{SVGStringList, SVGTests}.
 
 pub required_extensions_typechecks(receiver: SVGTests): SVGStringList ->
     receiver.required_extensions().

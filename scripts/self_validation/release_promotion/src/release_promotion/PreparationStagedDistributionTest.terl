@@ -1,15 +1,15 @@
-/**
- * Real public-installer rehearsal with the existing host archive in private Git
- * fixtures. Constructed candidate/readiness records do not certify a release.
- */
-module release_promotion.PreparationStagedDistributionTest.
-
 import release_promotion.{OwnerStorage, PreparationFixture, PrepareStagedDistribution}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{CopyPlan}.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Real public-installer rehearsal with the existing host archive in private Git
+ * fixtures. Constructed candidate/readiness records do not certify a release.
+ */
+module release_promotion.PreparationStagedDistributionTest.
 
 readiness(root: String, attempt: Int, decision: String): Bool ->
     OwnerStorage.atomic_json(

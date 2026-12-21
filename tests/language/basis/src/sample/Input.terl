@@ -1,6 +1,6 @@
-module sample.Input.
-
 import std.core.Result.{Ok, Result}.
+
+module sample.Input.
 
 /**
  * Carries the sampling basis across a package-local module boundary.

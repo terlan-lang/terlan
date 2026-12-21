@@ -1,3 +1,8 @@
+import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, DeclarationClass, ExportDeclaration, FunctionDeclaration, ImportDeclaration, InvalidModuleDeclaration, MethodDeclaration, MissingModuleDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ParseError, ShapeDeclaration, SourceBeforeModuleDeclaration, StructDeclaration, SurfaceDeclaration, SurfaceModule, SyntaxSpan, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration, UnterminatedDeclaration}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
+
 /**
  * Recovery-oriented surface parser for the self-hosted frontend.
  *
@@ -6,10 +11,6 @@
  * expression lowering modules replace the corresponding Rust stages.
  */
 module self_host.Parser.
-
-import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, DeclarationClass, ExportDeclaration, FunctionDeclaration, ImportDeclaration, InvalidModuleDeclaration, MethodDeclaration, MissingModuleDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ParseError, ShapeDeclaration, SourceBeforeModuleDeclaration, StructDeclaration, SurfaceDeclaration, SurfaceModule, SyntaxSpan, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration, UnterminatedDeclaration}.
-import std.collections.List.
-import std.core.{Int, String}.
 
 struct ParseState {
     saw_module: Bool,
@@ -318,7 +319,12 @@ finish_pending(
     }.
 
 @pure
-after_module(state: ParseState, line: String, normalized: String, next_offset: Int): ParseState ->
+declaration_line(
+    state: ParseState,
+    line: String,
+    normalized: String,
+    next_offset: Int,
+): ParseState ->
     if {
         state.current_text == "" and is_trivia(normalized) -> with_offset(state, next_offset);
         _ -> let start = declaration_start(state);
@@ -339,19 +345,47 @@ after_module(state: ParseState, line: String, normalized: String, next_offset: I
 @pure
 parse_line(state: ParseState, line: String, normalized: String, next_offset: Int): ParseState ->
     if {
-        state.saw_module -> after_module(state, line, normalized, next_offset);
+        state.saw_module or state.current_text != "" or normalized.starts_with("import ") -> declaration_line(state, line, normalized, next_offset);
         _ -> before_module(state, line, normalized, next_offset)
     }.
 
 @pure
-parse_lines(lines: List[String], state: ParseState): ParseState ->
+parse_lines(
+    lines: List[String],
+    state: ParseState,
+    line_number: Int,
+    in_block: Bool,
+    header_only: Bool,
+): {ParseState, Option[{Int, String}]} ->
     case lines {
-        [] -> state;
+        [] -> {state, None};
         [line | rest] ->
-            let normalized = String.trim(line);
-            let next_offset = state.offset + String.byte_size(line) + 1;
-            parse_lines(rest, parse_line(state, line, normalized, next_offset))
+            let normalized = line.trim();
+            let next_offset = state.offset + line.byte_size() + 1;
+            if {
+                state.current_text == "" and (in_block or normalized.starts_with("/*")) -> parse_lines(
+                    rest,
+                    with_offset(state, next_offset),
+                    line_number + 1,
+                    not normalized.contains("*/"),
+                    header_only,
+                );
+                _ -> let next = parse_line(state, line, normalized, next_offset);
+                if {
+                    header_only and next.saw_module -> {next, None};
+                    header_only and not next.errors.is_empty() -> {next, Some({line_number, line})};
+                    _ -> parse_lines(rest, next, line_number + 1, false, header_only)
+                }
+            }
     }.
+
+/**
+ * Locates the first non-import declaration preceding the module header for TL0501.
+ */
+@pure
+pub module_order_violation(source: String): Option[{Int, String}] ->
+    let {_, violation} = parse_lines(source.split("\n"), initial_state(), 1, false, true);
+    violation.
 
 @pure
 missing_module_errors(state: ParseState): List[ParseError] ->
@@ -392,4 +426,5 @@ finalize(source: String, state: ParseState): SurfaceModule ->
  */
 @pure
 pub parse_surface(source: String): SurfaceModule ->
-    finalize(source, parse_lines(String.split(source, "\n"), initial_state())).
+    let {state, _} = parse_lines(source.split("\n"), initial_state(), 1, false, false);
+    finalize(source, state).

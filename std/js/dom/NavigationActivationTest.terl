@@ -1,3 +1,5 @@
+import std.js.Dom.{NavigationActivation, NavigationHistoryEntry}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface NavigationActivation
  */
 module std.js.Dom.NavigationActivationTest.
-
-import std.js.Dom.{NavigationActivation, NavigationHistoryEntry}.
 
 pub entry_typechecks(receiver: NavigationActivation): NavigationHistoryEntry ->
     receiver.entry().

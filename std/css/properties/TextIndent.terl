@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+
 /**
  * The `text-indent` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the
  * length of empty space (indentation) that is put before lines of text in a block.
@@ -16,8 +18,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextIndent.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_indent: Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -2228,7 +2228,7 @@ vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-
 .PHONY: vm-dev-dependency-orchestration-check
 # Checks VM dev-dependency orchestration
 vm-dev-dependency-orchestration-check:
-	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan --lib commands::dev_dependencies
+	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan-dev-dependencies --lib
 	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan --lib --features validation-union vm_dev_dependency_orchestration
 	$(TERLAN_QUALITY) vm-dev-dependency-orchestration
 	test -s target/quality/vm-dev-dependency-report.json

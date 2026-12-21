@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.RTCRtcpParameters.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface RTCRtcpParameters
  */
 module std.js.Dom.RTCRtcpParametersTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCRtcpParameters.
 
 pub cname_typechecks(receiver: RTCRtcpParameters): Option[std.js.String.JsString] ->
     receiver.cname().

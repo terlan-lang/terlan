@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Collapse, Hidden, Visible}.
+
 /**
  * The `visibility` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property shows or hides
  * an element without changing the layout of a document. The property can also hide rows or columns
@@ -32,9 +35,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Visibility.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Collapse, Hidden, Visible}.
 
 pub struct Property {
     visibility: Visible | Hidden | Collapse | Inherit | Initial | Unset | Revert | RevertLayer,

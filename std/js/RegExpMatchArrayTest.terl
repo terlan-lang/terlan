@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.RegExpMatchArray.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface RegExpMatchArray
  */
 module std.js.RegExpMatchArrayTest.
-
-import std.core.{Option}.
-import std.js.RegExpMatchArray.
 
 pub index_typechecks(receiver: RegExpMatchArray): Option[std.js.Number.JsNumber] ->
     receiver.index().

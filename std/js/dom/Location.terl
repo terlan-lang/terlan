@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{URL}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface Location
  */
 module std.js.Dom.Location.
-
-import std.core.{Unit}.
-import std.js.Dom.{URL}.
-import std.js.String.{JsString}.
 
 /**
  * The **`Location`** interface represents the location (URL) of the object it is linked to.

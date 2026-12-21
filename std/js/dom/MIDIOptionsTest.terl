@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.MIDIOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface MIDIOptions
  */
 module std.js.Dom.MIDIOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.MIDIOptions.
 
 pub software_typechecks(receiver: MIDIOptions): Option[Bool] ->
     receiver.software().

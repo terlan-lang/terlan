@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `lighting-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the
  * color of the light source for the `feDiffuseLighting` and `feSpecularLighting` SVG lighting
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.LightingColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     lighting_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

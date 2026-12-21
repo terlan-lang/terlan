@@ -1,3 +1,6 @@
+import std.js.Dom.SVGAnimatedString.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SVGAnimatedString
  */
 module std.js.Dom.SVGAnimatedStringTest.
-
-import std.js.Dom.SVGAnimatedString.
-import std.js.String.{JsString}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedString): JsString ->
     receiver.anim_val().

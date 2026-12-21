@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.JsonWebKey.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface JsonWebKey
  */
 module std.js.Dom.JsonWebKeyTest.
-
-import std.core.{Option}.
-import std.js.Dom.JsonWebKey.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub alg_typechecks(receiver: JsonWebKey): Option[JsString] ->
     receiver.alg().

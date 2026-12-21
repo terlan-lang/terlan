@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
+
 /**
  * The `animation-delay` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies
  * the amount of time to wait from applying the animation to an element before beginning to perform
@@ -19,8 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.AnimationDelay.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     animation_delay: Time | Inherit | Initial | Unset | Revert | RevertLayer,

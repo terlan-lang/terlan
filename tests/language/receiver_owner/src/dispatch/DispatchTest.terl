@@ -1,8 +1,8 @@
-module dispatch.DispatchTest.
-
 import dispatch.Contract.{Finish, Snapshot}.
 import dispatch.Driver.{run}.
 import std.core.Result.{Ok, Result}.
+
+module dispatch.DispatchTest.
 
 pub struct Worker {
     enabled: Bool,

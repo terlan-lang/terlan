@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Bottom, Center, Left, Right, Top, XEnd, XStart, YEnd, YStart}.
+
 /**
  * The `perspective-origin` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * determines the position at which the viewer is looking. It is used as the _vanishing point_ by
@@ -18,9 +21,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PerspectiveOrigin.
-
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Bottom, Center, Left, Right, Top, XEnd, XStart, YEnd, YStart}.
 
 pub struct Property {
     perspective_origin: Left | Center | Right | Top | Bottom | XStart | XEnd | YStart | YEnd | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,10 +1,10 @@
-module std.core.StringTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.core.String.{ConcatStrings, JoinStrings, concat, join, show}.
 import std.test.Test.{Row, assert, assert_equal, each_result, row}.
+
+module std.core.StringTest.
 
 pub ordering_compare(left: String, right: String): Comparison ->
     left.compare(right).

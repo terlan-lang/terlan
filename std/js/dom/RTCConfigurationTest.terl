@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCConfiguration.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCConfiguration
  */
 module std.js.Dom.RTCConfigurationTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCConfiguration.
-import std.js.{Array}.
 
 pub certificates_typechecks(receiver: RTCConfiguration): Option[Array[std.js.Dom.RTCCertificate]] ->
     receiver.certificates().

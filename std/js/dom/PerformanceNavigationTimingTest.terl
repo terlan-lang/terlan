@@ -1,3 +1,5 @@
+import std.js.Dom.{DOMHighResTimeStamp, PerformanceNavigationTiming}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceNavigationTiming
  */
 module std.js.Dom.PerformanceNavigationTimingTest.
-
-import std.js.Dom.{DOMHighResTimeStamp, PerformanceNavigationTiming}.
 
 pub dom_complete_typechecks(receiver: PerformanceNavigationTiming): DOMHighResTimeStamp ->
     receiver.dom_complete().

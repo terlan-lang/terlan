@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{ShareData}.
+import std.js.String.{JsString}.
+import std.js.{Array, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Navigator
  */
 module std.js.Dom.Navigator.
-
-import std.core.{Option}.
-import std.js.Dom.{ShareData}.
-import std.js.String.{JsString}.
-import std.js.{Array, Promise}.
 
 /**
  * The **`Navigator`** interface represents the state and the identity of the user agent.

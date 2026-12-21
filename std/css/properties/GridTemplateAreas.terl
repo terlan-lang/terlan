@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `grid-template-areas` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * specifies named `grid areas`, establishing the cells in the grid and assigning them names.
@@ -20,9 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.GridTemplateAreas.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     grid_template_areas: None | Inherit | Initial | Unset | Revert | RevertLayer,

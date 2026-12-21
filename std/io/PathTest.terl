@@ -1,3 +1,10 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
+import std.io.Path.
+import std.io.Path.{Path, PathError}.
+import std.test.Test.{assert_equal}.
+
 /**
  * Executable release checks for `std.io.Path`.
  *
@@ -6,13 +13,6 @@
  * to release coverage.
  */
 module std.io.PathTest.
-
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Option, Result}.
-import std.io.Path.
-import std.io.Path.{Path, PathError}.
-import std.test.Test.{assert_equal}.
 
 /**
  * Accepts one Path value and returns it unchanged.

@@ -153,7 +153,7 @@ Important invariants:
 
 - `mod.rs`: serve command dispatch, package validation, listener setup, request
   routing, and Docker-aware local dependency startup.
-- `../dev_dependencies.rs`: shared Docker Compose validation and readiness
+- `crates/terlan-dev-dependencies`: shared Docker Compose validation and readiness
   startup for project-owned development dependencies.
 - `handler.rs`: manifest handler validation and manifest route lookup for the
   VM handler runtime.

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SourceBufferList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SourceBufferList
  */
 module std.js.Dom.SourceBufferListTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, SourceBufferList}.
-import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: SourceBufferList): std.js.Number.JsNumber ->
     receiver.length().

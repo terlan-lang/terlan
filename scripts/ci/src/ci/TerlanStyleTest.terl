@@ -1,6 +1,6 @@
-module ci.TerlanStyleTest.
-
 import ci.TerlanStyle.
+
+module ci.TerlanStyleTest.
 
 @test
 pub changed_sources_are_the_only_selected_paths(): Bool ->

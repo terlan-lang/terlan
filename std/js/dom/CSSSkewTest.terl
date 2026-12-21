@@ -1,3 +1,5 @@
+import std.js.Dom.{CSSNumericValue, CSSSkew}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSSkew
  */
 module std.js.Dom.CSSSkewTest.
-
-import std.js.Dom.{CSSNumericValue, CSSSkew}.
 
 pub ax_typechecks(receiver: CSSSkew): CSSNumericValue ->
     receiver.ax().

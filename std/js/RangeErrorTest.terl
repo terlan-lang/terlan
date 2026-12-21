@@ -1,3 +1,5 @@
+import std.js.RangeError.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface RangeError
  */
 module std.js.RangeErrorTest.
-
-import std.js.RangeError.

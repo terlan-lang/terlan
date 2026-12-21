@@ -1,3 +1,5 @@
+import std.js.EvalErrorConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EvalErrorConstructor
  */
 module std.js.EvalErrorConstructorTest.
-
-import std.js.EvalErrorConstructor.
 
 pub prototype_typechecks(receiver: EvalErrorConstructor): std.js.EvalError ->
     receiver.prototype().

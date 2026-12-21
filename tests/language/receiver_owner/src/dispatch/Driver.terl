@@ -1,10 +1,10 @@
-module dispatch.Driver.
-
 import dispatch.Closed.{Closed, current}.
 import dispatch.Contract.{Finish, read}.
 import dispatch.Other.{finish as finish_count}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
+
+module dispatch.Driver.
 
 /**
  * Combines a trait result and a same-named provider result.

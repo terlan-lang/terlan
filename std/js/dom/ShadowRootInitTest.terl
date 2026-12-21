@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.ShadowRootInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ShadowRootInit
  */
 module std.js.Dom.ShadowRootInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.ShadowRootInit.
 
 pub clonable_typechecks(receiver: ShadowRootInit): Option[Bool] ->
     receiver.clonable().

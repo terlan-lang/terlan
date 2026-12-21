@@ -1,3 +1,5 @@
+import std.js.Dom.AbortSignalEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AbortSignalEventMap
  */
 module std.js.Dom.AbortSignalEventMapTest.
-
-import std.js.Dom.AbortSignalEventMap.
 
 pub abort_typechecks(receiver: AbortSignalEventMap): std.js.Dom.Event ->
     receiver.abort().

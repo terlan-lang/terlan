@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.{ClipboardItems}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Clipboard
  */
 module std.js.Dom.Clipboard.
-
-import std.core.{Unit}.
-import std.js.Dom.{ClipboardItems}.
-import std.js.String.{JsString}.
-import std.js.{Promise}.
 
 /**
  * The **`Clipboard`** interface of the Clipboard API provides read and write access to the contents of the system clipboard.

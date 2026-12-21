@@ -1,7 +1,7 @@
-module tests.js.std.PromiseTest.
-
 import std.core.Task.
 import std.js.Promise.
+
+module tests.js.std.PromiseTest.
 
 pub accepts_promise(value: Promise[Int]): Promise[Int] ->
     value.

@@ -1,3 +1,8 @@
+import std.core.Option.{None, Some}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
+import std.css.keywords.FromFont.
+
 /**
  * The `font-size-adjust` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property adjusts
  * the size of a font to match a chosen font metric, such as the height of lowercase letters, to a
@@ -25,11 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontSizeAdjust.
-
-import std.core.Option.{None, Some}.
-import std.core.{Float, Option}.
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
-import std.css.keywords.FromFont.
 
 pub opaque type Checked = SerializedValue.
 

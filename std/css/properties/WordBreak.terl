@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{AutoPhrase, BreakAll, BreakWord, KeepAll, Normal}.
+
 /**
  * The `word-break` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets whether
  * line breaks appear wherever the text would otherwise overflow its content box.
@@ -27,9 +30,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.WordBreak.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{AutoPhrase, BreakAll, BreakWord, KeepAll, Normal}.
 
 pub struct Property {
     word_break: Normal | BreakAll | KeepAll | AutoPhrase | BreakWord | Inherit | Initial | Unset | Revert | RevertLayer,

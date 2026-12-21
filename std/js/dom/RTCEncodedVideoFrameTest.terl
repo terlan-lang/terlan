@@ -1,3 +1,5 @@
+import std.js.Dom.RTCEncodedVideoFrame.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface RTCEncodedVideoFrame
  */
 module std.js.Dom.RTCEncodedVideoFrameTest.
-
-import std.js.Dom.RTCEncodedVideoFrame.
 
 pub data_typechecks(receiver: RTCEncodedVideoFrame): std.js.ArrayBuffer ->
     receiver.data().

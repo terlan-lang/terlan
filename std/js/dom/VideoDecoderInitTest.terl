@@ -1,3 +1,5 @@
+import std.js.Dom.VideoDecoderInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface VideoDecoderInit
  */
 module std.js.Dom.VideoDecoderInitTest.
-
-import std.js.Dom.VideoDecoderInit.
 
 pub error_typechecks(receiver: VideoDecoderInit): std.js.Dom.WebCodecsErrorCallback ->
     receiver.error().

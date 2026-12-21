@@ -1,3 +1,5 @@
+import std.js.Dom.OnBeforeUnloadEventHandlerNonNull.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface OnBeforeUnloadEventHandlerNonNull
  */
 module std.js.Dom.OnBeforeUnloadEventHandlerNonNullTest.
-
-import std.js.Dom.OnBeforeUnloadEventHandlerNonNull.

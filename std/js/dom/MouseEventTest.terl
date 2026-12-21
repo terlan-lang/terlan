@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{EventTarget, MouseEvent}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MouseEvent
  */
 module std.js.Dom.MouseEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.{EventTarget, MouseEvent}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub alt_key_typechecks(receiver: MouseEvent): Bool ->
     receiver.alt_key().

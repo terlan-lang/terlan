@@ -1,8 +1,3 @@
-/**
- * Generates and validates deterministic documentation from an installed release artifact.
- */
-module docs_static_release_parity.Main.
-
 import docs_static_release_parity.Artifact.ReleasePlatform.
 import docs_static_release_parity.Support.{Coverage, SiteSummary}.
 import docs_static_release_parity.editor_release_parity.Main as EditorReleaseParity.
@@ -18,6 +13,11 @@ import std.io.Directory.
 import std.io.File.{read_text, size, write_text}.
 import std.system.Environment.
 import std.vm.Process.
+
+/**
+ * Generates and validates deterministic documentation from an installed release artifact.
+ */
+module docs_static_release_parity.Main.
 
 /**
  * Exposes editor closeout stages through the package's single sealed VM image.

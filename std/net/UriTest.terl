@@ -1,3 +1,10 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Atom, Option, Result}.
+import std.net.Uri.
+import std.net.Uri.{Uri, UriError}.
+import std.test.Test.{assert, assert_equal}.
+
 /**
  * Executable release checks for `std.net.Uri`.
  *
@@ -5,13 +12,6 @@
  * Public Result/Error shapes and component accessors remain release-tested.
  */
 module std.net.UriTest.
-
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Atom, Option, Result}.
-import std.net.Uri.
-import std.net.Uri.{Uri, UriError}.
-import std.test.Test.{assert, assert_equal}.
 
 /**
  * Accepts one URI value and returns it unchanged.

@@ -1,3 +1,7 @@
+import std.collections.Iterator.
+import std.core.Option.{Option}.
+import std.core.Unit.
+
 /**
  * Core list collection contract.
  *
@@ -5,10 +9,6 @@
  * values.
  */
 module std.collections.List.
-
-import std.collections.Iterator.
-import std.core.Option.{Option}.
-import std.core.Unit.
 
 /**
  * List represents an ordered collection of values.

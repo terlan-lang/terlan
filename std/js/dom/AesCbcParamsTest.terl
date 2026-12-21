@@ -1,3 +1,5 @@
+import std.js.Dom.AesCbcParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AesCbcParams
  */
 module std.js.Dom.AesCbcParamsTest.
-
-import std.js.Dom.AesCbcParams.
 
 pub iv_typechecks(receiver: AesCbcParams): std.js.Dom.BufferSource ->
     receiver.iv().

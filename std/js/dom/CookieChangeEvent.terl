@@ -1,3 +1,6 @@
+import std.js.Dom.{CookieListItem}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CookieChangeEvent
  */
 module std.js.Dom.CookieChangeEvent.
-
-import std.js.Dom.{CookieListItem}.
-import std.js.{Array}.
 
 /**
  * The **`CookieChangeEvent`** interface of the Cookie Store API is the event type of the CookieStore/change_event event fired at a CookieStore when any cookies are created or deleted.

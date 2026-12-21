@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.CanvasTransform.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasTransform
  */
 module std.js.Dom.CanvasTransformTest.
-
-import std.core.{Unit}.
-import std.js.Dom.CanvasTransform.
-import std.js.Number.{JsNumber}.
 
 pub get_transform_typechecks(receiver: CanvasTransform): std.js.Dom.DOMMatrix ->
     receiver.get_transform().

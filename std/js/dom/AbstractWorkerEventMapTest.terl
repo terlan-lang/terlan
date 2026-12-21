@@ -1,3 +1,5 @@
+import std.js.Dom.AbstractWorkerEventMap.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AbstractWorkerEventMap
  */
 module std.js.Dom.AbstractWorkerEventMapTest.
-
-import std.js.Dom.AbstractWorkerEventMap.
 
 pub error_typechecks(receiver: AbstractWorkerEventMap): std.js.Dom.ErrorEvent ->
     receiver.error().

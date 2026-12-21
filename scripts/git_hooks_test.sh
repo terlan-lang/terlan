@@ -111,6 +111,10 @@ git init --quiet --initial-branch=main "$temporary/cumulative"
   cat > scripts/git_hooks/check.sh <<'CHECK'
 set -eu
 if grep -Fxq trigger.txt "$1"; then
+  # The clone already exists. Its revision must follow the parent even
+  # when the previous commit bypassed validation.
+  test "$(git rev-parse HEAD)" = "$2"
+  test "$(git diff --cached --name-only)" = trigger.txt
   grep -Fxq bypassed.terl "$1"
   test "${TERLAN_HOSTED_TERLAN_SCOPE:-complete}" = complete
   grep -Fxq bypassed.terl "$3"

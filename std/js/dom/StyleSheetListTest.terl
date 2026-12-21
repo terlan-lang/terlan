@@ -1,3 +1,6 @@
+import std.js.Dom.StyleSheetList.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface StyleSheetList
  */
 module std.js.Dom.StyleSheetListTest.
-
-import std.js.Dom.StyleSheetList.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: StyleSheetList): JsNumber ->
     receiver.length().

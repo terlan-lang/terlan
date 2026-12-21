@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptionElement, HTMLSelectElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLSelectElement
  */
 module std.js.Dom.HTMLSelectElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptionElement, HTMLSelectElement}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub disabled_typechecks(receiver: HTMLSelectElement): Bool ->
     receiver.disabled().

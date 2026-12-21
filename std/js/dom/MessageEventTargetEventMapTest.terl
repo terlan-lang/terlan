@@ -1,3 +1,5 @@
+import std.js.Dom.{MessageEvent, MessageEventTargetEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MessageEventTargetEventMap
  */
 module std.js.Dom.MessageEventTargetEventMapTest.
-
-import std.js.Dom.{MessageEvent, MessageEventTargetEventMap}.
 
 pub message_typechecks(receiver: MessageEventTargetEventMap): MessageEvent ->
     receiver.message().

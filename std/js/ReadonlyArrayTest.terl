@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, ConcatArray, ReadonlyArray}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface ReadonlyArray
  */
 module std.js.ReadonlyArrayTest.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, ConcatArray, ReadonlyArray}.
 
 pub length_typechecks[T](receiver: ReadonlyArray[T]): JsNumber ->
     receiver.length().

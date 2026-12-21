@@ -1,3 +1,5 @@
+import std.js.Dom.GeolocationPosition.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GeolocationPosition
  */
 module std.js.Dom.GeolocationPositionTest.
-
-import std.js.Dom.GeolocationPosition.
 
 pub coords_typechecks(receiver: GeolocationPosition): std.js.Dom.GeolocationCoordinates ->
     receiver.coords().

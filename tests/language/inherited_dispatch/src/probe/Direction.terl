@@ -1,6 +1,6 @@
-module probe.Direction.
-
 import probe.Order.{Compare}.
+
+module probe.Direction.
 
 pub trait Ascending[T] extends Compare[T] {
 }.

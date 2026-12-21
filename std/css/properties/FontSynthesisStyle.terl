@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None, ObliqueOnly}.
+
 /**
  * The `font-synthesis-style` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property lets
  * you specify whether or not the browser may synthesize the oblique typeface when it is missing in
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontSynthesisStyle.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None, ObliqueOnly}.
 
 pub struct Property {
     font_synthesis_style: Auto | None | ObliqueOnly | Inherit | Initial | Unset | Revert | RevertLayer,

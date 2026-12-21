@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets the foreground
  * [color value](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value) of
@@ -22,8 +24,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Color.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

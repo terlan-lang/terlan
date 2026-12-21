@@ -1,9 +1,3 @@
-/**
- * Enforces semantic Rust module names, forbids textual handwritten source
- * composition, and keeps the CQ-5 documentation/test debt baselines empty.
- */
-module rust_quality.ModuleStructure.
-
 import rust_quality.SourceInventory.
 import rust_quality.SourceInventory.{RustSource, SourceDiscovery}.
 import std.collections.List.
@@ -13,6 +7,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+
+/**
+ * Enforces semantic Rust module names, forbids textual handwritten source
+ * composition, and keeps the CQ-5 documentation/test debt baselines empty.
+ */
+module rust_quality.ModuleStructure.
 
 pub struct Finding {
     path: String,

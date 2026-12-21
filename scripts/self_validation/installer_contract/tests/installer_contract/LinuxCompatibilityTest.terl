@@ -1,8 +1,8 @@
-module installer_contract.LinuxCompatibilityTest.
-
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.system.{Environment, Process}.
+
+module installer_contract.LinuxCompatibilityTest.
 
 @test
 pub installer_checks_glibc_and_executables_before_replacement(): Bool ->

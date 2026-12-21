@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.CompositionEvent.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CompositionEvent
  */
 module std.js.Dom.CompositionEventTest.
-
-import std.core.{Option}.
-import std.js.Dom.CompositionEvent.
-import std.js.String.{JsString}.
 
 pub data_typechecks(receiver: CompositionEvent): JsString ->
     receiver.data().

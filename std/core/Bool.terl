@@ -1,3 +1,6 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+
 /**
  * Core boolean conformance helpers.
  *
@@ -5,9 +8,6 @@
  * implementations for `Bool`.
  */
 module std.core.Bool.
-
-import std.core.Option.{None, Option, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 
 /**
  * Returns whether two `Bool` values are equal.

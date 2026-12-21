@@ -1,12 +1,12 @@
-/**
- * Typed state cells implemented in Terlan over VM process primitives.
- */
-module std.vm.Agent.
-
 import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
+
+/**
+ * Typed state cells implemented in Terlan over VM process primitives.
+ */
+module std.vm.Agent.
 
 pub type AgentInit.
 

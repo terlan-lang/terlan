@@ -1,7 +1,7 @@
-module memory_aot.
-
 import std.core.Memory.
 import std.core.Memory.{Inline, Managed, Opaque, Storage}.
+
+module memory_aot.
 
 pub int_layout_size(): Int ->
     Memory.layout_of[Int]().size.

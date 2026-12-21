@@ -1,3 +1,5 @@
+import std.js.Dom.{DOMRectReadOnly}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface IntersectionObserverEntry
  */
 module std.js.Dom.IntersectionObserverEntry.
-
-import std.js.Dom.{DOMRectReadOnly}.
 
 /**
  * The **`IntersectionObserverEntry`** interface of the Intersection Observer API describes the intersection between the target element and its root container at a specific moment of transition.

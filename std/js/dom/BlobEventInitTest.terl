@@ -1,3 +1,5 @@
+import std.js.Dom.BlobEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface BlobEventInit
  */
 module std.js.Dom.BlobEventInitTest.
-
-import std.js.Dom.BlobEventInit.
 
 pub data_typechecks(receiver: BlobEventInit): std.js.Dom.Blob ->
     receiver.data().

@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.keywords.{BorderBox, ContentBox, PaddingBox}.
+
 /**
  * The `overflow-clip-margin` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * determines how far outside its bounds an element with [`overflow:
@@ -20,9 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.OverflowClipMargin.
-
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
-import std.css.keywords.{BorderBox, ContentBox, PaddingBox}.
 
 pub type VisualBoxPart = ContentBox | PaddingBox | BorderBox.
 

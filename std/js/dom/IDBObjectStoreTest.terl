@@ -1,3 +1,9 @@
+import std.core.{Option}.
+import std.js.Dom.{IDBIndex, IDBKeyRange, IDBObjectStore, IDBRequest, IDBValidKey}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{Array, Undefined}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface IDBObjectStore
  */
 module std.js.Dom.IDBObjectStoreTest.
-
-import std.core.{Option}.
-import std.js.Dom.{IDBIndex, IDBKeyRange, IDBObjectStore, IDBRequest, IDBValidKey}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{Array, Undefined}.
 
 pub auto_increment_typechecks(receiver: IDBObjectStore): Bool ->
     receiver.auto_increment().

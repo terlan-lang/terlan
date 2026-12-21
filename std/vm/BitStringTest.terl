@@ -1,8 +1,8 @@
-module std.vm.BitStringTest.
-
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_bytes, from_int_be, from_int_le, from_uint_be, from_uint_le, utf16_be_scalar, utf16_le_scalar, utf32_be_scalar, utf32_le_scalar, utf8_scalar}.
 import std.vm.Bytes.{from_list}.
+
+module std.vm.BitStringTest.
 
 @test
 pub bitstring_preserves_exact_length_and_masks_trailing_bits(): Bool ->

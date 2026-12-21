@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CanvasGradient
  */
 module std.js.Dom.CanvasGradient.
-
-import std.core.{Unit}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`CanvasGradient`** interface represents an opaque object describing a gradient.

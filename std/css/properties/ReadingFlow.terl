@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{FlexFlow, FlexVisual, GridColumns, GridOrder, GridRows, Normal, SourceOrder}.
+
 /**
  * The `reading-flow` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property enables
  * modifying the `reading order` of child elements of a
@@ -39,9 +42,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ReadingFlow.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{FlexFlow, FlexVisual, GridColumns, GridOrder, GridRows, Normal, SourceOrder}.
 
 pub struct Property {
     reading_flow: Normal | SourceOrder | FlexVisual | FlexFlow | GridRows | GridColumns | GridOrder | Inherit | Initial | Unset | Revert | RevertLayer,

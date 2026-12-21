@@ -653,15 +653,27 @@ fn resume_budget_locates_the_fold_and_counts_only_uninterrupted_work() {
         let source = format!(
             r#"import std.core.Unit.
 import std.io.Console.{{eprintln, println}}.
+import std.vm.Process.
 
-sum(left: Int, acc: Int): Int ->
+struct State {{
+    count: Int,
+    sum: Int,
+    prefixes: Int,
+}}.
+
+sum(stop: Int, state: State): State ->
     if {{
-        left <= 0 -> acc;
-        _ -> sum(left - 1, acc + left)
+        state.count >= stop -> state;
+        _ -> sum(stop, State(
+            count = state.count + 1,
+            sum = state.sum + state.count + 1,
+            prefixes = state.prefixes + state.sum
+        ))
     }}.
 
+let initial = State(count = 0, sum = 0, prefixes = 0);
 {body}
-assert(total == 450015000);
+assert(total == State(count = 30000, sum = 450015000, prefixes = 4499999995000));
 println("complete");
 Unit.
 "#
@@ -677,10 +689,11 @@ Unit.
             .output()
             .unwrap()
     };
-    let whole = "let total = sum(30000, 0);";
+    let whole = "let total = sum(30000, initial);";
     for (prefix, reason) in [
         ("", "native entry"),
         ("eprintln(\"begin\");", "completed Capability"),
+        ("Process.timer(1).sleep();", "completed Timer"),
     ] {
         let output = run(&format!("{prefix}\n{whole}"), 3);
         let report = String::from_utf8_lossy(&output.stderr);
@@ -697,12 +710,31 @@ Unit.
         }
         assert!(output.stdout.is_empty());
     }
-    let parts = r#"let first = sum(10000, 0);
-eprintln("one");
-let second = sum(10000, first + 100000000);
-eprintln("two");
-let total = sum(10000, second + 200000000);"#;
-    for (body, limit, diagnostics) in [(whole, 32, ""), (parts, 3, "one\ntwo\n")] {
+    let batches = |first: &str, second: &str| {
+        format!(
+            "let one = sum(10000, initial);\n{first};\n\
+             let two = sum(20000, one);\n{second};\n\
+             let total = sum(30000, two);"
+        )
+    };
+    let published = batches(r#"eprintln("one")"#, r#"eprintln("two")"#);
+    let timer = "Process.timer(1).sleep()";
+    let silent = batches(timer, timer);
+    let yielding = batches("Process.yield_now()", "Process.yield_now()");
+    let output = run(&yielding, 3);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert!(
+        error.contains("error[pure_native_resume_budget]"),
+        "{error}"
+    );
+    assert!(error.contains("native entry"), "{error}");
+    assert!(output.stdout.is_empty());
+    for (body, limit, diagnostics) in [
+        (whole, 32, ""),
+        (published.as_str(), 3, "one\ntwo\n"),
+        (silent.as_str(), 3, ""),
+    ] {
         let output = run(body, limit);
         let report = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{report}");

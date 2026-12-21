@@ -1,3 +1,5 @@
+import std.js.{ArrayBuffer}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AuthenticatorAttestationResponse
  */
 module std.js.Dom.AuthenticatorAttestationResponse.
-
-import std.js.{ArrayBuffer}.
 
 /**
  * The **`AuthenticatorAttestationResponse`** interface of the Web Authentication API is the result of a WebAuthn credential registration.

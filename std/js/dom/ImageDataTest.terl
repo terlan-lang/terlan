@@ -1,3 +1,6 @@
+import std.js.Dom.ImageData.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ImageData
  */
 module std.js.Dom.ImageDataTest.
-
-import std.js.Dom.ImageData.
-import std.js.Number.{JsNumber}.
 
 pub data_typechecks(receiver: ImageData): std.js.Dom.ImageDataArray ->
     receiver.data().

@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DeviceOrientationEvent
  */
 module std.js.Dom.DeviceOrientationEvent.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
 
 /**
  * The **`DeviceOrientationEvent`** interface of the Device Orientation Events provides web developers with information from the physical orientation of the device running the web page.

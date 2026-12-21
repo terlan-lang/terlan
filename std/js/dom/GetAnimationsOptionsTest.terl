@@ -1,3 +1,5 @@
+import std.js.Dom.GetAnimationsOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface GetAnimationsOptions
  */
 module std.js.Dom.GetAnimationsOptionsTest.
-
-import std.js.Dom.GetAnimationsOptions.
 
 pub subtree_typechecks(receiver: GetAnimationsOptions): std.core.Option[Bool] ->
     receiver.subtree().

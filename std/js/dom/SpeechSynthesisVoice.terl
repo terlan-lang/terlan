@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SpeechSynthesisVoice
  */
 module std.js.Dom.SpeechSynthesisVoice.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`SpeechSynthesisVoice`** interface of the Web Speech API represents a voice that the system supports.

@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Report
  */
 module std.js.Dom.Report.
-
-import std.js.String.{JsString}.
 
 /**
  * The `Report` interface of the Reporting API represents a single report.

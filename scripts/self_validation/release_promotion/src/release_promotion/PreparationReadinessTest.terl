@@ -1,9 +1,3 @@
-/**
- * Real promotion subprocesses over synthetic artifacts in a disposable Git root.
- * Instrumentation counts launches and kills an actual readiness producer.
- */
-module release_promotion.PreparationReadinessTest.
-
 import release_promotion.{CandidateFiles, CandidateFixture, EvidenceReportsTest, OwnerStorage, OwnerTools, PreparationEnvironment, PreparationFixture, PrepareReadiness}.
 import std.collections.List.{length}.
 import std.core.Int.{to_string}.
@@ -11,6 +5,12 @@ import std.core.Result.{Err, Ok}.
 import std.core.String.{append, concat, split}.
 import std.data.Json.{string}.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Real promotion subprocesses over synthetic artifacts in a disposable Git root.
+ * Instrumentation counts launches and kills an actual readiness producer.
+ */
+module release_promotion.PreparationReadinessTest.
 
 fail(message: String): Bool ->
     let _printed = Console.eprintln(append("[readiness owner diagnostic] ", message));

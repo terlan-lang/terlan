@@ -1,3 +1,5 @@
+import std.js.Dom.OfflineAudioCompletionEventInit.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface OfflineAudioCompletionEventInit
  */
 module std.js.Dom.OfflineAudioCompletionEventInitTest.
-
-import std.js.Dom.OfflineAudioCompletionEventInit.
 
 pub rendered_buffer_typechecks(receiver: OfflineAudioCompletionEventInit): std.js.Dom.AudioBuffer ->
     receiver.rendered_buffer().

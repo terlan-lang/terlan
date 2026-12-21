@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Cursive, Fantasy, Math, Monospace, SansSerif, Serif, SystemUi, UiMonospace, UiRounded, UiSansSerif, UiSerif}.
+
 /**
  * The `font-family` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property specifies a
  * prioritized list of one or more font family names and/or generic family names for the selected
@@ -44,9 +47,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.FontFamily.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Cursive, Fantasy, Math, Monospace, SansSerif, Serif, SystemUi, UiMonospace, UiRounded, UiSansSerif, UiSerif}.
 
 pub struct Property {
     font_family: Serif | SansSerif | SystemUi | Cursive | Fantasy | Math | Monospace | UiSerif | UiSansSerif | UiMonospace | UiRounded | Inherit | Initial | Unset | Revert | RevertLayer,

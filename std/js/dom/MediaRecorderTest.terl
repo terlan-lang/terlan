@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaRecorder}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaRecorder
  */
 module std.js.Dom.MediaRecorderTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, MediaRecorder}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub audio_bits_per_second_typechecks(receiver: MediaRecorder): JsNumber ->
     receiver.audio_bits_per_second().

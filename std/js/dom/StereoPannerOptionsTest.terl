@@ -1,3 +1,5 @@
+import std.js.Dom.StereoPannerOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface StereoPannerOptions
  */
 module std.js.Dom.StereoPannerOptionsTest.
-
-import std.js.Dom.StereoPannerOptions.
 
 pub pan_typechecks(receiver: StereoPannerOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.pan().

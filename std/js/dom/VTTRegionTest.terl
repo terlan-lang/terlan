@@ -1,3 +1,6 @@
+import std.js.Dom.VTTRegion.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface VTTRegion
  */
 module std.js.Dom.VTTRegionTest.
-
-import std.js.Dom.VTTRegion.
-import std.js.Number.{JsNumber}.
 
 pub id_typechecks(receiver: VTTRegion): std.js.String.JsString ->
     receiver.id().

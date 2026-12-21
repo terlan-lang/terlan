@@ -1,7 +1,7 @@
-module ci.FormattingToolsTest.
-
 import ci.FormattingTools.
 import std.system.Process.
+
+module ci.FormattingToolsTest.
 
 @test
 pub formatting_tools_use_explicit_runtime_bounds(): Bool ->

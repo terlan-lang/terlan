@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `column-rule-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines
  * the colors of the lines drawn between columns in multi-column grid, flex, and multi-col layouts.
@@ -17,8 +19,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ColumnRuleColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     column_rule_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

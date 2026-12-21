@@ -12,6 +12,7 @@ use super::{
 };
 use std::fmt;
 mod ebnf;
+pub(crate) use ebnf::parse_module_header_tokens;
 pub use ebnf::{
     parse_lalrpop_expression, parse_lalrpop_interface_syntax, parse_lalrpop_module_header,
     parse_lalrpop_module_syntax, parse_lalrpop_pattern, parse_lalrpop_type, parse_script_syntax,
@@ -42,11 +43,40 @@ impl fmt::Debug for LalrpopBoundaryError {
     }
 }
 
+/// Detect a module even when a broken example needs parser diagnostics.
+/// A module keyword in a string, comment or annotation is not a declaration.
+pub(crate) fn has_module_declaration(source: &str) -> bool {
+    let tokens = match lex(source) {
+        Ok(tokens) => tokens,
+        Err(errors) => {
+            let Some(prefix) = errors.first().and_then(|e| source.get(..e.span.start)) else {
+                return false;
+            };
+            let Ok(tokens) = lex(prefix) else {
+                return false;
+            };
+            tokens
+        }
+    };
+    module_keyword(&tokens).is_some()
+}
+
+pub(crate) fn module_keyword(tokens: &[Token]) -> Option<usize> {
+    let mut at_start = true;
+    for (index, token) in tokens.iter().enumerate() {
+        if is_trivia(&token.kind) {
+            continue;
+        }
+        if at_start && token.kind == TokenKind::Module {
+            return Some(index);
+        }
+        at_start = token.kind == TokenKind::Dot && !tight_dot(tokens, index);
+    }
+    None
+}
+
 fn module_header_tokens(mut tokens: Vec<Token>) -> Vec<Token> {
-    let Some(module) = tokens
-        .iter()
-        .position(|token| token.kind == TokenKind::Module)
-    else {
+    let Some(module) = module_keyword(&tokens) else {
         return tokens;
     };
     if let Some(end) = (module + 1..tokens.len())

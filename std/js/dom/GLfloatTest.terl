@@ -1,3 +1,5 @@
+import std.js.Dom.GLfloat.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface GLfloat
  */
 module std.js.Dom.GLfloatTest.
-
-import std.js.Dom.GLfloat.

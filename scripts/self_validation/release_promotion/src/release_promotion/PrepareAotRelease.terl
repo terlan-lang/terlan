@@ -1,9 +1,3 @@
-/**
- * Owns AOT report composition after Make has executed the prerequisite gates.
- * It never substitutes a reused report for those correctness checks.
- */
-module release_promotion.PrepareAotRelease.
-
 import release_promotion.OwnerTools.BuildIdentity.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
@@ -12,6 +6,12 @@ import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
+
+/**
+ * Owns AOT report composition after Make has executed the prerequisite gates.
+ * It never substitutes a reused report for those correctness checks.
+ */
+module release_promotion.PrepareAotRelease.
 
 pub declare(root: String, vm: String, image: String, context: Context): Result[Owner, String] ->
     when {

@@ -1,3 +1,5 @@
+import std.js.Dom.LinkStyle.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface LinkStyle
  */
 module std.js.Dom.LinkStyleTest.
-
-import std.js.Dom.LinkStyle.
 
 pub sheet_typechecks(receiver: LinkStyle): std.core.Option[std.js.Dom.CSSStyleSheet] ->
     receiver.sheet().

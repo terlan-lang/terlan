@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{All, Auto, BoundingBox, Fill, None, Painted, Stroke, Visible, VisibleFill, VisiblePainted, VisibleStroke}.
+
 /**
  * The `pointer-events` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets under
  * what circumstances (if any) a particular graphic element can become the
@@ -63,9 +66,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PointerEvents.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{All, Auto, BoundingBox, Fill, None, Painted, Stroke, Visible, VisibleFill, VisiblePainted, VisibleStroke}.
 
 pub struct Property {
     pointer_events: Auto | BoundingBox | VisiblePainted | VisibleFill | VisibleStroke | Visible | Painted | Fill | Stroke | All | None | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,6 +1,6 @@
-module tests.language.GenericDefaultsTest.
-
 import std.collections.List.
+
+module tests.language.GenericDefaultsTest.
 
 struct Box[T] {
     value: T,

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{ElementInternals, File, FormData}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface ElementInternals
  */
 module std.js.Dom.ElementInternalsTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{ElementInternals, File, FormData}.
-import std.js.String.{JsString}.
 
 pub form_typechecks(receiver: ElementInternals): Option[std.js.Dom.HTMLFormElement] ->
     receiver.form().

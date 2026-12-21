@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.WEBGL_lose_context.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface WEBGL_lose_context
  */
 module std.js.Dom.WEBGL_lose_contextTest.
-
-import std.core.{Unit}.
-import std.js.Dom.WEBGL_lose_context.
 
 pub lose_context_typechecks(receiver: WEBGL_lose_context): Unit ->
     receiver.lose_context().

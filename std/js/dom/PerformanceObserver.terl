@@ -1,3 +1,5 @@
+import std.core.{Unit}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface PerformanceObserver
  */
 module std.js.Dom.PerformanceObserver.
-
-import std.core.{Unit}.
 
 /**
  * The **`PerformanceObserver`** interface is used to observe performance measurement events and be notified of new PerformanceEntry as they are recorded in the browser's _performance timeline_.

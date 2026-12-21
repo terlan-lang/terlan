@@ -1,3 +1,5 @@
+import std.js.Dom.{Event, MediaRecorderEventMap}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface MediaRecorderEventMap
  */
 module std.js.Dom.MediaRecorderEventMapTest.
-
-import std.js.Dom.{Event, MediaRecorderEventMap}.
 
 pub dataavailable_typechecks(receiver: MediaRecorderEventMap): std.js.Dom.BlobEvent ->
     receiver.dataavailable().

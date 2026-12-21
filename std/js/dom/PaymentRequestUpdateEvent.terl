@@ -1,3 +1,7 @@
+import std.core.{Unit}.
+import std.js.Dom.{PaymentDetailsUpdate}.
+import std.js.{PromiseLike}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PaymentRequestUpdateEvent
  */
 module std.js.Dom.PaymentRequestUpdateEvent.
-
-import std.core.{Unit}.
-import std.js.Dom.{PaymentDetailsUpdate}.
-import std.js.{PromiseLike}.
 
 /**
  * The **`PaymentRequestUpdateEvent`** interface is used for events sent to a PaymentRequest instance when changes are made to shipping-related information for a pending PaymentRequest.

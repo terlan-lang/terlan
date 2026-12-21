@@ -1,3 +1,5 @@
+import std.js.Dom.CanvasCompositing.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasCompositing
  */
 module std.js.Dom.CanvasCompositingTest.
-
-import std.js.Dom.CanvasCompositing.
 
 pub global_alpha_typechecks(receiver: CanvasCompositing): std.js.Number.JsNumber ->
     receiver.global_alpha().

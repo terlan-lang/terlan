@@ -1,5 +1,3 @@
-module tvm_aot_platform_matrix.InstalledReleaseTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
@@ -7,6 +5,8 @@ import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Platform.
 import tvm_aot_platform_matrix.{InstalledRelease, ReleaseMetadata, ReleasePlatform, ReleaseSmoke}.
+
+module tvm_aot_platform_matrix.InstalledReleaseTest.
 
 expose_std(root: String, linked: Bool): Bool ->
     let target = root + "/generation/std";

@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.VideoConfiguration.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface VideoConfiguration
  */
 module std.js.Dom.VideoConfigurationTest.
-
-import std.core.{Option}.
-import std.js.Dom.VideoConfiguration.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub bitrate_typechecks(receiver: VideoConfiguration): JsNumber ->
     receiver.bitrate().

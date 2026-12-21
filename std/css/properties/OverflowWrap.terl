@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Anywhere, BreakWord, Normal}.
+
 /**
  * The `overflow-wrap` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property applies to
  * text, setting whether the browser should insert line breaks within an otherwise unbreakable
@@ -28,9 +31,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.OverflowWrap.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Anywhere, BreakWord, Normal}.
 
 pub struct Property {
     overflow_wrap: Normal | BreakWord | Anywhere | Inherit | Initial | Unset | Revert | RevertLayer,

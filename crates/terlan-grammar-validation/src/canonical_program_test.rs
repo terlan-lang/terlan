@@ -751,11 +751,44 @@ fn std_module_conversion_on_default_test_stack() {
 }
 
 #[test]
+fn full_source_module_policy_preserves_leading_imports_and_header_spans() {
+    use terlan_syntax_types::lalrpop_syntax::LalrpopSyntaxNodeKind as Kind;
+    for source in [
+        "import std.collections.List. module sample.Main.",
+        "import std.collections.List.\nimport std.vm.Process.\n\nmodule sample.Main.",
+    ] {
+        let tree = terlan_source_parser::parse_source(source).unwrap();
+        let module = terlan_syntax_lowering::lower_module(source, &tree).unwrap();
+        let (header, imports) = module.children.split_first().unwrap();
+        assert_eq!(header.kind, Kind::ModuleDeclaration);
+        assert_eq!(
+            &source[header.span.start..header.span.end],
+            "module sample.Main."
+        );
+        let expected = source[..header.span.start]
+            .trim()
+            .lines()
+            .collect::<Vec<_>>();
+        let actual = imports
+            .iter()
+            .map(|import| {
+                assert_eq!(import.kind, Kind::ImportDeclaration);
+                &source[import.span.start..import.span.end]
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
 fn full_source_module_policy_rejects_scripts_and_misplaced_module_headers() {
     for source in [
         "value = 1; value.",
         "module sample.Main. value = 1; value.",
-        "import std.collections.List. module sample.Main.",
+        "import std.collections.List.",
+        "value(): Int -> 1. module sample.Main.",
+        "import std.collections.List. type Item. module sample.Main.",
+        "import std.collections.List. module sample.Main. module sample.Other.",
         "module sample.Main. module sample.Other.",
         "",
     ] {

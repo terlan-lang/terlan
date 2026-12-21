@@ -1,3 +1,5 @@
+import std.js.Dom.Slottable.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Slottable
  */
 module std.js.Dom.SlottableTest.
-
-import std.js.Dom.Slottable.
 
 pub assigned_slot_typechecks(receiver: Slottable): std.core.Option[std.js.Dom.HTMLSlotElement] ->
     receiver.assigned_slot().

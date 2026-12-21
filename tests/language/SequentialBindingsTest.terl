@@ -1,6 +1,6 @@
-module tests.language.SequentialBindingsTest.
-
 import std.core.Result.{Err, Ok, Result}.
+
+module tests.language.SequentialBindingsTest.
 
 step(value: Int, stop: Int): Result[Int, Int] ->
     if {

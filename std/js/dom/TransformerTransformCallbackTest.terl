@@ -1,3 +1,5 @@
+import std.js.Dom.TransformerTransformCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface TransformerTransformCallback
  */
 module std.js.Dom.TransformerTransformCallbackTest.
-
-import std.js.Dom.TransformerTransformCallback.

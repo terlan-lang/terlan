@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface AnimationEvent
  */
 module std.js.Dom.AnimationEvent.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`AnimationEvent`** interface represents events providing information related to animations.

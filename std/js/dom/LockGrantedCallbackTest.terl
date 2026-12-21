@@ -1,3 +1,5 @@
+import std.js.Dom.LockGrantedCallback.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface LockGrantedCallback
  */
 module std.js.Dom.LockGrantedCallbackTest.
-
-import std.js.Dom.LockGrantedCallback.

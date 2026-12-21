@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `clip` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines a visible
  * portion of an element. The `clip` property applies only to absolutely positioned elements — that
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Clip.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     clip: Auto | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,8 +1,3 @@
-/**
- * End-to-end validation of one packaged Terlan release artifact.
- */
-module tvm_aot_platform_matrix.ReleaseSmoke.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
@@ -13,6 +8,11 @@ import std.io.{Archive, Directory, File}.
 import std.system.Process.
 import std.system.Process.Output.
 import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform}.
+
+/**
+ * End-to-end validation of one packaged Terlan release artifact.
+ */
+module tvm_aot_platform_matrix.ReleaseSmoke.
 
 struct MetadataProjection {
     schema: String,

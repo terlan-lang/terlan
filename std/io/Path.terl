@@ -1,3 +1,5 @@
+import std.core.{Error, Option, Result}.
+
 /**
  * Portable lexical path contract.
  *
@@ -7,8 +9,6 @@
  * `Result`.
  */
 module std.io.Path.
-
-import std.core.{Error, Option, Result}.
 
 /**
  * Path represents a lexical filesystem path value.

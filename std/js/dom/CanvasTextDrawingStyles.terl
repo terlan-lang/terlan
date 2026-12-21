@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CanvasTextDrawingStyles
  */
 module std.js.Dom.CanvasTextDrawingStyles.
-
-import std.js.String.{JsString}.
 
 pub opaque type CanvasTextDrawingStyles.
 

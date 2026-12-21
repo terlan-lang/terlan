@@ -1,3 +1,6 @@
+import std.js.Dom.AuthenticatorAttestationResponse.
+import std.js.{ArrayBuffer}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface AuthenticatorAttestationResponse
  */
 module std.js.Dom.AuthenticatorAttestationResponseTest.
-
-import std.js.Dom.AuthenticatorAttestationResponse.
-import std.js.{ArrayBuffer}.
 
 pub attestation_object_typechecks(receiver: AuthenticatorAttestationResponse): ArrayBuffer ->
     receiver.attestation_object().

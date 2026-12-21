@@ -1,3 +1,5 @@
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+
 /**
  * The `border-block-start-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property
  * defines the color of the logical block-start border of an element, which maps to a physical
@@ -21,8 +23,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.BorderBlockStartColor.
-
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     border_block_start_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

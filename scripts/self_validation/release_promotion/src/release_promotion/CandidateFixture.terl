@@ -1,13 +1,13 @@
-/**
- * Synthetic artifacts for candidate verification tests, never release evidence.
- */
-module release_promotion.CandidateFixture.
-
 import release_promotion.CandidateFiles.{child}.
 import release_promotion.OwnerStorage.{atomic_json}.
 import std.core.Result.{Err, Ok}.
 import std.data.Json.
 import std.io.{Directory, File}.
+
+/**
+ * Synthetic artifacts for candidate verification tests, never release evidence.
+ */
+module release_promotion.CandidateFixture.
 
 /**
  * Creates one disposable candidate fixture, including selector metadata.

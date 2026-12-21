@@ -1,3 +1,6 @@
+import std.collections.List.
+import std.test.Test.{assert_equal, assert_false, lifecycle, lifecycle_result, table_lifecycle, table_lifecycle_result}.
+
 /**
  * Lifecycle testing helper coverage.
  *
@@ -5,9 +8,6 @@
  * deterministic order and typed fixture values on the VM default path.
  */
 module std.test.LifecycleTest.
-
-import std.collections.List.
-import std.test.Test.{assert_equal, assert_false, lifecycle, lifecycle_result, table_lifecycle, table_lifecycle_result}.
 
 /**
  * Verifies lifecycle callbacks receive values in deterministic order.

@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{CustomElementConstructor, CustomElementRegistry}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface CustomElementRegistry
  */
 module std.js.Dom.CustomElementRegistryTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{CustomElementConstructor, CustomElementRegistry}.
-import std.js.String.{JsString}.
 
 pub define_typechecks(
     receiver: CustomElementRegistry,

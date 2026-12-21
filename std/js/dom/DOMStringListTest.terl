@@ -1,3 +1,7 @@
+import std.js.Dom.DOMStringList.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DOMStringList
  */
 module std.js.Dom.DOMStringListTest.
-
-import std.js.Dom.DOMStringList.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: DOMStringList): JsNumber ->
     receiver.length().

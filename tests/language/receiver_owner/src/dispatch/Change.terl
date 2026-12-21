@@ -1,7 +1,7 @@
-module dispatch.Change.
-
 import dispatch.Gauge.{Gauge}.
 import std.core.Result.{Ok, Result}.
+
+module dispatch.Change.
 
 pub trait Valid[Item] {
     (value: Item) valid(): Bool.

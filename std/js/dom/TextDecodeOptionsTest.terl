@@ -1,3 +1,5 @@
+import std.js.Dom.TextDecodeOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TextDecodeOptions
  */
 module std.js.Dom.TextDecodeOptionsTest.
-
-import std.js.Dom.TextDecodeOptions.
 
 pub stream_typechecks(receiver: TextDecodeOptions): std.core.Option[Bool] ->
     receiver.stream().

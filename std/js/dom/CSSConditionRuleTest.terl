@@ -1,3 +1,5 @@
+import std.js.Dom.CSSConditionRule.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSConditionRule
  */
 module std.js.Dom.CSSConditionRuleTest.
-
-import std.js.Dom.CSSConditionRule.
 
 pub condition_text_typechecks(receiver: CSSConditionRule): std.js.String.JsString ->
     receiver.condition_text().

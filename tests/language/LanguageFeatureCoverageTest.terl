@@ -1,7 +1,7 @@
-module tests.language.LanguageFeatureCoverageTest.
-
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert_equal}.
+
+module tests.language.LanguageFeatureCoverageTest.
 
 pub struct CoverageProfile {
     title: String,

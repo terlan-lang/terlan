@@ -1,3 +1,6 @@
+import std.js.Intl.ResolvedCollatorOptions.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface ResolvedCollatorOptions
  */
 module std.js.Intl.ResolvedCollatorOptionsTest.
-
-import std.js.Intl.ResolvedCollatorOptions.
-import std.js.String.{JsString}.
 
 pub locale_typechecks(receiver: ResolvedCollatorOptions): JsString ->
     receiver.locale().

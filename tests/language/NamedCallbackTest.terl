@@ -1,6 +1,6 @@
-module tests.language.NamedCallbackTest.
-
 import std.collections.List.
+
+module tests.language.NamedCallbackTest.
 
 struct Local[P] {
     source: P,

@@ -1,11 +1,11 @@
-module std.binary.CountedLengthTest.
-
 import std.binary.Binary.{BigEndian, BinaryDescriptor, CountedLength, DecodedField, EndianPolicy, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, ProtocolShapeAlias, TruncatedPayload, UnknownDescriptor, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, split_protocol_header, validate_descriptor, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
+
+module std.binary.CountedLengthTest.
 
 /**
  * A counted payload followed by a structured trailer, with a separate suffix.

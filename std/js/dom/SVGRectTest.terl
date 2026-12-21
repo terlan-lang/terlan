@@ -1,3 +1,5 @@
+import std.js.Dom.SVGRect.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface SVGRect
  */
 module std.js.Dom.SVGRectTest.
-
-import std.js.Dom.SVGRect.

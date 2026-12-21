@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.Auto.
+
 /**
  * The `hyphenate-character` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * the character (or string) used at the end of a line before a hyphenation break.
@@ -22,9 +25,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.HyphenateCharacter.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.Auto.
 
 pub struct Property {
     hyphenate_character: Auto | Inherit | Initial | Unset | Revert | RevertLayer,

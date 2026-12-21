@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{MostBlockSize, MostHeight, MostInlineSize, MostWidth, Normal}.
+
 /**
  * The `position-try-order` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property allows
  * you to prioritize the `position-try-fallbacks` option applied to an anchor-positioned element
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.PositionTryOrder.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{MostBlockSize, MostHeight, MostInlineSize, MostWidth, Normal}.
 
 pub struct Property {
     position_try_order: Normal | MostWidth | MostHeight | MostBlockSize | MostInlineSize | Inherit | Initial | Unset | Revert | RevertLayer,

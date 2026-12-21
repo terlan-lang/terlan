@@ -1,6 +1,6 @@
-module tests.js.std.NumberTest.
-
 import std.js.Number.{JsNumber, from_float}.
+
+module tests.js.std.NumberTest.
 
 pub accepts_js_number(value: JsNumber): JsNumber ->
     value.

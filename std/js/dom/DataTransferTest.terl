@@ -1,3 +1,8 @@
+import std.core.{Unit}.
+import std.js.Dom.DataTransfer.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface DataTransfer
  */
 module std.js.Dom.DataTransferTest.
-
-import std.core.{Unit}.
-import std.js.Dom.DataTransfer.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub files_typechecks(receiver: DataTransfer): std.js.Dom.FileList ->
     receiver.files().

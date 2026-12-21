@@ -1,3 +1,6 @@
+import std.js.Dom.RTCRtpParameters.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface RTCRtpParameters
  */
 module std.js.Dom.RTCRtpParametersTest.
-
-import std.js.Dom.RTCRtpParameters.
-import std.js.{Array}.
 
 pub codecs_typechecks(receiver: RTCRtpParameters): Array[std.js.Dom.RTCRtpCodecParameters] ->
     receiver.codecs().

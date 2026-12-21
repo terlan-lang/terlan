@@ -1,12 +1,12 @@
-/**
- * Proves release gates retain exact coverage for VM CLI execution surfaces.
- */
-module scripts.self_validation.VmCliExactSelectorSurface.
-
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.Console.{println}.
 import std.io.File.{read_text}.
+
+/**
+ * Proves release gates retain exact coverage for VM CLI execution surfaces.
+ */
+module scripts.self_validation.VmCliExactSelectorSurface.
 
 pub repository_surface_holds(path: String): Bool ->
     case read_text(path) {

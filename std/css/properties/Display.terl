@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Block, Contents, Flex, Flow, FlowRoot, Grid, GridLanes, Inline, InlineBlock, InlineFlex, InlineGrid, InlineGridLanes, InlineTable, ListItem, Math, None, Ruby, RubyBase, RubyBaseContainer, RubyText, RubyTextContainer, RunIn, Table, TableCaption, TableCell, TableColumn, TableColumnGroup, TableFooterGroup, TableHeaderGroup, TableRow, TableRowGroup}.
+
 /**
  * The `display` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets whether an
  * element is treated as a [block or inline
@@ -103,9 +106,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Display.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Block, Contents, Flex, Flow, FlowRoot, Grid, GridLanes, Inline, InlineBlock, InlineFlex, InlineGrid, InlineGridLanes, InlineTable, ListItem, Math, None, Ruby, RubyBase, RubyBaseContainer, RubyText, RubyTextContainer, RunIn, Table, TableCaption, TableCell, TableColumn, TableColumnGroup, TableFooterGroup, TableHeaderGroup, TableRow, TableRowGroup}.
 
 pub struct Property {
     display: Block | Inline | RunIn | Flow | FlowRoot | Table | Flex | Grid | Ruby | ListItem | TableRowGroup | TableHeaderGroup | TableFooterGroup | TableRow | TableCell | TableColumnGroup | TableColumn | TableCaption | RubyBase | RubyText | RubyBaseContainer | RubyTextContainer | Contents | None | InlineBlock | InlineTable | InlineFlex | InlineGrid | GridLanes | InlineGridLanes | Math | Inherit | Initial | Unset | Revert | RevertLayer,

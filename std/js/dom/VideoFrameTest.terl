@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{DOMRectReadOnly, VideoFrame}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface VideoFrame
  */
 module std.js.Dom.VideoFrameTest.
-
-import std.core.{Option}.
-import std.js.Dom.{DOMRectReadOnly, VideoFrame}.
-import std.js.Number.{JsNumber}.
 
 pub coded_height_typechecks(receiver: VideoFrame): JsNumber ->
     receiver.coded_height().

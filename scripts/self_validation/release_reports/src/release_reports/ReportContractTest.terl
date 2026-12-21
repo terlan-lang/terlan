@@ -1,7 +1,7 @@
-module release_reports.ReportContractTest.
-
 import release_reports.ReportContract.
 import std.data.Json.
+
+module release_reports.ReportContractTest.
 
 report(kind: String): Json ->
     Json.object().put("schema", Json.string(kind)).

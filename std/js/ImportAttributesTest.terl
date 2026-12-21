@@ -1,3 +1,5 @@
+import std.js.ImportAttributes.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface ImportAttributes
  */
 module std.js.ImportAttributesTest.
-
-import std.js.ImportAttributes.

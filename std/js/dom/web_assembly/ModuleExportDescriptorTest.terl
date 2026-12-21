@@ -1,3 +1,5 @@
+import std.js.Dom.WebAssembly.ModuleExportDescriptor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ModuleExportDescriptor
  */
 module std.js.Dom.WebAssembly.ModuleExportDescriptorTest.
-
-import std.js.Dom.WebAssembly.ModuleExportDescriptor.
 
 pub name_typechecks(receiver: ModuleExportDescriptor): std.js.String.JsString ->
     receiver.name().

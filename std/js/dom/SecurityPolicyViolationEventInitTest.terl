@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.SecurityPolicyViolationEventInit.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface SecurityPolicyViolationEventInit
  */
 module std.js.Dom.SecurityPolicyViolationEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.SecurityPolicyViolationEventInit.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 pub blocked_uri_typechecks(receiver: SecurityPolicyViolationEventInit): Option[JsString] ->
     receiver.blocked_uri().

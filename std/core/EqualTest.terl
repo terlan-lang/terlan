@@ -1,11 +1,11 @@
-module std.core.EqualTest.
-
 import std.core.Bool.{equal}.
 import std.core.Equal.{Equal}.
 import std.core.Float.{equal}.
 import std.core.Int.{equal}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, compare}.
 import std.test.Test.{assert, assert_equal}.
+
+module std.core.EqualTest.
 
 @test
 pub equal_accepts_matching_bool_values(): Bool ->

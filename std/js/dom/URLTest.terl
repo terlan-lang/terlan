@@ -1,3 +1,6 @@
+import std.js.Dom.URL.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface URL
  */
 module std.js.Dom.URLTest.
-
-import std.js.Dom.URL.
-import std.js.String.{JsString}.
 
 pub hash_typechecks(receiver: URL): JsString ->
     receiver.hash().

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.MediaPositionState.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface MediaPositionState
  */
 module std.js.Dom.MediaPositionStateTest.
-
-import std.core.{Option}.
-import std.js.Dom.MediaPositionState.
-import std.js.Number.{JsNumber}.
 
 pub duration_typechecks(receiver: MediaPositionState): Option[JsNumber] ->
     receiver.duration().

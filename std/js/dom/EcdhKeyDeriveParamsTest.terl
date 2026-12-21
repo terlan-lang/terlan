@@ -1,3 +1,5 @@
+import std.js.Dom.EcdhKeyDeriveParams.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface EcdhKeyDeriveParams
  */
 module std.js.Dom.EcdhKeyDeriveParamsTest.
-
-import std.js.Dom.EcdhKeyDeriveParams.
 
 pub public_typechecks(receiver: EcdhKeyDeriveParams): std.js.Dom.CryptoKey ->
     receiver.public().

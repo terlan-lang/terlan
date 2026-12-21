@@ -1,3 +1,5 @@
+import std.core.{Error, Option, Result, Unit}.
+
 /**
  * Portable console output.
  *
@@ -5,8 +7,6 @@
  * the concrete runtime calls needed to implement these operations.
  */
 module std.io.Console.
-
-import std.core.{Error, Option, Result, Unit}.
 
 /**
  * Writes a string followed by one line terminator.

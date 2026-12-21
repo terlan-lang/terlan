@@ -1,8 +1,8 @@
-module dispatch.Projection.
-
 import dispatch.Contract.{Opening, Snapshot}.
 import std.core.Result.{Ok, Result}.
 import std.core.Unit.
+
+module dispatch.Projection.
 
 pub struct Projection {
 }.

@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{Navigator, ShareData}.
+import std.js.String.{JsString}.
+import std.js.{Array, Promise}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Navigator
  */
 module std.js.Dom.NavigatorTest.
-
-import std.core.{Option}.
-import std.js.Dom.{Navigator, ShareData}.
-import std.js.String.{JsString}.
-import std.js.{Array, Promise}.
 
 pub clipboard_typechecks(receiver: Navigator): std.js.Dom.Clipboard ->
     receiver.clipboard().

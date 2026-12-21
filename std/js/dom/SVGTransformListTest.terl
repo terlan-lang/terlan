@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{SVGTransform, SVGTransformList}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface SVGTransformList
  */
 module std.js.Dom.SVGTransformListTest.
-
-import std.core.{Option}.
-import std.js.Dom.{SVGTransform, SVGTransformList}.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: SVGTransformList): JsNumber ->
     receiver.length().

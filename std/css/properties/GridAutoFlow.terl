@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Column, Dense, Row}.
+
 /**
  * The `grid-auto-flow` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property controls
  * how the auto-placement algorithm works, specifying exactly how auto-placed items get flowed into
@@ -26,9 +29,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.GridAutoFlow.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Column, Dense, Row}.
 
 pub struct Property {
     grid_auto_flow: Row | Column | Dense | Inherit | Initial | Unset | Revert | RevertLayer,

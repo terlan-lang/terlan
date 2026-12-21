@@ -1,3 +1,5 @@
+import std.js.Dom.{CSSNumericValue}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSSkew
  */
 module std.js.Dom.CSSSkew.
-
-import std.js.Dom.{CSSNumericValue}.
 
 /**
  * The **`CSSSkew`** interface of the CSS Typed Object Model API is part of the CSSTransformValue interface.

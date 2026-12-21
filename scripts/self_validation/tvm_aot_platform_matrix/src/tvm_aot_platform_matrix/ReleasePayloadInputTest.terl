@@ -1,5 +1,3 @@
-module tvm_aot_platform_matrix.ReleasePayloadInputTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.Ok.
@@ -7,6 +5,8 @@ import std.core.Unit.
 import std.io.{Directory, File}.
 import std.system.Environment.
 import tvm_aot_platform_matrix.ReleasePayload.
+
+module tvm_aot_platform_matrix.ReleasePayloadInputTest.
 
 manifest_fixture(source: String, include_second: Bool, expected: Bool): Bool ->
     when {

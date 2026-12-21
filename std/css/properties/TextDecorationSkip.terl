@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Auto, None}.
+
 /**
  * The `text-decoration-skip` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
  * what parts of an element's content any text decoration affecting the element must skip over. It
@@ -23,9 +26,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.TextDecorationSkip.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Auto, None}.
 
 pub struct Property {
     text_decoration_skip: None | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

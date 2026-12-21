@@ -1,6 +1,6 @@
-module tests.comparison.ComparisonTest.
-
 import std.test.Test.{assert_equal}.
+
+module tests.comparison.ComparisonTest.
 
 type Ready.
 

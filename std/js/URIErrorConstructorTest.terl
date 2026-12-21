@@ -1,3 +1,5 @@
+import std.js.URIErrorConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface URIErrorConstructor
  */
 module std.js.URIErrorConstructorTest.
-
-import std.js.URIErrorConstructor.
 
 pub prototype_typechecks(receiver: URIErrorConstructor): std.js.URIError ->
     receiver.prototype().

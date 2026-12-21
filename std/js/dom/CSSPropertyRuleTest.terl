@@ -1,3 +1,6 @@
+import std.js.Dom.CSSPropertyRule.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface CSSPropertyRule
  */
 module std.js.Dom.CSSPropertyRuleTest.
-
-import std.js.Dom.CSSPropertyRule.
-import std.js.String.{JsString}.
 
 pub inherits_typechecks(receiver: CSSPropertyRule): Bool ->
     receiver.inherits().

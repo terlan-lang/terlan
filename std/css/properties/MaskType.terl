@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.{Alpha, Luminance}.
+
 /**
  * The `mask-type` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property applies to the
  * SVG `mask` element. It defines whether to use the _luminance_ (brightness) or _alpha_
@@ -24,9 +27,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.MaskType.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.{Alpha, Luminance}.
 
 pub struct Property {
     mask_type: Luminance | Alpha | Inherit | Initial | Unset | Revert | RevertLayer,

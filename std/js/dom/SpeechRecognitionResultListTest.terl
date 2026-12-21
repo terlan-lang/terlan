@@ -1,3 +1,6 @@
+import std.js.Dom.SpeechRecognitionResultList.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface SpeechRecognitionResultList
  */
 module std.js.Dom.SpeechRecognitionResultListTest.
-
-import std.js.Dom.SpeechRecognitionResultList.
-import std.js.Number.{JsNumber}.
 
 pub length_typechecks(receiver: SpeechRecognitionResultList): JsNumber ->
     receiver.length().

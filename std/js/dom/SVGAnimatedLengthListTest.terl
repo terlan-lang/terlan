@@ -1,3 +1,5 @@
+import std.js.Dom.{SVGAnimatedLengthList, SVGLengthList}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface SVGAnimatedLengthList
  */
 module std.js.Dom.SVGAnimatedLengthListTest.
-
-import std.js.Dom.{SVGAnimatedLengthList, SVGLengthList}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedLengthList): SVGLengthList ->
     receiver.anim_val().

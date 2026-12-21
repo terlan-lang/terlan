@@ -1,3 +1,6 @@
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.keywords.None.
+
 /**
  * The `stroke` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property defines the color
  * or SVG paint server used to draw an element's stroke. As such, `stroke` only has an effect on
@@ -25,9 +28,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.Stroke.
-
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
-import std.css.keywords.None.
 
 pub struct Property {
     stroke: None | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,8 +1,3 @@
-/**
- * Runs the public installer against a local mirror of the packaged artifact.
- */
-module tvm_aot_platform_matrix.ReleaseInstallerSmoke.
-
 import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -16,6 +11,11 @@ import std.io.{Archive, Directory, File}.
 import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
 import tvm_aot_platform_matrix.{InstalledRelease, ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
+
+/**
+ * Runs the public installer against a local mirror of the packaged artifact.
+ */
+module tvm_aot_platform_matrix.ReleaseInstallerSmoke.
 
 failure(code: String, message: String): Bool ->
     let _printed = eprintln(String.concat(["error[release_installer_smoke.", code, "]: ", message]));

@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.{Element, RadioNodeList}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLFormControlsCollection
  */
 module std.js.Dom.HTMLFormControlsCollection.
-
-import std.core.{Option}.
-import std.js.Dom.{Element, RadioNodeList}.
-import std.js.String.{JsString}.
 
 /**
  * The **`HTMLFormControlsCollection`** interface represents a _collection_ of HTML _form control elements_, returned by the HTMLFormElement interface's HTMLFormElement.elements property.

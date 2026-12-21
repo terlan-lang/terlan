@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{EventTarget}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MouseEvent
  */
 module std.js.Dom.MouseEvent.
-
-import std.core.{Option}.
-import std.js.Dom.{EventTarget}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`MouseEvent`** interface represents events that occur due to the user interacting with a pointing device (such as a mouse).

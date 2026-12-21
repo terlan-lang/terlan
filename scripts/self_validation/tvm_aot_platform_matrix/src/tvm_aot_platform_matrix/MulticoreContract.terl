@@ -1,14 +1,14 @@
-/**
- * Checks local and hosted multicore validation wiring.
- */
-module tvm_aot_platform_matrix.MulticoreContract.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
 import tvm_aot_platform_matrix.Core.{child, fragments_present, occurrences, release_audit_before_platform_text_valid}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
+
+/**
+ * Checks local and hosted multicore validation wiring.
+ */
+module tvm_aot_platform_matrix.MulticoreContract.
 
 release_target(): String ->
     "vm-multicore-release-check: vm-multicore-release-contract-check\n\t$(MAKE) $(VM_MULTICORE_RELEASE_LOCAL_GATES)\n\t$(MAKE) vm-multicore-release-record\n".

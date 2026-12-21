@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.UnderlyingSink.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface UnderlyingSink
  */
 module std.js.Dom.UnderlyingSinkTest.
-
-import std.core.{Option}.
-import std.js.Dom.UnderlyingSink.
 
 pub abort_typechecks[W](receiver: UnderlyingSink[W]): Option[std.js.Dom.UnderlyingSinkAbortCallback] ->
     receiver.abort().

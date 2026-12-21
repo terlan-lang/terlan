@@ -1,8 +1,3 @@
-/**
- * Cross-platform naming, provenance, archive, and adversarial release evidence.
- */
-module tvm_aot_platform_matrix.ReleaseArtifactMatrix.
-
 import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -13,6 +8,11 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
 import tvm_aot_platform_matrix.ReleasePayload.Payload.
 import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform, ReleaseSmoke}.
+
+/**
+ * Cross-platform naming, provenance, archive, and adversarial release evidence.
+ */
+module tvm_aot_platform_matrix.ReleaseArtifactMatrix.
 
 struct PayloadHashes {
     stdlib: String,

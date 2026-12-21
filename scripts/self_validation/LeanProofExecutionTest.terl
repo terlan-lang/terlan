@@ -1,14 +1,14 @@
-/**
- * Executes one repository Lean proof through a bounded typed process request.
- */
-module scripts.self_validation.LeanProofExecutionTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.io.Console.{println}.
 import std.system.Process.{Command, Output}.
 import std.system.{Environment, Process}.
+
+/**
+ * Executes one repository Lean proof through a bounded typed process request.
+ */
+module scripts.self_validation.LeanProofExecutionTest.
 
 environment_or(name: String, fallback: String): String ->
     case Environment.get(name) {

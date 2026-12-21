@@ -1,21 +1,13 @@
 use super::*;
-use crate::support::test_fs;
 use std::fs;
 use std::path::PathBuf;
 
-/// Creates a unique temporary Compose test directory.
-///
-/// Inputs:
-/// - `name`: readable test stem.
-///
-/// Output:
-/// - Path to a not-yet-existing temp directory.
-///
-/// Transformation:
-/// - Delegates to the shared test filesystem helper with the serve-compose
-///   namespace.
 fn temp_dir(name: &str) -> PathBuf {
-    test_fs::temp_path("serve_compose", name)
+    tempfile::Builder::new()
+        .prefix(name)
+        .tempdir()
+        .expect("create isolated Compose directory")
+        .keep()
 }
 
 /// Writes one Docker Compose fixture.
@@ -98,6 +90,8 @@ fn validate_project_compose_rejects_missing_postgres_service() {
     );
 
     let error = validate_project_compose(&dir).expect_err("missing postgres should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("must define service `postgres`"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -132,6 +126,8 @@ fn validate_project_compose_rejects_postgres_without_healthcheck() {
     );
 
     let error = validate_project_compose(&dir).expect_err("missing healthcheck should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("must define a healthcheck"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -168,6 +164,8 @@ fn validate_project_compose_rejects_public_postgres_port_binding() {
     );
 
     let error = validate_project_compose(&dir).expect_err("public binding should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("must publish container port 5432 on loopback"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -275,6 +273,8 @@ fn validate_project_compose_rejects_empty_map_form_postgres_environment() {
     );
 
     let error = validate_project_compose(&dir).expect_err("empty password should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("must set non-empty `POSTGRES_PASSWORD`"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -311,6 +311,8 @@ fn validate_project_compose_rejects_empty_list_form_postgres_environment() {
     );
 
     let error = validate_project_compose(&dir).expect_err("empty password should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("must set non-empty `POSTGRES_PASSWORD`"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -348,6 +350,8 @@ fn validate_project_compose_rejects_disabled_postgres_healthcheck() {
     );
 
     let error = validate_project_compose(&dir).expect_err("disabled healthcheck should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("healthcheck must not be disabled"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -386,6 +390,8 @@ fn validate_project_compose_rejects_postgres_healthcheck_without_test() {
     );
 
     let error = validate_project_compose(&dir).expect_err("commandless healthcheck should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("healthcheck must define a non-empty test command"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -422,6 +428,8 @@ fn validate_project_compose_rejects_postgres_healthcheck_none_test() {
     );
 
     let error = validate_project_compose(&dir).expect_err("NONE healthcheck should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("healthcheck must define a non-empty test command"));
     fs::remove_dir_all(dir).expect("cleanup");
@@ -444,6 +452,8 @@ fn validate_project_compose_rejects_malformed_yaml() {
     write_compose(&dir, "services:\n  postgres: [");
 
     let error = validate_project_compose(&dir).expect_err("malformed compose should fail");
+    assert!(matches!(error, DevDependencyError::Validation(_)));
+    let error = error.to_string();
 
     assert!(error.contains("malformed Docker Compose file"));
     fs::remove_dir_all(dir).expect("cleanup");

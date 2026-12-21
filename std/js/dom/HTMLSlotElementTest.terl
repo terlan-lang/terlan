@@ -1,3 +1,8 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{AssignedNodesOptions, Element, EventListenerOrEventListenerObject, HTMLSlotElement}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface HTMLSlotElement
  */
 module std.js.Dom.HTMLSlotElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{AssignedNodesOptions, Element, EventListenerOrEventListenerObject, HTMLSlotElement}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub name_typechecks(receiver: HTMLSlotElement): JsString ->
     receiver.name().

@@ -1,3 +1,5 @@
+import std.js.Dom.CSSNumericArray.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSNumericArray
  */
 module std.js.Dom.CSSNumericArrayTest.
-
-import std.js.Dom.CSSNumericArray.
 
 pub length_typechecks(receiver: CSSNumericArray): std.js.Number.JsNumber ->
     receiver.length().

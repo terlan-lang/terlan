@@ -1,3 +1,5 @@
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface TransitionEvent
  */
 module std.js.Dom.TransitionEvent.
-
-import std.js.String.{JsString}.
 
 /**
  * The **`TransitionEvent`** interface represents events providing information related to transitions.

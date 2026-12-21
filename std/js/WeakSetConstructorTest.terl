@@ -1,3 +1,5 @@
+import std.js.WeakSetConstructor.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,5 +13,3 @@
  * @source-interface WeakSetConstructor
  */
 module std.js.WeakSetConstructorTest.
-
-import std.js.WeakSetConstructor.

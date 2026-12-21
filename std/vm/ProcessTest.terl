@@ -1,7 +1,7 @@
-module std.vm.ProcessTest.
-
 import std.test.Test.{assert_equal}.
 import std.vm.Process.{ActorMessage}.
+
+module std.vm.ProcessTest.
 
 identity_message[T](value: ActorMessage[T]): T ->
     value.message().

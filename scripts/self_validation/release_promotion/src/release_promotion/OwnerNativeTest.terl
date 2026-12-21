@@ -1,14 +1,14 @@
-/**
- * Retention must use exactly the bytes inspected, even after source replacement.
- */
-module release_promotion.OwnerNativeTest.
-
 import release_promotion.{NativeActivityTest, OwnerNative, OwnerStorage}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
+
+/**
+ * Retention must use exactly the bytes inspected, even after source replacement.
+ */
+module release_promotion.OwnerNativeTest.
 
 check(root: String, mode: String): Bool ->
     let original =

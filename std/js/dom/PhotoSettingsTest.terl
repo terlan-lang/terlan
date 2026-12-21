@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.PhotoSettings.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PhotoSettings
  */
 module std.js.Dom.PhotoSettingsTest.
-
-import std.core.{Option}.
-import std.js.Dom.PhotoSettings.
-import std.js.Number.{JsNumber}.
 
 pub image_height_typechecks(receiver: PhotoSettings): Option[JsNumber] ->
     receiver.image_height().

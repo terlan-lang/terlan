@@ -1,3 +1,6 @@
+import std.js.Dom.{DOMHighResTimeStamp, PerformanceEntry}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface PerformanceEntry
  */
 module std.js.Dom.PerformanceEntryTest.
-
-import std.js.Dom.{DOMHighResTimeStamp, PerformanceEntry}.
-import std.js.String.{JsString}.
 
 pub duration_typechecks(receiver: PerformanceEntry): DOMHighResTimeStamp ->
     receiver.duration().

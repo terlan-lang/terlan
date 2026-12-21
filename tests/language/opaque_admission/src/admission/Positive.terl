@@ -1,6 +1,6 @@
-module admission.Positive.
-
 import std.core.Result.{Err, Ok, Result}.
+
+module admission.Positive.
 
 pub opaque type Positive = Int.
 

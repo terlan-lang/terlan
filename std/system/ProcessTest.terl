@@ -1,8 +1,3 @@
-/**
- * Executable contracts for bounded child-process orchestration.
- */
-module std.system.ProcessTest.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.String.
 import std.system.Process.
 import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, Stream, TimedOut}.
 import std.vm.Bytes.
+
+/**
+ * Executable contracts for bounded child-process orchestration.
+ */
+module std.system.ProcessTest.
 
 @test
 pub runtime_resource_limits_are_typed_and_positive(): Bool ->

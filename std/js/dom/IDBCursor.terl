@@ -1,3 +1,6 @@
+import std.core.{Unit}.
+import std.js.Dom.{IDBRequest, IDBValidKey}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface IDBCursor
  */
 module std.js.Dom.IDBCursor.
-
-import std.core.{Unit}.
-import std.js.Dom.{IDBRequest, IDBValidKey}.
 
 /**
  * The **`IDBCursor`** interface of the IndexedDB API represents a cursor for traversing or iterating over multiple records in a database.

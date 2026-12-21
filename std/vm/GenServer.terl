@@ -1,12 +1,12 @@
-/**
- * Typed request servers implemented in Terlan over VM process primitives.
- */
-module std.vm.GenServer.
-
 import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
+
+/**
+ * Typed request servers implemented in Terlan over VM process primitives.
+ */
+module std.vm.GenServer.
 
 pub type GenServerCall.
 

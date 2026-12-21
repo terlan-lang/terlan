@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.StorageEventInit.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface StorageEventInit
  */
 module std.js.Dom.StorageEventInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.StorageEventInit.
-import std.js.String.{JsString}.
 
 pub key_typechecks(receiver: StorageEventInit): Option[JsString] ->
     receiver.key().

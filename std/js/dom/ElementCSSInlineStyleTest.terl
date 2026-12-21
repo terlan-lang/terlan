@@ -1,3 +1,5 @@
+import std.js.Dom.ElementCSSInlineStyle.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface ElementCSSInlineStyle
  */
 module std.js.Dom.ElementCSSInlineStyleTest.
-
-import std.js.Dom.ElementCSSInlineStyle.
 
 pub attribute_style_map_typechecks(receiver: ElementCSSInlineStyle): std.js.Dom.StylePropertyMap ->
     receiver.attribute_style_map().

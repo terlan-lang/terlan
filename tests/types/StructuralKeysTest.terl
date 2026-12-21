@@ -1,11 +1,11 @@
-module tests.types.StructuralKeysTest.
-
 import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{Some}.
 import std.vm.Message.
 import std.vm.Process.{Process, current, entry, receive, send, spawn}.
+
+module tests.types.StructuralKeysTest.
 
 pub struct Key {
     name: String,

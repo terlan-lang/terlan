@@ -1,3 +1,7 @@
+import std.js.Dom.{DOMHighResTimeStamp}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PerformanceResourceTiming
  */
 module std.js.Dom.PerformanceResourceTiming.
-
-import std.js.Dom.{DOMHighResTimeStamp}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
 
 /**
  * The **`PerformanceResourceTiming`** interface enables retrieval and analysis of detailed network timing data regarding the loading of an application's resources.

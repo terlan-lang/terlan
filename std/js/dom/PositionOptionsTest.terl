@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.PositionOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface PositionOptions
  */
 module std.js.Dom.PositionOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.PositionOptions.
-import std.js.Number.{JsNumber}.
 
 pub enable_high_accuracy_typechecks(receiver: PositionOptions): Option[Bool] ->
     receiver.enable_high_accuracy().

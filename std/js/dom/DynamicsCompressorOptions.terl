@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface DynamicsCompressorOptions
  */
 module std.js.Dom.DynamicsCompressorOptions.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
 
 pub opaque type DynamicsCompressorOptions.
 

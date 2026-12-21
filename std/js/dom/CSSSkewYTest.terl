@@ -1,3 +1,5 @@
+import std.js.Dom.CSSSkewY.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface CSSSkewY
  */
 module std.js.Dom.CSSSkewYTest.
-
-import std.js.Dom.CSSSkewY.
 
 pub ay_typechecks(receiver: CSSSkewY): std.js.Dom.CSSNumericValue ->
     receiver.ay().

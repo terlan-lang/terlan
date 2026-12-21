@@ -1,13 +1,13 @@
-/**
- * Proves DB commands remain behind the VM-owned Postgres worker boundary.
- */
-module scripts.self_validation.DbCommandBoundary.
-
 import std.collections.List.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.Console.{println}.
 import std.io.File.{read_text_directory}.
+
+/**
+ * Proves DB commands remain behind the VM-owned Postgres worker boundary.
+ */
+module scripts.self_validation.DbCommandBoundary.
 
 pub repository_boundary_holds(root: String): Bool ->
     let db_root = String.append(root, "/crates/terlan/src/commands/db");

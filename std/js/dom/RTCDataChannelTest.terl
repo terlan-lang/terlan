@@ -1,3 +1,9 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, RTCDataChannel}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.{ArrayBuffer}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,12 +17,6 @@
  * @source-interface RTCDataChannel
  */
 module std.js.Dom.RTCDataChannelTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, RTCDataChannel}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.{ArrayBuffer}.
 
 pub buffered_amount_typechecks(receiver: RTCDataChannel): JsNumber ->
     receiver.buffered_amount().

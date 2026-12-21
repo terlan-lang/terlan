@@ -1,14 +1,14 @@
-/**
- * Validates required identities in a well-formed repository JSON report.
- */
-module scripts.self_validation.JsonEvidenceContractTest.
-
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 import std.system.Environment.
+
+/**
+ * Validates required identities in a well-formed repository JSON report.
+ */
+module scripts.self_validation.JsonEvidenceContractTest.
 
 environment_or(name: String, fallback: String): String ->
     case Environment.get(name) {

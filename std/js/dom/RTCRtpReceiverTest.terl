@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCRtpReceiver.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCRtpReceiver
  */
 module std.js.Dom.RTCRtpReceiverTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCRtpReceiver.
-import std.js.{Array}.
 
 pub jitter_buffer_target_typechecks(
     receiver: RTCRtpReceiver,

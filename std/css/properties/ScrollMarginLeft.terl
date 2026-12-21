@@ -1,3 +1,5 @@
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+
 /**
  * The `scroll-margin-left` property defines the left margin of the scroll snap area that is used
  * for snapping this box to the
@@ -20,8 +22,6 @@
  * Generated from @webref/css 8.7.8. Do not edit.
  */
 module std.css.properties.ScrollMarginLeft.
-
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_margin_left: Length | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,11 +1,11 @@
-module std.binary.BinaryTest.
-
 import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
+
+module std.binary.BinaryTest.
 
 @test
 pub counted_length_records_explicit_dependency(): Bool ->

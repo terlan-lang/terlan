@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.DynamicsCompressorOptions.
+import std.js.Number.{JsNumber}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface DynamicsCompressorOptions
  */
 module std.js.Dom.DynamicsCompressorOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.DynamicsCompressorOptions.
-import std.js.Number.{JsNumber}.
 
 pub attack_typechecks(receiver: DynamicsCompressorOptions): Option[JsNumber] ->
     receiver.attack().

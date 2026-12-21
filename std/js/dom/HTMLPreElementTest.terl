@@ -1,3 +1,7 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLPreElement}.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface HTMLPreElement
  */
 module std.js.Dom.HTMLPreElementTest.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{EventListenerOrEventListenerObject, HTMLPreElement}.
-import std.js.String.{JsString}.
 
 pub width_typechecks(receiver: HTMLPreElement): std.js.Number.JsNumber ->
     receiver.width().

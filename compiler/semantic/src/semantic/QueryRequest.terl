@@ -1,12 +1,12 @@
-/**
- * Typed admission of the public semantic query contract.
- */
-module semantic.QueryRequest.
-
 import semantic.CompilerBridge.{Failure}.
 import semantic.JsonRules.
 import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
+
+/**
+ * Typed admission of the public semantic query contract.
+ */
+module semantic.QueryRequest.
 
 pub struct Target {
     entity_id: String,

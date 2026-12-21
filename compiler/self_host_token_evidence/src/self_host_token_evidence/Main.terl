@@ -1,8 +1,3 @@
-/**
- * Executable producer for self-hosted token authority artifacts.
- */
-module self_host_token_evidence.Main.
-
 import self_host.TokenEvidence.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,6 +5,11 @@ import std.core.{Bool, Int, String}.
 import std.io.Console.{eprintln}.
 import std.io.File.{read_text, write_text}.
 import std.system.Arguments.{get}.
+
+/**
+ * Executable producer for self-hosted token authority artifacts.
+ */
+module self_host_token_evidence.Main.
 
 argument(index: Int): String ->
     case get(index) {

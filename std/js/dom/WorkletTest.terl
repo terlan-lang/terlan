@@ -1,3 +1,5 @@
+import std.js.Dom.Worklet.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,8 +13,6 @@
  * @source-interface Worklet
  */
 module std.js.Dom.WorkletTest.
-
-import std.js.Dom.Worklet.
 
 pub add_module_typechecks(
     receiver: Worklet,

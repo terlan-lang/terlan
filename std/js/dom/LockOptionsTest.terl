@@ -1,3 +1,6 @@
+import std.core.{Option}.
+import std.js.Dom.LockOptions.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface LockOptions
  */
 module std.js.Dom.LockOptionsTest.
-
-import std.core.{Option}.
-import std.js.Dom.LockOptions.
 
 pub if_available_typechecks(receiver: LockOptions): Option[Bool] ->
     receiver.if_available().

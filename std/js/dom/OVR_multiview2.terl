@@ -1,3 +1,6 @@
+import std.core.{Option, Unit}.
+import std.js.Dom.{GLenum, GLint, GLsizei, WebGLTexture}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,9 +14,6 @@
  * @source-interface OVR_multiview2
  */
 module std.js.Dom.OVR_multiview2.
-
-import std.core.{Option, Unit}.
-import std.js.Dom.{GLenum, GLint, GLsizei, WebGLTexture}.
 
 /**
  * The `OVR_multiview2` extension is part of the WebGL API and adds support for rendering into multiple views simultaneously.

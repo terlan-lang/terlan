@@ -1,9 +1,4 @@
 #!/usr/bin/env -S terlc run
-
-/**
- * Checks pinned plugin sources and regenerated bindings with the release compiler.
- * Run from the compiler repository. Git archives isolate local edits and caches.
- */
 import std.collections.List.
 import std.core.Option.Some.
 import std.core.Result.{Err, Ok}.
@@ -12,6 +7,11 @@ import std.data.{Json, Toml}.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment, Process}.
+
+/**
+ * Checks pinned plugin sources and regenerated bindings with the release compiler.
+ * Run from the compiler repository. Git archives isolate local edits and caches.
+ */
 
 failure(message: String): Bool ->
     let _printed = eprintln("error[first_party_grammar]: ".append(message));

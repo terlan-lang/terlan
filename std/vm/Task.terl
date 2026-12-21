@@ -1,12 +1,12 @@
-/**
- * One-shot tasks implemented in Terlan over VM process primitives.
- */
-module std.vm.Task.
-
 import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
+
+/**
+ * One-shot tasks implemented in Terlan over VM process primitives.
+ */
+module std.vm.Task.
 
 pub type TaskAwait.
 

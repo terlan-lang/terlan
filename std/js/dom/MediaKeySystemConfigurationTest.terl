@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Dom.{MediaKeySystemConfiguration, MediaKeySystemMediaCapability}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface MediaKeySystemConfiguration
  */
 module std.js.Dom.MediaKeySystemConfigurationTest.
-
-import std.core.{Option}.
-import std.js.Dom.{MediaKeySystemConfiguration, MediaKeySystemMediaCapability}.
-import std.js.String.{JsString}.
-import std.js.{Array}.
 
 pub audio_capabilities_typechecks(
     receiver: MediaKeySystemConfiguration,

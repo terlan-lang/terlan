@@ -1,3 +1,8 @@
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
+import std.js.Uint16Array.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,11 +16,6 @@
  * @source-interface Uint16Array
  */
 module std.js.Uint16ArrayTest.
-
-import std.core.{Option}.
-import std.js.Number.{JsNumber}.
-import std.js.String.{JsString}.
-import std.js.Uint16Array.
 
 pub bytes_per_element_typechecks[TArrayBuffer](receiver: Uint16Array[TArrayBuffer]): JsNumber ->
     receiver.bytes_per_element().

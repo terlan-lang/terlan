@@ -1,3 +1,7 @@
+import std.core.{Option}.
+import std.js.Dom.RTCIceCandidateInit.
+import std.js.String.{JsString}.
+
 /**
  * @generated true
  * @do-not-edit true
@@ -11,10 +15,6 @@
  * @source-interface RTCIceCandidateInit
  */
 module std.js.Dom.RTCIceCandidateInitTest.
-
-import std.core.{Option}.
-import std.js.Dom.RTCIceCandidateInit.
-import std.js.String.{JsString}.
 
 pub candidate_typechecks(receiver: RTCIceCandidateInit): Option[JsString] ->
     receiver.candidate().

@@ -1,8 +1,8 @@
-module probe.InheritedDispatchTest.
-
 import probe.Carrier.{reading, sample}.
 import probe.Direction.{forward}.
 import probe.Order.{reverse}.
+
+module probe.InheritedDispatchTest.
 
 @test
 pub default_uses_the_selected_implementation(): Bool ->
