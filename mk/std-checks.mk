@@ -94,7 +94,8 @@ stdlib-postgres-worker-check:
 
 .PHONY: stdlib-postgres-server-check
 # Checks the standard library Postgres server resumes protocol and generated owners
-stdlib-postgres-server-check: | terlan-compiler-bootstrap
-	TERLAN_NATIVE_WORKER="$(CURDIR)/target/debug/terlan-native-worker" \
+stdlib-postgres-server-check:
 	TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES=1 TERLAN_TEST_AOT_CAPABILITY_PUMP=1 \
-		$(RUST_TEST) -p terlan --lib commands::serve::handler_cache::protocol_capability::postgres_server_test::source_postgres_resumes_protocol_and_generated_owners -- --ignored --exact
+		bash scripts/with_postgres_tools.sh --worker-only $(EXACT_CARGO_TEST) --locked \
+		-p terlan --lib --no-default-features --features native-codegen,postgres-libpq \
+		commands::serve::handler_cache::protocol_capability::postgres_server_test::source_postgres_resumes_protocol_and_generated_owners -- --ignored --exact

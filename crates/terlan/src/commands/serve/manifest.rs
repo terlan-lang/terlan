@@ -95,6 +95,16 @@ struct WebPackageAsset {
     web_relative_path: String,
 }
 
+/// Development projects may manage local dependencies alongside the package.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(super) fn validate_development_package(web_root: &Path) -> super::ServeResult<()> {
+    validate_web_package(web_root)?;
+    if let Some(root) = adjacent_project_root(web_root) {
+        dev_dependencies::validate_project_compose(&root)?;
+    }
+    Ok(())
+}
+
 /// Validates one browser web package.
 ///
 /// Inputs:
@@ -253,10 +263,6 @@ fn validate_adjacent_project_manifest(web_root: &Path) -> Result<(), String> {
         })?;
         if let (Some(project_root), Some(tls)) = (path.parent(), tls.as_ref()) {
             validate_manual_tls_file_references(project_root, tls)?;
-        }
-        #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-        if let Some(project_root) = path.parent() {
-            dev_dependencies::validate_project_compose(project_root)?;
         }
     }
     Ok(())

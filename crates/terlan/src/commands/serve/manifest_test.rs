@@ -391,21 +391,32 @@ fn manifest_static_file_for_request_matches_index_and_assets() {
     let web_root = dir.join("web");
     write_manifest_package(&web_root);
 
-    let root_index = manifest_static_file_for_request(&web_root, "/").expect("root index");
-    let explicit_index =
-        manifest_static_file_for_request(&web_root, "/index.html").expect("explicit index");
-    let asset = manifest_static_file_for_request(&web_root, "/assets/js/modules/app.js")
-        .expect("manifest asset");
-    let source_map = manifest_static_file_for_request(&web_root, "/assets/js/modules/app.js.map")
-        .expect("manifest source map");
-    let static_asset =
-        manifest_static_file_for_request(&web_root, "/assets/hello.txt").expect("static asset");
-
-    assert_eq!(root_index, web_root.join("index.html"));
-    assert_eq!(explicit_index, web_root.join("index.html"));
-    assert_eq!(asset, web_root.join("assets/js/modules/app.js"));
-    assert_eq!(source_map, web_root.join("assets/js/modules/app.js.map"));
-    assert_eq!(static_asset, web_root.join("assets/hello.txt"));
+    let canonical = web_root.canonicalize().expect("resolve package root");
+    let check = |root: &Path| {
+        for (request, relative) in [
+            ("/", "index.html"),
+            ("/index.html", "index.html"),
+            ("/assets/js/modules/app.js", "assets/js/modules/app.js"),
+            (
+                "/assets/js/modules/app.js.map",
+                "assets/js/modules/app.js.map",
+            ),
+            ("/assets/hello.txt", "assets/hello.txt"),
+        ] {
+            assert_eq!(
+                manifest_static_file_for_request(root, request),
+                Some(canonical.join(relative)),
+                "{request} from {root:?}"
+            );
+        }
+    };
+    check(&web_root);
+    #[cfg(unix)]
+    {
+        let linked = dir.join("deployed");
+        std::os::unix::fs::symlink("web", &linked).unwrap();
+        check(&linked);
+    }
     fs::remove_dir_all(dir).expect("cleanup");
 }
 
@@ -591,7 +602,7 @@ fn validate_web_package_accepts_adjacent_postgres_compose() {
     write_project_manifest(&dir.join("terlan.toml"), r#"mode = "internal""#);
     write_postgres_compose(&dir);
 
-    validate_web_package(&web_root).expect("valid project compose");
+    validate_development_package(&web_root).expect("valid project compose");
     fs::remove_dir_all(dir).expect("cleanup");
 }
 
@@ -627,7 +638,8 @@ fn validate_web_package_rejects_invalid_adjacent_postgres_compose() {
     )
     .expect("write invalid docker compose");
 
-    let err = validate_web_package(&web_root).expect_err("invalid compose");
+    validate_web_package(&web_root).expect("persisted services ignore development Compose files");
+    let err = validate_development_package(&web_root).expect_err("invalid compose");
 
     assert!(
         err.contains("service `postgres` must use a postgres image"),

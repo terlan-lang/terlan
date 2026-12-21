@@ -12,7 +12,7 @@ use crate::runtime::native_image::TvmBoundaryType;
 use crate::runtime::vm::{ReplValue, VmRuntimeError, VmRuntimeResult};
 
 use super::materialization::{Children, Shape};
-use super::{allocate_field, consume_budget, reference_mismatch, AllocationMemo};
+use super::{allocate_field, charge, reference_mismatch, AllocationMemo};
 
 /// Admitted schemas and optional executable membership used by one graph traversal.
 pub(in super::super) struct PublicManagedMetadata<'a> {
@@ -44,7 +44,7 @@ pub(super) fn allocate(
     budget: &mut usize,
     memo: &mut AllocationMemo,
 ) -> VmRuntimeResult<TvmRef<()>> {
-    consume_budget(depth, budget)?;
+    charge(depth, 1, budget)?;
     let ReplValue::Closure(value) = value else {
         return reference_mismatch("Function", value).map_err(Into::into);
     };
@@ -56,6 +56,7 @@ pub(super) fn allocate(
     if descriptor.semantic_id() != semantic {
         return Err(closure_error(ManagedMemoryError::ClosureSignatureMismatch));
     }
+    charge(depth + 1, value.captures.len(), budget)?;
     let mut captures = Vec::with_capacity(value.captures.len());
     for (ty, value) in descriptor.captures().iter().zip(value.captures.iter()) {
         let field = allocate_field(

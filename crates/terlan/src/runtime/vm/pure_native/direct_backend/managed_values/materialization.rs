@@ -11,7 +11,7 @@ use crate::runtime::native_image::managed::{
 use crate::runtime::vm::{NativeClosureValue, ReplValue, VmRuntimeResult};
 
 use super::{
-    closures, consume_budget, managed_read_error, materialize_field,
+    charge, check_capacity, closures, managed_read_error, materialize_field,
     public_shapes::public_aggregate, ActiveReference, ActiveReferences, PublicManagedMetadata,
 };
 
@@ -88,7 +88,7 @@ fn traverse<'a>(
                 reference,
                 depth,
             } => {
-                consume_budget(depth, budget)?;
+                charge(depth, 1, budget)?;
                 let identity = ActiveReference {
                     semantic,
                     identity: reference.encoded_abi_word(),
@@ -99,10 +99,8 @@ fn traverse<'a>(
                     );
                 }
                 active.push(identity);
-                let children = read_children(heap, metadata, semantic, reference)?;
-                if children.fields.len() > *budget {
-                    return Err("error[execution_shard.managed_budget]: public managed value exceeds conversion limits".into());
-                }
+                let children = read_children(heap, metadata, semantic, reference, *budget)?;
+                charge(depth + 1, children.fields.len(), budget)?;
                 tasks.push(Task::Finish {
                     shape: children.shape,
                     count: children.fields.len(),
@@ -130,7 +128,6 @@ fn traverse<'a>(
                         && semantic != managed_bytes_semantic_id()
                         && semantic != managed_binary_semantic_id()
                     {
-                        consume_budget(depth, budget)?;
                         tasks.push(Task::Reference {
                             semantic,
                             reference,
@@ -197,6 +194,7 @@ fn read_children<'a>(
     metadata: &'a PublicManagedMetadata<'_>,
     semantic: SemanticTypeId,
     reference: TvmRef<()>,
+    remaining: usize,
 ) -> VmRuntimeResult<Children<'a>> {
     if semantic == managed_erased_value_semantic_id().map_err(|error| error.to_string())? {
         use crate::runtime::native_image::TvmBoundaryType;
@@ -234,6 +232,10 @@ fn read_children<'a>(
         return Ok(match descriptor.kind() {
             ManagedCollectionKind::List => {
                 let list = descriptor.list_descriptor().expect("checked list schema");
+                let length = heap
+                    .list_length(list, reference.cast())
+                    .map_err(managed_read_error)?;
+                check_capacity(length, remaining)?;
                 Children {
                     shape: Shape::List,
                     fields: heap
@@ -246,6 +248,10 @@ fn read_children<'a>(
             }
             ManagedCollectionKind::Map => {
                 let map = descriptor.map_descriptor().expect("checked map schema");
+                let length = heap
+                    .map_length(map, reference.cast())
+                    .map_err(managed_read_error)?;
+                check_capacity(length.saturating_mul(2), remaining)?;
                 Children {
                     shape: Shape::Map,
                     fields: heap
@@ -258,6 +264,10 @@ fn read_children<'a>(
             }
             ManagedCollectionKind::Set => {
                 let set = descriptor.set_descriptor().expect("checked set schema");
+                let length = heap
+                    .set_length(set, reference.cast())
+                    .map_err(managed_read_error)?;
+                check_capacity(length, remaining)?;
                 Children {
                     shape: Shape::Set,
                     fields: heap

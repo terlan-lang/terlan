@@ -11,7 +11,7 @@ use crate::runtime::native_image::managed::{
     ManagedMemoryError, ManagedValueKeys, SemanticTypeId, TvmRef,
 };
 use crate::runtime::vm::bitstring::VmBitString;
-use crate::runtime::vm::ReplValue;
+use crate::runtime::vm::{ReplValue, VmRuntimeResult};
 
 #[path = "managed_values/public_shapes.rs"]
 mod public_shapes;
@@ -163,7 +163,7 @@ fn allocate_collection(
     budget: &mut usize,
     memo: &mut AllocationMemo,
 ) -> Result<TvmRef<()>, String> {
-    consume_budget(depth, budget)?;
+    charge(depth, 1, budget)?;
     match descriptor.kind() {
         ManagedCollectionKind::List => {
             let ReplValue::List(elements) = value else {
@@ -174,6 +174,7 @@ fn allocate_collection(
                     return Ok(reference);
                 }
             }
+            charge(depth + 1, elements.len(), budget)?;
             let list = descriptor.list_descriptor().expect("checked list schema");
             let mut allocated =
                 SmallVec::<[ManagedFieldValue; INLINE_COLLECTION_ELEMENTS]>::with_capacity(
@@ -214,6 +215,7 @@ fn allocate_collection(
                     return Ok(reference);
                 }
             }
+            charge(depth + 1, entries.len().saturating_mul(2), budget)?;
             let map = descriptor.map_descriptor().expect("checked map schema");
             let mut allocated = SmallVec::<
                 [(ManagedFieldValue, ManagedFieldValue); INLINE_COLLECTION_ELEMENTS],
@@ -251,6 +253,7 @@ fn allocate_collection(
                     return Ok(reference);
                 }
             }
+            charge(depth + 1, elements.len(), budget)?;
             let set = descriptor.set_descriptor().expect("checked set schema");
             let mut allocated =
                 SmallVec::<[ManagedFieldValue; INLINE_COLLECTION_ELEMENTS]>::with_capacity(
@@ -291,8 +294,9 @@ fn allocate_aggregate(
     budget: &mut usize,
     memo: &mut AllocationMemo,
 ) -> Result<TvmRef<()>, String> {
-    consume_budget(depth, budget)?;
+    charge(depth, 1, budget)?;
     let (descriptor, fields) = select_layout(layouts, semantic, value)?;
+    charge(depth + 1, fields.len(), budget)?;
     let mut values =
         SmallVec::<[ManagedFieldValue; INLINE_AGGREGATE_FIELDS]>::with_capacity(fields.len());
     for (index, field) in descriptor.fields().iter().enumerate() {
@@ -344,7 +348,6 @@ fn allocate_field(
     budget: &mut usize,
     memo: &mut AllocationMemo,
 ) -> Result<ManagedFieldValue, String> {
-    consume_budget(depth, budget)?;
     match (field_type, value) {
         (ManagedFieldType::Unit, ReplValue::Unit) => Ok(ManagedFieldValue::Unit),
         (ManagedFieldType::Bool, ReplValue::Bool(value)) => Ok(ManagedFieldValue::Bool(*value)),
@@ -453,7 +456,6 @@ fn materialize_field(
     budget: &mut usize,
     active: &mut ActiveReferences,
 ) -> Result<ReplValue, String> {
-    consume_budget(depth, budget)?;
     match (field_type, value) {
         (ManagedFieldType::Unit, ManagedFieldValue::Unit) => Ok(ReplValue::Unit),
         (ManagedFieldType::Bool, ManagedFieldValue::Bool(value)) => Ok(ReplValue::Bool(value)),
@@ -516,15 +518,28 @@ fn materialize_reference(
     materialize_managed(heap, layouts, semantic, reference, depth, budget, active)
 }
 
-/// Charges one node against bounded recursive public conversion.
-fn consume_budget(depth: usize, budget: &mut usize) -> Result<(), String> {
-    if depth > MAX_PUBLIC_MANAGED_DEPTH || *budget == 0 {
-        return Err(
-            "error[execution_shard.managed_budget]: public managed value exceeds conversion limits"
-                .to_string(),
-        );
+/// Check the declared collection length before copying its storage. The
+/// decoder also charges the actual field count before queuing any children.
+fn check_capacity(required: usize, remaining: usize) -> VmRuntimeResult<()> {
+    if required > remaining {
+        return Err(format!(
+            "error[execution_shard.managed_budget]: public conversion needs {required} slots with {remaining} remaining; limit {MAX_PUBLIC_MANAGED_VALUES} including the root ({} flat scalar elements). Use smaller batches or packed Bytes for bulk data",
+            MAX_PUBLIC_MANAGED_VALUES - 1
+        ).into());
     }
-    *budget -= 1;
+    Ok(())
+}
+
+/// Reserve all sibling slots before descending. Each compound reference
+/// also costs one slot for the referenced object, as on the public ABI.
+fn charge(depth: usize, count: usize, budget: &mut usize) -> VmRuntimeResult<()> {
+    if count > 0 && depth > MAX_PUBLIC_MANAGED_DEPTH {
+        return Err(format!(
+            "error[execution_shard.managed_budget]: public conversion depth {depth} exceeds limit {MAX_PUBLIC_MANAGED_DEPTH}. Reduce nesting"
+        ).into());
+    }
+    check_capacity(count, *budget)?;
+    *budget -= count;
     Ok(())
 }
 

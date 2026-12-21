@@ -252,6 +252,99 @@ fn combined_executable_keeps_command_status_separate_from_stdout_and_serves_by_d
     assert_deployed_service(root.path(), &executable);
 }
 
+#[cfg(unix)]
+#[test]
+fn development_supervisor_owns_dependencies_across_runtime_handoff() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let web = root.join("web");
+    fs::create_dir(&web).unwrap();
+    fs::write(web.join("index.html"), "ready").unwrap();
+    fs::write(
+        web.join("manifest.json"),
+        r#"{
+        "schema":"terlan-web-build-v1", "target_profile":"js.browser",
+        "source_js_manifest":"../js/manifest.json", "index":"index.html",
+        "handlers":[], "assets":[]
+    }"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"serve_demo\"\nversion = \"0.0.1\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("docker-compose.yml"),
+        r#"services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: terlan
+      POSTGRES_PASSWORD: terlan
+      POSTGRES_DB: terlan_dev
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terlan -d terlan_dev"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+"#,
+    )
+    .unwrap();
+
+    let events = root.join("events");
+    let script = |name: &str, body: &str| {
+        let path = root.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    };
+    script(
+        "docker",
+        r#"echo "$4" >> "$EVENTS"
+if [ "$4" = ps ] && [ "$EXTERNAL" = yes ]; then echo existing; fi"#,
+    );
+    let runner = script("runner", r#"echo runtime >> "$EVENTS""#);
+    for (external, check, expected) in [
+        ("no", true, "runtime\n"),
+        ("no", false, "ps\nup\nruntime\nrm\n"),
+        ("yes", false, "ps\nup\nruntime\n"),
+    ] {
+        fs::write(&events, "").unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_terlc"));
+        command
+            .arg("serve")
+            .arg(&web)
+            .current_dir(root)
+            .env_remove("TERLAN_SERVE_COMPILER_DAEMON")
+            .env_remove("TERLAN_SERVE_RUNTIME_ONLY")
+            .env("TERLAN_SERVE_RUNTIME_BIN", &runner)
+            .env("EVENTS", &events)
+            .env("EXTERNAL", external)
+            .env("PATH", root);
+        if check {
+            command.arg("--check");
+        }
+        capture(&mut command);
+        assert_eq!(fs::read_to_string(&events).unwrap(), expected);
+    }
+}
+
+/// The VM is also the prefix of every deployed executable. Exercise the
+/// actual linked runner even when Cargo enabled compiler features for tests.
+#[test]
+fn application_runtime_excludes_development_dependency_management() {
+    let runtime = fs::read(env!("CARGO_BIN_EXE_terlan-vm")).unwrap();
+    let prefix = b"dev_dependency.";
+    assert!(
+        !runtime.windows(prefix.len()).any(|window| window == prefix),
+        "development dependency diagnostics linked into the application runtime"
+    );
+}
+
 #[test]
 fn compiled_service_serves_after_only_its_executable_is_deployed() {
     let root = tempfile::tempdir().unwrap();

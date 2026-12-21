@@ -839,7 +839,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 175586,
+      "physical_lines": 175558,
       "rust_files": 503
     },
     {
@@ -884,7 +884,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 146546,
+      "physical_lines": 146639,
       "rust_files": 708
     },
     {
@@ -984,7 +984,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 151906,
+      "physical_lines": 151932,
       "rust_files": 524
     },
     {
@@ -1361,7 +1361,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 68529,
+      "physical_lines": 68541,
       "rust_files": 262
     },
     {
@@ -1446,7 +1446,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87054,
+      "physical_lines": 87115,
       "rust_files": 369
     },
     {

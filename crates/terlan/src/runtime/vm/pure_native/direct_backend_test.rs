@@ -678,7 +678,9 @@ fn public_aggregate_depth_limit_and_atom_metadata_fail_closed() {
     let node = TvmBoundaryType::Managed(semantic("app.Node").bytes());
     assert!(encode_public_argument(&mut managed, 95, &node, &value)
         .expect_err("depth limit")
-        .contains("managed_budget"));
+        .contains(
+            "execution_shard.managed_budget]: public conversion depth 257 exceeds limit 256"
+        ));
     assert_eq!(managed.heap_usage(95), Some((0, 0)));
 
     let tagged = ReplValue::Record {

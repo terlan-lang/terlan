@@ -103,58 +103,43 @@ pub(crate) struct DirectoryServerHandle {
     pub(crate) local_addr: String,
 }
 
-pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCode>) -> ExitCode {
-    if let Err(message) = validate_web_package(&args.web_root) {
-        eprintln!("{message}");
-        return ExitCode::from(1);
-    }
-    if let Err(message) = validate_handler_runtime_contract(&args) {
-        eprintln!("{message}");
-        return ExitCode::from(1);
-    }
-    let effective_config = match config::resolve_effective_serve_config(&args) {
-        Ok(config) => config,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-    args.host.clone_from(&effective_config.host);
-    args.port = effective_config.port;
-    args.poll_ms = effective_config.poll_ms;
-    args.max_body_bytes = effective_config.max_body_bytes;
-    if let Err(message) = config::write_effective_serve_config(&effective_config, &args.web_root) {
-        eprintln!("{message}");
-        return ExitCode::from(1);
-    }
-    let telemetry_capacity = usize::try_from(effective_config.queue_capacity)
+/// Both entrypoints validate TLS, handler metadata and runtime configuration.
+/// Only the compiler entrypoint can acquire development dependencies.
+struct PreparedServer {
+    args: ServeArgs,
+    config: config::EffectiveServeConfig,
+    observability: observability::VmServeObservability,
+}
+
+fn prepare(
+    mut args: ServeArgs,
+    validate: fn(&Path) -> ServeResult<()>,
+) -> ServeResult<PreparedServer> {
+    validate(&args.web_root)?;
+    validate_handler_runtime_contract(&args)?;
+    let config = config::resolve_effective_serve_config(&args)?;
+    args.host.clone_from(&config.host);
+    args.port = config.port;
+    args.poll_ms = config.poll_ms;
+    args.max_body_bytes = config.max_body_bytes;
+    config::write_effective_serve_config(&config, &args.web_root)?;
+    let telemetry_capacity = usize::try_from(config.queue_capacity)
         .unwrap_or(usize::MAX)
         .min(65_536);
-    let mut observability =
-        match observability::VmServeObservability::new(&effective_config, telemetry_capacity) {
-            Ok(observability) => observability,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+    let mut observability = observability::VmServeObservability::new(&config, telemetry_capacity)?;
     observability.record(
         observability::VmEventDomain::Process,
         "process.startup",
         observability::VmEventStatus::Started,
     );
     let startup_trace = match std::env::var("TRACEPARENT") {
-        Ok(value) => match observability::parse_traceparent(&value) {
-            Ok(trace) => Some(trace),
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        },
+        Ok(value) => Some(observability::parse_traceparent(&value)?),
         Err(std::env::VarError::NotPresent) => None,
         Err(error) => {
-            eprintln!("error[vm.observability.traceparent]: cannot read TRACEPARENT: {error}");
-            return ExitCode::from(1);
+            return Err(format!(
+                "error[vm.observability.traceparent]: cannot read TRACEPARENT: {error}"
+            )
+            .into())
         }
     };
     observability.record_correlated(
@@ -171,45 +156,57 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
         "process.readiness",
         observability::VmEventStatus::Ready,
     );
-    if let Err(message) = observability.flush(&args.web_root) {
-        eprintln!("{message}");
-        return ExitCode::from(1);
+    observability.flush(&args.web_root)?;
+    Ok(PreparedServer {
+        args,
+        config,
+        observability,
+    })
+}
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+fn run_development(server: PreparedServer) -> ServeResult<ExitCode> {
+    if std::env::var_os("TERLAN_SERVE_COMPILER_DAEMON").is_some() {
+        return Ok(handler_cache::run_compiler_daemon(&server.args.web_root));
     }
-    if let Some(run_daemon) = daemon {
-        if std::env::var_os("TERLAN_SERVE_COMPILER_DAEMON").is_some() {
-            return run_daemon(&args.web_root);
+    // The supervisor owns one session across child restarts. A check must
+    // validate local configuration without inspecting or starting containers.
+    let session = if server.args.check_only {
+        None
+    } else {
+        manifest::adjacent_project_root(&server.args.web_root)
+            .map(|root| dev_dependencies::start_project_dependencies(&root))
+            .transpose()?
+    };
+    let outcome = match enter_lean_serve_runtime() {
+        Ok(Some(status)) => status,
+        Ok(None) => entry::report(server.run()),
+        Err(error) => entry::report(Err(error)),
+    };
+    Ok(dev_dependencies::finish_dependency_session(
+        session, outcome,
+    ))
+}
+
+impl PreparedServer {
+    fn run(self) -> ServeResult<ExitCode> {
+        let Self {
+            args,
+            config,
+            mut observability,
+        } = self;
+        if args.check_only {
+            observability.begin_shutdown("check-complete");
+            observability.finish_shutdown(false);
+            observability.flush(&args.web_root)?;
+            return Ok(ExitCode::SUCCESS);
         }
-    }
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    match enter_lean_serve_runtime() {
-        Ok(None) => {}
-        Ok(Some(exit_code)) => return exit_code,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    }
-    if args.check_only {
-        observability.begin_shutdown("check-complete");
-        observability.finish_shutdown(false);
-        if let Err(message) = observability.flush(&args.web_root) {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-        return ExitCode::SUCCESS;
-    }
-    #[cfg(all(
-        feature = "serve-runtime-bin",
-        not(feature = "native-codegen"),
-        not(test)
-    ))]
-    return {
         observability.record(
             observability::VmEventDomain::Socket,
             "socket.bind",
             observability::VmEventStatus::Started,
         );
-        let outcome = match shutdown::run(&args, &effective_config, &mut observability) {
+        let outcome = match shutdown::run(&args, &config, &mut observability) {
             Ok(()) => {
                 observability.record(
                     observability::VmEventDomain::Socket,
@@ -228,57 +225,9 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
                 ExitCode::from(1)
             }
         };
-        if let Err(message) = observability.flush(&args.web_root) {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-        outcome
-    };
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    let dependency_session = match manifest::adjacent_project_root(&args.web_root) {
-        Some(project_root) => match dev_dependencies::start_project_dependencies(&project_root) {
-            Ok(session) => Some(session),
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        },
-        None => None,
-    };
-
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    observability.record(
-        observability::VmEventDomain::Socket,
-        "socket.bind",
-        observability::VmEventStatus::Started,
-    );
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    let outcome = match shutdown::run(&args, &effective_config, &mut observability) {
-        Ok(()) => {
-            observability.record(
-                observability::VmEventDomain::Socket,
-                "socket.serve",
-                observability::VmEventStatus::Completed,
-            );
-            ExitCode::SUCCESS
-        }
-        Err(message) => {
-            observability.record(
-                observability::VmEventDomain::Socket,
-                "socket.serve",
-                observability::VmEventStatus::Failed,
-            );
-            eprintln!("{message}");
-            ExitCode::from(1)
-        }
-    };
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    if let Err(message) = observability.flush(&args.web_root) {
-        eprintln!("{message}");
-        return ExitCode::from(1);
+        observability.flush(&args.web_root)?;
+        Ok(outcome)
     }
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    dev_dependencies::finish_dependency_session(dependency_session, outcome)
 }
 
 /// Starts the compiler-free runtime under the execution-shard supervisor.
@@ -296,10 +245,6 @@ pub(super) fn enter_lean_serve_runtime() -> crate::runtime::vm::VmRuntimeResult<
     any(not(feature = "serve-runtime-bin"), feature = "native-codegen")
 ))]
 pub(super) fn enter_lean_serve_runtime() -> crate::runtime::vm::VmRuntimeResult<Option<ExitCode>> {
-    const RUNTIME_ONLY_ENV: &str = "TERLAN_SERVE_RUNTIME_ONLY";
-    if std::env::var_os(RUNTIME_ONLY_ENV).is_some() {
-        return Ok(None);
-    }
     let compiler = std::env::current_exe()
         .map_err(|error| format!("error[serve.runtime_exec]: current executable: {error}"))?;
     let runtime_name = if cfg!(windows) {
@@ -314,7 +259,7 @@ pub(super) fn enter_lean_serve_runtime() -> crate::runtime::vm::VmRuntimeResult<
         .unwrap_or_else(|| compiler.clone());
     let mut command = std::process::Command::new(runtime);
     command
-        .env(RUNTIME_ONLY_ENV, "1")
+        .env("TERLAN_SERVE_RUNTIME_ONLY", "1")
         .env("TERLAN_COMPILER", compiler)
         .args(std::env::args_os().skip(1));
     crate::vm::execution_shard_process::supervise_runtime_owner(&mut command, "serve-runtime")

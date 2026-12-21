@@ -11,7 +11,12 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         }
     };
     handler_cache::install_source_compiler();
-    run_parsed(args, Some(handler_cache::run_compiler_daemon))
+    // Without a standalone runtime the supervisor re-enters this binary.
+    // The parent has already acquired any development dependencies.
+    if std::env::var_os("TERLAN_SERVE_RUNTIME_ONLY").is_some() {
+        return run_persisted(args);
+    }
+    report(prepare(args, manifest::validate_development_package).and_then(run_development))
 }
 
 /// Executes the compiler-free persisted-image runtime entrypoint.
@@ -23,5 +28,21 @@ pub(crate) fn run_serve_runtime(raw_args: Vec<String>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    run_parsed(args, None)
+    run_persisted(args)
+}
+
+fn run_persisted(args: ServeArgs) -> ExitCode {
+    report(
+        prepare(args, |root| {
+            validate_web_package(root).map_err(ServeError::from)
+        })
+        .and_then(PreparedServer::run),
+    )
+}
+
+pub(super) fn report(outcome: Result<ExitCode, impl std::fmt::Display>) -> ExitCode {
+    outcome.unwrap_or_else(|message| {
+        eprintln!("{message}");
+        ExitCode::FAILURE
+    })
 }

@@ -1,6 +1,6 @@
 module direct_boundary.
 
-import std.collections.{Map, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Process.
 import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
@@ -251,3 +251,6 @@ pub delegated_scheduling(class: SchedulingClass, value: Int): Int ->
 
 pub typed_empty_collections(): Bool ->
     Map[String, Int]().is_empty() and Set[String]().is_empty().
+
+pub prepend_zero(values: List[Int]): List[Int] ->
+    [0 | values].

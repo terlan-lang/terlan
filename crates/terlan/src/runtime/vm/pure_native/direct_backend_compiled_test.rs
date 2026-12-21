@@ -90,6 +90,14 @@ impl Fixture {
     }
 
     fn call(&mut self, name: &str, args: &[ReplValue]) -> TvmControlFrame {
+        self.try_call(name, args).expect("direct call").0
+    }
+
+    fn try_call(
+        &mut self,
+        name: &str,
+        args: &[ReplValue],
+    ) -> Result<(TvmControlFrame, u64), String> {
         let export = self
             .backend
             .image
@@ -112,7 +120,7 @@ impl Fixture {
                 export,
                 args,
             )
-            .expect("direct call")
+            .map(|frame| (frame, export))
     }
 
     fn resume(
@@ -433,4 +441,55 @@ fn assert_nested_completions(fixture: &mut Fixture) {
     );
     assert_eq!(nested[0].1[0], nested[1].1[1]);
     assert_eq!(nested[1].1, nested[2].1);
+}
+
+/// A valid input can cross the public limit inside compiled code. Check
+/// result decoding independently from argument admission and heap capacity.
+#[test]
+fn compiled_collection_boundary_counts_the_root_in_both_directions() {
+    let mut fixture = Fixture::build();
+    for count in [65_534, 65_535, 65_536, 91_856] {
+        fixture.reset();
+        let list = ReplValue::List((1..=count).map(ReplValue::Int).collect());
+        let call = fixture.try_call("prepend_zero", &[list]);
+        let error = if count >= 65_536 {
+            let error = call.expect_err("oversized public input");
+            assert_eq!(fixture.runtime.managed_ref().heap_usage(1), Some((0, 0)));
+            error
+        } else {
+            let (frame, export) = call.expect("input within the public budget");
+            let TvmControlFrame::Success {
+                value, owner_id, ..
+            } = frame
+            else {
+                panic!("expected a list result, got {frame:?}");
+            };
+            let heap = fixture.runtime.managed_ref();
+            let usage = heap.heap_usage(owner_id);
+            let result = decode_public_result(
+                heap,
+                owner_id,
+                fixture.backend.entry_result(export).unwrap(),
+                value,
+            );
+            assert_eq!(heap.heap_usage(owner_id), usage);
+            if count == 65_534 {
+                assert_eq!(
+                    result.unwrap(),
+                    ReplValue::List((0..=count).map(ReplValue::Int).collect())
+                );
+                continue;
+            }
+            result.expect_err("one new element exceeds the result budget")
+        };
+        for detail in [
+            "execution_shard.managed_budget",
+            "65536",
+            "65535",
+            "Bytes",
+            &count.max(65_536).to_string(),
+        ] {
+            assert!(error.contains(detail), "missing {detail} in {error}");
+        }
+    }
 }
