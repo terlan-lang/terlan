@@ -180,10 +180,7 @@ fn literal_kind(pattern: &CorePattern) -> Option<NativeType> {
         {
             Some(NativeType::Bool)
         }
-        CorePattern::Var(name) | CorePattern::Atom(name) if name == "Unit" => {
-            Some(NativeType::Unit)
-        }
-        CorePattern::Atom(name) if name == "unit" => Some(NativeType::Unit),
+        pattern if super::case_lowering::unit_pattern(pattern) => Some(NativeType::Unit),
         CorePattern::Atom(_) => Some(NativeType::Atom),
         _ => None,
     }
@@ -213,16 +210,21 @@ pub(super) fn pattern_plan(
     }
     match pattern {
         CorePattern::Wildcard => Ok(always()),
+        pattern if super::case_lowering::unit_pattern(pattern) => {
+            if value_type == NativeType::Unit {
+                return Ok(equality(value, NativeExpr::Unit, value_type));
+            }
+            atom::atom_plan("unit", value, value_type, core_type, constructors, depth)
+                .map_err(String::from)
+        }
         CorePattern::Var(name) | CorePattern::Atom(name)
-            if super::case_lowering::is_literal_pattern_name(name)
-                || (name == "unit" && matches!(pattern, CorePattern::Atom(_))) =>
+            if matches!(name.as_str(), "true" | "false") =>
         {
-            let literal = match name.as_str() {
-                "true" => NativeExpr::Bool(true),
-                "false" => NativeExpr::Bool(false),
-                _ => NativeExpr::Unit,
-            };
-            Ok(equality(value, literal, value_type))
+            Ok(equality(
+                value,
+                NativeExpr::Bool(name == "true"),
+                value_type,
+            ))
         }
         CorePattern::Atom(name) => {
             atom::atom_plan(name, value, value_type, core_type, constructors, depth)

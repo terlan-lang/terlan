@@ -681,6 +681,17 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
     }
 }
 
+// Standalone Unit and a Unit inside a sum have different representations.
+// Leave these patterns to the case planner until the subject type is known.
+pub(super) fn unit_pattern(pattern: &CorePattern) -> bool {
+    match pattern {
+        CorePattern::Var(name) => name == "Unit",
+        CorePattern::Atom(name) => matches!(name.as_str(), "Unit" | "unit"),
+        CorePattern::Constructor { name, args, .. } => name == "Unit" && args.is_empty(),
+        _ => false,
+    }
+}
+
 fn scalar_pattern(pattern: &CorePattern) -> bool {
     match pattern {
         CorePattern::Wildcard
@@ -688,9 +699,8 @@ fn scalar_pattern(pattern: &CorePattern) -> bool {
         | CorePattern::Int(_)
         | CorePattern::Float(_)
         | CorePattern::String(_)
-        | CorePattern::Atom(_) => true,
+        | CorePattern::Atom(_) => !unit_pattern(pattern),
         CorePattern::Alias { pattern, .. } => scalar_pattern(pattern),
-        CorePattern::Constructor { name, args, .. } => name == "Unit" && args.is_empty(),
         _ => false,
     }
 }
@@ -772,34 +782,10 @@ fn scalar_pattern_plan(
             )),
             bindings: Vec::new(),
         }),
-        CorePattern::Atom(value)
-            if matches!(value.as_str(), "true" | "false" | "Unit" | "unit") =>
-        {
-            Ok(ScalarPatternPlan {
-                predicate: Some(scalar_equality(
-                    temporary,
-                    CoreExpr::Atom(if value == "unit" {
-                        "Unit".to_string()
-                    } else {
-                        value.clone()
-                    }),
-                )),
-                bindings: Vec::new(),
-            })
-        }
         CorePattern::Atom(value) => Ok(ScalarPatternPlan {
             predicate: Some(scalar_equality(temporary, CoreExpr::Atom(value.clone()))),
             bindings: Vec::new(),
         }),
-        CorePattern::Constructor { name, args, .. } if name == "Unit" && args.is_empty() => {
-            Ok(ScalarPatternPlan {
-                predicate: Some(scalar_equality(
-                    temporary,
-                    CoreExpr::Var("Unit".to_string()),
-                )),
-                bindings: Vec::new(),
-            })
-        }
         CorePattern::Alias { alias, pattern } => {
             let mut plan = scalar_pattern_plan(pattern, temporary)?;
             plan.bindings.insert(0, alias.clone());

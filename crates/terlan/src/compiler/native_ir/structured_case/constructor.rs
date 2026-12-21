@@ -23,9 +23,6 @@ pub(super) fn constructor_plan(
     } = subject;
     let resolved_name = identity.unwrap_or(name);
     let source_name = resolved_name.rsplit('.').next().unwrap_or(resolved_name);
-    if source_name == "Unit" && patterns.is_empty() {
-        return Ok(equality(value, NativeExpr::Unit, NativeType::Unit));
-    }
     if let Some(element) = option_element_type(core_type) {
         return option_constructor_plan(
             source_name,

@@ -1,0 +1,119 @@
+module tests.language.UnitJoinTest.
+
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+import std.vm.Process.yield_now.
+
+progress(value: Option[Int], show: Bool): Bool ->
+    let status =
+        if {
+            show -> when {
+                Some(_) <- value
+            } else {
+                _ -> None
+            };
+            yield_now();
+            _ -> Unit
+        };
+    case status {
+        Unit -> true;
+        None -> false
+    }.
+
+pure(flag: Bool): Bool ->
+    let status =
+        if {
+            flag -> None;
+            _ -> Unit
+        };
+    case status {
+        Unit -> true;
+        None -> false
+    }.
+
+paused(flag: Bool): Unit | None ->
+    if {
+        flag -> yield_now();
+        _ -> None
+    }.
+
+number(flag: Bool, value: Int): Bool ->
+    let status =
+        if {
+            flag -> value;
+            _ -> Unit
+        };
+    case status {
+        Unit -> false;
+        _ -> true
+    }.
+
+@test
+pub nested_fallback_stays_local(): Bool ->
+    progress(Some(7), true) and not progress(None, true) and progress(None, false).
+
+@test
+pub standalone_and_joined_units_match(): Bool ->
+    let standalone =
+        case Unit {
+            Unit -> true;
+            _ -> false
+        };
+    standalone and pure(false) and not pure(true).
+
+@test
+pub suspending_result_retains_discriminant(): Bool ->
+    let resumed =
+        case paused(true) {
+            Unit -> true;
+            None -> false
+        };
+    let skipped =
+        case paused(false) {
+            Unit -> false;
+            None -> true
+        };
+    resumed and skipped.
+
+@test
+pub boxed_unit_retains_discriminant(): Bool ->
+    number(true, 1) and not number(false, 1).
+
+reversed(flag: Bool): None | Unit ->
+    if {
+        flag -> None;
+        _ -> yield_now()
+    }.
+
+@test
+pub opposite_orders_share_one_layout(): Bool ->
+    let resumed =
+        case reversed(false) {
+            Unit -> true;
+            None -> false
+        };
+    let skipped =
+        case reversed(true) {
+            Unit -> false;
+            None -> true
+        };
+    resumed and skipped.
+
+type Skipped.
+
+classify(mode: Int): Int ->
+    let status =
+        if {
+            mode == 0 -> None;
+            mode == 1 -> Skipped;
+            _ -> yield_now()
+        };
+    case status {
+        Unit -> 1;
+        None -> 2;
+        Skipped -> 3
+    }.
+
+@test
+pub three_singletons_stay_distinct(): Bool ->
+    classify(0) == 2 and classify(1) == 3 and classify(2) == 1.

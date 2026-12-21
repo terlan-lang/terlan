@@ -410,6 +410,17 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     if union_covers(&expected, &found) {
         return Some(expected);
     }
+    // Alias expansion keeps Unit as a native singleton. Join all singleton
+    // alternatives before deciding whether the sum needs a boxed layout.
+    if singleton_domain(&expected) && singleton_domain(&found) {
+        return Some(CoreType::Union(canonical_alias_union(vec![
+            expected, found,
+        ])));
+    }
+    if is_unit(&expected) || is_unit(&found) {
+        let union = CoreType::Union(vec![expected, found]);
+        return super::super::union_values::is_boxed(&union).then_some(union);
+    }
     let mut variants = match expected {
         CoreType::Union(variants) if variants.iter().all(is_tagged_variant) => variants,
         variant if is_tagged_variant(&variant) => vec![variant],
@@ -673,7 +684,7 @@ pub(in crate::compiler::native_ir) fn canonical_alias_union(
                 | CoreType::Binary
         )
     };
-    if !all_members(tagged) && !all_members(boxed) {
+    if !all_members(tagged) && !all_members(boxed) && !all_members(singleton) {
         return canonical_atom_union(variants);
     }
 
@@ -690,14 +701,24 @@ pub(in crate::compiler::native_ir) fn canonical_alias_union(
     canonical_atom_union(flattened)
 }
 
-/// Gives equivalent closed atom domains one order, without reordering payload layouts.
+fn is_unit(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Named(name) if name == "Unit")
+}
+
+fn singleton(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::AtomLiteral(_)) || is_unit(ty)
+}
+
+fn singleton_domain(ty: &CoreType) -> bool {
+    singleton(ty) || matches!(ty, CoreType::Union(variants) if variants.iter().all(singleton))
+}
+
+/// Give closed singleton domains one order. Unit has a native sentinel,
+/// but contributes no payload that would require preserving field order.
 pub(in crate::compiler::native_ir) fn canonical_atom_union(
     mut variants: Vec<CoreType>,
 ) -> Vec<CoreType> {
-    if variants
-        .iter()
-        .all(|ty| matches!(ty, CoreType::AtomLiteral(_)))
-    {
+    if variants.iter().all(singleton) {
         variants.sort_by_cached_key(CoreType::contract_text);
         variants.dedup();
     }
