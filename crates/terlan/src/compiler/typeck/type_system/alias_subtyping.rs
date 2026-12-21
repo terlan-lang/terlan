@@ -59,8 +59,10 @@ fn is_subtype_with_aliases_uncached(
     depth: usize,
     memo: &mut SubtypeMemo,
 ) -> bool {
-    if let (Some(lhs), Some(rhs)) = (portable_list_element(lhs), portable_list_element(rhs)) {
-        return is_subtype_with_aliases_inner(lhs, rhs, aliases, depth, memo);
+    if let Some(result) = structural_sequence_subtype(lhs, rhs, |lhs, rhs| {
+        is_subtype_with_aliases_inner(lhs, rhs, aliases, depth, memo)
+    }) {
+        return result;
     }
     if let Some(result) = option_representation_is_subtype(lhs, rhs, |lhs, rhs| {
         is_subtype_with_aliases_inner(lhs, rhs, aliases, depth, memo)
@@ -100,24 +102,6 @@ fn is_subtype_with_aliases_uncached(
                 .iter()
                 .any(|item| is_subtype_with_aliases_inner(lhs, item, aliases, depth, memo))
                 || expand_and_retry_subtype(lhs, rhs, aliases, depth, memo)
-        }
-        (Type::Tuple(lhs_items), Type::Tuple(rhs_items)) if lhs_items.len() == rhs_items.len() => {
-            lhs_items.iter().zip(rhs_items).all(|(lhs_item, rhs_item)| {
-                is_subtype_with_aliases_inner(lhs_item, rhs_item, aliases, depth, memo)
-            })
-        }
-        (
-            Type::Array {
-                size: lhs_size,
-                elem: lhs_elem,
-            },
-            Type::Array {
-                size: rhs_size,
-                elem: rhs_elem,
-            },
-        ) => {
-            lhs_size == rhs_size
-                && is_subtype_with_aliases_inner(lhs_elem, rhs_elem, aliases, depth, memo)
         }
         (Type::Map(lhs_fields), Type::Map(rhs_fields)) => {
             super::map_fields::map_fields_is_subtype_with_aliases(

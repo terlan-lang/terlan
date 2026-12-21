@@ -48,7 +48,8 @@ fn vm_build_ignores_unreachable_dependency_target_evidence() {
     )
     .expect("write unreachable browser dependency");
 
-    let inferred = infer_build_target_profile(&app_dir).expect("infer VM target");
+    let inferred = infer_source_target_profile(&app_dir, &CliState::default(), "build")
+        .expect("infer VM target");
     assert_eq!(inferred.profile, TargetProfile::Vm);
     let status = run(
         CliCommand {

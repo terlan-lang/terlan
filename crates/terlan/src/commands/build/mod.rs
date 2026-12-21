@@ -110,19 +110,15 @@ mod build_test;
 use build_orchestration::*;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use build_orchestration::{
-    build_reachable_test_native_helpers, owning_project_dir_for_source,
-    resolve_project_test_dependencies, run, run_package_command, TestNativeHelperCandidate,
+    build_reachable_test_native_helpers, infer_source_target_profile,
+    owning_project_dir_for_source, resolve_project_test_dependencies, run, run_package_command,
+    TestNativeHelperCandidate,
 };
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use source_roots::{prepare_frontier_sources, prepare_source_root_interfaces};
 
 #[cfg(test)]
 pub(crate) use source_roots::prepare_source_interfaces;
-
-/// Lists the exact source files used for build and run target inference.
-pub(crate) fn target_inference_sources(path: &Path) -> Result<Vec<PathBuf>, String> {
-    build_target_inference_sources(path)
-}
 
 /// Resolves source dependencies for checks without building native helpers.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

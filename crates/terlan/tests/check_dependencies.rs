@@ -352,3 +352,126 @@ fn parent_exports_keep_constructor_visibility_in_single_file_checks() {
         }
     }
 }
+
+/// Import discovery runs before ordinary type checking. A malformed provider
+/// must identify the same token even when the script and import edges are warm.
+#[test]
+fn import_discovery_reports_the_original_parser_span() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = |path: &str, source: &str| {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    };
+    let manifest = r#"[package]
+name = "app"
+namespace = "app"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "terlan-vm"
+"#;
+    write("terlan.toml", manifest);
+    fs::create_dir(root.join("src")).unwrap();
+    write(
+        "Check.terls",
+        "import app.Desk.{ready}.\nimport std.core.Unit.\nassert(ready());\nUnit.\n",
+    );
+    let invoke = |args: &[&str], format: &str, expected: i32| {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args(args)
+            .args([
+                "--diagnostic-format",
+                format,
+                "--color",
+                "never",
+                "--cache-dir",
+                "cache",
+            ])
+            .output()
+            .unwrap();
+        let diagnostic = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{args:?}: {diagnostic}"
+        );
+        diagnostic
+    };
+    let assert_span = |args: &[&str], file: &str, source: &str, column: usize| {
+        let diagnostic = invoke(args, "text", 1);
+        let location = format!("{}:2:{column}", file.rsplit('/').next().unwrap());
+        let line = source.lines().nth(1).unwrap();
+        assert!(
+            diagnostic.contains("error[parse_error]")
+                && diagnostic.contains(&location)
+                && diagnostic.contains(line)
+                && diagnostic.contains(&format!("| {}^^^^^", " ".repeat(column - 1))),
+            "{args:?}: {diagnostic}"
+        );
+        let diagnostic = invoke(args, "json", 1);
+        let report: serde_json::Value =
+            serde_json::from_str(&diagnostic).unwrap_or_else(|_| panic!("{args:?}: {diagnostic}"));
+        let start = source.find("after").unwrap();
+        assert_eq!(report["kind"], "parse_error");
+        assert_eq!(report["start"], start);
+        assert_eq!(report["end"], start + "after".len());
+        assert_eq!(
+            root.join(report["path"].as_str().unwrap())
+                .canonicalize()
+                .unwrap(),
+            root.join(file).canonicalize().unwrap()
+        );
+    };
+
+    let script = "import std.core.Unit.\nlet after = 1;\nUnit.\n";
+    write("Broken.terls", script);
+    for command in ["check", "run", "build"] {
+        assert_span(&[command, "Broken.terls"], "Broken.terls", script, 5);
+    }
+    assert_span(
+        &["build", "Broken.terls", "--target", "terlan-vm"],
+        "Broken.terls",
+        script,
+        5,
+    );
+
+    for (namespace, file) in [
+        ("app", "src/app/Consumer.terl"),
+        ("dep", "vendor/dep/src/dep/Consumer.terl"),
+    ] {
+        if namespace == "dep" {
+            fs::remove_file(root.join("src/app/Consumer.terl")).unwrap();
+            write(
+                "terlan.toml",
+                &format!("{manifest}[dependencies]\ndep = {{ path = \"vendor/dep\" }}\n"),
+            );
+            write(
+                "vendor/dep/terlan.toml",
+                &manifest
+                    .replace("app", "dep")
+                    .replace("terlan-vm", "library"),
+            );
+        }
+        write("src/app/Desk.terl", &format!("module app.Desk.\nimport {namespace}.Consumer.{{issue}}.\npub ready(): Bool -> issue(3) == 3.\n"));
+        let source =
+            format!("module {namespace}.Consumer.\npub issue(after: Int): Int -> after.\n");
+        write(file, &source.replace("after", "input"));
+        invoke(&["run", "Check.terls"], "text", 0);
+        write(file, &source);
+        for args in [
+            &["check", file][..],
+            &["check", "Check.terls"],
+            &["check", "."],
+            &["run", "Check.terls"],
+            &["build", "Check.terls"],
+            &["--incremental", "build", "Check.terls"],
+            &["build", "."],
+            &["build", ".", "--target", "terlan-vm"],
+        ] {
+            assert_span(args, file, &source, 11);
+        }
+    }
+}

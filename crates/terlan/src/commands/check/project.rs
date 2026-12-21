@@ -103,7 +103,7 @@ pub(super) fn run_with_roots(
         root,
         resolved_roots,
         syntax_cache.as_ref(),
-        state.timings,
+        &state,
     ) {
         Ok(dependencies) => dependencies,
         Err(message) => {

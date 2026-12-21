@@ -76,7 +76,7 @@ crates/terlan/src/commands/build/js_browser/routes/evaluated.rs	2	internal-helpe
 crates/terlan/src/commands/build/js_browser/routes/source_values.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/build/js_browser/routes/validation.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/build/js_source_classification.rs	2	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/build/mod.rs	2	internal-helper	command-errors	0.0.9
+crates/terlan/src/commands/build/mod.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/build/package_artifact.rs	17	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/build/package_git.rs	17	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/build/package_layout.rs	1	internal-helper	command-errors	0.0.9
@@ -141,7 +141,7 @@ crates/terlan/src/commands/process_runner.rs	1	internal-helper	command-errors	0.
 crates/terlan/src/commands/repl/evaluation.rs	7	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/repl/interactive.rs	3	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/repl/source.rs	2	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/run/mod.rs	22	internal-helper	command-errors	0.0.9
+crates/terlan/src/commands/run/mod.rs	21	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/run/script_output.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/scripts.rs	7	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/semantic.rs	1	internal-helper	command-errors	0.0.9

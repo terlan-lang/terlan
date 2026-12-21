@@ -328,7 +328,7 @@ pub(super) fn explicit_build_target_precedes_project_target_inference() {
     .expect("parse explicit VM target");
 
     assert_eq!(
-        effective_build_target(&parsed).expect("select explicit target"),
+        effective_build_target(&parsed, &CliState::default()).expect("select explicit target"),
         BuildTarget::TerlanVm,
     );
 }

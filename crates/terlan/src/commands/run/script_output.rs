@@ -33,8 +33,12 @@ impl ScriptOutput {
 
     /// Preserve the public image consumed by tooling such as the hook planner.
     /// Never execute that copy, since a concurrent build may replace it.
-    pub(super) fn publish(&self, source: &Path) -> Result<(), String> {
-        let image = find_native_image_for_source(self.directory.path(), source)?;
+    pub(super) fn publish(
+        &self,
+        source: &Path,
+        format: crate::DiagnosticFormat,
+    ) -> Result<(), String> {
+        let image = find_native_image_for_source(self.directory.path(), source, format)?;
         self.publish_image(&image).map_err(|error| {
             format!(
                 "failed to publish script image {}: {error}",

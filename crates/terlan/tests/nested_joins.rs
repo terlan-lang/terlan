@@ -194,3 +194,60 @@ pub check(): Bool ->
         );
     }
 }
+
+/// A literal pair is a narrower instance of an existing list element.
+/// Neither list matching nor destructuring may invent a common element type.
+#[test]
+fn list_of_pairs_joins_before_destructuring() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.collections.List.{List}.
+import std.core.Unit.
+
+first(value: Int, prior: List[{Int, Int}]): Int ->
+    let history = if { BRANCHES };
+    when { [recent | _] <- history } else { _ -> 0 };
+    let {a, b} = recent;
+    a + b.
+
+assert(first(3, []) == 3);
+assert(first(0, [{2, 5}]) == 7);
+assert(first(0, []) == 0);
+Unit.
+"#;
+    let run = |branches: &str, success: bool| {
+        fs::write(
+            dir.path().join("Pairs.terls"),
+            script.replace("BRANCHES", branches),
+        )
+        .unwrap();
+        for command in ["check", "run"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(dir.path())
+                .args(["--cache-dir", "cache", command, "Pairs.terls"])
+                .output()
+                .unwrap();
+            let diagnostic = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.code(),
+                Some(i32::from(!success)),
+                "{command} {branches}: {diagnostic}"
+            );
+            if !success {
+                assert!(
+                    diagnostic.contains("list pattern requires one unambiguous List member"),
+                    "{command} {branches}: {diagnostic}"
+                );
+            }
+        }
+    };
+    for element in [
+        "{value, 0}",
+        "{0, value}",
+        "{value, \"text\"}",
+        "{value, 0, 0}",
+    ] {
+        let valid = matches!(element, "{value, 0}" | "{0, value}");
+        run(&format!("value > 0 -> [{element}]; true -> prior"), valid);
+        run(&format!("value <= 0 -> prior; true -> [{element}]"), valid);
+    }
+}

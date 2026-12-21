@@ -45,6 +45,7 @@ pub(super) use parser::{
     alias_constructor_param_names_from_variants, generic_type_variables, parse_type_expr,
     split_named_type,
 };
+use special::structural_sequence_subtype;
 pub(super) use special::{
     are_template_html_equivalent_types, are_unit_equivalent_types, is_unit_literal_type,
     is_unit_named_type, portable_list_element, portable_map_elements,
@@ -179,8 +180,10 @@ pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
     if are_template_html_equivalent_types(lhs, rhs) {
         return true;
     }
+    if let Some(result) = structural_sequence_subtype(lhs, rhs, is_subtype) {
+        return result;
+    }
     match (lhs, rhs) {
-        (Type::List(item), Type::List(_)) if **item == Type::Never => true,
         (_, Type::Dynamic) => true,
         (_, Type::Term) => true,
         (Type::Int, Type::Number) => true,
@@ -220,16 +223,6 @@ pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
                 args,
             },
         ) if module == "std.js.Object" && name == "Object" && args.is_empty() => true,
-        (
-            Type::Array {
-                size: lhs_size,
-                elem: lhs_elem,
-            },
-            Type::Array {
-                size: rhs_size,
-                elem: rhs_elem,
-            },
-        ) => lhs_size == rhs_size && is_subtype(lhs_elem, rhs_elem),
         (Type::Map(lhs), Type::Map(rhs)) => map_fields_is_subtype(lhs, rhs),
         (Type::Never, _) => true,
         _ => false,

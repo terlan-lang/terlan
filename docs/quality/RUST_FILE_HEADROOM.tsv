@@ -23,7 +23,6 @@ crates/terlan/src/commands/bind/typescript_graph_test/record_constraints_test.rs
 crates/terlan/src/commands/build/vm_artifact/native_image.rs	implementation	973	900	1000	commands-structure	0.0.9
 crates/terlan/src/commands/doc/render.rs	implementation	997	900	1000	commands-structure	0.0.9
 crates/terlan/src/commands/doc/validation.rs	implementation	982	900	1000	commands-structure	0.0.9
-crates/terlan/src/commands/run/mod.rs	implementation	907	900	1000	commands-structure	0.0.9
 crates/terlan/src/commands/serve/handler_cache.rs	implementation	923	900	1000	commands-structure	0.0.9
 crates/terlan/src/commands/serve/handler_cache/invocation.rs	implementation	976	900	1000	commands-structure	0.0.9
 crates/terlan/src/commands/serve/handler_cache/shard_owner.rs	implementation	967	900	1000	commands-structure	0.0.9

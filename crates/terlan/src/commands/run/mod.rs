@@ -5,10 +5,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use serde::Deserialize;
 
-use crate::validation::target_profile::{
-    explicit_target_profile_override_error, infer_target_profile_from_typed_evidence,
-    TargetInferenceInput, TargetProfile,
-};
+use crate::validation::target_profile::{explicit_target_profile_override_error, TargetProfile};
 use crate::{CliCommand, CliState};
 
 mod script_output;
@@ -164,7 +161,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         }
     };
 
-    if let Err(message) = validate_run_target_evidence(&cmd.args, state.target_profile) {
+    if let Err(message) = validate_run_target_evidence(&cmd.args, &state) {
         eprintln!("{message}");
         return ExitCode::from(1);
     }
@@ -191,7 +188,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
     }
 
     if let Some(output) = &script {
-        if let Err(error) = output.publish(&source_path) {
+        if let Err(error) = output.publish(&source_path, state.diagnostic_format) {
             eprintln!("{error}");
             return ExitCode::FAILURE;
         }
@@ -323,7 +320,7 @@ fn validate_run_args(args: &[String]) -> Result<RunTarget, String> {
 ///
 /// Inputs:
 /// - `args`: command-local run arguments used to discover the source path.
-/// - `requested`: global target profile selected by CLI flags.
+/// - `state`: requested target profile and diagnostic options.
 ///
 /// Output:
 /// - `Ok(())` when the source can be executed by `terlc run`.
@@ -334,9 +331,11 @@ fn validate_run_args(args: &[String]) -> Result<RunTarget, String> {
 /// - Parses Terlan modules into structured target evidence and applies the
 ///   same profile-inference policy as build/check before `run` appends its
 ///   synthetic `--target terlan-vm` build argument.
-fn validate_run_target_evidence(args: &[String], requested: TargetProfile) -> Result<(), String> {
+fn validate_run_target_evidence(args: &[String], state: &CliState) -> Result<(), String> {
+    let requested = state.target_profile;
     let source_path = run_source_path(args);
-    let inference = infer_run_target_profile(&source_path)?;
+    let inference =
+        crate::commands::build::infer_source_target_profile(&source_path, state, "run")?;
 
     if requested != TargetProfile::Vm {
         if let Some(message) = explicit_target_profile_override_error(&inference, requested) {
@@ -381,46 +380,6 @@ fn run_source_path(args: &[String]) -> PathBuf {
         }
     }
     PathBuf::from(".")
-}
-
-/// Infers the target profile required by a run source path.
-///
-/// Inputs:
-/// - `path`: source file or directory passed to `terlc run`.
-///
-/// Output:
-/// - Inferred target profile with source-facing reasons.
-///
-/// Transformation:
-/// - Parses Terlan source into syntax outputs, collects module and asset-import
-///   evidence, and delegates selection to the shared target inference helper.
-fn infer_run_target_profile(
-    path: &Path,
-) -> Result<crate::validation::target_profile::TargetInference, String> {
-    let sources = crate::commands::build::target_inference_sources(path)?;
-    let mut syntax_outputs = Vec::new();
-
-    for source in sources {
-        let text = fs::read_to_string(&source).map_err(|err| {
-            format!(
-                "terlc run target inference failed to read {}: {err}",
-                source.display()
-            )
-        })?;
-        let syntax =
-            crate::formal_pipeline::parse_source_as_syntax_output(&source.to_string_lossy(), &text)
-                .map_err(|err| {
-                    format!(
-                        "terlc run target inference failed to parse {}: {err:?}",
-                        source.display()
-                    )
-                })?;
-        syntax_outputs.push(syntax);
-    }
-
-    let input = TargetInferenceInput::from_syntax_modules(syntax_outputs.iter());
-    infer_target_profile_from_typed_evidence(&input)
-        .map_err(|conflict| format!("terlc run target inference error: {}", conflict.message))
 }
 
 /// Builds the command forwarded from `terlc run` to `terlc build`.
@@ -545,7 +504,8 @@ fn run_built_native_image_with_runner_mode(
     program_arguments: &[String],
     streaming: bool,
 ) -> Result<ExitCode, String> {
-    let artifact = find_native_image_for_source(&state.out_dir, source_path)?;
+    let artifact =
+        find_native_image_for_source(&state.out_dir, source_path, state.diagnostic_format)?;
     let mut command = Command::new(runner);
     if streaming {
         command.env("TERLAN_RUN_STDIO", "1");
@@ -598,23 +558,17 @@ fn run_application_with_stdio(
 }
 
 /// Finds the native image emitted for one direct source-file build.
-fn find_native_image_for_source(out_dir: &Path, source_path: &Path) -> Result<PathBuf, String> {
-    let source = fs::read_to_string(source_path).map_err(|err| {
-        format!(
-            "failed to read run source `{}`: {err}",
-            source_path.display()
-        )
-    })?;
-    let syntax = crate::formal_pipeline::parse_source_as_syntax_output(
-        &source_path.to_string_lossy(),
-        &source,
-    )
-    .map_err(|err| {
-        format!(
-            "failed to parse run source `{}`: {err:?}",
-            source_path.display()
-        )
-    })?;
+fn find_native_image_for_source(
+    out_dir: &Path,
+    source_path: &Path,
+    format: crate::DiagnosticFormat,
+) -> Result<PathBuf, String> {
+    let path = source_path.to_string_lossy();
+    let source = crate::support::read_file(&path)?;
+    let syntax =
+        crate::formal_pipeline::parse_source_as_syntax_output(&path, &source).map_err(|error| {
+            crate::formal_pipeline::render_source_parse_error(&path, &error, format)
+        })?;
     let vm_dir = out_dir.join("vm");
     let native_artifact = vm_dir.join(format!("{}.tvm", syntax.module_name.replace('.', "_")));
     if native_artifact.is_file() {

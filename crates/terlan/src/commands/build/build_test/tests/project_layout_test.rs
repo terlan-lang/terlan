@@ -521,7 +521,7 @@ fn standard_library_script_does_not_require_project_closure() {
     )
     .expect("write standard-library script");
 
-    assert!(script_project_imports(&script)
+    assert!(script_project_imports(&script, Default::default())
         .expect("classify standard script")
         .is_none());
 }
@@ -545,7 +545,7 @@ fn project_module_script_requires_project_closure() {
         .expect("write project module script");
 
     assert_eq!(
-        script_project_imports(&script).expect("classify project script"),
+        script_project_imports(&script, Default::default()).expect("classify project script"),
         Some(vec!["app.Validation".to_string()])
     );
 }

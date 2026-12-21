@@ -203,7 +203,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let target = match effective_build_target(&args) {
+    let target = match effective_build_target(&args, &state) {
         Ok(target) => target,
         Err(message) => {
             eprintln!("{message}");
@@ -307,7 +307,10 @@ pub(super) fn build_target_name(target: BuildTarget) -> &'static str {
 /// - Uses an explicit backend as the source of truth and leaves compatibility
 ///   enforcement to that backend's reachable-closure validation. Without an
 ///   explicit target, infers the backend from typed import/capability evidence.
-pub(super) fn effective_build_target(args: &BuildArgs) -> Result<BuildTarget, String> {
+pub(super) fn effective_build_target(
+    args: &BuildArgs,
+    state: &CliState,
+) -> Result<BuildTarget, String> {
     if args.target_explicit {
         // Multi-target projects may intentionally keep browser and VM source
         // roots together. The selected backend validates its reachable closure;
@@ -315,7 +318,7 @@ pub(super) fn effective_build_target(args: &BuildArgs) -> Result<BuildTarget, St
         return Ok(args.target);
     }
 
-    let inference = infer_build_target_profile(Path::new(&args.path))?;
+    let inference = infer_source_target_profile(Path::new(&args.path), state, "build")?;
     Ok(match inference.profile {
         TargetProfile::WasmCore => BuildTarget::WasmCore,
         profile if profile.is_js() => BuildTarget::Js(profile),
@@ -323,41 +326,38 @@ pub(super) fn effective_build_target(args: &BuildArgs) -> Result<BuildTarget, St
     })
 }
 
-/// Infers the target profile required by a build path.
-///
-/// Inputs:
-/// - `path`: source file or directory passed to `terlc build`.
-///
-/// Output:
-/// - Inferred target profile with source-facing reasons.
-///
-/// Transformation:
-/// - Parses Terlan source into structured syntax output, collects module
-///   imports and browser asset-import evidence, then delegates target selection
-///   to the shared target-profile inference helper.
-pub(super) fn infer_build_target_profile(
+/// Build and run must interpret the same reachable imports and report
+/// failures against the original file before choosing a backend.
+pub(crate) fn infer_source_target_profile(
     path: &Path,
+    state: &CliState,
+    command: &str,
 ) -> Result<crate::validation::target_profile::TargetInference, String> {
-    let sources = build_target_inference_sources(path)?;
+    let sources = build_target_inference_sources(path, state)?;
     let mut syntax_outputs = Vec::new();
 
     for source in sources {
         let source_path = source.to_string_lossy();
         let text = crate::support::read_file(&source_path)
-            .map_err(|err| format!("terlc build target inference failed: {err}"))?;
+            .map_err(|err| format!("terlc {command} target inference failed: {err}"))?;
         let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&source_path, &text)
-            .map_err(|err| {
-                format!(
-                    "terlc build target inference failed to parse {}: {err:?}",
-                    source.display()
+            .map_err(|error| {
+                crate::formal_pipeline::render_source_parse_error(
+                    &source_path,
+                    &error,
+                    state.diagnostic_format,
                 )
             })?;
         syntax_outputs.push(syntax);
     }
 
     let input = TargetInferenceInput::from_syntax_modules(syntax_outputs.iter());
-    infer_target_profile_from_typed_evidence(&input)
-        .map_err(|conflict| format!("terlc build target inference error: {}", conflict.message))
+    infer_target_profile_from_typed_evidence(&input).map_err(|conflict| {
+        format!(
+            "terlc {command} target inference error: {}",
+            conflict.message
+        )
+    })
 }
 
 /// Lists source files that participate in build-target inference.
@@ -371,7 +371,7 @@ pub(super) fn infer_build_target_profile(
 /// Transformation:
 /// - Reuses project source-root discovery when a manifest is present and falls
 ///   back to the same recursive source scan used by VM directory builds.
-pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>, String> {
+fn build_target_inference_sources(path: &Path, state: &CliState) -> Result<Vec<PathBuf>, String> {
     if path.is_file() {
         return Ok(vec![path.to_path_buf()]);
     }
@@ -381,9 +381,9 @@ pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>
 
     let source_roots = terlan_vm_source_roots_for_directory(path)?;
     if let Some(entry_module) = project_main_module(&source_roots) {
-        return source_root_entry_closure(&source_roots, &entry_module, None);
+        return source_root_entry_closure(&source_roots, &entry_module, state);
     }
-    source_root_package_closure(&source_roots, None)
+    source_root_package_closure(&source_roots, state)
 }
 
 /// Runs the Terlan VM artifact build.
@@ -447,7 +447,7 @@ pub(super) fn run_terlan_vm_file_build(
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
 ) -> Result<(), BuildOneError> {
     let script_imports = if source_path.extension().is_some_and(|ext| ext == "terls") {
-        let Some(imports) = script_project_imports(source_path)? else {
+        let Some(imports) = script_project_imports(source_path, state.diagnostic_format)? else {
             return vm_artifact::build_one_vm_artifact(
                 &source_path.to_string_lossy(),
                 &standalone_vm_file_state(state),
@@ -589,15 +589,15 @@ fn standalone_vm_file_state(state: &CliState) -> CliState {
 /// script. Asset imports still need package context even without providers.
 pub(super) fn script_project_imports(
     source_path: &Path,
+    format: crate::DiagnosticFormat,
 ) -> Result<Option<Vec<String>>, BuildOneError> {
     let path = source_path.to_string_lossy();
     let source = crate::support::read_file(&path)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
     let syntax =
         crate::formal_pipeline::parse_source_as_syntax_output(&path, &source).map_err(|error| {
-            BuildOneError::Message(format!(
-                "terlc build cannot parse script {} for import classification: {error:?}",
-                source_path.display()
+            BuildOneError::Message(crate::formal_pipeline::render_source_parse_error(
+                &path, &error, format,
             ))
         })?;
     let mut providers =
@@ -778,7 +778,7 @@ pub(super) fn run_terlan_vm_directory_build(
                     .iter()
                     .map(|route| route.module.clone())
                     .collect();
-                match source_root_import_closure(&source_roots, entries, Some(&artifact_state)) {
+                match source_root_import_closure(&source_roots, entries, &artifact_state) {
                     Ok(routes) => files.extend(routes),
                     Err(message) => {
                         eprintln!("{message}");

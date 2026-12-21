@@ -20,6 +20,35 @@ pub(in crate::compiler::typeck) fn portable_list_element(ty: &Type) -> Option<&T
     }
 }
 
+/// A union join and an alias-aware assignment must agree on immutable
+/// containers. Compare each position in order so that a narrower literal
+/// can be absorbed without mixing fields from different alternatives.
+pub(super) fn structural_sequence_subtype(
+    lhs: &Type,
+    rhs: &Type,
+    mut subtype: impl FnMut(&Type, &Type) -> bool,
+) -> Option<bool> {
+    if let (Some(left), Some(right)) = (portable_list_element(lhs), portable_list_element(rhs)) {
+        return Some(subtype(left, right));
+    }
+    match (lhs, rhs) {
+        (Type::Tuple(left), Type::Tuple(right)) => {
+            Some(left.len() == right.len() && left.iter().zip(right).all(|(a, b)| subtype(a, b)))
+        }
+        (
+            Type::Array {
+                size: n,
+                elem: left,
+            },
+            Type::Array {
+                size: m,
+                elem: right,
+            },
+        ) => Some(n == m && subtype(left, right)),
+        _ => None,
+    }
+}
+
 /// Extract the standard Map contract only from a complete key/value application.
 pub(in crate::compiler::typeck) fn portable_map_elements(ty: &Type) -> Option<(&Type, &Type)> {
     let Type::Named { module, name, args } = ty else {

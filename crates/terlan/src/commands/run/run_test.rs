@@ -265,9 +265,11 @@ pub accepts(value: Promise[Int]): Promise[Int] ->
     )
     .expect("write js source");
 
-    let message =
-        validate_run_target_evidence(&[source.to_string_lossy().into_owned()], TargetProfile::Vm)
-            .expect_err("expected JS run rejection");
+    let message = validate_run_target_evidence(
+        &[source.to_string_lossy().into_owned()],
+        &CliState::default(),
+    )
+    .expect_err("expected JS run rejection");
 
     assert!(
         message.contains("source evidence requires `js.shared`"),
@@ -307,7 +309,7 @@ fn run_target_inference_ignores_unreachable_js_modules() {
     .expect("write browser module");
 
     assert_eq!(
-        infer_run_target_profile(&temp)
+        crate::commands::build::infer_source_target_profile(&temp, &CliState::default(), "run")
             .expect("infer reachable VM target")
             .profile,
         TargetProfile::Vm
@@ -319,7 +321,7 @@ fn run_target_inference_ignores_unreachable_js_modules() {
     )
     .expect("make browser reachable");
     assert_eq!(
-        infer_run_target_profile(&temp)
+        crate::commands::build::infer_source_target_profile(&temp, &CliState::default(), "run")
             .expect("infer reachable browser target")
             .profile,
         TargetProfile::JsShared
@@ -354,7 +356,10 @@ pub main(): Int ->
 
     let message = validate_run_target_evidence(
         &[source.to_string_lossy().into_owned()],
-        TargetProfile::JsShared,
+        &CliState {
+            target_profile: TargetProfile::JsShared,
+            ..CliState::default()
+        },
     )
     .expect_err("expected explicit JS profile conflict");
 
@@ -435,7 +440,8 @@ fn find_native_image_for_source_ignores_other_native_images() {
     fs::write(&expected, "{}").expect("write script artifact");
 
     assert_eq!(
-        find_native_image_for_source(&temp, &source).expect("find source native image"),
+        find_native_image_for_source(&temp, &source, Default::default())
+            .expect("find source native image"),
         expected
     );
 }
@@ -454,7 +460,7 @@ fn find_native_image_for_source_rejects_transitional_artifact() {
     .expect("write source");
     let legacy = vm_dir.join("scripts_legacy.tvm.json");
     fs::write(&legacy, "{}").expect("write legacy artifact");
-    let err = find_native_image_for_source(&temp, &source)
+    let err = find_native_image_for_source(&temp, &source, Default::default())
         .expect_err("expected legacy artifact rejection");
     assert!(
         err.contains("expected native image"),
@@ -588,7 +594,7 @@ fn find_native_image_for_script_uses_script_module_identity() {
     fs::write(&artifact, "image").expect("write script image");
 
     assert_eq!(
-        find_native_image_for_source(&out, &source).expect("find script image"),
+        find_native_image_for_source(&out, &source, Default::default()).expect("find script image"),
         artifact
     );
 }
@@ -826,7 +832,7 @@ fn concurrent_script_outputs_share_cache_but_own_launch_images() {
         );
         fs::create_dir_all(state.join("vm")).unwrap();
         fs::write(state.join("vm").join(&image), name).unwrap();
-        output.publish(&source).unwrap();
+        output.publish(&source, Default::default()).unwrap();
         assert_eq!(
             fs::read_to_string(public.join("vm").join(image)).unwrap(),
             name
@@ -835,7 +841,7 @@ fn concurrent_script_outputs_share_cache_but_own_launch_images() {
     fs::remove_dir_all(public.join("vm")).unwrap();
     for (name, out) in [("Alpha", &first.out_dir), ("Beta", &second.out_dir)] {
         let source = root.path().join(format!("{name}.terls"));
-        let image = find_native_image_for_source(out, &source).unwrap();
+        let image = find_native_image_for_source(out, &source, Default::default()).unwrap();
         assert_eq!(fs::read_to_string(image).unwrap(), name);
     }
     drop((left, right));

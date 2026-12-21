@@ -186,7 +186,7 @@ fn incremental_imports_resolve_each_current_inventory_and_edit() {
     let old = roots[0].path.join("app/One.terl");
     let moved = roots[1].path.join("app/One.terl");
     let new = roots[1].path.join("app/Two.terl");
-    let load = || source_root_entry_closure(&roots, "app.Main", Some(&state));
+    let load = || source_root_entry_closure(&roots, "app.Main", &state);
     let imports = |name| format!("module app.Main. import app.{name}. pub value(): Int -> 1.");
     fs::write(&entry, imports("One")).unwrap();
     assert_eq!(load().unwrap(), std::slice::from_ref(&entry));

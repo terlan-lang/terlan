@@ -12,7 +12,7 @@ fn latin1_source_build_inference_rejects_non_utf8_input() {
     source.extend_from_slice(b"\".\n");
     fs::write(&source_path, source).expect("write Latin-1 build fixture");
 
-    let error = infer_build_target_profile(&source_path)
+    let error = infer_source_target_profile(&source_path, &CliState::default(), "build")
         .expect_err("build inference must reject non-UTF-8 source");
 
     assert_eq!(

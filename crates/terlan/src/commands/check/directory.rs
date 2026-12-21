@@ -327,18 +327,14 @@ pub(crate) fn run_check_dir(
             }
         };
 
-    let dependencies = match super::dependencies::inventory(
-        dir,
-        resolved_roots,
-        syntax_cache.as_ref(),
-        state.timings,
-    ) {
-        Ok(dependencies) => dependencies,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
+    let dependencies =
+        match super::dependencies::inventory(dir, resolved_roots, syntax_cache.as_ref(), &state) {
+            Ok(dependencies) => dependencies,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+        };
     if !super::dependencies::valid_dependencies(
         parsed_modules.iter().map(|(_, _, syntax)| syntax),
         &dependencies.sources,
