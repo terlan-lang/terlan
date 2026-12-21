@@ -12,17 +12,16 @@ use super::{
 #[test]
 fn vm_persistent_actor_compaction_accepts_equivalent_snapshot_and_suffix() {
     let before = replay("counter-1", "Counter", 1);
-    let compacted = snapshot(
-        "counter-1",
-        "Counter",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("counter-1"),
+        schema("Counter", 1),
         2,
-        4,
         ReplValue::Int(4),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted,
         retained_events: Vec::new(),
@@ -42,17 +41,16 @@ fn vm_persistent_actor_compaction_accepts_equivalent_snapshot_and_suffix() {
 #[test]
 fn vm_persistent_actor_compaction_rejects_schema_and_audit_floor_loss() {
     let before = replay("session-1", "Session", 1);
-    let compacted = snapshot(
-        "session-1",
-        "Session",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("session-1"),
+        schema("Session", 1),
         2,
-        4,
         ReplValue::String("ready".to_string()),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted.clone(),
         retained_events: Vec::new(),
@@ -98,17 +96,16 @@ fn vm_persistent_actor_compaction_rejects_schema_and_audit_floor_loss() {
 #[test]
 fn vm_persistent_actor_compaction_rejects_unsafe_checkpoint_and_resource_pruning() {
     let before = replay("worker-1", "Worker", 1);
-    let compacted = snapshot(
-        "worker-1",
-        "Worker",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("worker-1"),
+        schema("Worker", 1),
         2,
-        4,
         ReplValue::Int(4),
         Vec::new(),
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted.clone(),
         retained_events: Vec::new(),
@@ -131,17 +128,16 @@ fn vm_persistent_actor_compaction_rejects_unsafe_checkpoint_and_resource_pruning
         Err(VmPersistentActorCompactionError::MailboxCheckpointPrunedWithoutPolicy)
     );
 
-    let compacted = snapshot(
-        "worker-1",
-        "Worker",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("worker-1"),
+        schema("Worker", 1),
         2,
-        4,
         ReplValue::Int(4),
         vec![ReplValue::String("pending".to_string())],
         Vec::new(),
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted,
         retained_events: Vec::new(),
@@ -164,17 +160,19 @@ fn vm_persistent_actor_compaction_rejects_unsafe_checkpoint_and_resource_pruning
         Err(VmPersistentActorCompactionError::TimerCheckpointPrunedWithoutPolicy)
     );
 
-    let compacted = snapshot(
-        "worker-1",
-        "Worker",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("worker-1"),
+        schema("Worker", 1),
         2,
-        4,
         ReplValue::Int(4),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        Vec::new(),
-    );
+        VmPersistentActorDurability {
+            resource_handles: Vec::new(),
+            last_event_sequence: 4,
+        },
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted,
         retained_events: Vec::new(),
@@ -205,17 +203,16 @@ fn vm_persistent_actor_compaction_rejects_unsafe_checkpoint_and_resource_pruning
 #[test]
 fn vm_persistent_actor_compaction_rejects_bad_retained_event_suffix() {
     let before = replay("counter-1", "Counter", 1);
-    let compacted = snapshot(
-        "counter-1",
-        "Counter",
-        1,
-        2,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("counter-1"),
+        schema("Counter", 1),
         2,
         ReplValue::Int(2),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(2),
+    )
+    .expect("snapshot should be valid");
     let equivalence = VmPersistentActorReplayEquivalence {
         final_state: ReplValue::Int(2),
         final_mailbox_checkpoint: compacted.mailbox_checkpoint.clone(),
@@ -241,17 +238,16 @@ fn vm_persistent_actor_compaction_rejects_bad_retained_event_suffix() {
         })
     );
 
-    let compacted_for_unknown_event = snapshot(
-        "counter-1",
-        "Counter",
-        1,
+    let compacted_for_unknown_event = VmPersistentActorSnapshot::new(
+        actor_id("counter-1"),
+        schema("Counter", 1),
         2,
-        4,
         ReplValue::Int(4),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let equivalence_for_unknown_event = VmPersistentActorReplayEquivalence {
         final_state: ReplValue::Int(4),
         final_mailbox_checkpoint: compacted_for_unknown_event.mailbox_checkpoint.clone(),
@@ -277,17 +273,16 @@ fn vm_persistent_actor_compaction_rejects_bad_retained_event_suffix() {
 #[test]
 fn vm_persistent_actor_compaction_rejects_non_equivalent_snapshot() {
     let before = replay("counter-1", "Counter", 1);
-    let compacted = snapshot(
-        "counter-1",
-        "Counter",
-        1,
+    let compacted = VmPersistentActorSnapshot::new(
+        actor_id("counter-1"),
+        schema("Counter", 1),
         2,
-        4,
         ReplValue::Int(999),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(4),
+    )
+    .expect("snapshot should be valid");
     let candidate = VmPersistentActorCompactionCandidate {
         snapshot: compacted,
         retained_events: Vec::new(),
@@ -312,17 +307,16 @@ fn vm_persistent_actor_compaction_rejects_non_equivalent_snapshot() {
 }
 
 fn replay(actor: &str, schema_name: &str, schema_version: u64) -> VmPersistentActorReplay {
-    let snapshot = snapshot(
-        actor,
-        schema_name,
-        schema_version,
-        1,
+    let snapshot = VmPersistentActorSnapshot::new(
+        actor_id(actor),
+        schema(schema_name, schema_version),
         1,
         ReplValue::Int(1),
         vec![ReplValue::String("pending".to_string())],
         vec![100],
-        vec!["db.primary".to_string()],
-    );
+        database_checkpoint(1),
+    )
+    .expect("snapshot should be valid");
     VmPersistentActorReplay {
         snapshot,
         events: vec![
@@ -332,30 +326,11 @@ fn replay(actor: &str, schema_name: &str, schema_version: u64) -> VmPersistentAc
         ],
     }
 }
-fn snapshot(
-    actor: &str,
-    schema_name: &str,
-    schema_version: u64,
-    generation: u64,
-    last_event_sequence: u64,
-    state: ReplValue,
-    mailbox_checkpoint: Vec<ReplValue>,
-    timer_checkpoint: Vec<u64>,
-    resource_handles: Vec<String>,
-) -> VmPersistentActorSnapshot {
-    VmPersistentActorSnapshot::new(
-        actor_id(actor),
-        schema(schema_name, schema_version),
-        generation,
-        state,
-        mailbox_checkpoint,
-        timer_checkpoint,
-        VmPersistentActorDurability {
-            resource_handles,
-            last_event_sequence,
-        },
-    )
-    .expect("snapshot should be valid")
+fn database_checkpoint(last_event_sequence: u64) -> VmPersistentActorDurability {
+    VmPersistentActorDurability {
+        resource_handles: vec!["db.primary".to_string()],
+        last_event_sequence,
+    }
 }
 
 fn event(

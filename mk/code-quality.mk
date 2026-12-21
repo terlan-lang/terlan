@@ -38,7 +38,7 @@ rust-clippy-compiler-precommit-check:
 	$(CARGO) clippy -p terlan --lib --features validation-union -- -D warnings
 
 rust-clippy-precommit-check:
-	$(CARGO) clippy --workspace --lib --bins --features terlan/validation-union -- -D warnings
+	$(CARGO) clippy --workspace --lib --bins --tests --features terlan/validation-union -- -D warnings
 
 rust-clippy-check:
 	$(MAKE) --no-print-directory rust-clippy-precommit-check

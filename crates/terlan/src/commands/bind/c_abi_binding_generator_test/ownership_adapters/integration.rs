@@ -95,7 +95,6 @@ fn compile_and_exercise_generated_c_adapter(out_dir: &Path, target_dir: &Path) -
         "c_abi_fixture.native_boundary.dispose",
         &format!(" h:{}:1:1:{handle_type}", STANDARD.encode("foreign-worker")),
     );
-    drop(call);
     // The helper exits as soon as the bound is exceeded. A trailing newline
     // would race that exit; rejection must not require a frame terminator.
     input

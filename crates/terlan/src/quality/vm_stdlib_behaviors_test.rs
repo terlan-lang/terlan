@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
@@ -20,7 +20,7 @@ fn temp_repo(name: &str) -> PathBuf {
     root
 }
 
-fn write_file(root: &PathBuf, relative: &str, text: &str) {
+fn write_file(root: &Path, relative: &str, text: &str) {
     let path = root.join(relative);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent");
@@ -28,7 +28,7 @@ fn write_file(root: &PathBuf, relative: &str, text: &str) {
     fs::write(path, text).expect("write fixture");
 }
 
-fn write_behavior_modules(root: &PathBuf) {
+fn write_behavior_modules(root: &Path) {
     for module in ["Agent", "GenServer", "Supervisor", "Task"] {
         write_file(
             root,
@@ -40,7 +40,7 @@ fn write_behavior_modules(root: &PathBuf) {
     }
 }
 
-fn write_compiler_intrinsic_files(root: &PathBuf) {
+fn write_compiler_intrinsic_files(root: &Path) {
     write_file(
         root,
         "crates/terlan/src/compiler/typeck/core_ir/intrinsics.rs",
@@ -53,7 +53,7 @@ fn write_compiler_intrinsic_files(root: &PathBuf) {
     );
 }
 
-fn write_policy_docs(root: &PathBuf) {
+fn write_policy_docs(root: &Path) {
     for relative in [
         "docs/runtime/TERLAN_VM_RUNTIME_CONCEPTS.md",
         "std/vm/README.md",
@@ -72,7 +72,7 @@ Magic lowering is reserved for thin primitive wrappers.
     }
 }
 
-fn write_executable_evidence(root: &PathBuf) {
+fn write_executable_evidence(root: &Path) {
     write_file(
         root,
         "tests/language/VmServiceActorTest.terl",

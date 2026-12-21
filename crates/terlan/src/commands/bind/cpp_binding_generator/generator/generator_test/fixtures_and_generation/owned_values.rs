@@ -150,7 +150,7 @@ pub(super) fn skipped_symbol_output_ignores_package_authored_free_form_detail() 
 
 #[test]
 pub(super) fn bindable_unsafe_cpp_shapes_fail_with_stable_diagnostic_families() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         ("pointer", "cpp.pointer.unsupported", |metadata| {
             symbol_mut(metadata, "function.make_native_boundary")["parameters"][0]["ty"]
                 ["pointer_depth"] = Value::Number(1.into());

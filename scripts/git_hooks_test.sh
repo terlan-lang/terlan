@@ -1215,7 +1215,7 @@ if grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$c
 fi
 grep -Fq 'clippy -p terlan --lib --features validation-union' \
   "$(dirname "$driver")/../mk/code-quality.mk"
-grep -Fq 'clippy --workspace --lib --bins --features terlan/validation-union' \
+grep -Fq 'clippy --workspace --lib --bins --tests --features terlan/validation-union' \
   "$(dirname "$driver")/../mk/code-quality.mk"
 grep -Fq 'early canonical workspace Clippy' "$check_driver"
 grep -Fq 'make --no-print-directory rust-clippy-precommit-check' "$check_driver"

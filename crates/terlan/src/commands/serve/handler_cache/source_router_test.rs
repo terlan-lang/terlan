@@ -522,13 +522,9 @@ pub configure_router(environment: Map[String, String]): Router ->
                 .unwrap();
         assert_eq!(response.body.as_bytes().unwrap(), expected.as_bytes());
     }
-    let mismatch = load(&[("PATH", "/changed")])
-        .err()
-        .expect("route drift must fail");
+    let mismatch = load(&[("PATH", "/changed")]).expect_err("route drift must fail");
     assert!(mismatch.contains("serve.aot.startup_routes"), "{mismatch}");
-    let effect = load(&[("TITLE", "effect")])
-        .err()
-        .expect("ambient reads must fail");
+    let effect = load(&[("TITLE", "effect")]).expect_err("ambient reads must fail");
     assert!(effect.contains("serve.aot.startup_effect"), "{effect}");
     assert!(
         !effect.contains("HOME"),

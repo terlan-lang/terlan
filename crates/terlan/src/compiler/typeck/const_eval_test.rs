@@ -830,7 +830,7 @@ fn substituted_constants_retain_use_site_provenance() {
         .iter()
         .find_map(|declaration| match &declaration.payload {
             SyntaxDeclarationPayload::Function { name, clauses, .. } if name == "answer" => {
-                clauses.first().map(|clause| clause.body.span.clone())
+                clauses.first().map(|clause| clause.body.span)
             }
             _ => None,
         })

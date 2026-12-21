@@ -265,7 +265,7 @@ fn actor_runtime_identity_rejects_invalid_reference_namespaces() {
     let limits = VmMemoryLimits::new(1024, 4096).expect("memory limits");
 
     assert_eq!(
-        VmActorRuntime::with_runtime_identity(limits.clone(), "  ", 1).expect_err("blank node"),
+        VmActorRuntime::with_runtime_identity(limits, "  ", 1).expect_err("blank node"),
         "VM reference node id must not be empty"
     );
     assert_eq!(

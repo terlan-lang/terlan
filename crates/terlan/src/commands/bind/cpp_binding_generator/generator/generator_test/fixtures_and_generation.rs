@@ -763,7 +763,7 @@ pub(super) fn compile_and_exercise_generated_cpp_adapter(
         .args(["test", "--manifest-path"])
         .arg(&manifest)
         .args(["--offline", "--quiet"])
-        .env("CARGO_TARGET_DIR", &target_dir)
+        .env("CARGO_TARGET_DIR", target_dir)
         .output()
         .expect("run generated cxx tests");
     assert!(
@@ -777,7 +777,7 @@ pub(super) fn compile_and_exercise_generated_cpp_adapter(
         .args(["build", "--manifest-path"])
         .arg(&manifest)
         .args(["--offline", "--quiet", "--bin", "native-boundary-helper"])
-        .env("CARGO_TARGET_DIR", &target_dir)
+        .env("CARGO_TARGET_DIR", target_dir)
         .output()
         .expect("build generated helper");
     assert!(

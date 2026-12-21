@@ -4,6 +4,12 @@ use std::process::ExitCode;
 use crate::CliCommand;
 
 #[cfg(test)]
+type MetadataMutation = fn(&mut serde_json::Value);
+
+#[cfg(test)]
+type MetadataRejection = (&'static str, &'static str, MetadataMutation);
+
+#[cfg(test)]
 fn native_helper_env_lock() -> &'static std::sync::Mutex<()> {
     static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
     LOCK.get_or_init(|| std::sync::Mutex::new(()))

@@ -31,7 +31,7 @@ fn run_interface_success_and_error_paths() {
     let path = interface_path.to_string_lossy().to_string();
     let out_dir = dir.join("out");
     let exit = commands::interface::run(
-        &[path.clone()],
+        std::slice::from_ref(&path),
         &CliState {
             out_dir: out_dir.clone(),
             ..Default::default()
@@ -75,7 +75,7 @@ fn run_interface_success_and_error_paths() {
     let blocked_dir = dir.join("blocked_interface_out");
     fs::write(&blocked_dir, "not-a-dir").expect("write blocked out");
     let exit = commands::interface::run(
-        &[path.clone()],
+        std::slice::from_ref(&path),
         &CliState {
             out_dir: blocked_dir,
             ..Default::default()

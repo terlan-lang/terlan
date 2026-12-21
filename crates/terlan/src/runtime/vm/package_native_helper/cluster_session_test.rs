@@ -151,7 +151,13 @@ fn receiver_atom_manifest_is_not_inferred_from_sender_payload() {
     let sent = call(&mut runtime, "send", &args, &atoms).unwrap();
     let frame = field(&sent, "frame");
     assert_eq!(
-        call(&mut runtime, "frame_message_id", &[frame.clone()], &[]).unwrap(),
+        call(
+            &mut runtime,
+            "frame_message_id",
+            std::slice::from_ref(&frame),
+            &[]
+        )
+        .unwrap(),
         ReplValue::Int(1)
     );
     assert!(call(
@@ -278,7 +284,13 @@ fn disconnect_reasons_are_lossless_and_owner_cleanup_revokes_session_and_frame()
 fn reconnect_checks_application_identity_and_epoch_even_when_already_connected() {
     let mut runtime = VmClusterRuntime::default();
     let (local, remote) = profiles(&mut runtime);
-    let advanced = call(&mut runtime, "profile_next_epoch", &[remote.clone()], &[]).unwrap();
+    let advanced = call(
+        &mut runtime,
+        "profile_next_epoch",
+        std::slice::from_ref(&remote),
+        &[],
+    )
+    .unwrap();
     let session = open(&mut runtime, &local, &advanced);
     let impostor = call(
         &mut runtime,

@@ -30,9 +30,6 @@ pub(super) fn run_repl_expression_with_output(
     module_name: &str,
     run_name: &str,
     temp_dir: &std::path::Path,
-    diagnostic_format: DiagnosticFormat,
-    native_policy: NativePolicy,
-    target_profile: TargetProfile,
     output: &mut dyn FnMut(&str),
 ) -> Result<String, String> {
     let mut compiler_service = ReplCompilerService::default();
@@ -46,9 +43,11 @@ pub(super) fn run_repl_expression_with_output(
             module_name,
             run_name,
             temp_dir,
-            diagnostic_format,
-            native_policy,
-            target_profile,
+            diagnostic_format: DiagnosticFormat::Text {
+                color: ColorChoice::Never,
+            },
+            native_policy: NativePolicy::NativeBoundaryOptional,
+            target_profile: TargetProfile::Vm,
         },
         output,
     )
@@ -331,11 +330,6 @@ pub(super) fn repl_expression_runs_arithmetic_through_vm_runtime() {
         "repl_vm_test",
         "repl_eval_1",
         &root,
-        DiagnosticFormat::Text {
-            color: ColorChoice::Never,
-        },
-        NativePolicy::NativeBoundaryOptional,
-        TargetProfile::Vm,
         &mut |line| output.push(line.to_string()),
     )
     .expect("run vm repl expression");
@@ -363,11 +357,6 @@ pub(super) fn value_lifecycle_public_constants_execute_in_repl_without_runtime_s
         "repl_value_lifecycle",
         "repl_eval_constants",
         &root,
-        DiagnosticFormat::Text {
-            color: ColorChoice::Never,
-        },
-        NativePolicy::NativeBoundaryOptional,
-        TargetProfile::Vm,
         &mut |line| output.push(line.to_string()),
     )
     .expect("execute a compiler-substituted public constant in the REPL");
@@ -398,11 +387,6 @@ pub(super) fn repl_expression_compiles_synthetic_source() {
         "repl_vm_artifact_test",
         "repl_eval_1",
         &root,
-        DiagnosticFormat::Text {
-            color: ColorChoice::Never,
-        },
-        NativePolicy::NativeBoundaryOptional,
-        TargetProfile::Vm,
         &mut |line| output.push(line.to_string()),
     )
     .expect("run vm repl expression");

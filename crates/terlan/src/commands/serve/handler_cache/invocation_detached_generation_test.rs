@@ -263,7 +263,6 @@ pub value(): Int -> $MARKER.
             let invoke = |function, args| {
                 runtime
                     .begin_request_invocation(MODULE, function, args)
-                    .map_err(String::from)
                     .and_then(|step| match step {
                         AotHandlerInvocationStep::Complete(value) => Ok(value),
                         step => Err(format!("unexpected root suspension: {step:?}")),

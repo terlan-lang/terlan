@@ -838,12 +838,12 @@
     },
     {
       "name": "commands",
-      "physical_lines": 175624,
+      "physical_lines": 175613,
       "rust_files": 503
     },
     {
       "name": "compiler",
-      "physical_lines": 226609,
+      "physical_lines": 226590,
       "rust_files": 653
     },
     {
@@ -883,7 +883,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 145687,
+      "physical_lines": 145676,
       "rust_files": 707
     },
     {
@@ -983,7 +983,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 151829,
+      "physical_lines": 151832,
       "rust_files": 524
     },
     {
@@ -1360,12 +1360,12 @@
     },
     {
       "name": "commands",
-      "physical_lines": 68525,
+      "physical_lines": 68522,
       "rust_files": 262
     },
     {
       "name": "compiler",
-      "physical_lines": 68786,
+      "physical_lines": 68785,
       "rust_files": 269
     },
     {
@@ -1445,7 +1445,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87108,
+      "physical_lines": 87052,
       "rust_files": 369
     },
     {
@@ -1455,7 +1455,7 @@
     },
     {
       "name": "tests",
-      "physical_lines": 10681,
+      "physical_lines": 10678,
       "rust_files": 25
     },
     {

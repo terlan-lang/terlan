@@ -360,6 +360,8 @@ pub value(): Int ->\n\
     );
 }
 
+type FixtureSignature<'a> = (&'a str, Vec<(&'a str, &'a str)>, &'a str);
+
 /// Builds a minimal imported module interface with public function signatures.
 ///
 /// Inputs:
@@ -372,10 +374,7 @@ pub value(): Int ->\n\
 /// Transformation:
 /// - Populates both compatibility function lookup and overload lookup so tests
 ///   exercise the same interface shape produced by generated summaries.
-fn public_function_interface(
-    module: &str,
-    functions: &[(&str, Vec<(&str, &str)>, &str)],
-) -> ModuleInterface {
+fn public_function_interface(module: &str, functions: &[FixtureSignature<'_>]) -> ModuleInterface {
     let mut interface = ModuleInterface {
         dependency_modules: Default::default(),
         module: module.to_string(),

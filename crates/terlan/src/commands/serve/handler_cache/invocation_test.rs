@@ -1167,7 +1167,7 @@ fn generated_runnable_classes_receive_weighted_local_service() {
                 })
             })
             .collect::<Vec<_>>();
-        wait_for_runnable_counts(&runtime, 0, [3, 2, 1]);
+        wait_for_runnable_counts(runtime, 0, [3, 2, 1]);
         runtime.generation.shards[0]
             .pause_runnable(false)
             .expect("resume weighted service");
@@ -1243,7 +1243,6 @@ fn generated_multicore_fanout_completes_under_adversarial_class_skew() {
         });
         let handles = (0..ACTORS)
             .map(|index| {
-                let runtime = runtime;
                 let export = match index.wrapping_mul(17).wrapping_add(11) % 6 {
                     0..=2 => "priority_work",
                     3..=4 => "normal_work",

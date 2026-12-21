@@ -171,7 +171,7 @@ fn seeded_skew_burst_and_fanout_decisions_remain_bounded_and_work_conserving() {
                 runnable[class] = ((seed >> 32) as usize) % 17;
                 waits[class] = (seed >> 48) % 65;
             }
-            snapshots.push(VmSchedulerWorkSnapshot::new(*scheduler, *&runnable, waits));
+            snapshots.push(VmSchedulerWorkSnapshot::new(*scheduler, runnable, waits));
         }
         let thief = schedulers[round % schedulers.len()];
         match policy.decide(thief, &snapshots).expect("seeded decision") {

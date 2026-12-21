@@ -416,6 +416,7 @@ pub(super) mod hyper_server_test;
 /// Inputs:
 /// - `stream`: readable and writable byte stream.
 /// - `web_root`: generated browser package root.
+///
 /// Output:
 /// - Success after one HTTP response is written.
 ///

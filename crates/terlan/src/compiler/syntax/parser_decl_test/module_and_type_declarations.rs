@@ -465,8 +465,7 @@ pub(super) fn formal_type_family_rejects_runtime_expression_tokens() {
         type Foo = case x { y -> z }.
         "#,
     )
-    .err()
-    .expect("runtime expression in type should fail");
+    .expect_err("runtime expression in type should fail");
 
     assert!(
         error
@@ -659,9 +658,7 @@ pub(super) fn formal_method_receiver_diagnostics_reject_invalid_method_heads() {
     ];
 
     for (source, expected) in cases {
-        let error = parse_module(source)
-            .err()
-            .expect("invalid method head should fail");
+        let error = parse_module(source).expect_err("invalid method head should fail");
         assert!(
             error.message.contains(expected),
             "expected diagnostic containing `{expected}`, got `{}`",
@@ -721,9 +718,7 @@ pub(super) fn formal_annotation_subjects_are_rejected_before_declaration_routing
     ];
 
     for source in cases {
-        let error = parse_module(source)
-            .err()
-            .expect("annotation subject should fail");
+        let error = parse_module(source).expect_err("annotation subject should fail");
         assert!(
             error
                 .message

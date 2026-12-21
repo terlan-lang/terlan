@@ -834,9 +834,8 @@ fn formal_cast_expr_preserves_ebnf_precedence() {
 fn formal_deprecated_equality_operators_are_rejected() {
     for operator in ["=:=", "/=", "=/="] {
         let source = format!("left {operator} right");
-        let error = parse_terlan_expr(&source)
-            .err()
-            .expect("deprecated equality spelling should fail");
+        let error =
+            parse_terlan_expr(&source).expect_err("deprecated equality spelling should fail");
 
         assert!(
             error.message.contains("deprecated"),

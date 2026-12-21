@@ -189,7 +189,7 @@ fn incremental_imports_resolve_each_current_inventory_and_edit() {
     let load = || source_root_entry_closure(&roots, "app.Main", Some(&state));
     let imports = |name| format!("module app.Main. import app.{name}. pub value(): Int -> 1.");
     fs::write(&entry, imports("One")).unwrap();
-    assert_eq!(load().unwrap(), [entry.clone()]);
+    assert_eq!(load().unwrap(), std::slice::from_ref(&entry));
     fs::write(&old, "module app.One. pub value(): Int -> 1.").unwrap();
     assert_eq!(load().unwrap(), [entry.clone(), old.clone()]);
     fs::copy(&old, &moved).unwrap();

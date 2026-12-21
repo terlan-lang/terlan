@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 pub(super) fn bindable_unsafe_c_shapes_fail_with_stable_diagnostic_families() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "pointer",
             "native_bindgen.c_pointer_ownership_unknown",
@@ -127,7 +127,7 @@ pub(super) fn structured_c_metadata_rejects_unmaintained_producer_and_unknown_sk
 /// generation with one stable diagnostic family.
 #[test]
 pub(super) fn structured_c_metadata_rejects_invalid_terlan_argument_defaults() {
-    let cases: &[(&str, fn(&mut Value))] = &[
+    let cases: &[(&str, crate::commands::bind::MetadataMutation)] = &[
         ("empty_default", |metadata| {
             metadata["modules"][0]["functions"][6]["args"][1]["default"] =
                 Value::String("  ".to_string());
@@ -191,7 +191,7 @@ pub(super) fn structured_c_metadata_separates_public_and_abi_argument_types() {
 
 #[test]
 pub(super) fn dispatcher_metadata_rejects_ambiguous_or_unsupported_stack_contracts() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "dispatcher_abi",
             "native_bindgen.c_dispatcher_contract",

@@ -111,7 +111,9 @@ pub same_router(router: Router): Router -> router.
         ]
     );
     assert_eq!(
-        second.call("same_router", &[extended.clone()]).unwrap(),
+        second
+            .call("same_router", std::slice::from_ref(&extended))
+            .unwrap(),
         extended
     );
 }

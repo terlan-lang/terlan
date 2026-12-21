@@ -59,10 +59,7 @@ impl ManagedKeySemantics for BytesSemantics {
     }
 }
 
-fn bytes<'a>(
-    heap: &'a ActorHeap,
-    value: ManagedFieldValue,
-) -> Result<&'a [u8], ManagedMemoryError> {
+fn bytes(heap: &ActorHeap, value: ManagedFieldValue) -> Result<&[u8], ManagedMemoryError> {
     let ManagedFieldValue::Reference(reference) = value else {
         return Err(ManagedMemoryError::InvalidAggregateField);
     };

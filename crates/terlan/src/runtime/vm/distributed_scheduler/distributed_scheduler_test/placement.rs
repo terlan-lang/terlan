@@ -342,9 +342,9 @@ fn vm_distributed_scheduler_shard_affinity_is_stable_and_explicitly_falls_back()
         .expect("stable shard placement");
 
     assert_eq!(first.node_id, "node-a");
-    assert_eq!(first.fallback_used, true);
+    assert!(first.fallback_used);
     assert_eq!(second.node_id, "node-a");
-    assert_eq!(second.fallback_used, false);
+    assert!(!second.fallback_used);
     assert_eq!(scheduler.shard_owner("tenant-1"), Some("node-a"));
 
     scheduler
@@ -357,7 +357,7 @@ fn vm_distributed_scheduler_shard_affinity_is_stable_and_explicitly_falls_back()
         .place("actor-3", &policy)
         .expect("fallback should choose active node");
     assert_eq!(fallback.node_id, "node-b");
-    assert_eq!(fallback.fallback_used, true);
+    assert!(fallback.fallback_used);
     assert_eq!(scheduler.shard_owner("tenant-1"), Some("node-b"));
 }
 

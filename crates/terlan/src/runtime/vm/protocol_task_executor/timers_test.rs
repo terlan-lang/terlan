@@ -1,18 +1,10 @@
-use std::sync::Arc;
-use std::task::{Wake, Waker};
+use std::task::Waker;
 
 use super::*;
 
-struct NoopWake;
-
-impl Wake for NoopWake {
-    fn wake(self: Arc<Self>) {}
-}
-
 #[test]
 fn drop_removes_owner_local_deadline() {
-    let waker = Waker::from(Arc::new(NoopWake));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     let mut sleep = Box::pin(protocol_sleep_until(
         Instant::now() + Duration::from_secs(60),
     ));

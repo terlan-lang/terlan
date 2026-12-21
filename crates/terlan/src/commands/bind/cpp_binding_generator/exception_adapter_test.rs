@@ -70,7 +70,7 @@ fn function_mut<'a>(manifest: &'a mut Value, name: &str) -> &'a mut Value {
 
 #[test]
 fn throwing_symbols_require_explicit_stable_containment_policy() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         ("missing", "cpp.exception.crossing", |manifest| {
             policy_mut(manifest, "method.native_boundary.tripled_or_throw")
                 .as_object_mut()

@@ -592,7 +592,6 @@ fn managed_mailbox_rejection_rolls_back_receiver_heap_and_retains_lease() {
     let error = boundary
         .call_for_actor(&mut actors, &mut context, "managed_rejected", &[])
         .expect_err("receiver mailbox limit must reject the graph");
-    drop(context);
 
     assert!(error.contains("mailbox memory hard limit"));
     assert_eq!(

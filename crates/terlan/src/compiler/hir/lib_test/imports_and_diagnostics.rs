@@ -443,9 +443,7 @@ pub(super) fn std_interface_loading_discovers_release_core_collection_contracts(
         "put",
         3,
         "Unit",
-        "map",
-        "Map[K, V]",
-        true,
+        ("map", "Map[K, V]"),
         true,
     );
     assert_collection_summary_signature(
@@ -454,9 +452,7 @@ pub(super) fn std_interface_loading_discovers_release_core_collection_contracts(
         "clear",
         1,
         "Unit",
-        "list",
-        "List[T]",
-        true,
+        ("list", "List[T]"),
         true,
     );
     assert_collection_summary_signature(
@@ -465,9 +461,7 @@ pub(super) fn std_interface_loading_discovers_release_core_collection_contracts(
         "add",
         2,
         "Unit",
-        "set",
-        "Set[T]",
-        true,
+        ("set", "Set[T]"),
         true,
     );
 }
@@ -532,9 +526,7 @@ pub(super) fn std_interface_loading_discovers_release_traversal_contracts() {
         "next",
         1,
         "std.core.Option[Step[T]]",
-        "iterator",
-        "Iterator[T]",
-        true,
+        ("iterator", "Iterator[T]"),
         false,
     );
     assert_trait_method_signature(
@@ -556,9 +548,7 @@ pub(super) fn std_interface_loading_discovers_release_traversal_contracts() {
 /// - `function_name`: expected function/method name.
 /// - `arity`: expected receiver-first callable arity.
 /// - `return_type`: expected normalized return type text.
-/// - `receiver_name`: expected receiver parameter name.
-/// - `receiver_type`: expected normalized receiver annotation text.
-/// - `receiver_method`: expected receiver-method syntax marker.
+/// - `receiver`: expected receiver name and normalized annotation.
 /// - `receiver_mutable`: expected receiver mutability marker.
 ///
 /// Output:
@@ -575,9 +565,7 @@ pub(super) fn assert_collection_summary_signature(
     function_name: &str,
     arity: usize,
     return_type: &str,
-    receiver_name: &str,
-    receiver_type: &str,
-    receiver_method: bool,
+    receiver: (&str, &str),
     receiver_mutable: bool,
 ) {
     let interface = interfaces
@@ -589,9 +577,9 @@ pub(super) fn assert_collection_summary_signature(
         .unwrap_or_else(|| panic!("missing signature {module_name}.{function_name}/{arity}"));
 
     assert_eq!(signature.return_type, return_type);
-    assert_eq!(signature.params[0].name, receiver_name);
-    assert_eq!(signature.params[0].annotation, receiver_type);
-    assert_eq!(signature.receiver_method, receiver_method);
+    assert_eq!(signature.params[0].name, receiver.0);
+    assert_eq!(signature.params[0].annotation, receiver.1);
+    assert!(signature.receiver_method);
     assert_eq!(signature.receiver_mutable, receiver_mutable);
 }
 

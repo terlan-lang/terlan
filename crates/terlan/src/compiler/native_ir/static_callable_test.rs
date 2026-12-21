@@ -392,7 +392,7 @@ fn source_captured_lambda_lowers_into_native_application() {
             .find(|function| function.name == "captured")
             .and_then(|function| function.clauses.first())
             .and_then(|clause| clause.body.core_expr.as_ref())
-            .map(|body| normalize_static_callables(body))
+            .map(normalize_static_callables)
             .transpose()
             .expect("normalize source closure");
         panic!("{error}; normalized body: {captured:#?}")

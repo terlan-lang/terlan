@@ -282,7 +282,7 @@ fn managed_field_projection_rejects_invalid_base_and_shape() {
     let CoreExpr::FieldAccess { base, .. } = read_record else {
         panic!("record reader must contain a field access");
     };
-    *base = Box::new(CoreExpr::Int(1));
+    **base = CoreExpr::Int(1);
     let error = NativeModule::lower_application(&[&mismatched]).unwrap_err();
     assert!(
         error.starts_with("error[native_ir.field_base]:"),

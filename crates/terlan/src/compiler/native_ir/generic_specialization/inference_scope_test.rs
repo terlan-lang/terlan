@@ -188,7 +188,7 @@ fn case_inference_binds_payloads_without_leaking_shadowed_types() {
     let CoreExpr::Case { scrutinee, .. } = &mut expression else {
         unreachable!()
     };
-    *scrutinee = Box::new(CoreExpr::Var("unknown".into()));
+    **scrutinee = CoreExpr::Var("unknown".into());
     assert_eq!(
         infer_type(&expression, &outer, &Default::default(), "scope"),
         None

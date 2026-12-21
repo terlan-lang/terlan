@@ -182,7 +182,7 @@ enum ShardCommand {
     #[cfg(test)]
     ImportMigration {
         route: VmFixedActorRoute,
-        transfer: PureNativeActorTransfer,
+        transfer: Box<PureNativeActorTransfer>,
         reply: SyncSender<Result<PureNativeActorImportOutcome, PureNativeActorImportFailure>>,
     },
     DetachRunnable {
@@ -565,7 +565,7 @@ impl AotHandlerShardOwner {
         let (reply, response) = mpsc::sync_channel(1);
         let command = ShardCommand::ImportMigration {
             route,
-            transfer,
+            transfer: Box::new(transfer),
             reply,
         };
         if let Err(error) = self.inbox.send(command) {
@@ -577,7 +577,7 @@ impl AotHandlerShardOwner {
                     "scheduler {} owner thread stopped before migration import",
                     self.scheduler.index()
                 )),
-                transfer: Some(Box::new(transfer)),
+                transfer: Some(transfer),
             });
         }
         match receive(response, "import migration") {

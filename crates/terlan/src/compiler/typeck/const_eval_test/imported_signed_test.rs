@@ -22,7 +22,8 @@ pub (current: Direction) matches(other: Direction): Bool -> current == other.
 #[test]
 fn imported_signed_values_survive_interface_round_trip() {
     let interfaces = signed_interfaces();
-    for import_prefix in ["import"] {
+    {
+        let import_prefix = "import";
         let consumer = parse_module_as_syntax_output(&format!(
             r#"
 module lifecycle.signed_consumer.

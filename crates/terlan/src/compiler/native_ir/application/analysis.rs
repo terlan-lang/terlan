@@ -117,29 +117,6 @@ fn register_composable_names<'a>(
     }
 }
 
-#[cfg(test)]
-mod composable_name_registry_test {
-    use super::*;
-
-    #[test]
-    fn admitted_candidate_registers_every_visible_alias_once() {
-        let aliases = vec![vec![
-            ("owner", ("run".to_string(), 1)),
-            ("consumer", ("Alias.run".to_string(), 1)),
-        ]];
-        let mut names = HashMap::from([("owner", HashSet::new()), ("consumer", HashSet::new())]);
-
-        register_composable_names(0, &aliases, &mut names);
-        register_composable_names(0, &aliases, &mut names);
-
-        assert_eq!(names["owner"], HashSet::from([("run".to_string(), 1)]));
-        assert_eq!(
-            names["consumer"],
-            HashSet::from([("Alias.run".to_string(), 1)])
-        );
-    }
-}
-
 pub(super) fn recursive_reduction_component(
     candidate_index: usize,
     candidates: &[Candidate<'_>],
@@ -726,4 +703,27 @@ pub(super) fn resolved_names(
         .filter(|(_, index)| selected.contains(index))
         .map(|(identity, _)| identity.clone())
         .collect()
+}
+
+#[cfg(test)]
+mod composable_name_registry_test {
+    use super::*;
+
+    #[test]
+    fn admitted_candidate_registers_every_visible_alias_once() {
+        let aliases = vec![vec![
+            ("owner", ("run".to_string(), 1)),
+            ("consumer", ("Alias.run".to_string(), 1)),
+        ]];
+        let mut names = HashMap::from([("owner", HashSet::new()), ("consumer", HashSet::new())]);
+
+        register_composable_names(0, &aliases, &mut names);
+        register_composable_names(0, &aliases, &mut names);
+
+        assert_eq!(names["owner"], HashSet::from([("run".to_string(), 1)]));
+        assert_eq!(
+            names["consumer"],
+            HashSet::from([("Alias.run".to_string(), 1)])
+        );
+    }
 }

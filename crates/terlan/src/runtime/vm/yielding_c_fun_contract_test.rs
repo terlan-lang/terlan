@@ -1,9 +1,7 @@
 use sha2::{Digest, Sha256};
 
-use super::{
-    VmScheduler, VmSchedulerConfig, VmSchedulerDecision, VmSchedulerOutcome, VmSchedulerSlice,
-};
-use crate::runtime::vm::process::{VmProcessId, VmProcessSource, VmProcessState, VmProcessTable};
+use super::{VmScheduler, VmSchedulerConfig, VmSchedulerDecision, VmSchedulerOutcome};
+use crate::runtime::vm::process::{VmProcessSource, VmProcessState, VmProcessTable};
 
 const BYTES_PER_REDUCTION: usize = 1024;
 const REDUCTIONS_PER_SLICE: u64 = 64;
@@ -33,7 +31,7 @@ fn run_yielding_sha256(input: &[u8]) -> YieldingHashReport {
         .expect("peer should enqueue");
 
     let mut hasher = Sha256::new();
-    let mut offset = 0;
+    let mut offset = 0usize;
     let mut digest = None;
     let mut yielding_slices = 0;
     let mut peer_slices_between_work = 0;
@@ -41,16 +39,29 @@ fn run_yielding_sha256(input: &[u8]) -> YieldingHashReport {
     while scheduler.queued_len() != 0 {
         let run = scheduler
             .run_next(&mut processes, |_process, slice| {
-                run_hash_slice(
-                    input,
-                    worker,
-                    slice,
-                    &mut hasher,
-                    &mut offset,
-                    &mut digest,
-                    &mut yielding_slices,
-                    &mut peer_slices_between_work,
-                )
+                if slice.pid != worker {
+                    if digest.is_some() {
+                        return VmSchedulerDecision::Block { reductions: 1 };
+                    }
+                    peer_slices_between_work += 1;
+                    return VmSchedulerDecision::Yield { reductions: 1 };
+                }
+
+                let slice_bytes =
+                    (slice.reduction_budget as usize).saturating_mul(BYTES_PER_REDUCTION);
+                let end = offset.saturating_add(slice_bytes).min(input.len());
+                hasher.update(&input[offset..end]);
+                let processed = end - offset;
+                offset = end;
+                let reductions = processed.div_ceil(BYTES_PER_REDUCTION).max(1) as u64;
+
+                if offset == input.len() {
+                    digest = Some(std::mem::take(&mut hasher).finalize().into());
+                    VmSchedulerDecision::Block { reductions }
+                } else {
+                    yielding_slices += 1;
+                    VmSchedulerDecision::Yield { reductions }
+                }
             })
             .expect("yielding hash slice should run");
         assert_ne!(run.outcome, VmSchedulerOutcome::Idle);
@@ -73,39 +84,6 @@ fn run_yielding_sha256(input: &[u8]) -> YieldingHashReport {
             .get(worker)
             .expect("hash worker should remain observable")
             .reductions,
-    }
-}
-fn run_hash_slice(
-    input: &[u8],
-    worker: VmProcessId,
-    slice: VmSchedulerSlice,
-    hasher: &mut Sha256,
-    offset: &mut usize,
-    digest: &mut Option<[u8; 32]>,
-    yielding_slices: &mut usize,
-    peer_slices_between_work: &mut usize,
-) -> VmSchedulerDecision {
-    if slice.pid != worker {
-        if digest.is_some() {
-            return VmSchedulerDecision::Block { reductions: 1 };
-        }
-        *peer_slices_between_work += 1;
-        return VmSchedulerDecision::Yield { reductions: 1 };
-    }
-
-    let slice_bytes = (slice.reduction_budget as usize).saturating_mul(BYTES_PER_REDUCTION);
-    let end = offset.saturating_add(slice_bytes).min(input.len());
-    hasher.update(&input[*offset..end]);
-    let processed = end - *offset;
-    *offset = end;
-    let reductions = processed.div_ceil(BYTES_PER_REDUCTION).max(1) as u64;
-
-    if *offset == input.len() {
-        *digest = Some(std::mem::take(hasher).finalize().into());
-        VmSchedulerDecision::Block { reductions }
-    } else {
-        *yielding_slices += 1;
-        VmSchedulerDecision::Yield { reductions }
     }
 }
 

@@ -465,7 +465,7 @@ pub(super) fn copied_value_records_require_complete_reviewed_field_projections()
 
 #[test]
 pub(super) fn copied_record_inputs_require_complete_ordered_typed_parameter_mappings() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "record_input_missing",
             "must map all 2 fields",

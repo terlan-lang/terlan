@@ -47,7 +47,7 @@ fn checkpoint_preserves_nested_values_and_every_policy() {
     let payload = ReplValue::Tuple(vec![
         ReplValue::Map(vec![(ReplValue::String("key".into()), ReplValue::Int(7))]),
         ReplValue::Set(vec![ReplValue::Int(1), ReplValue::Int(2)]),
-        ReplValue::BitString(VmBitString::from_bytes(&[0xa0], 3).unwrap()),
+        ReplValue::BitString(VmBitString::from_bytes([0xa0], 3).unwrap()),
         ReplValue::Atom("ready".into()),
         ReplValue::Bytes(vec![0, 255].into()),
         ReplValue::Record {

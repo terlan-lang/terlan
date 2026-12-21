@@ -1,63 +1,69 @@
 use super::{invoke, mutate};
 use crate::{Json, RESOURCE_OPERATIONS};
 use std::collections::BTreeSet;
-use terlan_runtime_abi::{NativeResourceValue as R, NativeValue as V};
+use terlan_runtime_abi::{NativeAdapterError, NativeResourceValue as R, NativeValue as V};
 
-fn parsed(text: &str) -> Json {
-    crate::parse(text).unwrap()
-}
 fn value<T: Into<V>>(value: T) -> R<&'static Json> {
     R::Value(value.into())
 }
-fn resource(text: &str) -> R<Json> {
-    R::Resource(parsed(text))
+
+fn resource(text: &str) -> Result<R<Json>, NativeAdapterError> {
+    Ok(R::Resource(crate::parse(text)?))
 }
 
-fn invoke_registered(
-    operation: &str,
-    args: &[R<&Json>],
-) -> Result<R<Json>, terlan_runtime_abi::NativeAdapterError> {
+#[track_caller]
+fn rejection<T, E>(result: Result<T, E>) -> Result<E, NativeAdapterError> {
+    let caller = std::panic::Location::caller();
+    result.err().ok_or_else(|| {
+        NativeAdapterError::new(
+            "test.unexpected_success",
+            format!("Expected rejection at {caller}"),
+            0,
+        )
+    })
+}
+
+fn invoke_registered(operation: &str, args: &[R<&Json>]) -> Result<R<Json>, NativeAdapterError> {
     let mut store = terlan_runtime_abi::ResourceRegistry::new();
-    let args = args
-        .iter()
-        .map(|arg| match arg {
+    let mut registered = Vec::with_capacity(args.len());
+    for arg in args {
+        registered.push(match arg {
             R::Value(value) => R::Value(value.clone()),
-            R::Resource(value) => R::Resource(store.insert_for_owner(7, (*value).clone()).unwrap()),
-        })
-        .collect::<Vec<_>>();
-    crate::RESOURCE_ADAPTER
-        .call(&mut store, 7, operation, &args)
-        .map(|result| match result {
-            R::Value(value) => R::Value(value),
-            R::Resource(handle) => {
-                assert_eq!(
-                    store.validate_owner(handle, 8).unwrap_err().code(),
-                    "resource.owner"
-                );
-                R::Resource(store.get_for_owner(handle, 7).unwrap().clone())
-            }
-        })
+            R::Resource(value) => R::Resource(store.insert_for_owner(7, (*value).clone())?),
+        });
+    }
+    match crate::RESOURCE_ADAPTER.call(&mut store, 7, operation, &registered)? {
+        R::Value(value) => Ok(R::Value(value)),
+        R::Resource(handle) => {
+            assert_eq!(
+                rejection(store.validate_owner(handle, 8))?.code(),
+                "resource.owner"
+            );
+            Ok(R::Resource(store.get_for_owner(handle, 7)?.clone()))
+        }
+    }
 }
 
 #[test]
-fn every_read_operation_executes_its_package_adapter() {
-    let object = parsed(r#"{"name":"Ada","count":9,"items":[1,2]}"#);
-    let rows = parsed(
+fn every_read_operation_executes_its_package_adapter() -> Result<(), NativeAdapterError> {
+    let object = crate::parse(r#"{"name":"Ada","count":9,"items":[1,2]}"#)?;
+    let rows = crate::parse(
         r#"[{"name":"first","count":1,"active":true},{"name":"second","count":2,"active":false}]"#,
-    );
-    let nested =
-        parsed(r#"[{"name":"first","kids":[]},{"name":"second","kids":[{"label":"child"}]}]"#);
-    let array = parsed("[1,2]");
-    let string = parsed(r#""text""#);
+    )?;
+    let nested = crate::parse(
+        r#"[{"name":"first","kids":[]},{"name":"second","kids":[{"label":"child"}]}]"#,
+    )?;
+    let array = crate::parse("[1,2]")?;
+    let string = crate::parse(r#""text""#)?;
     let int = crate::int(42);
-    let float = crate::float(1.5).unwrap();
+    let float = crate::float(1.5)?;
     let boolean = crate::r#bool(true);
     let null = crate::null();
     let cases = vec![
         (
             "encode",
             vec![value(V::List(vec![V::Int(1), V::Bool(true)]))],
-            resource("[1,true]"),
+            resource("[1,true]")?,
         ),
         ("null", vec![], R::Resource(crate::null())),
         (
@@ -70,19 +76,15 @@ fn every_read_operation_executes_its_package_adapter() {
             vec![value(i64::MIN)],
             R::Resource(crate::int(i64::MIN)),
         ),
-        (
-            "float",
-            vec![value(1.5)],
-            R::Resource(crate::float(1.5).unwrap()),
-        ),
+        ("float", vec![value(1.5)], R::Resource(float.clone())),
         (
             "string",
             vec![value("text")],
             R::Resource(crate::string("text")),
         ),
-        ("array", vec![], resource("[]")),
-        ("object", vec![], resource("{}")),
-        ("parse", vec![value("[1,2]")], resource("[1,2]")),
+        ("array", vec![], resource("[]")?),
+        ("object", vec![], resource("{}")?),
+        ("parse", vec![value("[1,2]")], resource("[1,2]")?),
         (
             "to_string",
             vec![R::Resource(&array)],
@@ -139,11 +141,7 @@ fn every_read_operation_executes_its_package_adapter() {
         (
             "string_field_rows",
             vec![R::Resource(&rows), value(vec!["name", "missing"])],
-            R::Value(
-                crate::string_field_rows(&rows, &["name", "missing"])
-                    .unwrap()
-                    .into(),
-            ),
+            R::Value(crate::string_field_rows(&rows, &["name", "missing"])?.into()),
         ),
         (
             "required_fields",
@@ -153,11 +151,7 @@ fn every_read_operation_executes_its_package_adapter() {
                 value(vec!["count"]),
                 value(vec!["items"]),
             ],
-            R::Value(
-                crate::required_fields(&object, &["name"], &["count"], &["items"])
-                    .unwrap()
-                    .into(),
-            ),
+            R::Value(crate::required_fields(&object, &["name"], &["count"], &["items"])?.into()),
         ),
         (
             "required_field_rows",
@@ -167,11 +161,7 @@ fn every_read_operation_executes_its_package_adapter() {
                 value(vec!["count"]),
                 value(vec!["active"]),
             ],
-            R::Value(
-                crate::required_field_rows(&rows, &["name"], &["count"], &["active"])
-                    .unwrap()
-                    .into(),
-            ),
+            R::Value(crate::required_field_rows(&rows, &["name"], &["count"], &["active"])?.into()),
         ),
         (
             "required_field_rows_page",
@@ -184,8 +174,7 @@ fn every_read_operation_executes_its_package_adapter() {
                 value(vec!["active"]),
             ],
             R::Value(
-                crate::required_field_rows_page(&rows, 1, 1, &["name"], &["count"], &["active"])
-                    .unwrap()
+                crate::required_field_rows_page(&rows, 1, 1, &["name"], &["count"], &["active"])?
                     .into(),
             ),
         ),
@@ -198,9 +187,7 @@ fn every_read_operation_executes_its_package_adapter() {
                 value(vec!["label"]),
             ],
             R::Value(
-                crate::nested_string_field_rows(&nested, &["name"], "kids", &["label"])
-                    .unwrap()
-                    .into(),
+                crate::nested_string_field_rows(&nested, &["name"], "kids", &["label"])?.into(),
             ),
         ),
         (
@@ -214,32 +201,27 @@ fn every_read_operation_executes_its_package_adapter() {
                 value(vec!["label"]),
             ],
             R::Value(
-                crate::nested_string_field_rows_page(&nested, 1, 1, &["name"], "kids", &["label"])
-                    .unwrap()
+                crate::nested_string_field_rows_page(&nested, 1, 1, &["name"], "kids", &["label"])?
                     .into(),
             ),
         ),
         (
             "string_object_rows",
             vec![value(vec!["name"]), value(vec![vec!["Ada"]])],
-            resource(r#"[{"name":"Ada"}]"#),
+            resource(r#"[{"name":"Ada"}]"#)?,
         ),
     ];
     let mut seen = BTreeSet::new();
     for (method, mut args, expected) in cases {
         let operation = format!("std.data.json.{method}");
         assert!(seen.insert(operation.clone()));
-        assert_eq!(invoke(&operation, &args).unwrap(), expected, "{method}");
+        assert_eq!(invoke(&operation, &args)?, expected, "{method}");
         assert_eq!(
-            crate::operation(&operation).unwrap().returns_resource,
-            matches!(&expected, R::Resource(_)),
+            crate::operation(&operation).map(|contract| contract.returns_resource),
+            Some(matches!(&expected, R::Resource(_))),
             "{method}"
         );
-        assert_eq!(
-            invoke_registered(&operation, &args).unwrap(),
-            expected,
-            "{method}"
-        );
+        assert_eq!(invoke_registered(&operation, &args)?, expected, "{method}");
         // Corrupt every argument independently, not only the leading receiver.
         for index in 0..args.len() {
             let bad = if method == "encode" {
@@ -248,8 +230,8 @@ fn every_read_operation_executes_its_package_adapter() {
                 V::Unit
             };
             let saved = std::mem::replace(&mut args[index], R::Value(bad));
-            let error = invoke(&operation, &args).unwrap_err();
-            assert_eq!(invoke_registered(&operation, &args).unwrap_err(), error);
+            let error = rejection(invoke(&operation, &args))?;
+            assert_eq!(invoke_registered(&operation, &args), Err(error.clone()));
             if method == "encode" {
                 assert_eq!(error.code(), "json.encoding");
             } else {
@@ -267,17 +249,19 @@ fn every_read_operation_executes_its_package_adapter() {
             .map(|op| op.operation.to_string())
             .collect()
     );
+    Ok(())
 }
 
 #[test]
-fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
+fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs(
+) -> Result<(), NativeAdapterError> {
     let cases = [
         ("array_push", "[1]", vec![R::Value(V::Int(2))], "[1,2]"),
-        ("array_extend", "[1]", vec![resource("[2,3]")], "[1,2,3]"),
+        ("array_extend", "[1]", vec![resource("[2,3]")?], "[1,2,3]"),
         (
             "array_set",
             "[1,2]",
-            vec![R::Value(V::Int(1)), resource("3")],
+            vec![R::Value(V::Int(1)), resource("3")?],
             "[1,3]",
         ),
         (
@@ -297,7 +281,7 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
     for (method, initial, args, expected) in cases {
         let operation = format!("std.data.json.{method}");
         assert!(seen.insert(operation.clone()));
-        let mut receiver = parsed(initial);
+        let mut receiver = crate::parse(initial)?;
         let original = receiver.clone();
         let mut registered_args = vec![R::Resource(&original)];
         registered_args.extend(args.iter().map(|arg| match arg {
@@ -305,8 +289,8 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
             R::Resource(value) => R::Resource(value),
         }));
         assert_eq!(
-            invoke_registered(&operation, &registered_args).unwrap(),
-            resource(expected)
+            invoke_registered(&operation, &registered_args)?,
+            resource(expected)?
         );
         for index in 0..args.len() {
             let malformed = args
@@ -323,7 +307,7 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
                     }
                 })
                 .collect();
-            let error = mutate(&operation, &mut receiver, malformed).unwrap_err();
+            let error = rejection(mutate(&operation, &mut receiver, malformed))?;
             if index + 1 == args.len()
                 && matches!(method, "array_push" | "array_set" | "object_put")
             {
@@ -334,9 +318,9 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
             }
             assert_eq!(receiver, original);
         }
-        mutate(&operation, &mut receiver, args).unwrap();
-        assert_eq!(receiver, parsed(expected), "{method}");
-        assert_eq!(original, parsed(initial));
+        mutate(&operation, &mut receiver, args)?;
+        assert_eq!(receiver, crate::parse(expected)?, "{method}");
+        assert_eq!(original, crate::parse(initial)?);
     }
     assert_eq!(
         seen,
@@ -346,10 +330,12 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
             .map(|op| op.operation.to_string())
             .collect()
     );
+    Ok(())
 }
 
 #[test]
-fn arity_unknown_operations_and_execution_modes_fail_before_execution() {
+fn arity_unknown_operations_and_execution_modes_fail_before_execution(
+) -> Result<(), NativeAdapterError> {
     for contract in RESOURCE_OPERATIONS {
         for arity in 0..=contract.arity + 1 {
             if arity == contract.arity {
@@ -357,7 +343,7 @@ fn arity_unknown_operations_and_execution_modes_fail_before_execution() {
             }
             let args = (0..arity).map(|_| R::Value(V::Unit)).collect::<Vec<_>>();
             assert_eq!(
-                invoke(contract.operation, &args).unwrap_err().code(),
+                rejection(invoke(contract.operation, &args))?.code(),
                 "dispatch.arity"
             );
         }
@@ -366,22 +352,18 @@ fn arity_unknown_operations_and_execution_modes_fail_before_execution() {
                 .map(|_| R::Value(V::Unit))
                 .collect::<Vec<_>>();
             assert_eq!(
-                invoke(contract.operation, &args).unwrap_err().code(),
+                rejection(invoke(contract.operation, &args))?.code(),
                 "dispatch.mutable_receiver_requires_direct_lowering"
             );
         }
     }
     let mut receiver = crate::null();
     assert_eq!(
-        mutate("std.data.json.is_null", &mut receiver, vec![])
-            .unwrap_err()
-            .code(),
+        rejection(mutate("std.data.json.is_null", &mut receiver, vec![]))?.code(),
         "dispatch.immutable_operation"
     );
     assert_eq!(
-        mutate("std.data.json.array_push", &mut receiver, vec![])
-            .unwrap_err()
-            .code(),
+        rejection(mutate("std.data.json.array_push", &mut receiver, vec![]))?.code(),
         "dispatch.arity"
     );
     for name in [
@@ -391,29 +373,30 @@ fn arity_unknown_operations_and_execution_modes_fail_before_execution() {
         "app.data.json.parse",
     ] {
         assert_eq!(
-            invoke(name, &[]).unwrap_err().code(),
+            rejection(invoke(name, &[]))?.code(),
             "dispatch.unknown_operation"
         );
         assert_eq!(
-            mutate(name, &mut receiver, vec![]).unwrap_err().code(),
+            rejection(mutate(name, &mut receiver, vec![]))?.code(),
             "dispatch.unknown_operation"
         );
     }
     assert_eq!(receiver, crate::null());
+    Ok(())
 }
 
 #[test]
-fn malformed_nested_values_and_domain_errors_preserve_typed_diagnostics() {
+fn malformed_nested_values_and_domain_errors_preserve_typed_diagnostics(
+) -> Result<(), NativeAdapterError> {
     for rows in [
         V::Bool(false),
         V::List(vec![V::Bool(false)]),
         V::List(vec![V::List(vec![V::Int(1)])]),
     ] {
-        let error = invoke(
+        let error = rejection(invoke(
             "std.data.json.string_object_rows",
             &[value(vec!["name"]), R::Value(rows)],
-        )
-        .unwrap_err();
+        ))?;
         assert_eq!(error.code(), "dispatch.type");
         assert_eq!(
             error.message(),
@@ -422,32 +405,31 @@ fn malformed_nested_values_and_domain_errors_preserve_typed_diagnostics() {
     }
     for number in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
         assert_eq!(
-            invoke("std.data.json.float", &[value(number)])
-                .unwrap_err()
-                .code(),
-            crate::float(number).unwrap_err().code()
+            rejection(invoke("std.data.json.float", &[value(number)]))?.code(),
+            rejection(crate::float(number))?.code()
         );
     }
     let source = "{\n \"a\": }";
-    let expected = crate::parse(source).unwrap_err();
-    let actual = invoke("std.data.json.parse", &[value(source)]).unwrap_err();
+    let expected = rejection(crate::parse(source))?;
+    let actual = rejection(invoke("std.data.json.parse", &[value(source)]))?;
     assert_eq!(
         (actual.code(), actual.message(), actual.offset()),
         (expected.code(), expected.message(), expected.offset())
     );
-    let mut receiver = parsed("[1]");
+    let mut receiver = crate::parse("[1]")?;
     let original = receiver.clone();
     assert!(mutate(
         "std.data.json.array_set",
         &mut receiver,
-        vec![R::Value(V::Int(-1)), resource("2")]
+        vec![R::Value(V::Int(-1)), resource("2")?]
     )
     .is_err());
     assert!(mutate(
         "std.data.json.array_extend",
         &mut receiver,
-        vec![resource("{}")]
+        vec![resource("{}")?]
     )
     .is_err());
     assert_eq!(receiver, original);
+    Ok(())
 }

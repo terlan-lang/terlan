@@ -194,12 +194,11 @@ fn postgres_manifest_query_target_union_rejects_non_handles_and_empty_members() 
 #[test]
 fn postgres_dispatch_rejects_non_handle_json_parameter_shape() {
     let mut store = ResourceStore::new();
-    let Ok(pool) = store.insert(ResourceValue::PostgresPool(
-        postgres::test_support::disconnected_pool("postgres://localhost/terlan"),
-    )) else {
-        assert!(false, "resource fixture must allocate");
-        return;
-    };
+    let pool = store
+        .insert(ResourceValue::PostgresPool(
+            postgres::test_support::disconnected_pool("postgres://localhost/terlan"),
+        ))
+        .expect("resource fixture must allocate");
     let error = bridge_error(
         &mut store,
         "std.db.postgres.query",
@@ -217,16 +216,14 @@ fn postgres_dispatch_rejects_non_handle_json_parameter_shape() {
 #[test]
 fn postgres_dispatch_checks_resource_liveness_after_manifest_shape() {
     let mut store = ResourceStore::new();
-    let Ok(pool) = store.insert(ResourceValue::PostgresPool(
-        postgres::test_support::disconnected_pool("postgres://localhost/terlan"),
-    )) else {
-        assert!(false, "resource fixture must allocate");
-        return;
-    };
-    let Ok(json_handle) = store.insert(ResourceValue::Json(json::int(1))) else {
-        assert!(false, "resource fixture must allocate");
-        return;
-    };
+    let pool = store
+        .insert(ResourceValue::PostgresPool(
+            postgres::test_support::disconnected_pool("postgres://localhost/terlan"),
+        ))
+        .expect("resource fixture must allocate");
+    let json_handle = store
+        .insert(ResourceValue::Json(json::int(1)))
+        .expect("resource fixture must allocate");
     assert_eq!(store.dispose(json_handle), Ok(()));
 
     let error = bridge_error(

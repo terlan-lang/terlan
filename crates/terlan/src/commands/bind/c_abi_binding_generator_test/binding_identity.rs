@@ -3,7 +3,7 @@ use super::*;
 /// Verifies generated public and Rust adapter identities remain unique.
 #[test]
 pub(super) fn structured_c_metadata_rejects_binding_identity_collisions() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "terlan_overload_collision",
             "native_bindgen.terlan_overload_collision",

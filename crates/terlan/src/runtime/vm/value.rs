@@ -57,7 +57,7 @@ pub(crate) enum ReplValue {
     Bool(bool),
     Closure(Arc<NativeClosureValue>),
     #[cfg(test)]
-    RandomGenerator(native_random::Generator),
+    RandomGenerator(Box<native_random::Generator>),
     #[cfg(test)]
     Type(String),
     Tuple(Vec<ReplValue>),

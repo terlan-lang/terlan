@@ -188,7 +188,6 @@ pub(super) fn assert_generated_helper_replies(helper: &Path) {
         call(23, "cpp_fixture.native_boundary.dispose", &shifted_handle),
         "reply 23 1 ok_unit"
     );
-    drop(call);
     let chunked_request = format!(
         "call 24 {} li:10,20,30",
         STANDARD.encode("cpp_fixture.native_boundary.sum_integers")

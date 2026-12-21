@@ -231,7 +231,7 @@ fn assert_option_int_reference(
     );
     if let Some(expected) = expected {
         let view = heap
-            .read_aggregate(output.cast(), &layout)
+            .read_aggregate(output.cast(), layout)
             .expect("Some Int");
         assert_eq!(view.field(0), Ok(ManagedFieldValue::Int(expected)));
     }
@@ -252,7 +252,7 @@ fn assert_option_string(
     );
     if let Some(expected) = expected {
         let view = heap
-            .read_aggregate(output.cast(), &layout)
+            .read_aggregate(output.cast(), layout)
             .expect("Some String");
         let ManagedFieldValue::Reference(value) = view.field(0).expect("field") else {
             panic!("expected managed string reference");

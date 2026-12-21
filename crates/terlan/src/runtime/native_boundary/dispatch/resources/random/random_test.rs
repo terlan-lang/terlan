@@ -178,7 +178,7 @@ fn random_dispatch_rejects_foreign_nested_stale_and_wrong_kind_handles() {
             &mut store,
             OWNER + 1,
             "std.random.random.int",
-            &[generator.clone()]
+            std::slice::from_ref(&generator)
         )
         .unwrap_err()
         .code(),

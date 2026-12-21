@@ -36,7 +36,7 @@ fn parse_and_stringify_round_trip_json_text() {
 }
 
 #[test]
-fn compact_value_render_preserves_json_semantics_and_matches_stringify() {
+fn compact_value_render_preserves_json_semantics_and_matches_stringify() -> Result<(), JsonError> {
     for source in [
         "null",
         "true",
@@ -46,11 +46,12 @@ fn compact_value_render_preserves_json_semantics_and_matches_stringify() {
         "{}",
         r#"["\u0000", "\\", "\"", {"z":1,"a":2}]"#,
     ] {
-        let value = parse(source).expect("valid JSON fixture");
+        let value = parse(source)?;
         let rendered = to_string(&value);
-        assert_eq!(stringify(&value).unwrap(), rendered);
-        assert_eq!(parse(&rendered).unwrap(), value);
+        assert_eq!(stringify(&value)?, rendered);
+        assert_eq!(parse(&rendered)?, value);
     }
+    Ok(())
 }
 
 /// Validates JSON builder constructors.

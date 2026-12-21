@@ -1335,7 +1335,7 @@ pub(super) fn copied_container_mappings_reject_incompatible_public_types() {
 
 #[test]
 pub(super) fn symbolic_enum_mappings_reject_unknown_duplicate_and_non_enum_shapes() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         ("enum_unknown", "unknown C++ enumerator", |manifest| {
             manifest["modules"][0]["types"][2]["variants"][0]["cpp_name"] =
                 Value::String("Missing".into());
@@ -1371,7 +1371,7 @@ pub(super) fn symbolic_enum_mappings_reject_unknown_duplicate_and_non_enum_shape
 
 #[test]
 pub(super) fn mapping_and_metadata_provenance_are_required_before_generation() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "mapping_schema",
             "unsupported C++ mapping schema",
@@ -1411,7 +1411,7 @@ pub(super) fn mapping_and_metadata_provenance_are_required_before_generation() {
 
 #[test]
 pub(super) fn structured_cpp_contract_requires_complete_type_and_compile_facts() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
+    let cases: &[crate::commands::bind::MetadataRejection] = &[
         (
             "canonical",
             "requires declared and canonical spellings",

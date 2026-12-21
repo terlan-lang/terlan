@@ -87,11 +87,11 @@ fn controlled_replay_matches_exact_scheduler_local_events() {
             .observe(VmMulticoreEventKind::MigrationStarted, wrong_identity)
             .expect_err("identity mismatch"),
         VmMulticoreReplayError::ReplayMismatch {
-            expected: expected_start,
-            actual: VmMulticoreReplayEvent {
+            expected: Box::new(expected_start),
+            actual: Box::new(VmMulticoreReplayEvent {
                 context: wrong_identity,
                 ..expected_start
-            },
+            }),
         }
     );
     replay
@@ -108,11 +108,11 @@ fn controlled_replay_matches_exact_scheduler_local_events() {
             .observe(VmMulticoreEventKind::MigrationAborted, context)
             .expect_err("mismatch"),
         VmMulticoreReplayError::ReplayMismatch {
-            expected: expected_complete,
-            actual: VmMulticoreReplayEvent {
+            expected: Box::new(expected_complete),
+            actual: Box::new(VmMulticoreReplayEvent {
                 kind: VmMulticoreEventKind::MigrationAborted,
                 ..expected_complete
-            },
+            }),
         }
     );
     replay

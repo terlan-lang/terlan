@@ -85,7 +85,7 @@ pub(super) async fn read_lsp_message(reader: &mut DuplexStream) -> std_io::Resul
 
     let mut body = vec![0u8; content_length];
     reader.read_exact(&mut body).await?;
-    Ok(String::from_utf8(body).map_err(|err| std_io::Error::new(ErrorKind::InvalidData, err))?)
+    String::from_utf8(body).map_err(|err| std_io::Error::new(ErrorKind::InvalidData, err))
 }
 
 /// Asserts that a serialized notification contains a syntax parse diagnostic.

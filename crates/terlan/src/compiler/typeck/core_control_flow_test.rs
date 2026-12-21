@@ -373,12 +373,10 @@ pub choose(x: Int): Int ->\n\
     assert_eq!(core.metadata.typed_core_expr_count, 3);
     assert_eq!(core.metadata.summary_only_expr_count, 2);
     assert_eq!(core.metadata.checked_preservation_expr_count, 3);
-    assert_eq!(
-        core.contract_text()
-            .contains("Case:proof=proof-model-required"),
-        true
-    );
-    assert_eq!(core.contract_text().contains("function=choose/1"), true);
+    assert!(core
+        .contract_text()
+        .contains("Case:proof=proof-model-required"));
+    assert!(core.contract_text().contains("function=choose/1"));
 }
 
 #[test]

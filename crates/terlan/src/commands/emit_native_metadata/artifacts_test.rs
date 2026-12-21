@@ -408,7 +408,15 @@ pub html(value: Html, status: Int = 200): Response.\n\
 ///   operation inventory expected by `std/RUST_BACKED_MANIFEST.tsv`.
 #[test]
 fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
-    let cases: [(&str, &str, &str, usize, &[(&str, usize, &str)]); 10] = [
+    type Operation = (&'static str, usize, &'static str);
+    type ModuleCase = (
+        &'static str,
+        &'static str,
+        &'static str,
+        usize,
+        &'static [Operation],
+    );
+    let cases: [ModuleCase; 10] = [
         (
             "std.data.Json",
             json_std_source(),

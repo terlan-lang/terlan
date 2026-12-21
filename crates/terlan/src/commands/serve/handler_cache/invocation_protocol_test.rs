@@ -17,12 +17,6 @@ use crate::runtime::vm::ReplValue;
 use super::invocation_test::{runtime_with_shards, waiting};
 use super::AotHandlerInvocationStep;
 
-struct NoopWake;
-
-impl Wake for NoopWake {
-    fn wake(self: Arc<Self>) {}
-}
-
 struct SignalWake(AtomicBool);
 
 impl Wake for SignalWake {
@@ -87,8 +81,7 @@ fn protocol_reactor_timer_resumes_after_its_owner_deadline() {
         }
     });
     let mut future = Box::pin(timer.resume_at_deadline());
-    let waker = Waker::from(Arc::new(NoopWake));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     assert!(matches!(
         with_protocol_task_for_test(protocol, || future.as_mut().poll(&mut context)),
         Poll::Pending

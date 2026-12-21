@@ -57,7 +57,7 @@ fn event(sender: u64, ordinal: u64) -> ParallelEvent {
     let payload = (0..payload_words)
         .map(|index| sender * 10_000 + ordinal * 1_000 + index)
         .collect::<Vec<_>>();
-    if ordinal % 2 == 0 {
+    if ordinal.is_multiple_of(2) {
         ParallelEvent::Message {
             sender,
             ordinal,

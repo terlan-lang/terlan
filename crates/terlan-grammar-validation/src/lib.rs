@@ -46,14 +46,9 @@ mod tests {
     }
 
     fn find<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> &'a SyntaxNode {
-        if matches!(node.kind, NodeKind::Rule(rule) if rule == name) {
-            return node;
-        }
-        node.children
-            .iter()
-            .find_map(|child| search(child, name))
-            .expect(name.as_str())
+        search(node, name).unwrap_or_else(|| panic!("missing grammar rule {}", name.as_str()))
     }
+
     fn search<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> Option<&'a SyntaxNode> {
         if matches!(node.kind, NodeKind::Rule(rule) if rule == name) {
             return Some(node);

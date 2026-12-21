@@ -467,9 +467,7 @@ fn actor_runtime_rejects_checkpoint_pressure_without_partial_restore_or_ids() {
                 recipient,
                 vec![
                     ReplValue::Int(10),
-                    ReplValue::RandomGenerator(crate::terlan_native::random::Generator::from_seed(
-                        7
-                    ),),
+                    ReplValue::RandomGenerator(Box::new(crate::terlan_native::random::Generator::from_seed(7))),
                 ],
             )
             .expect_err("opaque checkpoint value is rejected before reservation"),

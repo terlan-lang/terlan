@@ -225,7 +225,7 @@ fn float_parse_allocates_some_none_and_accepts_decimal_underflow() {
         );
         if let Some(expected) = expected {
             let view = heap
-                .read_aggregate(output.cast(), &layout)
+                .read_aggregate(output.cast(), layout)
                 .expect("Some value");
             assert_eq!(view.field(0), Ok(ManagedFieldValue::Float(expected)));
         }
@@ -260,7 +260,7 @@ fn exact_float_to_int_conversion_checks_integrality_and_i64_range() {
         );
         if let Some(expected) = expected {
             let view = heap
-                .read_aggregate(output.cast(), &layout)
+                .read_aggregate(output.cast(), layout)
                 .expect("Some value");
             assert_eq!(view.field(0), Ok(ManagedFieldValue::Int(expected)));
         }

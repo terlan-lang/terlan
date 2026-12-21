@@ -251,7 +251,7 @@ fn labels_named_unsupported_top_level_declarations() {
         skipped,
         vec!["MapConstructor", "parseInt", "ReadyState", "Intl"]
     );
-    assert!(interface_names(&declarations).contains(&"URLSearchParams".into()));
+    assert!(interface_names(&declarations).contains(&"URLSearchParams"));
 }
 
 /// Verifies unsupported imports keep unique source labels.

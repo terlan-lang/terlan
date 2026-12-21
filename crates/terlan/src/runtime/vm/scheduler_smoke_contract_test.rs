@@ -48,14 +48,16 @@ fn smoke_suite_scheduler_profiles_boot_and_execute_owned_work() {
 /// used by Terlan mailbox publication, ownership, and scheduler accounting.
 #[test]
 fn smoke_suite_requires_native_32_and_64_bit_atomic_progress() {
-    assert!(
-        cfg!(target_has_atomic = "32"),
-        "Terlan's multicore VM requires native 32-bit atomics"
-    );
-    assert!(
-        cfg!(target_has_atomic = "64"),
-        "Terlan's multicore VM requires native 64-bit atomics"
-    );
+    const {
+        assert!(
+            cfg!(target_has_atomic = "32"),
+            "Terlan's multicore VM requires native 32-bit atomics"
+        );
+        assert!(
+            cfg!(target_has_atomic = "64"),
+            "Terlan's multicore VM requires native 64-bit atomics"
+        );
+    }
 
     let publications = Arc::new(AtomicU64::new(0));
     let completed = Arc::new(AtomicU32::new(0));

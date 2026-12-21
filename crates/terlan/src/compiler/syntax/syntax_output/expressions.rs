@@ -152,25 +152,6 @@ pub enum SyntaxExprKind {
     Sequence,
 }
 
-#[cfg(test)]
-mod serialization_test {
-    /// Positional markers carry supplied slots even when none has a source name.
-    #[test]
-    fn syntax_round_trip_preserves_positional_and_named_argument_slots() {
-        let source = r#"module fixture.Arguments.
-pub (value: Int) add(other: Int): Int -> value + other.
-pub identity(value: Int): Int -> value.
-pub positional(value: Int): Int -> value.add(identity(2)).
-pub named(value: Int): Int -> value.add(other = 2).
-"#;
-        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
-        let bytes = serde_json::to_vec(&syntax).unwrap();
-        let restored: crate::terlan_syntax::SyntaxModuleOutput =
-            serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(restored, syntax);
-    }
-}
-
 impl SyntaxExprOutput {
     /// Compare written expressions independently of where they occur.
     /// Keep the original spans and ordinary equality intact for diagnostics.
@@ -264,5 +245,24 @@ fn visit_html_expressions(
                 visit_html_expressions(&mut element.children, visit);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod serialization_test {
+    /// Positional markers carry supplied slots even when none has a source name.
+    #[test]
+    fn syntax_round_trip_preserves_positional_and_named_argument_slots() {
+        let source = r#"module fixture.Arguments.
+pub (value: Int) add(other: Int): Int -> value + other.
+pub identity(value: Int): Int -> value.
+pub positional(value: Int): Int -> value.add(identity(2)).
+pub named(value: Int): Int -> value.add(other = 2).
+"#;
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+        let bytes = serde_json::to_vec(&syntax).unwrap();
+        let restored: crate::terlan_syntax::SyntaxModuleOutput =
+            serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(restored, syntax);
     }
 }

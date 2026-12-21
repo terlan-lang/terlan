@@ -461,7 +461,7 @@ fn timing_distribution(samples: &[u128]) -> Result<TimingDistribution, String> {
 /// Returns the midpoint median of one sorted nonempty sample.
 fn median(sorted: &[u128]) -> u128 {
     let middle = sorted.len() / 2;
-    if sorted.len() % 2 == 0 {
+    if sorted.len().is_multiple_of(2) {
         sorted[middle - 1]
             .saturating_add(sorted[middle])
             .checked_div(2)

@@ -814,7 +814,8 @@ fn esm_exports_follow_the_runtime_entry_points_reexports() {
     )
     .unwrap();
     generate(root.path(), &options).unwrap();
-    for path in ["fixture/sdk/Exports.terl"] {
+    {
+        let path = "fixture/sdk/Exports.terl";
         let source = std::fs::read_to_string(options.output.join(path)).unwrap();
         assert!(
             source.contains(concat!(

@@ -24,7 +24,7 @@ fn logical_state() -> Vec<VmDistributedStateEntry> {
             )]),
             ReplValue::Set(vec![ReplValue::Int(1), ReplValue::Int(2)]),
             ReplValue::BitString(
-                crate::runtime::vm::bitstring::VmBitString::from_bytes(&[0xa0], 3).unwrap(),
+                crate::runtime::vm::bitstring::VmBitString::from_bytes([0xa0], 3).unwrap(),
             ),
             ReplValue::Atom("ready".into()),
         ]),

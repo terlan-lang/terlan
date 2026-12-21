@@ -166,7 +166,7 @@ fn unsupported_external_values_remain_vm_owned_and_do_not_leak_in_errors() {
     for value in [
         closure,
         ReplValue::Set(vec![ReplValue::String("private-payload".into())]),
-        ReplValue::BitString(VmBitString::from_bytes(&[0xa0], 3).unwrap()),
+        ReplValue::BitString(VmBitString::from_bytes([0xa0], 3).unwrap()),
     ] {
         let request = package(vec![ReplValue::Tuple(vec![ReplValue::Map(vec![(
             ReplValue::String("private-payload".into()),

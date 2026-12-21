@@ -273,7 +273,8 @@ fn build_command_rejects_polars_native_dependency_on_unsupported_target() {
         error,
         "error[package_native_target_unsupported]: target `js.shared` cannot build package `app` because local dependency `terlan-polars` requires native process helper `terlan-polars-native-boundary`; capability `native-process-helper` is currently supported only by target `terlan-vm`"
     );
-    for (target, target_name) in [(BuildTarget::WasmCore, "wasm.core")] {
+    {
+        let (target, target_name) = (BuildTarget::WasmCore, "wasm.core");
         let error = validate_project_native_target(&app_dir, target)
             .expect_err("non-VM target should reject package native helper");
         assert!(error.contains(&format!("target `{target_name}`")));

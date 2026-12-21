@@ -751,7 +751,9 @@ pub(super) fn memory_automatic_message_sizing_enforces_pressure_and_rejects_opaq
         1
     );
 
-    let opaque = ReplValue::RandomGenerator(crate::terlan_native::random::Generator::from_seed(7));
+    let opaque = ReplValue::RandomGenerator(Box::new(
+        crate::terlan_native::random::Generator::from_seed(7),
+    ));
     assert_eq!(
         logical_value_bytes(&opaque),
         Err(VmValueSizeError::OpaqueValue {

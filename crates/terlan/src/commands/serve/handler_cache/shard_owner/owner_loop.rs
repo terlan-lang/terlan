@@ -350,8 +350,8 @@ fn handle_command(
             let validation = validate_scheduler_route(route, &thread::current())
                 .and_then(|()| reject_duplicate_route(routes, route));
             let result = match validation {
-                Ok(()) => shard.import_actor_state(transfer),
-                Err(reason) => Err(PureNativeActorImportFailure::rejected(reason, transfer)),
+                Ok(()) => shard.import_actor_state(*transfer),
+                Err(reason) => Err(PureNativeActorImportFailure::rejected(reason, *transfer)),
             };
             if matches!(result, Ok(PureNativeActorImportOutcome::Ready)) {
                 routes.insert(route.actor_id(), owner);

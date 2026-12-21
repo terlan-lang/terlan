@@ -1417,7 +1417,7 @@ fn string_map_lookup_allocates_some_and_none_for_indexed_maps() {
         .expect("Some layout");
     assert_eq!(present_layout.variant_name(), Some("Some"));
     let present_value = heap
-        .read_aggregate(present.cast(), &present_layout)
+        .read_aggregate(present.cast(), present_layout)
         .expect("Some value")
         .field(0)
         .expect("Some field");

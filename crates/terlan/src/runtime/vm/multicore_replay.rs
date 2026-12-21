@@ -440,8 +440,8 @@ impl VmMulticoreReplayRecorder {
                     .ok_or(VmMulticoreReplayError::ReplayExhausted { actual: event.kind })?;
                 if expected != event {
                     return Err(VmMulticoreReplayError::ReplayMismatch {
-                        expected,
-                        actual: event,
+                        expected: Box::new(expected),
+                        actual: Box::new(event),
                     });
                 }
                 self.expected.pop_front();
@@ -491,7 +491,8 @@ impl VmMulticoreReplayRecorder {
 }
 
 /// Typed capture and replay validation failure.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(not(test), derive(Copy))]
 pub(crate) enum VmMulticoreReplayError {
     /// A bounded recorder cannot retain zero events.
     ZeroCapacity,
@@ -557,9 +558,9 @@ pub(crate) enum VmMulticoreReplayError {
     #[cfg(test)]
     ReplayMismatch {
         /// Complete captured event identity.
-        expected: VmMulticoreReplayEvent,
+        expected: Box<VmMulticoreReplayEvent>,
         /// Complete observed event identity.
-        actual: VmMulticoreReplayEvent,
+        actual: Box<VmMulticoreReplayEvent>,
     },
     /// Replay observed an event after the capture ended.
     #[cfg(test)]

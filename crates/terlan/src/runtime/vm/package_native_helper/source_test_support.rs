@@ -22,7 +22,7 @@ pub(super) fn with_source_image(
     check: impl FnOnce(&mut PureNativeExecutionShard, &mut VmPackageNativeHelpers),
 ) {
     let directory = TestDirectory::new("package-source", module);
-    let source = directory.join(&format!("{module}.terl"));
+    let source = directory.join(format!("{module}.terl"));
     std::fs::write(&source, contents).unwrap();
     let output = directory.join("build");
     assert_eq!(

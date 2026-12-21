@@ -153,7 +153,7 @@ fn run_emit_js_reports_errors() {
     let blocked_out_dir = dir.join("blocked_js_out");
     fs::write(&blocked_out_dir, "not a directory").expect("write blocked output");
     let create_dir_error = commands::emit_js::run(
-        &[source_path.clone()],
+        std::slice::from_ref(&source_path),
         &CliState {
             out_dir: blocked_out_dir,
             ..Default::default()
@@ -165,7 +165,7 @@ fn run_emit_js_reports_errors() {
     fs::create_dir_all(&write_js_dir).expect("create js output");
     fs::create_dir_all(write_js_dir.join("js_error.js")).expect("create conflicting js dir");
     let write_js_error = commands::emit_js::run(
-        &[source_path.clone()],
+        std::slice::from_ref(&source_path),
         &CliState {
             out_dir: write_js_dir,
             ..Default::default()

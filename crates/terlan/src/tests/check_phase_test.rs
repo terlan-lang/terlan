@@ -257,12 +257,9 @@ fn run_check_single_file_success_emits_core_phase_ok() {
             .expect("debug trace source path"),
         source_path_text
     );
-    assert_eq!(
-        manifest_json["debug_trace"]["core_ir_available"]
-            .as_bool()
-            .expect("debug trace CoreIR availability"),
-        true
-    );
+    assert!(manifest_json["debug_trace"]["core_ir_available"]
+        .as_bool()
+        .expect("debug trace CoreIR availability"));
     assert_eq!(
         manifest_json["debug_trace"]["generated_artifact_kind"]
             .as_str()

@@ -441,7 +441,7 @@ impl VmBitString {
     /// Returns whether the logical value ends on a byte boundary.
     #[cfg(test)]
     pub(crate) const fn is_byte_aligned(&self) -> bool {
-        self.bit_len % 8 == 0
+        self.bit_len.is_multiple_of(8)
     }
 
     /// Returns canonical packed bytes, including the masked final partial byte.

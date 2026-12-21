@@ -156,19 +156,15 @@ fn tcp_runtime_write_half_close_blocks_sender_but_allows_peer_reply() {
     runtime.send(client, b"request".to_vec()).expect("send");
     runtime.close_write(client).expect("half close client");
 
-    assert_eq!(
+    assert!(
         runtime
             .inspect_stream(client)
             .expect("inspect client")
-            .write_closed,
-        true
+            .write_closed
     );
-    assert_eq!(
-        runtime
-            .peer_write_closed(server)
-            .expect("server sees peer EOF"),
-        true
-    );
+    assert!(runtime
+        .peer_write_closed(server)
+        .expect("server sees peer EOF"));
     assert_eq!(
         runtime.receive(server, 1024).expect("server receive"),
         Some(b"request".to_vec())
@@ -509,13 +505,10 @@ fn tcp_runtime_rejects_closed_cancelled_and_invalid_resources() {
     assert_eq!(runtime.close_owner_streams("owned"), 1);
     assert!(runtime.inspect_stream(owned).expect("inspect owned").closed);
     assert_eq!(runtime.close_owner_streams("unknown"), 0);
-    assert_eq!(
-        runtime
-            .accept(listener, "server")
-            .expect("accept owned")
-            .is_some(),
-        true
-    );
+    assert!(runtime
+        .accept(listener, "server")
+        .expect("accept owned")
+        .is_some());
 }
 
 /// Verifies receive limit validation.

@@ -161,7 +161,7 @@ fn command(script: &str) -> NativeBoundaryValue {
 fn record_int(fields: &[(String, NativeBoundaryValue)], name: &str) -> Option<i64> {
     fields.iter().find_map(|(field, value)| {
         (field == name)
-            .then(|| match value {
+            .then_some(match value {
                 NativeBoundaryValue::Int(value) => Some(*value),
                 _ => None,
             })
@@ -172,7 +172,7 @@ fn record_int(fields: &[(String, NativeBoundaryValue)], name: &str) -> Option<i6
 fn record_atom<'a>(fields: &'a [(String, NativeBoundaryValue)], name: &str) -> Option<&'a str> {
     fields.iter().find_map(|(field, value)| {
         (field == name)
-            .then(|| match value {
+            .then_some(match value {
                 NativeBoundaryValue::Atom(value) => Some(value.as_str()),
                 _ => None,
             })

@@ -821,8 +821,7 @@ fn continuation_capture_mixes_nullary_union_and_owned_reference() {
     wrong[1] = TvmBoundaryType::Managed(other);
     let error = runtime
         .park_continuation_captures(97, 101, &wrong, &values)
-        .err()
-        .expect("reject a capture of the wrong semantic type");
+        .expect_err("reject a capture of the wrong semantic type");
     assert!(error.contains("error[tvm.managed.type]"), "{error}");
 
     let (transported, pending) = runtime
