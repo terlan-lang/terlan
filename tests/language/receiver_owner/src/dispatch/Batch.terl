@@ -9,7 +9,7 @@ pub type Rejected.
 
 pub type BatchFailure[E] = Closed | {Rejected, E}.
 
-pub (failure: BatchFailure[E]) stage[E](): String ->
+pub (failure: BatchFailure[E]) stage(): String ->
     case failure {
         Closed -> "closed";
         {Rejected, _reason} -> "source"

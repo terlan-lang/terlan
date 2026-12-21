@@ -245,12 +245,6 @@ pub(super) fn run_terlan_vm_test_files(
     )
 }
 
-/// Selects complete-project compilation only when declaration coverage needs
-/// to account for every package-owned declaration in a directory run.
-pub(super) fn requires_complete_project(coverage: bool, directory_input: bool) -> bool {
-    coverage && directory_input
-}
-
 struct SuiteTestModule {
     module_name: String,
     core: crate::terlan_typeck::CoreModule,
@@ -497,7 +491,15 @@ fn run_terlan_vm_test_file_group(
         }) {
             println!("test module {} ... cached", file.display());
         } else {
-            pending.push((file.clone(), fingerprint));
+            let path = file.to_string_lossy().into_owned();
+            let source = match crate::support::read_file(&path) {
+                Ok(source) => source,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            pending.push((path, source, fingerprint));
         }
     }
     if pending.is_empty() {
@@ -505,25 +507,43 @@ fn run_terlan_vm_test_file_group(
         return ExitCode::SUCCESS;
     }
 
-    let first_path = pending[0].0.to_string_lossy().into_owned();
-    // The complete VM path below compiles every project implementation when
-    // `exhaustive_project` is set. Preparing interfaces here is sufficient;
-    // eagerly checking implementations would compile the same source closure
-    // twice before native planning begins.
-    let (project_context, mut state) = match prepare_test_project_context_with_support(
-        &first_path,
-        support_files,
-        state,
-        TargetProfile::Vm,
-        false,
-    ) {
-        Ok(result) => result,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
+    let mut state = state;
     state.target_profile = TargetProfile::Vm;
+    let mut project_context = discovered_context;
+    if let Some(context) = project_context.as_mut() {
+        if exhaustive_project {
+            // Complete coverage compiles all implementations below. Only
+            // prepare their interfaces here so bodies are checked once.
+            state = match super::project_context::prepare_project_roots(
+                context,
+                state,
+                TargetProfile::Vm,
+                false,
+            ) {
+                Ok(state) => state,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::FAILURE;
+                }
+            };
+        } else {
+            state.incremental = true;
+            context.cache_dir = super::project_closure::focused_cache_dir(context);
+            state.cache_dir = Some(context.cache_dir.clone());
+            let sources = pending
+                .iter()
+                .map(|(path, source, _)| (path.as_str(), source.as_str()));
+            state.incremental = match super::project_closure::prepare_test_interface_closure(
+                context, &state, sources,
+            ) {
+                Ok(current) => current,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::FAILURE;
+                }
+            };
+        }
+    }
 
     let kind = if args.benchmark {
         TestKind::Benchmark
@@ -532,15 +552,7 @@ fn run_terlan_vm_test_file_group(
     };
     let mut summaries = crate::formal_pipeline::LinkInterfaces::project_roots();
     let mut test_modules = Vec::with_capacity(pending.len());
-    for (file, result_fingerprint) in pending {
-        let path = file.to_string_lossy().into_owned();
-        let source = match crate::support::read_file(&path) {
-            Ok(source) => source,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+    for (path, source, result_fingerprint) in pending {
         let compiled = match crate::commands::build::vm_artifact::compile_checked_vm_artifacts(
             &path,
             &source,
@@ -577,6 +589,10 @@ fn run_terlan_vm_test_file_group(
         });
     }
 
+    // Dependency bodies are checked against the freshly prepared interfaces.
+    if project_context.is_some() {
+        state.incremental = true;
+    }
     let test_import_roots = test_modules
         .iter()
         .map(|module| &module.core)
@@ -787,19 +803,6 @@ fn run_terlan_vm_test_file_group(
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
-    }
-}
-
-#[cfg(test)]
-mod complete_project_policy_test {
-    use super::requires_complete_project;
-
-    #[test]
-    fn only_directory_coverage_requires_every_project_module() {
-        assert!(!requires_complete_project(false, false));
-        assert!(!requires_complete_project(false, true));
-        assert!(!requires_complete_project(true, false));
-        assert!(requires_complete_project(true, true));
     }
 }
 

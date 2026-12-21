@@ -234,3 +234,293 @@ pub verify(): Bool -> read(sample()).
         );
     }
 }
+
+#[test]
+fn overloaded_references_require_an_unambiguous_callback_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    let functions = r#"
+pub pick(n: Int): Int -> n + 1.
+pub pick(n: String): String -> n.
+pub pick(n: Int, by: Int): Int -> n + by.
+"#;
+    fs::write(
+        src.join("Functions.terl"),
+        format!("module provider.Functions.\n{functions}"),
+    )
+    .unwrap();
+    for (imports, name) in [
+        (functions, "pick"),
+        ("import provider.Functions.{pick}.", "pick"),
+        ("import provider.Functions.{pick as choose}.", "choose"),
+        ("import provider.Functions.", "Functions.pick"),
+    ] {
+        let write = |expr: &str| {
+            fs::write(
+                src.join("ReadTest.terl"),
+                format!(
+                    r#"module provider.ReadTest.
+{imports}
+struct Box[Item] {{ item: Item }}.
+(value: Box[Item]) apply[Output](callback: (Item) -> Output): Output -> callback(value.item).
+textual(f: (String) -> String): Bool -> f("sample") == "sample".
+two(f: (Int, Int) -> Int): Int -> f(4, 3).
+wrong(f: (String) -> Bool): Bool -> f("sample").
+integer(n: Int): Bool -> n == 4.
+@test
+pub verify(): Bool ->
+    {expr}.
+"#
+                ),
+            )
+            .unwrap()
+        };
+        write(&format!(
+            "let box = Box {{item: 4}}; box.apply({name}) == 5 and two({name}) == 7 and textual({name})"
+        ));
+        run(root, "test", true);
+        for (expr, reason) in [
+            (format!("wrong({name})"), "does not match expected"),
+            (format!("integer({name})"), "ambiguous"),
+            (format!("let _f = {name}; true"), "ambiguous"),
+        ] {
+            write(&expr);
+            let report = run(root, "check", false);
+            assert!(
+                report.contains("error[type_error]")
+                    && report.contains(name)
+                    && report.contains(reason),
+                "{report}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nested_callback_contracts_survive_type_checking_and_native_lowering() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("Functions.terl"),
+        r#"module provider.Functions.
+pub pick(n: Int): Int -> n + 1.
+pub pick(n: Int, by: Int): Int -> n + by.
+"#,
+    )
+    .unwrap();
+    let prelude = r#"module provider.ReadTest.
+import provider.Functions.{pick as choose}.
+import std.collections.List.{List}.
+struct Box[Item] { item: Item }.
+struct Handler[Item] { callbacks: List[(Item) -> Int], input: Item }.
+(box: Box[Item]) apply(callbacks: List[(Item) -> Int]): Int ->
+    case callbacks { [f] -> f(box.item); _ -> 0 }.
+"#;
+    let write =
+        |body: &str| fs::write(src.join("ReadTest.terl"), format!("{prelude}{body}\n")).unwrap();
+    write(
+        r#"
+(box: Box[Item]) transform(f: (Item) -> Int): Int -> f(box.item).
+increment(n: Int): Int -> n + 2.
+local_array(): Array[1, (Int) -> Int] -> #[increment].
+pair(): {Int, (Int) -> Int} -> {4, choose}.
+fixed(): Array[1, (Int, Int) -> Int] -> #[choose].
+single(): List[(Int) -> Int] -> [choose | []].
+prepend(n: Int): List[Int] -> let none = []; [n | none].
+@test
+pub verify(): Bool ->
+    let {n, f} = pair();
+    let box = Box {item: n};
+    let callbacks = fixed();
+    let add = callbacks[0];
+    let direct = local_array();
+    let plus_two = direct[0];
+    let handler = Handler {callbacks: [choose], input: n};
+    f(n) == 5 and add(2, 3) == 5 and box.apply([choose]) == 5
+        and box.apply(single()) == 5 and box.apply(handler.callbacks) == 5
+        and plus_two(n) == 6 and prepend(n) == [4]
+        and box.transform(if { n > 0 -> choose; _ -> increment }) == 5
+        and box.transform(case n { 4 -> increment; _ -> choose }) == 6.
+"#,
+    );
+    run(root, "test", true);
+    for (body, reason) in [
+        (
+            "bad(): {Int, (Int) -> Bool} -> {4, choose}.",
+            "does not match expected",
+        ),
+        (
+            "bad(): List[(Int) -> Bool] -> [choose].",
+            "does not match expected",
+        ),
+        (
+            "bad(): Array[1, (Int) -> Bool] -> #[choose].",
+            "does not match expected",
+        ),
+        (
+            "bad(n: Int): List[Int] -> [n | [\"wrong\"]].",
+            "list cons tail",
+        ),
+        ("bad(n: Int): List[Int] -> [n | 0].", "list cons tail"),
+    ] {
+        write(body);
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("error[type_error]") && report.contains(reason),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn imported_types_and_absent_exports_are_not_callable_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("Items.terl"),
+        "module provider.Items.\npub struct Token { value: Int }.\n",
+    )
+    .unwrap();
+    for (name, expression) in [
+        ("Token", "number(Token)"),
+        ("Token", "invoke(Token)"),
+        ("missing", "invoke(missing)"),
+        ("missing", "let _ignored = missing; true"),
+    ] {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import provider.Items.{{{name}}}.
+number(n: Int): Bool -> n == 4.
+invoke(f: (Int) -> Bool): Bool -> f(4).
+pub verify(): Bool -> {expression}.
+"#
+            ),
+        )
+        .unwrap();
+        let report = run(root, "check", false);
+        assert!(
+            report.contains("error[type_error]")
+                && report.contains(&format!("unknown value `{name}`")),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn lowercase_providers_and_shadowing_keep_distinct_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    fs::write(
+        src.join("functions.terl"),
+        r#"module provider.functions.
+pub step(n: Int): Int -> n + 1.
+pub step(n: Int, by: Int): Int -> n + by.
+pub type Maybe[T] = Atom["empty"] | {Atom["probe_some"], T}.
+pub constructor Empty {
+    (): Maybe[Int] -> Atom["empty"]
+}.
+"#,
+    )
+    .unwrap();
+    let write = |expr: &str| {
+        fs::write(
+            src.join("ReadTest.terl"),
+            format!(
+                r#"module provider.ReadTest.
+import provider.functions.
+import provider.functions.{{Empty, Maybe}}.
+struct Box {{ item: Int }}.
+(value: Box) step(n: Int): Int -> value.item + n.
+apply(f: (Int) -> Int): Int -> f(4).
+shadow(functions: Box): Int -> functions.step(4).
+absent(value: Maybe[Int]): Bool -> value == Atom["empty"].
+@test
+pub verify(): Bool -> {expr}.
+"#
+            ),
+        )
+        .unwrap()
+    };
+    write("functions.step(4) == 5 and functions.step(2, 4) == 6 and apply(functions.step) == 5 and shadow(Box {item: 6}) == 10 and absent(Empty())");
+    run(root, "test", true);
+    write("functions.step(\"wrong\") == 5");
+    let report = run(root, "check", false);
+    assert!(
+        report.contains("error[type_mismatch]")
+            && report.contains("expected: Int")
+            && report.contains("Binary"),
+        "{report}"
+    );
+    write("absent(Empty)");
+    let report = run(root, "check", false);
+    assert!(
+        report.contains("error[type_error]") && report.contains("unknown value `Empty`"),
+        "{report}"
+    );
+}
+
+#[test]
+fn constructors_supply_context_to_overloaded_callbacks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = project(root);
+    let provider = r#"
+pub struct Job[T] { output: T }.
+pub constructor Job[T] {
+    (start: T, step: (T) -> T): Job[T] -> Job {output: step(start)}
+}.
+"#;
+    fs::write(
+        src.join("Job.terl"),
+        format!("module provider.Job.\n{provider}"),
+    )
+    .unwrap();
+    fs::write(
+        src.join("Steps.terl"),
+        r#"module provider.Steps.
+pub step(n: Int): Int -> n + 1.
+pub step(n: Int, by: Int): Int -> n + by.
+pub step(s: String): String -> s + "!".
+"#,
+    )
+    .unwrap();
+    for (imports, name) in [
+        (provider, "Job"),
+        ("import provider.Job.{Job}.", "Job"),
+        ("import provider.Job.{Job as Work}.", "Work"),
+        ("import provider.Job.", "Job.new"),
+    ] {
+        let write = |expr: &str| {
+            fs::write(
+                src.join("ReadTest.terl"),
+                format!(
+                    r#"module provider.ReadTest.
+import provider.Steps.{{step}}.
+{imports}
+@test
+pub verify(): Bool -> {expr}.
+"#
+                ),
+            )
+            .unwrap()
+        };
+        write(&format!(
+            r#"{name}(6, step).output == 7 and {name}("a", step).output == "a!""#
+        ));
+        run(root, "check", true);
+        let report = run(root, "test", true);
+        assert!(report.contains("test verify ... ok"), "{report}");
+        write(&format!("{name}(true, step).output"));
+        let error = run(root, "check", false);
+        assert!(
+            error.contains("does not match expected (Bool) -> Bool"),
+            "{error}"
+        );
+    }
+}

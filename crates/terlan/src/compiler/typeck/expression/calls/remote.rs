@@ -304,20 +304,9 @@ pub(super) fn infer_syntax_remote_call(
                 return Type::Dynamic;
             }
         }
-        let constructor_name = if function_name == "new" {
-            interface_default_constructor_name(interface, resolved_module_name)
-                .unwrap_or(function_name)
-        } else {
-            function_name
-        };
-        if let Some(schemes) = parse_interface_constructor_schemes(
-            interface
-                .constructors
-                .get(constructor_name)
-                .map(Vec::as_slice),
-            interface,
-            ctx.aliases,
-        ) {
+        if let Some((constructor_name, schemes)) =
+            remote_constructor_schemes(interface, function_name, ctx)
+        {
             if let Some(constructed) = infer_constructor_schemes(
                 constructor_name,
                 &schemes,

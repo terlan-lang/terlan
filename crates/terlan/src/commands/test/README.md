@@ -65,7 +65,11 @@ explicit `--name` selections, and `TERLAN_TEST_FORCE_RERUN=1` always execute;
 `terlc clean` removes the local result evidence. A multi-path file request groups
 files by project, compiles each selected test's reachable import closure into one
 native suite per project, and evaluates coverage once from the combined project
-images. Directory requests remain exhaustive over the complete project graph.
+images. Directory runs with unfiltered coverage compile the complete project
+graph. With explicit coverage roots, each test group compiles its reachable
+modules and the coverage report includes every declaration in the requested
+roots, including uncalled declarations. The runner resolves all explicit
+paths before it starts project services or prepares an executable.
 Failure in one project does not prevent
 the remaining paths from reporting their results. Repeated `--name` flags
 select an exact `@test` subset after discovery and compile one shared source and

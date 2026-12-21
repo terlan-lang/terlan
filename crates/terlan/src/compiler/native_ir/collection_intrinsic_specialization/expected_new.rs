@@ -104,6 +104,18 @@ pub(super) fn specialize_parameter_arguments(
     }
 }
 
+fn specialize_literal_elements(
+    items: &mut [CoreExpr],
+    element: &CoreType,
+    functions: &FunctionTypes,
+    module: &str,
+) {
+    for item in items {
+        specialize_expected_collection_new(item, element, functions, module);
+        annotate_expected_structural_constructors(item, element);
+    }
+}
+
 pub(super) fn specialize_expected_collection_new(
     expr: &mut CoreExpr,
     expected: &CoreType,
@@ -134,12 +146,21 @@ pub(super) fn specialize_expected_collection_new(
                 target_type: expected.clone(),
             };
         }
+        CoreExpr::Array(items) => {
+            // Local function references may have no independent literal type.
+            // Retain the checked element contract before closure lifting.
+            let Some((length, element)) = super::super::collections::fixed_array(expected) else {
+                return;
+            };
+            if length != items.len() || element.contains_deferred() || element.contains_dynamic() {
+                return;
+            }
+            specialize_literal_elements(items, element, functions, module);
+            *expr = array_literal(items, element.clone()).0;
+        }
         CoreExpr::List(items) if list_element(expected).is_some() => {
             let element = list_element(expected).expect("guard requires list element");
-            for item in items.iter_mut() {
-                specialize_expected_collection_new(item, element, functions, module);
-                annotate_expected_structural_constructors(item, element);
-            }
+            specialize_literal_elements(items, element, functions, module);
             let list = std::mem::replace(expr, CoreExpr::List(Vec::new()));
             *expr = CoreExpr::Cast {
                 expr: Box::new(list),

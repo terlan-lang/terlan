@@ -2,7 +2,52 @@ use super::*;
 use crate::terlan_hir::FunctionSignature;
 
 mod generic_struct;
-pub(super) use generic_struct::infer_generic_struct_construction;
+pub(super) use generic_struct::{contextual_field_types, infer_generic_struct_construction};
+
+/// Track canonical field names for raw records and named constructor calls.
+/// Visibility prefixes affect access, but never make a second field.
+pub(super) struct SuppliedFields<'a> {
+    owner: &'a str,
+    names: HashSet<&'a str>,
+}
+
+impl<'a> SuppliedFields<'a> {
+    pub(super) fn new(owner: &'a str) -> Self {
+        Self {
+            owner,
+            names: HashSet::new(),
+        }
+    }
+
+    pub(super) fn insert(&mut self, field: &'a str, errors: &mut Vec<String>) -> bool {
+        if self.names.insert(field) {
+            return true;
+        }
+        errors.push(format!(
+            "duplicate field `{field}` in struct constructor `{}`",
+            self.owner
+        ));
+        false
+    }
+
+    pub(super) fn require<'b>(
+        &self,
+        fields: impl Iterator<Item = &'b String>,
+        errors: &mut Vec<String>,
+    ) -> bool {
+        let mut missing = fields
+            .filter(|field| !self.names.contains(field.as_str()))
+            .collect::<Vec<_>>();
+        missing.sort_unstable();
+        for field in &missing {
+            errors.push(format!(
+                "missing field `{field}` in struct constructor `{}`",
+                self.owner
+            ));
+        }
+        missing.is_empty()
+    }
+}
 
 /// Diagnostic identity of one field in a raw struct construction.
 struct StructFieldIdentity<'a> {
@@ -38,16 +83,8 @@ pub(super) fn infer_syntax_record_construct(
         .get(&name)
         .is_some_and(|scheme| !scheme.generic_params.is_empty())
     {
-        let arguments = expr
-            .fields
-            .iter()
-            .map(|field| {
-                (
-                    field.key.clone(),
-                    infer_syntax_expr(&field.value, locals, ctx, subst, errors),
-                )
-            })
-            .collect::<Vec<_>>();
+        let arguments =
+            generic_struct::infer_field_arguments(expr, &name, locals, ctx, subst, errors);
         return infer_generic_struct_construction(
             &name,
             &expr.type_args,
@@ -59,8 +96,10 @@ pub(super) fn infer_syntax_record_construct(
         .unwrap_or(Type::Dynamic);
     }
     if let Some(known_fields) = ctx.struct_fields.get(&name) {
+        let mut supplied = SuppliedFields::new(&name);
         for field in &expr.fields {
             let (lookup_field, requested_private) = split_private_field_spelling(&field.key);
+            supplied.insert(lookup_field, errors);
             let Some(expected_field_type) = known_fields.get(lookup_field) else {
                 errors.push(format!("unknown field {} on struct {}", lookup_field, name));
                 let _ = infer_syntax_expr(&field.value, locals, ctx, subst, errors);
@@ -91,6 +130,7 @@ pub(super) fn infer_syntax_record_construct(
                 errors,
             );
         }
+        supplied.require(known_fields.keys(), errors);
     } else {
         for field in &expr.fields {
             let _ = infer_syntax_expr(&field.value, locals, ctx, subst, errors);
@@ -152,8 +192,7 @@ fn check_record_construct_field_value(
     } = identity;
     let expected_expanded = expand_type_aliases(expected, ctx.aliases);
     let actual =
-        infer_contextual_function_value(value, &expected_expanded, locals, ctx, subst, errors)
-            .unwrap_or_else(|| infer_syntax_expr(value, locals, ctx, subst, errors));
+        infer_syntax_expr_in_context(value, Some(&expected_expanded), locals, ctx, subst, errors);
     let actual_expanded = expand_type_aliases(&actual, ctx.aliases);
     if let Err(message) = unify(&expected_expanded, &actual_expanded, subst) {
         errors.push(format!(
@@ -583,26 +622,8 @@ pub(super) fn contextual_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferC
     }
 }
 
-/// Infers `Module.function` against an expected function value type.
-///
-/// Inputs:
-/// - `expr`: syntax-output field access that may be an imported module-member
-///   function value.
-/// - `expected`: expected contextual type, normally a call parameter type.
-/// - `ctx`, `subst`, and `errors`: active expression inference state.
-///
-/// Output:
-/// - `Some(Type::Function)` when the member reference resolves to exactly one
-///   public provider signature compatible with `expected`.
-/// - `Some(Type::Dynamic)` when the receiver is an imported module alias but
-///   the member is missing, unparsable, or ambiguous in the expected context.
-/// - `None` when the expression is ordinary value field access or the expected
-///   type is not a function value.
-///
-/// Transformation:
-/// - Resolves the module alias, parses public member signatures, instantiates
-///   each candidate, and uses ordinary type unification to select the candidate
-///   that matches the contextual function type.
+/// Resolve local, selected and qualified references against the same
+/// contextual signature before committing the chosen substitutions.
 pub(super) fn infer_contextual_function_value(
     expr: &SyntaxExprOutput,
     expected: &Type,
@@ -611,64 +632,72 @@ pub(super) fn infer_contextual_function_value(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
-    let Type::Function {
+    let (Type::Function {
         params: expected_params,
         ..
-    } = expected
+    }
+    | Type::Callable {
+        params: expected_params,
+        ..
+    }) = expected
     else {
         return None;
     };
-    if let Some(scheme) = values::constrained_reference(expr, locals, ctx) {
-        return match values::contextual_candidate(
-            &scheme,
-            expr.text.as_deref()?,
-            expected,
-            ctx,
-            subst,
-        ) {
-            Ok(ty) => ty,
-            Err(message) => {
-                errors.push(message);
-                Some(Type::Dynamic)
-            }
+    let member = expr.text.as_deref()?;
+    let (label, schemes, module, function) = if let Some(schemes) =
+        values::contextual_reference(expr, locals, ctx)
+    {
+        let (module, function) = match ctx.function_imports.get(member).map(Vec::as_slice) {
+            Some([target]) => (target.module.as_str(), target.function.as_str()),
+            None => (ctx.current_module, member),
+            Some(_) => return None,
         };
-    }
-    if !matches!(expr.kind, SyntaxExprKind::FieldAccess) || expr.children.len() != 1 {
-        return None;
-    }
-
-    let module_alias = syntax_field_access_receiver_name(expr)?;
-    let resolved_module = ctx.module_aliases.get(module_alias)?;
-    let member = expr.text.as_deref().unwrap_or_default();
-    let Some(interface) = ctx.interface_map.get(resolved_module) else {
-        errors.push(format!(
-            "cannot find interface for imported module `{}`",
-            resolved_module
-        ));
-        return Some(Type::Dynamic);
-    };
-
-    let signatures = unique_public_member_signatures(interface, member);
-    if signatures.is_empty() {
-        errors.push(format!(
-            "module `{}` has no exported function `{}`",
-            resolved_module, member
-        ));
-        return Some(Type::Dynamic);
-    }
-
-    let mut bound_failure = None;
-    let mut selected = Vec::new();
-    for signature in signatures {
-        let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        (
+            format!("function value `{member}`"),
+            schemes,
+            module,
+            function,
+        )
+    } else {
+        if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
+            return None;
+        }
+        let module_alias = syntax_field_access_receiver_name(expr)?;
+        let resolved_module = ctx.module_aliases.get(module_alias)?;
+        let Some(interface) = ctx.interface_map.get(resolved_module) else {
             errors.push(format!(
-                "cannot parse imported function signature {}.{} / {}",
-                resolved_module,
-                member,
-                signature.params.len()
+                "cannot find interface for imported module `{resolved_module}`"
             ));
             return Some(Type::Dynamic);
         };
+        let signatures = unique_public_member_signatures(interface, member);
+        if signatures.is_empty() {
+            errors.push(format!(
+                "module `{resolved_module}` has no exported function `{member}`"
+            ));
+            return Some(Type::Dynamic);
+        }
+        let mut schemes = Vec::with_capacity(signatures.len());
+        for signature in signatures {
+            let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+                errors.push(format!(
+                    "cannot parse imported function signature {resolved_module}.{member} / {}",
+                    signature.params.len()
+                ));
+                return Some(Type::Dynamic);
+            };
+            schemes.push(scheme);
+        }
+        (
+            format!("module-member function value `{module_alias}.{member}`"),
+            schemes,
+            resolved_module.as_str(),
+            member,
+        )
+    };
+    let mut bound_failure = None;
+    let mut selected = Vec::new();
+    for scheme in schemes {
         let mut trial = subst.clone();
         match values::contextual_candidate(&scheme, member, expected, ctx, &mut trial) {
             Ok(Some(candidate)) => selected.push((candidate, trial)),
@@ -682,9 +711,16 @@ pub(super) fn infer_contextual_function_value(
     match selected.len() {
         1 => {
             let (candidate, trial_subst) = selected.pop().expect("selected length was checked");
-            crate::terlan_typeck::checked_receiver_calls::record_member_arity(
+            use crate::terlan_typeck::checked_receiver_calls::{
+                record_function_value, FunctionValue,
+            };
+            record_function_value(
                 expr,
-                expected_params.len(),
+                FunctionValue {
+                    module: module.to_owned(),
+                    function: function.to_owned(),
+                    arity: expected_params.len(),
+                },
             );
             *subst = trial_subst;
             Some(candidate)
@@ -695,18 +731,14 @@ pub(super) fn infer_contextual_function_value(
                 return Some(Type::Dynamic);
             }
             errors.push(format!(
-                "module-member function value `{}.{}` does not match expected {}",
-                module_alias,
-                member,
+                "{label} does not match expected {}",
                 pretty_type(expected)
             ));
             Some(Type::Dynamic)
         }
         _ => {
             errors.push(format!(
-                "module-member function value `{}.{}` is ambiguous for expected {}",
-                module_alias,
-                member,
+                "{label} is ambiguous for expected {}",
                 pretty_type(expected)
             ));
             Some(Type::Dynamic)

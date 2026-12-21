@@ -8,6 +8,9 @@ mod alias_imports;
 #[path = "import_test/call_locations.rs"]
 mod call_locations;
 #[cfg(test)]
+#[path = "import_test/generic_signatures.rs"]
+mod generic_signatures;
+#[cfg(test)]
 #[path = "import_test/imported_function_trait_bounds.rs"]
 mod imported_function_trait_bounds;
 #[cfg(test)]

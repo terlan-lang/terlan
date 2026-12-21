@@ -190,13 +190,8 @@ fn failure(detail: impl ToString) -> PhaseFailure {
 }
 
 fn install_observer(source: &Path, destination: &Path) -> Result<(), PhaseFailure> {
-    match std::fs::hard_link(source, destination) {
-        Ok(()) => return Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => (),
-        Err(error) => return Err(failure(error)),
-    }
-    // Fixtures and externally located target directories may span filesystems.
-    // Reserve the destination exclusively and stream within the executable budget.
+    // Other validation owners may be hashing this executable concurrently.
+    // Always install an independent inode, even on the same filesystem.
     use std::io::Read;
     let source = std::fs::File::open(source).map_err(failure)?;
     let metadata = source.metadata().map_err(failure)?;

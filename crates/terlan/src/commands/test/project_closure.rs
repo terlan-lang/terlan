@@ -38,15 +38,32 @@ pub(super) fn prepare_project_source_interface_closure(
     test_path: &str,
     test_source: &str,
 ) -> Result<bool, String> {
+    prepare_test_interface_closure(context, state, [(test_path, test_source)])
+}
+
+/// Resolve one union of the selected modules' dependencies, whether the
+/// selector was a single file, a directory or a group of explicit paths.
+pub(super) fn prepare_test_interface_closure<'a>(
+    context: &TestProjectContext,
+    state: &CliState,
+    tests: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<bool, String> {
     let started = Instant::now();
-    let syntax = crate::formal_pipeline::parse_source_as_syntax_output(test_path, test_source)
-        .map_err(|error| {
-            crate::formal_pipeline::render_source_parse_error(
-                test_path,
-                &error,
-                state.diagnostic_format,
-            )
-        })?;
+    let mut dependencies = BTreeSet::new();
+    let mut entries = Vec::new();
+    for (path, source) in tests {
+        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(path, source).map_err(
+            |error| {
+                crate::formal_pipeline::render_source_parse_error(
+                    path,
+                    &error,
+                    state.diagnostic_format,
+                )
+            },
+        )?;
+        dependencies.extend(syntax_module_dependencies(&syntax));
+        entries.push((syntax.module_name, source));
+    }
     let mut sources = Vec::new();
     let mut seen_sources = BTreeSet::new();
     let mut discovered = 0_usize;
@@ -73,7 +90,7 @@ pub(super) fn prepare_project_source_interface_closure(
 
     let sources = SourceModuleIndex::new(sources).map_err(|error| error.to_string())?;
     let (selected_sources, inputs) =
-        focused_cache::reachable(&sources, syntax_module_dependencies(&syntax), state)?;
+        focused_cache::reachable(&sources, dependencies.into_iter().collect(), state)?;
     // Reconcile only after successful discovery and closure validation.
     // A live sibling need not be imported by this test.
     let inventory = seen_sources.into_iter().map(|(name, _)| name).collect();
@@ -97,13 +114,13 @@ pub(super) fn prepare_project_source_interface_closure(
         );
     }
     inputs.validate().map_err(|error| error.to_string())?;
-    let current =
-        crate::commands::interface_cache::read_manifest(&context.cache_dir, &syntax.module_name)
-            .is_some_and(|manifest| {
-                manifest.source_hash
-                    == crate::commands::artifacts::fingerprint(test_source.as_bytes())
-            });
-    Ok(current)
+    Ok(entries.into_iter().all(|(module, source)| {
+        crate::commands::interface_cache::read_manifest(&context.cache_dir, &module).is_some_and(
+            |manifest| {
+                manifest.source_hash == crate::commands::artifacts::fingerprint(source.as_bytes())
+            },
+        )
+    }))
 }
 
 fn syntax_module_dependencies(syntax: &crate::terlan_syntax::SyntaxModuleOutput) -> Vec<String> {

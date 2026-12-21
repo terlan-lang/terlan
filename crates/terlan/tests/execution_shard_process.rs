@@ -378,7 +378,8 @@ fn native_test_keeps_its_generation_across_toolchain_publication() {
         } else {
             bin.clone()
         };
-        fs::hard_link(compiler, original.join("terlc")).unwrap();
+        // Publishing a new generation must leave the shared compiler inode untouched.
+        fs::copy(compiler, original.join("terlc")).unwrap();
         script(
             &original.join("terlan-vm"),
             r#"

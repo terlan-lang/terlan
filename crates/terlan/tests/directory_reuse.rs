@@ -101,3 +101,156 @@ fn non_unicode_budget_settings_are_not_treated_as_missing() {
         String::from_utf8_lossy(&valid.stderr)
     );
 }
+
+#[test]
+fn invalid_coverage_root_stops_before_building_or_running_tests() {
+    for paths in [
+        &["tests/FirstTest.terl"][..],
+        &["tests"][..],
+        &["tests/FirstTest.terl", "tests/SecondTest.terl"][..],
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let tests = root.path().join("tests");
+        fs::create_dir(&tests).unwrap();
+        for name in ["FirstTest", "SecondTest"] {
+            fs::write(
+                tests.join(format!("{name}.terl")),
+                format!("module tests.{name}.\n@test\npub check(): Bool -> true.\n"),
+            )
+            .unwrap();
+        }
+        let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root.path())
+            .args(["--cache-dir", "cache", "test"])
+            .args(paths)
+            .args([
+                "--coverage-source",
+                "tests/FirstTest.terl",
+                "--coverage-source",
+                "missing.terl",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(1), "{log}");
+        assert!(
+            log.contains("test.coverage.path") && log.contains("missing.terl"),
+            "{log}"
+        );
+        assert!(!String::from_utf8_lossy(&result.stdout).contains("test check ..."));
+        assert!(!root.path().join("_build").exists());
+        assert!(!root.path().join("cache/native-aot").exists());
+    }
+}
+
+#[test]
+fn coverage_counts_unreachable_sources_for_file_and_directory_selectors() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/app")).unwrap();
+    fs::create_dir_all(root.join("tests/app")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/Used.terl"),
+        "module app.Used.\npub answer(): Int -> 42.\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/Unused.terl"),
+        "module app.Unused.\npub other(): Int -> 17.\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/app/UsedTest.terl"),
+        "module app.UsedTest.\nimport app.Used.{answer}.\n@test\npub reads(): Bool -> answer() == 42.\n",
+    )
+    .unwrap();
+    for selector in ["tests/app", "tests/app/UsedTest.terl"] {
+        for (scope, passed, count) in [
+            ("src/app/Used.terl", true, "1/1"),
+            ("src/app", false, "1/2"),
+        ] {
+            let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(root)
+                .args([
+                    "--cache-dir",
+                    "cache",
+                    "test",
+                    selector,
+                    "--coverage-source",
+                    scope,
+                    "--coverage-threshold",
+                    "100",
+                ])
+                .output()
+                .unwrap();
+            let log = format!(
+                "{}{}",
+                String::from_utf8_lossy(&result.stdout),
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(result.status.success(), passed, "{log}");
+            assert!(
+                log.contains(&format!("Terlan declaration coverage: {count} ")),
+                "{log}"
+            );
+            assert_eq!(log.contains("app.Unused.other/0"), !passed, "{log}");
+        }
+    }
+}
+
+#[test]
+fn focused_suite_prepares_the_union_of_selected_test_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/app")).unwrap();
+    fs::create_dir_all(root.join("tests/app")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    for (name, value) in [("First", 1), ("Second", 2)] {
+        fs::write(
+            root.join(format!("src/app/{name}.terl")),
+            format!("module app.{name}.\npub answer(): Int -> {value}.\n"),
+        )
+        .unwrap();
+        fs::write(
+            root.join(format!("tests/app/{name}Test.terl")),
+            format!("module app.{name}Test.\nimport app.{name}.{{answer}}.\n@test\npub reads(): Bool -> answer() == {value}.\n"),
+        ).unwrap();
+    }
+    fs::write(
+        root.join("src/app/Outside.terl"),
+        "module app.Outside.\npub broken(",
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(root)
+        .args([
+            "--cache-dir",
+            "cache",
+            "test",
+            "tests",
+            "--coverage-source",
+            "src/app/First.terl",
+            "--coverage-source",
+            "src/app/Second.terl",
+            "--coverage-threshold",
+            "100",
+        ])
+        .output()
+        .unwrap();
+    let log = format!(
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(result.status.success(), "{log}");
+    assert!(log.contains("Terlan declaration coverage: 2/2 "), "{log}");
+}

@@ -1,6 +1,7 @@
 use super::*;
 mod arguments;
 mod callback_arguments;
+pub(super) use callback_arguments::defer_argument;
 mod default_struct_constructor;
 mod direct;
 mod function_value;
@@ -76,12 +77,17 @@ pub(super) fn infer_syntax_call_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let contextual = |arg: &SyntaxExprOutput| {
-        callback_arguments::needs_context(arg)
-            || super::construction::contextual_module_member(arg, ctx)
-            || values::constrained_reference(arg, locals, ctx).is_some()
-    };
-    let needs_context = expr.children.iter().skip(1).any(contextual);
+    // Lowercase module names parse as field accesses. Normalize an
+    // unshadowed provider before inferring either receiver or arguments.
+    let qualified = qualified_field_call(expr, locals, ctx);
+    let expr = qualified.as_ref().unwrap_or(expr);
+    let deferred = expr
+        .children
+        .iter()
+        .skip(1)
+        .map(|arg| callback_arguments::defer_argument(arg, locals, ctx))
+        .collect::<Vec<_>>();
+    let needs_context = deferred.contains(&true);
     let infer_receiver = |subst: &mut HashMap<TypeVarId, Type>, errors: &mut Vec<String>| {
         let before = errors.len();
         let ty = syntax_call_receiver(expr)
@@ -89,7 +95,7 @@ pub(super) fn infer_syntax_call_expr(
         (ty, errors.len() > before)
     };
     let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
-    let mut arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
+    let mut arg_types = infer_syntax_call_arg_types(expr, &deferred, locals, ctx, subst, errors);
     let (receiver_type, diagnosed) =
         contextual_receiver.unwrap_or_else(|| infer_receiver(subst, errors));
     // Recovery from a failed receiver must not select a second provider.
@@ -117,10 +123,7 @@ pub(super) fn infer_syntax_call_expr(
                 .as_ref()
                 .and_then(|all| all.get(index))
                 .map(|ty| apply_subst(ty, &evidence));
-            if callback_arguments::needs_context(arg)
-                || super::construction::contextual_module_member(arg, ctx)
-                || values::constrained_reference(arg, locals, ctx).is_some()
-            {
+            if deferred[index] {
                 let before = errors.len();
                 let actual = infer_syntax_expr_in_context(
                     arg,
@@ -155,6 +158,34 @@ pub(super) fn infer_syntax_call_expr(
     )
 }
 
+fn qualified_field_call(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+) -> Option<SyntaxExprOutput> {
+    let receiver = syntax_call_receiver(expr)?;
+    let name = receiver.text.as_deref()?;
+    if receiver.kind != SyntaxExprKind::Var || locals.contains_key(name) {
+        return None;
+    }
+    let module = ctx.module_aliases.get(name)?;
+    // A selected singleton is a value even if it also names a namespace.
+    if infer_singleton_alias_value(name, ctx).is_some() {
+        return None;
+    }
+    use crate::terlan_typeck::checked_receiver_calls::{record_function_value, FunctionValue};
+    let callee = expr.children.first()?;
+    let target = FunctionValue {
+        module: module.clone(),
+        function: callee.text.clone()?,
+        arity: expr.arity,
+    };
+    let mut call = expr.clone();
+    target.qualify_call(&mut call);
+    record_function_value(callee, target);
+    Some(call)
+}
+
 fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
     if expr.remote.is_some() {
         return None;
@@ -182,6 +213,7 @@ fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
 ///   inference.
 fn infer_syntax_call_arg_types(
     expr: &SyntaxExprOutput,
+    deferred: &[bool],
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -193,10 +225,7 @@ fn infer_syntax_call_arg_types(
         .skip(1)
         .enumerate()
         .map(|(index, arg)| {
-            if callback_arguments::needs_context(arg)
-                || super::construction::contextual_module_member(arg, ctx)
-                || values::constrained_reference(arg, locals, ctx).is_some()
-            {
+            if deferred[index] {
                 return Type::Dynamic;
             }
             if arg.kind == SyntaxExprKind::Var {
@@ -450,9 +479,7 @@ fn infer_syntax_call_with_arg_types(
                     return value;
                 }
             }
-            // Only field assignments initialize the representation. A positional
-            // call delegates to an explicit constructor, even inside its owner.
-            if arg_types.is_empty() || expr.arg_names.iter().any(Option::is_some) {
+            if uses_struct_fields(function_name, arg_types.len(), &expr.arg_names, ctx) {
                 if let Some(constructed) = infer_default_struct_constructor_call(
                     function_name,
                     &expr.type_args,
@@ -483,27 +510,6 @@ fn infer_syntax_call_with_arg_types(
                     .get(module)
                     .map(|interface| (module, interface))
             }) {
-                if let Some(schemes) = parse_interface_constructor_schemes(
-                    interface
-                        .constructors
-                        .get(&imported.name)
-                        .map(Vec::as_slice),
-                    interface,
-                    ctx.aliases,
-                ) {
-                    if let Some(constructed) = infer_constructor_schemes(
-                        function_name,
-                        &schemes,
-                        arg_types,
-                        expr,
-                        ctx,
-                        subst,
-                        errors,
-                    ) {
-                        let interface_aliases = interface_type_aliases(interface);
-                        return expand_type_aliases(&constructed, &interface_aliases);
-                    }
-                }
                 if module != ctx.current_module && interface.opaque_types.contains(&imported.name) {
                     errors.push(format!(
                         "cannot construct opaque type {}.{} outside defining module",

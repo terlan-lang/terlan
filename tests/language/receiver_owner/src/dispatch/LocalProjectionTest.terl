@@ -7,7 +7,7 @@ pub struct Step[S] {
     value: S,
 }.
 
-pub (step: Step[S]) current_state[S](): S ->
+pub (step: Step[S]) current_state(): S ->
     step.value.
 
 pub struct Node {

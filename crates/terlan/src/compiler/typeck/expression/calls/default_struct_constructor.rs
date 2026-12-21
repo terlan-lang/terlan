@@ -1,5 +1,25 @@
 use super::*;
 
+/// Field context and call resolution must agree inside constructor bodies.
+/// An empty call delegates when an overload accepts zero arguments, including
+/// one with defaults. Otherwise validate the empty field list as usual.
+pub(super) fn uses_struct_fields(
+    name: &str,
+    arity: usize,
+    arg_names: &[Option<String>],
+    ctx: &ExprInferContext,
+) -> bool {
+    if !ctx.struct_fields.contains_key(name) {
+        return false;
+    }
+    let Some(constructors) = ctx.constructors.get(name) else {
+        return true;
+    };
+    ctx.current_constructor_target == Some(name)
+        && (arg_names.iter().any(Option::is_some)
+            || (arity == 0 && !constructors.iter().any(|scheme| scheme.accepts_arity(0))))
+}
+
 /// Infers the compiler-provided field-assignment constructor for a struct.
 ///
 /// Inputs:
@@ -53,7 +73,7 @@ pub(super) fn infer_default_struct_constructor_call(
             return Some(inferred);
         }
     }
-    let mut supplied = HashSet::new();
+    let mut supplied = construction::SuppliedFields::new(function_name);
 
     for (index, actual) in arg_types.iter().enumerate() {
         let Some(source_field_name) = arg_names.get(index).and_then(Option::as_deref) else {
@@ -64,11 +84,7 @@ pub(super) fn infer_default_struct_constructor_call(
             continue;
         };
         let (field_name, requested_private) = split_private_field_spelling(source_field_name);
-        if !supplied.insert(field_name.to_string()) {
-            errors.push(format!(
-                "duplicate field `{}` in struct constructor `{}`",
-                field_name, function_name
-            ));
+        if !supplied.insert(field_name, errors) {
             continue;
         }
 
@@ -100,14 +116,7 @@ pub(super) fn infer_default_struct_constructor_call(
         }
     }
 
-    for field_name in field_types.keys() {
-        if !supplied.contains(field_name) {
-            errors.push(format!(
-                "missing field `{}` in struct constructor `{}`",
-                field_name, function_name
-            ));
-        }
-    }
+    supplied.require(field_types.keys(), errors);
 
     Some(qualify_type_names(
         &Type::Named {

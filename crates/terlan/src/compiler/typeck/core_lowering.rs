@@ -474,7 +474,7 @@ fn canonicalize_core_selected_function_imports(
     module: &mut SyntaxModuleOutput,
     imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
 ) {
-    if imports.is_empty() {
+    if imports.is_empty() && !super::checked_receiver_calls::has_function_values() {
         return;
     }
 
@@ -564,11 +564,11 @@ fn canonicalize_imports_at_site(
     bound: &std::collections::HashSet<String>,
     invoked_arity: Option<usize>,
 ) {
-    if let Some((target, arity)) = imported_callee(expr, imports, bound, invoked_arity) {
+    if let Some(target) = imported_callee(expr, imports, bound, invoked_arity) {
         expr.kind = SyntaxExprKind::RemoteFunRef;
-        expr.remote = Some(target.module.clone());
-        expr.text = Some(target.function.clone());
-        expr.arity = arity;
+        expr.remote = Some(target.module);
+        expr.text = Some(target.function);
+        expr.arity = target.arity;
         expr.children.clear();
     }
     if expr.kind == SyntaxExprKind::Let {
@@ -611,6 +611,16 @@ fn canonicalize_imports_at_site(
             );
         }
         return;
+    }
+    if expr.kind == SyntaxExprKind::Call && expr.remote.is_none() {
+        if let Some(target) = expr
+            .children
+            .first()
+            .filter(|callee| callee.kind == SyntaxExprKind::FieldAccess)
+            .and_then(super::checked_receiver_calls::function_value)
+        {
+            target.qualify_call(expr);
+        }
     }
     // Checked direct calls already carry their canonical provider and argument order.
     let rewrite_call = expr.kind == SyntaxExprKind::Call

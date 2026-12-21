@@ -804,3 +804,25 @@ fn test_source_path_requires_test_suffix() {
     assert!(!is_test_source_path("std/core/Bool.terl"));
     assert!(!is_test_source_path("std/core/BoolTest.md"));
 }
+
+#[test]
+fn only_unfiltered_directory_coverage_needs_the_entire_project() {
+    for (options, complete) in [
+        (&["tests"][..], false),
+        (&["tests", "--coverage"][..], true),
+        (&["tests", "--coverage-threshold", "100"][..], true),
+        (&["tests", "--coverage-source", "src/app"][..], false),
+        (
+            &["tests", "--coverage", "--coverage-source", "src/app"][..],
+            false,
+        ),
+    ] {
+        let parsed = parse_test_args(&args(options)).unwrap();
+        assert!(!parsed.requires_complete_project(false), "{options:?}");
+        assert_eq!(
+            parsed.requires_complete_project(true),
+            complete,
+            "{options:?}"
+        );
+    }
+}

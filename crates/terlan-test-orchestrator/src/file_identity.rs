@@ -166,7 +166,7 @@ fn visit_file(
         }
         read += count as u64;
         if read > before.len() {
-            return Err(failure("input grew while being hashed"));
+            return Err(path_failure(path, "input grew while being hashed"));
         }
         digest.update(&buffer[..count]);
         if let Some(second) = second_digest.as_deref_mut() {
@@ -184,7 +184,7 @@ fn visit_file(
             &fs::metadata(path).map_err(|error| path_failure(path, error))?,
         )
     {
-        return Err(failure("input changed while being hashed"));
+        return Err(path_failure(path, "input changed while being hashed"));
     }
     Ok(read)
 }
@@ -194,7 +194,7 @@ fn regular_file(path: &Path) -> Result<File, PhaseFailure> {
         .map_err(|error| path_failure(path, error))?
         .is_file()
     {
-        return Err(failure("input is not a regular file"));
+        return Err(path_failure(path, "input is not a regular file"));
     }
     // NONBLOCK prevents a concurrently substituted FIFO from hanging open.
     #[cfg(unix)]

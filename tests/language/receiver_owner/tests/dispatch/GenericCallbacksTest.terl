@@ -80,11 +80,11 @@ impl Source[Int] for Constant {
         source.value.
 }.
 
-(source: Generator[T]) mapped[T](change: (T) -> T): Generator[T] ->
+(source: Generator[T]) mapped(change: (T) -> T): Generator[T] ->
     let next = source.next;
     Generator[T](next = (index: Int) -> change(next(index))).
 
-(source: Generator[T]) sequence[T](indices: List[Int]): List[T] ->
+(source: Generator[T]) sequence(indices: List[Int]): List[T] ->
     let next = source.next;
     [next(index) | index <- indices].
 

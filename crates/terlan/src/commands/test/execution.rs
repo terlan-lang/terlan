@@ -78,7 +78,7 @@ pub(super) struct TestCompiledModule {
 ///   compiler path, discovers `@test` declarations, and executes them against
 ///   the selected test target without starting another compiler process.
 pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
-    let args = match parse_test_args(&cmd.args) {
+    let mut args = match parse_test_args(&cmd.args) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
@@ -86,6 +86,13 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    // Resolve every explicit root before either path can start services,
+    // publish interfaces, build executables or run user code.
+    if let Err(message) = super::coverage::resolve_explicit_roots(&mut args.coverage_sources) {
+        eprintln!("{message}");
+        return ExitCode::FAILURE;
+    }
 
     let paths = std::iter::once(args.path.clone())
         .chain(args.additional_paths.iter().cloned())

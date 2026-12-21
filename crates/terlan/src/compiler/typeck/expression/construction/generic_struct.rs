@@ -19,15 +19,12 @@ pub(in super::super) fn infer_generic_struct_construction(
     }
 
     let field_types = scheme.fields.iter().cloned().collect::<HashMap<_, _>>();
-    let mut supplied = HashSet::new();
+    let mut supplied = SuppliedFields::new(name);
     let mut params = Vec::with_capacity(arguments.len());
     let mut args = Vec::with_capacity(arguments.len());
     for (source_name, actual) in arguments {
         let (field_name, requested_private) = split_private_field_spelling(source_name);
-        if !supplied.insert(field_name.to_string()) {
-            errors.push(format!(
-                "duplicate field `{field_name}` in struct constructor `{name}`"
-            ));
+        if !supplied.insert(field_name, errors) {
             continue;
         }
         let Some(expected) = field_types.get(field_name) else {
@@ -47,14 +44,7 @@ pub(in super::super) fn infer_generic_struct_construction(
         params.push(expected.clone());
         args.push(actual.clone());
     }
-    for (field_name, _) in &scheme.fields {
-        if !supplied.contains(field_name) {
-            errors.push(format!(
-                "missing field `{field_name}` in struct constructor `{name}`"
-            ));
-        }
-    }
-    if params.len() != arguments.len() || supplied.len() != scheme.fields.len() {
+    if !supplied.require(field_types.keys(), errors) || params.len() != arguments.len() {
         return Some(Type::Dynamic);
     }
 
@@ -79,4 +69,89 @@ pub(in super::super) fn infer_generic_struct_construction(
                 Type::Dynamic
             }),
     )
+}
+
+/// Named arguments and raw record fields share a single instantiation of
+/// the struct parameters, in the order the caller provided the fields.
+pub(in super::super) fn contextual_field_types<'a, 'b>(
+    name: &str,
+    names: impl Iterator<Item = Option<&'a str>>,
+    arguments: impl Iterator<Item = Option<&'b Type>> + Clone,
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    let generic = ctx.struct_schemes.get(name);
+    let params = names
+        .map(|key| {
+            let (field, _) = split_private_field_spelling(key?);
+            match generic {
+                Some(scheme) => scheme
+                    .fields
+                    .iter()
+                    .find(|(key, _)| key == field)
+                    .map(|(_, ty)| ty.clone()),
+                None => ctx.struct_fields.get(name)?.get(field).cloned(),
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let scheme = FunctionScheme {
+        params,
+        ret: Type::Named {
+            module: None,
+            name: name.to_owned(),
+            args: generic
+                .into_iter()
+                .flat_map(|s| s.params.iter().copied().map(Type::Var))
+                .collect(),
+        },
+        generic_params: generic
+            .map(|s| s.generic_params.clone())
+            .unwrap_or_default(),
+        bounds: generic.map(|s| s.bounds.clone()).unwrap_or_default(),
+        skip_inference: Vec::new(),
+    };
+    contextual_parameters(&scheme, arguments, type_args, ctx, subst)
+}
+
+pub(super) fn infer_field_arguments(
+    expr: &SyntaxExprOutput,
+    name: &str,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Vec<(String, Type)> {
+    let known = expr
+        .fields
+        .iter()
+        .map(|field| {
+            (!calls::defer_argument(&field.value, locals, ctx))
+                .then(|| infer_syntax_expr(&field.value, locals, ctx, subst, errors))
+        })
+        .collect::<Vec<_>>();
+    let contracts = if known.iter().any(Option::is_none) {
+        contextual_field_types(
+            name,
+            expr.fields.iter().map(|field| Some(field.key.as_str())),
+            known.iter().map(Option::as_ref),
+            &expr.type_args,
+            ctx,
+            subst,
+        )
+    } else {
+        None
+    };
+    expr.fields
+        .iter()
+        .zip(known)
+        .enumerate()
+        .map(|(index, (field, known))| {
+            let actual = known.unwrap_or_else(|| {
+                let expected = contracts.as_ref().and_then(|types| types.get(index));
+                infer_syntax_expr_in_context(&field.value, expected, locals, ctx, subst, errors)
+            });
+            (field.key.clone(), actual)
+        })
+        .collect()
 }

@@ -13,6 +13,63 @@ use crate::terlan_typeck::{
     ConstructorScheme, ExprInferContext, Type, TypeAlias, TypeVarId,
 };
 
+impl ConstructorScheme {
+    pub(super) fn accepts_arity(&self, arity: usize) -> bool {
+        arity >= self.min_arity && (self.vararg.is_some() || arity <= self.fixed_params.len())
+    }
+
+    /// Keep the same binder order and bounds for contextual hints and the
+    /// final call check. Every supplied variadic slot shares its element type.
+    pub(super) fn callable(&self, arity: usize) -> super::FunctionScheme {
+        let mut params = self.fixed_params.clone();
+        if let Some(element) = &self.vararg {
+            params.resize(arity.max(params.len() + 1), element.clone());
+        }
+        super::FunctionScheme {
+            skip_inference: Vec::new(),
+            params,
+            ret: self.ret.clone(),
+            generic_params: self.generic_params.clone(),
+            bounds: self.bounds.clone(),
+        }
+    }
+}
+
+pub(super) fn imported_constructor_schemes<'a>(
+    name: &str,
+    ctx: &'a ExprInferContext<'_>,
+) -> Option<(&'a super::ModuleInterface, Vec<ConstructorScheme>)> {
+    let imported = ctx.constructor_aliases.get(name)?;
+    let interface = ctx.interface_map.get(imported.module.as_deref()?)?;
+    let schemes = parse_interface_constructor_schemes(
+        interface
+            .constructors
+            .get(&imported.name)
+            .map(Vec::as_slice),
+        interface,
+        ctx.aliases,
+    )?;
+    Some((interface, schemes))
+}
+
+pub(super) fn remote_constructor_schemes<'a>(
+    interface: &'a super::ModuleInterface,
+    function: &'a str,
+    ctx: &ExprInferContext<'_>,
+) -> Option<(&'a str, Vec<ConstructorScheme>)> {
+    let name = if function == "new" {
+        super::interface_default_constructor_name(interface, &interface.module).unwrap_or(function)
+    } else {
+        function
+    };
+    let schemes = parse_interface_constructor_schemes(
+        interface.constructors.get(name).map(Vec::as_slice),
+        interface,
+        ctx.aliases,
+    )?;
+    Some((name, schemes))
+}
+
 /// Infers a constructor call from explicit constructors or alias constructors.
 ///
 /// Inputs:
@@ -45,28 +102,13 @@ pub(super) fn infer_constructor_call(
 
     // An imported explicit constructor owns construction authority before an
     // imported transparent alias can suggest a physical initializer shape.
-    if let Some(imported) = ctx.constructor_aliases.get(name) {
-        if let Some(interface) = imported
-            .module
-            .as_deref()
-            .and_then(|module| ctx.interface_map.get(module))
-        {
-            if let Some(schemes) = parse_interface_constructor_schemes(
-                interface
-                    .constructors
-                    .get(&imported.name)
-                    .map(Vec::as_slice),
-                interface,
-                ctx.aliases,
-            ) {
-                let constructed =
-                    infer_constructor_schemes(name, &schemes, args, call, ctx, subst, errors)?;
-                return Some(expand_type_aliases(
-                    &constructed,
-                    &interface_type_aliases(interface),
-                ));
-            }
-        }
+    if let Some((interface, schemes)) = imported_constructor_schemes(name, ctx) {
+        let constructed =
+            infer_constructor_schemes(name, &schemes, args, call, ctx, subst, errors)?;
+        return Some(expand_type_aliases(
+            &constructed,
+            &interface_type_aliases(interface),
+        ));
     }
 
     let schemes = alias_constructor_call_schemes(name, ctx.aliases)?;
@@ -115,18 +157,7 @@ pub(super) fn infer_constructor_schemes(
                 .chain(std::iter::once(&instantiated.ret)),
         );
         let mut trial_subst = subst.clone();
-        let function_scheme = super::FunctionScheme {
-            skip_inference: Vec::new(),
-            params: instantiated
-                .fixed_params
-                .iter()
-                .cloned()
-                .chain(instantiated.vararg.iter().cloned())
-                .collect(),
-            ret: instantiated.ret.clone(),
-            generic_params: instantiated.generic_params.clone(),
-            bounds: instantiated.bounds.clone(),
-        };
+        let function_scheme = instantiated.callable(args.len());
         // Constructor type arguments name the owner's binders. Clause-local
         // trait witnesses are inferred from values and checked below.
         let owner;

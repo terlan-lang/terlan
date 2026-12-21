@@ -718,3 +718,10 @@ pub check(): Bool ->
         and named_entry(false).state == Closed.
 "#]);
 }
+
+#[test]
+fn empty_delegation_executes_the_selected_constructor_in_native_code() {
+    check_sources(&[include_str!(
+        "../../../../../../tests/language/ConstructorDelegationTest.terl"
+    )]);
+}

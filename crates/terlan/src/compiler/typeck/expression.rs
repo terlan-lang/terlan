@@ -367,17 +367,11 @@ pub(super) fn infer_syntax_expr_in_context(
                 return Type::Bool;
             }
             let inferred = infer_syntax_var(name, locals, ctx, errors);
-            // An unresolved value must not become Dynamic and escape into
-            // a native capture. Overload selection can still resolve a
-            // declared function when its expected signature is known.
+            // The import map includes type names and unresolved selections.
+            // Only a resolved value supplies evidence for expression typing.
             if inferred.is_none()
                 && !is_reserved_lowercase_unit_spelling(name)
                 && !is_reserved_uppercase_bool_literal_spelling(name)
-                && !ctx.function_imports.contains_key(name)
-                && !ctx
-                    .signatures
-                    .keys()
-                    .any(|(candidate, _)| candidate == name)
             {
                 errors.push(format!(
                     "unknown value `{name}`; import or declare it before use"
@@ -396,73 +390,10 @@ pub(super) fn infer_syntax_expr_in_context(
             }
             inferred
         }
-        SyntaxExprKind::Tuple => Type::Tuple(
-            expr.children
-                .iter()
-                .map(|item| infer_syntax_expr(item, locals, ctx, subst, errors))
-                .collect(),
-        ),
-        SyntaxExprKind::List => {
-            let inferred = expr
-                .children
-                .iter()
-                .map(|value| {
-                    widen_list_literal_element_type(infer_syntax_expr(
-                        value, locals, ctx, subst, errors,
-                    ))
-                })
-                .collect::<Vec<_>>();
-            Type::List(Box::new(normalize_union(inferred)))
-        }
-        SyntaxExprKind::ListCons => {
-            let head_type = expr
-                .children
-                .first()
-                .map(|head| infer_syntax_expr(head, locals, ctx, subst, errors))
-                .unwrap_or(Type::Dynamic);
-            if let Some(tail) = expr.children.get(1) {
-                let tail_type = infer_syntax_expr(tail, locals, ctx, subst, errors);
-                let expected_tail = Type::List(Box::new(head_type.clone()));
-                let mut unified_subst = subst.clone();
-                if let Err(message) = unify(&tail_type, &expected_tail, &mut unified_subst) {
-                    let tail_substituted = apply_subst(&tail_type, subst);
-                    let expected_substituted = apply_subst(&expected_tail, subst);
-                    let aliases_match = is_subtype_with_aliases(
-                        &tail_substituted,
-                        &expected_substituted,
-                        ctx.aliases,
-                    ) && is_subtype_with_aliases(
-                        &expected_substituted,
-                        &tail_substituted,
-                        ctx.aliases,
-                    );
-                    if !aliases_match {
-                        errors.push(format!("list cons tail {}", message));
-                    }
-                } else {
-                    *subst = unified_subst;
-                }
-            }
-            Type::List(Box::new(apply_subst(&head_type, subst)))
-        }
-        SyntaxExprKind::Array => {
-            let elem_type = normalize_union(
-                expr.children
-                    .iter()
-                    .map(
-                        |elem| match infer_syntax_expr(elem, locals, ctx, subst, errors) {
-                            Type::LiteralInt(_) => Type::Int,
-                            Type::LiteralAtom(_) => Type::Atom,
-                            other => other,
-                        },
-                    )
-                    .collect(),
-            );
-            Type::Array {
-                size: types::ArraySize::Known(expr.children.len()),
-                elem: Box::new(elem_type),
-            }
-        }
+        SyntaxExprKind::Tuple
+        | SyntaxExprKind::List
+        | SyntaxExprKind::ListCons
+        | SyntaxExprKind::Array => infer_sequence(expr, expected, locals, ctx, subst, errors),
         SyntaxExprKind::Index => infer_syntax_index(expr, locals, ctx, subst, errors),
         SyntaxExprKind::IndexAssign => infer_syntax_index_assign(expr, locals, ctx, subst, errors),
         SyntaxExprKind::Map => infer_syntax_map_expr(expr, &[], locals, ctx, subst, errors),
@@ -603,4 +534,119 @@ fn infer_syntax_map_expr(
             })
             .collect(),
     )
+}
+
+/// Project the declared shape into nested expressions. Infer each actual
+/// element independently so a contextual type cannot hide a mismatch.
+fn infer_sequence(
+    expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Type {
+    let context = expected.map(|ty| expand_type_aliases(&apply_subst(ty, subst), ctx.aliases));
+    let element = match expr.kind {
+        SyntaxExprKind::List | SyntaxExprKind::ListCons => {
+            context.as_ref().and_then(portable_list_element)
+        }
+        SyntaxExprKind::Array => match &context {
+            Some(Type::Array { elem, .. }) => Some(elem.as_ref()),
+            _ => None,
+        },
+        _ => None,
+    };
+    match expr.kind {
+        SyntaxExprKind::Tuple => {
+            let items = match &context {
+                Some(Type::Tuple(items)) if items.len() == expr.children.len() => items.as_slice(),
+                _ => &[],
+            };
+            Type::Tuple(
+                expr.children
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        infer_syntax_expr_in_context(
+                            item,
+                            items.get(index),
+                            locals,
+                            ctx,
+                            subst,
+                            errors,
+                        )
+                    })
+                    .collect(),
+            )
+        }
+        SyntaxExprKind::List => {
+            let inferred = expr
+                .children
+                .iter()
+                .map(|value| {
+                    widen_list_literal_element_type(infer_syntax_expr_in_context(
+                        value, element, locals, ctx, subst, errors,
+                    ))
+                })
+                .collect::<Vec<_>>();
+            Type::List(Box::new(normalize_union(inferred)))
+        }
+        SyntaxExprKind::ListCons => {
+            let [head, tail] = expr.children.as_slice() else {
+                errors.push("list cons requires a head and a tail".into());
+                return Type::Dynamic;
+            };
+            let head_type = infer_syntax_expr_in_context(head, element, locals, ctx, subst, errors);
+            let tail_type =
+                infer_syntax_expr_in_context(tail, context.as_ref(), locals, ctx, subst, errors);
+            // An empty tail has no element to constrain the head. This
+            // also applies to an empty list reached through a binding.
+            let resolved_tail = apply_subst(&tail_type, subst);
+            if matches!(portable_list_element(&resolved_tail), Some(Type::Never)) {
+                return Type::List(Box::new(widen_list_literal_element_type(apply_subst(
+                    &head_type, subst,
+                ))));
+            }
+            let expected_tail = Type::List(Box::new(head_type.clone()));
+            let mut unified_subst = subst.clone();
+            if let Err(message) = unify(&tail_type, &expected_tail, &mut unified_subst) {
+                let expected_substituted = apply_subst(&expected_tail, subst);
+                let aliases_match =
+                    is_subtype_with_aliases(&resolved_tail, &expected_substituted, ctx.aliases)
+                        && is_subtype_with_aliases(
+                            &expected_substituted,
+                            &resolved_tail,
+                            ctx.aliases,
+                        );
+                if !aliases_match {
+                    errors.push(format!("list cons tail {}", message));
+                }
+            } else {
+                *subst = unified_subst;
+            }
+            Type::List(Box::new(apply_subst(&head_type, subst)))
+        }
+        SyntaxExprKind::Array => {
+            let elem_type = normalize_union(
+                expr.children
+                    .iter()
+                    .map(|elem| {
+                        match infer_syntax_expr_in_context(
+                            elem, element, locals, ctx, subst, errors,
+                        ) {
+                            Type::LiteralInt(_) => Type::Int,
+                            Type::LiteralAtom(_) => Type::Atom,
+                            other => other,
+                        }
+                    })
+                    .collect(),
+            );
+            Type::Array {
+                size: types::ArraySize::Known(expr.children.len()),
+                elem: Box::new(elem_type),
+            }
+        }
+        _ => unreachable!("only sequence literals have element context"),
+    }
 }

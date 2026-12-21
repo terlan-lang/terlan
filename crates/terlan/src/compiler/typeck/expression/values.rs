@@ -30,9 +30,21 @@ pub(super) fn infer_syntax_var(
         .or_else(|| infer_singleton_alias_value(name, ctx))
         .or_else(|| infer_implicit_unit_value(name))
         .or_else(|| infer_implicit_type_value(name))
-        .or_else(|| {
-            let scheme = named_function_scheme(name, ctx)?;
-            Some(unconstrained_context(name, &scheme, ctx, errors))
+        .or_else(|| match named_function_schemes(name, ctx) {
+            Ok(schemes) => match schemes.as_slice() {
+                [] => None,
+                [scheme] => Some(unconstrained_context(name, scheme, ctx, errors)),
+                _ => {
+                    errors.push(format!(
+                        "function value `{name}` is ambiguous without an expected function type"
+                    ));
+                    Some(Type::Dynamic)
+                }
+            },
+            Err(message) => {
+                errors.push(message);
+                Some(Type::Dynamic)
+            }
         })
         .or_else(|| ctx.file_imports.get(name).map(|_| Type::Binary))
         .or_else(|| {
@@ -46,33 +58,49 @@ pub(super) fn infer_syntax_var(
 
 /// Keep the scheme, including the obligations on its parameters, until
 /// the caller supplies the callback domain and return type.
-fn named_function_scheme(name: &str, ctx: &ExprInferContext<'_>) -> Option<FunctionScheme> {
-    if let Some([target]) = ctx.function_imports.get(name).map(Vec::as_slice) {
+fn named_function_schemes(
+    name: &str,
+    ctx: &ExprInferContext<'_>,
+) -> Result<Vec<FunctionScheme>, String> {
+    if let Some(targets) = ctx.function_imports.get(name) {
+        let [target] = targets.as_slice() else {
+            return Err(format!("function value `{name}` has ambiguous imports"));
+        };
         let module = ctx
             .module_aliases
             .get(&target.module)
             .unwrap_or(&target.module);
-        let interface = ctx.interface_map.get(module)?;
-        let signatures = construction::unique_public_member_signatures(interface, &target.function);
-        let [signature] = signatures.as_slice() else {
-            return None;
+        let Some(interface) = ctx.interface_map.get(module) else {
+            return Ok(Vec::new());
         };
-        return parse_interface_signature(signature, interface, ctx.aliases);
+        return construction::unique_public_member_signatures(interface, &target.function)
+            .into_iter()
+            .map(|signature| {
+                parse_interface_signature(signature, interface, ctx.aliases).ok_or_else(|| {
+                    format!(
+                        "cannot parse imported function signature {module}.{} / {}",
+                        target.function,
+                        signature.params.len()
+                    )
+                })
+            })
+            .collect();
     }
-    let mut matches = ctx
+    Ok(ctx
         .signatures
         .iter()
         .filter(|((candidate, _), _)| candidate == name)
-        .flat_map(|(_, schemes)| schemes);
-    let scheme = matches.next()?;
-    matches.next().is_none().then(|| scheme.clone())
+        .flat_map(|(_, schemes)| schemes.iter().cloned())
+        .collect())
 }
 
-pub(super) fn constrained_reference(
+/// Defer both overloaded and bounded references until sibling arguments
+/// have supplied the expected callback type. Lexical values take precedence.
+pub(super) fn contextual_reference(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
-) -> Option<FunctionScheme> {
+) -> Option<Vec<FunctionScheme>> {
     if expr.kind != SyntaxExprKind::Var {
         return None;
     }
@@ -80,7 +108,12 @@ pub(super) fn constrained_reference(
     if locals.contains_key(name) || is_constructor_name(name) {
         return None;
     }
-    named_function_scheme(name, ctx).filter(|scheme| !scheme.bounds.is_empty())
+    let schemes = named_function_schemes(name, ctx).ok()?;
+    match schemes.as_slice() {
+        [] => None,
+        [scheme] if scheme.bounds.is_empty() => None,
+        _ => Some(schemes),
+    }
 }
 
 /// Without an expected callable type the scheme must hold for every

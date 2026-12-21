@@ -1,0 +1,67 @@
+module tests.language.ConstructorDelegationTest.
+
+struct Counter {
+    value: Int,
+}.
+
+constructor Counter {
+    (): Counter ->
+        Counter {value: 11};
+
+    (amount: Int): Counter ->
+        Counter().add(amount);
+
+    (_first: Int, _second: Int): Counter ->
+        Counter()
+}.
+
+struct Offset {
+    value: Int,
+}.
+
+constructor Offset {
+    (initial: Int = 17): Offset ->
+        Offset(value = initial);
+
+    (_first: Int, _second: Int): Offset ->
+        Offset()
+}.
+
+struct Bucket[T] {
+    size: Int,
+    values: List[T],
+}.
+
+constructor Bucket[T] {
+    (): Bucket[T] ->
+        Bucket {size: 12, values: []};
+
+    (entry: T): Bucket[T] ->
+        Bucket[T]().push(entry)
+}.
+
+struct Marker {
+}.
+
+struct Handle {
+}.
+
+constructor Handle {
+    (_id: Int): Handle ->
+        Handle()
+}.
+
+(counter: Counter) add(amount: Int): Counter ->
+    Counter {value: counter.value + amount}.
+
+(bucket: Bucket[T]) push(entry: T): Bucket[T] ->
+    Bucket {size: bucket.size + 1, values: [entry | bucket.values]}.
+
+@test
+pub check(): Bool ->
+    let direct = Counter(1, 2).value == 11;
+    let chained = Counter(7).value == 18;
+    let defaulted = Offset(1, 2).value == 17;
+    let generic = Bucket(8).size == 13 and Bucket("a").values == ["a"];
+    let empty = Marker() == Marker {} and Handle(1) == Handle {};
+    direct and chained and defaulted and generic and empty.

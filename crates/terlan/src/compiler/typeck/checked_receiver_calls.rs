@@ -41,53 +41,83 @@ impl CallSite {
 struct MemberSite {
     start: usize,
     end: usize,
-    alias: String,
+    alias: Option<String>,
     member: String,
 }
 
 impl MemberSite {
     fn new(expr: &SyntaxExprOutput) -> Option<Self> {
-        if expr.kind != SyntaxExprKind::FieldAccess || expr.span.start >= expr.span.end {
+        if expr.span.start >= expr.span.end {
             return None;
         }
         Some(Self {
             start: expr.span.start,
             end: expr.span.end,
-            alias: expr.children.first()?.text.clone()?,
+            alias: match expr.kind {
+                SyntaxExprKind::FieldAccess => Some(expr.children.first()?.text.clone()?),
+                SyntaxExprKind::Var => None,
+                _ => return None,
+            },
             member: expr.text.clone()?,
         })
     }
 }
 
-/// Keep the overload selected for a module function used as a value. A
-/// speculative check that disagrees cannot supply evidence for lowering.
-pub(super) fn record_member_arity(expr: &SyntaxExprOutput, arity: usize) {
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct FunctionValue {
+    pub(super) module: String,
+    pub(super) function: String,
+    pub(super) arity: usize,
+}
+
+impl FunctionValue {
+    /// Module-qualified calls must have identical call sites during
+    /// checking and lowering, including calls written with lowercase aliases.
+    pub(super) fn qualify_call(&self, call: &mut SyntaxExprOutput) {
+        let callee = &mut call.children[0];
+        callee.kind = SyntaxExprKind::Var;
+        callee.children.clear();
+        callee.text = Some(self.function.clone());
+        call.remote = Some(self.module.clone());
+    }
+}
+
+/// Keep the provider, original spelling and arity selected by the callback
+/// contract. Disagreeing speculative checks cannot justify a rewrite.
+pub(super) fn record_function_value(expr: &SyntaxExprOutput, value: FunctionValue) {
     ACTIVE.with(|active| {
         let mut active = active.borrow_mut();
         let (Some(calls), Some(site)) = (active.as_mut(), MemberSite::new(expr)) else {
             return;
         };
         calls
-            .member_arities
+            .function_values
             .entry(site)
             .and_modify(|previous| {
-                if *previous != Some(arity) {
+                if previous.as_ref() != Some(&value) {
                     *previous = None;
                 }
             })
-            .or_insert(Some(arity));
+            .or_insert(Some(value));
     });
 }
 
-pub(super) fn member_arity(expr: &SyntaxExprOutput) -> Option<usize> {
+pub(super) fn function_value(expr: &SyntaxExprOutput) -> Option<FunctionValue> {
     ACTIVE.with(|active| {
         active
             .borrow()
             .as_ref()?
-            .member_arities
-            .get(&MemberSite::new(expr)?)
-            .copied()
-            .flatten()
+            .function_values
+            .get(&MemberSite::new(expr)?)?
+            .clone()
+    })
+}
+
+pub(super) fn has_function_values() -> bool {
+    ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()
+            .is_some_and(|calls| !calls.function_values.is_empty())
     })
 }
 
@@ -101,7 +131,7 @@ pub(crate) struct ReceiverCalls {
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
     results: HashMap<ResultSite, Option<CoreType>>,
     pending_results: Vec<(ResultSite, Type)>,
-    member_arities: HashMap<MemberSite, Option<usize>>,
+    function_values: HashMap<MemberSite, Option<FunctionValue>>,
     trait_providers: HashMap<CallSite, Option<String>>,
     host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
     lowered_host_arrays: Vec<HostArrayArgument>,

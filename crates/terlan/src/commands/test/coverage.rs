@@ -12,6 +12,21 @@ use crate::runtime::native_image::debug::{
 #[path = "coverage/explicit.rs"]
 mod explicit;
 
+/// Keep the same canonical roots for all test files in the invocation.
+pub(super) fn resolve_explicit_roots(roots: &mut [PathBuf]) -> Result<(), String> {
+    for root in roots {
+        let path = canonical_path(root)?;
+        if !path.is_file() && !path.is_dir() {
+            return Err(format!(
+                "error[test.coverage.path]: expected a file or directory at `{}`",
+                root.display()
+            ));
+        }
+        *root = path;
+    }
+    Ok(())
+}
+
 /// Source identity shared by all native specializations of one declaration.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct DeclarationIdentity {

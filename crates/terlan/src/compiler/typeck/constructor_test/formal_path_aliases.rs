@@ -414,3 +414,27 @@ pub contents(s: Slot): Option[{payload}] -> s.
         );
     }
 }
+
+#[test]
+fn constructor_delegation_cannot_hide_missing_or_duplicate_fields() {
+    for (body, expected) in [
+        ("Pair()", "missing field `second`"),
+        ("Pair(first = n)", "missing field `second`"),
+        ("Pair {}", "missing field `second`"),
+        ("Pair {first: n}", "missing field `second`"),
+        (
+            "Pair {first: n, first: 2, second: n}",
+            "duplicate field `first`",
+        ),
+    ] {
+        let diagnostics = check_syntax_output(&format!(
+            "module shapes.Owner.
+             pub struct Pair {{ first: Int, second: Int }}.
+             pub constructor Pair {{ (n: Int): Pair -> {body} }}."
+        ));
+        assert!(
+            diagnostics.iter().any(|d| d.message.contains(expected)),
+            "{body}: {diagnostics:?}"
+        );
+    }
+}

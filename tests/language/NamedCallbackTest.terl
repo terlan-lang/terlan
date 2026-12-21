@@ -22,10 +22,10 @@ struct Other {
     code: Int,
 }.
 
-(input: Local[P]) take[P, T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
+(input: Local[P]) take[T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
     Batch[T](items = [build(input.source, count)]).
 
-(input: Shared[P]) take[P, T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
+(input: Shared[P]) take[T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
     Batch[T](items = [build(input.source, count + 1)]).
 
 item(label: String, index: Int): Item ->

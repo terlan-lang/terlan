@@ -31,6 +31,13 @@ pub(super) struct TestArgs {
 }
 
 impl TestArgs {
+    /// Unfiltered directory coverage needs the complete project. Explicit
+    /// roots already contribute every declaration through the source inventory,
+    /// including declarations missing from all reachable test images.
+    pub(super) fn requires_complete_project(&self, directory_input: bool) -> bool {
+        directory_input && self.coverage && self.coverage_sources.is_empty()
+    }
+
     /// Explicit filters own the denominator. Otherwise each project owns
     /// its source roots and standalone runs own all selected input paths.
     pub(super) fn coverage_roots(

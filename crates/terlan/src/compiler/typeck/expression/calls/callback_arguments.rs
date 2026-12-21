@@ -16,6 +16,50 @@ pub(super) fn needs_context(expr: &SyntaxExprOutput) -> bool {
         })
 }
 
+/// Defer only values that depend on a parameter contract. Nested calls
+/// supply their own context and must keep contributing sibling evidence.
+pub(in super::super) fn defer_argument(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    match expr.kind {
+        SyntaxExprKind::If | SyntaxExprKind::Case | SyntaxExprKind::Try | SyntaxExprKind::Let => {
+            let result = match expr.kind {
+                SyntaxExprKind::Let => expr.children.get(expr.arity),
+                SyntaxExprKind::Try if expr.clauses.is_empty() => expr.children.first(),
+                _ => None,
+            };
+            result.is_some_and(|body| defer_argument(body, locals, ctx))
+                || expr
+                    .clauses
+                    .iter()
+                    .chain(&expr.catch_clauses)
+                    .any(|clause| defer_argument(&clause.body, locals, ctx))
+        }
+        SyntaxExprKind::Sequence => expr
+            .children
+            .last()
+            .is_some_and(|value| defer_argument(value, locals, ctx)),
+        SyntaxExprKind::Tuple
+        | SyntaxExprKind::List
+        | SyntaxExprKind::ListCons
+        | SyntaxExprKind::Array => expr
+            .children
+            .iter()
+            .any(|child| defer_argument(child, locals, ctx)),
+        SyntaxExprKind::Map => expr
+            .fields
+            .iter()
+            .any(|field| defer_argument(&field.value, locals, ctx)),
+        _ => {
+            needs_context(expr)
+                || super::super::construction::contextual_module_member(expr, ctx)
+                || values::contextual_reference(expr, locals, ctx).is_some()
+        }
+    }
+}
+
 pub(super) fn parameters(
     expr: &SyntaxExprOutput,
     arguments: &[Type],
@@ -73,40 +117,27 @@ pub(super) fn parameters(
             return None;
         }
     }
-    // Named field initializers have no function symbol. Use their declared
-    // types before checking lambda bodies, in the caller's argument order.
-    if expr.remote.is_none()
-        && syntax_callee_is_var(expr)
-        && (!ctx.constructors.contains_key(name) || ctx.current_constructor_target == Some(name))
-        && ctx.struct_fields.contains_key(name)
-    {
-        let fields = &ctx.struct_fields[name];
-        let generic = ctx.struct_schemes.get(name);
-        let params = expr
-            .arg_names
-            .iter()
-            .map(|arg| {
-                let (field, _) = split_private_field_spelling(arg.as_deref()?);
-                match generic {
-                    Some(scheme) => scheme
-                        .fields
-                        .iter()
-                        .find(|(key, _)| key == field)
-                        .map(|(_, ty)| ty.clone()),
-                    None => fields.get(field).cloned(),
-                }
-            })
-            .collect::<Option<Vec<_>>>()?;
-        let scheme = FunctionScheme {
-            params,
-            ret: Type::Dynamic,
-            generic_params: generic
-                .map(|s| s.generic_params.clone())
-                .unwrap_or_default(),
-            bounds: generic.map(|s| s.bounds.clone()).unwrap_or_default(),
-            skip_inference: Vec::new(),
-        };
-        return contextual_argument_types(&scheme, arguments, &expr.type_args, ctx, subst);
+    if expr.remote.is_none() && syntax_callee_is_var(expr) && is_constructor_name(name) {
+        // Selected imports can expose both the type's fields and a public
+        // constructor. The declared signature owns the positional arguments.
+        if !ctx.constructors.contains_key(name) {
+            if let Some((_, schemes)) = imported_constructor_schemes(name, ctx) {
+                return constructor_parameters(expr, arguments, &schemes, ctx, subst);
+            }
+        }
+        if uses_struct_fields(name, arity, &expr.arg_names, ctx) {
+            return construction::contextual_field_types(
+                name,
+                expr.arg_names.iter().map(Option::as_deref),
+                arguments.iter().map(Some),
+                &expr.type_args,
+                ctx,
+                subst,
+            );
+        }
+        if let Some(schemes) = ctx.constructors.get(name) {
+            return constructor_parameters(expr, arguments, schemes, ctx, subst);
+        }
     }
     let remote = match expr.remote.as_deref() {
         Some(module) => Some((module, name)),
@@ -128,6 +159,10 @@ pub(super) fn parameters(
             .unwrap_or(module);
         let interface = ctx.interface_map.get(module)?;
         let candidates = interface_function_signatures(interface, function, arity);
+        if candidates.is_empty() {
+            let (_, schemes) = remote_constructor_schemes(interface, function, ctx)?;
+            return constructor_parameters(expr, arguments, &schemes, ctx, subst);
+        }
         let [signature] = candidates.as_slice() else {
             return None;
         };
@@ -153,6 +188,31 @@ pub(super) fn parameters(
         .map(|param| param.name.as_str())
         .collect::<Vec<_>>();
     for_signature(expr, arguments, &scheme, &names, None, ctx, subst)
+}
+
+/// A callback may use a constructor parameter only after the supplied
+/// arity, labels and already checked arguments identify one contract.
+fn constructor_parameters(
+    expr: &SyntaxExprOutput,
+    arguments: &[Type],
+    schemes: &[ConstructorScheme],
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    let mut matching = schemes
+        .iter()
+        .filter(|scheme| scheme.accepts_arity(arguments.len()))
+        .filter_map(|scheme| {
+            let names = scheme
+                .param_names
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            let callable = scheme.callable(arguments.len());
+            for_signature(expr, arguments, &callable, &names, None, ctx, subst)
+        });
+    let selected = matching.next()?;
+    matching.next().is_none().then_some(selected)
 }
 
 fn projected_parameters(

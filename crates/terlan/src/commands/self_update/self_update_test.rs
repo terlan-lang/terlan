@@ -415,9 +415,10 @@ echo {after}
 
     #[test]
     fn updates_running_executable_and_rolls_back_validation_failure() {
-        // The installer makes its own copy of an existing standalone compiler.
-        // Link the running harness next to its original so the fixture consumes
-        // no second executable's worth of temporary space on a parallel shard.
+        use std::os::unix::fs::MetadataExt;
+
+        // Other shards verify this harness while the installer runs. Even a
+        // temporary hard link changes the admitted inode's change time.
         let executable = std::env::current_exe().unwrap();
         for (fail_validation, corrupt_checksum) in [(false, false), (true, false), (false, true)] {
             let root = tempfile::tempdir_in(executable.parent().unwrap()).unwrap();
@@ -426,9 +427,12 @@ echo {after}
             fs::create_dir_all(&bin).unwrap();
             fs::create_dir_all(&share).unwrap();
             fs::write(share.join("original"), "preserve me").unwrap();
-            fs::hard_link(&executable, bin.join("terlc")).unwrap();
+            let installed = bin.join("terlc");
+            fs::copy(&executable, &installed).unwrap();
+            let before = fs::metadata(&installed).unwrap();
+            let harness = fs::metadata(&executable).unwrap();
+            assert_ne!((before.dev(), before.ino()), (harness.dev(), harness.ino()));
             write_executable(&bin.join("terlan-vm"), "#!/bin/sh\necho old-vm\n");
-            let before = fs::metadata(&executable).unwrap();
             let archive = fixture(root.path(), fail_validation);
             if corrupt_checksum {
                 fs::write(&archive, "corrupt archive").unwrap();
@@ -446,8 +450,7 @@ echo {after}
                 String::from_utf8_lossy(&output.stderr)
             );
             if fail_validation || corrupt_checksum {
-                use std::os::unix::fs::MetadataExt;
-                let restored = fs::metadata(bin.join("terlc")).unwrap();
+                let restored = fs::metadata(&installed).unwrap();
                 assert_eq!(restored.len(), before.len());
                 assert_eq!(restored.dev(), before.dev());
                 assert_eq!(restored.ino(), before.ino());

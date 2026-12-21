@@ -69,7 +69,7 @@ pub(super) fn run_js_test_directory(
 /// Transformation:
 /// - Recursively discovers `*Test.terl` or legacy `*_test.terl` files in
 ///   deterministic order, then compiles their combined reachable closure as
-///   one suite. Coverage runs additionally compile every package declaration.
+///   one suite. Unfiltered coverage also compiles every package declaration.
 pub(super) fn run_terlan_vm_test_directory(args: &TestArgs, state: CliState) -> ExitCode {
     if args.emit_test_manifest.is_some() || args.emit_test_result_manifest.is_some() {
         eprintln!(
@@ -96,7 +96,7 @@ pub(super) fn run_terlan_vm_test_directory(args: &TestArgs, state: CliState) -> 
         args,
         state,
         files,
-        super::suite::requires_complete_project(args.coverage, true),
+        args.requires_complete_project(true),
         &[],
     )
 }
@@ -142,7 +142,17 @@ pub(super) fn prepare_test_project_context_with_support(
         return Ok((None, state));
     };
 
-    let mut project_state = state.clone();
+    let project_state = prepare_project_roots(&context, state, profile, exhaustive_project)?;
+    Ok((Some(context), project_state))
+}
+
+/// Configure the project cache and prepare all roots for an exhaustive run.
+pub(super) fn prepare_project_roots(
+    context: &TestProjectContext,
+    mut project_state: CliState,
+    profile: TargetProfile,
+    exhaustive_project: bool,
+) -> Result<CliState, String> {
     project_state.target_profile = profile;
     project_state.cache_dir = Some(context.cache_dir.clone());
     project_state.incremental = true;
@@ -170,7 +180,7 @@ pub(super) fn prepare_test_project_context_with_support(
         }
     }
 
-    Ok((Some(context), project_state))
+    Ok(project_state)
 }
 
 /// Discovers the nearest Terlan project containing a test file.

@@ -263,11 +263,24 @@ pub(super) fn contextual_argument_types(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
-    let floor = call_type_var_floor(args, type_args, ctx, subst);
+    contextual_parameters(scheme, args.iter().map(Some), type_args, ctx, subst)
+}
+
+/// Missing arguments are pending checks, never evidence for a substitution.
+pub(super) fn contextual_parameters<'a>(
+    scheme: &FunctionScheme,
+    args: impl Iterator<Item = Option<&'a Type>> + Clone,
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    ctx.reserve_fresh_types(args.clone().flatten());
+    let floor = call_type_var_floor(&[], type_args, ctx, subst);
     let scheme = ctx.instantiate_function(scheme, floor);
     let mut trial = subst.clone();
     bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
     for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
+        let Some(actual) = actual else { continue };
         if actual != &Type::Dynamic && !defer_call_argument(&scheme, index, ctx) {
             check_argument(expected, actual, ctx, &mut trial).ok()?;
         }
