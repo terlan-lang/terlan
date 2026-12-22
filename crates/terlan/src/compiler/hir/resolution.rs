@@ -26,7 +26,7 @@ pub(crate) fn resolve_type_imports(
             module_name, items, ..
         } = &declaration.payload
         {
-            resolve_syntax_import(module_name, items, interfaces, &mut tables);
+            resolve_syntax_import(module_name, items, false, interfaces, &mut tables);
         }
     }
     finish_type_imports(module, implicit_types, &mut types);
@@ -106,11 +106,16 @@ fn resolve_module(
     for declaration in &module.declarations {
         match &declaration.payload {
             SyntaxDeclarationPayload::Import {
-                module_name, items, ..
+                module_name,
+                items,
+                import_kind,
+                is_selected,
+                ..
             } => {
                 resolve_syntax_import(
                     module_name,
                     items,
+                    *is_selected && *import_kind == crate::terlan_syntax::SyntaxImportKind::Module,
                     &interfaces,
                     &mut ImportResolutionTables {
                         types: &mut imported_types,

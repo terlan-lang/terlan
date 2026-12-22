@@ -3,7 +3,7 @@ mod calls;
 pub(super) use calls::materialize_template_call;
 mod casts;
 mod construction;
-pub(super) use construction::{checked_struct_field, has_struct_declaration};
+pub(super) use construction::{checked_struct_field, struct_arity};
 mod control_flow;
 mod function_inference;
 mod guard_purity;

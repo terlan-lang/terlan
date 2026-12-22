@@ -269,6 +269,21 @@ pub(super) fn as_exhaustive_union_variants(ty: &Type) -> Vec<Type> {
     }
 }
 
+/// Imported shapes already carry the defining module. Ordinary patterns
+/// resolve against the consumer's selective imports and local declarations.
+fn record_identity<'a>(
+    name: &'a str,
+    ctx: Option<&'a ExprInferContext<'_>>,
+) -> (Option<&'a str>, &'a str) {
+    if let Some((module, record)) = name.rsplit_once('.') {
+        return (Some(module), record);
+    }
+    match ctx.and_then(|ctx| ctx.imported_type_names.get(name)) {
+        Some(import) => (import.module.as_deref(), &import.name),
+        None => (None, name),
+    }
+}
+
 /// Shape constraints have independent inference variables. A list shares
 /// one element across its head and tail. Nested patterns refine those
 /// variables through the same checks as fully declared types.
@@ -281,18 +296,10 @@ fn structural_pattern_type(
         SyntaxPatternKind::Record => {
             let ctx = ctx?;
             let local = pattern.text.as_deref()?;
-            let imported = ctx.imported_type_names.get(local);
-            let name = imported.map_or(local, |import| import.name.as_str());
-            let module = imported.and_then(|import| import.module.clone());
-            if !super::expression::has_struct_declaration(module.as_deref(), name, ctx) {
-                return None;
-            }
-            let arity = ctx
-                .struct_schemes
-                .get(local)
-                .map_or(0, |scheme| scheme.params.len());
+            let (module, name) = record_identity(local, Some(ctx));
+            let arity = super::expression::struct_arity(module, name, ctx)?;
             Some(Type::Named {
-                module,
+                module: module.map(str::to_owned),
                 name: name.into(),
                 args: (0..arity).map(|_| fresh()).collect(),
             })
@@ -372,7 +379,11 @@ pub(super) fn check_syntax_pattern(
         );
     }
 
-    if let Type::Var(id) = &expected {
+    // A nominal pattern names its declaration even when the subject has
+    // an open type. It proves the owner but supplies no generic arguments.
+    let open_record =
+        pattern.kind == SyntaxPatternKind::Record && matches!(expected, Type::Term | Type::Dynamic);
+    if open_record || matches!(expected, Type::Var(_)) {
         let mut next = next_function_type_var(std::slice::from_ref(&expected), subst).max(
             locals
                 .values()
@@ -391,8 +402,16 @@ pub(super) fn check_syntax_pattern(
             if let Some(ctx) = ctx {
                 ctx.reserve_fresh_types([&shape]);
             }
-            bind_var(*id, shape.clone(), subst)?;
-            return check_syntax_pattern(pattern, &shape, aliases, ctx, locals, subst);
+            if let Type::Var(id) = expected {
+                bind_var(id, shape.clone(), subst)?;
+                return check_syntax_pattern(pattern, &shape, aliases, ctx, locals, subst);
+            }
+            expected = shape;
+        } else if open_record {
+            let name = pattern.text.as_deref().unwrap_or_default();
+            return Err(format!(
+                "record pattern requires a declared struct, found {name}"
+            ));
         }
     }
 
@@ -624,29 +643,16 @@ pub(super) fn check_syntax_pattern(
                 args,
             } => {
                 let name = pattern.text.as_deref().unwrap_or_default();
-                let imported = ctx.and_then(|ctx| ctx.imported_type_names.get(name));
-                let matches = imported.map_or_else(
-                    || {
-                        expected_name == name
-                            && ctx.is_none_or(|ctx| {
-                                module
-                                    .as_deref()
-                                    .is_none_or(|module| module == ctx.current_module)
-                            })
-                    },
-                    |imported| imported.name == *expected_name && imported.module == *module,
-                );
-                if matches {
+                let (owner, record) = record_identity(name, ctx);
+                let current = ctx.map(|ctx| ctx.current_module);
+                if record == expected_name && owner.or(current) == module.as_deref().or(current) {
                     // Empty patterns also require a declared record, even when
                     // there is no projected field to trigger field lookup.
                     let ctx =
                         ctx.ok_or_else(|| format!("missing declaration for struct {name}"))?;
                     if pattern.fields.is_empty()
-                        && !super::expression::has_struct_declaration(
-                            module.as_deref(),
-                            expected_name,
-                            ctx,
-                        )
+                        && super::expression::struct_arity(module.as_deref(), expected_name, ctx)
+                            .is_none()
                     {
                         return Err(format!(
                             "record pattern requires a declared struct, found {name}"
@@ -661,6 +667,19 @@ pub(super) fn check_syntax_pattern(
                             None,
                             ctx,
                         )?;
+                        if open_record && field.value.kind != SyntaxPatternKind::Wildcard {
+                            let mut unresolved = Vec::new();
+                            super::type_system::collect_type_vars_in_order(
+                                &field_type,
+                                &mut unresolved,
+                            );
+                            if !unresolved.is_empty() {
+                                return Err(format!(
+                                    "field {} on {name} requires a concrete type argument",
+                                    field.key
+                                ));
+                            }
+                        }
                         check_syntax_pattern(
                             &field.value,
                             &field_type,
@@ -678,19 +697,6 @@ pub(super) fn check_syntax_pattern(
                         name
                     ))
                 }
-            }
-            _ if matches!(expected, Type::Dynamic | Type::Term) => {
-                for field in &pattern.fields {
-                    check_syntax_pattern(
-                        &field.value,
-                        &Type::Dynamic,
-                        aliases,
-                        ctx,
-                        locals,
-                        subst,
-                    )?;
-                }
-                Ok(())
             }
             _ => Err(format!(
                 "expected {} found record pattern {}",

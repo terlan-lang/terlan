@@ -22,3 +22,5 @@ mod product_patterns;
 mod receiver_capabilities;
 #[path = "receiver_variables.rs"]
 mod receiver_variables;
+#[path = "selected_imports.rs"]
+mod selected_imports;

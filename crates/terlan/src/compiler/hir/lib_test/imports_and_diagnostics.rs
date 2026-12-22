@@ -1058,3 +1058,63 @@ fn single_public_type_preserves_alias_and_excludes_private_or_ambiguous_types() 
         );
     }
 }
+
+/// Source metadata can explain visibility. An exported interface must
+/// reject the same selection without revealing its provider's private API.
+#[test]
+fn explicit_selectors_use_the_available_interface() {
+    let source = parse_module_as_syntax_output(
+        r#"module probe.Cell.
+pub struct Cell { value: Int }.
+pub type Mode: Int = PASS = 1 | HALT = 2.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
+pub impl Validate for Cell { (value: Cell) validate(): Bool -> value.value > 0. }.
+(c: Cell) secret(): Int -> c.value.
+pub (c: Cell) visible(): Int -> c.secret().
+hidden(x: Int): Int -> x.
+pub visible_value(x: Int): Int -> x.
+"#,
+    )
+    .unwrap();
+    let local = syntax_module_output_to_interface(&source);
+    let public = local.to_terlan_interface_text();
+    assert!(
+        !public.contains("secret") && !public.contains("hidden"),
+        "{public}"
+    );
+    let (_, exported) = crate::terlan_hir::parse_interface_text(&public).unwrap();
+    for (provider, private_known) in [(local, true), (exported, false)] {
+        let interfaces = HashMap::from([("probe.Cell".to_string(), provider)]);
+        for (selector, kind) in [
+            ("secret", "receiver method"),
+            ("hidden", "function"),
+            ("mystery", ""),
+            ("MADE_UP", ""),
+        ] {
+            let code = format!(
+                "module probe.Use. import probe.Cell.{{Cell, visible, visible_value, validate, PASS as ACTIVE, {selector}}}."
+            );
+            let consumer = parse_module_as_syntax_output(&code).unwrap();
+            let checked = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces);
+            let [diagnostic] = checked.module.diagnostics.as_slice() else {
+                panic!("{code}: {:?}", checked.module.diagnostics);
+            };
+            assert_eq!(&code[diagnostic.span.start..diagnostic.span.end], selector);
+            if private_known && !kind.is_empty() {
+                assert!(
+                    diagnostic
+                        .message
+                        .contains(&format!("{kind} `probe.Cell.{selector}` is private")),
+                    "{diagnostic:?}"
+                );
+            } else {
+                assert!(
+                    diagnostic
+                        .message
+                        .contains(&format!("unknown import `probe.Cell.{selector}`")),
+                    "{diagnostic:?}"
+                );
+            }
+        }
+    }
+}

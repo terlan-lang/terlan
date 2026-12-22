@@ -111,6 +111,17 @@ pub(super) fn qualify(
             qualify_type(ty, &names, &singletons, &implementation.generic_params);
         }
     }
+    // A module-level import in Core no longer carries the source alias.
+    // Bind record patterns while the checked provider identity is available.
+    let qualify_pattern = |pattern: &mut CorePattern| {
+        pattern.visit_mut(&mut |node| {
+            if let CorePattern::Record { name, .. } = node {
+                if let Some(qualified) = names.get(name) {
+                    name.clone_from(qualified);
+                }
+            }
+        });
+    };
     for function in &mut core.functions {
         for bound in &mut function.generic_bounds {
             if let CoreType::Apply { constructor, .. } = bound {
@@ -132,6 +143,9 @@ pub(super) fn qualify(
             qualify_type(ty, &names, &singletons, &function.generic_params);
         }
         for clause in &mut function.clauses {
+            for pattern in clause.core_patterns.iter_mut().flatten() {
+                qualify_pattern(pattern);
+            }
             for expr in clause
                 .guard
                 .as_mut()
@@ -140,6 +154,7 @@ pub(super) fn qualify(
                 .chain(clause.body.core_expr.as_mut())
             {
                 crate::terlan_typeck::visit_core_expr_mut(expr, &mut |expr| {
+                    expr.visit_patterns_mut(qualify_pattern);
                     let qualify = |ty: &mut CoreType| {
                         qualify_type(ty, &names, &singletons, &function.generic_params)
                     };

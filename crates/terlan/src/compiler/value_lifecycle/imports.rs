@@ -84,13 +84,7 @@ impl Evaluator {
                 if let Some(union) = interface.valued_unions.get(&item.name) {
                     self.load_imported_union(module_name, local_name, union);
                 }
-                if let Some((union, arm)) = interface.valued_unions.values().find_map(|union| {
-                    union
-                        .arms
-                        .iter()
-                        .find(|arm| arm.name == item.name)
-                        .map(|arm| (union, arm))
-                }) {
+                if let Ok(Some((union, arm))) = interface.valued_union_arm(&item.name) {
                     if let Some(representation) = literal_expr_value(&arm.value) {
                         self.values.insert(
                             local_name.clone(),

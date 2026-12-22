@@ -277,6 +277,7 @@ fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {
 }
 
 fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
+    expr.visit_patterns_mut(|pattern| qualify_pattern(pattern, scope));
     match expr {
         CoreExpr::Tuple(values) | CoreExpr::List(values) | CoreExpr::Array(values) => values
             .iter_mut()
@@ -297,7 +298,6 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
         } => {
             qualify_expr(expr, scope);
             generators.iter_mut().for_each(|item| {
-                qualify_pattern(&mut item.pattern, scope);
                 qualify_expr(&mut item.source, scope);
             });
             guards
@@ -306,7 +306,6 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
         }
         CoreExpr::Let { bindings, body } => {
             bindings.iter_mut().for_each(|item| {
-                qualify_pattern(&mut item.pattern, scope);
                 qualify_expr(&mut item.value, scope);
             });
             qualify_expr(body, scope);
@@ -389,7 +388,6 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
         CoreExpr::Case { scrutinee, clauses } => {
             qualify_expr(scrutinee, scope);
             for clause in clauses {
-                qualify_pattern(&mut clause.pattern, scope);
                 if let Some(guard) = &mut clause.guard {
                     qualify_expr(guard, scope);
                 }
@@ -404,7 +402,6 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
         } => {
             qualify_expr(body, scope);
             for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                qualify_pattern(&mut clause.pattern, scope);
                 if let Some(guard) = &mut clause.guard {
                     qualify_expr(guard, scope);
                 }
@@ -447,48 +444,20 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
 }
 
 fn qualify_pattern(pattern: &mut CorePattern, scope: &NominalScope<'_>) {
-    match pattern {
-        CorePattern::Record { name, fields } => {
-            qualify_name(name, scope);
-            fields
-                .iter_mut()
-                .for_each(|field| qualify_pattern(&mut field.value, scope));
-        }
+    pattern.visit_mut(&mut |node| match node {
+        CorePattern::Record { name, .. } => qualify_name(name, scope),
         CorePattern::Constructor {
             name,
             constructor_identity,
-            args,
+            ..
         } => {
             qualify_name(name, scope);
             if let Some(identity) = constructor_identity {
                 qualify_name(identity, scope);
             }
-            args.iter_mut().for_each(|arg| qualify_pattern(arg, scope));
         }
-        CorePattern::Tuple(items) | CorePattern::List(items) => {
-            items
-                .iter_mut()
-                .for_each(|item| qualify_pattern(item, scope));
-        }
-        CorePattern::Alias { pattern, .. } => qualify_pattern(pattern, scope),
-        CorePattern::ListCons { head, tail } => {
-            qualify_pattern(head, scope);
-            qualify_pattern(tail, scope);
-        }
-        CorePattern::Map(fields) => {
-            fields
-                .iter_mut()
-                .for_each(|field| qualify_pattern(&mut field.value, scope));
-        }
-        CorePattern::Wildcard
-        | CorePattern::Var(_)
-        | CorePattern::Int(_)
-        | CorePattern::Float(_)
-        | CorePattern::String(_)
-        | CorePattern::StringPattern(_)
-        | CorePattern::Atom(_)
-        | CorePattern::BinaryLayout { .. } => {}
-    }
+        _ => {}
+    });
 }
 
 #[cfg(test)]

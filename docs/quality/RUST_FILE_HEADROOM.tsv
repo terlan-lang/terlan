@@ -44,7 +44,7 @@ crates/terlan/src/compiler/native_ir/self_host_adapter.rs	implementation	961	900
 crates/terlan/src/compiler/native_ir/self_host_adapter/expressions.rs	implementation	989	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/lalrpop_lowering/module/data.rs	implementation	917	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/annotations.rs	implementation	910	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	940	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	960	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	955	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	980	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/declarations.rs	implementation	929	900	1000	compiler-structure	0.0.9
@@ -52,7 +52,7 @@ crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/type_system/interface.rs	implementation	939	900	1000	compiler-structure	0.0.9
 crates/terlan/src/lsp/backend/navigation.rs	implementation	937	900	1000	lsp-structure	0.0.9
-crates/terlan/src/lsp/hover.rs	implementation	938	900	1000	lsp-structure	0.0.9
+crates/terlan/src/lsp/hover.rs	implementation	933	900	1000	lsp-structure	0.0.9
 crates/terlan/src/quality/vm_persistent_actor_performance.rs	implementation	968	900	1000	quality-structure	0.0.9
 crates/terlan/src/runtime/native_image/managed/execution.rs	implementation	983	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/native_image/managed/maps.rs	implementation	944	900	1000	runtime-structure	0.0.9

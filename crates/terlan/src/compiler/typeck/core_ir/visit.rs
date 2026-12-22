@@ -1,6 +1,77 @@
 //! Exhaustive mutable traversal of checked expression children.
 
-use super::CoreExpr;
+use super::{CoreExpr, CorePattern};
+
+impl CoreExpr {
+    /// Visit the patterns owned by this expression. The expression walker
+    /// handles guards, bodies and all nested expressions separately.
+    pub(crate) fn visit_patterns_mut(&mut self, mut visit: impl FnMut(&mut CorePattern)) {
+        match self {
+            Self::ListComprehension { generators, .. } => {
+                for generator in generators {
+                    visit(&mut generator.pattern);
+                }
+            }
+            Self::Let { bindings, .. } => {
+                for binding in bindings {
+                    visit(&mut binding.pattern);
+                }
+            }
+            Self::Case { clauses, .. } => {
+                for clause in clauses {
+                    visit(&mut clause.pattern);
+                }
+            }
+            Self::Try {
+                of_clauses,
+                catch_clauses,
+                ..
+            } => {
+                for clause in of_clauses.iter_mut().chain(catch_clauses) {
+                    visit(&mut clause.pattern);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl CorePattern {
+    /// Pattern identities can occur below aliases, lists and other owners.
+    pub(crate) fn visit_mut(&mut self, visit: &mut impl FnMut(&mut Self)) {
+        visit(self);
+        match self {
+            Self::Record { fields, .. } => {
+                for field in fields {
+                    field.value.visit_mut(visit);
+                }
+            }
+            Self::Constructor { args, .. } | Self::Tuple(args) | Self::List(args) => {
+                for arg in args {
+                    arg.visit_mut(visit);
+                }
+            }
+            Self::Alias { pattern, .. } => pattern.visit_mut(visit),
+            Self::ListCons { head, tail } => {
+                head.visit_mut(visit);
+                tail.visit_mut(visit);
+            }
+            Self::Map(fields) => {
+                for field in fields {
+                    field.value.visit_mut(visit);
+                }
+            }
+            Self::Wildcard
+            | Self::Var(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::String(_)
+            | Self::StringPattern(_)
+            | Self::Atom(_)
+            | Self::BinaryLayout { .. } => {}
+        }
+    }
+}
 
 /// Visits each expression after its children, including guards and cleanup paths.
 pub(crate) fn visit_core_expr_mut(expr: &mut CoreExpr, visit: &mut impl FnMut(&mut CoreExpr)) {

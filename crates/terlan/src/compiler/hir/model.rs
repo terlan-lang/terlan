@@ -40,6 +40,28 @@ pub struct ModuleInterface {
     pub associated_constants: HashMap<String, ConstantSignature>,
 }
 
+#[derive(Debug)]
+pub(crate) struct AmbiguousArm;
+
+impl ModuleInterface {
+    /// An unqualified arm must identify one exported union independently
+    /// of the order of the interface's hash table.
+    pub(crate) fn valued_union_arm(
+        &self,
+        name: &str,
+    ) -> Result<Option<(&ValuedUnionSignature, &ValuedUnionArmSignature)>, AmbiguousArm> {
+        let mut matches = self.valued_unions.values().filter_map(|union| {
+            let arm = union.arms.iter().find(|arm| arm.name == name)?;
+            Some((union, arm))
+        });
+        let first = matches.next();
+        if matches.next().is_some() {
+            return Err(AmbiguousArm);
+        }
+        Ok(first)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing expression macro signature.
 pub struct ExpressionMacroSignature {

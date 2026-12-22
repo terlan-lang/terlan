@@ -317,9 +317,10 @@ pub(super) fn public_record_field(
 /// remains valid, but a missing member must identify the invoking expression.
 fn missing_member(field: &str, owner: &str, call: Option<Span>) -> String {
     if let Some(span) = call {
-        spanned_expression_error(span, format!(
-            "no receiver method `{field}` in scope or callable field on {owner}. Check the method import"
-        ))
+        spanned_expression_error(
+            span,
+            format!("no receiver method `{field}` in scope or callable field on {owner}"),
+        )
     } else {
         format!("unknown field {field} on {owner}")
     }
@@ -379,18 +380,21 @@ fn infer_field_on_type(
     }
 }
 
-pub(in crate::compiler::typeck) fn has_struct_declaration(
+/// Retain the defining module's arity even when a pattern uses an alias.
+pub(in crate::compiler::typeck) fn struct_arity(
     module: Option<&str>,
     name: &str,
     ctx: &ExprInferContext<'_>,
-) -> bool {
+) -> Option<usize> {
     if let Some(owner) = module.filter(|owner| *owner != ctx.current_module) {
-        return ctx
-            .interface_map
-            .get(owner)
-            .is_some_and(|interface| interface.struct_fields.contains_key(name));
+        let interface = ctx.interface_map.get(owner)?;
+        interface.struct_fields.get(name)?;
+        return Some(interface.type_params.get(name).map_or(0, Vec::len));
     }
-    ctx.struct_schemes.contains_key(name) || ctx.struct_fields.contains_key(name)
+    ctx.struct_schemes
+        .get(name)
+        .map(|scheme| scheme.params.len())
+        .or_else(|| ctx.struct_fields.contains_key(name).then_some(0))
 }
 
 /// Field access and destructuring must agree on identity, visibility and substitution.

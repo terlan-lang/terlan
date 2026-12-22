@@ -509,13 +509,8 @@ fn interface_member_hover_markdown(
         );
     }
 
-    if let Some((owner, arm)) = interface.valued_unions.iter().find_map(|(owner, union)| {
-        union
-            .arms
-            .iter()
-            .find(|arm| arm.name == identifier)
-            .map(|arm| (owner, arm))
-    }) {
+    if let Ok(Some((union, arm))) = interface.valued_union_arm(identifier) {
+        let owner = &union.name;
         return hover_markdown(
             "valued-union constant",
             &format!("{module_name}.{owner}.{identifier}"),

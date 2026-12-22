@@ -1,6 +1,6 @@
 //! Close abstract return types using already resolved callable results.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::terlan_typeck::{CoreModule, CoreType};
@@ -23,6 +23,58 @@ pub(in crate::compiler::native_ir) fn declared_parameters(parameters: &[String])
     &parameters[..count]
 }
 
+/// Keep standalone exports subject to ABI admission. In an application a
+/// public source helper can also have direct callers with concrete inputs.
+/// Only those calls can justify private storage specializations.
+fn called_open_exports(cores: &[CoreModule]) -> HashSet<(String, usize)> {
+    let mut names = HashSet::new();
+    let mut calls = HashSet::new();
+    for core in cores {
+        for function in &core.functions {
+            if function.public
+                && function.generic_params.is_empty()
+                && function.native_operation.is_none()
+                && !function.receiver_method
+                && function.trait_method.is_none()
+                && function.params.iter().any(|p| {
+                    matches!(
+                        p.core_ty,
+                        Some(CoreType::Term | CoreType::Dynamic | CoreType::Number)
+                    )
+                })
+            {
+                names.insert((function.name.as_str(), function.arity));
+            }
+        }
+    }
+    if names.is_empty() {
+        return calls;
+    }
+    for core in cores {
+        for clause in core.functions.iter().flat_map(|function| &function.clauses) {
+            let guard = clause
+                .guard
+                .as_ref()
+                .and_then(|guard| guard.core_expr.as_ref());
+            for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+                super::super::application::dynamic_targets::walk_calls(expr, &mut |name, args| {
+                    let short = name.rsplit('.').next().unwrap_or(name);
+                    if !names.contains(&(short, args.len())) {
+                        return;
+                    }
+                    let qualified = if name.contains('.') {
+                        name.to_owned()
+                    } else {
+                        format!("{}.{name}", core.module)
+                    };
+                    calls.insert((qualified, args.len()));
+                });
+            }
+        }
+    }
+    calls
+}
+
 /// Open value parameters have no single native calling convention. Give
 /// each independent input a private storage parameter, then let the ordinary
 /// bounded monomorphizer instantiate it from checked calls. The result is
@@ -32,34 +84,45 @@ pub(in crate::compiler::native_ir) fn declared_parameters(parameters: &[String])
 /// Keep their source binders and dispatch identity intact when adding storage
 /// parameters. Concrete exports and native bindings keep their declared ABI.
 pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
-    for function in cores.iter_mut().flat_map(|core| &mut core.functions) {
-        if function.source.is_none()
-            || function.native_operation.is_some()
-            || function.clauses.is_empty()
-        {
-            continue;
-        }
-        let trait_receiver = function
-            .trait_method
-            .as_ref()
-            .is_some_and(|id| id.has_receiver);
-        if function.generic_params.is_empty()
-            && !trait_receiver
-            && (function.public || function.receiver_method || function.trait_method.is_some())
-        {
-            continue;
-        }
-        for (index, parameter) in function.params.iter_mut().enumerate() {
-            if !matches!(
-                parameter.core_ty,
-                Some(CoreType::Number | CoreType::Term | CoreType::Dynamic)
-            ) {
+    let called = called_open_exports(cores);
+    for core in cores {
+        for function in &mut core.functions {
+            if function.source.is_none()
+                || function.native_operation.is_some()
+                || function.clauses.is_empty()
+            {
                 continue;
             }
-            let name = format!("{INPUT_PREFIX}{index}");
-            parameter.core_ty = Some(CoreType::Named(name.clone()));
-            parameter.ty.clone_from(&name);
-            function.generic_params.push(name);
+            let trait_receiver = function
+                .trait_method
+                .as_ref()
+                .is_some_and(|id| id.has_receiver);
+            if function.generic_params.is_empty() && !trait_receiver {
+                if function.receiver_method || function.trait_method.is_some() {
+                    continue;
+                }
+                if function.public {
+                    if called.is_empty() {
+                        continue;
+                    }
+                    let identity = (format!("{}.{}", core.module, function.name), function.arity);
+                    if !called.contains(&identity) {
+                        continue;
+                    }
+                }
+            }
+            for (index, parameter) in function.params.iter_mut().enumerate() {
+                if !matches!(
+                    parameter.core_ty,
+                    Some(CoreType::Number | CoreType::Term | CoreType::Dynamic)
+                ) {
+                    continue;
+                }
+                let name = format!("{INPUT_PREFIX}{index}");
+                parameter.core_ty = Some(CoreType::Named(name.clone()));
+                parameter.ty.clone_from(&name);
+                function.generic_params.push(name);
+            }
         }
     }
 }

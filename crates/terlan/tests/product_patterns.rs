@@ -239,3 +239,114 @@ Unit.
         &["non-exhaustive case expression", "length 1"],
     );
 }
+
+#[test]
+fn erased_subjects_still_require_a_declared_record_and_checked_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/provider")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        r#"[package]
+name = "provider"
+namespace = "provider"
+version = "0.0.1"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/provider/Cells.terl"),
+        r#"module provider.Cells.
+pub struct Cell { value: Int }.
+pub shape ReadCell(n) = Cell { value: n }.
+pub struct Other { value: Int }.
+pub struct Slot[T] { item: T, count: Int }.
+pub opaque type Handle.
+pub sample(): Cell -> Cell { value: 42 }.
+pub other(): Other -> Other { value: 17 }.
+pub reflect(item: Dynamic): Dynamic -> item.
+pub twice(item: Number): Number -> item + item.
+"#,
+    )
+    .unwrap();
+    let path = "src/provider/ClientTest.terl";
+    let shape = r#"module provider.ClientTest.
+import provider.Cells.{ReadCell as Read, sample, other}.
+pub struct Cell { value: Bool }.
+read(value: Dynamic): Int ->
+    case value { Read(n) -> n; _ -> 0 }.
+@test
+pub works(): Bool ->
+    read(sample()) == 42 and read(other()) == 0 and read(Cell { value: true }) == 0.
+"#;
+    verify(root, path, shape, &[]);
+    verify(
+        root,
+        path,
+        &shape
+            .replace("Dynamic): Int", "Dynamic): Bool")
+            .replace("_ -> 0", "_ -> false"),
+        &["expected: Bool"],
+    );
+    let good = r#"module provider.ClientTest.
+import provider.Cells.{Cell as Imported, Handle, Slot, sample, other, reflect as echo, twice}.
+pub read(value: Term): Int ->
+    case value { Imported { value: n } -> n; _ -> 0 }.
+read_dynamic(value: Dynamic): Int ->
+    case value { Imported { value: n } -> n; _ -> 0 }.
+@test
+pub works(): Bool ->
+    read(sample()) == 42 and read(other()) == 0
+        and read_dynamic(sample()) == 42 and read_dynamic(other()) == 0
+        and echo(42) == 42 and echo("hello") == "hello"
+        and twice(2) == 4 and twice(0.5) == 1.0.
+"#;
+    verify(root, path, good, &[]);
+    let covered = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(root)
+        .args([
+            "test",
+            path,
+            "--coverage",
+            "--coverage-source",
+            "src/provider/Cells.terl",
+            "--coverage-threshold",
+            "100",
+        ])
+        .output()
+        .unwrap();
+    let report = String::from_utf8_lossy(&covered.stdout);
+    assert!(
+        covered.status.success() && report.contains("declaration coverage: 4/4"),
+        "{report}\n{}",
+        String::from_utf8_lossy(&covered.stderr)
+    );
+    for (subject, pattern, result, failure) in [
+        ("Term", "Imported { value: n }", "n", "expected: Bool"),
+        (
+            "Dynamic",
+            "Imported { missing: _ }",
+            "true",
+            "unknown field missing",
+        ),
+        ("Term", "Handle {}", "true", "requires a declared struct"),
+        (
+            "Dynamic",
+            "Invented {}",
+            "true",
+            "requires a declared struct",
+        ),
+        (
+            "Dynamic",
+            "Slot { item: n }",
+            "n",
+            "requires a concrete type argument",
+        ),
+    ] {
+        let bad = format!("{good}pub bad(value: {subject}): Bool -> case value {{ {pattern} -> {result}; _ -> false }}.");
+        verify(root, path, &bad, &[failure]);
+    }
+}

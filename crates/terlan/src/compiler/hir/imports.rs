@@ -12,6 +12,19 @@ pub(super) struct ImportResolutionTables<'a> {
     pub(super) diagnostics: &'a mut Vec<Diagnostic>,
 }
 
+/// Implicit names must not override a language type. An ordinary owner
+/// still participates in duplicate import diagnostics.
+fn can_bind_implicitly(provider: &str, name: &str) -> bool {
+    !super::imported_type_refs::is_prelude_type(name)
+        || matches!(
+            (provider, name),
+            ("std.core.Option", "Option")
+                | ("std.core.Result", "Result")
+                | ("std.core.Unit", "Unit")
+                | ("std.collections.List", "List")
+        )
+}
+
 /// Install only unambiguous shorthand names after resolving all explicit
 /// imports. Local declarations and named imports always take precedence.
 pub(super) fn finish_type_imports(
@@ -37,13 +50,12 @@ pub(super) fn finish_type_imports(
 
 /// Resolves one syntax-output import declaration.
 ///
-/// Inputs: module name, selected items, type-import flag, visible interfaces,
-/// mutable import tables, and diagnostics sink. Output: import tables and
-/// diagnostics are updated. Transformation: validates public type/trait/default
-/// imports and records local aliases.
+/// Bind type, trait and constant names. During module resolution, also
+/// validate explicit selectors independently of calls that might use them.
 pub(crate) fn resolve_syntax_import(
     module_name: &str,
     items: &[SyntaxImportItem],
+    check_selectors: bool,
     interfaces: &HashMap<String, ModuleInterface>,
     tables: &mut ImportResolutionTables<'_>,
 ) {
@@ -56,7 +68,10 @@ pub(crate) fn resolve_syntax_import(
         let selects_owner = items
             .iter()
             .any(|item| item.name == "*" || item.name == owner_name);
-        if !selects_owner && type_names_contains(iface, owner_name) {
+        if !selects_owner
+            && type_names_contains(iface, owner_name)
+            && can_bind_implicitly(module_name, owner_name)
+        {
             let owner = ImportedItem {
                 local_name: owner_name.to_string(),
                 source_module: module_name.to_string(),
@@ -82,6 +97,12 @@ pub(crate) fn resolve_syntax_import(
                 // A module alias explicitly binds the type. Without one, a
                 // second provider makes the unqualified shorthand ambiguous.
                 if item.as_alias.is_none() {
+                    if !can_bind_implicitly(
+                        &default_import.source_module,
+                        &default_import.local_name,
+                    ) {
+                        continue;
+                    }
                     tables
                         .implicit_types
                         .entry(default_import.local_name.clone())
@@ -138,6 +159,16 @@ pub(crate) fn resolve_syntax_import(
                 && !has_public_trait
                 && !has_public_constant
             {
+                if check_selectors
+                    && !interfaces.contains_key(&format!("{module_name}.{}", item.name))
+                {
+                    if let Some(message) = selector_error(iface, &item.name, interfaces) {
+                        tables.diagnostics.push(Diagnostic {
+                            span: item.span.into(),
+                            message,
+                        });
+                    }
+                }
                 continue;
             }
 
@@ -219,6 +250,84 @@ pub(crate) fn resolve_syntax_import(
             }
         }
     }
+}
+
+/// A selection names the whole overload set. A private overload cannot
+/// hide a public one. Source interfaces may know that a name is private,
+/// while a published interface can only establish that it is absent.
+fn selector_error(
+    iface: &ModuleInterface,
+    name: &str,
+    interfaces: &HashMap<String, ModuleInterface>,
+) -> Option<String> {
+    if iface.shapes.contains_key(name)
+        || iface.expression_macros.keys().any(|(n, _)| n == name)
+        || iface.const_functions.keys().any(|(n, _)| n == name)
+    {
+        return None;
+    }
+    match iface.valued_union_arm(name) {
+        Ok(Some(_)) => return None,
+        Err(_) => {
+            return Some(format!(
+                "ambiguous import `{}.{name}`: qualify the arm with its union type",
+                iface.module
+            ))
+        }
+        Ok(None) => {}
+    }
+    let mut private = None;
+    for signature in iface
+        .function_overloads
+        .values()
+        .flatten()
+        .chain(iface.functions.values())
+    {
+        if signature.name != name {
+            continue;
+        }
+        if signature.public {
+            return None;
+        }
+        if signature.receiver_method {
+            private = Some("receiver method");
+        } else {
+            private.get_or_insert("function");
+        }
+    }
+    for implementation in &iface.trait_conformances {
+        if implementation.is_negative {
+            continue;
+        }
+        let reference = implementation
+            .trait_ref
+            .split('[')
+            .next()
+            .unwrap_or_default();
+        let contract = match reference.rsplit_once('.') {
+            None => iface.traits.get(reference),
+            Some((module, symbol)) => interfaces
+                .get(module)
+                .and_then(|provider| provider.traits.get(symbol))
+                .or_else(|| interfaces.get(reference)?.traits.get(symbol)),
+        };
+        if contract.is_some_and(|signature| signature.methods.contains_key(name)) {
+            if implementation.public {
+                return None;
+            }
+            private.get_or_insert("trait method");
+        }
+    }
+    if iface.constructors.contains_key(name) {
+        private = Some("constructor");
+    }
+    let provider = &iface.module;
+    Some(match private {
+        Some(kind) => format!("{kind} `{provider}.{name}` is private"),
+        None => {
+            format!("unknown import `{provider}.{name}` (not exported)")
+        }
+    })
 }
 
 fn is_screaming_snake_case(name: &str) -> bool {
@@ -362,11 +471,7 @@ fn resolve_default_type_import(
         }
         let mut exports = iface.public_types.union(&iface.opaque_types);
         let only = exports.next()?;
-        // An implicit export cannot shadow a language type. The provider
-        // remains accessible by qualification or an explicit alias.
-        if exports.next().is_some()
-            || (item.as_alias.is_none() && super::imported_type_refs::is_prelude_type(only))
-        {
+        if exports.next().is_some() {
             return None;
         }
         only

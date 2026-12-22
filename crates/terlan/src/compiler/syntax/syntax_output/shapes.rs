@@ -204,7 +204,27 @@ fn collect_interface_shapes(
     let source = format!("module {module_name}.\n\n{}\n", signatures.join("\n"));
     let module = parse_interface_module(&source)
         .map_err(|error| EbnfCompileError::Parse(error.message, error.span))?;
-    collect_shapes(&module)
+    let mut shapes = collect_shapes(&module)?;
+    for shape in shapes.values_mut() {
+        qualify_record_patterns(&mut shape.body, module_name);
+    }
+    Ok(shapes)
+}
+
+/// Resolve records in the provider body before substituting the caller's
+/// arguments. A selected shape need not import its record into local scope.
+fn qualify_record_patterns(pattern: &mut SyntaxPatternOutput, module: &str) {
+    if pattern.kind == SyntaxPatternKind::Record {
+        if let Some(name) = &mut pattern.text {
+            *name = format!("{module}.{name}");
+        }
+    }
+    for child in &mut pattern.children {
+        qualify_record_patterns(child, module);
+    }
+    for field in &mut pattern.fields {
+        qualify_record_patterns(&mut field.value, module);
+    }
 }
 
 fn normalize_imported_shape(

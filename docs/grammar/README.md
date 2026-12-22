@@ -517,6 +517,18 @@ pub value(option: Option[Int]): Int -> with_default(option, 0).
 Type imports do not introduce unqualified function names. Trait or extension
 methods from another provider also require their own imports.
 
+The resolver checks explicit selections against the loaded provider, including
+unused names and the original names of aliases. Selecting a callable requires
+at least one public overload. A private receiver method stays private even
+when named explicitly. Source diagnostics can identify a private declaration.
+An interface that omits it reports an unknown import.
+
+Selecting operations can make the provider's owner type available by its
+short name. Conflicting imported owners require an alias. An implicit owner
+cannot replace a language type. For example, `import sample.Array.{sum}.`
+leaves `Array[2, Int]` as a fixed array. Use
+`import sample.Array.{Array as NativeArray, sum}.` to name both types.
+
 Selective imports preserve identifier class. A lower-case imported symbol must
 use a lower-case alias. An upper-case imported symbol must use an upper-case
 alias. The parser does not distinguish type names from constructor names during
