@@ -627,15 +627,19 @@ helper_env = "{}_TEST_HELPER"
         "module app.Main.\nimport app.Helper.{answer}.\npub main(): Int -> answer().\n",
     )
     .unwrap();
-    for used in [false, true, false] {
-        let body = if used {
-            "import provider.Number.\npub answer(): Int -> Number.answer()."
-        } else {
-            "pub answer(): Int -> 42."
-        };
+    let absent = "pub answer(): Int -> 42.";
+    let imported = "import provider.Number.\npub from_provider(): Int -> Number.answer().";
+    // Exercise both an import edit and a body-only change with identical imports.
+    for (provider, body, used) in [
+        ("", absent, false),
+        (imported, "pub answer(): Int -> from_provider().", true),
+        (imported, absent, false),
+        (imported, "pub answer(): Int -> from_provider().", true),
+        ("", absent, false),
+    ] {
         fs::write(
             src.join("Helper.terl"),
-            format!("module app.Helper.\n{body}\n"),
+            format!("module app.Helper.\n{provider}\n{body}\n"),
         )
         .unwrap();
         for entry in [&script, &main, &app] {

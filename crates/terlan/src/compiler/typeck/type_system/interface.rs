@@ -7,7 +7,7 @@ use super::*;
 mod alias_cache;
 mod type_qualification;
 use crate::terlan_typeck::{
-    constructor_coverage_template, normalize_type_param_name, parse_generic_bounds,
+    constructor_coverage_template, normalize_type_param_name, parse_callable_bounds,
     parse_structural_implication_bounds, primitive_type_names, type_param_variances, FunctionBound,
     FunctionScheme,
 };
@@ -228,29 +228,28 @@ fn parse_interface_signature_in_context(
     let ret = expand_type_aliases(&ret, interface_aliases);
     let ret = qualify_type_names(&ret, qualified_names);
     let ret = context.expand_global_aliases(&ret);
-    let mut parsed_bounds = parse_generic_bounds(&signature.generic_bounds, &vars, alias_names)?;
-    parsed_bounds.extend(parse_structural_implication_bounds(
+    let bounds = parse_callable_bounds(
         &signature.generic_params,
+        &signature.generic_bounds,
         &vars,
         alias_names,
-    )?);
-    let bounds = parsed_bounds
-        .into_iter()
-        .map(|bound| FunctionBound {
-            trait_name: if context.local_trait_names.contains(&bound.trait_name) {
-                crate::terlan_hir::public_type_path(context.module, &bound.trait_name)
-            } else {
-                bound.trait_name
-            },
-            trait_args: bound
-                .trait_args
-                .into_iter()
-                .map(|arg| expand_type_aliases(&arg, interface_aliases))
-                .map(|arg| qualify_type_names(&arg, qualified_names))
-                .map(|arg| context.expand_global_aliases(&arg))
-                .collect(),
-        })
-        .collect();
+    )?
+    .into_iter()
+    .map(|bound| FunctionBound {
+        trait_name: if context.local_trait_names.contains(&bound.trait_name) {
+            crate::terlan_hir::public_type_path(context.module, &bound.trait_name)
+        } else {
+            bound.trait_name
+        },
+        trait_args: bound
+            .trait_args
+            .into_iter()
+            .map(|arg| expand_type_aliases(&arg, interface_aliases))
+            .map(|arg| qualify_type_names(&arg, qualified_names))
+            .map(|arg| context.expand_global_aliases(&arg))
+            .collect(),
+    })
+    .collect();
     Some(FunctionScheme {
         skip_inference: binding_inference_mask(context.module, signature),
         params,
@@ -766,7 +765,8 @@ pub(crate) fn parse_interface_constructor_schemes(
                 .iter()
                 .map(|(_, bound)| bound.clone())
                 .collect::<Vec<_>>();
-            let mut bounds = parse_generic_bounds(&constraints, &vars, &alias_names)?;
+            let mut bounds =
+                parse_callable_bounds(&signature.type_params, &constraints, &vars, &alias_names)?;
             for bound in &mut bounds {
                 if interface.traits.contains_key(&bound.trait_name) {
                     bound.trait_name =

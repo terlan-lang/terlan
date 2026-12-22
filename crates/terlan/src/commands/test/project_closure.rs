@@ -8,7 +8,7 @@ use std::time::Instant;
 use crate::commands::build::vm_artifact::parallel_compile::{
     bounded_worker_limit, run_indexed_with_worker_states, ParallelTaskError,
 };
-use crate::terlan_typeck::{CoreImportKind, CoreModule};
+use crate::terlan_typeck::CoreModule;
 use crate::CliState;
 use terlan_native_planning::{SourceModule, SourceModuleIndex};
 
@@ -291,14 +291,7 @@ pub(super) fn compile_project_source_core_closure(
 
     let mut pending = roots
         .iter()
-        .flat_map(|core| &core.imports)
-        .filter(|import| {
-            matches!(
-                import.kind,
-                CoreImportKind::Module | CoreImportKind::TypeModule
-            )
-        })
-        .map(|import| import.module.clone())
+        .flat_map(|core| core.implementation_imports())
         .collect::<VecDeque<_>>();
     let mut seen = BTreeSet::new();
     let mut modules = Vec::new();
@@ -335,19 +328,7 @@ pub(super) fn compile_project_source_core_closure(
             .collect::<Vec<_>>();
         let compiled = compile_frontier("project-frontier", &paths, inputs, state, &mut workers)?;
         for compiled in compiled {
-            pending.extend(
-                compiled
-                    .core
-                    .imports
-                    .iter()
-                    .filter(|import| {
-                        matches!(
-                            import.kind,
-                            CoreImportKind::Module | CoreImportKind::TypeModule
-                        )
-                    })
-                    .map(|import| import.module.clone()),
-            );
+            pending.extend(compiled.core.implementation_imports());
             modules.push(compiled);
         }
     }

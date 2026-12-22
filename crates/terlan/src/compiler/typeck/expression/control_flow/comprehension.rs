@@ -29,7 +29,7 @@ pub(crate) fn infer_syntax_list_comprehension(
     {
         let mut later_bindings = HashSet::new();
         for later_pattern in expr.patterns.iter().skip(index + 1) {
-            collect_comprehension_pattern_bindings(later_pattern, &mut later_bindings);
+            collect_pattern_bindings(later_pattern, &mut later_bindings);
         }
         if let Some(name) = expression_references_later_binding(source, &later_bindings) {
             errors.push(format!(
@@ -38,11 +38,10 @@ pub(crate) fn infer_syntax_list_comprehension(
         }
         let source_type = infer_syntax_expr(source, &item_locals, ctx, &mut item_subst, errors);
         let element_type = comprehension_element_type(&source_type, ctx, errors);
-        if let Err(message) = check_syntax_pattern(
+        if let Err(message) = check_binding_pattern(
             pattern,
             &element_type,
-            ctx.aliases,
-            Some(ctx),
+            ctx,
             &mut item_locals,
             &mut item_subst,
         ) {
@@ -194,8 +193,8 @@ fn is_completed_comprehension_guard_result(
     )
 }
 
-/// Adds every name introduced by a comprehension pattern to the binding set.
-pub(super) fn collect_comprehension_pattern_bindings(
+/// Adds every name introduced by a pattern to the binding set.
+pub(super) fn collect_pattern_bindings(
     pattern: &SyntaxPatternOutput,
     bindings: &mut HashSet<String>,
 ) {
@@ -208,10 +207,10 @@ pub(super) fn collect_comprehension_pattern_bindings(
         }
     }
     for child in &pattern.children {
-        collect_comprehension_pattern_bindings(child, bindings);
+        collect_pattern_bindings(child, bindings);
     }
     for field in &pattern.fields {
-        collect_comprehension_pattern_bindings(&field.value, bindings);
+        collect_pattern_bindings(&field.value, bindings);
     }
 }
 
@@ -237,7 +236,7 @@ fn expression_references_later_binding_with_bound(
             {
                 return Some(name);
             }
-            collect_comprehension_pattern_bindings(pattern, &mut let_bound);
+            collect_pattern_bindings(pattern, &mut let_bound);
             if let Some(name) = expr
                 .let_guards
                 .get(index)
@@ -273,7 +272,7 @@ fn expression_references_later_binding_with_bound(
             ) {
                 return Some(name);
             }
-            collect_comprehension_pattern_bindings(pattern, &mut comprehension_bound);
+            collect_pattern_bindings(pattern, &mut comprehension_bound);
         }
         return expr
             .children
@@ -357,7 +356,7 @@ pub(super) fn clause_references_later_binding(
 ) -> Option<String> {
     let mut clause_bound = bound.clone();
     for pattern in &clause.patterns {
-        collect_comprehension_pattern_bindings(pattern, &mut clause_bound);
+        collect_pattern_bindings(pattern, &mut clause_bound);
     }
     clause
         .guard
@@ -489,14 +488,8 @@ pub(crate) fn infer_syntax_let_expr(
         let value_type = infer_syntax_expr(value, &scoped, ctx, subst, errors);
         let binding_type = apply_subst(&value_type, subst);
         binding_types.push(binding_type.clone());
-        if let Err(message) = check_syntax_pattern(
-            pattern,
-            &binding_type,
-            ctx.aliases,
-            Some(ctx),
-            &mut scoped,
-            subst,
-        ) {
+        if let Err(message) = check_binding_pattern(pattern, &binding_type, ctx, &mut scoped, subst)
+        {
             errors.push(message);
         }
         if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {

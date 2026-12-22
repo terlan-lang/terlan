@@ -4,6 +4,10 @@
 mod constructors;
 use constructors::{explicit_struct_constructor, transparent_alias_constructor_tag};
 
+#[path = "transparent_aliases/phase.rs"]
+mod phase;
+use phase::Phase;
+
 #[path = "transparent_aliases/types.rs"]
 mod types;
 use types::*;
@@ -70,7 +74,7 @@ struct AliasScope<'a> {
 pub(in crate::compiler::native_ir) fn expand_transparent_aliases(
     cores: &mut [CoreModule],
 ) -> Result<(), String> {
-    expand_aliases(cores, true, true)
+    expand_aliases(cores, Phase::Initial)
 }
 
 /// Expands newly generated aliases while retaining generic constructors whose
@@ -78,59 +82,26 @@ pub(in crate::compiler::native_ir) fn expand_transparent_aliases(
 pub(super) fn expand_pre_specialization_transparent_aliases(
     cores: &mut [CoreModule],
 ) -> Result<(), String> {
-    expand_aliases(cores, false, true)
+    expand_aliases(cores, Phase::BeforeSpecialization)
 }
 
 /// Expands aliases introduced after the initial application-wide pass without
 /// unrolling recursive storage aliases by another structural layer.
 pub(super) fn expand_generated_transparent_aliases(cores: &mut [CoreModule]) -> Result<(), String> {
-    expand_aliases(cores, false, false)
+    expand_aliases(cores, Phase::Generated)
 }
 
-fn expand_aliases(
-    cores: &mut [CoreModule],
-    expand_recursive: bool,
-    defer_inferred_constructors: bool,
-) -> Result<(), String> {
-    let aliases = cores
-        .iter()
-        .flat_map(|core| {
-            let imports = core
-                .imports
-                .iter()
-                .map(|import| import.module.clone())
-                .collect::<Vec<_>>();
-            core.types.iter().filter_map(move |declaration| {
-                let canonical = format!("{}.{}", core.module, declaration.name);
-                let task =
-                    super::super::task_values::declaration_storage(&canonical, &declaration.params);
-                let body = task.as_ref().or(declaration.core_body.as_ref())?;
-                if task.is_none()
-                    && matches!(
-                        declaration.visibility,
-                        crate::terlan_typeck::CoreVisibility::Opaque
-                    )
-                {
-                    return None;
-                }
-                let body = super::super::effect_values::storage_type(&canonical, body);
-                Some((
-                    canonical,
-                    Alias {
-                        module: core.module.clone(),
-                        imports: imports.clone(),
-                        params: declaration.parameter_names(),
-                        record_pattern_keys: record_pattern_keys(core, &declaration.name, &body),
-                        body,
-                        recursive: false,
-                        resolved: Default::default(),
-                    },
-                ))
-            })
-        })
-        .collect::<HashMap<_, _>>();
-    let aliases = AliasInventory::new(aliases);
+/// Only after dispatch and specialization may generic opaque values use
+/// their provider's declared representation for physical storage.
+pub(super) fn expand_storage_aliases(cores: &mut [CoreModule]) -> Result<(), String> {
+    expand_aliases(cores, Phase::Storage)
+}
+
+fn expand_aliases(cores: &mut [CoreModule], phase: Phase) -> Result<(), String> {
+    let aliases = phase.inventory(cores);
     let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
+    let expand_recursive = phase == Phase::Initial;
+    let defer_inferred_constructors = matches!(phase, Phase::Initial | Phase::BeforeSpecialization);
     crate::compiler_workers::for_each_mut("native-alias-expansion", cores, 16, |core| {
         let module = core.module.clone();
         let imports = core

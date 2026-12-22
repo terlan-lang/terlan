@@ -10,7 +10,7 @@ use super::arguments::TestArgs;
 use super::coverage::DeclarationCoverage;
 use super::discovery::{discover_tests, select_tests, DiscoveredTest, TestKind};
 use super::execution::{
-    compile_imported_std_source_core_modules, finish_declaration_coverage, print_benchmark_report,
+    compile_test_providers, finish_declaration_coverage, print_benchmark_report,
     print_runtime_test_report, TestProjectContext,
 };
 use super::manifest::{print_validation_report, validation_report};
@@ -297,6 +297,49 @@ fn result_cache_root(context: Option<&TestProjectContext>, state: &CliState) -> 
         .join("test-results")
 }
 
+/// A manifest-free suite has no package inventory. Fingerprint its actual
+/// local providers, including imports through helpers and sibling tests.
+/// Shipped modules are covered by the compiler revision above the source keys.
+fn hash_standalone_sources(
+    digest: &mut Sha256,
+    tests: &[PathBuf],
+    state: &CliState,
+) -> TestCacheResult<()> {
+    let Some(first) = tests.first() else {
+        return Ok(());
+    };
+    let mut lookup = crate::commands::source_libraries::SourceLookup::new(first);
+    let mut seen = BTreeSet::new();
+    let mut pending = tests.to_vec();
+    while let Some(path) = pending.pop() {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let name = path.to_string_lossy();
+        let text =
+            crate::support::read_file(&name).map_err(|error| TestCacheError(error.to_string()))?;
+        hash_framed(digest, name.as_bytes());
+        hash_framed(digest, text.as_bytes());
+        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&name, &text).map_err(
+            |error| {
+                TestCacheError(crate::formal_pipeline::render_source_parse_error(
+                    &name,
+                    &error,
+                    state.diagnostic_format,
+                ))
+            },
+        )?;
+        for module in crate::formal_pipeline::source_dependency_modules(&syntax) {
+            if !module.starts_with("std.") {
+                if let Some(provider) = lookup.resolve(&module) {
+                    pending.push(provider);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn test_result_fingerprint_base(
     context: Option<&TestProjectContext>,
     state: &CliState,
@@ -319,6 +362,9 @@ fn test_result_fingerprint_base(
         hash_framed(&mut digest, value);
     }
 
+    if context.is_none() && target == "terlan-vm" {
+        hash_standalone_sources(&mut digest, active_tests, state)?;
+    }
     let active_tests = active_tests
         .iter()
         .filter_map(|path| fs::canonicalize(path).ok())
@@ -618,16 +664,15 @@ fn run_terlan_vm_test_file_group(
         }
         None => Vec::new(),
     };
-    let std_import_roots = test_modules
+    let provider_roots = test_modules
         .iter()
         .map(|module| &module.core)
         .chain(project_core_modules.iter().map(|module| &module.core))
         .collect::<Vec<_>>();
-    let imported_std_core_modules =
-        match compile_imported_std_source_core_modules(&std_import_roots, files, &state) {
-            Ok(modules) => modules,
-            Err(exit_code) => return exit_code,
-        };
+    let imported_providers = match compile_test_providers(&provider_roots, files, &state) {
+        Ok(modules) => modules,
+        Err(exit_code) => return exit_code,
+    };
     let package = test_modules[0]
         .module_name
         .split('.')
@@ -635,7 +680,7 @@ fn run_terlan_vm_test_file_group(
         .unwrap_or("terlan");
     let module_stem = format!("{package}_test_suite");
     let mut application_cores = Vec::with_capacity(
-        test_modules.len() + project_core_modules.len() + imported_std_core_modules.len(),
+        test_modules.len() + project_core_modules.len() + imported_providers.len(),
     );
     let mut debug_inputs = Vec::with_capacity(application_cores.capacity());
     let mut runnable_modules = Vec::with_capacity(test_modules.len());
@@ -648,29 +693,12 @@ fn run_terlan_vm_test_file_group(
             result_fingerprint: module.result_fingerprint,
         });
     }
-    for module in project_core_modules
-        .into_iter()
-        .chain(imported_std_core_modules)
-    {
+    for module in project_core_modules.into_iter().chain(imported_providers) {
         application_cores.push(module.core);
         debug_inputs.push(module.native_debug);
     }
-    let native_helper_environment = match reachable_native_helper_environment(
-        project_context.as_ref(),
-        &debug_inputs,
-        state.timings,
-    ) {
-        Ok(environment) => environment,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-    super::planning_facts::emit(
-        state.timings,
-        &application_cores,
-        &native_helper_environment,
-    );
+    let declarations = super::planning_facts::reachable_declarations(&application_cores);
+
     let test_aot_workspace = state.out_dir.join("test-aot").join(&module_stem);
     let native_cache_root = state
         .cache_dir
@@ -723,6 +751,19 @@ fn run_terlan_vm_test_file_group(
                 continue;
             }
         };
+        let native_helper_environment = match reachable_native_helper_environment(
+            project_context.as_ref(),
+            &native_image.sources,
+            state.timings,
+        ) {
+            Ok(environment) => environment,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+        };
+        super::planning_facts::emit(state.timings, declarations, &native_helper_environment);
+        let native_image = native_image.path;
         if args.no_run {
             println!(
                 "compiled {} tests from {} modules; execution skipped",

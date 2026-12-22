@@ -39,7 +39,7 @@ pub(super) fn infer_syntax_imported_function_call(
             ) {
                 Ok(ty) => matches.push((ty, trial_subst, target)),
                 Err(message) => {
-                    first_error.get_or_insert((target.span, message.into_message()));
+                    first_error.get_or_insert_with(|| message.into_message());
                 }
             }
         }
@@ -51,8 +51,8 @@ pub(super) fn infer_syntax_imported_function_call(
                 selection.commit(arguments.call, ctx)
             }
             0 => {
-                if let Some((span, message)) = first_error {
-                    errors.push(spanned_expression_error(span, message));
+                if let Some(message) = first_error {
+                    errors.push(message);
                 }
                 Type::Dynamic
             }
@@ -62,12 +62,9 @@ pub(super) fn infer_syntax_imported_function_call(
                     .map(|(_, _, target)| format!("{}.{}", target.module, target.function))
                     .collect::<Vec<_>>()
                     .join(", ");
-                errors.push(spanned_expression_error(
-                    targets[0].span,
-                    format!(
-                        "selected imported function `{function_name}/{}` is ambiguous across {modules}",
-                        arguments.types.len()
-                    ),
+                errors.push(format!(
+                    "selected imported function `{function_name}/{}` is ambiguous across {modules}",
+                    arguments.types.len()
                 ));
                 Type::Dynamic
             }
@@ -77,7 +74,7 @@ pub(super) fn infer_syntax_imported_function_call(
     let target = &targets[0];
     match infer_one_selected_imported_function_call(function_name, target, arguments, ctx, subst) {
         Ok(selection) => Some(selection.commit(arguments.call, ctx)),
-        Err(failure) => Some(failure.report(errors, Some(target.span))),
+        Err(failure) => Some(failure.report(errors)),
     }
 }
 
@@ -124,12 +121,12 @@ fn infer_one_selected_imported_function_call(
         .unwrap_or(target.module.as_str());
     require_explicit_process_value_type(resolved_module, &target.function, type_args)?;
     let Some(interface) = ctx.interface_map.get(resolved_module) else {
-        return Err(missing_imported_function_interface_message(
+        let message = missing_imported_function_interface_message(
             resolved_module,
             &target.function,
             ctx.interface_map,
-        )
-        .into());
+        );
+        return Err(spanned_expression_error(target.span, message).into());
     };
 
     if let Some(selected) = direct::select(
@@ -196,12 +193,25 @@ fn infer_one_selected_imported_function_call(
             call_observations::interface_target(interface, signature),
             adapters,
         )),
-        Ok(None) => Err(missing_imported_function_message(
-            interface,
-            &target.function,
-            effective_arg_types.len(),
-        )
-        .into()),
+        Ok(None) => {
+            let message = missing_imported_function_message(
+                interface,
+                &target.function,
+                effective_arg_types.len(),
+            );
+            // Only a missing export invalidates the selected item. An
+            // existing name with the wrong arity fails at this invocation.
+            if interface
+                .functions
+                .keys()
+                .chain(interface.function_overloads.keys())
+                .any(|(name, _)| name == &target.function)
+            {
+                Err(message.into())
+            } else {
+                Err(spanned_expression_error(target.span, message).into())
+            }
+        }
         Err(message) => Err(message),
     }
 }

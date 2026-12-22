@@ -640,7 +640,7 @@ pub(super) fn formal_method_call_suffix_parses_before_field_access() {
     };
     assert!(!is_fun_value);
     assert_eq!(args.len(), 1);
-    let Expr::FieldAccess { value, field } = callee.as_ref() else {
+    let Expr::FieldAccess { value, field, .. } = callee.as_ref() else {
         panic!("expected field-access callee");
     };
     assert_eq!(field, "display_name");
@@ -674,7 +674,7 @@ pub(super) fn formal_method_call_suffix_parses_after_call_result() {
     };
     assert!(!is_fun_value);
     assert_eq!(args.len(), 2);
-    let Expr::FieldAccess { value, field } = callee.as_ref() else {
+    let Expr::FieldAccess { value, field, .. } = callee.as_ref() else {
         panic!("expected outer field-access callee");
     };
     assert_eq!(field, "get");

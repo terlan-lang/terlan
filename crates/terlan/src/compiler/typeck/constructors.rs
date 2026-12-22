@@ -6,10 +6,9 @@ use crate::terlan_syntax::{
 
 use crate::terlan_typeck::{
     apply_subst, call_has_named_args, complete_defaulted_call_arg_types, expand_resolved_aliases,
-    expand_type_aliases, infer_syntax_expr, instantiate_constructor_scheme, instantiate_type,
-    interface_type_aliases, is_constructor_name, next_constructor_type_var,
-    parse_interface_constructor_schemes, reorder_named_call_arg_types, substitute_type_vars,
-    supplied_named_parameter_slots, syntax_callee_name, unify, validate_named_call_args,
+    expand_type_aliases, instantiate_constructor_scheme, instantiate_type, interface_type_aliases,
+    is_constructor_name, next_constructor_type_var, parse_interface_constructor_schemes,
+    reorder_named_call_arg_types, supplied_named_parameter_slots, unify, validate_named_call_args,
     ConstructorScheme, ExprInferContext, Type, TypeAlias, TypeVarId,
 };
 
@@ -421,57 +420,76 @@ fn unify_constructor_argument(
     }
 }
 
-/// Infers an opaque alias constructor call.
-///
-/// Inputs:
-/// - `name`: opaque alias name.
-/// - `arg_types`: inferred constructor argument types.
-/// - `aliases`: local alias table.
-/// - `errors`: mutable diagnostic text sink.
-///
-/// Output:
-/// - `Some(Type)` for an opaque alias constructor result or dynamic error.
-/// - `None` when `name` is not an opaque alias.
-///
-/// Transformation:
-/// - Requires one representation argument, verifies it against the expanded
-///   alias body, and returns the opaque named type with inferred type
-///   parameters.
+/// Keep the representation constructor private to the declaring module.
+/// It has its own binders, including phantom parameters absent from the
+/// representation. Instantiate it through the ordinary constructor checker.
+pub(super) fn opaque_representations(
+    module: &crate::terlan_syntax::SyntaxModuleOutput,
+    aliases: &HashMap<String, TypeAlias>,
+) -> HashMap<String, ConstructorScheme> {
+    module
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            let crate::terlan_syntax::SyntaxDeclarationPayload::Type {
+                name,
+                params,
+                is_opaque: true,
+                representation: None,
+                ..
+            } = &declaration.payload
+            else {
+                return None;
+            };
+            let alias = aliases.get(name)?;
+            Some((
+                name.clone(),
+                ConstructorScheme {
+                    generic_params: params.clone(),
+                    bounds: alias.bounds.clone(),
+                    param_names: Vec::new(),
+                    fixed_params: vec![expand_type_aliases(&alias.body, aliases)],
+                    min_arity: 1,
+                    vararg: None,
+                    ret: Type::Named {
+                        module: None,
+                        name: name.clone(),
+                        args: alias.params.iter().copied().map(Type::Var).collect(),
+                    },
+                    coverage_template: None,
+                },
+            ))
+        })
+        .collect()
+}
+
 pub(super) fn infer_opaque_constructor(
     name: &str,
-    arg_types: &[Type],
-    aliases: &HashMap<String, TypeAlias>,
+    args: &[Type],
+    call: &SyntaxExprOutput,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
-    let alias = aliases.get(name)?;
-    if !alias.is_opaque {
-        return None;
-    }
-    if arg_types.len() != 1 {
-        errors.push(format!(
-            "opaque constructor {} expects 1 argument, found {}",
+    let representation = ctx.opaque_representations.get(name)?;
+    let result = infer_constructor_schemes(
+        name,
+        std::slice::from_ref(representation),
+        args,
+        call,
+        ctx,
+        subst,
+        errors,
+    )?;
+    if !representation.generic_params.is_empty() && matches!(result, Type::Named { .. }) {
+        super::checked_receiver_calls::record_representation(
+            call.span.into(),
             name,
-            arg_types.len()
-        ));
-        return Some(Type::Dynamic);
+            result.clone(),
+            ctx,
+        );
     }
-
-    let expected = expand_type_aliases(&alias.body, aliases);
-    let mut alias_subst = HashMap::new();
-    if let Err(message) = unify(&expected, &arg_types[0], &mut alias_subst) {
-        errors.push(message);
-        return Some(Type::Dynamic);
-    }
-
-    Some(Type::Named {
-        module: None,
-        name: name.to_string(),
-        args: alias
-            .params
-            .iter()
-            .map(|param| apply_subst(&Type::Var(*param), &alias_subst))
-            .collect(),
-    })
+    Some(result)
 }
 
 /// Derives constructor schemes from an eligible type alias.
@@ -611,6 +629,7 @@ fn coverage_pattern(
     children: Vec<SyntaxPatternOutput>,
 ) -> SyntaxPatternOutput {
     SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind,
         arity: children.len(),
@@ -668,95 +687,4 @@ fn alias_constructor_params(body: &Type) -> Option<Vec<Type>> {
         },
         _ => None,
     }
-}
-
-/// Checks whether an expected opaque constructor return matches a call body.
-///
-/// Inputs:
-/// - `expr`: source expression expected to be an opaque constructor call.
-/// - `expected`: expected opaque named return type.
-/// - `locals`: local variable type environment.
-/// - `ctx`: expression inference context.
-/// - `subst`: active type-variable substitution.
-///
-/// Output:
-/// - `true` when the call constructs the expected opaque type.
-/// - `false` otherwise.
-///
-/// Transformation:
-/// - Reconstructs the expected representation from the opaque alias body,
-///   infers the argument representation, and commits the trial substitution
-///   only when unification succeeds.
-pub(super) fn expected_syntax_opaque_constructor_return_matches(
-    expr: &SyntaxExprOutput,
-    expected: &Type,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext<'_>,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> bool {
-    if expr.kind != SyntaxExprKind::Call || expr.remote.is_some() || expr.children.len() != 2 {
-        return false;
-    }
-
-    let Some(constructor_name) = syntax_callee_name(expr) else {
-        return false;
-    };
-    let Some(representation_expr) = expr.children.get(1) else {
-        return false;
-    };
-
-    let Type::Named {
-        module: None,
-        name: expected_name,
-        args: expected_args,
-    } = expected
-    else {
-        return false;
-    };
-
-    if constructor_name != expected_name {
-        return false;
-    }
-
-    let Some(alias) = ctx.aliases.get(constructor_name) else {
-        return false;
-    };
-    if !alias.is_opaque || alias.params.len() != expected_args.len() {
-        return false;
-    }
-
-    let mapping = alias
-        .params
-        .iter()
-        .cloned()
-        .zip(expected_args.iter().cloned())
-        .collect::<HashMap<_, _>>();
-    let expected_representation =
-        expand_type_aliases(&substitute_type_vars(&alias.body, &mapping), ctx.aliases);
-
-    let mut trial_subst = subst.clone();
-    let mut errors = Vec::new();
-    let actual_representation = infer_syntax_expr(
-        representation_expr,
-        locals,
-        ctx,
-        &mut trial_subst,
-        &mut errors,
-    );
-    if !errors.is_empty() {
-        return false;
-    }
-
-    if unify(
-        &expected_representation,
-        &actual_representation,
-        &mut trial_subst,
-    )
-    .is_err()
-    {
-        return false;
-    }
-
-    *subst = trial_subst;
-    true
 }

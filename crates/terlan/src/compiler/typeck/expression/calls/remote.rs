@@ -299,7 +299,7 @@ pub(super) fn infer_syntax_remote_call(
                 return ty;
             }
             Ok(None) => {}
-            Err(failure) => return failure.report(errors, None),
+            Err(failure) => return failure.report(errors),
         }
         if let Some((constructor_name, schemes)) =
             remote_constructor_schemes(interface, function_name, ctx)

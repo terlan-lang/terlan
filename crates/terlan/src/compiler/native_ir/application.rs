@@ -477,7 +477,7 @@ impl NativeModule {
         // Late receiver specialization and contextual constructor annotations
         // introduce fresh Option/collection aliases after generic expansion.
         // Close those generated types before admitting managed image layouts.
-        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores)?;
+        transparent_aliases::expand_storage_aliases(&mut normalized_cores)?;
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
             // Specialization may clone a typed constructor-chain expression

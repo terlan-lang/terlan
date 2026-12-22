@@ -522,8 +522,7 @@ pub(super) fn run_terlan_vm_file_build(
             &file_state,
             policy,
             &entry_module,
-        )?;
-        files
+        )?
     };
     if !state.no_emit {
         roots.retain_native_providers(&files);

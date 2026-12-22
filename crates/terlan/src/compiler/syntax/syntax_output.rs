@@ -268,6 +268,12 @@ fn expr_output(expr: &Expr) -> SyntaxExprOutput {
 /// Transformation: recursively maps parser expression variants into stable
 /// syntax-output kinds, children, fields, clauses, and metadata.
 fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput {
+    // Operations with their own token range override an inherited clause,
+    // argument or field range before any children are converted.
+    let span = match expr {
+        Expr::FieldAccess { span, .. } | Expr::RecordConstruct { span, .. } => (*span).into(),
+        _ => span,
+    };
     match expr {
         Expr::Int(value) => expr_leaf_with_span(SyntaxExprKind::Int, Some(value.to_string()), span),
         Expr::Float(value) => expr_leaf_with_span(
@@ -421,7 +427,7 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
                 children,
                 generators
                     .iter()
-                    .map(|generator| pattern_output(&generator.pattern))
+                    .map(|generator| pattern_output(&generator.pattern).at(generator.pattern_span))
                     .collect(),
                 Vec::new(),
                 Vec::new(),
@@ -450,7 +456,7 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
                 children,
                 bindings
                     .iter()
-                    .map(|binding| pattern_output(&binding.pattern))
+                    .map(|binding| pattern_output(&binding.pattern).at(binding.pattern_span))
                     .collect(),
                 Vec::new(),
                 else_clauses
@@ -630,7 +636,7 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             output.html_nodes = html_nodes;
             output
         }
-        Expr::FieldAccess { value, field } => expr_node!(
+        Expr::FieldAccess { value, field, .. } => expr_node!(
             SyntaxExprKind::FieldAccess,
             Some(field.clone()),
             None,
@@ -641,7 +647,7 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             Vec::new(),
             span,
         ),
-        Expr::RecordConstruct { name, fields } => expr_node!(
+        Expr::RecordConstruct { name, fields, .. } => expr_node!(
             SyntaxExprKind::RecordConstruct,
             Some(name.clone()),
             None,
@@ -793,7 +799,7 @@ fn binary_layout_expr_field_output(
 fn case_clause_output(clause: &CaseClause, span: EbnfSourceSpan) -> SyntaxClauseOutput {
     SyntaxClauseOutput {
         parameter_types: Vec::new(),
-        patterns: vec![pattern_output(&clause.pattern)],
+        patterns: vec![pattern_output(&clause.pattern).at(clause.pattern_span)],
         guard: clause
             .guard
             .as_deref()

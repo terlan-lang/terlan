@@ -130,6 +130,16 @@ pub(super) fn core_named_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Optio
             args,
         })
     } else if starts_with_ascii_uppercase(&name) {
+        if args.len() == 1 {
+            if let Some(target_type) =
+                checked_receiver_calls::representation(expr.span.into(), &name)
+            {
+                return Some(CoreExpr::Cast {
+                    expr: Box::new(args.into_iter().next()?),
+                    target_type,
+                });
+            }
+        }
         Some(CoreExpr::ConstructorCall {
             constructor: name,
             constructor_identity: None,

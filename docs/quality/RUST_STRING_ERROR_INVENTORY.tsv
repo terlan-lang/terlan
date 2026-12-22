@@ -226,7 +226,7 @@ crates/terlan/src/compiler/native_ir/application/native_packages.rs	7	internal-h
 crates/terlan/src/compiler/native_ir/application/overloads.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/selection.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/persistence.rs	3	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	4	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application_admission.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/callee_scalar_replacement.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/case_lowering.rs	12	internal-helper	compiler-errors	0.0.9
@@ -326,6 +326,7 @@ crates/terlan/src/compiler/typeck/constructors.rs	3	internal-helper	compiler-err
 crates/terlan/src/compiler/typeck/core_ir/termination.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/calls.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/construction.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/expression/control_flow.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/control_flow/comprehension.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference.rs	6	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/explicit_type_args.rs	5	internal-helper	compiler-errors	0.0.9

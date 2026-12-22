@@ -125,6 +125,7 @@ pub(super) fn with_module_context<R>(
         imported_type_names: &imported_names,
         imported_traits: &resolved.imported_traits,
         constructor_aliases: &imported_names,
+        opaque_representations: &opaque_representations(module, &aliases),
         constructors: &constructor_signatures,
         templates: &template_schemes,
         aliases: &aliases,

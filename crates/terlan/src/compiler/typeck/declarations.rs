@@ -824,6 +824,7 @@ pub(super) fn receiver_method_clauses_with_bindings(
             let patterns = std::iter::once(receiver)
                 .chain(params.iter())
                 .map(|param| SyntaxPatternOutput {
+                    span: None,
                     expanded_from: Vec::new(),
                     kind: SyntaxPatternKind::Var,
                     arity: 1,

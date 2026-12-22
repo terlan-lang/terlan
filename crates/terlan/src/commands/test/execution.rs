@@ -1,5 +1,3 @@
-use std::collections::{BTreeSet, VecDeque};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -24,8 +22,7 @@ use super::wasm::run_wasm_tests;
 use crate::commands::build::vm_artifact::native_debug::NativeDebugInput;
 use crate::commands::build::vm_artifact::native_image::compile_test_native_image_owned;
 use crate::commands::dev_dependencies;
-use crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic;
-use crate::terlan_typeck::{CoreImportKind, CoreModule};
+use crate::terlan_typeck::CoreModule;
 use crate::validation::target_profile::TargetProfile;
 use crate::{CliCommand, CliState};
 
@@ -407,17 +404,14 @@ pub(super) fn run_terlan_vm_test_file(
         }
         None => Vec::new(),
     };
-    let std_import_roots = std::iter::once(&compiled.core)
+    let provider_roots = std::iter::once(&compiled.core)
         .chain(project_core_modules.iter().map(|module| &module.core))
         .collect::<Vec<_>>();
-    let imported_std_core_modules = match compile_imported_std_source_core_modules(
-        &std_import_roots,
-        &[PathBuf::from(path)],
-        &state,
-    ) {
-        Ok(modules) => modules,
-        Err(exit_code) => return exit_code,
-    };
+    let imported_providers =
+        match compile_test_providers(&provider_roots, &[PathBuf::from(path)], &state) {
+            Ok(modules) => modules,
+            Err(exit_code) => return exit_code,
+        };
     let module_name = compiled.syntax_output.module_name.clone();
     let test_roots = tests
         .iter()
@@ -431,29 +425,11 @@ pub(super) fn run_terlan_vm_test_file(
     );
     let mut application_cores = vec![compiled.core];
     let mut debug_inputs = vec![active_debug_input];
-    for module in project_core_modules
-        .into_iter()
-        .chain(imported_std_core_modules)
-    {
+    for module in project_core_modules.into_iter().chain(imported_providers) {
         application_cores.push(module.core);
         debug_inputs.push(module.native_debug);
     }
-    let native_helper_environment = match reachable_native_helper_environment(
-        project_context.as_ref(),
-        &debug_inputs,
-        state.timings,
-    ) {
-        Ok(environment) => environment,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-    super::planning_facts::emit(
-        state.timings,
-        &application_cores,
-        &native_helper_environment,
-    );
+    let declarations = super::planning_facts::reachable_declarations(&application_cores);
 
     let module_stem = module_name.replace('.', "_");
     let test_aot_workspace = state.out_dir.join("test-aot").join(&module_stem);
@@ -480,6 +456,19 @@ pub(super) fn run_terlan_vm_test_file(
         }
     };
 
+    let native_helper_environment = match reachable_native_helper_environment(
+        project_context.as_ref(),
+        &native_image.sources,
+        state.timings,
+    ) {
+        Ok(environment) => environment,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    };
+    super::planning_facts::emit(state.timings, declarations, &native_helper_environment);
+    let native_image = native_image.path;
     if args.no_run {
         println!(
             "compiled {} {} in {path}; execution skipped",
@@ -586,180 +575,43 @@ pub(super) fn finish_declaration_coverage(
     }
 }
 
-/// Compiles imported standard-library sources needed by standalone std tests.
-///
-/// Inputs:
-/// - `test_core`: active test module with resolved CoreIR imports.
-/// - `test_paths`: active test source paths.
-/// - `state`: VM test command state with cache and native policy.
-///
-/// Output:
-/// - Checked CoreIR modules for imported std sources that exist beside the
-///   repository std tree.
-///
-/// Transformation:
-/// - Maps runtime module imports such as `std.range.Range` to
-///   `std/range/Range.terl`, skips intrinsic-only std modules that have no
-///   source file in the current checkout, and compiles found sources for VM
-///   execution before test dispatch.
-pub(super) fn compile_imported_std_source_core_modules(
-    root_cores: &[&CoreModule],
+/// Compile missing local and shipped providers with test target options.
+pub(super) fn compile_test_providers(
+    roots: &[&CoreModule],
     test_paths: &[PathBuf],
     state: &CliState,
 ) -> Result<Vec<TestCompiledModule>, ExitCode> {
-    let mut modules = Vec::new();
-    let mut seen = BTreeSet::new();
-    // Type-only imports own runtime layout identities even when no function
-    // from the provider is called (for example Task.result's Error payload).
-    let mut pending = root_cores
-        .iter()
-        .flat_map(|core| &core.imports)
-        .filter(|import| {
-            matches!(
-                import.kind,
-                CoreImportKind::Module | CoreImportKind::TypeModule
-            )
-        })
-        .map(|import| import.module.clone())
-        .collect::<VecDeque<_>>();
-    let active_files = test_paths
-        .iter()
-        .filter_map(|path| fs::canonicalize(path).ok())
-        .collect::<BTreeSet<_>>();
-    let test_path = test_paths
-        .first()
-        .map(PathBuf::as_path)
-        .unwrap_or(Path::new("."));
     let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
-    while let Some(module) = pending.pop_front() {
-        let Some(path) = imported_std_source_path(&module, test_path) else {
-            continue;
-        };
-        if fs::canonicalize(&path)
-            .ok()
-            .is_some_and(|candidate| active_files.contains(&candidate))
-        {
-            continue;
-        }
-        if !seen.insert(path.clone()) {
-            continue;
-        }
-        let path_text = path.to_string_lossy().into_owned();
-        let source = match crate::support::read_file(&path_text) {
-            Ok(source) => source,
-            Err(message) => {
+    crate::commands::build::vm_artifact::compile_source_providers(
+        roots,
+        test_paths,
+        |path| {
+            let source = crate::support::read_file(path).map_err(|message| {
                 eprintln!("{message}");
-                return Err(ExitCode::from(1));
-            }
-        };
-        let compiled =
-            crate::commands::build::vm_artifact::compile_checked_vm_artifacts_with_interfaces(
-                &path_text,
-                &source,
-                state,
-                test_target_profile_options(state, true),
-                crate::formal_pipeline::InterfaceInputs::linked(
-                    state.cache_dir.as_deref(),
-                    &mut summaries,
-                ),
-            )?;
-        let mut core = compiled.core;
-        pending.extend(
-            core.imports
-                .iter()
-                .filter(|import| {
-                    matches!(
-                        import.kind,
-                        CoreImportKind::Module | CoreImportKind::TypeModule
-                    )
-                })
-                .map(|import| import.module.clone()),
-        );
-        remove_compiler_intrinsic_functions(&mut core);
-        // Keep provider declarations even when all executable intrinsics are erased.
-        let native_debug =
-            NativeDebugInput::capture_owned(path_text, source, &core, &compiled.syntax_output);
-        modules.push(TestCompiledModule { core, native_debug });
-    }
-    Ok(modules)
-}
-
-/// Removes compiler-owned intrinsic declarations from an imported std module.
-///
-/// Inputs:
-/// - `module`: mutable checked standard-library CoreIR module.
-///
-/// Output:
-/// - No return value; functions registered as compiler-owned primitive
-///   intrinsics are removed in place.
-///
-/// Transformation:
-/// - Uses the canonical module/name/arity intrinsic registry so placeholder
-///   declaration bodies cannot shadow VM intrinsic evaluation when `terlc
-///   test` merges executable std helpers into a standalone test module.
-pub(super) fn remove_compiler_intrinsic_functions(module: &mut CoreModule) {
-    let module_name = module.module.clone();
-    module.functions.retain(|function| {
-        core_primitive_intrinsic(&module_name, &function.name, function.arity).is_none()
-    });
-}
-
-/// Resolves one imported std module to a source file in the current checkout.
-///
-/// Inputs:
-/// - `module`: fully qualified std module name from CoreIR imports.
-/// - `test_path`: active test path used to locate the repository std root.
-///
-/// Output:
-/// - Source path when the module has a checked-in `.terl` implementation.
-///
-/// Transformation:
-/// - Converts dots to path separators and tries the std root containing the
-///   active test first, then the process working directory for installed
-///   compiler development workflows.
-pub(super) fn imported_std_source_path(module: &str, test_path: &Path) -> Option<PathBuf> {
-    if !module.starts_with("std.") {
-        return None;
-    }
-    let relative = PathBuf::from(format!("{}.terl", module.replace('.', "/")));
-    let mut candidates = Vec::new();
-    if let Some(root) = repository_root_from_std_path(test_path) {
-        candidates.push(root.join(&relative));
-    }
-    if let Ok(current_dir) = std::env::current_dir() {
-        candidates.push(current_dir.join(&relative));
-    }
-    if let Some(share_root) = crate::commands::release_layout::installed_share_root() {
-        candidates.push(share_root.join(&relative));
-    }
-    candidates.push(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(&relative),
-    );
-    candidates.into_iter().find(|candidate| candidate.is_file())
-}
-
-/// Finds the repository root when a test lives below a `std` directory.
-///
-/// Inputs:
-/// - `path`: test file path.
-///
-/// Output:
-/// - Parent of the nearest `std` directory, if present.
-///
-/// Transformation:
-/// - Walks path ancestors without touching the filesystem so relative test
-///   paths and canonical paths both map to the same std tree shape.
-fn repository_root_from_std_path(path: &Path) -> Option<PathBuf> {
-    let mut current = path.parent();
-    while let Some(dir) = current {
-        if dir.file_name().and_then(|name| name.to_str()) == Some("std") {
-            return dir.parent().map(Path::to_path_buf);
-        }
-        current = dir.parent();
-    }
-    None
+                ExitCode::FAILURE
+            })?;
+            let compiled =
+                crate::commands::build::vm_artifact::compile_checked_vm_artifacts_with_interfaces(
+                    path,
+                    &source,
+                    state,
+                    test_target_profile_options(state, true),
+                    crate::formal_pipeline::InterfaceInputs::linked(
+                        state.cache_dir.as_deref(),
+                        &mut summaries,
+                    ),
+                )?;
+            let core = compiled.core;
+            let native_debug = NativeDebugInput::capture_owned(
+                path.to_string(),
+                source,
+                &core,
+                &compiled.syntax_output,
+            );
+            Ok(TestCompiledModule { core, native_debug })
+        },
+        |module| &mut module.core,
+    )
 }
 
 /// Prints a runtime execution test report.

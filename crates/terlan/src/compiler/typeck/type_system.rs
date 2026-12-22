@@ -16,7 +16,9 @@ pub(super) mod constructor_projection;
 mod interface;
 mod map_fields;
 mod opaque_aliases;
+#[cfg(test)]
 pub(super) use opaque_aliases::reveal_opaque_aliases;
+pub(super) use opaque_aliases::unify_representation_return;
 pub(crate) use opaque_aliases::LocalOpaqueAliases;
 mod parameters;
 pub(super) mod record_property_at;

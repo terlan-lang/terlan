@@ -63,7 +63,7 @@ fn reject_success_binding_references(
 ) {
     let mut success_bindings = HashSet::new();
     for pattern in &expr.patterns {
-        collect_comprehension_pattern_bindings(pattern, &mut success_bindings);
+        collect_pattern_bindings(pattern, &mut success_bindings);
     }
     let outer_bindings = locals.keys().cloned().collect::<HashSet<_>>();
     for clause in &expr.clauses {
@@ -111,11 +111,10 @@ fn infer_fallback_clause(
     let mut clause_locals = locals.clone();
     let mut clause_subst = subst.clone();
     if let Some(pattern) = clause.patterns.first() {
-        if let Err(message) = check_syntax_pattern(
+        if let Err(message) = check_binding_pattern(
             pattern,
             match_type,
-            ctx.aliases,
-            Some(ctx),
+            ctx,
             &mut clause_locals,
             &mut clause_subst,
         ) {

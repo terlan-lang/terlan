@@ -1,7 +1,7 @@
 use super::*;
 
 mod comprehension;
-use comprehension::{clause_references_later_binding, collect_comprehension_pattern_bindings};
+use comprehension::{clause_references_later_binding, collect_pattern_bindings};
 pub(super) use comprehension::{infer_syntax_let_expr, infer_syntax_list_comprehension};
 
 mod function;
@@ -10,6 +10,47 @@ mod let_else;
 mod valued_coverage;
 pub(super) use function::infer_syntax_fun_expr;
 use let_else::infer_syntax_let_else;
+
+/// Diagnose a binding at its pattern, keeping unbound names in scope only
+/// for error recovery. Speculative pattern checks must never invent bindings.
+fn check_binding_pattern(
+    pattern: &SyntaxPatternOutput,
+    expected: &Type,
+    ctx: &ExprInferContext,
+    locals: &mut HashMap<String, Type>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
+    check_syntax_pattern(pattern, expected, ctx.aliases, Some(ctx), locals, subst).map_err(
+        |message| {
+            // A mismatch can occur before any children are visited. Reserve distinct
+            // variables for the missing names so independent errors are still checked.
+            let mut names = HashSet::new();
+            collect_pattern_bindings(pattern, &mut names);
+            let mut names: Vec<_> = names.into_iter().collect();
+            names.sort_unstable();
+            let floor = next_function_type_var(std::slice::from_ref(expected), subst).max(
+                locals
+                    .values()
+                    .filter_map(max_type_var)
+                    .max()
+                    .map_or(0, |id| id + 1),
+            );
+            let mut next = ctx.fresh_start(floor);
+            for name in names {
+                locals.entry(name).or_insert_with(|| {
+                    let variable = Type::Var(next);
+                    next += 1;
+                    variable
+                });
+            }
+            ctx.reserve_fresh_types(locals.values());
+            match pattern.span {
+                Some(span) if span.start < span.end => spanned_expression_error(span, message),
+                _ => message,
+            }
+        },
+    )
+}
 
 /// Infers a case expression.
 ///
@@ -130,11 +171,10 @@ pub(super) fn case_scope(
         } else {
             match_type.clone()
         };
-        pattern_error = check_syntax_pattern(
+        pattern_error = check_binding_pattern(
             pattern,
             &clause_match_type,
-            ctx.aliases,
-            Some(ctx),
+            ctx,
             &mut clause_locals,
             &mut clause_subst,
         )
@@ -656,11 +696,10 @@ pub(super) fn infer_syntax_try_expr(
             let mut clause_locals = locals.clone();
             let mut clause_subst = subst.clone();
             if let Some(pattern) = clause.patterns.first() {
-                if let Err(message) = check_syntax_pattern(
+                if let Err(message) = check_binding_pattern(
                     pattern,
                     &protected_type,
-                    ctx.aliases,
-                    Some(ctx),
+                    ctx,
                     &mut clause_locals,
                     &mut clause_subst,
                 ) {
@@ -701,11 +740,10 @@ pub(super) fn infer_syntax_try_expr(
         let mut clause_locals = locals.clone();
         let mut clause_subst = subst.clone();
         if let Some(pattern) = clause.patterns.first() {
-            if let Err(message) = check_syntax_pattern(
+            if let Err(message) = check_binding_pattern(
                 pattern,
                 &Type::Dynamic,
-                ctx.aliases,
-                Some(ctx),
+                ctx,
                 &mut clause_locals,
                 &mut clause_subst,
             ) {

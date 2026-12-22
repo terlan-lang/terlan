@@ -35,6 +35,7 @@ fn clause(params: &[SyntaxParamOutput], body: SyntaxExprOutput) -> SyntaxFunctio
                 arity: 0,
                 children: Vec::new(),
                 fields: Vec::new(),
+                span: None,
                 expanded_from: Vec::new(),
             })
             .collect(),

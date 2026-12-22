@@ -988,6 +988,7 @@ pub bad(Point{x: 1}): Int ->\n\
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_float_payload() {
     let pattern = SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind: SyntaxPatternKind::Float,
         arity: 1,
@@ -1007,6 +1008,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_float_pay
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_map_payload() {
     let pattern = SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind: SyntaxPatternKind::Map,
         arity: 1,
@@ -1016,6 +1018,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_map_paylo
             key: "a".to_string(),
             required: true,
             value: Box::new(SyntaxPatternOutput {
+                span: None,
                 expanded_from: Vec::new(),
                 kind: SyntaxPatternKind::Int,
                 arity: 1,
@@ -1044,12 +1047,14 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_map_paylo
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_string_capture_payload() {
     let pattern = SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind: SyntaxPatternKind::StringPattern,
         arity: 2,
         text: Some("file/${id: Int}/part/${name}.txt".to_string()),
         children: vec![
             SyntaxPatternOutput {
+                span: None,
                 expanded_from: Vec::new(),
                 kind: SyntaxPatternKind::StringCapture,
                 arity: 0,
@@ -1058,6 +1063,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_string_ca
                 fields: Vec::new(),
             },
             SyntaxPatternOutput {
+                span: None,
                 expanded_from: Vec::new(),
                 kind: SyntaxPatternKind::StringCapture,
                 arity: 0,

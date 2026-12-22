@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::compiler::native_ir::{ApplicationReachabilityGraph, NativeCodegenPolicy};
-use crate::terlan_typeck::{CoreExport, CoreExportKind, CoreImportKind, CoreModule};
+use crate::terlan_typeck::{CoreExport, CoreExportKind, CoreModule};
 use crate::CliState;
 use terlan_native_planning::ProgressWatch;
 
@@ -34,7 +34,7 @@ pub(super) fn build_vm_application_artifacts(
     state: &CliState,
     policy: NativeCodegenPolicy,
     entry_module: Option<&str>,
-) -> Result<(), BuildOneError> {
+) -> Result<Vec<PathBuf>, BuildOneError> {
     let progress = ProgressWatch::spawn(
         "vm-application",
         "frontend",
@@ -84,7 +84,7 @@ pub(super) fn build_vm_application_artifacts(
         present.insert(module.module.clone());
     }
     if state.no_emit {
-        return Ok(());
+        return Ok(paths.to_vec());
     }
 
     progress.phase("standard-library-closure");
@@ -249,7 +249,7 @@ pub(super) fn build_vm_application_artifacts(
         .unwrap_or_else(|| state.out_dir.join(".terlan"))
         .join("native-aot");
     progress.phase("native-image");
-    native_image::compile_owned_rooted_native_application_image(
+    let image = native_image::compile_owned_rooted_native_application_image(
         &vm_dir,
         &native_cache_root,
         &image_stem,
@@ -261,7 +261,10 @@ pub(super) fn build_vm_application_artifacts(
             incremental: state.incremental,
         },
     )?;
-    Ok(())
+    Ok(native_image::executable_sources(
+        image.as_ref(),
+        &debug_inputs,
+    ))
 }
 
 fn serialize_module(module: CompiledVmModule) -> Result<SerializedVmModule, BuildOneError> {
@@ -280,17 +283,7 @@ fn serialize_module(module: CompiledVmModule) -> Result<SerializedVmModule, Buil
             .functions
             .iter()
             .any(|function| function.name == "main" && function.arity == 0),
-        imports: core
-            .imports
-            .iter()
-            .filter(|import| {
-                matches!(
-                    import.kind,
-                    CoreImportKind::Module | CoreImportKind::TypeModule
-                )
-            })
-            .map(|import| import.module.clone())
-            .collect(),
+        imports: core.implementation_imports().collect(),
         core: serde_json::to_vec(&core).map_err(|error| {
             BuildOneError::Message(format!(
                 "error[build.core_spool_encode]: cannot encode `{}`: {error}",

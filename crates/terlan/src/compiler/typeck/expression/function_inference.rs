@@ -140,15 +140,12 @@ fn recovery_result(
 }
 
 impl RejectedCall {
-    pub(super) fn report(self, errors: &mut Vec<String>, span: Option<Span>) -> Type {
+    pub(super) fn report(self, errors: &mut Vec<String>) -> Type {
         let (ty, message) = match self {
             Self::Call(message) => (Type::Dynamic, message),
             Self::Argument(result, message) => (*result, message),
         };
-        errors.push(match span {
-            Some(span) => spanned_expression_error(span, message),
-            None => message,
-        });
+        errors.push(message);
         ty
     }
 }

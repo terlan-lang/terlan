@@ -243,6 +243,11 @@ fn adapter(
         .implementation
         .as_ref()
         .expect("source implementation");
+    let type_args = body
+        .generic_parameter_names()
+        .into_iter()
+        .map(CoreType::Named)
+        .collect::<Vec<_>>();
     let fixed = arity.min(declaration.params.len());
     let mut parameters = declaration.params[..fixed].to_vec();
     let mut bindings = Vec::new();
@@ -263,12 +268,7 @@ fn adapter(
                 pattern: CorePattern::Var(parameter.name.clone()),
                 value: CoreExpr::Call {
                     function: default.clone(),
-                    type_args: body
-                        .generic_params
-                        .iter()
-                        .cloned()
-                        .map(CoreType::Named)
-                        .collect(),
+                    type_args: type_args.clone(),
                     args: arguments.clone(),
                 },
             });
@@ -289,12 +289,7 @@ fn adapter(
     }
     let call = CoreExpr::Call {
         function: implementation.function.clone(),
-        type_args: body
-            .generic_params
-            .iter()
-            .cloned()
-            .map(CoreType::Named)
-            .collect(),
+        type_args,
         args: arguments,
     };
     let expression = if bindings.is_empty() {

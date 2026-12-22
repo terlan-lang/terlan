@@ -23,7 +23,7 @@ use super::native_image::{
 };
 use super::output_cleanup;
 
-const SCHEMA: &str = "terlan-checked-native-reuse-v1";
+const SCHEMA: &str = "terlan-checked-native-reuse-v2";
 const MAX_STAMP_BYTES: u64 = 4 * 1024 * 1024;
 
 /// One replaceable stamp per output identity avoids retaining each source edit.
@@ -43,6 +43,7 @@ struct Payload {
     schema: String,
     core_identity: String,
     native_identity: String,
+    executable_modules: std::collections::BTreeSet<String>,
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     projections: Vec<NativeAggregateProjection>,
 }
@@ -257,6 +258,7 @@ impl CoreReuse {
             cached_image_path: directory.join(&image_name),
             image_name,
             cache_input_sha256: payload.native_identity,
+            executable_modules: payload.executable_modules,
             #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
             aggregate_projections: payload.projections,
         }))
@@ -272,6 +274,7 @@ impl CoreReuse {
             schema: SCHEMA.to_string(),
             core_identity: self.identity.clone(),
             native_identity: image.cache_input_sha256.clone(),
+            executable_modules: image.executable_modules.clone(),
             #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
             projections: image.aggregate_projections.clone(),
         };

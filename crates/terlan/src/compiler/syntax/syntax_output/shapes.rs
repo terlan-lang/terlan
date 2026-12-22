@@ -818,6 +818,7 @@ fn add_private_binding_substitutions(
         substitutions.insert(
             binding.clone(),
             SyntaxPatternOutput {
+                span: None,
                 expanded_from: Vec::new(),
                 kind: SyntaxPatternKind::Var,
                 arity: 0,

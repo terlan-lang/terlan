@@ -210,6 +210,7 @@ fn callable(
     let patterns = params
         .iter()
         .map(|parameter| SyntaxPatternOutput {
+            span: None,
             expanded_from: Vec::new(),
             kind: SyntaxPatternKind::Var,
             arity: 0,

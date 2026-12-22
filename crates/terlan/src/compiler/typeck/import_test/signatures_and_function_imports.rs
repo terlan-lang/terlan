@@ -166,6 +166,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         imported_type_names: &empty_imported_type_names,
         imported_traits: &HashMap::new(),
         constructor_aliases: &empty_constructor_aliases,
+        opaque_representations: &HashMap::new(),
         constructors: &empty_constructors,
         templates: &empty_templates,
         aliases: &global_aliases,

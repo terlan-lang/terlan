@@ -54,145 +54,157 @@ pub(in super::super) fn reveal_opaque_aliases(
     aliases: &HashMap<String, TypeAlias>,
     current_module: &str,
 ) -> Type {
-    reveal_opaque_aliases_inner(ty, aliases, current_module, &mut HashSet::new())
+    Projection::new(aliases, current_module, ProjectionDepth::Storage).project(ty)
 }
 
-fn reveal_opaque_aliases_inner(
-    ty: &Type,
-    aliases: &HashMap<String, TypeAlias>,
-    current_module: &str,
-    active: &mut HashSet<String>,
-) -> Type {
-    match ty {
-        Type::Named { module, name, args }
-            if module
-                .as_deref()
-                .is_none_or(|owner| owner == current_module) =>
-        {
-            if let Some(alias) = aliases.get(name) {
-                if alias.is_opaque && alias.params.len() == args.len() && !active.contains(name) {
-                    // Arguments are finite caller input, rather than recursive
-                    // references introduced by this alias's representation.
-                    let args = args
-                        .iter()
-                        .map(|arg| {
-                            reveal_opaque_aliases_inner(arg, aliases, current_module, active)
-                        })
-                        .collect::<Vec<_>>();
-                    active.insert(name.clone());
-                    let mapping = alias
-                        .params
-                        .iter()
-                        .cloned()
-                        .zip(args)
-                        .collect::<HashMap<_, _>>();
-                    let body = substitute_type_vars(&alias.body, &mapping);
-                    let revealed =
-                        reveal_opaque_aliases_inner(&body, aliases, current_module, active);
-                    active.remove(name);
-                    return revealed;
+#[derive(Clone, Copy)]
+enum ProjectionDepth {
+    Declared,
+    Storage,
+}
+
+struct Projection<'a> {
+    aliases: &'a HashMap<String, TypeAlias>,
+    module: &'a str,
+    depth: ProjectionDepth,
+    active: HashSet<String>,
+}
+
+impl<'a> Projection<'a> {
+    fn new(
+        aliases: &'a HashMap<String, TypeAlias>,
+        module: &'a str,
+        depth: ProjectionDepth,
+    ) -> Self {
+        Self {
+            aliases,
+            module,
+            depth,
+            active: HashSet::new(),
+        }
+    }
+
+    fn project(&mut self, ty: &Type) -> Type {
+        match ty {
+            Type::Named { module, name, args }
+                if module.as_deref().is_none_or(|owner| owner == self.module) =>
+            {
+                if let Some(alias) = self.aliases.get(name) {
+                    if alias.is_opaque
+                        && alias.params.len() == args.len()
+                        && !self.active.contains(name)
+                    {
+                        // A representation may itself contain opaque values. Stop at
+                        // the declared body when checking the owner's public result.
+                        let args = match self.depth {
+                            ProjectionDepth::Declared => args.clone(),
+                            ProjectionDepth::Storage => {
+                                args.iter().map(|arg| self.project(arg)).collect()
+                            }
+                        };
+                        let mapping = alias.params.iter().cloned().zip(args).collect();
+                        let body = substitute_type_vars(&alias.body, &mapping);
+                        if matches!(self.depth, ProjectionDepth::Declared) {
+                            return body;
+                        }
+                        self.active.insert(name.clone());
+                        let revealed = self.project(&body);
+                        self.active.remove(name);
+                        return revealed;
+                    }
+                }
+                Type::Named {
+                    module: module.clone(),
+                    name: name.clone(),
+                    args: args.iter().map(|arg| self.project(arg)).collect(),
                 }
             }
-            Type::Named {
+            Type::Named { module, name, args } => Type::Named {
                 module: module.clone(),
                 name: name.clone(),
-                args: args
-                    .iter()
-                    .map(|arg| reveal_opaque_aliases_inner(arg, aliases, current_module, active))
-                    .collect(),
+                args: args.iter().map(|arg| self.project(arg)).collect(),
+            },
+            Type::Apply { constructor, args } => Type::Apply {
+                constructor: *constructor,
+                args: args.iter().map(|arg| self.project(arg)).collect(),
+            },
+            Type::Existential { params, body } => Type::Existential {
+                params: params.clone(),
+                body: Box::new(self.project(body)),
+            },
+            Type::List(inner) => Type::List(Box::new(self.project(inner))),
+            Type::Tuple(items) => {
+                Type::Tuple(items.iter().map(|item| self.project(item)).collect())
             }
-        }
-        Type::Named { module, name, args } => Type::Named {
-            module: module.clone(),
-            name: name.clone(),
-            args: args
-                .iter()
-                .map(|arg| reveal_opaque_aliases_inner(arg, aliases, current_module, active))
-                .collect(),
-        },
-        Type::Apply { constructor, args } => Type::Apply {
-            constructor: *constructor,
-            args: args
-                .iter()
-                .map(|arg| reveal_opaque_aliases_inner(arg, aliases, current_module, active))
-                .collect(),
-        },
-        Type::Existential { params, body } => Type::Existential {
-            params: params.clone(),
-            body: Box::new(reveal_opaque_aliases_inner(
-                body,
-                aliases,
-                current_module,
-                active,
-            )),
-        },
-        Type::List(inner) => Type::List(Box::new(reveal_opaque_aliases_inner(
-            inner,
-            aliases,
-            current_module,
-            active,
-        ))),
-        Type::Tuple(items) => Type::Tuple(
-            items
-                .iter()
-                .map(|item| reveal_opaque_aliases_inner(item, aliases, current_module, active))
-                .collect(),
-        ),
-        Type::Union(items) => Type::Union(
-            items
-                .iter()
-                .map(|item| reveal_opaque_aliases_inner(item, aliases, current_module, active))
-                .collect(),
-        ),
-        Type::Map(fields) => Type::Map(
-            fields
-                .iter()
-                .map(|field| MapFieldType {
-                    key: field.key.clone(),
-                    value: reveal_opaque_aliases_inner(
-                        &field.value,
-                        aliases,
-                        current_module,
-                        active,
-                    ),
-                    required: field.required,
-                    readonly: field.readonly,
-                })
-                .collect(),
-        ),
-        Type::Function { params, ret } => Type::Function {
-            params: params
-                .iter()
-                .map(|param| reveal_opaque_aliases_inner(param, aliases, current_module, active))
-                .collect(),
-            ret: Box::new(reveal_opaque_aliases_inner(
+            Type::Union(items) => {
+                Type::Union(items.iter().map(|item| self.project(item)).collect())
+            }
+            Type::Map(fields) => Type::Map(
+                fields
+                    .iter()
+                    .map(|field| MapFieldType {
+                        key: field.key.clone(),
+                        value: self.project(&field.value),
+                        required: field.required,
+                        readonly: field.readonly,
+                    })
+                    .collect(),
+            ),
+            Type::Function { params, ret } => Type::Function {
+                params: params.iter().map(|param| self.project(param)).collect(),
+                ret: Box::new(self.project(ret)),
+            },
+            Type::Callable {
+                params,
                 ret,
-                aliases,
-                current_module,
-                active,
-            )),
-        },
-        Type::Callable {
-            params,
-            ret,
-            effects,
-        } => crate::terlan_typeck::types::callable_type(
-            params
-                .iter()
-                .map(|param| reveal_opaque_aliases_inner(param, aliases, current_module, active))
-                .collect(),
-            reveal_opaque_aliases_inner(ret, aliases, current_module, active),
-            reveal_opaque_aliases_inner(effects, aliases, current_module, active),
-        ),
-        Type::Array { size, elem } => Type::Array {
-            size: *size,
-            elem: Box::new(reveal_opaque_aliases_inner(
-                elem,
-                aliases,
-                current_module,
-                active,
-            )),
-        },
-        other => other.clone(),
+                effects,
+            } => crate::terlan_typeck::types::callable_type(
+                params.iter().map(|param| self.project(param)).collect(),
+                self.project(ret),
+                self.project(effects),
+            ),
+            Type::Array { size, elem } => Type::Array {
+                size: *size,
+                elem: Box::new(self.project(elem)),
+            },
+            other => other.clone(),
+        }
     }
+}
+
+/// The owner may cross a representation boundary in either direction.
+/// Revealing both sides together would let different nominal arguments
+/// unify through a common representation, including inside containers.
+pub(in super::super) fn unify_representation_return(
+    expected: &Type,
+    actual: &Type,
+    aliases: &HashMap<String, TypeAlias>,
+    module: &str,
+    imported: &HashMap<String, super::QualifiedTypeName>,
+    subst: &mut HashMap<super::TypeVarId, Type>,
+) -> bool {
+    let expected = super::apply_subst(expected, subst);
+    let actual = super::apply_subst(actual, subst);
+    // A public signature may qualify a provider type while the
+    // representation spells it locally or through a transparent alias.
+    let normalize = |ty: &Type| {
+        let qualified = super::qualify_type_names(ty, imported);
+        super::expand_resolved_aliases(&qualified, aliases)
+    };
+    for depth in [ProjectionDepth::Declared, ProjectionDepth::Storage] {
+        let mut projection = Projection::new(aliases, module, depth);
+        let revealed = projection.project(&actual);
+        if revealed != actual
+            && super::unify_return_type(&normalize(&expected), &normalize(&revealed), subst).is_ok()
+        {
+            return true;
+        }
+        let revealed = projection.project(&expected);
+        if revealed != expected
+            && super::unify_return_type(&normalize(&revealed), &normalize(&actual), subst).is_ok()
+        {
+            return true;
+        }
+    }
+    false
 }

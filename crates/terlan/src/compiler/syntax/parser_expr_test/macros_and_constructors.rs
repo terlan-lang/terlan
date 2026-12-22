@@ -128,7 +128,7 @@ fn formal_constructor_chain_expr_parses_with_record_expr() {
     ));
     assert!(matches!(
         record.as_ref(),
-        Expr::RecordConstruct { name, fields } if name == "Admin" && fields.len() == 2
+        Expr::RecordConstruct { name, fields, .. } if name == "Admin" && fields.len() == 2
     ));
 }
 
@@ -260,7 +260,7 @@ pub name(User: User): Text ->
     };
     let expr = &function.clauses[0].body;
     match expr {
-        Expr::FieldAccess { value, field } => {
+        Expr::FieldAccess { value, field, .. } => {
             assert_eq!(field, "name");
             match value.as_ref() {
                 Expr::Var(name) => assert_eq!(name, "User"),
@@ -298,7 +298,7 @@ pub email(user: User): String ->
         _ => panic!("expected function"),
     };
     match &function.clauses[0].body {
-        Expr::FieldAccess { value, field } => {
+        Expr::FieldAccess { value, field, .. } => {
             assert_eq!(field, "#email");
             assert!(matches!(value.as_ref(), Expr::Var(name) if name == "user"));
         }
@@ -321,7 +321,7 @@ pub view(Title: Text, User: User): Html[none] ->
         _ => panic!("expected function"),
     };
     match &function.clauses[0].body {
-        Expr::RecordConstruct { name, fields } => {
+        Expr::RecordConstruct { name, fields, .. } => {
             assert_eq!(name, "Page");
             assert_eq!(fields.len(), 2);
             assert_eq!(fields[0].key, "title");

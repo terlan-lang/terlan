@@ -123,7 +123,11 @@ pub(super) fn has_function_values() -> bool {
 
 pub(super) mod inline_html;
 
-type ResultSite = (usize, usize, CorePrimitiveIntrinsic);
+#[derive(Eq, Hash, PartialEq)]
+enum ResultSite {
+    Primitive(usize, usize, CorePrimitiveIntrinsic),
+    Representation(usize, usize, String),
+}
 
 #[derive(Default)]
 pub(crate) struct ReceiverCalls {
@@ -404,18 +408,51 @@ pub(super) fn record_result(
             };
             id
         };
-        let site = (site.start, site.end, id);
-        let ty = apply_subst(result, subst);
-        let checked = checked_type(&ty, ctx.current_type_parameters);
-        if checked.is_none() && max_type_var(&ty).is_some() {
-            calls.pending_results.push((site, ty));
-        } else {
-            calls.merge_result(site, checked);
+        let site = ResultSite::Primitive(site.start, site.end, id);
+        calls.capture_result(site, apply_subst(result, subst), ctx);
+    });
+}
+
+/// A representation call is resolved only inside its owner. Keep its full
+/// application until dispatch and specialization have selected their targets.
+pub(super) fn record_representation(
+    span: Span,
+    name: &str,
+    result: Type,
+    ctx: &ExprInferContext<'_>,
+) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(calls) = active {
+            let site = ResultSite::Representation(span.start, span.end, name.to_owned());
+            calls.capture_result(site, result, ctx);
         }
     });
 }
 
+pub(super) fn representation(span: Span, name: &str) -> Option<CoreType> {
+    ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()?
+            .results
+            .get(&ResultSite::Representation(
+                span.start,
+                span.end,
+                name.to_owned(),
+            ))?
+            .clone()
+    })
+}
+
 impl ReceiverCalls {
+    fn capture_result(&mut self, site: ResultSite, ty: Type, ctx: &ExprInferContext<'_>) {
+        let checked = checked_type(&ty, ctx.current_type_parameters);
+        if checked.is_none() && max_type_var(&ty).is_some() {
+            self.pending_results.push((site, ty));
+        } else {
+            self.merge_result(site, checked);
+        }
+    }
+
     fn merge_result(&mut self, site: ResultSite, checked: Option<CoreType>) {
         self.results
             .entry(site)
@@ -446,9 +483,21 @@ impl ResultScope {
         let Some(start) = self.0.take() else { return };
         ACTIVE.with_borrow_mut(|slot| {
             let Some(calls) = slot else { return };
+            if calls.pending_results.len() == start {
+                return;
+            }
+            // Unifying the declared result with a fresh constructor may
+            // redirect a declaration binder to a fresh inference variable.
+            // Retain its source name at the resolved endpoint.
+            let mut resolved = HashMap::new();
+            for (&id, &name) in parameters {
+                if let Type::Var(key) = apply_subst(&Type::Var(id), subst) {
+                    resolved.insert(key, name);
+                }
+            }
             while calls.pending_results.len() > start {
                 let (site, ty) = calls.pending_results.pop().unwrap();
-                calls.merge_result(site, checked_type(&apply_subst(&ty, subst), parameters));
+                calls.merge_result(site, checked_type(&apply_subst(&ty, subst), &resolved));
             }
         });
     }
@@ -471,7 +520,7 @@ pub(super) fn result(span: Span, id: &CorePrimitiveIntrinsic) -> Option<CoreType
         active
             .as_ref()?
             .results
-            .get(&(span.start, span.end, id.clone()))?
+            .get(&ResultSite::Primitive(span.start, span.end, id.clone()))?
             .clone()
     })
 }

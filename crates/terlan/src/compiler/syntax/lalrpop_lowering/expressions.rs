@@ -47,6 +47,7 @@ pub(super) fn lower_expression(
         Kind::ListComprehension => lower_comprehension(context, node),
         Kind::Map => Ok(Expr::Map(lower_fields(context, &node.children)?)),
         Kind::PatternConstructor => Ok(Expr::RecordConstruct {
+            span: node.span,
             name: node.text.clone().unwrap_or_default(),
             fields: lower_fields(context, &node.children)?,
         }),
@@ -74,6 +75,7 @@ pub(super) fn lower_expression(
             require_children(context, node, 1)?;
             let field = node.text.clone().unwrap_or_default();
             Ok(Expr::FieldAccess {
+                span: node.span,
                 value: Box::new(lower_expression(context, &node.children[0])?),
                 field,
             })
@@ -202,25 +204,29 @@ fn lower_call(
     };
     let grouped_callee = callee.kind == LalrpopSyntaxNodeKind::Group;
     let lowered_callee = lower_expression(context, callee)?;
-    let (callee, remote, is_fun_value) = if let Expr::FieldAccess { value, field } = lowered_callee
-    {
-        let remote_path = expression_path(&value).filter(|path| {
-            path.rsplit('.')
-                .next()
-                .and_then(|segment| segment.chars().next())
-                .is_some_and(char::is_uppercase)
-        });
-        if let Some(remote) = remote_path {
-            (Expr::Atom(field), Some(remote), false)
+    let (callee, remote, is_fun_value) =
+        if let Expr::FieldAccess { value, field, span } = lowered_callee {
+            let remote_path = expression_path(&value).filter(|path| {
+                path.rsplit('.')
+                    .next()
+                    .and_then(|segment| segment.chars().next())
+                    .is_some_and(char::is_uppercase)
+            });
+            if let Some(remote) = remote_path {
+                (Expr::Atom(field), Some(remote), false)
+            } else {
+                // (value.field)(arg) projects the function even if a receiver
+                // method named field is also in scope.
+                (
+                    Expr::FieldAccess { value, field, span },
+                    None,
+                    grouped_callee,
+                )
+            }
         } else {
-            // (value.field)(arg) projects the function even if a receiver
-            // method named field is also in scope.
-            (Expr::FieldAccess { value, field }, None, grouped_callee)
-        }
-    } else {
-        let is_fun_value = grouped_callee || !matches!(lowered_callee, Expr::Var(_));
-        (lowered_callee, None, is_fun_value)
-    };
+            let is_fun_value = grouped_callee || !matches!(lowered_callee, Expr::Var(_));
+            (lowered_callee, None, is_fun_value)
+        };
     Ok(Expr::Call {
         callee: Box::new(callee),
         type_args,
@@ -234,7 +240,7 @@ fn lower_call(
 fn expression_path(expression: &Expr) -> Option<String> {
     match expression {
         Expr::Var(name) => Some(name.clone()),
-        Expr::FieldAccess { value, field } => {
+        Expr::FieldAccess { value, field, .. } => {
             expression_path(value).map(|path| format!("{path}.{field}"))
         }
         Expr::Index(value, index, _) => {
@@ -305,6 +311,7 @@ fn lower_comprehension(
             require_children(context, qualifier, 2)?;
             generators.push(ListComprehensionGenerator {
                 pattern: lower_pattern(context, &qualifier.children[0])?,
+                pattern_span: qualifier.children[0].span,
                 source: Box::new(lower_expression(context, &qualifier.children[1])?),
             });
         } else {
@@ -326,6 +333,7 @@ fn lower_let(
     require_children(context, node, 3)?;
     let first = LetBinding {
         pattern: lower_pattern(context, &node.children[0])?,
+        pattern_span: node.children[0].span,
         value: lower_expression(context, &node.children[1])?,
     };
     let body = lower_expression(context, &node.children[2])?;
@@ -376,6 +384,7 @@ fn lower_refutable(
             require_children(context, child, 2)?;
             bindings.push(LetBinding {
                 pattern: lower_pattern(context, &child.children[0])?,
+                pattern_span: child.children[0].span,
                 value: lower_expression(context, &child.children[1])?,
             });
         } else if child.kind == LalrpopSyntaxNodeKind::Clause {
@@ -387,6 +396,7 @@ fn lower_refutable(
         let name = "__propagated__".to_string();
         clauses.push(CaseClause {
             pattern: Pattern::Var(name.clone()),
+            pattern_span: node.span,
             guard: None,
             body_span: node.span,
             body: Expr::Var(name),
@@ -434,6 +444,7 @@ fn lower_case_clause(
         .ok_or_else(|| context.error(node, "case clause is missing its body"))?;
     Ok(CaseClause {
         pattern: lower_pattern(context, &node.children[0])?,
+        pattern_span: node.children[0].span,
         guard: has_guard
             .then(|| lower_expression(context, &node.children[pattern_count]).map(Box::new))
             .transpose()?,

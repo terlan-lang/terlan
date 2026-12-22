@@ -7,6 +7,7 @@ fn pattern() -> SyntaxPatternOutput {
         text: Some("local".to_string()),
         children: Vec::new(),
         fields: Vec::new(),
+        span: None,
         expanded_from: Vec::new(),
     }
 }

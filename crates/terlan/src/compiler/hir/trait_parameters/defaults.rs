@@ -94,6 +94,7 @@ fn instantiate(
                 arity: 0,
                 children: Vec::new(),
                 fields: Vec::new(),
+                span: None,
                 expanded_from: Vec::new(),
             }
         })

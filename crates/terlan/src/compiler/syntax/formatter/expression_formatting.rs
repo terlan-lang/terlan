@@ -402,10 +402,10 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                 }
             }
         }
-        Expr::FieldAccess { value, field } => {
+        Expr::FieldAccess { value, field, .. } => {
             format!("{}.{}", format_postfix_base(value, 0), field)
         }
-        Expr::RecordConstruct { name, fields } => {
+        Expr::RecordConstruct { name, fields, .. } => {
             let inline_fields = fields
                 .iter()
                 .map(format_template_expr_field)

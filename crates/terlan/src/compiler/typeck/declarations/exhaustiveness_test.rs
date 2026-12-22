@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn guarded_function_catchall_cannot_certify_finite_coverage() {
     let pattern = SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind: SyntaxPatternKind::Wildcard,
         arity: 0,

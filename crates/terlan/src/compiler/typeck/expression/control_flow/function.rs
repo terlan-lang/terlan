@@ -81,11 +81,10 @@ pub(crate) fn infer_syntax_fun_expr(
                 );
             }
             for (pattern, parameter) in clause.patterns.iter().zip(&parameters) {
-                if let Err(error) = check_syntax_pattern(
+                if let Err(error) = check_binding_pattern(
                     pattern,
                     parameter,
-                    ctx.aliases,
-                    Some(ctx),
+                    ctx,
                     &mut clause_locals,
                     &mut clause_subst,
                 ) {

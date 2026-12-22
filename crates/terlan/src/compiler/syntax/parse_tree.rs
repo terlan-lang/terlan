@@ -424,10 +424,21 @@ pub enum Pattern {
 }
 
 /// One ordered generator in a list comprehension.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ListComprehensionGenerator {
     pub pattern: Pattern,
+    pub pattern_span: Span,
     pub source: Box<Expr>,
+}
+
+// As with case clauses, coordinates are not part of expression shape.
+impl std::fmt::Debug for ListComprehensionGenerator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListComprehensionGenerator")
+            .field("pattern", &self.pattern)
+            .field("source", &self.source)
+            .finish()
+    }
 }
 
 /// Argument values in source order. The parser keeps source locations
@@ -551,10 +562,12 @@ pub enum Expr {
     },
     HtmlBlock(HtmlBlockExpr),
     FieldAccess {
+        span: Span,
         value: Box<Expr>,
         field: String,
     },
     RecordConstruct {
+        span: Span,
         name: String,
         fields: Vec<MapExprField>,
     },
@@ -585,10 +598,21 @@ pub enum Expr {
 }
 
 /// One binding in a `let` expression.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LetBinding {
     pub pattern: Pattern,
+    pub pattern_span: Span,
     pub value: Expr,
+}
+
+// As with case clauses, coordinates are not part of expression shape.
+impl std::fmt::Debug for LetBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LetBinding")
+            .field("pattern", &self.pattern)
+            .field("value", &self.value)
+            .finish()
+    }
 }
 
 /// Parsed built-in block macro body.
@@ -665,6 +689,7 @@ pub enum HtmlAttrValue {
 #[derive(Clone)]
 pub struct CaseClause {
     pub pattern: Pattern,
+    pub pattern_span: Span,
     pub guard: Option<Box<Expr>>,
     pub body_span: Span,
     pub body: Expr,

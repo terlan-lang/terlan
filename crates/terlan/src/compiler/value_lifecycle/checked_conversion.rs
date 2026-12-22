@@ -108,6 +108,7 @@ pub(super) fn checked_parse_failure_clause(
         return None;
     };
     let invalid_pattern = SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind: SyntaxPatternKind::Var,
         arity: 0,

@@ -64,7 +64,7 @@ fn intrinsic_only_std_test_import_keeps_type_declarations() {
     let root = compile_native_filter_fixture(
         "module alias_closure. import std.core.Object. pub value(): Int -> 7.",
     );
-    let modules = super::super::execution::compile_imported_std_source_core_modules(
+    let modules = super::super::execution::compile_test_providers(
         &[&root],
         &[std::path::PathBuf::from("alias_closure.terl")],
         &CliState::default(),

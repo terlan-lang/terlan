@@ -26,6 +26,7 @@ pub(super) fn format_as_grouped_refutable_when(expr: &Expr, indent: usize) -> Op
         }
         bindings.push(LetBinding {
             pattern: success.pattern.clone(),
+            pattern_span: success.pattern_span,
             value: scrutinee.as_ref().clone(),
         });
 
@@ -37,6 +38,7 @@ pub(super) fn format_as_grouped_refutable_when(expr: &Expr, indent: usize) -> Op
             }
             let else_clauses = vec![CaseClause {
                 pattern: Pattern::Wildcard,
+                pattern_span: failure.pattern_span,
                 guard: None,
                 body_span: failure.body_span,
                 body: fallback.clone(),

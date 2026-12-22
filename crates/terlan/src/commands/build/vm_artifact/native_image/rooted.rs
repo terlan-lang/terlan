@@ -2,6 +2,39 @@
 
 use super::*;
 
+impl NativeApplicationCores<'_> {
+    /// Root pruning retains type declarations even in modules with no live
+    /// code. Capture executable owners before specialization or inlining can
+    /// move an operation into a caller from a different package.
+    pub(super) fn executable_modules(&self) -> BTreeSet<String> {
+        fn owners<'a>(cores: impl Iterator<Item = &'a CoreModule>) -> BTreeSet<String> {
+            cores
+                .filter(|core| !core.functions.is_empty())
+                .map(|core| core.module.clone())
+                .collect()
+        }
+        match self {
+            Self::Borrowed(cores) => owners(cores.iter().copied()),
+            Self::Owned(cores) => owners(cores.iter()),
+        }
+    }
+}
+
+/// Map module identities back to this build's source paths. Reused images
+/// carry names only, never paths to helpers from another workspace.
+pub(in crate::commands::build::vm_artifact) fn executable_sources(
+    image: Option<&CompiledNativeApplicationImage>,
+    sources: &[NativeDebugInput],
+) -> Vec<PathBuf> {
+    sources
+        .iter()
+        .filter(|source| {
+            image.is_none_or(|image| image.executable_modules.contains(source.module_name()))
+        })
+        .map(|source| source.source_path().to_path_buf())
+        .collect()
+}
+
 /// Compiles all supported CoreIR modules into one cached application image.
 pub(in crate::commands::build::vm_artifact) fn compile_native_application_image(
     vm_dir: &Path,

@@ -19,6 +19,9 @@ use crate::terlan_syntax::parse_tree::{
 /// - Converts parser pattern variants into stable contract data for typecheck
 ///   and backend lowering.
 pub struct SyntaxPatternOutput {
+    /// Source extent of this binding. Generated patterns may have no location.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<crate::terlan_syntax::span::Span>,
     pub kind: SyntaxPatternKind,
     pub arity: usize,
     pub text: Option<String>,
@@ -33,6 +36,13 @@ pub struct SyntaxPatternOutput {
 pub struct SyntaxShapeOrigin {
     pub source_module: String,
     pub source_name: String,
+}
+
+impl SyntaxPatternOutput {
+    pub(super) fn at(mut self, span: crate::terlan_syntax::span::Span) -> Self {
+        self.span = Some(span);
+        self
+    }
 }
 
 // Provenance is observational. It must not change overlap checks, matching,
@@ -297,6 +307,7 @@ fn pattern_node(
     fields: Vec<SyntaxPatternFieldOutput>,
 ) -> SyntaxPatternOutput {
     SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind,
         arity: if fields.is_empty() {

@@ -170,7 +170,7 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                 ),
             }
         }
-        Expr::FieldAccess { value, field } => {
+        Expr::FieldAccess { value, field, .. } => {
             format!("{}.{}", expr_to_output_text(value), field)
         }
         Expr::Map(fields) => {
@@ -181,7 +181,7 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                 .join(", ");
             format!("{{{body}}}")
         }
-        Expr::RecordConstruct { name, fields } => {
+        Expr::RecordConstruct { name, fields, .. } => {
             let body = fields
                 .iter()
                 .map(|field| format!("{}: {}", field.key, expr_to_output_text(&field.value)))

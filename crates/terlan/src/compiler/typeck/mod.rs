@@ -434,6 +434,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         imported_type_names,
         imported_traits: &resolved.imported_traits,
         constructor_aliases: &constructor_aliases,
+        opaque_representations: &opaque_representations(inputs.syntax_function_module, &aliases),
         constructors: &constructor_signatures,
         templates: &template_schemes,
         aliases: &aliases,

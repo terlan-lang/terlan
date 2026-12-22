@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use crate::terlan_typeck::CoreModule;
 
-pub(super) fn emit(enabled: bool, cores: &[CoreModule], providers: &[(String, PathBuf)]) {
-    let Some(line) = facts_line(enabled, reachable_declarations(cores), providers) else {
+pub(super) fn emit(enabled: bool, declarations: usize, providers: &[(String, PathBuf)]) {
+    let Some(line) = facts_line(enabled, declarations, providers) else {
         return;
     };
     eprintln!("{line}");
@@ -34,7 +34,7 @@ fn phase_line(enabled: bool, phase: &str, elapsed_ms: u128, memory: &str) -> Opt
     })
 }
 
-fn reachable_declarations(cores: &[CoreModule]) -> usize {
+pub(super) fn reachable_declarations(cores: &[CoreModule]) -> usize {
     cores
         .iter()
         .map(|core| {
@@ -90,8 +90,8 @@ mod tests {
         ];
         assert_eq!(declaration_count([1, 2, 3, 4, 5]), 15);
         assert_eq!(reachable_declarations(&[]), 0);
-        emit(false, &[], &[]);
-        emit(true, &[], &[]);
+        emit(false, 0, &[]);
+        emit(true, 0, &[]);
         assert_eq!(facts_line(false, 15, &providers), None);
         assert_eq!(
             facts_line(true, 15, &providers).as_deref(),

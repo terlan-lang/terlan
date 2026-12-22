@@ -132,6 +132,7 @@ fn checked_reuse_stamp_rejects_redirected_and_changed_bindings() {
         schema: SCHEMA.into(),
         core_identity: reuse.identity.clone(),
         native_identity: "a".repeat(64),
+        executable_modules: Default::default(),
         projections: vec![],
     };
     let binding = hash_serialized(&payload).unwrap();
@@ -191,6 +192,8 @@ fn checked_reuse_verifies_objects_restores_deleted_outputs_and_matches_clean_bui
         .expect("verified hit recreates outputs");
     assert_eq!(bytes, fs::read(output.join(&hit.image_name)).unwrap());
     assert_eq!(first.cache_input_sha256, hit.cache_input_sha256);
+    assert!(first.executable_modules.contains("reuse"));
+    assert_eq!(first.executable_modules, hit.executable_modules);
     assert_eq!(
         serde_json::to_value(first.aggregate_projections).unwrap(),
         serde_json::to_value(hit.aggregate_projections).unwrap()

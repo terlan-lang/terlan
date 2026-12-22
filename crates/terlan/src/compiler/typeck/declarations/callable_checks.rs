@@ -238,55 +238,22 @@ pub(super) fn check_syntax_callable_clauses(
         if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
             let expected_substituted = apply_subst(&instantiated.ret, &subst);
             let inferred_substituted = apply_subst(&inferred, &subst);
-            if is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases) {
-                binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst, diagnostics);
-                clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
-                continue;
-            }
-            let revealed_expected =
-                reveal_opaque_aliases(&expected_return, aliases, expr_ctx.current_module);
-            let revealed_inferred =
-                reveal_opaque_aliases(&inferred_expanded, aliases, expr_ctx.current_module);
-            // An owner interface can qualify a public struct in the signature
-            // while its spelling in the opaque body remains local. Compare both
-            // using the declaration's bindings, retaining foreign identities.
-            // Revealing the representation can introduce a transparent alias
-            // (for example Option) after the signature has already expanded it.
-            let normalize = |ty: &Type| {
-                let qualified = type_system::qualify_type_names(ty, expr_ctx.imported_type_names);
-                expand_resolved_aliases(&qualified, aliases)
-            };
-            if (revealed_expected != expected_return || revealed_inferred != inferred_expanded)
-                && unify_return_type(
-                    &normalize(&revealed_expected),
-                    &normalize(&revealed_inferred),
+            if !is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases)
+                && !type_system::unify_representation_return(
+                    &expected_return,
+                    &inferred_expanded,
+                    aliases,
+                    expr_ctx.current_module,
+                    expr_ctx.imported_type_names,
                     &mut subst,
                 )
-                .is_ok()
             {
-                binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst, diagnostics);
-                clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
-                continue;
+                diagnostics.push(Diagnostic {
+                    span,
+                    message,
+                    severity: DiagSeverity::Error,
+                });
             }
-            if expected_syntax_opaque_constructor_return_matches(
-                &clause.body,
-                &expected_return,
-                &locals,
-                expr_ctx,
-                &mut subst,
-            ) {
-                binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst, diagnostics);
-                clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
-                continue;
-            }
-            diagnostics.push(Diagnostic {
-                span,
-                message,
-                severity: DiagSeverity::Error,
-            });
         }
 
         binding_type_observations::record(&clause.patterns, &locals, &subst);

@@ -208,7 +208,7 @@ fn expression_shape(expr: &Expr) -> String {
             arg_names,
             ..
         } => {
-            if let Expr::FieldAccess { value, field } = callee.as_ref() {
+            if let Expr::FieldAccess { value, field, .. } = callee.as_ref() {
                 return format!(
                     "method({},{field},{},{},{})",
                     expression_shape(value),

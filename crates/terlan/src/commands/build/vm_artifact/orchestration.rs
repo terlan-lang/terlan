@@ -62,7 +62,7 @@ pub(in crate::commands::build) fn build_one_vm_artifact(
         let mut modules = Vec::with_capacity(imported.len() + 1);
         modules.push(module);
         modules.extend(imported);
-        write_vm_application_artifacts(modules, state, policy, None, 1)
+        write_vm_application_artifacts(modules, state, policy, None, 1).map(|_| ())
     };
     timings.mark("vm.aot-and-artifact");
     result
@@ -72,7 +72,7 @@ pub(in crate::commands::build) fn build_vm_application_artifacts(
     paths: &[PathBuf],
     state: &CliState,
     policy: NativeCodegenPolicy,
-) -> Result<(), BuildOneError> {
+) -> Result<Vec<PathBuf>, BuildOneError> {
     build_vm_application_artifacts_with_optional_entry(paths, state, policy, None)
 }
 
@@ -298,7 +298,7 @@ pub(in crate::commands::build) fn build_vm_application_artifacts_with_entry(
     state: &CliState,
     policy: NativeCodegenPolicy,
     entry_module: &str,
-) -> Result<(), BuildOneError> {
+) -> Result<Vec<PathBuf>, BuildOneError> {
     build_vm_application_artifacts_with_optional_entry(paths, state, policy, Some(entry_module))
 }
 
@@ -307,7 +307,7 @@ fn build_vm_application_artifacts_with_optional_entry(
     state: &CliState,
     policy: NativeCodegenPolicy,
     entry_module: Option<&str>,
-) -> Result<(), BuildOneError> {
+) -> Result<Vec<PathBuf>, BuildOneError> {
     if std::env::var_os("TERLAN_BUILD_LOW_MEMORY").is_some() {
         return super::low_memory::build_vm_application_artifacts(
             paths,
@@ -320,7 +320,7 @@ fn build_vm_application_artifacts_with_optional_entry(
     let mut modules = compile_vm_modules(paths, state)?;
     timings.mark("vm.application-compile");
     if state.no_emit {
-        return Ok(());
+        return Ok(paths.to_vec());
     }
     if let Some(active_path) = modules
         .first()
@@ -397,7 +397,7 @@ fn write_vm_application_artifacts(
     policy: NativeCodegenPolicy,
     entry_module: Option<&str>,
     application_module_count: usize,
-) -> Result<(), BuildOneError> {
+) -> Result<Vec<PathBuf>, BuildOneError> {
     let vm_dir = state.out_dir.join("vm");
     fs::create_dir_all(&vm_dir).map_err(|error| {
         BuildOneError::Message(format!("cannot create VM artifact directory: {error}"))
@@ -479,7 +479,7 @@ fn write_vm_application_artifacts(
             );
         }
     }
-    native_image::compile_owned_rooted_native_application_image(
+    let image = native_image::compile_owned_rooted_native_application_image(
         &vm_dir,
         &native_cache_root,
         &image_stem,
@@ -491,7 +491,10 @@ fn write_vm_application_artifacts(
             incremental: state.incremental,
         },
     )?;
-    Ok(())
+    Ok(native_image::executable_sources(
+        image.as_ref(),
+        &debug_inputs,
+    ))
 }
 
 /// Returns the filesystem stem for one VM application module.

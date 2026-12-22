@@ -57,6 +57,7 @@ pub(super) const DIRECT_AOT_BUILD_POLICY: &str = env!("TERLAN_NATIVE_BUILD_POLIC
 #[derive(Clone, Debug)]
 pub(super) struct CompiledNativeApplicationImage {
     pub(super) image_name: String,
+    pub(super) executable_modules: BTreeSet<String>,
     pub(super) cache_input_sha256: String,
     pub(super) cached_image_path: PathBuf,
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -351,6 +352,7 @@ fn compile_native_application_image_with_identity(
         ir,
         sites,
     } = request;
+    let executable_modules = cores.executable_modules();
     let (ir, identity) = match ir {
         Some((cache, identity)) => (Some(cache), identity),
         None => (None, String::new()),
@@ -575,6 +577,7 @@ fn compile_native_application_image_with_identity(
 
     Ok(Some(CompiledNativeApplicationImage {
         image_name,
+        executable_modules,
         cache_input_sha256: input_sha256,
         cached_image_path,
         #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -706,60 +709,8 @@ pub(super) fn compile_serve_native_application_image_with_metadata(
     .map_err(build_error_message)
 }
 
-/// Keep declaration coverage images separate from ordinary test and build caches.
-pub(crate) struct TestImageOptions {
-    pub(crate) incremental: bool,
-    pub(crate) declaration_coverage: bool,
-    pub(crate) instrument_assertions: bool,
-}
-
-/// Compiles a test image by moving its complete CoreIR closure into lowering.
-pub(crate) fn compile_test_native_image_owned(
-    workspace: &Path,
-    native_cache_root: &Path,
-    module_stem: &str,
-    mut cores: Vec<CoreModule>,
-    roots: Vec<(String, String, usize)>,
-    debug_inputs: &[NativeDebugInput],
-    options: TestImageOptions,
-) -> Result<Option<PathBuf>, terlan_runtime_abi::BoundaryError> {
-    let diagnostic = |message| {
-        terlan_runtime_abi::BoundaryError::message(
-            terlan_runtime_abi::ErrorDomain::NativeImageAdmission,
-            "compile test image",
-            message,
-        )
-    };
-    // Root the actual assertion adapters before pruning. Using the original
-    // names here can silently drop a failed assertion in a sequence.
-    let roots = if options.instrument_assertions {
-        crate::compiler::native_ir::instrument_test_assertions(&mut cores, &roots)
-            .map_err(|error| diagnostic(error.to_string()))?
-    } else {
-        roots
-    };
-    let vm_dir = workspace.join("vm");
-    fs::create_dir_all(&vm_dir)
-        .map_err(|error| diagnostic(format!("cannot create test AOT output directory: {error}")))?;
-    compile_owned_rooted_native_application_image(
-        &vm_dir,
-        native_cache_root,
-        module_stem,
-        cores,
-        RootedNativeApplicationInput {
-            roots: &roots,
-            debug_inputs,
-            policy: if options.declaration_coverage {
-                NativeCodegenPolicy::DeclarationCoverage
-            } else {
-                NativeCodegenPolicy::Development
-            },
-            incremental: options.incremental,
-        },
-    )
-    .map(|image| image.map(|image| image.cached_image_path))
-    .map_err(|error| diagnostic(build_error_message(error)))
-}
+mod test_compilation;
+pub(crate) use test_compilation::{compile_test_native_image_owned, TestImageOptions};
 
 /// Compiles one complete hot-reload generation into the native image cache.
 pub(crate) fn compile_reload_native_image(

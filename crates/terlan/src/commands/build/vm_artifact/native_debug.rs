@@ -82,6 +82,11 @@ impl NativeDebugInput {
         self
     }
 
+    /// Checked module identity before specialization.
+    pub(super) fn module_name(&self) -> &str {
+        &self.module
+    }
+
     /// Original path of the source selected for this compilation.
     pub(crate) fn source_path(&self) -> &std::path::Path {
         std::path::Path::new(&self.source_path)

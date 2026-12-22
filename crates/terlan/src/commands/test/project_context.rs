@@ -335,16 +335,13 @@ fn infer_test_source_root(
 /// Resolves only native helpers whose provider modules survived test closure pruning.
 pub(super) fn reachable_native_helper_environment(
     context: Option<&TestProjectContext>,
-    sources: &[crate::commands::build::vm_artifact::native_debug::NativeDebugInput],
+    sources: &[PathBuf],
     timings: bool,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let Some(context) = context else {
         return Ok(Vec::new());
     };
-    let files = sources
-        .iter()
-        .map(|source| source.source_path())
-        .collect::<Vec<_>>();
+    let files = sources.iter().map(PathBuf::as_path).collect::<Vec<_>>();
     let mut environment = crate::commands::build::build_reachable_test_native_helpers(
         &context.native_helper_candidates,
         &files,

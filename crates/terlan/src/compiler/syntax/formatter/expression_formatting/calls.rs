@@ -71,7 +71,7 @@ fn collect_method_call_chain<'a>(
     else {
         return expr;
     };
-    let Expr::FieldAccess { value, field } = callee.as_ref() else {
+    let Expr::FieldAccess { value, field, .. } = callee.as_ref() else {
         return expr;
     };
     let base = collect_method_call_chain(value, segments);

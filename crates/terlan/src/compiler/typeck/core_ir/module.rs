@@ -139,6 +139,25 @@ pub struct CoreModule {
 }
 
 impl CoreModule {
+    /// Selected functions need executable providers, and type-only imports own
+    /// runtime layouts even when no function from their module is called.
+    pub(crate) fn implementation_imports(&self) -> impl Iterator<Item = String> + '_ {
+        self.imports
+            .iter()
+            .filter(|import| {
+                matches!(
+                    import.kind,
+                    CoreImportKind::Module | CoreImportKind::TypeModule
+                )
+            })
+            .map(|import| import.module.clone())
+            .chain(
+                self.selected_function_imports
+                    .iter()
+                    .map(|import| import.module.clone()),
+            )
+    }
+
     /// Renders the interface portion of the core module for golden tests and
     /// deterministic snapshot comparison.
     pub fn interface_text(&self) -> String {

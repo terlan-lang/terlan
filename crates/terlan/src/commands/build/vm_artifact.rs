@@ -38,6 +38,9 @@ mod parallel_compile_test;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod source_exports;
 mod std_source;
+pub(crate) use std_source::compile_source_providers;
+#[cfg(test)]
+pub(crate) use std_source::remove_compiler_intrinsic_functions;
 
 pub(crate) use compile::{
     compile_checked_vm_artifacts, compile_checked_vm_artifacts_with_interfaces,

@@ -476,7 +476,7 @@ fn infer_syntax_call_with_arg_types(
         if ctx.current_constructor_target == Some(function_name) {
             if arg_types.len() == 1 {
                 if let Some(value) =
-                    infer_opaque_constructor(function_name, arg_types, ctx.aliases, errors)
+                    infer_opaque_constructor(function_name, arg_types, expr, ctx, subst, errors)
                 {
                     return value;
                 }
@@ -496,13 +496,9 @@ fn infer_syntax_call_with_arg_types(
             }
         }
 
-        let before_constructor = errors.len();
         if let Some(constructed) =
             infer_constructor_call(function_name, arg_types, expr, ctx, subst, errors)
         {
-            for message in &mut errors[before_constructor..] {
-                *message = spanned_expression_error(expr.span.into(), std::mem::take(message));
-            }
             return constructed;
         }
 
@@ -535,7 +531,7 @@ fn infer_syntax_call_with_arg_types(
         }
 
         if let Some(constructed) =
-            infer_opaque_constructor(function_name, arg_types, ctx.aliases, errors)
+            infer_opaque_constructor(function_name, arg_types, expr, ctx, subst, errors)
         {
             return constructed;
         }

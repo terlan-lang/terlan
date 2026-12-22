@@ -628,6 +628,7 @@ pub(super) fn value_to_pattern(value: &ConstValue) -> Option<SyntaxPatternOutput
             representation,
         } => {
             return Some(SyntaxPatternOutput {
+                span: None,
                 expanded_from: Vec::new(),
                 kind: SyntaxPatternKind::Constructor,
                 arity: 1,
@@ -639,6 +640,7 @@ pub(super) fn value_to_pattern(value: &ConstValue) -> Option<SyntaxPatternOutput
         ConstValue::Array(_) => return None,
     };
     Some(SyntaxPatternOutput {
+        span: None,
         expanded_from: Vec::new(),
         kind,
         arity: children.len(),

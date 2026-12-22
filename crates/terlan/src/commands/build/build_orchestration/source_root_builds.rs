@@ -73,18 +73,23 @@ pub(in crate::commands::build) fn build_terlan_vm_source_roots(
             .and_then(|files| prepare_selected_source_roots_build(source_roots, state, files)),
     };
     let (files, directory_state) = prepared?;
-    let result = if let Some(entry_module) = entry_module {
+    let result = if let Some(entry_module) = &entry_module {
         vm_artifact::build_vm_application_artifacts_with_entry(
             &files,
             &directory_state,
             policy,
-            &entry_module,
+            entry_module,
         )
     } else {
         vm_artifact::build_vm_application_artifacts(&files, &directory_state, policy)
     };
-    result.map_err(BuildOneError::into_exit_code)?;
-    Ok(files)
+    let executable = result.map_err(BuildOneError::into_exit_code)?;
+    // Packages without main may expose several independent library or service roots.
+    Ok(if entry_module.is_some() {
+        executable
+    } else {
+        files
+    })
 }
 
 /// Links a script with only the implementation modules its imports reach.
@@ -107,8 +112,7 @@ pub(super) fn build_script_source_closure(
         &file_state,
         policy,
         &crate::formal_pipeline::script_module_name(canonical_source),
-    )?;
-    Ok(files)
+    )
 }
 
 /// Selects implementation sources reachable from one application entry.

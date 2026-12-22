@@ -98,6 +98,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) imported_type_names: &'a HashMap<String, QualifiedTypeName>,
     pub(super) imported_traits: &'a HashMap<String, crate::terlan_hir::ImportedItem>,
     pub(super) constructor_aliases: &'a HashMap<String, QualifiedTypeName>,
+    pub(super) opaque_representations: &'a HashMap<String, ConstructorScheme>,
     pub(super) constructors: &'a HashMap<String, Vec<ConstructorScheme>>,
     pub(super) templates: &'a HashMap<String, TemplateScheme>,
     pub(super) aliases: &'a HashMap<String, TypeAlias>,
@@ -241,8 +242,7 @@ const SPANNED_EXPR_ERROR_PREFIX: &str = "\u{1f}terlan-span:";
 /// - Prefixes the message with a private marker consumed only when expression
 ///   errors are converted back into public diagnostics.
 fn spanned_expression_error(span: Span, message: impl Into<String>) -> String {
-    // Keep a more precise argument span when a selected import supplies
-    // its declaration as a fallback location.
+    // An enclosing expression must preserve a more precise inner diagnostic.
     let message = message.into();
     if message.starts_with(SPANNED_EXPR_ERROR_PREFIX) {
         return message;
@@ -316,6 +316,29 @@ pub(super) fn infer_syntax_expr(
 /// Infer the actual result even when a contract is available so the caller
 /// can still reject incompatible annotations, arguments and branch results.
 pub(super) fn infer_syntax_expr_in_context(
+    expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Type {
+    // Every expression kind can reject its own operation. Attach the
+    // innermost real source range before returning to its parent, including
+    // early returns from contextual inference. Synthetic nodes inherit it.
+    let before = errors.len();
+    let result = infer_expression(expr, expected, locals, ctx, subst, errors);
+    if expr.span.start < expr.span.end {
+        for message in &mut errors[before..] {
+            if !message.starts_with(SPANNED_EXPR_ERROR_PREFIX) {
+                *message = spanned_expression_error(expr.span.into(), std::mem::take(message));
+            }
+        }
+    }
+    result
+}
+
+fn infer_expression(
     expr: &SyntaxExprOutput,
     expected: Option<&Type>,
     locals: &HashMap<String, Type>,
