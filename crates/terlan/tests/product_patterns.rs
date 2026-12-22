@@ -1,4 +1,4 @@
-//! Exercise the same opaque product through checking, interfaces and native execution.
+//! Exercise product patterns through checking, interfaces and native execution.
 use std::{fs, path::Path, process::Command};
 
 fn verify(root: &Path, path: &str, source: &str, errors: &[&str]) {
@@ -164,4 +164,78 @@ Unit.
             &["non-exhaustive case expression"],
         );
     }
+}
+
+#[test]
+fn list_coordinates_are_partitioned_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"import std.collections.List.{List}.
+import std.core.Unit.
+classify(xs: List[Int], ys: List[Int]): Int ->
+    case {xs, ys} {
+        {[], _} -> 0;
+        {[_ | rest], []} -> 1;
+        {[x | _], [y | more]} -> 2
+    }.
+assert(classify([], []) == 0);
+assert(classify([], [1]) == 0);
+assert(classify([1], []) == 1);
+assert(classify([1], [1]) == 2);
+assert(classify([1, 2], [3, 4]) == 2);
+Unit.
+"#;
+    let check =
+        |program: &str, errors: &[&str]| verify(dir.path(), "Product.terls", program, errors);
+    check(source, &[]);
+    check(
+        &source.replace("{[], _}", "{[], []} -> 0; {[], [_ | _]}"),
+        &[],
+    );
+    let gap = &[
+        "non-exhaustive case expression",
+        "field 1 of length 1, field 2 of length 0",
+    ];
+    check(&source.replace("{[_ | rest], []} -> 1;", ""), gap);
+    check(&source.replace("[]} -> 1", "[]} where false -> 1"), gap);
+    check(
+        &source.replace("[_ | rest]", "[1 | rest]"),
+        &["non-exhaustive case expression"],
+    );
+    // The diagonal covers both lengths in each column taken independently.
+    check(
+        &source
+            .replace("{[], _}", "{[], []}")
+            .replace("{[_ | rest], []} -> 1;", ""),
+        &["field 1 of length 0, field 2 of length 1"],
+    );
+}
+
+#[test]
+fn tagged_products_preserve_exact_lengths_and_open_tails() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"import std.collections.List.{List}.
+import std.core.Option.{Option, None, Some}.
+import std.core.Unit.
+classify(value: Option[{List[Int], List[Int]}]): Int ->
+    case value {
+        None -> 0;
+        Some({_, []}) -> 1;
+        Some({[], [_ | _]}) -> 2;
+        Some({[_], [_ | _]}) -> 3;
+        Some({[_, _ | _], [_ | _]}) -> 4
+    }.
+assert(classify(None) == 0);
+assert(classify(Some({[1], []})) == 1);
+assert(classify(Some({[], [1]})) == 2);
+assert(classify(Some({[1], [1]})) == 3);
+assert(classify(Some({[1, 2, 3], [1]})) == 4);
+Unit.
+"#;
+    verify(dir.path(), "Product.terls", source, &[]);
+    verify(
+        dir.path(),
+        "Product.terls",
+        &source.replace("Some({[_], [_ | _]}) -> 3;", ""),
+        &["non-exhaustive case expression", "length 1"],
+    );
 }

@@ -46,7 +46,11 @@ pub(super) fn analyze_case(
             "open_scalar_requires_catch_all"
         });
     } else if portable_list_element(&expanded).is_some_and(|item| !matches!(item, Type::Never)) {
-        match list_coverage(patterns) {
+        match list_lengths(
+            patterns
+                .iter()
+                .filter_map(|(p, guarded)| (!guarded).then_some(p)),
+        ) {
             ListCoverage::Complete => {
                 result.exhaustive = Some(true);
                 result.reason = None;
@@ -63,128 +67,6 @@ pub(super) fn analyze_case(
         }
     }
     result
-}
-
-enum ListCoverage {
-    Complete,
-    Missing(usize),
-    Restricted,
-}
-
-/// A prefix with n heads only covers lengths n and above. Track exact
-/// lengths below the shortest open tail, without enumerating list values.
-/// If element tests are restrictive, length coverage alone cannot prove
-/// totality, but it can still prove a missing length.
-fn list_coverage(patterns: &[(SyntaxPatternOutput, bool)]) -> ListCoverage {
-    list_lengths(
-        patterns
-            .iter()
-            .filter_map(|(p, guarded)| (!guarded).then_some(p)),
-    )
-}
-
-pub(super) fn complete_list_partition(patterns: &[&SyntaxPatternOutput]) -> bool {
-    matches!(
-        list_lengths(patterns.iter().copied()),
-        ListCoverage::Complete
-    )
-}
-
-fn list_lengths<'a>(patterns: impl Iterator<Item = &'a SyntaxPatternOutput>) -> ListCoverage {
-    use SyntaxPatternKind as Kind;
-    // A restrictive arm may precede an unrestricted arm of the same
-    // length. Track possible matches separately from guaranteed coverage.
-    let mut possible = Lengths::default();
-    let mut guaranteed = Lengths::default();
-    for pattern in patterns {
-        let mut current = pattern;
-        let mut count = 0;
-        let mut restricted = false;
-        loop {
-            match current.kind {
-                Kind::Alias => {
-                    let Some(inner) = current.children.first() else {
-                        return ListCoverage::Restricted;
-                    };
-                    current = inner;
-                }
-                Kind::ListCons => {
-                    let [head, tail] = current.children.as_slice() else {
-                        return ListCoverage::Restricted;
-                    };
-                    restricted |= !unrestricted_pattern(head);
-                    count += 1;
-                    current = tail;
-                }
-                Kind::List => {
-                    restricted |= !current.children.iter().all(unrestricted_pattern);
-                    let length = count + current.children.len();
-                    possible.exact.insert(length);
-                    if !restricted {
-                        guaranteed.exact.insert(length);
-                    }
-                    break;
-                }
-                _ if unrestricted_pattern(current) => {
-                    if count == 0 {
-                        return ListCoverage::Complete;
-                    }
-                    possible.prefix(count);
-                    if !restricted {
-                        guaranteed.prefix(count);
-                    }
-                    break;
-                }
-                Kind::Atom if matches!(current.text.as_deref(), Some("[]" | "nil")) => {
-                    possible.exact.insert(count);
-                    if !restricted {
-                        guaranteed.exact.insert(count);
-                    }
-                    break;
-                }
-                // Other top-level patterns can target sibling union members.
-                _ if count == 0 => break,
-                _ => return ListCoverage::Restricted,
-            }
-        }
-    }
-    if let Some(missing) = possible.first_missing() {
-        ListCoverage::Missing(missing)
-    } else if guaranteed.first_missing().is_some() {
-        ListCoverage::Restricted
-    } else {
-        ListCoverage::Complete
-    }
-}
-
-#[derive(Default)]
-struct Lengths {
-    exact: std::collections::BTreeSet<usize>,
-    minimum: Option<usize>,
-}
-
-impl Lengths {
-    fn prefix(&mut self, length: usize) {
-        self.minimum = Some(self.minimum.map_or(length, |n| n.min(length)));
-    }
-
-    fn first_missing(&self) -> Option<usize> {
-        (0..=self.exact.len())
-            .take_while(|n| self.minimum.is_none_or(|minimum| *n < minimum))
-            .find(|n| !self.exact.contains(n))
-    }
-}
-
-/// An alias preserves the restrictions of the pattern it wraps.
-fn unrestricted_pattern(pattern: &SyntaxPatternOutput) -> bool {
-    match pattern.kind {
-        SyntaxPatternKind::Wildcard
-        | SyntaxPatternKind::Ignore
-        | SyntaxPatternKind::Placeholder
-        | SyntaxPatternKind::Var => true,
-        SyntaxPatternKind::Alias => pattern.children.first().is_some_and(unrestricted_pattern),
-        _ => false,
-    }
 }
 
 pub(super) fn analyze(
@@ -253,7 +135,27 @@ fn analyze_patterns(
             .iter()
             .filter_map(|(pattern, guarded)| (!guarded).then_some(pattern))
             .collect::<Vec<_>>();
-        remaining.retain(|region| !covers_list_partition(region, &unguarded, aliases, 0));
+        let mut uncovered = Vec::new();
+        for region in remaining {
+            match list_partition(&region, &unguarded, aliases) {
+                Ok(ListCoverage::Complete) => continue,
+                Ok(ListCoverage::Missing(example)) if check_products && result.error.is_none() => {
+                    result.reason = Some("uncovered_list_product");
+                    result.error = Some((
+                        0,
+                        format!("non-exhaustive case expression: missing {example}"),
+                    ));
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    result.reason = Some("unsupported_pattern");
+                    result.error = Some((0, error.to_string()));
+                    return result;
+                }
+            }
+            uncovered.push(region);
+        }
+        remaining = uncovered;
     }
     result.exhaustive = Some(remaining.is_empty());
     result.remaining = remaining;

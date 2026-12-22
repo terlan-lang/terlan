@@ -20,8 +20,8 @@ use constructors::{
 };
 mod finite_coverage;
 pub(super) use finite_coverage::{
-    covers_list_partition, has_finite_fields, product_domain, subtract_finite_pattern,
-    subtract_value_pattern,
+    has_finite_fields, list_lengths, list_partition, product_domain, subtract_finite_pattern,
+    subtract_value_pattern, unrestricted_pattern, ListCoverage,
 };
 mod string_capture;
 use binary_layout::check_binary_layout_pattern;

@@ -348,3 +348,43 @@ fn nested_list_partitions_do_not_mix_guards_or_unrelated_values() {
         }
     }
 }
+
+/// Exhaust every nonempty subset of the four shapes. The first missing
+/// shape in tuple order must really be absent, even with reversed arms.
+#[test]
+fn list_pair_counterexamples_respect_arm_correlations() {
+    let shapes = [
+        "{[], []}",
+        "{[], [_ | _]}",
+        "{[_ | _], []}",
+        "{[_ | _], [_ | _]}",
+    ];
+    for mask in 1usize..16 {
+        let arms = shapes
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(index, _)| mask & (1 << index) != 0)
+            .map(|(index, shape)| format!("{shape} -> {index}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let diagnostics = check_syntax_output(&format!(
+            "module fixture.Pairs. pub read(a: List[Int], b: List[Int]): Int -> case {{a, b}} {{ {arms} }}."
+        ));
+        if let Some(gap) = (0..4).find(|index| mask & (1 << index) == 0) {
+            let first = format!("field 1 of length {}", gap / 2);
+            let second = format!("field 2 of length {}", gap % 2);
+            let partner_absent = mask & (1 << (gap ^ 1)) == 0;
+            assert!(
+                diagnostics.iter().any(|d| {
+                    d.message.contains("non-exhaustive case expression")
+                        && d.message.contains(&first)
+                        && (partner_absent || d.message.contains(&second))
+                }),
+                "{arms}: {diagnostics:?}"
+            );
+        } else {
+            assert!(diagnostics.is_empty(), "{arms}: {diagnostics:?}");
+        }
+    }
+}
