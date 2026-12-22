@@ -4,6 +4,7 @@ type BoundCandidates = std::sync::Arc<[Vec<Type>]>;
 
 mod js_record_bounds;
 mod json_encodable;
+pub(super) mod json_readable;
 mod persistable;
 mod record_field_type;
 mod record_payload;
@@ -501,6 +502,12 @@ fn check_function_bounds_with_structural_subst(
             })
             .collect::<Vec<_>>();
         let context = function_name.unwrap_or("expression");
+        if json_readable::is_bound(&bound.trait_name, ctx) {
+            if let [subject] = resolved_args.as_slice() {
+                json_readable::check(subject, context, ctx)?;
+                continue;
+            }
+        }
         if json_encodable::is_bound(&bound.trait_name, ctx) {
             if let [subject] = resolved_args.as_slice() {
                 json_encodable::check(subject, context, ctx, subst)?;

@@ -1,0 +1,7 @@
+import std.data.Json.
+
+module std.data.Json.JsonRejectsListReadTest.
+
+@test
+pub reject_list_read(): Bool ->
+    Json.encode({items: [1]}).get[List[Int]]("items").is_err().

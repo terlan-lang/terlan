@@ -697,10 +697,21 @@ fn package_helper_routes_canonical_namespaces_to_distinct_environment_bindings()
 
 #[test]
 fn package_helper_rejects_missing_or_noncanonical_namespaces() {
-    for operation in ["read_csv", "Polars.read_csv", "polars-native.read_csv"] {
+    for name in ["_NATIVE", "2ND", "mixedCase"] {
+        let environment = format!("TERLAN_{name}_NATIVE_BOUNDARY_HELPER_PATH");
+        assert!(helper_environment_namespace(&environment).is_err());
+    }
+    for operation in [
+        "read_csv",
+        "Polars.read_csv",
+        "polars-native.read_csv",
+        "polars.",
+        "polars..read",
+    ] {
         assert!(
             package_operation_namespace(operation)
                 .expect_err("invalid package namespace must fail")
+                .context()
                 .contains("error[native_helper_namespace]"),
             "{operation}"
         );

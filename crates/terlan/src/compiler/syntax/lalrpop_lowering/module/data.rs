@@ -509,32 +509,7 @@ fn lower_trait_method(
     docs: Vec<String>,
 ) -> LalrpopLoweringResult<TraitMethodDecl> {
     let annotation_count = metadata_count(node, "annotations");
-    let annotations = &node.children[..annotation_count];
-    let pure_annotations = annotations
-        .iter()
-        .filter(|annotation| annotation.text.as_deref() == Some("pure"))
-        .count();
-    if pure_annotations > 1 {
-        return Err(context.error(node, "duplicate @pure trait method annotation"));
-    }
-    if let Some(annotation) = annotations
-        .iter()
-        .find(|annotation| annotation.text.as_deref() != Some("pure"))
-    {
-        return Err(context.error(
-            annotation,
-            format!(
-                "annotation @{} is not supported on trait methods",
-                annotation.text.as_deref().unwrap_or_default()
-            ),
-        ));
-    }
-    if annotations
-        .iter()
-        .any(|annotation| !annotation.children.is_empty())
-    {
-        return Err(context.error(node, "@pure does not accept metadata"));
-    }
+    let is_pure = annotations::trait_method_purity(context, node, annotation_count)?;
     let generic_count = metadata_count(node, "generics");
     let head_constraint_count = metadata_count(node, "head_constraints");
     let parameter_count = metadata_count(node, "params");
@@ -606,12 +581,7 @@ fn lower_trait_method(
             .flatten()
             .map(|body| context.expression(body))
             .transpose()?,
-        is_pure: node.children[..annotation_count].iter().any(|annotation| {
-            annotation
-                .text
-                .as_deref()
-                .is_some_and(|text| text == "pure")
-        }),
+        is_pure,
         docs,
         is_public: false,
         span: node.span,
@@ -652,6 +622,7 @@ pub(super) fn lower_trait_impl(
     let members = &children[member_start..];
     let member_docs = member_docs(context, node, members);
     for (member, docs) in members.iter().zip(member_docs) {
+        annotations::validate_impl_member(context, member)?;
         if member.kind == Kind::FunctionDeclaration {
             let lowered = callables::lower_function(context, member, docs)?;
             let Decl::Function(function) = lowered else {

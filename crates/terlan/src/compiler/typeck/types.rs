@@ -108,10 +108,26 @@ pub enum Type {
     },
 }
 
+/// Authority for the built-in row constructors, including reconstructed
+/// signatures after type substitution and import qualification.
+pub(crate) const CALLABLE_MODULE: &str = "std.core.Callable";
+
+/// Only canonical rows participate in effect-set normalization and inclusion.
+pub(crate) fn effect_members(ty: &Type) -> Option<&[Type]> {
+    match ty {
+        Type::Named {
+            module: Some(module),
+            name,
+            args,
+        } if module == CALLABLE_MODULE && name == "Effects" => Some(args),
+        _ => None,
+    }
+}
+
 /// Returns the canonical closed empty callable-effect row.
 pub(crate) fn empty_effect_row() -> Type {
     Type::Named {
-        module: Some("std.core.Callable".to_string()),
+        module: Some(CALLABLE_MODULE.to_string()),
         name: "EmptyEffects".to_string(),
         args: Vec::new(),
     }
@@ -127,7 +143,7 @@ pub(crate) fn is_empty_effect_row(ty: &Type) -> bool {
             args,
         } if name == "EmptyEffects"
             && args.is_empty()
-            && module.as_deref().is_none_or(|module| module == "std.core.Callable")
+            && module.as_deref() == Some(CALLABLE_MODULE)
     )
 }
 
@@ -148,28 +164,18 @@ pub(crate) fn callable_type(params: Vec<Type>, ret: Type, effects: Type) -> Type
     }
 }
 
-fn normalize_effect_row(effects: Type) -> Type {
-    let Type::Named { module, name, args } = effects else {
+fn normalize_effect_row(mut effects: Type) -> Type {
+    if effect_members(&effects).is_none() {
         return effects;
-    };
-    if name == "EmptyEffects" && args.is_empty() {
-        return empty_effect_row();
     }
-    if name != "Effects" {
-        return Type::Named { module, name, args };
-    }
-    let mut args = args;
-    args.sort_by_key(pretty_type);
-    args.dedup();
-    if args.is_empty() {
-        empty_effect_row()
-    } else {
-        Type::Named {
-            module: Some("std.core.Callable".to_string()),
-            name,
-            args,
+    if let Type::Named { args, .. } = &mut effects {
+        args.sort_by_key(pretty_type);
+        args.dedup();
+        if args.is_empty() {
+            return empty_effect_row();
         }
     }
+    effects
 }
 
 /// Field entry in an internal map type.

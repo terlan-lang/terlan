@@ -39,6 +39,8 @@ arity = 1
 returns = "Unit"
 blocking = "fast"
 resource = "dispose_handle"
+owned_input = "terlan_libpq.Driver.Connection"
+visibility = "public"
 
 [functions."terlan_libpq.Driver.socket"]
 operation = "postgres.libpq.connection.socket"
@@ -137,6 +139,8 @@ arity = 1
 returns = "Unit"
 blocking = "fast"
 resource = "dispose_handle"
+owned_input = "terlan_libpq.Driver.QueryResult"
+visibility = "public"
 
 [functions."terlan_libpq.Driver.status"]
 operation = "postgres.libpq.result.status"

@@ -62,34 +62,12 @@ pub(in crate::compiler::typeck) fn portable_map_elements(ty: &Type) -> Option<(&
     }
 }
 
-/// Checks whether a type denotes Terlan's canonical Unit type.
-///
-/// Inputs:
-/// - `ty`: resolved type representation.
-///
-/// Output:
-/// - `true` for local `Unit` and fully-qualified `std.core.Unit.Unit`.
-/// - `false` for all other named types and literal atoms.
-///
-/// Transformation:
-/// - Recognizes only zero-argument Unit names so `Unit[T]` or unrelated
-///   aliases do not become singleton-unit equivalents.
+/// Recognize both public and declaration paths for the unit singleton.
+/// A local or explicitly selected nominal Unit carries its owner's path.
 pub(crate) fn is_unit_named_type(ty: &Type) -> bool {
-    matches!(
-        ty,
-        Type::Named {
-            module: None,
-            name,
-            args,
-        } if name == "Unit" && args.is_empty()
-    ) || matches!(
-        ty,
-        Type::Named {
-            module: Some(module),
-            name,
-            args,
-        } if module == "std.core.Unit" && name == "Unit" && args.is_empty()
-    )
+    matches!(ty, Type::Named {module,name,args}
+        if name == "Unit" && args.is_empty()
+            && matches!(module.as_deref(), None | Some("std.core" | "std.core.Unit")))
 }
 
 /// Checks whether a type denotes the canonical Unit singleton representation.

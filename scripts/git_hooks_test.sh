@@ -2452,7 +2452,10 @@ case "$3" in
   *.union)
     [[ "$5" == --libpq-paths && "$6" == *.postgres ]] || exit 4
     grep '^crates/terlan/src/' "$3" > "$6"
-    printf '%s\n' actual::tests:: ;;
+    printf '%s\n' actual::tests::
+    if [[ "${TOOLCHAIN_OWNERS:-0}" == 1 ]]; then
+      printf '%s\n' commands::bind::cpp_package_consumer_test:: vm::main_test::storage_lifecycle_test::
+    fi ;;
   *.multicore) printf '%s\n' multicore_tsan_harness_test:: ;;
   *.postgres)
     grep -Fq 'native_worker/protocol/postgres/driver/typed_query_test.rs' "$3" || exit 5
@@ -2467,7 +2470,21 @@ RESOLVER
     printf '%s\n' actual::tests::works: test
   }
   bash() { printf '%s\n' "$*" >> postgres-calls; return "${OWNER_PG_FAIL:-0}"; }
-  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; return "${OWNER_TEST_FAIL:-0}"; }
+  ensure_test_program_snapshots() {
+    TERLAN_RUST_SUITE_TERLC="$PWD/bin/terlc"
+    TERLAN_RUST_SUITE_VM="$PWD/bin/terlan-vm"
+    TERLAN_RUST_SUITE_NATIVE_WORKER="$PWD/bin/terlan-native-worker"
+    return "${OWNER_SNAPSHOT_FAIL:-0}"
+  }
+  run_compiler_heavy_rust_tests() {
+    if [[ "$1" != actual::tests:: ]]; then
+      [[ "$TERLAN_TEST_COMPILER" == "$PWD/bin/terlc" &&
+         "$TERLAN_TEST_VM" == "$PWD/bin/terlan-vm" &&
+         "$TERLAN_TEST_CAPABILITY_WORKER" == "$PWD/bin/terlan-native-worker" ]] || return 51
+    fi
+    printf '%s\n' "$*" >> calls
+    return "${OWNER_TEST_FAIL:-0}"
+  }
   hosted_affected_rust_lanes=run
   hosted_workspace_suite_mode=complete
   run_specialized_rust_test_owners
@@ -2482,6 +2499,14 @@ RESOLVER
   test "$(wc -l < "${specialized_rust_tests}.postgres")" = 5
   test "$(wc -l < "${specialized_rust_tests}.multicore")" = 1
   ! grep -q validation-union postgres-calls
+  : > calls
+  TOOLCHAIN_OWNERS=1 run_specialized_rust_test_owners
+  printf '%s\n' actual::tests:: \
+    'commands::bind::cpp_package_consumer_test:: -- --include-ignored' \
+    'vm::main_test::storage_lifecycle_test:: -- --include-ignored' | cmp - calls
+  status=0
+  TOOLCHAIN_OWNERS=1 OWNER_SNAPSHOT_FAIL=42 run_specialized_rust_test_owners || status=$?
+  test "$status" = 42
   for failure in LIST RESOLVE TEST PG; do
     export "OWNER_${failure}_FAIL=1"
     status=0

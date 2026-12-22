@@ -27,8 +27,8 @@ pub accepts_json(value: Json): Json ->
 
 @test
 pub fluent_json_mutators_return_the_mutated_value(): Bool ->
-    let value = Json.object().put("name", Json.string("Terlan")).put("version", Json.int(7));
-    case Json.stringify(value) {
+    let value = Json.object().put("name", "Terlan").put("version", 7);
+    case value.stringify() {
         Ok(rendered) -> rendered == "{\"name\":\"Terlan\",\"version\":7}";
         Err(_reason) -> false
     }.
@@ -39,23 +39,13 @@ pub pure_json_string_quoting_preserves_utf8_and_escapes_control_text(): Bool ->
 
 @test
 pub object_put_replaces_an_existing_member(): Bool ->
-    let value = Json.object().put("decision", Json.string("pass")).put("decision", Json.string("skipped"));
-    when {
-        Ok(decision) <- value.get("decision");
-        Ok(text) <- decision.as_string()
-    } else {
-        _ -> false
-    };
-    text == "skipped".
+    let value = Json.object().put("decision", "pass").put("decision", "skipped");
+    value.get[String]("decision") == Ok("skipped").
 
 @test
 pub object_remove_deletes_one_existing_member(): Bool ->
-    let value =
-        Json.object()
-            .put("name", Json.string("Ada"))
-            .put("role", Json.string("engineer"))
-            .remove("role");
-    case Json.stringify(value) {
+    let value = Json.object().put("name", "Ada").put("role", "engineer").remove("role");
+    case value.stringify() {
         Ok(rendered) -> rendered == "{\"name\":\"Ada\"}";
         Err(_reason) -> false
     }.
@@ -212,13 +202,13 @@ pub array_extend_appends_source_array_values(): Bool ->
         _ -> false
     };
     let _extend = target.extend(values);
-    assert_equal("[1,2,3]", Json.stringify(target).with_default("")).
+    assert_equal("[1,2,3]", target.stringify().with_default("")).
 
 @test
 pub string_object_rows_build_exact_width_objects(): Bool ->
     when {
         Ok(value) <- Json.string_object_rows(["kind", "name"], [["module", "alpha"], ["function", "run"]]);
-        Ok(text) <- Json.stringify(value)
+        Ok(text) <- value.stringify()
     } else {
         _ -> false
     };
@@ -350,11 +340,11 @@ pub accepts_bool_result(value: Result[Bool, JsonError]): Result[Bool, JsonError]
 
 @test
 pub stringify_renders_json_string_values(): Bool ->
-    assert_equal("\"Ada\"", Json.stringify(Json.string("Ada")).with_default("")).
+    assert_equal("\"Ada\"", Json.string("Ada").stringify().with_default("")).
 
 @test
 pub stringify_renders_json_scalar_values(): Bool ->
-    assert_equal("true", Json.stringify(Json.bool(true)).with_default("")).
+    assert_equal("true", Json.bool(true).stringify().with_default("")).
 
 @test
 pub stringify_pretty_uses_two_space_indentation(): Bool ->
@@ -362,7 +352,7 @@ pub stringify_pretty_uses_two_space_indentation(): Bool ->
         Ok(value) ->
             assert_equal(
                 "{\n  \"a\": true,\n  \"z\": [\n    1,\n    2\n  ]\n}",
-                Json.stringify_pretty(value).with_default(""),
+                value.stringify_pretty().with_default(""),
             );
         Err(_reason) -> false
     }.
@@ -373,6 +363,49 @@ pub parse_reads_json_string_values(): Bool ->
         Ok(value) -> assert_equal("Ada", value.as_string().with_default(""));
         Err(_reason) -> false
     }.
+
+@test
+pub typed_json_members_return_scalars(): Bool ->
+    let value = Json.encode({name: "Ada", count: 4, ratio: 1.5, active: false});
+    value.get[String]("name") == Ok("Ada")
+        and value.get[Int]("count") == Ok(4)
+        and value.get[Float]("ratio") == Ok(1.5)
+        and value.get[Bool]("active") == Ok(false)
+        and value.get[Float]("count") == Ok(4.0).
+
+@test
+pub typed_json_elements_return_scalars(): Bool ->
+    let values = Json.array().push("").push(-7).push(1.5).push(true);
+    values.at[String](0) == Ok("")
+        and values.at[Int](1) == Ok(-7)
+        and values.at[Float](2) == Ok(1.5)
+        and values.at[Bool](3) == Ok(true).
+
+@test
+pub typed_json_reads_preserve_errors(): Bool ->
+    let value = Json.encode({name: "Ada", items: [2]});
+    when {
+        Ok(items) <- value.get("items");
+        Err(missing) <- value.get[String]("missing");
+        Err(wrong) <- value.get[Int]("name");
+        Err(index) <- items.at[Bool](-1);
+        Err(element) <- items.at[String](0);
+        Err(array) <- value.at[Int](0);
+        Err(object) <- items.get[Bool]("name")
+    } else {
+        _ -> false
+    };
+    missing.code.to_string() == "json.key_not_found"
+        and wrong.code.to_string() == "json.not_int"
+        and index.code.to_string() == "json.index_out_of_bounds"
+        and element.code.to_string() == "json.not_string"
+        and array.code.to_string() == "json.not_array"
+        and object.code.to_string() == "json.not_object"
+        and items.at[Int](0) == Ok(2).
+
+@test
+pub int_constructor_still_produces_a_json_number(): Bool ->
+    Json.int(7).as_int() == Ok(7).
 
 @test
 pub parse_object_get_reads_member_values(): Bool ->
@@ -398,8 +431,8 @@ pub parse_array_at_reads_element_values(): Bool ->
 pub array_set_replaces_one_existing_element(): Bool ->
     case Json.parse("[\"Ada\",\"Grace\"]") {
         Ok(value) ->
-            let _set = value.set(0, Json.string("Margaret"));
-            assert_equal("[\"Margaret\",\"Grace\"]", Json.stringify(value).with_default(""));
+            let _set = value.set(0, "Margaret");
+            assert_equal("[\"Margaret\",\"Grace\"]", value.stringify().with_default(""));
         Err(_reason) -> false
     }.
 

@@ -270,6 +270,7 @@ fn native_operation_transition(
     if call.args.len() != parameter_types.len() {
         return None;
     }
+    let operation = super::json_read::operation(operation, &call.return_type)?;
     let result = native_type(Some(&call.return_type), &call.return_type.contract_text())?;
     let parameter_native_types = parameter_types
         .iter()

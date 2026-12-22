@@ -3,24 +3,24 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Error, Option, Result, String}.
 
 /**
- * Portable JSON value contract.
+ * Build JSON with `Json.encode({name: "Ada", count: 2})` or add fields with
+ * `Json.object().put("name", "Ada")`. Parse text with `Json.parse(text)`.
  *
- * `std.data.Json` exposes JSON parsing, rendering, and typed accessors through
- * a target-neutral Terlan API. Its first backend is Rust/NativeBoundary with
- * `serde_json`, but source code sees only `Json`, `JsonError`, and `Result`.
+ * Use `value.get[String]("name")` or `items.at[Int](0)` to read a scalar.
+ * Omit the type argument to keep a JSON subtree. Both forms return a Result.
  */
 module std.data.Json.
 
 /**
- * Json represents a parsed JSON value.
- *
- * Input: no type parameter.
- * Output: an opaque JSON handle whose runtime representation is target-owned.
- * Transformation: hides the selected target JSON representation behind a
- * stable portable API so application code does not depend on backend parser
- * internals.
+ * An opaque JSON value.
  */
 pub opaque type Json.
+
+/**
+ * A JSON subtree or a scalar read as String, Int, Float or Bool.
+ */
+pub trait JsonReadable[T] {
+}.
 
 /**
  * Values with a built-in JSON representation. Checked recursively at the call site.
@@ -29,21 +29,13 @@ pub trait JsonEncodable[T] {
 }.
 
 /**
- * Encodes a value using its JSON representation.
+ * Encodes a scalar, list, string-keyed map, record or existing JSON value.
  */
 @compiler.native
 pub encode(value: JsonEncodable): Json.
 
 /**
- * JsonError is the portable error returned by JSON operations.
- *
- * Input: includes the neutral `code` and `message` fields from
- * `std.core.Error` and adds the byte offset reported by the parser when
- * available.
- * Output: a typed error value usable anywhere `Error`-including values are
- * accepted.
- * Transformation: maps backend parser and accessor failures into a portable
- * data shape without exposing target-specific exception values.
+ * A JSON error with a stable code, message and offset when available.
  */
 pub struct JsonError includes Error {
 
@@ -54,13 +46,8 @@ pub struct JsonError includes Error {
 }.
 
 /**
- * One row projected from a JSON array by `string_field_rows`.
- *
- * Input: whether the source element was an object and one optional string for
- * each requested field in caller order.
- * Output: a typed, recursively owned projection with no backend JSON values.
- * Transformation: distinguishes a non-object row from an object whose fields
- * are absent or non-string, while preserving exact array and field order.
+ * Optional strings in request order. The object flag distinguishes a
+ * non-object row from an object with no matching string fields.
  */
 pub struct StringFieldRow {
 
@@ -125,12 +112,7 @@ pub struct RequiredFieldProjection {
 }.
 
 /**
- * Strict owned scalar projection for one element of a JSON object array.
- *
- * Input: required field names supplied to `required_field_rows`.
- * Output: string, integer, and boolean values in the caller's field order.
- * Transformation: contains no opaque JSON handles, allowing report rows to
- * cross the native boundary in bounded batches instead of once per field.
+ * Owned values from one object, in the requested order for each type.
  */
 pub struct RequiredFieldRow {
 
@@ -152,89 +134,48 @@ pub struct RequiredFieldRow {
 
 /**
  * Creates a JSON null value.
- *
- * Input: no value input.
- * Output: a `Json` value representing JSON null.
- * Transformation: delegates construction to the selected target JSON
- * capability while preserving `Json` as the only source-visible value shape.
  */
 @compiler.native
 pub null(): Json.
 
 /**
  * Creates a JSON boolean value.
- *
- * Input: one `Bool` value.
- * Output: a `Json` value representing that boolean.
- * Transformation: maps the portable Terlan boolean into the selected target
- * JSON representation.
  */
 @compiler.native
 pub bool(value: Bool): Json.
 
 /**
  * Creates a JSON integer value.
- *
- * Input: one `Int` value.
- * Output: a `Json` value representing that integer.
- * Transformation: maps the portable Terlan integer into the selected target
- * JSON number representation.
  */
 @compiler.native
 pub int(value: Int): Json.
 
 /**
- * Creates a JSON floating-point value.
- *
- * Input: one `Float` value.
- * Output: `Ok(json)` when the value is finite and representable as JSON,
- * otherwise `Err(JsonError)`.
- * Transformation: rejects non-finite numbers before delegating construction to
- * the selected target JSON representation.
+ * Creates a JSON number. Non-finite values return an error.
  */
 @compiler.native
 pub float(value: Float): Result[Json, JsonError].
 
 /**
  * Creates a JSON string value.
- *
- * Input: one UTF-8 `String` value.
- * Output: a `Json` value representing that string.
- * Transformation: maps the portable Terlan string into the selected target
- * JSON string representation.
  */
 @compiler.native
 pub string(value: String): Json.
 
 /**
  * Creates an empty JSON array.
- *
- * Input: no value input.
- * Output: an empty JSON array.
- * Transformation: delegates array allocation to the selected target JSON
- * capability.
  */
 @compiler.native
 pub array(): Json.
 
 /**
  * Creates an empty JSON object.
- *
- * Input: no value input.
- * Output: an empty JSON object.
- * Transformation: delegates object allocation to the selected target JSON
- * capability.
  */
 @compiler.native
 pub object(): Json.
 
 /**
- * Appends a value to a JSON array.
- *
- * Input: one mutable JSON array receiver and one JSON-encodable value.
- * Output: the same JSON array for fluent construction.
- * Transformation: updates the mutable receiver through the native JSON
- * builder capability without exposing the backend array representation.
+ * Appends an encodable value and returns the updated array.
  */
 @compiler.native {std.data.json.array_push}
 pub (mut json: Json) push(value: JsonEncodable): Json.
@@ -246,106 +187,59 @@ pub (mut json: Json) push(value: JsonEncodable): Json.
 pub (mut json: Json) extend(values: Json): Json.
 
 /**
- * Replaces one existing JSON array element.
- *
- * Input: a mutable JSON array receiver, a zero-based index, and a JSON-encodable value.
- * Output: the same JSON array when the index exists; invalid receivers and indices fail at
- * the native boundary with the same stable errors as `at`.
- * Transformation: replaces exactly one owned array element without exposing
- * or aliasing the backend JSON representation.
+ * Replaces an existing element at a zero-based index. An invalid index or
+ * a non-array receiver fails at the native boundary.
  */
 @compiler.native {std.data.json.array_set}
 pub (mut json: Json) set(index: Int, value: JsonEncodable): Json.
 
 /**
- * Inserts or replaces a member on a JSON object.
- *
- * Input: one mutable JSON object receiver, one UTF-8 key, and one JSON-encodable value.
- * Output: the same JSON object for fluent construction.
- * Transformation: updates the mutable receiver through the native JSON
- * builder capability without exposing the backend object representation.
+ * Inserts or replaces a member and returns the updated object.
  */
 @compiler.native {std.data.json.object_put}
 pub (mut json: Json) put(key: String, value: JsonEncodable): Json.
 
 /**
- * Removes one existing member from a JSON object.
- *
- * Input: a mutable JSON object receiver and one UTF-8 member key.
- * Output: the same JSON object for fluent mutation.
- * Transformation: removes exactly one existing member without exposing the
- * backend object representation; a non-object receiver or missing key fails
- * through the native JSON error boundary.
+ * Removes an existing member. A missing key or a non-object receiver
+ * fails at the native boundary.
  */
 @compiler.native {std.data.json.object_remove}
 pub (mut json: Json) remove(key: String): Json.
 
 /**
  * Parses text into a JSON value.
- *
- * Input: one UTF-8 string containing JSON source text.
- * Output: `Ok(json)` when parsing succeeds, otherwise `Err(JsonError)`.
- * Transformation: delegates parsing to the selected target JSON capability and
- * maps parser failures into `JsonError`.
  */
 @compiler.native
 pub parse(text: String): Result[Json, JsonError].
 
 /**
- * Renders a JSON value as text.
- *
- * Input: one `Json` value.
- * Output: `Ok(text)` when rendering succeeds, otherwise `Err(JsonError)`.
- * Transformation: delegates serialization to the selected target JSON
- * capability while preserving the portable `String` output contract.
+ * Renders compact JSON and reports rendering errors.
  */
 @compiler.native
 pub (json: Json) stringify(): Result[String, JsonError].
 
 /**
  * Renders a validated JSON value as compact text.
- *
- * Input: one live `Json` value.
- * Output: its compact JSON representation, preserving escaping and key order.
- * Transformation: uses the maintained value renderer; unlike parsing arbitrary
- * text, rendering a validated JSON value requires no recoverable error branch.
  */
 @compiler.native
 pub (json: Json) to_string(): String.
 
 /**
- * Renders a JSON value with canonical two-space indentation.
- *
- * Input: one `Json` value.
- * Output: `Ok(text)` containing stable multiline JSON when rendering succeeds,
- * otherwise `Err(JsonError)`.
- * Transformation: delegates pretty serialization to the selected target JSON
- * capability while retaining deterministic object-key order.
+ * Renders JSON with sorted object keys and two spaces per indentation level.
  */
 @compiler.native
 pub (json: Json) stringify_pretty(): Result[String, JsonError].
 
 /**
- * Reads an object member by key.
- *
- * Input: one `Json` receiver and one UTF-8 object key.
- * Output: `Ok(value)` when the receiver is an object containing the key,
- * otherwise `Err(JsonError)`.
- * Transformation: performs a typed JSON object lookup without exposing the
- * backend object representation.
+ * Reads a member as Json by default. Use `get[Int]("count")` for a scalar.
+ * A missing key, non-object receiver or wrong value type returns a JsonError.
  */
 @pure
 @compiler.native
-pub (json: Json) get(key: String): Result[Json, JsonError].
+pub (json: Json) get[T: JsonReadable](key: String): Result[T, JsonError].
 
 /**
- * Returns the sorted member names of a JSON object.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(keys)` when the receiver is an object, otherwise
- * `Err(JsonError)`.
- * Transformation: copies object member names into a portable `List[String]`
- * in bytewise sorted order without exposing the backend map representation.
+ * Returns object keys in bytewise sorted order.
  */
 @pure
 @compiler.native
@@ -359,13 +253,8 @@ pub (json: Json) keys(): Result[List[String], JsonError].
 pub (json: Json) object_length(): Result[Int, JsonError].
 
 /**
- * Projects optional string fields from one JSON object.
- *
- * Input: a JSON object and ordered field names.
- * Output: one optional string per requested field. Missing and non-string
- * members become `None` without exposing backend JSON values.
- * Transformation: validates the receiver and composes typed accessors in
- * Terlan source, preserving requested field order and duplicate names.
+ * Reads optional strings in request order, including repeated keys.
+ * Missing or non-string members become None.
  */
 pub (json: Json) string_fields(fields: List[String]): Result[List[Option[String]], JsonError] ->
     case json.object_length() {
@@ -374,13 +263,10 @@ pub (json: Json) string_fields(fields: List[String]): Result[List[Option[String]
     }.
 
 optional_string_field(json: Json, field: String): Option[String] ->
-    when {
-        Ok(value) <- json.get(field);
-        Ok(text) <- value.as_string()
-    } else {
-        _ -> None
-    };
-    Some(text).
+    case json.get[String](field) {
+        Ok(text) -> Some(text);
+        Err(_) -> None
+    }.
 
 /**
  * Projects required string, integer, and array-length fields in one native
@@ -395,13 +281,8 @@ pub (json: Json) required_fields(
 ): Result[RequiredFieldProjection, JsonError].
 
 /**
- * Projects required scalar fields from every element of a JSON object array.
- *
- * Input: a JSON array plus ordered required string, integer, and boolean field
- * names. Output: one fully owned `RequiredFieldRow` per source element.
- * Transformation: validates and projects the complete array in one native
- * traversal. A non-object row, missing field, or type mismatch returns a typed
- * `JsonError` whose offset identifies the failing row.
+ * Reads required fields in one traversal. If a row is invalid, the error
+ * offset identifies that row.
  */
 @compiler.native
 pub (json: Json) required_field_rows(
@@ -427,14 +308,8 @@ pub (json: Json) required_field_rows_page(
 ): Result[List[RequiredFieldRow], JsonError].
 
 /**
- * Projects optional string fields from every element of a JSON object array.
- *
- * Input: a JSON array and an ordered list of object field names.
- * Output: one `StringFieldRow` per array element. Object rows contain
- * `Some(text)` only for string-valued requested fields; absent and non-string
- * fields become `None`. Non-object elements set `object` to `false`.
- * Transformation: performs one typed native traversal and returns only owned
- * Terlan values, avoiding per-field opaque-handle calls for large manifests.
+ * Reads optional strings in array order. Missing or non-string fields
+ * become None. Non-object rows have a false object flag.
  */
 @compiler.native
 pub (json: Json) string_field_rows(fields: List[String]): Result[List[StringFieldRow], JsonError].
@@ -478,64 +353,36 @@ pub string_object_rows(fields: List[String], rows: List[List[String]]): Result[J
 
 /**
  * Returns the length of a JSON array.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(length)` when the receiver is a JSON array, otherwise
- * `Err(JsonError)`.
- * Transformation: validates the JSON value kind and returns the array element
- * count without exposing the backend array representation.
  */
 @pure
 @compiler.native
 pub (json: Json) length(): Result[Int, JsonError].
 
 /**
- * Reads a JSON array element by index.
- *
- * Input: one `Json` receiver and one zero-based index.
- * Output: `Ok(value)` when the receiver is a JSON array and the index exists,
- * otherwise `Err(JsonError)`.
- * Transformation: performs a typed JSON array lookup without exposing the
- * backend array representation.
+ * Reads an element as Json by default. Use `at[Bool](0)` for a scalar.
+ * A negative or out-of-range index, non-array receiver or wrong value type
+ * returns a JsonError.
  */
 @pure
 @compiler.native
-pub (json: Json) at(index: Int): Result[Json, JsonError].
+pub (json: Json) at[T: JsonReadable](index: Int): Result[T, JsonError].
 
 /**
  * Reads a JSON string value.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(value)` when the receiver is a JSON string, otherwise
- * `Err(JsonError)`.
- * Transformation: validates the JSON value kind before converting it to the
- * portable `String` type.
  */
 @pure
 @compiler.native
 pub (json: Json) as_string(): Result[String, JsonError].
 
 /**
- * Reads a JSON integer value.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(value)` when the receiver is a JSON integer representable as
- * `Int`, otherwise `Err(JsonError)`.
- * Transformation: validates the JSON value kind and numeric range before
- * converting it to the portable `Int` type.
+ * Reads a JSON integer that fits in Int.
  */
 @pure
 @compiler.native
 pub (json: Json) as_int(): Result[Int, JsonError].
 
 /**
- * Reads a JSON floating-point value.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(value)` when the receiver is a JSON number representable as
- * `Float`, otherwise `Err(JsonError)`.
- * Transformation: validates the JSON value kind before converting it to the
- * portable `Float` type.
+ * Reads a JSON number as a Float, including integer values.
  */
 @pure
 @compiler.native
@@ -543,12 +390,6 @@ pub (json: Json) as_float(): Result[Float, JsonError].
 
 /**
  * Reads a JSON boolean value.
- *
- * Input: one `Json` receiver.
- * Output: `Ok(value)` when the receiver is a JSON boolean, otherwise
- * `Err(JsonError)`.
- * Transformation: validates the JSON value kind before converting it to the
- * portable `Bool` type.
  */
 @pure
 @compiler.native
@@ -556,10 +397,6 @@ pub (json: Json) as_bool(): Result[Bool, JsonError].
 
 /**
  * Returns whether a JSON value is null.
- *
- * Input: one `Json` receiver.
- * Output: `true` when the receiver is JSON null, otherwise `false`.
- * Transformation: observes the JSON value kind without changing the receiver.
  */
 @pure
 @compiler.native
@@ -592,13 +429,41 @@ json_escape_at(value: String, index: Int, start: Int, output: String): String ->
     }.
 
 /**
- * Renders one UTF-8 string as a complete canonical JSON string literal.
- *
- * This pure helper lets deterministic report generators construct JSON text
- * without allocating one opaque native JSON handle per scalar field. Quotes,
- * reverse solidus, and ASCII control bytes are escaped; all other UTF-8 text
- * is preserved exactly.
+ * Quotes UTF-8 text without creating a JSON handle. Escapes double quotes,
+ * backslashes and ASCII control characters.
  */
 @pure
 pub quote_string(value: String): String ->
     json_escape_at(value, 0, 0, "").
+
+@pure
+@compiler.native
+get_string(json: Json, key: String): Result[String, JsonError].
+
+@pure
+@compiler.native
+get_int(json: Json, key: String): Result[Int, JsonError].
+
+@pure
+@compiler.native
+get_float(json: Json, key: String): Result[Float, JsonError].
+
+@pure
+@compiler.native
+get_bool(json: Json, key: String): Result[Bool, JsonError].
+
+@pure
+@compiler.native
+at_string(json: Json, index: Int): Result[String, JsonError].
+
+@pure
+@compiler.native
+at_int(json: Json, index: Int): Result[Int, JsonError].
+
+@pure
+@compiler.native
+at_float(json: Json, index: Int): Result[Float, JsonError].
+
+@pure
+@compiler.native
+at_bool(json: Json, index: Int): Result[Bool, JsonError].

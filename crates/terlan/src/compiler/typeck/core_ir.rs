@@ -42,11 +42,11 @@ pub(crate) use types::{
 };
 pub use types::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
-/// Array[N, T] has a language-defined meaning even when a linked provider
-/// exports an unrelated Array. Explicitly resolved nominal imports already
-/// carry the provider name and local declarations retain lexical priority.
+/// An unrelated provider cannot claim a fixed array or the unit singleton.
+/// Selected imports already carry the provider name. Local declarations
+/// retain lexical priority.
 pub(crate) fn permits_implicit_nominal(name: &str) -> bool {
-    name != "Array"
+    !matches!(name, "Array" | "Unit")
 }
 
 /// Only argument positions carry const specialization keys. A singleton

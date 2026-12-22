@@ -1,6 +1,7 @@
 use super::annotation_schemas::collect_user_annotation_schemas;
 use super::*;
 use terlan_grammar::OwnedRule;
+use terlan_syntax_types::annotation::AnnotationKind;
 
 /// Validates compiler-known annotation schemas before syntax output is returned.
 ///
@@ -20,29 +21,26 @@ pub(super) fn validate_builtin_annotation_schemas(
     let user_schemas = collect_user_annotation_schemas(declarations)?;
     for declaration in declarations {
         for annotation in &declaration.annotations {
-            if annotation_path_matches(annotation, &["test"]) {
-                validate_marker_annotation(
+            match AnnotationKind::classify(annotation.path.iter().map(String::as_str)) {
+                AnnotationKind::Test => validate_marker_annotation(
                     annotation,
                     declaration,
                     &[OwnedRule::FunctionDecl],
                     "@test",
-                )?;
-            } else if annotation_path_matches(annotation, &["benchmark"]) {
-                validate_marker_annotation(
+                )?,
+                AnnotationKind::Benchmark => validate_marker_annotation(
                     annotation,
                     declaration,
                     &[OwnedRule::FunctionDecl],
                     "@benchmark",
-                )?;
-            } else if annotation_path_matches(annotation, &["pure"]) {
-                validate_marker_annotation(
+                )?,
+                AnnotationKind::Pure => validate_marker_annotation(
                     annotation,
                     declaration,
                     &[OwnedRule::FunctionDecl, OwnedRule::MethodDecl],
                     "@pure",
-                )?;
-            } else if annotation_path_matches(annotation, &["compiler", "inline"]) {
-                validate_marker_annotation(
+                )?,
+                AnnotationKind::Inline => validate_marker_annotation(
                     annotation,
                     declaration,
                     &[
@@ -57,17 +55,31 @@ pub(super) fn validate_builtin_annotation_schemas(
                         OwnedRule::TemplateDecl,
                     ],
                     "@compiler.inline",
-                )?;
-            } else if annotation_path_matches(annotation, &["compiler", "intrinsic"]) {
-                validate_compiler_key_annotation(annotation, declaration, "@compiler.intrinsic")?;
-            } else if annotation_path_matches(annotation, &["compiler", "native"]) {
-                validate_compiler_key_annotation(annotation, declaration, "@compiler.native")?;
-            } else if annotation_path_matches(annotation, &["target", "vm"]) {
-                validate_target_vm_annotation(annotation, declaration)?;
-            } else if annotation_path_matches(annotation, &["target", "js"]) {
-                validate_target_js_annotation(annotation, declaration)?;
-            } else if let Some(schema) = user_schemas.get(&annotation.path.join(".")) {
-                validate_user_annotation_schema(annotation, declaration, schema)?;
+                )?,
+                AnnotationKind::Intrinsic => validate_compiler_key_annotation(
+                    annotation,
+                    declaration,
+                    "@compiler.intrinsic",
+                )?,
+                AnnotationKind::Native => {
+                    validate_compiler_key_annotation(annotation, declaration, "@compiler.native")?
+                }
+                AnnotationKind::TargetVm => validate_target_vm_annotation(annotation, declaration)?,
+                AnnotationKind::TargetJs => validate_target_js_annotation(annotation, declaration)?,
+                AnnotationKind::UnknownReserved => {
+                    return annotation_error(
+                        annotation,
+                        format!(
+                            "unknown reserved annotation `@{}`",
+                            annotation.path.join(".")
+                        ),
+                    )
+                }
+                AnnotationKind::User => {
+                    if let Some(schema) = user_schemas.get(&annotation.path.join(".")) {
+                        validate_user_annotation_schema(annotation, declaration, schema)?;
+                    }
+                }
             }
         }
     }
@@ -346,27 +358,6 @@ fn annotation_value_matches_type(value: &SyntaxAnnotationValueOutput, value_type
         }
         _ => matches!(value, SyntaxAnnotationValueOutput::Name { .. }),
     }
-}
-
-/// Returns whether an annotation path matches a static schema path.
-///
-/// Inputs:
-/// - `annotation`: parsed annotation with owned path segments.
-/// - `path`: expected schema path segments.
-///
-/// Output:
-/// - `true` when both paths contain the same segments in the same order.
-///
-/// Transformation:
-/// - Compares owned compiler output strings against borrowed schema strings
-///   without allocating a temporary path.
-fn annotation_path_matches(annotation: &SyntaxAnnotationOutput, path: &[&str]) -> bool {
-    annotation.path.len() == path.len()
-        && annotation
-            .path
-            .iter()
-            .zip(path.iter())
-            .all(|(actual, expected)| actual == expected)
 }
 
 /// Validates a marker-only annotation.

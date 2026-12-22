@@ -95,9 +95,14 @@ fn json_package_contract_matches_parsed_source_signatures() {
             output => output,
         };
         assert_eq!(contract.resource_type, "std.data.Json.Json");
+        let subtree = matches!(operation.as_str(), "std.data.json.get" | "std.data.json.at");
+        if subtree {
+            assert_eq!(output, &CoreType::Named("T".into()));
+        }
         assert_eq!(
             contract.returns_resource,
-            matches!(output, CoreType::Named(name) if name == "Json" || name == "std.data.Json.Json"),
+            subtree
+                || matches!(output, CoreType::Named(name) if name == "Json" || name == "std.data.Json.Json"),
             "{operation}: {output:?}"
         );
         assert_eq!(

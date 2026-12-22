@@ -1,4 +1,5 @@
 use super::*;
+use crate::terlan_typeck::type_system::parser::parse_declared_type;
 
 /// Visible aliases and qualified type names used to parse declarations.
 #[derive(Debug, Clone, Copy)]
@@ -146,7 +147,13 @@ pub(super) fn function_decl_with_binders(
     let mut params = param_annotations
         .iter()
         .map(|annotation| {
-            let parsed = parse_type_expr(annotation, alias_names, &mut vars, &mut next_var)?;
+            let parsed = parse_declared_type(
+                annotation,
+                alias_names,
+                imported_type_names,
+                &mut vars,
+                &mut next_var,
+            )?;
             let parsed = expand_imported_aliases_except_named(
                 &parsed,
                 imported_type_aliases,
@@ -156,7 +163,13 @@ pub(super) fn function_decl_with_binders(
             Some(qualify_type_names(&parsed, imported_type_names))
         })
         .collect::<Option<Vec<_>>>()?;
-    let ret = parse_type_expr(return_annotation, alias_names, &mut vars, &mut next_var)?;
+    let ret = parse_declared_type(
+        return_annotation,
+        alias_names,
+        imported_type_names,
+        &mut vars,
+        &mut next_var,
+    )?;
     let ret = expand_imported_aliases_except_named(
         &ret,
         imported_type_aliases,
@@ -454,9 +467,10 @@ pub(super) fn collect_syntax_constructor_signatures(
                 let mut vararg = None;
 
                 for param in &clause.params {
-                    let parsed = parse_type_expr(
+                    let parsed = parse_declared_type(
                         &param.annotation.text,
                         alias_names,
+                        imported_type_names,
                         &mut vars,
                         &mut next_var,
                     )?;
@@ -470,9 +484,10 @@ pub(super) fn collect_syntax_constructor_signatures(
                     }
                 }
 
-                let ret = parse_type_expr(
+                let ret = parse_declared_type(
                     &clause.return_type.text,
                     alias_names,
+                    imported_type_names,
                     &mut vars,
                     &mut next_var,
                 )?;
@@ -589,9 +604,10 @@ pub(super) fn collect_syntax_struct_fields(
         let field_types = fields
             .iter()
             .map(|field| {
-                let ty = parse_type_expr(
+                let ty = parse_declared_type(
                     &field.annotation.text,
                     environment.alias_names,
+                    environment.imported_type_names,
                     &mut vars,
                     &mut next_var,
                 )?;
@@ -661,9 +677,10 @@ pub(super) fn collect_imported_struct_fields(
         let field_types = fields
             .iter()
             .map(|field| {
-                let ty = parse_type_expr(
+                let ty = parse_declared_type(
                     &field.annotation,
                     &provider_type_names,
+                    &qualified_names,
                     &mut vars,
                     &mut next_var,
                 )?;

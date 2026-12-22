@@ -86,6 +86,11 @@ use crate::accelerator_contract::{
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::vm::native_exchange::{NativeExchangeBroker, NativeExchangeToken};
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use crate::terlan_native_boundary::provider::helper_environment_namespace;
+use crate::terlan_native_boundary::provider::{
+    package_helper_environment, package_operation_namespace,
+};
 use crate::terlan_native_boundary::resource::ResourceStore;
 
 use super::pure_native::PureNativeCapabilityRequest;
@@ -313,60 +318,6 @@ fn native_exchange_error(
     error: crate::runtime::vm::native_exchange::NativeExchangeError,
 ) -> String {
     format!("error[{}]: {}", error.code(), error.message())
-}
-
-fn package_operation_namespace(operation: &str) -> VmRuntimeResult<&str> {
-    let namespace = operation.split_once('.').map(|(value, _)| value).ok_or_else(|| {
-        format!(
-            "error[native_helper_namespace]: package-native operation `{operation}` has no namespace"
-        )
-    })?;
-    let mut chars = namespace.chars();
-    let valid_start = chars.next().is_some_and(|value| value.is_ascii_lowercase());
-    let valid_rest =
-        chars.all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '_');
-    if !valid_start || !valid_rest {
-        return Err(format!(
-            "error[native_helper_namespace]: package-native operation `{operation}` has noncanonical namespace `{namespace}`"
-        ).into());
-    }
-    Ok(namespace)
-}
-
-fn package_helper_environment(namespace: &str) -> VmRuntimeResult<String> {
-    if package_operation_namespace(&format!("{namespace}.probe"))? != namespace {
-        return Err(format!(
-            "error[native_helper_namespace]: package namespace `{namespace}` is not canonical"
-        )
-        .into());
-    }
-    Ok(format!(
-        "TERLAN_{}_NATIVE_BOUNDARY_HELPER_PATH",
-        namespace.to_ascii_uppercase()
-    ))
-}
-
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn helper_environment_namespace(environment: &str) -> VmRuntimeResult<String> {
-    let namespace = environment
-        .strip_prefix("TERLAN_")
-        .and_then(|value| value.strip_suffix("_NATIVE_BOUNDARY_HELPER_PATH"))
-        .ok_or_else(|| {
-            format!(
-                "error[native_helper_namespace]: helper environment `{environment}` is not namespaced"
-            )
-        })?;
-    if namespace.is_empty()
-        || !namespace
-            .chars()
-            .all(|value| value.is_ascii_uppercase() || value.is_ascii_digit() || value == '_')
-    {
-        return Err(format!(
-            "error[native_helper_namespace]: helper environment `{environment}` is not canonical"
-        )
-        .into());
-    }
-    Ok(namespace.to_ascii_lowercase())
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

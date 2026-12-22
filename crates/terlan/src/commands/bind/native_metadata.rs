@@ -3,6 +3,40 @@
 use std::collections::BTreeMap;
 use terlan_runtime_abi::{BoundaryError, ErrorDomain};
 
+/// A process helper has one VM routing key. Select it from the actual
+/// worker operations before writing any package files. Composed functions
+/// never cross this boundary and cannot decide where a handle is released.
+pub(super) fn helper_environment<'a>(
+    package: &str,
+    mut operations: impl Iterator<Item = &'a str>,
+) -> Result<String, BoundaryError> {
+    use crate::terlan_native_boundary::provider::{
+        package_helper_environment, package_operation_namespace,
+    };
+    let Some(first) = operations.next() else {
+        return package_helper_environment(package);
+    };
+    let namespace = package_operation_namespace(first)?;
+    for operation in operations {
+        if package_operation_namespace(operation)? != namespace {
+            return Err(BoundaryError::message(
+                ErrorDomain::CommandExecution,
+                "resolve native helper",
+                format!("error[native_helper_namespace]: package `{package}` has one worker but operations `{first}` and `{operation}` select different namespaces"),
+            ));
+        }
+    }
+    package_helper_environment(namespace)
+}
+
+/// Concrete wire identity and source visibility of a worker release operation.
+/// A public wrapper importing a sibling resource is not its private owner.
+pub(super) struct Release<'a> {
+    pub owner: &'a str,
+    pub name: &'a str,
+    pub public: bool,
+}
+
 /// One exported operation, including the receiver in its public arity.
 pub(super) struct Export<'a> {
     pub module: &'a str,
@@ -12,6 +46,7 @@ pub(super) struct Export<'a> {
     pub returns: &'a str,
     pub blocking: &'a str,
     pub resource: &'a str,
+    pub release: Option<Release<'a>>,
 }
 
 /// Preserve existing keys wherever possible. Both generators require globally
@@ -37,9 +72,23 @@ pub(super) fn append_functions<'a>(
             }
         }
         metadata.push_str(&format!(
-            "[functions.{key:?}]\noperation = {:?}\narity = {}\nreturns = {:?}\nblocking = {:?}\nresource = {:?}\n\n",
+            "[functions.{key:?}]\noperation = {:?}\narity = {}\nreturns = {:?}\nblocking = {:?}\nresource = {:?}\n",
             export.operation, export.arity, export.returns, export.blocking, export.resource
         ));
+        if let Some(release) = export.release {
+            let input = format!("{}.{}", release.owner, release.name);
+            let visibility = if release.public { "public" } else { "private" };
+            metadata.push_str(&format!(
+                "owned_input = {input:?}\nvisibility = {visibility:?}\n"
+            ));
+        } else if export.resource == "dispose_handle" {
+            return Err(BoundaryError::message(
+                ErrorDomain::CommandExecution,
+                "resolve native release",
+                format!("error[native_bindgen.release_contract]: operation `{}` has no concrete owned handle type", export.operation),
+            ));
+        }
+        metadata.push('\n');
     }
     toml::from_str::<toml::Table>(metadata)
         .map(|_| ())
@@ -60,14 +109,14 @@ pub(super) fn validate_release(
     operation: &str,
     dispose_role: bool,
     dispose_policy: bool,
-    arity: usize,
+    direct_handle: bool,
     returns: &str,
 ) -> Result<(), BoundaryError> {
-    if dispose_role != dispose_policy || (dispose_role && (arity != 1 || returns != "Unit")) {
+    if dispose_role != dispose_policy || (dispose_role && (!direct_handle || returns != "Unit")) {
         return Err(BoundaryError::message(
             ErrorDomain::CommandExecution,
             "validate native release",
-            format!("error[native_bindgen.release_contract]: operation `{operation}` requires matching `dispose` role and `dispose_handle` policy, one handle argument and a Unit result"),
+            format!("error[native_bindgen.release_contract]: operation `{operation}` requires matching `dispose` role and `dispose_handle` policy, one required unmodified worker handle and a Unit result"),
         ));
     }
     Ok(())

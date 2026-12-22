@@ -334,6 +334,7 @@ crates/terlan/src/compiler/typeck/expression/function_inference/foreign_method_b
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/js_record_bounds.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/json_encodable.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/json_readable.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/persistable.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/record_field_type.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/record_payload.rs	1	internal-helper	compiler-errors	0.0.9

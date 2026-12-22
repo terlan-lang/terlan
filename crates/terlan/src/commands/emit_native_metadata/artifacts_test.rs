@@ -321,7 +321,7 @@ fn compiler_native_metadata_extracts_std_json_operations() {
     assert_eq!(metadata.native_module, "std_data_json_native_boundary");
     assert_eq!(metadata.scheduler, "normal");
     assert_eq!(metadata.native_policy, NativePolicy::NativeBoundaryOptional);
-    assert_eq!(metadata.functions.len(), 34);
+    assert_eq!(metadata.functions.len(), 42);
     assert!(metadata.functions.contains(&NativeFunctionSignature {
         name: "to_string".to_string(),
         arity: 1,
@@ -421,7 +421,7 @@ fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
             "std.data.Json",
             json_std_source(),
             "std_data_json_native_boundary",
-            34,
+            42,
             &[
                 ("encode", 1, "std.data.json.encode"),
                 ("null", 0, "std.data.json.null"),
@@ -473,6 +473,14 @@ fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
                 ("as_float", 1, "std.data.json.as_float"),
                 ("as_bool", 1, "std.data.json.as_bool"),
                 ("is_null", 1, "std.data.json.is_null"),
+                ("get_string", 2, "std.data.json.get_string"),
+                ("get_int", 2, "std.data.json.get_int"),
+                ("get_float", 2, "std.data.json.get_float"),
+                ("get_bool", 2, "std.data.json.get_bool"),
+                ("at_string", 2, "std.data.json.at_string"),
+                ("at_int", 2, "std.data.json.at_int"),
+                ("at_float", 2, "std.data.json.at_float"),
+                ("at_bool", 2, "std.data.json.at_bool"),
             ],
         ),
         (

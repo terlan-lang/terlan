@@ -1,5 +1,6 @@
 //! Lower annotation definitions and uses from typed grammar nodes.
 use super::*;
+use terlan_syntax_types::annotation::AnnotationKind;
 
 pub(super) fn annotation_schema(source: &str, node: &SyntaxNode) -> Result<Output> {
     let mut entries = Vec::new();
@@ -43,9 +44,17 @@ pub(super) fn annotation_schema(source: &str, node: &SyntaxNode) -> Result<Outpu
 pub(super) fn annotation(source: &str, node: &SyntaxNode) -> Result<Output> {
     match rule(node) {
         Some(Rule::Annotation) => {
-            let path = child(node, Rule::AnnotationPath)?;
+            let path_node = child(node, Rule::AnnotationPath)?;
+            let path = spelling(source, path_node)?;
+            // Check before nested declarations can discard their annotations.
+            if AnnotationKind::classify(path.split('.')) == AnnotationKind::UnknownReserved {
+                return Err(error(
+                    node,
+                    &format!("unknown reserved annotation `@{path}`"),
+                ));
+            }
             let mut values = Vec::new();
-            let mut end = path.end;
+            let mut end = path_node.end;
             if let Some(block) =
                 rules(node).find(|child| rule(child) == Some(Rule::AnnotationBlock))
             {
@@ -59,7 +68,7 @@ pub(super) fn annotation(source: &str, node: &SyntaxNode) -> Result<Output> {
                 Kind::Annotation,
                 node.start,
                 end,
-                Some(spelling(source, path)?.into()),
+                Some(path.into()),
                 values,
             ))
         }

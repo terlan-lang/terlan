@@ -86,7 +86,7 @@ fn generated_cpp_git_package_executes_and_rejects_stale_handles() {
         &terlc,
         &torch_package,
         &torch_adapter_target,
-        "TERLAN_TORCH_NATIVE_BOUNDARY_HELPER_PATH",
+        "TERLAN_TORCH_WORKER_NATIVE_BOUNDARY_HELPER_PATH",
     );
     let revision = commit_package(&package);
 
@@ -314,6 +314,14 @@ fn execute_generated_package_tests(
     target: &Path,
     helper_environment: &str,
 ) {
+    let manifest = fs::read_to_string(package.join("terlan.toml"))
+        .expect("generated package manifest")
+        .parse::<toml::Table>()
+        .expect("valid generated package manifest");
+    assert_eq!(
+        manifest["native"]["rust"]["helper_env"].as_str(),
+        Some(helper_environment)
+    );
     generate_native_lockfile(package);
     assert_success(
         Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
@@ -355,7 +363,7 @@ fn build_native_helper(package: &Path, target: &Path) {
     );
 }
 
-/// Creates a package-neutral variant whose public modules use a torch-like namespace.
+/// Exercise a worker whose routing namespace differs from the public modules.
 fn write_torch_style_fixture(fixture: &Path, root: &Path) -> PathBuf {
     let target = root.join("torch-fixture");
     fs::create_dir_all(&target).expect("create torch-style fixture");
@@ -381,7 +389,9 @@ fn write_torch_style_fixture(fixture: &Path, root: &Path) -> PathBuf {
             let operation = function["operation"]
                 .as_str()
                 .expect("fixture native operation");
-            function["operation"] = operation.replacen("cpp_fixture.", "torch.", 1).into();
+            function["operation"] = operation
+                .replacen("cpp_fixture.", "torch_worker.", 1)
+                .into();
         }
     }
     let path = target.join("native-binding.json");

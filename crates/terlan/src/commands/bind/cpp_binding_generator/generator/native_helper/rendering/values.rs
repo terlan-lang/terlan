@@ -442,13 +442,7 @@ pub(super) fn find_resource_type<'a>(
     manifest: &'a NativeBindingManifest,
     value: &str,
 ) -> Option<(&'a NativeBindingModule, &'a NativeBindingType)> {
-    manifest.modules.iter().find_map(|module| {
-        module
-            .types
-            .iter()
-            .find(|ty| ty.kind == NativeBindingTypeKind::OpaqueResource && type_matches(value, ty))
-            .map(|ty| (module, ty))
-    })
+    resource_owner(&manifest.modules, value)
 }
 
 /// Resolves an optional opaque resource return (`Option[Resource]`). The

@@ -7,7 +7,11 @@ pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bind
     type_args: &[CoreType],
 ) -> crate::compiler::native_ir::NativeIrResult<HashMap<String, CoreType>> {
     if type_args.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(
+            crate::compiler::native_ir::json_read::default_result(template)
+                .into_iter()
+                .collect(),
+        );
     }
     let declared =
         crate::compiler::native_ir::dynamic_return::declared_parameters(&template.generic_params);

@@ -45,6 +45,14 @@ pub const FUNCTIONS: &[(&str, usize)] = &[
     ("as_float", 1),
     ("as_bool", 1),
     ("is_null", 1),
+    ("get_string", 2),
+    ("get_int", 2),
+    ("get_float", 2),
+    ("get_bool", 2),
+    ("at_string", 2),
+    ("at_int", 2),
+    ("at_float", 2),
+    ("at_bool", 2),
 ];
 
 pub const OPERATIONS: &[(&str, &str, usize)] = &[
@@ -82,6 +90,14 @@ pub const OPERATIONS: &[(&str, &str, usize)] = &[
     ("as_float", "std.data.json.as_float", 1),
     ("as_bool", "std.data.json.as_bool", 1),
     ("is_null", "std.data.json.is_null", 1),
+    ("get_string", "std.data.json.get_string", 2),
+    ("get_int", "std.data.json.get_int", 2),
+    ("get_float", "std.data.json.get_float", 2),
+    ("get_bool", "std.data.json.get_bool", 2),
+    ("at_string", "std.data.json.at_string", 2),
+    ("at_int", "std.data.json.at_int", 2),
+    ("at_float", "std.data.json.at_float", 2),
+    ("at_bool", "std.data.json.at_bool", 2),
 ];
 
 pub const DEFAULT_CREDIT_WINDOW: usize = 32;
@@ -243,6 +259,14 @@ fn worker_loop(rx: Receiver<NativeBoundaryCommand>, credit_window: usize) {
                         "std.data.json.as_float" => native_unimplemented_operation(operation),
                         "std.data.json.as_bool" => native_unimplemented_operation(operation),
                         "std.data.json.is_null" => native_unimplemented_operation(operation),
+                        "std.data.json.get_string" => native_unimplemented_operation(operation),
+                        "std.data.json.get_int" => native_unimplemented_operation(operation),
+                        "std.data.json.get_float" => native_unimplemented_operation(operation),
+                        "std.data.json.get_bool" => native_unimplemented_operation(operation),
+                        "std.data.json.at_string" => native_unimplemented_operation(operation),
+                        "std.data.json.at_int" => native_unimplemented_operation(operation),
+                        "std.data.json.at_float" => native_unimplemented_operation(operation),
+                        "std.data.json.at_bool" => native_unimplemented_operation(operation),
                         _ => native_unknown_operation(operation),
                     },
                     Err(err) => Err(err),

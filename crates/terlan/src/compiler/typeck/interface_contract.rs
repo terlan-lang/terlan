@@ -640,7 +640,8 @@ fn check_named_type(
             let key = module
                 .as_ref()
                 .map_or_else(|| name.clone(), |module| format!("{module}.{name}"));
-            let compiler_effect_row = module.as_deref() == Some("std.core.Callable")
+            let compiler_effect_row = module.as_deref()
+                == Some(crate::terlan_typeck::types::CALLABLE_MODULE)
                 && matches!(name.as_str(), "EmptyEffects" | "Effects");
             if compiler_effect_row {
                 if name == "EmptyEffects" && !args.is_empty() {

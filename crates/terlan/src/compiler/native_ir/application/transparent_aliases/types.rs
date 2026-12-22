@@ -19,7 +19,14 @@ pub(super) fn native_application(constructor: &str, args: &[CoreType]) -> Option
                         }
                     })
                     .collect(),
-                CoreType::Named(name) if name == "Unit" => Vec::new(),
+                CoreType::Named(name)
+                    if matches!(
+                        name.as_str(),
+                        "Unit" | "std.core.Unit" | "std.core.Unit.Unit"
+                    ) =>
+                {
+                    Vec::new()
+                }
                 ty => vec![ty.clone()],
             };
             Some(CoreType::Arrow {
@@ -210,6 +217,9 @@ pub(super) fn find_alias<'a>(
     let local = format!("{module}.{name}");
     if let Some(alias) = aliases.get(&local) {
         return Some((local, alias));
+    }
+    if !crate::terlan_typeck::permits_implicit_nominal(name) {
+        return None;
     }
     let mut matches = imports
         .iter()

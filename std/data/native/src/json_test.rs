@@ -16,6 +16,37 @@ fn parsed_fixture(text: &str) -> Json {
     result.unwrap_or_else(|_| Json::from_serde(Value::Null))
 }
 
+#[test]
+fn typed_reads_agree_with_subtree_conversion_at_scalar_boundaries() -> Result<(), JsonError> {
+    let object = parse(r#"{"s":"Ada ✓","i":-9223372036854775808,"f":0.5,"b":false,"n":null}"#)?;
+    let array = parse(r#"["Ada ✓",-9223372036854775808,0.5,false,null]"#)?;
+    for (index, key) in (0_i64..).zip(["s", "i", "f", "b", "n"]) {
+        let member = get(&object, key)?;
+        let item = at(&array, index)?;
+        assert_eq!(scalar::get_string(&object, key), as_string(&member));
+        assert_eq!(scalar::get_int(&object, key), as_int(&member));
+        assert_eq!(scalar::get_float(&object, key), as_float(&member));
+        assert_eq!(scalar::get_bool(&object, key), as_bool(&member));
+        assert_eq!(scalar::at_string(&array, index), as_string(&item));
+        assert_eq!(scalar::at_int(&array, index), as_int(&item));
+        assert_eq!(scalar::at_float(&array, index), as_float(&item));
+        assert_eq!(scalar::at_bool(&array, index), as_bool(&item));
+    }
+    for index in [-1, 5, i64::MAX] {
+        assert_eq!(
+            scalar::at_int(&array, index),
+            at(&array, index).and_then(|v| as_int(&v))
+        );
+    }
+    for key in ["missing", ""] {
+        assert_eq!(
+            scalar::get_bool(&object, key),
+            get(&object, key).and_then(|v| as_bool(&v))
+        );
+    }
+    Ok(())
+}
+
 /// Validates JSON parsing and compact string rendering.
 ///
 /// Inputs:

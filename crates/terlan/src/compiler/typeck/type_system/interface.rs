@@ -1,3 +1,4 @@
+use super::parser::parse_declared_type;
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 
@@ -205,9 +206,10 @@ fn parse_interface_signature_in_context(
             } else {
                 alias_names
             };
-            parse_type_expr(
+            parse_declared_type(
                 &param.annotation,
                 visible_type_names,
+                qualified_names,
                 &mut vars,
                 &mut next_var,
             )
@@ -219,9 +221,10 @@ fn parse_interface_signature_in_context(
         .map(|param| context.expand_global_aliases(&param))
         .collect::<Vec<_>>();
 
-    let ret = parse_type_expr(
+    let ret = parse_declared_type(
         &signature.return_type,
         alias_names,
+        qualified_names,
         &mut vars,
         &mut next_var,
     )?;
@@ -718,10 +721,16 @@ pub(crate) fn parse_interface_constructor_schemes(
                 .params
                 .iter()
                 .map(|param| {
-                    parse_type_expr(&param.annotation, &alias_names, &mut vars, &mut next_var)
-                        .map(|param| expand_type_aliases(&param, &interface_aliases))
-                        .map(|param| qualify_type_names(&param, &qualified_names))
-                        .map(|param| expand_interface_global_aliases(&param, global_aliases))
+                    parse_declared_type(
+                        &param.annotation,
+                        &alias_names,
+                        &qualified_names,
+                        &mut vars,
+                        &mut next_var,
+                    )
+                    .map(|param| expand_type_aliases(&param, &interface_aliases))
+                    .map(|param| qualify_type_names(&param, &qualified_names))
+                    .map(|param| expand_interface_global_aliases(&param, global_aliases))
                 })
                 .collect::<Option<Vec<_>>>()?;
             let param_names = signature
@@ -732,8 +741,13 @@ pub(crate) fn parse_interface_constructor_schemes(
 
             let vararg = match signature.vararg.as_ref() {
                 Some(param) => {
-                    let parsed =
-                        parse_type_expr(&param.annotation, &alias_names, &mut vars, &mut next_var)?;
+                    let parsed = parse_declared_type(
+                        &param.annotation,
+                        &alias_names,
+                        &qualified_names,
+                        &mut vars,
+                        &mut next_var,
+                    )?;
                     let parsed = expand_type_aliases(&parsed, &interface_aliases);
                     let parsed = qualify_type_names(&parsed, &qualified_names);
                     Some(expand_interface_global_aliases(&parsed, global_aliases))
@@ -741,9 +755,10 @@ pub(crate) fn parse_interface_constructor_schemes(
                 None => None,
             };
 
-            let ret = parse_type_expr(
+            let ret = parse_declared_type(
                 &signature.return_type,
                 &alias_names,
+                &qualified_names,
                 &mut vars,
                 &mut next_var,
             )?;
@@ -837,6 +852,7 @@ pub(crate) fn interface_type_aliases(interface: &ModuleInterface) -> HashMap<Str
 fn parse_interface_type_aliases(interface: &ModuleInterface) -> HashMap<String, TypeAlias> {
     let mut aliases = HashMap::new();
     let alias_names = interface_type_names(interface);
+    let qualified_names = interface_qualified_type_names(interface);
 
     for (name, variants) in &interface.type_bodies {
         if interface.opaque_types.contains(name) || interface.valued_unions.contains_key(name) {
@@ -854,7 +870,15 @@ fn parse_interface_type_aliases(interface: &ModuleInterface) -> HashMap<String, 
 
         let Some(parsed_variants) = variants
             .iter()
-            .map(|variant| parse_type_expr(variant, &alias_names, &mut vars, &mut next_var))
+            .map(|variant| {
+                parse_declared_type(
+                    variant,
+                    &alias_names,
+                    &qualified_names,
+                    &mut vars,
+                    &mut next_var,
+                )
+            })
             .collect::<Option<Vec<_>>>()
         else {
             // A partially parsed union is a different type. Omit the complete

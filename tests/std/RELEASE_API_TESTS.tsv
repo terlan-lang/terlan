@@ -545,8 +545,10 @@ std.data.Json.put	std/data/JsonTest.terl	parse_object_get_reads_member_values
 std.data.Json.parse	std/data/JsonTest.terl	parse_object_get_reads_member_values
 std.data.Json.stringify	std/data/JsonTest.terl	parse_object_get_reads_member_values
 std.data.Json.get	std/data/JsonTest.terl	parse_object_get_reads_member_values
+std.data.Json.get.scalar	std/data/JsonTest.terl	typed_json_members_return_scalars
 std.data.Json.length	std/data/JsonTest.terl	parse_object_get_reads_member_values
-std.data.Json.at	std/data/JsonTest.terl	parse_object_get_reads_member_values
+std.data.Json.at	std/data/JsonTest.terl	parse_array_at_reads_element_values
+std.data.Json.at.scalar	std/data/JsonTest.terl	typed_json_elements_return_scalars
 std.data.Json.as_string	std/data/JsonTest.terl	parse_object_get_reads_member_values
 std.data.Json.as_int	std/data/JsonTest.terl	parse_object_get_reads_member_values
 std.data.Json.as_float	std/data/JsonTest.terl	parse_object_get_reads_member_values

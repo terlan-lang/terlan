@@ -469,8 +469,28 @@ pub(super) fn find_resource_type_in_modules<'a>(
     modules: &'a [NativeBindingModule],
     value: &str,
 ) -> Option<&'a NativeBindingType> {
-    modules.iter().flat_map(|module| &module.types).find(|ty| {
-        ty.kind == NativeBindingTypeKind::OpaqueResource && terlan_type_matches(value, &ty.name)
+    resource_owner(modules, value).map(|(_, ty)| ty)
+}
+
+/// Resolve the same owner for metadata, argument mapping and worker dispatch.
+/// Short names are unique after manifest validation. A qualified reference
+/// must identify the exact declaring module, even when the name is repeated.
+pub(super) fn resource_owner<'a>(
+    modules: &'a [NativeBindingModule],
+    value: &str,
+) -> Option<(&'a NativeBindingModule, &'a NativeBindingType)> {
+    let (owner, name) = value
+        .rsplit_once('.')
+        .map_or((None, value), |(owner, name)| (Some(owner), name));
+    modules.iter().find_map(|module| {
+        if owner.is_some_and(|owner| owner != module.module && value != module.module) {
+            return None;
+        }
+        module
+            .types
+            .iter()
+            .find(|ty| ty.kind == NativeBindingTypeKind::OpaqueResource && name == ty.name)
+            .map(|ty| (module, ty))
     })
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::terlan_typeck::type_system::parser::parse_declared_type;
 
 /// Reconstructs generic struct schemes from selected imported type metadata.
 pub(in super::super) fn collect_imported_struct_schemes(
@@ -37,9 +38,10 @@ pub(in super::super) fn collect_imported_struct_schemes(
         let fields = fields
             .iter()
             .map(|field| {
-                let ty = parse_type_expr(
+                let ty = parse_declared_type(
                     &field.annotation,
                     &provider_type_names,
+                    &qualified_names,
                     &mut vars,
                     &mut next_var,
                 )?;
@@ -102,9 +104,10 @@ pub(in super::super) fn collect_syntax_struct_schemes(
         let fields = fields
             .iter()
             .map(|field| {
-                let ty = parse_type_expr(
+                let ty = parse_declared_type(
                     &field.annotation.text,
                     environment.alias_names,
+                    environment.imported_type_names,
                     &mut vars,
                     &mut next_var,
                 )?;

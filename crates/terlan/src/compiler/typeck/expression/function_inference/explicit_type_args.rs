@@ -25,7 +25,7 @@ pub(crate) fn bind_explicit_call_type_args(
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
     if type_args.is_empty() {
-        return Ok(());
+        return trait_bounds::json_readable::bind_default(scheme, ctx, subst);
     }
 
     bind_explicit_variables(

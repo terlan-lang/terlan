@@ -41,10 +41,34 @@ pub fn invoke(
         "std.data.json.stringify" => Value(crate::stringify(args.json(0)?)?.into()),
         "std.data.json.stringify_pretty" => Value(crate::stringify_pretty(args.json(0)?)?.into()),
         "std.data.json.get" => Resource(crate::get(args.json(0)?, args.read(1, "String")?)?),
+        "std.data.json.get_string" => {
+            Value(crate::scalar::get_string(args.json(0)?, args.read(1, "String")?)?.into())
+        }
+        "std.data.json.get_int" => {
+            Value(crate::scalar::get_int(args.json(0)?, args.read(1, "String")?)?.into())
+        }
+        "std.data.json.get_float" => {
+            Value(crate::scalar::get_float(args.json(0)?, args.read(1, "String")?)?.into())
+        }
+        "std.data.json.get_bool" => {
+            Value(crate::scalar::get_bool(args.json(0)?, args.read(1, "String")?)?.into())
+        }
         "std.data.json.keys" => Value(crate::keys(args.json(0)?)?.into()),
         "std.data.json.object_length" => Value(crate::object_length(args.json(0)?)?.into()),
         "std.data.json.length" => Value(crate::length(args.json(0)?)?.into()),
         "std.data.json.at" => Resource(crate::at(args.json(0)?, args.read(1, "Int")?)?),
+        "std.data.json.at_string" => {
+            Value(crate::scalar::at_string(args.json(0)?, args.read(1, "Int")?)?.into())
+        }
+        "std.data.json.at_int" => {
+            Value(crate::scalar::at_int(args.json(0)?, args.read(1, "Int")?)?.into())
+        }
+        "std.data.json.at_float" => {
+            Value(crate::scalar::at_float(args.json(0)?, args.read(1, "Int")?)?.into())
+        }
+        "std.data.json.at_bool" => {
+            Value(crate::scalar::at_bool(args.json(0)?, args.read(1, "Int")?)?.into())
+        }
         "std.data.json.as_string" => Value(crate::as_string(args.json(0)?)?.into()),
         "std.data.json.as_int" => Value(crate::as_int(args.json(0)?)?.into()),
         "std.data.json.as_float" => Value(crate::as_float(args.json(0)?)?.into()),

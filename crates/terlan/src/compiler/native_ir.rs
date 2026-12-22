@@ -389,6 +389,8 @@ mod template_values;
 #[path = "native_ir/template_values_test.rs"]
 #[cfg(test)]
 mod template_values_test;
+
+mod json_read;
 mod transitions;
 mod try_lowering;
 #[cfg(test)]

@@ -791,6 +791,15 @@ pub(in crate::commands::bind) fn generate_cpp_bindings(
     selector_catalog::expand(&mut manifest, input_dir)?;
     let templates = template_family::expand(&mut manifest)?;
     let symbols = validate_manifest(&manifest, input_dir)?;
+    let helper_env = crate::commands::bind::native_metadata::helper_environment(
+        &manifest.package.namespace,
+        manifest
+            .modules
+            .iter()
+            .flat_map(|module| &module.functions)
+            .filter(|function| function.terlan_body.is_none())
+            .map(|function| function.operation.as_str()),
+    )?;
     let skipped = collect_skipped_symbols(&symbols)?;
 
     fs::create_dir_all(out_dir).map_err(|err| {
@@ -824,7 +833,7 @@ pub(in crate::commands::bind) fn generate_cpp_bindings(
     }
     write_file(
         &out_dir.join("terlan.toml"),
-        &render_terlan_manifest(&manifest),
+        &render_terlan_manifest(&manifest, &helper_env),
     )?;
     write_file(
         &out_dir.join("native/terlan-native.toml"),

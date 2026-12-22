@@ -621,7 +621,19 @@ run_specialized_rust_test_owners() {
       [[ -n "$filter" ]] || continue
       echo "pre-commit: early changed Rust test owner ($profile): $filter"
       if [[ "$profile" == union ]]; then
-        run_compiler_heavy_rust_tests "$filter" || return $?
+        # These modules contain only opt-in tests that need a built toolchain.
+        # Keep the normal filter for mixed owners: their ignored children may
+        # require a parent-supplied seed, a live database or a dedicated host.
+        case "$filter" in
+          commands::bind::cpp_package_consumer_test::|vm::main_test::storage_lifecycle_test::)
+            ensure_test_program_snapshots || return $?
+            TERLAN_TEST_COMPILER="$TERLAN_RUST_SUITE_TERLC" \
+              TERLAN_TEST_VM="$TERLAN_RUST_SUITE_VM" \
+              TERLAN_TEST_CAPABILITY_WORKER="$TERLAN_RUST_SUITE_NATIVE_WORKER" \
+              run_compiler_heavy_rust_tests "$filter" -- --include-ignored || return $?
+            ;;
+          *) run_compiler_heavy_rust_tests "$filter" || return $? ;;
+        esac
       elif [[ "$profile" == postgres ]]; then
         # The CLI migration test launches a compiler, VM, worker and planner.
         local runner=(bash scripts/run_exact_cargo_test.sh)

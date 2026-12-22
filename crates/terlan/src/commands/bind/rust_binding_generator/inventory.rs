@@ -596,6 +596,8 @@ pub(super) fn render_package(
 ) -> Result<(), String> {
     require_empty_destination(out_dir)?;
     let module_segment = snake_case(&resolved.name);
+    let helper_env =
+        crate::terlan_native_boundary::provider::package_helper_environment(&module_segment)?;
     let module_name = format!("native.{module_segment}.Bindings");
     let source_path = out_dir.join(format!("src/native/{module_segment}/Bindings.terl"));
     write_file(
@@ -633,7 +635,7 @@ pub(super) fn render_package(
             module_segment,
             module_segment,
             resolved.name,
-            helper_environment_name(&resolved.name)
+            helper_env
         ),
     )?;
     write_file(
@@ -834,22 +836,6 @@ fn snake_case(value: &str) -> String {
             }
         })
         .collect()
-}
-
-fn helper_environment_name(crate_name: &str) -> String {
-    format!(
-        "TERLAN_{}_NATIVE_BOUNDARY_HELPER_PATH",
-        crate_name
-            .chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() {
-                    character.to_ascii_uppercase()
-                } else {
-                    '_'
-                }
-            })
-            .collect::<String>()
-    )
 }
 
 fn require_empty_destination(out_dir: &Path) -> Result<(), String> {

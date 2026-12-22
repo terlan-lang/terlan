@@ -1,0 +1,7 @@
+import std.data.Json.
+
+module std.data.Json.JsonRejectsDynamicReadTest.
+
+@test
+pub reject_dynamic_read(): Bool ->
+    Json.encode([1]).at[Dynamic](0).is_err().

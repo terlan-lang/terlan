@@ -755,3 +755,46 @@ pub(super) fn is_borrowed_char_vector_type(ty: &CppTypeMetadata) -> bool {
             "conststd::vector<char>&" | "conststd::vector<char,std::allocator<char>>&"
         )
 }
+
+/// The worker generates one Rust representation per short type name. Establish
+/// unique ownership before any adapter reduces a public path to that name.
+/// Check each named argument of nested forms such as List and Option too.
+pub(super) fn validate_generated_type_paths(
+    modules: &[NativeBindingModule],
+) -> Result<(), CppBindingError> {
+    let mut owners = BTreeMap::new();
+    for module in modules {
+        for ty in &module.types {
+            if let Some(previous) = owners.insert(ty.name.as_str(), module.module.as_str()) {
+                return Err(format!(
+                    "error[native_bindgen.ambiguous_type]: generated type `{}` has conflicting owners `{previous}` and `{}`",
+                    ty.name, module.module
+                ).into());
+            }
+        }
+    }
+    for function in modules.iter().flat_map(|module| &module.functions) {
+        let types = function
+            .args
+            .iter()
+            .map(|arg| arg.ty.as_str())
+            .chain(std::iter::once(function.returns.as_str()));
+        for ty in types {
+            for path in ty.split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.')) {
+                let Some((owner, name)) = path.rsplit_once('.') else {
+                    continue;
+                };
+                let Some(&expected) = owners.get(name) else {
+                    continue;
+                };
+                if owner != expected && path != expected {
+                    return Err(format!(
+                        "error[native_bindgen.type_owner]: operation `{}` uses `{path}`, but the generated type is `{expected}.{name}`",
+                        function.operation
+                    ).into());
+                }
+            }
+        }
+    }
+    Ok(())
+}

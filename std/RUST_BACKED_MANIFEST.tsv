@@ -53,6 +53,14 @@ std.data.Json	std/data/Json.terl	serde_json	std.data.json.as_int	as_int	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.as_float	as_float	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.as_bool	as_bool	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.is_null	is_null	1
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.get_string	get_string	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.get_int	get_int	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.get_float	get_float	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.get_bool	get_bool	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_string	at_string	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_int	at_int	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_float	at_float	2
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.at_bool	at_bool	2
 std.data.Toml	std/data/Toml.terl	toml	std.data.toml.parse	parse	1
 std.package.Registry	std/package/Registry.terl	terlan	std.package.registry.parse_publish_request	parse_publish_request	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256	sha256	1

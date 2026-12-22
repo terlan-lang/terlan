@@ -127,6 +127,7 @@ pub(super) fn validate_manifest<'a>(
         return Err("native binding manifest must declare at least one module".into());
     }
 
+    validate_generated_type_paths(&manifest.modules)?;
     let mut operations = BTreeSet::new();
     for module in &manifest.modules {
         validate_identifier_path("module", &module.module)?;
@@ -266,7 +267,10 @@ pub(super) fn validate_manifest<'a>(
                 &function.operation,
                 function.role == NativeFunctionRole::Dispose,
                 matches!(function.resource, NativeResourcePolicy::DisposeHandle),
-                function.args.len(),
+                function.terlan_body.is_none()
+                    && matches!(function.args.as_slice(), [arg]
+                    if !arg.cpp_ignore && !arg.mutable && !arg.prepend_resource
+                    && arg.cpp_parameter.is_none() && arg.default.is_none() && arg.fields.is_empty()),
                 &function.returns,
             )?;
             validate_argument_defaults(function)?;

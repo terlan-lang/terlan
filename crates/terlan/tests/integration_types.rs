@@ -1,5 +1,7 @@
 //! End-to-end type checking and native lowering through the compiler CLI.
 
+#[path = "callable_identity.rs"]
+mod callable_identity;
 #[path = "clause_signatures.rs"]
 mod clause_signatures;
 #[path = "direct_receivers.rs"]

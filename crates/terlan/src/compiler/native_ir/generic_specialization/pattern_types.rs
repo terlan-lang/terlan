@@ -288,7 +288,10 @@ fn tagged_tuple(atom: &str, value: CoreType) -> CoreType {
 }
 
 /// Resolves a unary constructor payload from generic or expanded alias types.
-pub(super) fn constructor_payload_type<'a>(ty: &'a CoreType, name: &str) -> Option<&'a CoreType> {
+pub(in crate::compiler::native_ir) fn constructor_payload_type<'a>(
+    ty: &'a CoreType,
+    name: &str,
+) -> Option<&'a CoreType> {
     let expected_tag = match name.rsplit('.').next()? {
         "Some" => "some",
         "Ok" => "ok",

@@ -37,21 +37,23 @@ fn a_second_package_neutral_surface_generates_independent_names() {
             Value::String("counter_fixture_native::Counter".into());
         manifest["modules"][0]["module"] = Value::String("counter_fixture.Counter".into());
         manifest["modules"][0]["types"][0]["name"] = Value::String("Counter".into());
-        for function in manifest["modules"][0]["functions"]
-            .as_array_mut()
-            .expect("functions")
-        {
-            let operation = function["operation"].as_str().expect("operation");
-            function["operation"] = Value::String(
-                operation.replace("cpp_fixture.native_boundary", "counter_fixture.counter"),
-            );
-            for arg in function["args"].as_array_mut().expect("args") {
-                if arg["ty"] == "NativeBoundary" {
-                    arg["ty"] = Value::String("Counter".into());
+        for module in manifest["modules"].as_array_mut().expect("modules") {
+            let name = module["module"].as_str().expect("module");
+            module["module"] = name.replacen("cpp_fixture.", "counter_fixture.", 1).into();
+            for function in module["functions"].as_array_mut().expect("functions") {
+                let operation = function["operation"].as_str().expect("operation");
+                function["operation"] = operation
+                    .replacen("cpp_fixture.", "counter_fixture.", 1)
+                    .replace(".native_boundary.", ".counter.")
+                    .into();
+                for arg in function["args"].as_array_mut().expect("args") {
+                    if arg["ty"] == "NativeBoundary" {
+                        arg["ty"] = Value::String("Counter".into());
+                    }
                 }
-            }
-            if function["returns"] == "NativeBoundary" {
-                function["returns"] = Value::String("Counter".into());
+                if function["returns"] == "NativeBoundary" {
+                    function["returns"] = Value::String("Counter".into());
+                }
             }
         }
     });

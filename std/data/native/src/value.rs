@@ -302,18 +302,18 @@ pub fn stringify_pretty(json: &Json) -> Result<String, JsonError> {
 /// - Performs a typed object lookup while preserving backend representation
 ///   opacity for Terlan source code.
 pub fn get(json: &Json, key: &str) -> Result<Json, JsonError> {
+    member(json, key).cloned().map(Json::from_serde)
+}
+
+pub(crate) fn member<'a>(json: &'a Json, key: &str) -> Result<&'a Value, JsonError> {
     match json.as_serde() {
-        Value::Object(object) => object
-            .get(key)
-            .cloned()
-            .map(Json::from_serde)
-            .ok_or_else(|| {
-                JsonError::new(
-                    "json.key_not_found",
-                    format!("JSON object does not contain key `{key}`."),
-                    0,
-                )
-            }),
+        Value::Object(object) => object.get(key).ok_or_else(|| {
+            JsonError::new(
+                "json.key_not_found",
+                format!("JSON object does not contain key `{key}`."),
+                0,
+            )
+        }),
         _ => Err(JsonError::new(
             "json.not_object",
             "JSON value is not an object.",

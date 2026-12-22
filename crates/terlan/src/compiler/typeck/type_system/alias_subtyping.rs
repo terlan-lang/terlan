@@ -192,29 +192,13 @@ fn is_subtype_with_aliases_uncached(
 }
 
 fn effect_row_is_subset(actual: &Type, admitted: &Type) -> bool {
-    if actual == admitted {
-        return true;
-    }
-    let (
-        Type::Named {
-            name: actual_name,
-            args: actual_effects,
-            ..
-        },
-        Type::Named {
-            name: admitted_name,
-            args: admitted_effects,
-            ..
-        },
-    ) = (actual, admitted)
-    else {
-        return false;
-    };
-    actual_name == "Effects"
-        && admitted_name == "Effects"
-        && actual_effects
-            .iter()
-            .all(|effect| admitted_effects.contains(effect))
+    use crate::terlan_typeck::types::effect_members;
+    actual == admitted
+        || effect_members(actual)
+            .zip(effect_members(admitted))
+            .is_some_and(|(required, allowed)| {
+                required.iter().all(|effect| allowed.contains(effect))
+            })
 }
 
 pub(in crate::compiler::typeck) fn intersection_operands(ty: &Type) -> Option<&[Type; 2]> {

@@ -14,7 +14,7 @@ use super::super::owned_value_adapter::{
 };
 use super::super::string_adapter::string_adapter_name;
 use super::super::{
-    function_symbol, public_cpp_parameter_mappings, CppSymbol, NativeBindingArg,
+    function_symbol, public_cpp_parameter_mappings, resource_owner, CppSymbol, NativeBindingArg,
     NativeBindingFunction, NativeBindingManifest, NativeBindingModule, NativeBindingType,
     NativeBindingTypeKind, NativeFunctionRole,
 };

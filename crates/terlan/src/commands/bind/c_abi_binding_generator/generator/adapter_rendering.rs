@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::bind::native_metadata::{append_functions, Export};
+use crate::commands::bind::native_metadata::{append_functions, Export, Release};
 
 const INLINE_OWNED_FUNCTION_LIMIT: usize = 24;
 const GENERATED_ADAPTER_LINE_LIMIT: usize = 900;
@@ -33,6 +33,19 @@ pub(super) fn render_native_boundary_metadata(
             returns: &function.returns,
             blocking: blocking_policy_name(&function.blocking),
             resource: resource_policy_name(&function.resource),
+            release: if function.role == CAbiFunctionRole::Dispose {
+                function
+                    .args
+                    .first()
+                    .and_then(|arg| binding_type(manifest, &arg.ty))
+                    .map(|(owner, ty)| Release {
+                        owner: &owner.module,
+                        name: &ty.name,
+                        public: function.is_public(),
+                    })
+            } else {
+                None
+            },
         })
     });
     append_functions(&mut metadata, exports)?;

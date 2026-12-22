@@ -215,8 +215,13 @@
     "source": "module audit. @static f(): Int -> 1."
   },
   {
-    "expected": "Module { name: \"audit\", docs: [], declarations: [Function(FunctionDecl { name: \"f\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 27, end: 30 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: Int(1), span: Span { start: 22, end: 35 }, guard: None }], docs: [], span: Span { start: 22, end: 35 } })], declaration_annotations: [[Annotation { path: [\"target\"], args: None, entries: [], values: [], span: Span { start: 14, end: 21 } }]], span: Span { start: 0, end: 36 } }",
+    "expected": "Module { name: \"audit\", docs: [], declarations: [Function(FunctionDecl { name: \"f\", has_receiver: false, generic_params: [], params: [], return_type: TypeExpr { text: \"Int\", span: Span { start: 27, end: 30 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [], parameter_types: [], body: Int(1), span: Span { start: 22, end: 35 }, guard: None }], docs: [], span: Span { start: 22, end: 35 } })], declaration_annotations: [[Annotation { path: [\"tagged\"], args: None, entries: [], values: [], span: Span { start: 14, end: 21 } }]], span: Span { start: 0, end: 36 } }",
     "mode": "module",
+    "source": "module audit. @tagged f(): Int -> 1."
+  },
+  {
+    "expected": "(\"unknown reserved annotation `@target`\", Span { start: 14, end: 21 })",
+    "mode": "module_error",
     "source": "module audit. @target f(): Int -> 1."
   },
   {

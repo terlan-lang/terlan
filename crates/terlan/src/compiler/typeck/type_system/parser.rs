@@ -30,6 +30,67 @@ pub(crate) fn parse_type_expr(
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Option<Type> {
+    parse_scoped_type(
+        input,
+        TypeNames {
+            visible: aliases,
+            owners: None,
+        },
+        vars,
+        next_var,
+    )
+}
+
+/// Use the declaring scope when a type's identity determines callable arity.
+/// Resolution must precede decomposition of the domain into parameters.
+pub(in crate::compiler::typeck) fn parse_declared_type(
+    input: &str,
+    aliases: &HashSet<String>,
+    owners: &HashMap<String, super::QualifiedTypeName>,
+    vars: &mut HashMap<String, TypeVarId>,
+    next_var: &mut TypeVarId,
+) -> Option<Type> {
+    parse_scoped_type(
+        input,
+        TypeNames {
+            visible: aliases,
+            owners: Some(owners),
+        },
+        vars,
+        next_var,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct TypeNames<'a> {
+    visible: &'a HashSet<String>,
+    owners: Option<&'a HashMap<String, super::QualifiedTypeName>>,
+}
+
+impl TypeNames<'_> {
+    fn is_unit_domain(self, domain: &Type) -> bool {
+        if let Type::Named {
+            module: None,
+            name,
+            args,
+        } = domain
+        {
+            if let Some(owner) = self.owners.and_then(|owners| owners.get(name)) {
+                return args.is_empty()
+                    && owner.module.as_deref() == Some("std.core.Unit")
+                    && owner.name == "Unit";
+            }
+        }
+        super::is_unit_named_type(domain)
+    }
+}
+
+fn parse_scoped_type(
+    input: &str,
+    aliases: TypeNames<'_>,
+    vars: &mut HashMap<String, TypeVarId>,
+    next_var: &mut TypeVarId,
+) -> Option<Type> {
     let raw = input.trim();
     if let Some((params, body)) = split_existential_type(raw) {
         return parse_existential_type(params, body, aliases, vars, next_var);
@@ -49,7 +110,7 @@ pub(crate) fn parse_type_expr(
         return Some(Type::LiteralBool(false));
     }
     if let Some(inner) = strip_wrapping_parens(&src) {
-        return parse_type_expr(inner.trim(), aliases, vars, next_var);
+        return parse_scoped_type(inner.trim(), aliases, vars, next_var);
     }
 
     if let Some(atom) = atom_type_literal_payload(&src) {
@@ -63,10 +124,10 @@ pub(crate) fn parse_type_expr(
         } else {
             split_top_level_csv(params)
                 .into_iter()
-                .map(|param| parse_type_expr(param.trim(), aliases, vars, next_var))
+                .map(|param| parse_scoped_type(param.trim(), aliases, vars, next_var))
                 .collect::<Option<Vec<_>>>()?
         };
-        let ret = parse_type_expr(ret.trim(), aliases, vars, next_var)?;
+        let ret = parse_scoped_type(ret.trim(), aliases, vars, next_var)?;
         return Some(Type::Function {
             params,
             ret: Box::new(ret),
@@ -76,14 +137,14 @@ pub(crate) fn parse_type_expr(
     if is_union_type(&src) {
         let variants = split_top_level_union(&src)
             .into_iter()
-            .map(|variant| parse_type_expr(variant.trim(), aliases, vars, next_var))
+            .map(|variant| parse_scoped_type(variant.trim(), aliases, vars, next_var))
             .collect::<Option<Vec<_>>>()?;
         return Some(normalize_union(variants));
     }
 
     if is_list_type(&src) {
         let inner = &src[1..src.len() - 1];
-        return Some(Type::List(Box::new(parse_type_expr(
+        return Some(Type::List(Box::new(parse_scoped_type(
             inner.trim(),
             aliases,
             vars,
@@ -97,14 +158,14 @@ pub(crate) fn parse_type_expr(
             let [arguments, result, effects] = args.as_slice() else {
                 return None;
             };
-            let arguments = parse_type_expr(arguments.trim(), aliases, vars, next_var)?;
+            let arguments = parse_scoped_type(arguments.trim(), aliases, vars, next_var)?;
             let params = match arguments {
                 Type::Tuple(items) => items,
-                Type::Named { name, args, .. } if name == "Unit" && args.is_empty() => Vec::new(),
+                domain if aliases.is_unit_domain(&domain) => Vec::new(),
                 argument => vec![argument],
             };
-            let result = parse_type_expr(result.trim(), aliases, vars, next_var)?;
-            let effects = parse_type_expr(effects.trim(), aliases, vars, next_var)?;
+            let result = parse_scoped_type(result.trim(), aliases, vars, next_var)?;
+            let effects = parse_effect_row(effects.trim(), aliases, vars, next_var)?;
             return Some(callable_type(params, result, effects));
         }
 
@@ -114,7 +175,7 @@ pub(crate) fn parse_type_expr(
             if args.next().is_some() {
                 return None;
             }
-            return Some(Type::List(Box::new(parse_type_expr(
+            return Some(Type::List(Box::new(parse_scoped_type(
                 inner.trim(),
                 aliases,
                 vars,
@@ -124,7 +185,7 @@ pub(crate) fn parse_type_expr(
 
         // Explicitly declared or imported Array types keep their own identity
         // and arity (for example, the JavaScript-native Array[T] wrapper).
-        if base == "Array" && !aliases.contains(base) && !vars.contains_key(base) {
+        if base == "Array" && !aliases.visible.contains(base) && !vars.contains_key(base) {
             let mut args = split_top_level_csv(&args).into_iter();
             let first = args.next()?;
             let second = args.next()?;
@@ -132,13 +193,13 @@ pub(crate) fn parse_type_expr(
                 return None;
             }
 
-            let size = parse_type_expr(first.trim(), aliases, vars, next_var)?;
+            let size = parse_scoped_type(first.trim(), aliases, vars, next_var)?;
             let size = match size {
                 Type::LiteralInt(size_value) => ArraySize::Known(usize::try_from(size_value).ok()?),
                 Type::Var(id) => ArraySize::Param(id),
                 _ => return None,
             };
-            let elem = parse_type_expr(second.trim(), aliases, vars, next_var)?;
+            let elem = parse_scoped_type(second.trim(), aliases, vars, next_var)?;
             return Some(Type::Array {
                 size,
                 elem: Box::new(elem),
@@ -147,7 +208,7 @@ pub(crate) fn parse_type_expr(
 
         let args = split_top_level_csv(&args)
             .into_iter()
-            .map(|arg| parse_type_expr(arg.trim(), aliases, vars, next_var))
+            .map(|arg| parse_scoped_type(arg.trim(), aliases, vars, next_var))
             .collect::<Option<Vec<_>>>()?;
         if let Some(constructor) = vars.get(base).copied() {
             return Some(Type::Apply { constructor, args });
@@ -176,6 +237,27 @@ pub(crate) fn parse_type_expr(
     Some(map_named_or_var(&src, aliases, vars, next_var))
 }
 
+/// Resolve short row names in callable position while the lexical bindings
+/// are available. Later passes must preserve the identity chosen here.
+fn parse_effect_row(
+    source: &str,
+    aliases: TypeNames<'_>,
+    vars: &mut HashMap<String, TypeVarId>,
+    next_var: &mut TypeVarId,
+) -> Option<Type> {
+    use crate::terlan_typeck::types::{empty_effect_row, CALLABLE_MODULE};
+    if source == "EmptyEffects" && !aliases.visible.contains(source) && !vars.contains_key(source) {
+        return Some(empty_effect_row());
+    }
+    let mut row = parse_scoped_type(source, aliases, vars, next_var)?;
+    if let Type::Named { module, name, .. } = &mut row {
+        if module.is_none() && name == "Effects" && !aliases.visible.contains(name) {
+            *module = Some(CALLABLE_MODULE.to_owned());
+        }
+    }
+    Some(row)
+}
+
 /// Parses a split existential type into the internal model.
 ///
 /// Inputs:
@@ -192,7 +274,7 @@ pub(crate) fn parse_type_expr(
 fn parse_existential_type(
     params: String,
     body: String,
-    aliases: &HashSet<String>,
+    aliases: TypeNames<'_>,
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Option<Type> {
@@ -209,7 +291,7 @@ fn parse_existential_type(
     if bound_params.is_empty() {
         return None;
     }
-    let body = parse_type_expr(body.trim(), aliases, &mut scoped_vars, next_var)?;
+    let body = parse_scoped_type(body.trim(), aliases, &mut scoped_vars, next_var)?;
     Some(Type::Existential {
         params: bound_params,
         body: Box::new(body),
@@ -270,19 +352,19 @@ pub(crate) fn split_existential_type(input: &str) -> Option<(String, String)> {
 ///
 /// Transformation:
 /// - Strips supported tuple labels before delegating to `parse_type_expr`.
-pub(crate) fn parse_tuple_type_elem(
+fn parse_tuple_type_elem(
     input: &str,
-    aliases: &HashSet<String>,
+    aliases: TypeNames<'_>,
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Option<Type> {
     if let Some((label, value)) = split_named_tuple_type_elem(input) {
         if label == "_" || is_lower_identifier(label) {
-            return parse_type_expr(value.trim(), aliases, vars, next_var);
+            return parse_scoped_type(value.trim(), aliases, vars, next_var);
         }
     }
 
-    parse_type_expr(input, aliases, vars, next_var)
+    parse_scoped_type(input, aliases, vars, next_var)
 }
 
 /// Extracts source constructor labels from a single-shape type alias.
@@ -393,9 +475,9 @@ pub(crate) fn split_named_tuple_type_elem(input: &str) -> Option<(&str, &str)> {
 ///
 /// Transformation:
 /// - Splits top-level fields and parses each field type.
-pub(crate) fn parse_map_type_expression(
+fn parse_map_type_expression(
     input: &str,
-    aliases: &HashSet<String>,
+    aliases: TypeNames<'_>,
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Option<Type> {
@@ -430,15 +512,15 @@ pub(crate) fn parse_map_type_expression(
 ///
 /// Transformation:
 /// - Splits the field separator and parses the value side as a type.
-pub(crate) fn parse_map_type_field(
+fn parse_map_type_field(
     input: &str,
-    aliases: &HashSet<String>,
+    aliases: TypeNames<'_>,
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Option<MapFieldType> {
     let (raw_key, raw_value, required) = split_map_field(input)?;
     let key = raw_key.trim().to_string();
-    let mut value = parse_type_expr(raw_value.trim(), aliases, vars, next_var)?;
+    let mut value = parse_scoped_type(raw_value.trim(), aliases, vars, next_var)?;
     let readonly = if let Type::Named {
         module: Some(module),
         name,
@@ -603,9 +685,9 @@ pub(crate) fn bare_builtin(text: &str) -> Option<Type> {
 /// Transformation:
 /// - Recognizes primitives first, then qualified names, aliases, fresh generic
 ///   variables, constructor atoms, and finally ordinary named types.
-pub(crate) fn map_named_or_var(
+fn map_named_or_var(
     text: &str,
-    aliases: &HashSet<String>,
+    aliases: TypeNames<'_>,
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Type {
@@ -625,7 +707,7 @@ pub(crate) fn map_named_or_var(
             if let Some(existing) = vars.get(text) {
                 return Type::Var(*existing);
             }
-            if aliases.contains(text) {
+            if aliases.visible.contains(text) {
                 return Type::Named {
                     module: None,
                     name: text.to_string(),

@@ -139,7 +139,8 @@ pub(super) fn validate_binding_roles(manifest: &CAbiBindingManifest) -> Result<(
                 &function.operation,
                 function.role == CAbiFunctionRole::Dispose,
                 matches!(function.resource, CAbiResourcePolicy::DisposeHandle),
-                function.args.len(),
+                matches!(function.args.as_slice(), [arg]
+                    if !arg.mutable && arg.default.is_none() && arg.abi_ty() == arg.ty),
                 &function.returns,
             )
             .map_err(|error| error.to_string())?;
@@ -846,17 +847,13 @@ pub(super) fn parse_dispatcher_abi_version(value: &str) -> Result<u64, String> {
     Ok(parsed)
 }
 
-pub(super) fn render_terlan_manifest(manifest: &CAbiBindingManifest) -> String {
+pub(super) fn render_terlan_manifest(manifest: &CAbiBindingManifest, helper_env: &str) -> String {
     let package_name = manifest
         .package
         .name
         .as_deref()
         .unwrap_or(&manifest.package.crate_name);
     let package_version = manifest.package.version.as_deref().unwrap_or("0.0.0");
-    let helper_env = format!(
-        "TERLAN_{}_NATIVE_BOUNDARY_HELPER_PATH",
-        manifest.package.namespace.to_ascii_uppercase()
-    );
     let dependencies = if manifest.package.terlan_dependencies.is_empty() {
         String::new()
     } else {

@@ -1,4 +1,5 @@
 use super::*;
+use terlan_syntax_types::annotation::AnnotationKind;
 
 /// Collects user-declared annotation schemas from syntax declarations.
 ///
@@ -18,7 +19,7 @@ pub(super) fn collect_user_annotation_schemas(
     for declaration in declarations {
         if let SyntaxDeclarationPayload::AnnotationSchema { path, .. } = &declaration.payload {
             let path_text = path.join(".");
-            if annotation_schema_path_is_reserved(path) {
+            if AnnotationKind::classify(path.iter().map(String::as_str)) != AnnotationKind::User {
                 return annotation_schema_error(
                     declaration,
                     format!(
@@ -39,14 +40,6 @@ pub(super) fn collect_user_annotation_schemas(
         }
     }
     Ok(schemas)
-}
-
-/// Returns whether a user schema path overlaps compiler-owned metadata.
-fn annotation_schema_path_is_reserved(path: &[String]) -> bool {
-    matches!(
-        path.first().map(String::as_str),
-        Some("compiler" | "target")
-    ) || matches!(path, [name] if name == "test" || name == "pure")
 }
 
 /// Builds a parse diagnostic at an annotation schema declaration.

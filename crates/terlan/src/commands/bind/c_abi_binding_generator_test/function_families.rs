@@ -8,7 +8,7 @@ fn replace_dispatcher_function_with_family(metadata: &mut Value) {
         .remove(5);
     let dispatcher = &function["dispatcher"];
     metadata["modules"][0]["function_families"] = serde_json::json!([{
-        "operation_prefix": "fixture.family",
+        "operation_prefix": "c_abi_fixture.family",
         "c_symbol": function["c_symbol"],
         "role": function["role"],
         "args": function["args"],
@@ -66,13 +66,13 @@ fn dispatcher_function_families_expand_and_flatten_deterministically() {
     assert!(functions.iter().any(|function| {
         function["name"] == "family_first"
             && function["adapter_name"] == "family_first_adapter"
-            && function["operation"] == "fixture.family.family_first"
+            && function["operation"] == "c_abi_fixture.family.family_first"
             && function["dispatcher"]["operator_name"] == "fixture::first"
             && function["dispatcher"]["overload_name"] == "out"
     }));
     assert!(functions.iter().any(|function| {
         function["name"] == "family_second"
-            && function["operation"] == "fixture.family.second_operation"
+            && function["operation"] == "c_abi_fixture.family.second_operation"
             && function["dispatcher"]["operator_name"] == "fixture::second"
             && function["dispatcher"]["overload_name"] == ""
     }));

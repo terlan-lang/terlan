@@ -169,6 +169,46 @@
       "arity": 1,
       "name": "is_null",
       "operation": "std.data.json.is_null"
+    },
+    {
+      "arity": 2,
+      "name": "get_string",
+      "operation": "std.data.json.get_string"
+    },
+    {
+      "arity": 2,
+      "name": "get_int",
+      "operation": "std.data.json.get_int"
+    },
+    {
+      "arity": 2,
+      "name": "get_float",
+      "operation": "std.data.json.get_float"
+    },
+    {
+      "arity": 2,
+      "name": "get_bool",
+      "operation": "std.data.json.get_bool"
+    },
+    {
+      "arity": 2,
+      "name": "at_string",
+      "operation": "std.data.json.at_string"
+    },
+    {
+      "arity": 2,
+      "name": "at_int",
+      "operation": "std.data.json.at_int"
+    },
+    {
+      "arity": 2,
+      "name": "at_float",
+      "operation": "std.data.json.at_float"
+    },
+    {
+      "arity": 2,
+      "name": "at_bool",
+      "operation": "std.data.json.at_bool"
     }
   ],
   "module": "std_data_json_native_boundary",

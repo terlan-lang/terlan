@@ -6,6 +6,7 @@ use super::super::{
     patterns::unquote,
     LalrpopLoweringContext, LalrpopLoweringResult,
 };
+use terlan_syntax_types::annotation::AnnotationKind;
 
 pub(super) fn lower_annotation(
     context: &LalrpopLoweringContext<'_>,
@@ -102,4 +103,53 @@ fn annotation_name(context: &LalrpopLoweringContext<'_>, node: &LalrpopSyntaxNod
     node.text
         .clone()
         .unwrap_or_else(|| context.text(node.span).to_string())
+}
+
+/// A trait requirement can carry one pure marker into the interface.
+pub(super) fn trait_method_purity(
+    context: &LalrpopLoweringContext<'_>,
+    node: &LalrpopSyntaxNode,
+    count: usize,
+) -> LalrpopLoweringResult<bool> {
+    let mut pure = false;
+    for marker in &node.children[..count] {
+        let path = marker.text.as_deref().unwrap_or_default();
+        if AnnotationKind::classify(path.split('.')) != AnnotationKind::Pure {
+            return Err(context.error(
+                marker,
+                format!("annotation @{path} is not supported on trait methods"),
+            ));
+        }
+        if pure {
+            return Err(context.error(marker, "duplicate @pure trait method annotation"));
+        }
+        if !marker.children.is_empty() {
+            return Err(context.error(marker, "@pure does not accept metadata"));
+        }
+        pure = true;
+    }
+    Ok(pure)
+}
+
+/// Implementation methods become bare FunctionDecl values. Their type and
+/// effect contracts come from the trait. Preserve user metadata on the
+/// syntax node and reject compiler annotations that would be discarded.
+pub(super) fn validate_impl_member(
+    context: &LalrpopLoweringContext<'_>,
+    member: &LalrpopSyntaxNode,
+) -> LalrpopLoweringResult<()> {
+    for marker in member
+        .children
+        .iter()
+        .take_while(|child| child.kind == Kind::Annotation)
+    {
+        let path = marker.text.as_deref().unwrap_or_default();
+        if AnnotationKind::classify(path.split('.')) != AnnotationKind::User {
+            return Err(context.error(
+                marker,
+                format!("annotation @{path} is not supported on implementation methods"),
+            ));
+        }
+    }
+    Ok(())
 }

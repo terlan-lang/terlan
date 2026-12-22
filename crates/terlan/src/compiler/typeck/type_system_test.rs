@@ -345,7 +345,7 @@ fn parse_callable_type(source: &str) -> Type {
 }
 
 fn callable_aliases() -> HashSet<String> {
-    ["Unit", "EmptyEffects", "BrokerEffect", "ClockEffect"]
+    ["Unit", "BrokerEffect", "ClockEffect"]
         .into_iter()
         .map(str::to_string)
         .collect()

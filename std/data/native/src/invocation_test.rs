@@ -59,7 +59,49 @@ fn every_read_operation_executes_its_package_adapter() -> Result<(), NativeAdapt
     let float = crate::float(1.5)?;
     let boolean = crate::r#bool(true);
     let null = crate::null();
+    let scalar_object = crate::parse(r#"{"s":"Ada","i":9,"f":1.5,"b":true}"#)?;
+    let scalar_array = crate::parse(r#"["Ada",9,1.5,true]"#)?;
     let cases = vec![
+        (
+            "at_string",
+            vec![R::Resource(&scalar_array), value(V::Int(0))],
+            R::Value("Ada".into()),
+        ),
+        (
+            "at_int",
+            vec![R::Resource(&scalar_array), value(V::Int(1))],
+            R::Value(V::Int(9)),
+        ),
+        (
+            "at_float",
+            vec![R::Resource(&scalar_array), value(V::Int(2))],
+            R::Value(V::Float(1.5)),
+        ),
+        (
+            "at_bool",
+            vec![R::Resource(&scalar_array), value(V::Int(3))],
+            R::Value(V::Bool(true)),
+        ),
+        (
+            "get_string",
+            vec![R::Resource(&scalar_object), value("s")],
+            R::Value("Ada".into()),
+        ),
+        (
+            "get_int",
+            vec![R::Resource(&scalar_object), value("i")],
+            R::Value(V::Int(9)),
+        ),
+        (
+            "get_float",
+            vec![R::Resource(&scalar_object), value("f")],
+            R::Value(V::Float(1.5)),
+        ),
+        (
+            "get_bool",
+            vec![R::Resource(&scalar_object), value("b")],
+            R::Value(V::Bool(true)),
+        ),
         (
             "encode",
             vec![value(V::List(vec![V::Int(1), V::Bool(true)]))],

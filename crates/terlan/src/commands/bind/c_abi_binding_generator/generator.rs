@@ -670,6 +670,14 @@ pub(in crate::commands::bind) fn generate_c_abi_bindings(
     expand_function_families(&mut manifest)?;
     let input_dir = manifest_path.parent().unwrap_or_else(|| Path::new("."));
     let symbols = validate_manifest(&manifest, input_dir)?;
+    let helper_env = crate::commands::bind::native_metadata::helper_environment(
+        &manifest.package.namespace,
+        manifest
+            .modules
+            .iter()
+            .flat_map(|module| &module.functions)
+            .map(|function| function.operation.as_str()),
+    )?;
     let skipped = collect_skipped_symbols(&manifest.c_metadata.symbols)?;
 
     fs::create_dir_all(out_dir).map_err(|error| {
@@ -715,7 +723,7 @@ pub(in crate::commands::bind) fn generate_c_abi_bindings(
     copy_rust_extension(&manifest.package, input_dir, out_dir)?;
     write_file(
         &out_dir.join("terlan.toml"),
-        &render_terlan_manifest(&manifest),
+        &render_terlan_manifest(&manifest, &helper_env),
     )?;
     write_file(
         &out_dir.join("native/terlan-native.toml"),

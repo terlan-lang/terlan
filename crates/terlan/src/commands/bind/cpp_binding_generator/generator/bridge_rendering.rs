@@ -1,7 +1,7 @@
 mod external_sdk;
 
 use super::*;
-use crate::commands::bind::native_metadata::{append_functions, Export};
+use crate::commands::bind::native_metadata::{append_functions, Export, Release};
 
 /// Validates the complete adapter build plan before generation starts.
 pub(super) fn validate_build_plan(
@@ -197,15 +197,9 @@ pub(super) fn validate_target_selector(kind: &str, value: &str) -> Result<(), Cp
 pub(super) fn validate_resource_roles(
     manifest: &NativeBindingManifest,
 ) -> Result<(), CppBindingError> {
-    let mut qualified_types = BTreeSet::new();
     for module in &manifest.modules {
         for ty in &module.types {
             let qualified = format!("{}.{}", module.module, ty.name);
-            if !qualified_types.insert(qualified.clone()) {
-                return Err(
-                    (format!("duplicate generated C++ resource type `{qualified}`")).into(),
-                );
-            }
             if ty.kind != NativeBindingTypeKind::OpaqueResource {
                 continue;
             }
@@ -338,11 +332,7 @@ pub(super) fn copy_cpp_inputs(
 }
 
 /// Renders package, source-root, and native-helper metadata for external use.
-pub(super) fn render_terlan_manifest(manifest: &NativeBindingManifest) -> String {
-    let helper_env = format!(
-        "TERLAN_{}_NATIVE_BOUNDARY_HELPER_PATH",
-        manifest.package.namespace.to_ascii_uppercase()
-    );
+pub(super) fn render_terlan_manifest(manifest: &NativeBindingManifest, helper_env: &str) -> String {
     format!(
         "[package]\nname = {:?}\nversion = \"0.0.0\"\nnamespace = {:?}\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n\n[native.rust]\ncrate = {:?}\npath = \"native/rust\"\nhelper = \"native-boundary-helper\"\nhelper_env = {:?}\n",
         manifest.package.crate_name,
@@ -563,6 +553,19 @@ pub(super) fn render_native_boundary_metadata(
                 returns: &function.returns,
                 blocking: blocking_policy_name(&function.blocking),
                 resource: resource_policy_name(&function.resource),
+                release: if function.role == NativeFunctionRole::Dispose {
+                    function
+                        .args
+                        .first()
+                        .and_then(|arg| resource_owner(&manifest.modules, &arg.ty))
+                        .map(|(owner, ty)| Release {
+                            owner: &owner.module,
+                            name: &ty.name,
+                            public: function.visibility.is_public(),
+                        })
+                } else {
+                    None
+                },
             })
     });
     append_functions(&mut metadata, exports)?;

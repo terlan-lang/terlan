@@ -25,6 +25,7 @@ pub mod error;
 pub mod handle;
 pub mod metadata;
 mod proof_correlation;
+pub(crate) mod provider;
 pub mod request;
 pub mod resource;
 pub mod runtime;
