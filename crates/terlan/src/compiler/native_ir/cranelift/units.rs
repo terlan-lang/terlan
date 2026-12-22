@@ -1,7 +1,7 @@
 //! Independently cacheable Cranelift application object units.
 
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::ObjectModule;
@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::super::symbol::{native_continuation_symbol, native_symbol};
 use super::super::{NativeCodegenPolicy, NativeFunction, NativeModule, NativeType};
+use super::managed::ManagedInventory;
 use super::{
     application_functions, define_dispatch, define_image_entry, define_native_function,
     flattened_application, is_suspending, managed_tail_loop_slots, native_signature,
@@ -33,6 +34,7 @@ fn embedded_components<'a>(
 /// Each worker creates its own object, symbols and data using this same plan.
 pub(crate) struct NativeUnitPlan<'a> {
     natives: &'a [NativeModule],
+    inventory: ManagedInventory,
     functions: Vec<(&'a NativeModule, &'a NativeFunction)>,
     externally_resumable: HashSet<u64>,
     tail_components: Vec<Vec<usize>>,
@@ -142,6 +144,7 @@ impl<'a> NativeUnitPlan<'a> {
 
         Ok(Self {
             natives,
+            inventory: ManagedInventory::new(natives)?,
             functions,
             externally_resumable,
             tail_components,
@@ -184,22 +187,14 @@ impl<'a> NativeUnitPlan<'a> {
         for continuation_id in resumable_ids {
             fingerprint.push_str(&format!("resume\0{continuation_id}\n"));
         }
-        let atoms = natives
-            .iter()
-            .flat_map(|m| m.atoms.iter())
-            .collect::<BTreeSet<_>>();
-        let admitted = natives
-            .iter()
-            .flat_map(|m| m.managed_layouts.iter())
-            .collect::<BTreeSet<_>>();
         let mut shared = Sha256::new();
         shared.update(fingerprint.as_bytes());
-        shared.update((atoms.len() as u64).to_le_bytes());
-        for atom in atoms {
+        shared.update((self.inventory.atom_words.len() as u64).to_le_bytes());
+        for atom in self.inventory.atom_words.keys() {
             shared.update((atom.len() as u64).to_le_bytes());
             shared.update(atom.as_bytes());
         }
-        for entry in admitted {
+        for entry in &self.inventory.admitted {
             shared.update((entry.len() as u64).to_le_bytes());
             shared.update(entry.as_ref());
         }
@@ -247,6 +242,7 @@ impl<'a> NativeUnitPlan<'a> {
     ) -> Result<Vec<u8>, String> {
         let Self {
             natives,
+            inventory,
             functions,
             externally_resumable,
             tail_components,
@@ -278,7 +274,7 @@ impl<'a> NativeUnitPlan<'a> {
                     .map(|continuation| &continuation.body),
             )
             .chain(peers);
-        let managed_layouts = ManagedLayouts::declare_bodies(&mut module, natives, bodies)?;
+        let managed_layouts = ManagedLayouts::declare_bodies(&mut module, inventory, bodies)?;
         let ids = vec![Cell::new(None); functions.len()];
         let mut exports = Vec::with_capacity(selected.functions.len());
         for (index, (native, function)) in functions.iter().enumerate() {

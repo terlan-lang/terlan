@@ -290,3 +290,59 @@ fn module_imports_follow_calls_and_completion_targets_at_application_indices() {
         assert_eq!(native_symbols(&dispatch, true), visible);
     }
 }
+
+/// Metadata can be owned by a different module from the emitting body.
+/// Moving or duplicating entries must preserve both object bytes and keys.
+#[test]
+fn native_units_share_canonical_atoms_and_layouts_across_modules() {
+    use crate::runtime::native_image::managed::{
+        encode_aggregate_layout, ManagedAggregateDescriptor, ManagedFieldType,
+    };
+    use std::sync::Arc;
+
+    let descriptor = Arc::new(
+        ManagedAggregateDescriptor::record(
+            "app.Status",
+            vec![("state".to_string(), ManagedFieldType::Atom)],
+        )
+        .unwrap(),
+    );
+    let layout: Arc<[u8]> = encode_aggregate_layout(&descriptor).unwrap().into();
+    let mut modules = vec![module("app.Consumer", 1), module("app.Provider", 2)];
+    modules[0].functions[0].return_type =
+        NativeType::ManagedRef(descriptor.managed().semantic_id());
+    modules[0].functions[0].body = NativeExpr::Construct {
+        descriptor,
+        encoded_layout: layout.clone(),
+        fields: vec![NativeExpr::AtomLiteral("ready".into())],
+    };
+    modules[1].atoms = vec!["idle".into(), "ready".into()];
+    modules[1].managed_layouts.push(layout.clone());
+    let emit = |modules: &[NativeModule]| {
+        let plan = NativeUnitPlan::new(modules).unwrap();
+        plan.emit_module("status", 0, NativeCodegenPolicy::Development)
+            .map(|object| (plan.abi_fingerprints(), object))
+    };
+    let original = emit(&modules).unwrap();
+    modules[0].atoms = vec!["ready".into()];
+    modules[0].managed_layouts.push(layout);
+    assert_eq!(emit(&modules).unwrap(), original);
+    modules[1].atoms.pop();
+    modules[1].managed_layouts.clear();
+    assert_eq!(emit(&modules).unwrap(), original);
+    modules[1].atoms.clear();
+    let renumbered = emit(&modules).unwrap();
+    assert_ne!(renumbered.0, original.0);
+    assert_ne!(renumbered.1, original.1);
+    modules[0].atoms.clear();
+    assert!(emit(&modules)
+        .unwrap_err()
+        .to_string()
+        .contains("cranelift.atom_literal"));
+    modules[0].atoms.push("ready".into());
+    modules[0].managed_layouts.clear();
+    assert!(emit(&modules)
+        .unwrap_err()
+        .to_string()
+        .contains("cranelift.managed_layout_metadata"));
+}

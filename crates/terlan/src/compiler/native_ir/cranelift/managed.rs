@@ -1,6 +1,6 @@
 //! Managed-allocation lowering for direct-AOT native functions.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use cranelift_codegen::ir::{
@@ -13,10 +13,44 @@ use cranelift_object::ObjectModule;
 use super::super::{status, NativeModule};
 use super::setup::declare_image_data_in_func;
 
+/// Immutable image metadata shared by the ABI fingerprint and every object.
+/// Only the Cranelift data IDs below are local to an object.
+pub(super) struct ManagedInventory {
+    pub(super) admitted: BTreeSet<Arc<[u8]>>,
+    pub(super) atom_words: Arc<BTreeMap<String, i64>>,
+}
+
+impl ManagedInventory {
+    pub(super) fn new(natives: &[NativeModule]) -> Result<Self, String> {
+        let admitted = natives
+            .iter()
+            .flat_map(|native| native.managed_layouts.iter().cloned())
+            .collect();
+        let atom_words = natives
+            .iter()
+            .flat_map(|native| &native.atoms)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .enumerate()
+            .map(|(index, identity)| {
+                i64::try_from(index)
+                    .map(|index| (identity.clone(), index))
+                    .map_err(|_| {
+                        "error[cranelift.atom_table]: atom index exceeds native word".to_string()
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            admitted,
+            atom_words: Arc::new(atom_words),
+        })
+    }
+}
+
 /// Aggregate descriptors admitted for one native object.
 pub(super) struct ManagedLayouts {
     encoded: HashMap<Arc<[u8]>, DataId>,
-    atom_words: HashMap<String, i64>,
+    atom_words: Arc<BTreeMap<String, i64>>,
 }
 
 impl ManagedLayouts {
@@ -37,26 +71,22 @@ impl ManagedLayouts {
                         .map(|continuation| &continuation.body),
                 )
         });
-        Self::declare_bodies(module, natives, bodies)
+        Self::declare_bodies(module, &ManagedInventory::new(natives)?, bodies)
     }
 
     /// Data symbols are object-local. Only bodies defined or inlined in this
     /// unit need data, while admission and atom numbering remain image-wide.
     pub(super) fn declare_bodies<'a>(
         module: &mut ObjectModule,
-        natives: &[NativeModule],
+        inventory: &ManagedInventory,
         bodies: impl Iterator<Item = &'a super::super::NativeExpr>,
     ) -> Result<Self, String> {
         let mut layouts = Vec::<Arc<[u8]>>::new();
         for body in bodies {
             body.collect_managed_encodings(&mut layouts);
         }
-        let admitted = natives
-            .iter()
-            .flat_map(|native| native.managed_layouts.iter().cloned())
-            .collect::<HashSet<_>>();
         for layout in &layouts {
-            if admitted.contains(layout) {
+            if inventory.admitted.contains(layout) {
                 continue;
             }
             let Ok(descriptor) =
@@ -75,20 +105,6 @@ impl ManagedLayouts {
                     .collect::<Vec<_>>()
             ));
         }
-        let atom_words = natives
-            .iter()
-            .flat_map(|native| native.atoms.iter().cloned())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .enumerate()
-            .map(|(index, identity)| {
-                i64::try_from(index)
-                    .map(|index| (identity, index))
-                    .map_err(|_| {
-                        "error[cranelift.atom_table]: atom index exceeds native word".to_string()
-                    })
-            })
-            .collect::<Result<HashMap<_, _>, _>>()?;
         let mut encoded = HashMap::new();
         for (index, layout) in layouts.into_iter().enumerate() {
             if encoded.contains_key(&layout) {
@@ -112,7 +128,7 @@ impl ManagedLayouts {
         }
         Ok(Self {
             encoded,
-            atom_words,
+            atom_words: Arc::clone(&inventory.atom_words),
         })
     }
 
