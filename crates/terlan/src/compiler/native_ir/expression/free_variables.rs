@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreFunctionClause, CorePattern};
+use crate::terlan_typeck::{
+    CoreExpr, CoreFunction, CoreFunctionClause, CoreLetBinding, CorePattern,
+};
 
 /// Returns the free value references in a function clause body or guard.
 pub(crate) fn free_clause_variables(
@@ -322,4 +324,38 @@ fn bind_pattern(pattern: &CorePattern, bound: &mut HashSet<String>) {
         | CorePattern::String(_)
         | CorePattern::Atom(_) => {}
     }
+}
+
+/// Locate the initializer whose value a let returns, following aliases in
+/// reverse lexical order. A nested effect sequence may forward an outer
+/// value. A local initializer or a destructuring pattern shadows it.
+pub(in crate::compiler::native_ir) fn result_binding(
+    bindings: &[CoreLetBinding],
+    body: &CoreExpr,
+) -> Option<usize> {
+    let mut scopes = Vec::new();
+    let mut value = body;
+    while let CoreExpr::Let { bindings, body } = value {
+        scopes.push((false, bindings.as_slice()));
+        value = body;
+    }
+    let CoreExpr::Var(name) = value else {
+        return None;
+    };
+    let mut name = name.as_str();
+    for (outer, scope) in scopes.into_iter().rev().chain([(true, bindings)]) {
+        for (index, binding) in scope.iter().enumerate().rev() {
+            if let CorePattern::Var(bound) = &binding.pattern {
+                if bound == name {
+                    match &binding.value {
+                        CoreExpr::Var(previous) => name = previous,
+                        _ => return outer.then_some(index),
+                    }
+                }
+            } else if pattern_bound_names(&binding.pattern).contains(name) {
+                return None;
+            }
+        }
+    }
+    None
 }

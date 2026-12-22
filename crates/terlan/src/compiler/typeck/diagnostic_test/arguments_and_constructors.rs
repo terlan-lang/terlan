@@ -839,3 +839,43 @@ pub unwrap(input: Dynamic): Dynamic ->\n\
         diagnostics
     );
 }
+
+#[test]
+fn prepending_checks_the_head_without_narrowing_existing_elements() {
+    for (input, head, output, accept) in [
+        ("Int", "0", "Int", true),
+        ("0", "0", "0", true),
+        ("0", "1", "0", false),
+        ("Int", "0", "0", false),
+        ("Int | String", "0", "Int", false),
+        ("Int | String", "0", "Int | String", true),
+        ("{Int, Int}", "{0, 0}", "{0, 0}", false),
+    ] {
+        let source = format!(
+            "module probe.Cons. pub type Rest = List[{input}].\n\
+             pub prepend(rest: Rest): List[{output}] -> [{head} | rest]."
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert_eq!(diagnostics.is_empty(), accept, "{source}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn list_construction_requires_evidence_for_every_element() {
+    for (input, expression, output, accept) in [
+        ("Int", "[x | rest]", "Number", true),
+        ("Dynamic", "[x | rest]", "Int", false),
+        ("Dynamic", "[x]", "Int", false),
+        ("Dynamic", "[{x, 1} | rest]", "{Int, Int}", false),
+        ("Dynamic", "[1 | x]", "Int", false),
+        ("Term", "[1 | x]", "Int", false),
+        ("List[Dynamic]", "[1 | x]", "Int", false),
+        ("List[Dynamic]", "[1 | x]", "Dynamic", true),
+    ] {
+        let source = format!(
+            "module probe.Cons. pub row(x: {input}, rest: List[{output}]): List[{output}] -> {expression}."
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert_eq!(diagnostics.is_empty(), accept, "{source}: {diagnostics:?}");
+    }
+}

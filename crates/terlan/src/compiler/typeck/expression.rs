@@ -632,30 +632,28 @@ fn infer_sequence(
                 infer_syntax_expr_in_context(tail, context.as_ref(), locals, ctx, subst, errors);
             // An empty tail has no element to constrain the head. This
             // also applies to an empty list reached through a binding.
-            let resolved_tail = apply_subst(&tail_type, subst);
+            let resolved_tail = expand_type_aliases(&apply_subst(&tail_type, subst), ctx.aliases);
             if matches!(portable_list_element(&resolved_tail), Some(Type::Never)) {
                 return Type::List(Box::new(widen_list_literal_element_type(apply_subst(
                     &head_type, subst,
                 ))));
             }
-            let expected_tail = Type::List(Box::new(head_type.clone()));
-            let mut unified_subst = subst.clone();
-            if let Err(message) = unify(&tail_type, &expected_tail, &mut unified_subst) {
-                let expected_substituted = apply_subst(&expected_tail, subst);
-                let aliases_match =
-                    is_subtype_with_aliases(&resolved_tail, &expected_substituted, ctx.aliases)
-                        && is_subtype_with_aliases(
-                            &expected_substituted,
-                            &resolved_tail,
-                            ctx.aliases,
-                        );
-                if !aliases_match {
-                    errors.push(format!("list cons tail {}", message));
-                }
+            // Check the head against the existing element type. A singleton
+            // head cannot narrow every element already present in the tail.
+            let mut trial = subst.clone();
+            let supplied = Type::List(Box::new(head_type.clone()));
+            let item = portable_list_element(&resolved_tail);
+            let result = if item.is_some() {
+                function_inference::check_argument(&resolved_tail, &supplied, ctx, &mut trial)
             } else {
-                *subst = unified_subst;
+                // An unconstrained tail must itself be a list.
+                unify_component(&supplied, &resolved_tail, &mut trial)
+            };
+            match result {
+                Ok(()) => *subst = trial,
+                Err(message) => errors.push(format!("list cons tail {message}")),
             }
-            Type::List(Box::new(apply_subst(&head_type, subst)))
+            Type::List(Box::new(apply_subst(item.unwrap_or(&head_type), subst)))
         }
         SyntaxExprKind::Array => {
             let elem_type = normalize_union(

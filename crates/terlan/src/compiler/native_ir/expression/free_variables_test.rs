@@ -104,3 +104,40 @@ fn free_variables_cover_comprehension_lambda_and_managed_shapes() {
         names(&["record_free", "capture_free"])
     );
 }
+
+#[test]
+fn returned_value_follows_aliases_and_obeys_nested_shadowing() {
+    use super::free_variable_analysis::result_binding;
+    use crate::terlan_typeck::CoreLetBinding;
+    let var = |name: &str| CoreExpr::Var(name.into());
+    let bind = |name: &str, value| CoreLetBinding {
+        pattern: CorePattern::Var(name.into()),
+        value,
+    };
+    let outer = [
+        bind("value", CoreExpr::Int(1)),
+        bind("result", var("value")),
+        bind("value", CoreExpr::Int(2)),
+    ];
+    let tail = |binding| CoreExpr::Let {
+        bindings: vec![binding],
+        body: Box::new(var("result")),
+    };
+    assert_eq!(
+        result_binding(&outer, &tail(bind("effect", CoreExpr::Int(3)))),
+        Some(0)
+    );
+    assert_eq!(
+        result_binding(&outer, &tail(bind("result", var("value")))),
+        Some(2)
+    );
+    assert_eq!(
+        result_binding(&outer, &tail(bind("result", CoreExpr::Int(4)))),
+        None
+    );
+    let destructure = CoreLetBinding {
+        pattern: CorePattern::Tuple(vec![CorePattern::Var("result".into())]),
+        value: CoreExpr::Tuple(vec![CoreExpr::Int(5)]),
+    };
+    assert_eq!(result_binding(&outer, &tail(destructure)), None);
+}

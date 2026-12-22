@@ -11,19 +11,17 @@ pub(super) fn contextualize_tail_construction(expr: &CoreExpr, target: &CoreType
         },
         CoreExpr::Let { bindings, body } => {
             let mut bindings = bindings.clone();
-            if let CoreExpr::Var(result) = body.as_ref() {
-                if let Some(binding) = bindings.iter_mut().rev().find(|binding| {
-                    matches!(&binding.pattern, crate::terlan_typeck::CorePattern::Var(name) if name == result)
-                }) {
-                    binding.value = super::super::case_lowering::contextualize_control_result(
-                        binding.value.clone(),
-                        target,
-                    );
-                    return CoreExpr::Let {
-                        bindings,
-                        body: body.clone(),
-                    };
-                }
+            if let Some(index) =
+                super::super::expression::free_variable_analysis::result_binding(&bindings, body)
+            {
+                let binding = &mut bindings[index];
+                let value = std::mem::replace(&mut binding.value, CoreExpr::Atom("Unit".into()));
+                binding.value =
+                    super::super::case_lowering::contextualize_control_result(value, target);
+                return CoreExpr::Let {
+                    bindings,
+                    body: body.clone(),
+                };
             }
             CoreExpr::Let {
                 bindings,

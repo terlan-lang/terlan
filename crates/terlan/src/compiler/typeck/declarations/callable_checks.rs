@@ -215,6 +215,7 @@ pub(super) fn check_syntax_callable_clauses(
 
         local_expr_ctx.command_body = receiver_command.then_some(&clause.body);
         let expected_return = expand_resolved_aliases(&instantiated.ret, aliases);
+        let before_inference = local_errors.len();
         let inferred = if bounds_error {
             Type::Dynamic
         } else {
@@ -228,6 +229,10 @@ pub(super) fn check_syntax_callable_clauses(
             )
         };
 
+        // A failed expression can leave recovery types inside a constructor.
+        // Keep its primary diagnostic instead of reporting a spurious return
+        // mismatch against that incomplete result.
+        let failed_expression = bounds_error || local_errors.len() > before_inference;
         for error in local_errors {
             diagnostics.push(expression_error_to_diagnostic(error, span));
         }
@@ -237,7 +242,8 @@ pub(super) fn check_syntax_callable_clauses(
         if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
             let expected_substituted = apply_subst(&instantiated.ret, &subst);
             let inferred_substituted = apply_subst(&inferred, &subst);
-            if !is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases)
+            if !failed_expression
+                && !is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases)
                 && !type_system::unify_representation_return(
                     &expected_return,
                     &inferred_expanded,

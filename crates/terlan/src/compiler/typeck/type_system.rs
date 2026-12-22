@@ -252,6 +252,21 @@ pub(super) fn unify(
     right: &Type,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
+    // A standalone Dynamic value can cross an open call boundary. Once
+    // stored inside a typed aggregate, it supplies no proof of the layout
+    // of a concrete component. Keep generic bindings in either case.
+    if matches!(right, Type::Dynamic) && !matches!(left, Type::Var(_)) {
+        return Ok(());
+    }
+    unify_component(left, right, subst)
+}
+
+/// Unify evidence required by a composite type, including nested alternatives.
+pub(super) fn unify_component(
+    left: &Type,
+    right: &Type,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
     let left = apply_subst(left, subst);
     let right = apply_subst(right, subst);
 
@@ -263,17 +278,17 @@ pub(super) fn unify(
     }
     if let (Some(left), Some(right)) = (portable_list_element(&left), portable_list_element(&right))
     {
-        return unify(left, right, subst);
+        return unify_component(left, right, subst);
     }
     if let Some((expected, actual)) = js_variadic_result_for_restricted_arguments(&left, &right) {
-        return unify(expected, actual, subst);
+        return unify_component(expected, actual, subst);
     }
 
     match (&left, &right) {
         // A generic consumer must preserve its argument's dynamic contract.
         // A dynamic parameter still places no constraints on its caller.
         (Type::Var(id), Type::Dynamic) => bind_var(*id, Type::Dynamic, subst),
-        (Type::Dynamic, _) | (_, Type::Dynamic) => Ok(()),
+        (Type::Dynamic, _) => Ok(()),
         (Type::Placeholder, Type::Placeholder) => Ok(()),
         (Type::Term, _) => Ok(()),
         (_, Type::Never) => Ok(()),
@@ -301,7 +316,7 @@ pub(super) fn unify(
                 let mut trial_ok = false;
                 for l in left {
                     let mut trial_subst = subst.clone();
-                    if unify(l, r, &mut trial_subst).is_ok() {
+                    if unify_component(l, r, &mut trial_subst).is_ok() {
                         *subst = trial_subst;
                         trial_ok = true;
                         break;
@@ -320,7 +335,7 @@ pub(super) fn unify(
         (Type::Union(left), rhs) => {
             for l in left {
                 let mut trial_subst = subst.clone();
-                if unify(l, rhs, &mut trial_subst).is_ok() {
+                if unify_component(l, rhs, &mut trial_subst).is_ok() {
                     *subst = trial_subst;
                     return Ok(());
                 }
@@ -334,7 +349,7 @@ pub(super) fn unify(
         (lhs, Type::Union(right)) => {
             for r in right {
                 let mut trial_subst = subst.clone();
-                if unify(lhs, r, &mut trial_subst).is_err() {
+                if unify_component(lhs, r, &mut trial_subst).is_err() {
                     return Err(format!(
                         "expected {} found {}",
                         pretty_type(lhs),
@@ -378,7 +393,7 @@ pub(super) fn unify(
                 ));
             }
             for (left_item, right_item) in lhs.iter().zip(rhs.iter()) {
-                unify(left_item, right_item, subst)?;
+                unify_component(left_item, right_item, subst)?;
             }
             Ok(())
         }
@@ -453,7 +468,7 @@ pub(super) fn unify(
         ) => {
             if left_constructor == right_constructor && left_args.len() == right_args.len() {
                 for (left_arg, right_arg) in left_args.iter().zip(right_args.iter()) {
-                    unify(left_arg, right_arg, subst)?;
+                    unify_component(left_arg, right_arg, subst)?;
                 }
                 Ok(())
             } else {
@@ -557,7 +572,7 @@ pub(super) fn unify(
                     })
                 )
             })?;
-            unify(elem_a, elem_b, subst)
+            unify_component(elem_a, elem_b, subst)
         }
         _ => Err(format!(
             "expected {} found {}",

@@ -415,34 +415,12 @@ fn union_list(ty: &CoreType) -> bool {
     }
 }
 
-/// Follow aliases towards the producing expression in reverse lexical order.
-/// A destructuring binder shadows an older name without forwarding its type.
 fn bound_producer<'a>(
     bindings: &'a mut [CoreLetBinding],
     value: &CoreExpr,
 ) -> Option<&'a mut CoreExpr> {
-    let CoreExpr::Var(name) = value else {
-        return None;
-    };
-    let mut name = name.as_str();
-    for binding in bindings.iter_mut().rev() {
-        if let CorePattern::Var(bound) = &binding.pattern {
-            if bound != name {
-                continue;
-            }
-            match &mut binding.value {
-                CoreExpr::Var(previous) => name = previous.as_str(),
-                producer => return Some(producer),
-            }
-        } else if super::super::expression::free_variable_analysis::pattern_bound_names(
-            &binding.pattern,
-        )
-        .contains(name)
-        {
-            return None;
-        }
-    }
-    None
+    let index = super::super::expression::free_variable_analysis::result_binding(bindings, value)?;
+    Some(&mut bindings[index].value)
 }
 
 /// A stored branch can infer only a subset of a union. Materialize its

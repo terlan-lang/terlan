@@ -463,3 +463,45 @@ fn checked_trait_result_precedes_unrelated_same_named_functions() {
         );
     }
 }
+
+#[test]
+fn guarded_generic_record_keeps_its_layout_across_cleanup() {
+    let source = r#"
+module cleanup.
+import std.core.Option.{Some, None, Option}.
+pub struct A { n: Int }.
+pub struct B { s: String }.
+pub struct Box[T] { token: T, count: Int }.
+wrap[T](value: T, source: Option[Int]): Option[Box[T]] ->
+    when { Some(k) <- source } else { _ -> None };
+    let result = case Some(k) {
+        Some(n) -> if {
+            n > 0 -> Some(Box {token: value, count: n});
+            true -> None
+        };
+        _ -> None
+    };
+    retire(k);
+    result.
+retire(n: Int): Unit -> let _drop = n; Unit.
+pub check(): Bool ->
+    when {
+        Some(x) <- wrap(A {n: 2}, Some(3));
+        Some(y) <- wrap(B {s: "b"}, Some(4));
+        None <- wrap(A {n: 1}, Some(0));
+        None <- wrap(B {s: "fallback"}, None)
+    } else { _ -> false };
+    x.token.n == 2 and y.token.s == "b" and x.count + y.count == 7.
+"#;
+    for program in [
+        source.to_owned(),
+        source
+            .replace("retire(k);", "let alias = result; retire(k);")
+            .replace("    result.", "    alias."),
+    ] {
+        crate::compiler::native_ir::source_constructor_test::check_sources(&[
+            &program,
+            include_str!("../../../../../../std/core/Option.terl"),
+        ]);
+    }
+}

@@ -121,3 +121,129 @@ Unit.
         .unwrap();
     assert!(result.status.success(), "{result:?}");
 }
+
+#[test]
+fn nested_prepend_keeps_the_tail_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"import std.core.Unit.
+import std.collections.List.{List}.
+prepend(rest: List[Int]): List[Int] -> [0 | rest].
+row(a: Int, b: Int, rest: List[Int]): List[Int] -> [b | [a | [0 | rest]]].
+accept(items: List[Int]): List[Int] -> items.
+argument(a: Int, b: Int, rest: List[Int]): List[Int] ->
+    accept([b | [a | [0 | rest]]]).
+pairs(a: Int, b: Int, rest: List[{Int, Int}]): List[{Int, Int}] ->
+    [{a, b} | [{0, 0} | rest]].
+assert(prepend([4]) == [0, 4]);
+assert(row(2, 3, [4]) == [3, 2, 0, 4]);
+assert(argument(2, 3, [4]) == [3, 2, 0, 4]);
+assert(pairs(2, 3, [{4, 5}]) == [{2, 3}, {0, 0}, {4, 5}]);
+Unit.
+"#;
+    let check = |program: &str, expected: Option<&str>| {
+        fs::write(dir.path().join("Cons.terls"), program).unwrap();
+        for action in ["check", "run"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(dir.path())
+                .args([action, "Cons.terls", "--cache-dir", "cache"])
+                .output()
+                .unwrap();
+            let log = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+            assert_eq!(
+                output.status.code(),
+                Some(i32::from(expected.is_some())),
+                "{action} {program}\n{log}"
+            );
+            if let Some(message) = expected {
+                assert!(
+                    log.contains(message) && !log.contains("native_ir."),
+                    "{action} {program}\n{log}"
+                );
+            }
+        }
+    };
+    check(source, None);
+    check(
+        &source.replace("[0 | rest]", "[\"bad\" | rest]"),
+        Some("list cons tail"),
+    );
+    for (input, result) in [("Int", "0"), ("Int | String", "Int")] {
+        let program = source.replace(
+            "prepend(rest: List[Int]): List[Int]",
+            &format!("prepend(rest: List[{input}]): List[{result}]"),
+        );
+        check(&program, Some("type mismatch"));
+    }
+    // Supplying an untyped value where a concrete list layout is required
+    // must fail during checking, before the VM allocates the list.
+    for (input, expression, argument, diagnostic) in [
+        ("Dynamic", "[x | rest]", r#""bad""#, "list cons tail"),
+        ("Dynamic", "[0 | x]", r#""bad""#, "list cons tail"),
+        ("Dynamic", "[x]", r#""bad""#, "type mismatch"),
+        ("List[Dynamic]", "[0 | x]", r#"["bad"]"#, "type mismatch"),
+    ] {
+        let program = format!(
+            r#"import std.core.Unit.
+import std.collections.List.{{List}}.
+build(x: {input}, rest: List[Int]): List[Int] -> {expression}.
+assert(build({argument}, [4]).length() > 0);
+Unit.
+"#
+        );
+        check(&program, Some(diagnostic));
+    }
+}
+
+/// Concrete component contracts must hold both at construction and when
+/// a value is passed to another function. An explicit Dynamic annotation
+/// supplies no evidence that the stored value is an integer.
+#[test]
+fn aggregate_layouts_require_proven_components() {
+    let dir = tempfile::tempdir().unwrap();
+    let prelude = r#"import std.core.Unit.
+import std.collections.List.
+import std.core.Option.{Option, Some}.
+length(xs: List[Int]): Int -> xs.length().
+left(xs: {Int, Int}): Int -> case xs { {a, _} -> a }.
+first(xs: Array[2, Int]): Int -> xs[0].
+"#;
+    for (result, expression, expected) in [
+        ("{Int, Int}", "{x, 1}", "{2, 1}"),
+        ("Array[2, Int]", "#[x, x]", "#[2, 2]"),
+        ("Option[Int]", "Some(x)", "Some(2)"),
+        ("List[Int]", "[x]", "[2]"),
+        ("{count: Int}", "{count: x}", "{count: 2}"),
+        ("Int", "length([x])", "1"),
+        ("Int", "left({x, 1})", "2"),
+        ("Int", "first(#[x, x])", "2"),
+    ] {
+        for (input, call, valid) in [("Int", "2", true), ("Dynamic", r#""bad""#, false)] {
+            let program = format!(
+                "{prelude}create(x: {input}): {result} -> {expression}.\nassert(create({call}) == {expected});\nUnit.\n"
+            );
+            fs::write(dir.path().join("Evidence.terls"), &program).unwrap();
+            for action in ["check", "run"] {
+                let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                    .current_dir(dir.path())
+                    .args([action, "Evidence.terls", "--cache-dir", "cache"])
+                    .output()
+                    .unwrap();
+                let log = String::from_utf8_lossy(&output.stderr);
+                assert_eq!(
+                    output.status.code(),
+                    Some(i32::from(!valid)),
+                    "{action} {program}\n{log}"
+                );
+                if !valid {
+                    assert!(
+                        log.contains("Dynamic")
+                            && log.contains("Int")
+                            && !log.contains("native_ir.")
+                            && !log.contains("managed_execution."),
+                        "{action} {program}\n{log}"
+                    );
+                }
+            }
+        }
+    }
+}
