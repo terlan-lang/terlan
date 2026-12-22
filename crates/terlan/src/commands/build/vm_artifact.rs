@@ -14,6 +14,7 @@ mod compile;
 mod core_reuse;
 mod linker_identity;
 mod low_memory;
+pub(in crate::commands) use low_memory::release_unused_memory;
 mod native_cache;
 #[cfg(test)]
 #[path = "vm_artifact/native_cache_test.rs"]

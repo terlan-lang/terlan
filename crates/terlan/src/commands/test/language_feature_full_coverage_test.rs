@@ -87,7 +87,7 @@ fn source_programs_execute_on_the_vm() {
             .unwrap()
             .extend(files);
     }
-    crate::compiler_workers::for_each_mut("source-to-vm", &mut batches, workers, |files| {
+    crate::compiler_workers::for_each_scoped_mut("source-to-vm", &mut batches, workers, |files| {
         let output = TestDirectory::new("language-features", "source-to-vm");
         let mut args = vec!["--target".to_owned(), "terlan-vm".to_owned()];
         args.extend(files.iter().map(|file| file.display().to_string()));

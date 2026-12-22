@@ -144,7 +144,7 @@ pub(super) fn build_vm_application_artifacts(
     imported.sort_by(|left, right| left.module.cmp(&right.module));
     serialized.extend(imported);
     crate::terlan_hir::clear_interface_parse_cache();
-    trim_allocator();
+    release_unused_memory();
 
     progress.phase("reachability-surfaces");
     let mut graph = ApplicationReachabilityGraph::default();
@@ -152,7 +152,7 @@ pub(super) fn build_vm_application_artifacts(
         let core = module.decode_core()?;
         graph.add_module_surface(&core);
         drop(core);
-        trim_allocator();
+        release_unused_memory();
     }
 
     let entry_index = if let Some(entry_module) = entry_module {
@@ -203,7 +203,7 @@ pub(super) fn build_vm_application_artifacts(
         let core = module.decode_core()?;
         graph.add_module_calls(&core);
         drop(core);
-        trim_allocator();
+        release_unused_memory();
     }
     graph
         .resolve_roots(&roots)
@@ -224,7 +224,7 @@ pub(super) fn build_vm_application_artifacts(
         let mut core = module.decode_core()?;
         graph.prune_module(&mut core);
         cores.push(core);
-        trim_allocator();
+        release_unused_memory();
     }
     if state.timings {
         eprintln!(
@@ -293,7 +293,7 @@ fn serialize_module(module: CompiledVmModule) -> Result<SerializedVmModule, Buil
         interface: core.interface.to_terlan_interface_text(),
         native_debug,
     };
-    trim_allocator();
+    release_unused_memory();
     Ok(serialized)
 }
 
@@ -318,16 +318,17 @@ impl SerializedVmModule {
     }
 }
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn trim_allocator() {
-    unsafe extern "C" {
-        fn malloc_trim(pad: usize) -> i32;
-    }
-    // SAFETY: this process-wide glibc operation receives no Rust pointers.
-    unsafe {
-        malloc_trim(0);
+/// Give freed compiler pages back to the OS before another process needs
+/// the same memory budget. Other allocators manage reclamation themselves.
+pub(in crate::commands) fn release_unused_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: this process-wide glibc operation receives no Rust pointers.
+        unsafe {
+            malloc_trim(0);
+        }
     }
 }
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn trim_allocator() {}

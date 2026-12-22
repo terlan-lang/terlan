@@ -555,6 +555,11 @@ jobs:
           if [[ "${{ matrix.scope }}" == workspace-integration-terlan || "${{ matrix.scope }}" == workspace-integration-types ]]; then
             export CARGO_LOG=cargo::core::compiler::fingerprint=info
           fi
+          # Each CLI type case owns its temporary project and child processes.
+          # Run three cases at once and bound nested compiler parallelism.
+          if [[ "${{ matrix.scope }}" == workspace-integration-types ]]; then
+            export TERLAN_TEST_THREADS=3 TERLAN_BUILD_JOBS=1
+          fi
           TERLAN_VALIDATION_BOOTSTRAPPED=1 \
             make --no-print-directory "${{ matrix.target }}"
 

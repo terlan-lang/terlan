@@ -423,6 +423,8 @@ pub(super) fn run_terlan_vm_test_file(
         &compiled.core,
         &compiled.syntax_output,
     );
+    drop(compiled.syntax_output);
+    drop(compiled.interfaces);
     let mut application_cores = vec![compiled.core];
     let mut debug_inputs = vec![active_debug_input];
     for module in project_core_modules.into_iter().chain(imported_providers) {
@@ -456,6 +458,7 @@ pub(super) fn run_terlan_vm_test_file(
         }
     };
 
+    drop(debug_inputs);
     let native_helper_environment = match reachable_native_helper_environment(
         project_context.as_ref(),
         &native_image.sources,
@@ -478,6 +481,7 @@ pub(super) fn run_terlan_vm_test_file(
         return ExitCode::SUCCESS;
     }
 
+    crate::commands::build::vm_artifact::release_unused_memory();
     let report = match super::planning_facts::timed(state.timings, "execution", || {
         run_discovered_terlan_vm_tests(
             module_name.as_str(),

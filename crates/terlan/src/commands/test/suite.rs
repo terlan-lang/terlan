@@ -751,6 +751,12 @@ fn run_terlan_vm_test_file_group(
                 continue;
             }
         };
+        // A rejected image can still be split and rebuilt. Once the final
+        // image succeeds, execution and coverage only need its metadata.
+        if !pending.has_pending_images() {
+            application_cores.clear();
+            debug_inputs.clear();
+        }
         let native_helper_environment = match reachable_native_helper_environment(
             project_context.as_ref(),
             &native_image.sources,
@@ -772,6 +778,7 @@ fn run_terlan_vm_test_file_group(
             );
             continue;
         }
+        crate::commands::build::vm_artifact::release_unused_memory();
         let mut covered_callables = BTreeSet::new();
         for (module_index, test_indices) in module_test_batches(batch) {
             let module = &runnable_modules[module_index];

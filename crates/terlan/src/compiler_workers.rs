@@ -62,6 +62,27 @@ where
         }
         return Ok(());
     }
+    for_each_scoped_mut(label, values, workers, operation)
+}
+
+/// Start a compiler entry point on a compiler stack even when only one
+/// worker is available. Pass the count computed by `limit` for the batch.
+/// Internal phases already on that stack can use
+/// `for_each_mut` to avoid a thread switch for serial work.
+pub(crate) fn for_each_scoped_mut<T, F>(
+    label: &str,
+    values: &mut [T],
+    worker_count: usize,
+    operation: F,
+) -> Result<(), String>
+where
+    T: Send,
+    F: Fn(&mut T) -> Result<(), String> + Sync,
+{
+    if values.is_empty() {
+        return Ok(());
+    }
+    let workers = worker_count.clamp(1, values.len());
     let chunk_size = values.len().div_ceil(workers);
     std::thread::scope(|scope| -> Result<(), String> {
         let mut outcomes = Vec::with_capacity(workers);
@@ -140,6 +161,19 @@ mod tests {
         })
         .expect("serial mutation");
         assert_eq!(values, vec![2, 4, 6]);
+    }
+
+    #[test]
+    fn serial_compiler_entry_runs_off_the_callers_stack() {
+        let caller = std::thread::current().id();
+        let mut threads = [caller; 2];
+        super::for_each_scoped_mut("entry", &mut threads, 1, |id| {
+            *id = std::thread::current().id();
+            Ok(())
+        })
+        .expect("one compiler worker");
+        assert_ne!(threads[0], caller);
+        assert_eq!(threads[0], threads[1]);
     }
 
     #[test]

@@ -18,6 +18,11 @@ impl<'a> TestImages<'a> {
         }
     }
 
+    /// Check only after a successful build, since retrying can add images.
+    pub(super) fn has_pending_images(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// Keep a module's tests together where possible. Push the right half
     /// first so execution order is independent of the number of splits.
     fn split(&mut self, tests: &'a [TestCase]) {

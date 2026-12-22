@@ -10,12 +10,15 @@ fn split_only_an_oversized_application_before_execution() {
     assert!(!images.retry_smaller(all, "native_ir.generic_argument"));
     assert!(images.retry_smaller(all, LIMIT));
     assert_eq!(images.next().unwrap(), &cases[..2]);
+    assert!(images.has_pending_images());
     let remaining = images.next().unwrap();
     assert!(images.retry_smaller(remaining, LIMIT));
+    assert!(images.has_pending_images());
     let single = images.next().unwrap();
     assert_eq!(single, &cases[2..3]);
     assert!(!images.retry_smaller(single, LIMIT));
     assert_eq!(images.next().unwrap(), &cases[3..]);
+    assert!(!images.has_pending_images());
     assert!(images.next().is_none());
 }
 

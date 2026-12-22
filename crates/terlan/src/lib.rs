@@ -398,7 +398,7 @@ pub fn run_cli_from_env() -> ExitCode {
     let command_stack_bytes = if serve_runtime_only {
         2 * 1024 * 1024
     } else {
-        32 * 1024 * 1024
+        compiler_workers::STACK_BYTES
     };
     match std::thread::Builder::new()
         .name("terlc-command".to_string())

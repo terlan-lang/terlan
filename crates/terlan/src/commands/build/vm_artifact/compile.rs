@@ -10,11 +10,6 @@ use super::super::BuildOneError;
 use super::checked_cache;
 use super::native_debug::NativeDebugInput;
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-unsafe extern "C" {
-    fn malloc_trim(pad: usize) -> i32;
-}
-
 /// Checked compiler output retained by VM application orchestration.
 pub(super) struct CompiledVmModule {
     pub(super) source_path: String,
@@ -212,11 +207,7 @@ fn compact_compiled_module(
     drop(interfaces);
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     if std::env::var_os("TERLAN_BUILD_LOW_MEMORY").is_some() {
-        // SAFETY: `malloc_trim` is a process-wide, thread-safe glibc allocator
-        // operation. It neither receives nor exposes Rust allocation pointers.
-        unsafe {
-            malloc_trim(0);
-        }
+        super::release_unused_memory();
     }
     CompiledVmModule {
         source_path,

@@ -193,6 +193,9 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    // Build state is out of scope. The launcher waits for the application
+    // and must keep the staged script output alive until the child exits.
+    crate::commands::build::vm_artifact::release_unused_memory();
     let result = match run_target {
         RunTarget::TerlanVm if source_is_directory => {
             run_built_executable(&state, &program_arguments)

@@ -839,7 +839,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174766,
+      "physical_lines": 174778,
       "rust_files": 503
     },
     {
@@ -914,7 +914,7 @@
     },
     {
       "name": "root:compiler_workers",
-      "physical_lines": 156,
+      "physical_lines": 190,
       "rust_files": 1
     },
     {
@@ -1361,7 +1361,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 67898,
+      "physical_lines": 67901,
       "rust_files": 261
     },
     {
