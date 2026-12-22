@@ -36,7 +36,15 @@ pub(super) fn lower_pattern(
                 pattern: Box::new(lower_pattern(context, pattern)?),
             })
         }
-        Kind::Pattern | Kind::Binding | Kind::Int | Kind::Float | Kind::String => {
+        // An out-of-range literal must not fall through to a variable pattern.
+        Kind::Int => parse_int(
+            node.text
+                .as_deref()
+                .unwrap_or_else(|| context.text(node.span)),
+        )
+        .map(Pattern::Int)
+        .ok_or_else(|| context.error(node, "integer pattern is outside the Int range")),
+        Kind::Pattern | Kind::Binding | Kind::Float | Kind::String => {
             lower_leaf_pattern(context, node)
         }
         Kind::AtomLiteral => {

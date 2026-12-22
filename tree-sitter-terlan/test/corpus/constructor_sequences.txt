@@ -1,0 +1,50 @@
+==================
+Constructor sequences and overloads
+==================
+constructor Sample {
+    (n: Int): Sample ->
+        finish();
+        (finish());
+        Sample {n: n};
+    (): Sample -> Sample {n: 0}
+}.
+---
+
+(source_file
+  (constructor_declaration
+    (type_identifier)
+    (constructor_clause
+      (parameters
+        (parameter
+          (identifier)
+          (type_expression
+            (type_identifier))))
+      (type_expression
+        (type_identifier))
+      (expression
+        (call_expression
+          (identifier)
+          (arguments)))
+      (expression
+        (expression
+          (call_expression
+            (identifier)
+            (arguments))))
+      (expression
+        (record_expression
+          (type_identifier)
+          (record_field
+            (identifier)
+            (expression
+              (identifier))))))
+    (constructor_clause
+      (parameters)
+      (type_expression
+        (type_identifier))
+      (expression
+        (record_expression
+          (type_identifier)
+          (record_field
+            (identifier)
+            (expression
+              (number))))))))

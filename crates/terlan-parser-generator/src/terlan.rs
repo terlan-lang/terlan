@@ -47,6 +47,7 @@ pub fn generate(
         "opening brace of a built-in HTML raw block",
         "semicolon separating expressions inside a lambda body",
         "semicolon separating if clauses",
+        "semicolon separating constructor clauses",
         "trailing semicolon before a closing brace",
     ].into_iter().filter(|predicate| required.contains(predicate)).collect();
     crate::generate_with_lexical_rules(

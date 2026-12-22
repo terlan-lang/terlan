@@ -9,27 +9,25 @@ use super::*;
 /// so a shadowing initializer still resolves its outer value.
 pub(super) fn lower_prefix_value(
     expr: &CoreExpr,
-    native: NativeType,
+    core: Option<&CoreType>,
     vars: &HashMap<String, usize>,
     types: &HashMap<String, NativeType>,
     core_types: &HashMap<String, CoreType>,
     environment: &YieldLoweringEnvironment<'_>,
-) -> Result<(NativeExpr, Option<CoreType>), String> {
+) -> Result<NativeExpr, String> {
     use super::super::structured_case::{
         lower_lexical_expr, lower_lexical_expr_as, StructuredCaseEnvironment,
     };
-    let core = lexical_core_result_type(expr, native, core_types, environment);
     let scope = StructuredCaseEnvironment {
         functions: environment.functions,
         function_types: environment.function_types,
         function_core_types: environment.function_core_types,
         constructors: environment.constructors,
     };
-    let value = match &core {
-        Some(ty) => lower_lexical_expr_as(expr, ty, vars, types, core_types, scope)?,
-        None => lower_lexical_expr(expr, vars, types, core_types, scope)?,
-    };
-    Ok((value, core))
+    match core {
+        Some(ty) => lower_lexical_expr_as(expr, ty, vars, types, core_types, scope),
+        None => lower_lexical_expr(expr, vars, types, core_types, scope),
+    }
 }
 
 /// Lowers the first suspending let binding into a stable join continuation.
@@ -71,7 +69,7 @@ pub(super) fn lower_suspending_let_binding(
                     .into(),
             );
         };
-        let value_type =
+        let (value_type, value_core_type) =
             lexical_result_type(&binding.value, &entry_types, &entry_core_types, environment)
                 .ok_or_else(|| {
                     format!("error[native_ir.let_prefix]: cannot infer native type for `{name}`")
@@ -81,9 +79,9 @@ pub(super) fn lower_suspending_let_binding(
             environment.suspending_functions,
             "let prefix",
         )?;
-        let (value, value_core_type) = lower_prefix_value(
+        let value = lower_prefix_value(
             &binding.value,
-            value_type,
+            value_core_type.as_ref(),
             &entry_vars,
             &entry_types,
             &entry_core_types,
@@ -108,7 +106,7 @@ pub(super) fn lower_suspending_let_binding(
                 .into(),
         );
     };
-    let result_type = lexical_result_type(
+    let (result_type, result_core_type) = lexical_result_type(
         &binding.value,
         &entry_types,
         &entry_core_types,
@@ -119,8 +117,6 @@ pub(super) fn lower_suspending_let_binding(
             "error[native_ir.let_result]: cannot infer native type for suspending binding `{result_name}`"
         )
     })?;
-    let result_core_type =
-        lexical_core_result_type(&binding.value, result_type, &entry_core_types, environment);
     let resume = if binding_index + 1 == bindings.len() {
         body.clone()
     } else {

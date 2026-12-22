@@ -395,8 +395,7 @@ pub(super) fn record_result(
                     ctx.module_aliases.get(module).unwrap_or(module),
                     &site.method,
                 )
-            } else if let Some([import]) = ctx.function_imports.get(&site.method).map(Vec::as_slice)
-            {
+            } else if let Some([import]) = ctx.function_imports.for_call(&site.method, site.arity) {
                 (&import.module, &import.function)
             } else {
                 return;

@@ -180,6 +180,7 @@ impl Recognizer {
                     text.trim(),
                     "semicolon separating expressions inside a lambda body"
                         | "semicolon separating if clauses"
+                        | "semicolon separating constructor clauses"
                         | "trailing semicolon before a closing brace"
                 ) =>
             {

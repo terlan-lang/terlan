@@ -36,6 +36,19 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
             let Some(child) = children.first() else {
                 return leaf(source, node, Kind::Pattern);
             };
+            if rule(child) == Some(Rule::Int)
+                && node
+                    .children
+                    .first()
+                    .is_some_and(|part| part.kind == NodeKind::Terminal("-"))
+            {
+                return Ok(branch(
+                    node,
+                    Kind::Int,
+                    Some(format!("-{}", spelling(source, child)?)),
+                    vec![],
+                ));
+            }
             let value = lower_pattern(source, child)?;
             if node
                 .children
@@ -52,10 +65,10 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 Ok(value)
             }
         }
+        Some(Rule::Int) => leaf(source, node, Kind::Int),
         Some(
             Rule::Binding
             | Rule::ConfigBool
-            | Rule::Int
             | Rule::Float
             | Rule::StringLiteral
             | Rule::QualifiedConstantPattern,

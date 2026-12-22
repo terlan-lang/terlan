@@ -1,0 +1,71 @@
+==================
+Signed pattern and unary expression in an executable script
+==================
+
+import std.core.Option.{Some}.
+import std.core.Unit.
+
+accept(): Bool ->
+    when { Some([42, -7]) <- Some([42, -7]) } else { _ -> false };
+    true.
+
+assert(accept());
+Unit.
+
+---
+
+(source_file
+  (import_declaration
+    (qualified_identifier)
+    (import_selection
+      (type_identifier)))
+  (import_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (type_expression
+      (type_identifier))
+    (expression
+      (refutable_expression
+        (refutable_binding
+          (pattern
+            (constructor_pattern
+              (type_identifier)
+              (pattern
+                (list_pattern
+                  (pattern
+                    (number))
+                  (pattern
+                    (number))))))
+          (expression
+            (call_expression
+              (type_identifier)
+              (arguments
+                (argument
+                  (expression
+                    (list_expression
+                      (expression
+                        (number))
+                      (expression
+                        (unary_expression
+                          (expression
+                            (number)))))))))))
+        (case_arm
+          (pattern)
+          (expression
+            (identifier)))
+        (expression
+          (identifier)))))
+  (script_body
+    (expression
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (expression
+              (call_expression
+                (identifier)
+                (arguments)))))))
+    (expression
+      (type_identifier))))

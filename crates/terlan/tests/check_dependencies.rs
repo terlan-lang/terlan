@@ -1359,3 +1359,133 @@ fn nested_expression_errors_point_to_the_forbidden_operation() {
         }
     }
 }
+
+#[test]
+fn selected_imports_share_a_name_with_other_local_arities() {
+    let (_dir, app) = client_project(&["client"]);
+    let script = app.join("Arity.terls");
+    let source = r#"import std.core.Int.{to_string}.
+import std.core.Unit.
+
+to_string(a: Int, b: Int): Int -> a + b.
+combine(f: (Int, Int) -> Int): Int -> f(20, 22).
+render(f: (Int) -> String): String -> f(42).
+
+assert(to_string(2, 3) == 5);
+assert(to_string(3) == "3");
+assert(combine(to_string) == 42);
+assert(render(to_string) == "42");
+Unit.
+"#;
+    fs::write(&script, source).unwrap();
+    for mode in ["check", "run"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(&app)
+            .args([mode, "Arity.terls"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    let module = app.join("src/client/Use.terl");
+    let alias = r#"module client.Use.
+import std.core.Int.{to_string as calculate}.
+
+calculate(a: Int, b: Int, c: Int = 2): Int -> a + b + c.
+pub answer(): Int ->
+    if { calculate(5) == "5" -> calculate(20, 20); _ -> 0 }.
+"#;
+    fs::write(&module, alias).unwrap();
+    run_client(&app, true, "aliased provider and defaulted local call");
+    fs::write(
+        &module,
+        alias.replace("calculate(20, 20)", "calculate(20, false)"),
+    )
+    .unwrap();
+    let error = run_client(&app, false, "local argument mismatch");
+    assert!(error.contains("Int") && error.contains("Bool"), "{error}");
+    assert!(!error.contains("has no imported function"), "{error}");
+}
+
+#[test]
+fn defaulted_import_keeps_its_accepted_arities() {
+    let (_dir, app) = owner_client_packages();
+    fs::write(
+        app.join("../owner/src/owner/Math.terl"),
+        "module owner.Math.\npub add(n: Int, offset: Int = 2): Int -> n + offset.\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/client/Use.terl"),
+        r#"module client.Use.
+import owner.Math.{add}.
+
+add(a: Int, b: Int, c: Int): Int -> a + b + c.
+pub answer(): Int ->
+    if { add(40) == 42 and add(39, 3) == 42 -> add(20, 21, 1); _ -> 0 }.
+"#,
+    )
+    .unwrap();
+    run_client(&app, true, "one imported declaration accepts two arities");
+}
+
+#[test]
+fn imported_constructor_sequences_keep_effect_order_across_overloads() {
+    let (_dir, app) = owner_client_packages();
+    let provider = app.join("../owner/src/owner/Sample.terl");
+    fs::write(
+        &provider,
+        r#"import std.core.Unit.
+import std.io.Console.{eprintln}.
+module owner.Sample.
+
+pub struct Sample {n: Int}.
+finish(label: String): Unit -> eprintln(label).
+
+pub constructor Sample {
+    (n: Int): Sample ->
+        let next = n + 1;
+        finish("first");
+        (finish("second"));
+        Sample {n: next};
+    (a: Int, b: Int): Sample ->
+        finish("third");
+        Sample {n: a + b}
+}.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/client/Use.terl"),
+        r#"module client.Use.
+import owner.Sample.{Sample}.
+pub answer(): Int ->
+    let left = Sample(19);
+    let right = Sample(20, 2);
+    left.n + right.n.
+"#,
+    )
+    .unwrap();
+    for mode in ["original", "--write", "--check"] {
+        if mode != "original" {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(app.join("../owner"))
+                .args(["fmt", mode, "src/owner/Sample.terl"])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "fmt {mode}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        if mode != "--write" {
+            let log = run_client(&app, true, mode);
+            assert_eq!(log.trim(), "first\nsecond\nthird", "{mode}");
+        }
+    }
+}

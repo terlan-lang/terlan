@@ -55,7 +55,11 @@ pub(in super::super) fn defer_argument(
         _ => {
             needs_context(expr)
                 || super::super::construction::contextual_module_member(expr, locals, ctx)
-                || values::contextual_reference(expr, locals, ctx).is_some()
+                || (expr.kind == SyntaxExprKind::Var
+                    && expr.text.as_deref().is_some_and(|name| {
+                        !locals.contains_key(name) && ctx.function_imports.overlaps_local(name)
+                    }))
+                || values::contextual_reference(expr, locals, ctx, None).is_some()
         }
     }
 }
@@ -183,9 +187,9 @@ pub(super) fn parameters(
     }
     let remote = match expr.remote.as_deref() {
         Some(module) => Some((module, name)),
-        None => match ctx.function_imports.get(name) {
+        None => match ctx.function_imports.for_call(name, arity) {
             Some(targets) => {
-                let [target] = targets.as_slice() else {
+                let [target] = targets else {
                     return None;
                 };
                 Some((target.module.as_str(), target.function.as_str()))

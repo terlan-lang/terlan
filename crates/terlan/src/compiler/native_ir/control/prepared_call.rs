@@ -175,7 +175,7 @@ pub(super) fn lower_prepared_call(
                     .to_string(),
             );
         };
-        let value_type =
+        let (value_type, value_core_type) =
             lexical_result_type(&binding.value, &entry_types, &entry_core_types, environment)
                 .ok_or_else(|| {
                     format!(
@@ -184,9 +184,9 @@ pub(super) fn lower_prepared_call(
             )
                 })?;
         require_eager_expression(&binding.value, suspending_functions, "composed call prefix")?;
-        let (value, value_core_type) = lower_prefix_value(
+        let value = lower_prefix_value(
             &binding.value,
-            value_type,
+            value_core_type.as_ref(),
             &entry_vars,
             &entry_types,
             &entry_core_types,

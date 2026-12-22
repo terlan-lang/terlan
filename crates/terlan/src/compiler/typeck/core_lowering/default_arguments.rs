@@ -168,7 +168,7 @@ fn collect_signatures(module: &SyntaxModuleOutput, resolved: &ResolvedModule) ->
             .or_default()
             .push(parameters);
     }
-    for (module_name, interface) in &resolved.interface_map {
+    for (module_name, interface) in resolved.interface_map.iter() {
         // Implicit imported constructors have field metadata but no constructor
         // signature. Use the provider's layout before dropping argument labels.
         // Explicit constructors replace this entry in the caller above.

@@ -8,6 +8,7 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Boundaries {
     pub starts: Vec<usize>,
+    pub constructor_separators: Vec<usize>,
     pub clause_opens: Vec<usize>,
     pub receiver_opens: Vec<usize>,
     pub type_parameter_opens: Vec<usize>,
@@ -51,7 +52,29 @@ pub(super) fn boundaries(tokens: &[Token]) -> Boundaries {
     }
     let kind = |index: usize| significant.get(index).map(|(_, token)| &token.kind);
     let mut result = Boundaries::default();
+    let mut constructor_end = 0;
     for (index, (original, token)) in significant.iter().enumerate() {
+        // Only a new typed parameter list ends the previous constructor
+        // body. Skip generic bounds and use the same balanced delimiters as
+        // named functions, including nested function types and defaults.
+        if token.kind == TokenKind::Constructor && depths[index] == 0 {
+            let mut body = index + 2;
+            if kind(body) == Some(&TokenKind::LBracket) {
+                let Some(close) = closes[body] else { continue };
+                body = close + 1;
+            }
+            if kind(body) == Some(&TokenKind::LBrace) {
+                constructor_end = closes[body].unwrap_or(0);
+            }
+        }
+        if index < constructor_end
+            && depths[index] == 1
+            && token.kind == TokenKind::Semicolon
+            && kind(index + 1) == Some(&TokenKind::LParen)
+            && closes[index + 1].is_some_and(|close| kind(close + 1) == Some(&TokenKind::Colon))
+        {
+            result.constructor_separators.push(*original);
+        }
         if !declaration_scopes[index]
             || !matches!(
                 token.kind,
@@ -122,6 +145,19 @@ pub(super) fn boundaries(tokens: &[Token]) -> Boundaries {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constructor_separators_require_a_typed_head_in_the_same_body() {
+        let source = r#"constructor Box[T => {id: Int}] {
+            (x: T): Box[T] -> first(); (next()); Box {item: x};
+            // An overload may begin after trivia and contain nested types.
+            (x: T, f: (T) -> T): Box[T] -> Box {item: f(x)}
+        }."#;
+        let tokens = crate::lex(source).unwrap();
+        let indices = boundaries(&tokens).constructor_separators;
+        assert_eq!(indices.len(), 1);
+        assert!(source[tokens[indices[0]].start..].starts_with(";\n            //"));
+    }
 
     #[test]
     fn identifies_signatures_without_parsing_their_parameters() {

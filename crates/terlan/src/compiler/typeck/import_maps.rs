@@ -1,16 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::terlan_hir::{ModuleInterface, ResolvedModule};
-use crate::terlan_syntax::{
-    span::Span, SyntaxDeclarationPayload, SyntaxImportKind, SyntaxModuleOutput,
-};
+use crate::terlan_syntax::{SyntaxDeclarationPayload, SyntaxImportKind, SyntaxModuleOutput};
 
 use super::{
     alias_constructor_param_names_from_variants, expand_interface_global_aliases,
     expand_type_aliases, interface_qualified_type_names, interface_type_aliases,
     interface_type_names, normalize_type_param_name, normalize_union,
     parse_structural_implication_bounds, parse_type_expr, qualify_type_names, type_param_variances,
-    QualifiedTypeName, Type, TypeAlias, TypeVarId,
+    FunctionImports, QualifiedTypeName, Type, TypeAlias, TypeVarId,
 };
 
 /// Import maps consumed by expression and declaration type checking.
@@ -30,28 +28,7 @@ pub(super) struct TypeCheckImportMaps {
     pub(super) module_aliases: HashMap<String, String>,
     pub(super) file_imports: HashMap<String, String>,
     pub(super) markdown_imports: HashMap<String, String>,
-    pub(super) function_imports: HashMap<String, Vec<ImportedFunctionTarget>>,
-}
-
-/// Selected function import target visible under a local call name.
-///
-/// Inputs:
-/// - Produced from source imports such as `import std.io.Console.{println}` or
-///   `import module.{source as local}`.
-///
-/// Output:
-/// - Source module/function identity used by call inference.
-///
-/// Transformation:
-/// - Keeps the source function separate from the local alias so selected
-///   imports can be typechecked against the provider interface before backend
-///   emission rewrites the call target.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ImportedFunctionTarget {
-    pub(super) module: String,
-    pub(super) function: String,
-    pub(super) arity: Option<usize>,
-    pub(super) span: Span,
+    pub(super) function_imports: FunctionImports,
 }
 
 /// Returns the exact provider modules explicitly imported by one source module.
@@ -101,7 +78,7 @@ pub(super) fn collect_syntax_import_maps(
         module_aliases: collect_syntax_module_aliases(module, interfaces),
         file_imports: collect_syntax_file_imports(module),
         markdown_imports: collect_syntax_markdown_imports(module),
-        function_imports: collect_syntax_function_imports(module, interfaces),
+        function_imports: FunctionImports::collect(module, interfaces),
     }
 }
 
@@ -192,68 +169,87 @@ pub(super) fn imported_type_names_for_module(
     names
 }
 
-/// Collects imported type aliases and identity aliases from interfaces.
-///
-/// Inputs:
-/// - `resolved`: resolved module context with provider interfaces.
-///
-/// Output:
-/// - Type aliases available to the current module.
-///
-/// Transformation:
-/// - Imports explicit provider aliases, adds qualified identity aliases for
-///   exported opaque/struct types, and exposes selected imports under their
-///   local source alias without expanding opaque representations.
-pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String, TypeAlias> {
-    let global_interface_aliases = resolved
-        .interface_map
-        .values()
-        .flat_map(|interface| {
-            let mut aliases = interface_type_aliases(interface);
+/// Project-wide provider identities are immutable. Only selected imports
+/// and local declarations depend on which module is being checked.
+pub(crate) struct ProviderAliases {
+    interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
+    global: HashMap<String, TypeAlias>,
+    qualified: HashMap<String, TypeAlias>,
+}
+
+impl ProviderAliases {
+    pub(crate) fn new(interfaces: &std::sync::Arc<HashMap<String, ModuleInterface>>) -> Self {
+        let global_interface_aliases = interfaces
+            .values()
+            .flat_map(|interface| {
+                let mut aliases = interface_type_aliases(interface);
+                for name in interface
+                    .public_types
+                    .iter()
+                    .chain(interface.opaque_types.iter())
+                {
+                    if !aliases.contains_key(name) {
+                        if let Some(alias) = interface_identity_type_alias(interface, name) {
+                            aliases.insert(name.clone(), alias);
+                        }
+                    }
+                }
+                aliases
+                    .into_iter()
+                    .map(|(name, alias)| (format!("{}.{}", interface.module, name), alias))
+            })
+            .collect::<HashMap<_, _>>();
+        let mut aliases = HashMap::new();
+        for interface in interfaces.values() {
+            let interface_aliases = interface_type_aliases(interface);
+            for (name, alias) in &interface_aliases {
+                aliases.insert(
+                    format!("{}.{}", interface.module, name),
+                    normalize_imported_provider_alias(
+                        alias,
+                        interface,
+                        &interface_aliases,
+                        &global_interface_aliases,
+                    ),
+                );
+            }
             for name in interface
                 .public_types
                 .iter()
                 .chain(interface.opaque_types.iter())
             {
-                if !aliases.contains_key(name) {
+                let qualified_name = format!("{}.{}", interface.module, name);
+                if let std::collections::hash_map::Entry::Vacant(entry) =
+                    aliases.entry(qualified_name)
+                {
                     if let Some(alias) = interface_identity_type_alias(interface, name) {
-                        aliases.insert(name.clone(), alias);
+                        entry.insert(alias);
                     }
                 }
             }
-            aliases
-                .into_iter()
-                .map(|(name, alias)| (format!("{}.{}", interface.module, name), alias))
-        })
-        .collect::<HashMap<_, _>>();
-    let mut aliases = HashMap::new();
-    for interface in resolved.interface_map.values() {
-        let interface_aliases = interface_type_aliases(interface);
-        for (name, alias) in &interface_aliases {
-            aliases.insert(
-                format!("{}.{}", interface.module, name),
-                normalize_imported_provider_alias(
-                    alias,
-                    interface,
-                    &interface_aliases,
-                    &global_interface_aliases,
-                ),
-            );
         }
-        for name in interface
-            .public_types
-            .iter()
-            .chain(interface.opaque_types.iter())
-        {
-            let qualified_name = format!("{}.{}", interface.module, name);
-            if let std::collections::hash_map::Entry::Vacant(entry) = aliases.entry(qualified_name)
-            {
-                if let Some(alias) = interface_identity_type_alias(interface, name) {
-                    entry.insert(alias);
-                }
-            }
+        Self {
+            interfaces: interfaces.clone(),
+            global: global_interface_aliases,
+            qualified: aliases,
         }
     }
+}
+
+pub(super) fn imported_type_aliases(
+    resolved: &ResolvedModule,
+    providers: Option<&ProviderAliases>,
+) -> HashMap<String, TypeAlias> {
+    let owned;
+    let (global_interface_aliases, mut aliases) = match providers {
+        Some(shared) if std::sync::Arc::ptr_eq(&shared.interfaces, &resolved.interface_map) => {
+            (&shared.global, shared.qualified.clone())
+        }
+        _ => {
+            owned = ProviderAliases::new(&resolved.interface_map);
+            (&owned.global, owned.qualified)
+        }
+    };
     for (local_name, imported) in &resolved.imported_types {
         let Some(interface) = resolved.interface_map.get(&imported.source_module) else {
             continue;
@@ -272,7 +268,7 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
                     alias,
                     interface,
                     &interface_aliases,
-                    &global_interface_aliases,
+                    global_interface_aliases,
                 ),
             );
         }
@@ -525,90 +521,6 @@ pub(super) fn collect_syntax_module_aliases(
     aliases
 }
 
-/// Collects selected function imports visible as local call names.
-///
-/// Inputs:
-/// - `module`: syntax-output module containing source import declarations.
-///
-/// Output:
-/// - Map from local call name to imported source module/function target.
-///
-/// Transformation:
-/// - Scans module imports such as `import foo.Bar.{baz}` and
-///   `import foo.Bar.{baz as qux}`, skips non-module
-///   asset imports, and preserves aliases so local calls can be checked
-///   against the provider interface.
-fn collect_syntax_function_imports(
-    module: &SyntaxModuleOutput,
-    interfaces: &HashMap<String, ModuleInterface>,
-) -> HashMap<String, Vec<ImportedFunctionTarget>> {
-    let mut imports = HashMap::new();
-    for declaration in &module.declarations {
-        let SyntaxDeclarationPayload::Import {
-            import_kind: SyntaxImportKind::Module,
-            module_name,
-            items,
-            ..
-        } = &declaration.payload
-        else {
-            continue;
-        };
-
-        for item in items {
-            if item.name == "*" {
-                let Some(interface) = interfaces.get(module_name) else {
-                    continue;
-                };
-                for signature in interface.functions.values() {
-                    if !signature.public || signature.receiver_method {
-                        continue;
-                    }
-                    imports.entry(signature.name.clone()).or_insert_with(|| {
-                        vec![ImportedFunctionTarget {
-                            module: module_name.clone(),
-                            function: signature.name.clone(),
-                            arity: Some(signature.params.len()),
-                            span: item.span.into(),
-                        }]
-                    });
-                }
-                continue;
-            }
-            let local_name = item.as_alias.as_ref().unwrap_or(&item.name).clone();
-            imports
-                .entry(local_name)
-                .or_insert_with(Vec::new)
-                .push(ImportedFunctionTarget {
-                    module: module_name.clone(),
-                    function: item.name.clone(),
-                    arity: unique_imported_function_arity(interfaces, module_name, &item.name),
-                    span: item.span.into(),
-                });
-        }
-    }
-    imports
-}
-
-/// Returns the arity of one unambiguous selected function import.
-fn unique_imported_function_arity(
-    interfaces: &HashMap<String, ModuleInterface>,
-    module_name: &str,
-    function: &str,
-) -> Option<usize> {
-    let interface = interfaces.get(module_name)?;
-    let candidates = interface
-        .functions
-        .iter()
-        .filter(|((name, _), signature)| {
-            name == function && signature.public && !signature.receiver_method
-        })
-        .collect::<Vec<_>>();
-    let [((_, arity), _)] = candidates.as_slice() else {
-        return None;
-    };
-    Some(*arity)
-}
-
 /// Collects imported file and CSS assets visible by local alias.
 ///
 /// Inputs:
@@ -789,8 +701,9 @@ impl ModuleTypeAliases {
         module: &mut SyntaxModuleOutput,
         resolved: &ResolvedModule,
         imports: &TypeCheckImportMaps,
+        providers: Option<&ProviderAliases>,
     ) -> Self {
-        let result = Self::collect(module, resolved);
+        let result = Self::collect(module, resolved, providers);
         super::singleton_receivers::resolve(
             module,
             resolved,
@@ -800,9 +713,13 @@ impl ModuleTypeAliases {
         result
     }
 
-    pub(super) fn collect(module: &SyntaxModuleOutput, resolved: &ResolvedModule) -> Self {
+    pub(super) fn collect(
+        module: &SyntaxModuleOutput,
+        resolved: &ResolvedModule,
+        providers: Option<&ProviderAliases>,
+    ) -> Self {
         let imported_names = imported_type_names_for_module(module, resolved);
-        let imported_aliases = imported_type_aliases(resolved);
+        let imported_aliases = imported_type_aliases(resolved, providers);
         let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
         let mut aliases = imported_aliases.clone();
         aliases.extend(local_aliases.clone());

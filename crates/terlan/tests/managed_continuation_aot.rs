@@ -64,3 +64,67 @@ fn managed_values_survive_every_supported_suspension_graph() {
 
     fs::remove_dir_all(root).expect("remove managed continuation fixture root");
 }
+
+/// Evaluating the second tuple field suspends after the first field has
+/// already been constructed. Its capture and the later recursive call
+/// must both retain the checked Option layout.
+#[test]
+fn nested_option_prefix_survives_native_and_recursive_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("input.txt"), "header:sample").unwrap();
+    fs::write(root.join("Probe.terls"), r#"import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.core.Unit.
+import std.io.Console.{eprintln}.
+import std.io.File.
+import std.crypto.Hash.
+import std.system.Arguments.
+
+walk(left: Int): Option[Int] ->
+    let _progress = eprintln("tick");
+    if { left == 0 -> Some(42); true -> walk(left - 1) }.
+
+accept(value: Option[String], digest: String, prefix: Bool): Bool ->
+    case value {
+        None -> prefix and digest == "none";
+        Some(payload) -> not prefix and payload == "sample" and digest == Hash.sha256("header:sample")
+    }.
+
+run(prefix: Bool): Bool ->
+    when {
+        Some({proof, digest}) <- if {
+            prefix -> Some({None, "none"});
+            true ->
+                when {
+                    Some(path) <- Arguments.get(0);
+                    Ok(text) <- File.read_text_bounded(path, 40_000);
+                    Some({title, body}) <- text.split_once(":");
+                    true <- title == "header"
+                } else { _ -> None };
+                Some({Some(body), Hash.sha256(text)})
+        };
+        Some(answer) <- walk(2);
+        true <- answer == 42
+    } else { _ -> false };
+    accept(proof, digest, prefix).
+
+assert(run(Arguments.get(1) == Some("prefix")));
+Unit.
+"#).unwrap();
+    for mode in ["prefix", "full"] {
+        let run = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args(["run", "Probe.terls", "--", "input.txt", mode])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&run.stderr);
+        assert!(run.status.success(), "{mode}: {log}");
+        assert_eq!(
+            log.lines().filter(|line| *line == "tick").count(),
+            3,
+            "{log}"
+        );
+    }
+}

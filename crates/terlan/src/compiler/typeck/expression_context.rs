@@ -57,7 +57,7 @@ pub(super) fn with_module_context<R>(
         imported_aliases,
         local_aliases,
         aliases,
-    } = ModuleTypeAliases::collect(module, resolved);
+    } = ModuleTypeAliases::collect(module, resolved, None);
     let alias_names = visible_type_names(
         collect_syntax_type_names(module),
         resolved,

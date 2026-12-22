@@ -6,16 +6,53 @@ pub(crate) mod evidence;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use crate::terlan_hir::{syntax_module_output_to_interface, ModuleInterface};
+use super::{interface_loading, LinkInterfaces};
+use crate::terlan_hir::{
+    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    ModuleInterface,
+};
 use crate::terlan_syntax::SyntaxModuleOutput;
 
 /// The complete visible graph and the source identities its caller validates.
 /// External declarations remain subject to reachable dependency validation.
 pub(crate) struct SourceInterfaceGraph {
-    pub(crate) interfaces: HashMap<String, ModuleInterface>,
+    interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
+    resolution: std::sync::OnceLock<crate::terlan_hir::ResolutionInterfaces>,
+    providers: std::sync::OnceLock<crate::terlan_typeck::ProviderAliases>,
 }
 
 impl SourceInterfaceGraph {
+    fn new(interfaces: HashMap<String, ModuleInterface>) -> Self {
+        Self {
+            interfaces: interfaces.into(),
+            resolution: Default::default(),
+            providers: Default::default(),
+        }
+    }
+
+    pub(crate) fn interfaces(&self) -> &HashMap<String, ModuleInterface> {
+        &self.interfaces
+    }
+
+    pub(crate) fn into_interfaces(self) -> HashMap<String, ModuleInterface> {
+        std::sync::Arc::unwrap_or_clone(self.interfaces)
+    }
+
+    fn resolution(&self) -> &crate::terlan_hir::ResolutionInterfaces {
+        self.resolution
+            .get_or_init(|| crate::terlan_hir::ResolutionInterfaces::new(&self.interfaces))
+    }
+
+    pub(crate) fn providers(&self) -> &crate::terlan_typeck::ProviderAliases {
+        self.providers.get_or_init(|| {
+            crate::terlan_typeck::ProviderAliases::new(self.resolution().interfaces())
+        })
+    }
+
+    pub(crate) fn resolve(&self, syntax: &SyntaxModuleOutput) -> crate::terlan_hir::ResolvedModule {
+        self.resolution().resolve(syntax).module
+    }
+
     /// Collect every source directory before expanding declarations. Sorting
     /// inventories and expanding the complete graph makes batch order irrelevant.
     /// Interface lookup paths are read-only; syntax writes require an explicit cache.
@@ -80,7 +117,7 @@ impl SourceInterfaceGraph {
         let modules = declarations.into_values().chain(inherited.values());
         super::interface_contract::expand_interface_graph(modules, &mut interfaces);
         timings.mark("expanded-contracts");
-        Self { interfaces }
+        Self::new(interfaces)
     }
 }
 
@@ -93,3 +130,64 @@ fn source_directory(path: &Path) -> &Path {
 #[cfg(test)]
 #[path = "interface_graph_test.rs"]
 mod tests;
+
+/// Interface providers used while checking one source module.
+pub(crate) struct InterfaceInputs<'a> {
+    pub(super) cache_dir: Option<&'a Path>,
+    source_graph: Option<&'a SourceInterfaceGraph>,
+    linked: Option<&'a mut LinkInterfaces>,
+}
+
+impl<'a> InterfaceInputs<'a> {
+    pub(crate) fn new(
+        cache_dir: Option<&'a Path>,
+        source_graph: Option<&'a SourceInterfaceGraph>,
+    ) -> Self {
+        Self {
+            cache_dir,
+            source_graph,
+            linked: None,
+        }
+    }
+
+    /// Use the same provider lookup for checked-cache validation and compilation.
+    pub(crate) fn load(
+        &mut self,
+        path: &str,
+        syntax: &SyntaxModuleOutput,
+    ) -> std::sync::Arc<HashMap<String, ModuleInterface>> {
+        match self.source_graph {
+            Some(graph) => graph.interfaces.clone(),
+            None => interface_loading::load_module_interfaces(
+                path,
+                self.cache_dir,
+                syntax,
+                self.linked.as_deref_mut(),
+            )
+            .into(),
+        }
+    }
+
+    pub(crate) fn resolve(
+        &self,
+        syntax: &SyntaxModuleOutput,
+        interfaces: &HashMap<String, ModuleInterface>,
+    ) -> crate::terlan_hir::ResolvedModule {
+        match self.source_graph {
+            Some(graph) => graph.resolve(syntax),
+            None => resolve_syntax_module_output_with_interfaces(syntax, interfaces).module,
+        }
+    }
+
+    pub(crate) fn graph(&self) -> Option<&'a SourceInterfaceGraph> {
+        self.source_graph
+    }
+
+    pub(crate) fn linked(cache_dir: Option<&'a Path>, summaries: &'a mut LinkInterfaces) -> Self {
+        Self {
+            cache_dir,
+            source_graph: None,
+            linked: Some(summaries),
+        }
+    }
+}

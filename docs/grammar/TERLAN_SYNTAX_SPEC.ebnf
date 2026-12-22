@@ -78,7 +78,7 @@ StructDecl ::= [ "pub" ] "struct" TypeName [ TypeParams ] [ StructIncludes ] [ I
 StructIncludes ::= "includes" TypeExpr { "," TypeExpr } .
 ImplementsClause ::= "implements" TraitRef { "," TraitRef } .
 
-ConstructorDecl ::= [ "pub" ] "constructor" TypeName [ TypeParams ] "{" ConstructorClause { ";" ConstructorClause } "}" .
+ConstructorDecl ::= [ "pub" ] "constructor" TypeName [ TypeParams ] "{" ConstructorClause { ConstructorClauseSemicolon ConstructorClause } "}" .
 FunctionDecl ::= [ "pub" ] [ "macro" ] ( TypedFunction | ClauseFunction ) .
 TraitDecl ::= [ "pub" ] "trait" TypeName [ TypeParams ] [ "extends" TraitRef { "," TraitRef } ] "{" [ TraitMember { "." TraitMember } [ "." ] ] "}" .
 TraitMember ::= TraitMethodDecl | TraitConstDecl .
@@ -185,7 +185,8 @@ HigherKindSlot ::= [ Variance ] "_" .
 StructBody ::= "{" [ StructField { "," StructField } [ "," ] ] "}" .
 StructField ::= StructFieldName ":" TypeExpr [ "=" AssignmentExpr ] .
 StructFieldName ::= NameRef | "#" NameRef .
-ConstructorClause ::= "(" [ ParamList ] ")" ":" TypeExpr FunctionBodyArrow AssignmentExpr .
+ConstructorClause ::= "(" [ ParamList ] ")" ":" TypeExpr FunctionBodyArrow Expr .
+ConstructorClauseSemicolon ::= ? semicolon separating constructor clauses ? .
 ParamList ::= Param { "," Param } [ "," ] .
 Param ::= FixedParam | VarargsParam | PatternParam | AliasedPatternParam .
 FixedParam ::= [ "mut" ] NameRef ":" TypeExpr [ "=" AssignmentExpr ] .
@@ -377,6 +378,7 @@ PrimaryPattern
    | ConstructorPattern
    | AtomLiteralExpr
    | Int
+   | "-" Int
    | Float
    | StringLiteral
    | TuplePattern

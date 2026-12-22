@@ -108,7 +108,7 @@ pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
         None,
     );
     for (_, _, syntax, interface) in &mut inputs {
-        *interface = match expanded_interface(syntax, &source_graph.interfaces) {
+        *interface = match expanded_interface(syntax, source_graph.interfaces()) {
             Ok(interface) => interface,
             Err(diagnostics) => {
                 for diagnostic in diagnostics {
@@ -118,7 +118,7 @@ pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
             }
         }
     }
-    let mut interfaces = source_graph.interfaces;
+    let mut interfaces = source_graph.into_interfaces();
     for (_, _, syntax, interface) in &inputs {
         interfaces.insert(syntax.module_name.clone(), interface.clone());
     }

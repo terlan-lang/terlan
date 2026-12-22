@@ -4,7 +4,7 @@ use crate::terlan_typeck::checked_receiver_calls::{function_value, FunctionValue
 
 pub(super) fn imported_callee(
     expr: &SyntaxExprOutput,
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
     bound: &std::collections::HashSet<String>,
     invoked_arity: Option<usize>,
 ) -> Option<FunctionValue> {
@@ -13,7 +13,7 @@ pub(super) fn imported_callee(
         if let Some(selected) = function_value(expr) {
             return Some(selected);
         }
-        let [target] = imports.get(name)?.as_slice() else {
+        let [target] = imports.by_name.get(name)?.as_slice() else {
             return None;
         };
         return Some(FunctionValue {
@@ -33,7 +33,7 @@ pub(super) fn imported_callee(
         .text
         .as_deref()
         .filter(|alias| !bound.contains(*alias))?;
-    let targets = imports.get(&format!("{alias}.{name}"))?;
+    let targets = imports.by_name.get(&format!("{alias}.{name}"))?;
     let selected = function_value(expr);
     let mut candidates = targets.iter().filter(|target| {
         selected.as_ref().is_none_or(|value| {

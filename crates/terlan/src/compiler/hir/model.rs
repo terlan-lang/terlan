@@ -307,7 +307,7 @@ pub struct ResolvedModule {
     pub imported_types: HashMap<String, ImportedItem>,
     pub imported_traits: HashMap<String, ImportedItem>,
     pub imported_constants: HashMap<String, ImportedItem>,
-    pub interface_map: HashMap<String, ModuleInterface>,
+    pub interface_map: std::sync::Arc<HashMap<String, ModuleInterface>>,
     pub interface: ModuleInterface,
     /// Trait headers rejected before insertion of their implicit owner.
     /// Resolve errors can move to the phase report before type checking.

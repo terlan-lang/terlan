@@ -250,7 +250,7 @@ fn infer_syntax_call_arg_types(
                 let name = arg.text.as_deref().unwrap_or_default();
                 if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
                     && !ctx.signatures.keys().any(|(function, _)| function == name)
-                    && !ctx.function_imports.contains_key(name)
+                    && !ctx.function_imports.by_name.contains_key(name)
                 {
                     errors.push(format!("unresolved value `{name}`"));
                 }
@@ -625,7 +625,7 @@ fn host_call_target<'a>(
     let (module, function) = if let Some(module) = expr.remote.as_deref() {
         (module, function)
     } else {
-        let [import] = ctx.function_imports.get(function)?.as_slice() else {
+        let [import] = ctx.function_imports.for_call(function, expr.arity)? else {
             return None;
         };
         if builtin_call(function, expr.children.len().saturating_sub(1)).is_some() {

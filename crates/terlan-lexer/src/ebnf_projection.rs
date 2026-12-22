@@ -218,6 +218,12 @@ pub fn project(
             || projection::is_function_clause_open(&tokens, index)
         {
             "@predicate:opening parenthesis of an untyped function clause"
+        } else if callables
+            .constructor_separators
+            .binary_search(&index)
+            .is_ok()
+        {
+            "@predicate:semicolon separating constructor clauses"
         } else if lambda_semicolons.binary_search(&index).is_ok() {
             "@predicate:semicolon separating expressions inside a lambda body"
         } else if if_semicolons.binary_search(&index).is_ok() {

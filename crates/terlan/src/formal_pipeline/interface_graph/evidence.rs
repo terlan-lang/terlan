@@ -307,7 +307,7 @@ impl Directory<'_> {
             interface_loading::expand_source_interface_includes(&inherited, &mut interfaces);
         }
         interface_loading::load_embedded_std_interfaces(&mut interfaces, self.cache);
-        SourceInterfaceGraph { interfaces }
+        SourceInterfaceGraph::new(interfaces)
     }
 
     fn validate(

@@ -112,6 +112,7 @@ fn readable_terminal(terminal: &str) -> Option<String> {
         "@predicate:opening brace immediately adjacent to a custom raw macro name" => "{",
         "@predicate:semicolon separating expressions inside a lambda body" |
         "@predicate:semicolon separating if clauses" |
+        "@predicate:semicolon separating constructor clauses" |
         "@predicate:trailing semicolon before a closing brace" => ";",
         "@predicate:arrow starting a typed function or constructor body" => "->",
         "@predicate:annotation keyword introducing a schema declaration" => "annotation",

@@ -43,7 +43,7 @@ pub(super) fn check_syntax_module_functions(
     module: &SyntaxModuleOutput,
     environment: SyntaxDeclarationCheckEnvironment<'_>,
 ) -> Vec<Diagnostic> {
-    let mut timings = super::phase_timings::TypeCheckTimings::new();
+    let mut timings = super::phase_timings::TypeCheckTimings::new(&module.module_name);
     let SyntaxDeclarationCheckEnvironment {
         function_signatures,
         constructor_signatures,

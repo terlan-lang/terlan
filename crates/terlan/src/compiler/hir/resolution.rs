@@ -51,12 +51,35 @@ pub fn resolve_syntax_module_output_with_interfaces(
     module: &SyntaxModuleOutput,
     external_interfaces: &HashMap<String, ModuleInterface>,
 ) -> ResolveResult {
-    let mut diagnostics = Vec::new();
-    let mut interfaces = builtin_interfaces();
-    for (name, interface) in external_interfaces {
-        interfaces.insert(name.clone(), interface.clone());
+    ResolutionInterfaces::new(external_interfaces).resolve(module)
+}
+
+/// The normalized view belongs to one immutable source graph. The original
+/// interfaces remain available for expansion, manifests and dependency hashes.
+pub(crate) struct ResolutionInterfaces(std::sync::Arc<HashMap<String, ModuleInterface>>);
+
+impl ResolutionInterfaces {
+    pub(crate) fn new(external: &HashMap<String, ModuleInterface>) -> Self {
+        let mut interfaces = builtin_interfaces();
+        interfaces.extend(external.clone());
+        super::trait_parameters::normalize_trait_parameter_interfaces(&mut interfaces);
+        Self(interfaces.into())
     }
-    super::trait_parameters::normalize_trait_parameter_interfaces(&mut interfaces);
+
+    pub(crate) fn interfaces(&self) -> &std::sync::Arc<HashMap<String, ModuleInterface>> {
+        &self.0
+    }
+
+    pub(crate) fn resolve(&self, module: &SyntaxModuleOutput) -> ResolveResult {
+        resolve_module(module, self.0.clone())
+    }
+}
+
+fn resolve_module(
+    module: &SyntaxModuleOutput,
+    interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
+) -> ResolveResult {
+    let mut diagnostics = Vec::new();
     let (normalized, _) = super::trait_parameters::normalize_trait_parameters_for_resolution(
         module,
         &interfaces,

@@ -21,13 +21,22 @@ module.exports = grammar({
   externals: ($) => [$._sql_raw_block, $._interpolated_string],
 
   conflicts: ($) => [
+    [$.record_expression, $.record_pattern],
+    [$.map_pattern_field, $._field_identifier],
     [$.implication_type_parameter, $._type_name_ref],
     [$._top_level_item, $.function_declaration],
+    [$._top_level_item, $.expression],
+    [$.annotation],
+    [$.import_declaration],
+    [$.config_declaration, $._raw_block],
+    [$.receiver, $.parameter],
+    [$.function_declaration, $._name_ref],
     [$.expression, $.raw_macro_expression],
     [$.identifier, $.raw_macro_expression],
     [$.expression, $._name_ref],
+    [$._body],
     [$.expression, $.pattern],
-    [$.expression, $.record_pattern],
+    [$.record_expression, $.expression, $.record_pattern],
     [$._list_element_expression, $.pattern],
     [$.bare_refutable_pattern, $.pattern],
     [$.constructor_pattern, $._name_ref],
@@ -41,11 +50,16 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: ($) => repeat($._top_level_item),
+    source_file: ($) =>
+      seq(
+        repeat($._top_level_item),
+        optional(choice(seq($.module_declaration, repeat($._top_level_item)), $.script_body))
+      ),
+
+    script_body: ($) => seq($._body, "."),
 
     _top_level_item: ($) =>
       choice(
-        $.module_declaration,
         $.import_declaration,
         $.annotation,
         $.constant_declaration,
@@ -303,27 +317,33 @@ module.exports = grammar({
         field("name", $.type_identifier),
         optional($.type_parameters),
         "{",
-        repeat($.function_declaration),
+        $.constructor_clause,
+        repeat(seq(";", $.constructor_clause)),
         "}",
         "."
       ),
 
+    constructor_clause: ($) =>
+      seq($.parameters, ":", $.type_expression, "->", $._body),
+
+    _body: ($) => seq($.expression, repeat(seq(";", $.expression))),
+
     function_declaration: ($) =>
-      prec.right(
+      prec.dynamic(
         1,
         seq(
           repeat($.annotation),
           optional($.pub_keyword),
           optional($.receiver),
-        field("name", $.identifier),
-        optional(alias($.callable_type_parameters, $.type_parameters)),
-        $.parameters,
-        optional(seq(":", $.type_expression)),
-        optional($.guard_clause),
-        "->",
-        $.expression,
-        "."
-      )
+          field("name", $.identifier),
+          optional(alias($.callable_type_parameters, $.type_parameters)),
+          $.parameters,
+          optional(seq(":", $.type_expression)),
+          optional($.guard_clause),
+          "->",
+          $._body,
+          "."
+        )
       ),
 
     function_signature: ($) =>
@@ -408,8 +428,15 @@ module.exports = grammar({
 
     atom_type: ($) => seq("Atom", "[", $.string, "]"),
 
+    record_expression: ($) =>
+      seq($.type_identifier, "{", optional(commaSep1($.record_field)), "}"),
+
+    record_field: ($) =>
+      seq(field("name", $._field_identifier), ":", field("value", $.expression)),
+
     expression: ($) =>
       choice(
+        $.record_expression,
         $.let_expression,
         $.refutable_expression,
         $.case_expression,
@@ -582,6 +609,7 @@ module.exports = grammar({
         $.atom_literal,
         "_",
         $.number,
+        seq("-", alias(token(choice(...integerLiterals())), $.number)),
         $.string
       ),
 
@@ -718,6 +746,7 @@ module.exports = grammar({
         $.atom_literal,
         "_",
         $.number,
+        seq("-", alias(token(choice(...integerLiterals())), $.number)),
         $.string
       ),
 
@@ -734,6 +763,7 @@ module.exports = grammar({
         $.atom_literal,
         "_",
         $.number,
+        seq("-", alias(token(choice(...integerLiterals())), $.number)),
         $.string
       ),
 
@@ -780,10 +810,7 @@ module.exports = grammar({
     binary_layout_descriptor_kind: () => choice("UInt", "IntBits", "Bytes", "Bits"),
 
     binary_layout_width: () => choice(
-      /0b[01](_?[01])*/,
-      /0o[0-7](_?[0-7])*/,
-      /0x[0-9a-fA-F](_?[0-9a-fA-F])*/,
-      /[0-9](_?[0-9])*/
+      ...integerLiterals()
     ),
 
     constructor_pattern: ($) => seq($.type_identifier, "(", optional(commaSep1($.pattern)), ")"),
@@ -895,10 +922,7 @@ module.exports = grammar({
     type_identifier: () => /[A-Z][A-Za-z0-9_]*/,
 
     number: () => choice(
-      /0b[01](_?[01])*/,
-      /0o[0-7](_?[0-7])*/,
-      /0x[0-9a-fA-F](_?[0-9a-fA-F])*/,
-      /[0-9](_?[0-9])*/,
+      ...integerLiterals(),
       /[0-9]+(\.[0-9]+([eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)/
     ),
 
@@ -946,4 +970,13 @@ function sep1(rule, separator) {
  */
 function commaSepNoTrailing(rule) {
   return seq(rule, repeat(seq(",", rule)));
+}
+
+function integerLiterals() {
+  return [
+    /0b[01](_?[01])*/,
+    /0o[0-7](_?[0-7])*/,
+    /0x[0-9a-fA-F](_?[0-9a-fA-F])*/,
+    /[0-9](_?[0-9])*/
+  ];
 }

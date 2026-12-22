@@ -31,12 +31,14 @@ use slots::{
 /// Transformation:
 /// - Runs `terlan_typeck` first, then appends diagnostics for template files,
 ///   slots, component tags, component props, and struct field paths.
+#[cfg(test)]
 pub(crate) fn type_check_syntax_module_output_with_templates(
     module: &SyntaxModuleOutput,
     resolved: &crate::terlan_hir::ResolvedModule,
     source_path: &Path,
 ) -> Vec<Diagnostic> {
-    type_check_syntax_module_output_with_template_inputs(module, resolved, source_path).diagnostics
+    type_check_syntax_module_output_with_template_inputs(module, resolved, source_path, None)
+        .diagnostics
 }
 
 /// Result of typechecking source declarations and their external templates.
@@ -73,6 +75,7 @@ pub(crate) fn type_check_syntax_module_output_with_template_inputs(
     module: &SyntaxModuleOutput,
     resolved: &crate::terlan_hir::ResolvedModule,
     source_path: &Path,
+    providers: Option<&crate::terlan_typeck::ProviderAliases>,
 ) -> TemplateTypeCheckResult {
     let (database_schema, database_schema_error) =
         match crate::database_schema::DatabaseSchemaSnapshot::discover_for_source(source_path) {
@@ -87,14 +90,16 @@ pub(crate) fn type_check_syntax_module_output_with_template_inputs(
         Some(&crate::validation::sql_verifier::PackageVerifier::new(
             source_path,
         )),
+        providers,
     );
     #[cfg(not(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen")))]
-    let mut diagnostics =
-        crate::terlan_typeck::type_check_syntax_module_output_with_database_schema(
-            module,
-            resolved,
-            database_schema.as_ref(),
-        );
+    let mut diagnostics = crate::terlan_typeck::type_check_with_sql_verifier(
+        module,
+        resolved,
+        database_schema.as_ref(),
+        None,
+        providers,
+    );
     if let Some(message) = database_schema_error {
         diagnostics.push(Diagnostic {
             span: module.span.into(),

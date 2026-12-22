@@ -839,17 +839,17 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174640,
+      "physical_lines": 174638,
       "rust_files": 503
     },
     {
       "name": "compiler",
-      "physical_lines": 227048,
-      "rust_files": 656
+      "physical_lines": 227246,
+      "rust_files": 657
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 2258,
+      "physical_lines": 2356,
       "rust_files": 13
     },
     {
@@ -884,7 +884,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 149374,
+      "physical_lines": 149851,
       "rust_files": 711
     },
     {
@@ -924,7 +924,7 @@
     },
     {
       "name": "root:formal_pipeline",
-      "physical_lines": 903,
+      "physical_lines": 857,
       "rust_files": 1
     },
     {
@@ -1009,7 +1009,7 @@
     },
     {
       "name": "validation",
-      "physical_lines": 9248,
+      "physical_lines": 9253,
       "rust_files": 25
     },
     {
@@ -1366,7 +1366,7 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 68831,
+      "physical_lines": 68830,
       "rust_files": 269
     },
     {

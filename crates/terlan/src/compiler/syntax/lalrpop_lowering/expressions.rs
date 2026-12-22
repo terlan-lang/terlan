@@ -579,6 +579,15 @@ fn lower_unary(
         Some("~") => UnaryOp::BitNot,
         _ => return Err(context.error(node, "unknown unary operator")),
     };
+    // The magnitude of Int::MIN cannot be represented as a positive Int.
+    // Keep ordinary negation as an operator, including for nonliteral inputs.
+    if let (UnaryOp::Neg, [operand]) = (op, node.children.as_slice()) {
+        if operand.kind == LalrpopSyntaxNodeKind::Int
+            && parse_int(&format!("-{}", node_text(context, operand))) == Some(i64::MIN)
+        {
+            return Ok(Expr::Int(i64::MIN));
+        }
+    }
     Ok(Expr::UnaryOp {
         op,
         expr: Box::new(only_child(context, node)?),

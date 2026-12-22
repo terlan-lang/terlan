@@ -2,9 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::terlan_hir::{
-    expand_syntax_shape_imports, resolve_syntax_module_output_with_interfaces, ModuleInterface,
-};
+use crate::terlan_hir::{expand_syntax_shape_imports, ModuleInterface};
 use crate::terlan_syntax::{
     parse_module_as_syntax_output, parse_script_as_syntax_output, SyntaxDeclarationPayload,
     SyntaxExprOutput, SyntaxModuleOutput,
@@ -28,6 +26,7 @@ pub(crate) mod interface_contract;
 pub(crate) mod interface_dependencies;
 #[path = "formal_pipeline/interface_graph.rs"]
 pub(crate) mod interface_graph;
+pub(crate) use interface_graph::InterfaceInputs;
 #[path = "formal_pipeline/interface_loading.rs"]
 mod interface_loading;
 #[path = "formal_pipeline/phase_timings.rs"]
@@ -60,7 +59,7 @@ pub(crate) use interface_loading::{source_dependency_modules, FrontierInputs, Li
 ///   downstream commands need for backend-agnostic emission and validation.
 pub(crate) struct CheckedSyntaxModuleArtifacts {
     pub(crate) syntax_output: SyntaxModuleOutput,
-    pub(crate) interfaces: HashMap<String, ModuleInterface>,
+    pub(crate) interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
     pub(crate) core: crate::terlan_typeck::CoreModule,
 }
 
@@ -91,7 +90,7 @@ pub(crate) struct CompileSyntaxModuleThroughPhasesResult {
 /// Checked declarations without executable CoreIR or implementation evidence.
 pub(crate) struct CheckedInterfaceArtifacts {
     pub(crate) syntax_output: SyntaxModuleOutput,
-    pub(crate) interfaces: HashMap<String, ModuleInterface>,
+    pub(crate) interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
     pub(crate) interface: ModuleInterface,
 }
 
@@ -362,55 +361,6 @@ pub(crate) fn compile_syntax_module_through_phases_with_diagnostics_for_profile_
     )
 }
 
-/// Interface providers used while checking one source module.
-pub(crate) struct InterfaceInputs<'a> {
-    cache_dir: Option<&'a Path>,
-    source_graph: Option<&'a interface_graph::SourceInterfaceGraph>,
-    linked: Option<&'a mut LinkInterfaces>,
-}
-
-impl<'a> InterfaceInputs<'a> {
-    pub(crate) fn new(
-        cache_dir: Option<&'a Path>,
-        source_graph: Option<&'a interface_graph::SourceInterfaceGraph>,
-    ) -> Self {
-        Self {
-            cache_dir,
-            source_graph,
-            linked: None,
-        }
-    }
-
-    /// Use the same provider lookup for checked-cache validation and compilation.
-    pub(crate) fn load(
-        &mut self,
-        path: &str,
-        syntax: &SyntaxModuleOutput,
-    ) -> HashMap<String, ModuleInterface> {
-        match self.source_graph {
-            Some(graph) => graph.interfaces.clone(),
-            None => interface_loading::load_module_interfaces(
-                path,
-                self.cache_dir,
-                syntax,
-                self.linked.as_deref_mut(),
-            ),
-        }
-    }
-
-    pub(crate) fn graph(&self) -> Option<&'a interface_graph::SourceInterfaceGraph> {
-        self.source_graph
-    }
-
-    pub(crate) fn linked(cache_dir: Option<&'a Path>, summaries: &'a mut LinkInterfaces) -> Self {
-        Self {
-            cache_dir,
-            source_graph: None,
-            linked: Some(summaries),
-        }
-    }
-}
-
 /// Project preparation retains the path, source bytes and raw parse together.
 /// Expansion takes its own copy so the shared input remains unchanged.
 pub(crate) enum ModuleSource<'a> {
@@ -517,12 +467,12 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         "parse"
     });
 
-    let mut interfaces = inputs.load(path, &syntax_output);
+    let interfaces = inputs.load(path, &syntax_output);
     let dependency_diagnostics = interface_dependencies::check_interface_dependencies(
         Path::new(path),
         &syntax_output,
         cache_dir,
-        &mut interfaces,
+        &interfaces,
         inputs.graph(),
     );
     timings.mark("interfaces");
@@ -585,8 +535,7 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     }
     timings.mark("shapes");
 
-    let mut resolved =
-        resolve_syntax_module_output_with_interfaces(&syntax_output, &interfaces).module;
+    let mut resolved = inputs.resolve(&syntax_output, &interfaces);
     result.resolved_imports = resolution_metadata::imports(&resolved);
     timings.mark("resolve");
     result.resolve_diagnostics =
@@ -622,12 +571,17 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         return result;
     }
 
+    let providers = inputs
+        .graph()
+        .map(interface_graph::SourceInterfaceGraph::providers);
+    timings.mark("provider-aliases");
     let (template_typecheck, checked_inputs) =
         crate::terlan_typeck::checked_lowering::capture(|| {
             type_check_syntax_module_output_with_template_inputs(
                 &syntax_output,
                 &resolved,
                 Path::new(path),
+                providers,
             )
         });
     timings.mark("typecheck");
@@ -677,7 +631,7 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         });
     } else {
         let mut core = checked_inputs.lower(|| {
-            crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved)
+            crate::terlan_typeck::lower_with_provider_aliases(&syntax_output, &resolved, providers)
         });
         timings.mark("core-lowering");
         core.source.source_path = Some(path.to_string());

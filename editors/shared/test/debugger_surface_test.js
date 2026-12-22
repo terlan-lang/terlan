@@ -53,7 +53,6 @@ const REQUIRED_CLI_DEBUG_TERMS = Object.freeze([
 ]);
 
 const REQUIRED_IMAGE_DOC_TERMS = Object.freeze([
-  "TVMDBG06",
   ".debug_terlan",
   "__terlan",
   ".tdbg$D",
@@ -61,7 +60,6 @@ const REQUIRED_IMAGE_DOC_TERMS = Object.freeze([
   "UTF-8-safe declaration",
   "SHA-256 digest",
   "never embeds source text",
-  "metadata, not executable IR",
 ]);
 
 /**
@@ -135,14 +133,30 @@ function testVmImageDebuggerMetadataContract() {
   const buildSource = readText(BUILD_IMAGE_SOURCE);
   const debugSource = readText(NATIVE_DEBUG_SOURCE);
 
-  assertContainsAll(VM_IMAGE_DOC, imageDoc, REQUIRED_IMAGE_DOC_TERMS);
+  // Check the normative exclusions, independently of how the surrounding
+  // prose describes the distinction between debug data and executable code.
+  const paragraphs = imageDoc.split(/\n\s*\n/).map((text) => text.replace(/\s+/g, " "));
+  const excluded = paragraphs.find((text, index) =>
+    /^- /.test(text) && /\bimage MUST NOT\b/i.test(paragraphs[index - 1] ?? "")
+  );
+  assert.ok(excluded, "the image specification must define prohibited content");
+  for (const term of ["source text", "HIR", "CoreIR", "VMIR"]) {
+    assert.match(excluded, new RegExp(`\\b${term}\\b`), `image must exclude ${term}`);
+  }
+  assertContainsAll(VM_IMAGE_DOC, paragraphs.join(" "), REQUIRED_IMAGE_DOC_TERMS);
+  const versions = new Map(
+    Array.from(debugSource.matchAll(/\bconst\s+(\w+)\s*:[^=]+?=\s*b"(TVMDBG\d{2})"/g),
+      ([, name, magic]) => [name, magic])
+  );
+  assert.strictEqual(versions.get("MAGIC"), "TVMDBG06");
+  assert.strictEqual(versions.get("LOCATED_MAGIC"), "TVMDBG07");
+  assertContainsAll(VM_IMAGE_DOC, imageDoc, [...versions.values()]);
   assert.ok(
     imageSource.includes("descriptor_object_for_native_with_debug"),
     "native image builder must attach debug metadata"
   );
   assert.ok(imageSource.includes(".debug_terlan"), "ELF images must use the native debug section");
   assert.ok(buildSource.includes("encode_native_debug"), "build path must encode native debug metadata");
-  assert.ok(debugSource.includes('const MAGIC: &[u8; 8] = b"TVMDBG06";'), "native debug records must carry the documented versioned magic");
 }
 
 /**

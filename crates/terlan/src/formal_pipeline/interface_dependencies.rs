@@ -16,7 +16,7 @@ pub(crate) fn check_interface_dependencies(
     _path: &Path,
     _module: &SyntaxModuleOutput,
     _cache_dir: Option<&Path>,
-    _interfaces: &mut HashMap<String, ModuleInterface>,
+    _interfaces: &HashMap<String, ModuleInterface>,
     _source_graph: Option<&super::interface_graph::SourceInterfaceGraph>,
 ) -> Vec<Diagnostic> {
     Vec::new()

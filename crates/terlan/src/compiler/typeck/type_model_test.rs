@@ -139,7 +139,7 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
         )]),
         imported_traits: HashMap::new(),
         imported_constants: HashMap::new(),
-        interface_map: HashMap::from([("provider.Transition".into(), provider)]),
+        interface_map: HashMap::from([("provider.Transition".into(), provider)]).into(),
         interface: ModuleInterface {
             module: "consumer.Main".into(),
             ..Default::default()
@@ -148,7 +148,7 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
         diagnostics: Vec::new(),
     };
     let visible = HashSet::from(["State".into(), "Observation".into()]);
-    let aliases = imported_type_aliases(&resolved);
+    let aliases = imported_type_aliases(&resolved, None);
     let fields = collect_imported_struct_fields(&resolved, &visible, &aliases);
     let schemes = collect_imported_struct_schemes(&resolved, &visible, &aliases);
 
@@ -163,8 +163,7 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
     );
 
     let mut malformed = resolved;
-    malformed
-        .interface_map
+    std::sync::Arc::make_mut(&mut malformed.interface_map)
         .get_mut("provider.Transition")
         .expect("provider interface")
         .struct_fields
@@ -172,7 +171,7 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
         .expect("provider fields")[1]
         .annotation = "List[Int, String]".into();
 
-    let aliases = imported_type_aliases(&malformed);
+    let aliases = imported_type_aliases(&malformed, None);
     assert!(
         !collect_imported_struct_fields(&malformed, &visible, &aliases).contains_key("Transition")
     );

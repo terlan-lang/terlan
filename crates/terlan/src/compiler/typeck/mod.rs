@@ -41,7 +41,11 @@ pub use raw_macros::{
 
 pub(crate) mod sql_forms;
 
+mod function_imports;
+use function_imports::*;
+
 mod import_maps;
+pub(crate) use import_maps::ProviderAliases;
 use import_maps::*;
 
 mod import_diagnostics;
@@ -337,7 +341,7 @@ fn type_check_syntax_module_with_inputs<'a>(
     inputs: TypeCheckInputs<'a>,
     bindings: &CoreBindingIdentityEvidence,
 ) -> Vec<Diagnostic> {
-    let mut timings = phase_timings::TypeCheckTimings::new();
+    let mut timings = phase_timings::TypeCheckTimings::new(&resolved.name);
     let mut diagnostics = resolved
         .diagnostics
         .iter()
@@ -499,7 +503,7 @@ pub(crate) fn type_check_syntax_module_output_with_database_schema(
     resolved: &ResolvedModule,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
 ) -> Vec<Diagnostic> {
-    type_check_with_sql_verifier(module, resolved, database_schema, None)
+    type_check_with_sql_verifier(module, resolved, database_schema, None, None)
 }
 
 pub(crate) fn type_check_with_sql_verifier(
@@ -507,7 +511,9 @@ pub(crate) fn type_check_with_sql_verifier(
     resolved: &ResolvedModule,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
+    providers: Option<&ProviderAliases>,
 ) -> Vec<Diagnostic> {
+    let _instantiations = phase_timings::count_instantiations(&resolved.name);
     let _sql_scope = checked_lowering::checking_scope();
     let mut normalized =
         crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
@@ -517,15 +523,17 @@ pub(crate) fn type_check_with_sql_verifier(
     }
     core_lowering::trait_defaults::providers(&mut normalized);
     let module = &normalized;
-    let mut timings = phase_timings::TypeCheckTimings::new();
+    let mut timings = phase_timings::TypeCheckTimings::new(&resolved.name);
     let (binding_module, _) =
         expand_syntax_macros_with_interfaces(module.clone(), &resolved.interface_map);
     timings.mark("macro-copy");
     let (mut prepared, mut diagnostics) =
         prepare_syntax_constants_with_interfaces(module, &resolved.interface_map);
-    let import_maps = collect_syntax_import_maps(&prepared, &resolved.interface_map);
-    let type_aliases = ModuleTypeAliases::resolve(&mut prepared, resolved, &import_maps);
     timings.mark("constant-preparation");
+    let import_maps = collect_syntax_import_maps(&prepared, &resolved.interface_map);
+    timings.mark("import-maps");
+    let type_aliases = ModuleTypeAliases::resolve(&mut prepared, resolved, &import_maps, providers);
+    timings.mark("type-aliases");
     let bindings = analyze_syntax_bindings(&binding_module);
     let mut binding_diagnostics = bindings.diagnostics();
     timings.mark("binding-analysis");
@@ -565,7 +573,7 @@ fn type_check_prepared_syntax_module_output(
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
-    let mut timings = phase_timings::TypeCheckTimings::new();
+    let mut timings = phase_timings::TypeCheckTimings::new(&resolved.name);
     let ModuleTypeAliases {
         imported_names,
         imported_aliases,
@@ -700,6 +708,7 @@ pub(super) mod interface_contract;
 pub(crate) use core_const_termination::core_const_function_termination_evidence;
 pub(crate) use core_intrinsic_lowering::core_intrinsic_is_pure;
 pub use core_intrinsic_lowering::core_primitive_intrinsic_return_type;
+pub(crate) use core_lowering::lower_with_provider_aliases;
 pub use core_lowering::{lower_resolved_module_to_core, lower_syntax_module_output_to_core};
 pub use core_sql_lowering::sql_query_core_expr_from_syntax;
 

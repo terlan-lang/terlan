@@ -21,7 +21,7 @@ use super::{
 };
 
 mod type_inference;
-use type_inference::{lexical_core_result_type, lexical_result_type};
+use type_inference::lexical_result_type;
 
 mod eager;
 use eager::{require_eager_expression, yield_region_inputs_are_eager};
@@ -356,7 +356,7 @@ pub(super) fn lower_owned_expr_with_yields(
                          native control prefix requires variable bindings"
                         .to_string());
                 };
-                let value_type = lexical_result_type(
+                let (value_type, value_core_type) = lexical_result_type(
                     &binding.value,
                     &entry_types,
                     &entry_core_types,
@@ -367,9 +367,9 @@ pub(super) fn lower_owned_expr_with_yields(
                         "error[native_ir.control_prefix]: cannot infer native type for `{name}`"
                     )
                 })?;
-                let (value, value_core_type) = lower_prefix_value(
+                let value = lower_prefix_value(
                     &binding.value,
-                    value_type,
+                    value_core_type.as_ref(),
                     &entry_vars,
                     &entry_types,
                     &entry_core_types,

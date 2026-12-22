@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use super::{
-    apply_subst, ConstructorScheme, FunctionBound, FunctionScheme, MapFieldType, Type, TypeVarId,
+    apply_subst, phase_timings::Instantiation, ConstructorScheme, FunctionBound, FunctionScheme,
+    MapFieldType, Type, TypeVarId,
 };
 
 /// Reserves enclosing signature, bound-only and field variables before inference.
@@ -61,6 +62,7 @@ pub(super) fn instantiate_function_scheme_from(
     scheme: &FunctionScheme,
     first_var: TypeVarId,
 ) -> FunctionScheme {
+    Instantiation::Function.record(!scheme.generic_params.is_empty());
     remap_function_scheme(scheme, first_var, &mut HashMap::new())
 }
 
@@ -71,6 +73,7 @@ pub(super) fn instantiate_function_body<'a>(
     scheme: &FunctionScheme,
     binders: &'a HashMap<String, TypeVarId>,
 ) -> (FunctionScheme, HashMap<TypeVarId, &'a str>, TypeVarId) {
+    Instantiation::Body.record(!scheme.generic_params.is_empty());
     let mut remapped = HashMap::new();
     let body = remap_function_scheme(scheme, 0, &mut remapped);
     let parameters = binders
@@ -151,6 +154,7 @@ pub(super) fn instantiate_constructor_scheme(
     first_var: TypeVarId,
     ctx: &super::ExprInferContext<'_>,
 ) -> ConstructorScheme {
+    Instantiation::Constructor.record(!scheme.generic_params.is_empty());
     // An input callback may mention the last parameter first. Reserve the
     // declared slots before walking parameters, just as for functions.
     let mut map = (0..scheme.generic_params.len())

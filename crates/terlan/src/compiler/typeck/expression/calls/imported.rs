@@ -24,7 +24,9 @@ pub(super) fn infer_syntax_imported_function_call(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
-    let targets = ctx.function_imports.get(function_name)?;
+    let targets = ctx
+        .function_imports
+        .for_call(function_name, arguments.types.len())?;
     if targets.len() > 1 {
         let mut matches = Vec::new();
         let mut first_error = None;
@@ -214,67 +216,6 @@ fn infer_one_selected_imported_function_call(
         }
         Err(message) => Err(message),
     }
-}
-
-/// Returns public function signatures that accept one imported callable arity.
-///
-/// Inputs:
-/// - `interface`: imported module interface.
-/// - `function_name`: provider-side function name.
-/// - `arity`: source call argument count.
-///
-/// Output:
-/// - Public interface signatures matching the requested name and supplied
-///   arity after considering trailing defaulted parameters.
-///
-/// Transformation:
-/// - Prefers overload metadata and falls back to the compatibility single
-///   signature map so named/default validation sees the same surface as
-///   imported call inference.
-pub(super) fn interface_function_signatures<'a>(
-    interface: &'a ModuleInterface,
-    function_name: &str,
-    arity: usize,
-) -> Vec<&'a FunctionSignature> {
-    let overloads = interface
-        .function_overloads
-        .iter()
-        .filter(|((name, _), _)| name == function_name)
-        .flat_map(|(_, signatures)| signatures.iter())
-        .filter(|signature| imported_signature_accepts_arity(signature, arity))
-        .collect::<Vec<_>>();
-    if !overloads.is_empty() {
-        return overloads;
-    }
-
-    interface
-        .functions
-        .iter()
-        .filter(|((name, _), signature)| {
-            name == function_name && imported_signature_accepts_arity(signature, arity)
-        })
-        .map(|(_, signature)| signature)
-        .collect()
-}
-
-/// Checks whether an imported function signature accepts a supplied arity.
-///
-/// Inputs:
-/// - `signature`: imported function signature.
-/// - `arity`: source call argument count.
-///
-/// Output:
-/// - `true` when `arity` is between required and full parameter count.
-///
-/// Transformation:
-/// - Computes required parameters from per-parameter default metadata.
-fn imported_signature_accepts_arity(signature: &FunctionSignature, arity: usize) -> bool {
-    let required = signature
-        .params
-        .iter()
-        .filter(|param| param.default_text.is_none())
-        .count();
-    signature.public && arity >= required && arity <= signature.params.len()
 }
 
 /// Complete a contextualized call in declaration order. Instantiate omitted

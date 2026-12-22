@@ -196,12 +196,12 @@ fn decode_checked_entry(
         });
     }
     let interface = syntax_module_output_to_interface(&cached.syntax_output);
-    let mut interfaces = inputs.load(path, &cached.syntax_output);
+    let interfaces = inputs.load(path, &cached.syntax_output);
     if crate::formal_pipeline::interface_dependencies::check_interface_dependencies(
         Path::new(path),
         &cached.syntax_output,
         Some(cache_dir),
-        &mut interfaces,
+        &interfaces,
         inputs.graph(),
     )
     .iter()
@@ -222,11 +222,7 @@ fn decode_checked_entry(
     core.interface = if matches_checked(&interface) {
         interface
     } else {
-        let resolved = crate::terlan_hir::resolve_syntax_module_output_with_interfaces(
-            &cached.syntax_output,
-            &interfaces,
-        )
-        .module;
+        let resolved = inputs.resolve(&cached.syntax_output, &interfaces);
         if !resolved.diagnostics.is_empty() || !matches_checked(&resolved.interface) {
             return None;
         }

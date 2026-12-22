@@ -222,7 +222,7 @@ fn collect_proven_pure_module_call(
                 .local_fns
                 .get(&identity)
                 .is_none_or(|symbol| symbol.receiver_method)
-            && !ctx.function_imports.contains_key(function)
+            && ctx.function_imports.for_call(function, arity).is_none()
             && !ctx.signatures.contains_key(&identity)
         {
             let resolution = if local_direct_receiver_is_pure(function, expr, locals, ctx, subst) {
@@ -233,7 +233,7 @@ fn collect_proven_pure_module_call(
             calls.insert(call_site_id(expr), resolution);
             return;
         }
-        let Some(targets) = ctx.function_imports.get(function) else {
+        let Some(targets) = ctx.function_imports.for_call(function, arity) else {
             return;
         };
         !targets.is_empty()
@@ -330,17 +330,19 @@ pub(super) fn callback_is_proven_pure(
             if ctx.signatures.contains_key(&identity) {
                 return !facts.local.is_some_and(|calls| calls.contains(&identity));
             }
-            ctx.function_imports.get(name).is_some_and(|targets| {
-                !targets.is_empty()
-                    && targets.iter().all(|target| {
-                        let module = ctx
-                            .module_aliases
-                            .get(&target.module)
-                            .map(String::as_str)
-                            .unwrap_or(target.module.as_str());
-                        imported_is_pure(module, &target.function)
-                    })
-            })
+            ctx.function_imports
+                .for_call(name, arity)
+                .is_some_and(|targets| {
+                    !targets.is_empty()
+                        && targets.iter().all(|target| {
+                            let module = ctx
+                                .module_aliases
+                                .get(&target.module)
+                                .map(String::as_str)
+                                .unwrap_or(target.module.as_str());
+                            imported_is_pure(module, &target.function)
+                        })
+                })
         }
         SyntaxExprKind::FieldAccess => {
             let Some((_, module)) = super::construction::module_receiver(callback, locals, ctx)

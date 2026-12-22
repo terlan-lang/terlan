@@ -630,9 +630,10 @@ pub(super) fn infer_contextual_function_value(
     };
     let member = expr.text.as_deref()?;
     let (label, schemes, module, function) = if let Some(schemes) =
-        values::contextual_reference(expr, locals, ctx)
+        values::contextual_reference(expr, locals, ctx, Some(expected_params.len()))
     {
-        let (module, function) = match ctx.function_imports.get(member).map(Vec::as_slice) {
+        let (module, function) = match ctx.function_imports.for_call(member, expected_params.len())
+        {
             Some([target]) => (target.module.as_str(), target.function.as_str()),
             None => (ctx.current_module, member),
             Some(_) => return None,

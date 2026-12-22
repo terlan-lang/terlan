@@ -60,4 +60,6 @@ pub use resolution::{
     resolve_syntax_module_output, resolve_syntax_module_output_with_interfaces,
     syntax_module_output_to_interface,
 };
-pub(crate) use resolution::{resolve_type_imports, syntax_module_output_to_interface_with_traits};
+pub(crate) use resolution::{
+    resolve_type_imports, syntax_module_output_to_interface_with_traits, ResolutionInterfaces,
+};

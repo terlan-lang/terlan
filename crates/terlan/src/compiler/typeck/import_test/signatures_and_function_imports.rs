@@ -133,7 +133,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
     let empty_module_aliases = HashMap::new();
     let empty_file_imports = HashMap::new();
     let empty_markdown_imports = HashMap::new();
-    let empty_function_imports = HashMap::new();
+    let empty_function_imports = Default::default();
     let empty_imported_type_names = HashMap::new();
     let empty_constructor_aliases = HashMap::new();
     let empty_constructors = HashMap::new();
@@ -452,6 +452,7 @@ pub demo(): Int -> answer().\n\
     )]);
     assert!(!collect_syntax_import_maps(&unqualified, &interfaces)
         .function_imports
+        .by_name
         .contains_key("answer"));
 }
 

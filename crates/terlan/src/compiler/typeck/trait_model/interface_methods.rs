@@ -59,7 +59,7 @@ struct Providers<'a> {
 impl<'a> Providers<'a> {
     fn collect(resolved: &'a ResolvedModule) -> Self {
         let mut providers = Self::default();
-        for (module, interface) in &resolved.interface_map {
+        for (module, interface) in resolved.interface_map.iter() {
             // The current module's implementations already came from source.
             if module == &resolved.name {
                 continue;

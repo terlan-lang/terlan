@@ -47,30 +47,24 @@ pub(super) fn lower_gated_prepared_call(
                     .to_string(),
             );
         };
-        let value_type =
+        let (value_type, value_core_type) =
             lexical_result_type(&binding.value, &entry_types, &entry_core_types, environment)
                 .ok_or_else(|| {
                     format!("error[native_ir.call_gate_prefix]: cannot infer prefix `{name}`")
                 })?;
         require_eager_expression(&binding.value, suspending_functions, "gated call prefix")?;
-        let value = super::super::structured_case::lower_lexical_expr(
+        let value = lower_prefix_value(
             &binding.value,
+            value_core_type.as_ref(),
             &entry_vars,
             &entry_types,
             &entry_core_types,
-            super::super::structured_case::StructuredCaseEnvironment {
-                functions,
-                function_types,
-                function_core_types,
-                constructors,
-            },
+            environment,
         )?;
         entry_names.push(name.clone());
         entry_vars.insert(name.clone(), next_entry_local);
         entry_types.insert(name.clone(), value_type);
-        if let Some(core_type) =
-            lexical_core_result_type(&binding.value, value_type, &entry_core_types, environment)
-        {
+        if let Some(core_type) = value_core_type {
             entry_core_types.insert(name.clone(), core_type);
         }
         entry_bindings.push(value);

@@ -30,7 +30,7 @@ pub(super) fn infer_syntax_var(
         .or_else(|| infer_singleton_alias_value(name, ctx))
         .or_else(|| infer_implicit_unit_value(name))
         .or_else(|| infer_implicit_type_value(name))
-        .or_else(|| match named_function_schemes(name, ctx) {
+        .or_else(|| match named_function_schemes(name, ctx, None) {
             Ok(schemes) => match schemes.as_slice() {
                 [] => None,
                 [scheme] => Some(unconstrained_context(name, scheme, ctx, errors)),
@@ -61,9 +61,19 @@ pub(super) fn infer_syntax_var(
 fn named_function_schemes(
     name: &str,
     ctx: &ExprInferContext<'_>,
+    arity: Option<usize>,
 ) -> Result<Vec<FunctionScheme>, String> {
-    if let Some(targets) = ctx.function_imports.get(name) {
-        let [target] = targets.as_slice() else {
+    let imports = match arity {
+        Some(arity) => ctx.function_imports.for_call(name, arity),
+        None => ctx.function_imports.by_name.get(name).map(Vec::as_slice),
+    };
+    if let Some(targets) = imports {
+        if arity.is_none() && ctx.function_imports.overlaps_local(name) {
+            return Err(format!(
+                "function value `{name}` is ambiguous without an expected function type"
+            ));
+        }
+        let [target] = targets else {
             return Err(format!("function value `{name}` has ambiguous imports"));
         };
         let module = ctx
@@ -100,6 +110,7 @@ pub(super) fn contextual_reference(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
+    arity: Option<usize>,
 ) -> Option<Vec<FunctionScheme>> {
     if expr.kind != SyntaxExprKind::Var {
         return None;
@@ -108,7 +119,10 @@ pub(super) fn contextual_reference(
     if locals.contains_key(name) || is_constructor_name(name) {
         return None;
     }
-    let schemes = named_function_schemes(name, ctx).ok()?;
+    let schemes = named_function_schemes(name, ctx, arity).ok()?;
+    if ctx.function_imports.overlaps_local(name) {
+        return Some(schemes);
+    }
     match schemes.as_slice() {
         [] => None,
         [scheme] if scheme.bounds.is_empty() => None,

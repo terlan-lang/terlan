@@ -1,7 +1,7 @@
 schema=terlan.core_ir.v1
 module=phase_trait
 source_kind=Module
-syntax_contract_fingerprint=fnv1a64:f1810d1e74daaab2
+syntax_contract_fingerprint=fnv1a64:7fd80def3b1fdc2a
 import=std.core.Bool
 import=std.core.Float
 import=std.core.Int

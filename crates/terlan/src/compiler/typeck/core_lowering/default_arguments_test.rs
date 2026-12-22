@@ -49,7 +49,7 @@ fn resolved_with_import() -> ResolvedModule {
     );
     ResolvedModule {
         name: "sample.Caller".to_string(),
-        interface_map: HashMap::from([("sample.Options".to_string(), provider)]),
+        interface_map: HashMap::from([("sample.Options".to_string(), provider)]).into(),
         ..empty_resolved("sample.Caller")
     }
 }
@@ -62,7 +62,7 @@ fn empty_resolved(name: &str) -> ResolvedModule {
         imported_types: HashMap::new(),
         imported_traits: HashMap::new(),
         imported_constants: HashMap::new(),
-        interface_map: HashMap::new(),
+        interface_map: HashMap::new().into(),
         interface: ModuleInterface {
             module: name.to_string(),
             ..ModuleInterface::default()

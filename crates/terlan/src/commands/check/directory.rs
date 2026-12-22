@@ -457,7 +457,7 @@ pub(crate) fn run_check_dir(
                 continue;
             }
             let current =
-                collect_syntax_dependency_hashes(syntax, &graph.interfaces, Some(file), None);
+                collect_syntax_dependency_hashes(syntax, graph.interfaces(), Some(file), None);
             if previous_dependencies.get(&syntax.module_name) != Some(&current) {
                 modules_to_check.insert(syntax.module_name.clone());
             }
@@ -515,10 +515,8 @@ pub(crate) fn run_check_dir(
             }
         }
 
-        let interfaces = &graph
-            .as_ref()
-            .expect("non-VM recheck requires a graph")
-            .interfaces;
+        let graph = graph.as_ref().expect("non-VM recheck requires a graph");
+        let interfaces = graph.interfaces();
         let (mut syntax_output, imported_macro_diagnostics) =
             expand_syntax_macros_with_interfaces(syntax_output.clone(), interfaces);
         if !imported_macro_diagnostics.is_empty() {
@@ -553,8 +551,8 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
 
-        let mut resolved =
-            resolve_syntax_module_output_with_interfaces(&syntax_output, interfaces).module;
+        let mut resolved = graph.resolve(&syntax_output);
+        let providers = Some(graph.providers());
         let resolve_diagnostics = crate::formal_pipeline::resolution_metadata::emit_diagnostics(
             &mut resolved,
             &file.to_string_lossy(),
@@ -589,8 +587,13 @@ pub(crate) fn run_check_dir(
 
         let (diagnostics, checked_inputs) = crate::terlan_typeck::checked_lowering::capture(|| {
             if include_expansion_diagnostics.is_empty() {
-                let mut diagnostics =
-                    type_check_syntax_module_output_with_templates(&syntax_output, &resolved, file);
+                let mut diagnostics = type_check_syntax_module_output_with_template_inputs(
+                    &syntax_output,
+                    &resolved,
+                    file,
+                    providers,
+                )
+                .diagnostics;
                 diagnostics.extend(check_config_declarations_syntax_output(&syntax_output));
                 diagnostics
             } else {
@@ -614,7 +617,7 @@ pub(crate) fn run_check_dir(
             );
         }
         let mut core = checked_inputs.lower(|| {
-            crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved)
+            crate::terlan_typeck::lower_with_provider_aliases(&syntax_output, &resolved, providers)
         });
         core.source.source_path = Some(file.to_string_lossy().into_owned());
         let has_blocking_errors = !resolve_diagnostics.is_empty()
@@ -862,8 +865,7 @@ use crate::commands::artifacts::{
 use crate::commands::source_layout::validate_module_layout;
 use crate::formal_pipeline::interface_graph::evidence;
 use crate::terlan_hir::{
-    expand_syntax_shape_imports, resolve_syntax_module_output_with_interfaces,
-    syntax_module_output_to_interface_with_traits,
+    expand_syntax_shape_imports, syntax_module_output_to_interface_with_traits,
 };
 use crate::terlan_typeck::{
     expand_syntax_includes, expand_syntax_macros_with_interfaces, expand_syntax_raw_macros,
@@ -878,7 +880,7 @@ use crate::validation::{
     target_profile::{
         target_profile_checks_with_options, TargetInferenceInput, TargetProfileCheckOptions,
     },
-    template_contract::type_check_syntax_module_output_with_templates,
+    template_contract::type_check_syntax_module_output_with_template_inputs,
 };
 use crate::CliState;
 

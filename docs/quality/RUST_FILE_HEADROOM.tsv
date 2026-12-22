@@ -51,7 +51,6 @@ crates/terlan/src/compiler/typeck/declarations.rs	implementation	933	900	1000	co
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	implementation	925	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/type_system/interface.rs	implementation	915	900	1000	compiler-structure	0.0.9
-crates/terlan/src/formal_pipeline.rs	implementation	903	900	1000	test-structure	0.0.9
 crates/terlan/src/lsp/backend/navigation.rs	implementation	937	900	1000	lsp-structure	0.0.9
 crates/terlan/src/lsp/hover.rs	implementation	938	900	1000	lsp-structure	0.0.9
 crates/terlan/src/quality/vm_persistent_actor_performance.rs	implementation	968	900	1000	quality-structure	0.0.9

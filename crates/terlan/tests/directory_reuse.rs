@@ -321,3 +321,129 @@ fn format_checks_preserve_mixed_input_order_and_never_rewrite_files() {
         assert_eq!(fs::read_to_string(root.join(name)).unwrap(), source);
     }
 }
+
+#[test]
+fn check_attributes_instantiations_to_each_source_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src/app");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        dir.path().join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("Box.terl"),
+        "module app.Box.\n\
+         pub struct Box[T] { item: T }.\n\
+         pub constructor Box[T] { (item: T): Box[T] -> Box {item: item} }.\n\
+         pub identity[T](item: T): T -> item.\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("User.terl"),
+        "module app.User.\nimport app.Box.{Box, identity}.\n\
+         pub read(): Box[Int] -> Box(identity(42)).\n",
+    )
+    .unwrap();
+    for workers in ["1", "2"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .env("TERLAN_BUILD_JOBS", workers)
+            .args([
+                "--cache-dir",
+                workers,
+                "check",
+                "src/app/User.terl",
+                "--timings",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        let count = |module: &str, field: &str| {
+            let prefix = format!("terlc timing: typecheck.instantiations: {module} ");
+            let mut rows = log.lines().filter_map(|line| line.strip_prefix(&prefix));
+            let row = rows
+                .next()
+                .unwrap_or_else(|| panic!("missing {prefix}: {log}"));
+            assert!(rows.next().is_none(), "{log}");
+            row.split_whitespace()
+                .find_map(|value| value.strip_prefix(field))
+                .unwrap()
+                .parse::<usize>()
+                .unwrap()
+        };
+        assert!(count("app.Box", "generic_bodies=") > 0, "{log}");
+        assert_eq!(count("app.User", "generic_bodies="), 0, "{log}");
+        assert!(count("app.User", "generic_functions=") > 0, "{log}");
+        assert!(count("app.User", "generic_constructors=") > 0, "{log}");
+        for phase in ["constant-preparation", "import-maps", "type-aliases"] {
+            assert!(
+                log.lines().any(|line| line
+                    .starts_with(&format!("terlc timing: typecheck.{phase}: "))
+                    && line.contains("module=app.User")),
+                "{log}"
+            );
+        }
+    }
+}
+
+#[test]
+fn shared_interfaces_keep_selected_aliases_local_and_refresh_replaced_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src/app");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        dir.path().join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    fs::write(src.join("Main.terl"), "module app.Main.\nimport app.Left.{left}.\nimport app.Right.{right}.\npub pair(): {Int, String} -> {left(), right()}.\n").unwrap();
+    for (consumer, provider, name, literal) in [
+        ("Left", "Numbers", "left", "42"),
+        ("Right", "Text", "right", "\"forty-two\""),
+    ] {
+        fs::write(src.join(format!("{consumer}.terl")), format!(
+            "module app.{consumer}.\nimport app.{provider}.{{Payload as Local}}.\npub {name}(): Local -> {literal}.\n"
+        )).unwrap();
+    }
+    fs::write(
+        src.join("Text.terl"),
+        "module app.Text.\npub type Payload = String.\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("Check.terls"),
+        "import app.Main.{pair}.\nimport std.core.Unit.\nassert(pair() == {42, \"forty-two\"});\nUnit.\n",
+    )
+    .unwrap();
+    for (ty, workers, success) in [
+        ("Int", "1", true),
+        ("String", "2", false),
+        ("Int", "3", true),
+    ] {
+        fs::write(
+            src.join("Numbers.terl"),
+            format!("module app.Numbers.\npub type Payload = {ty}.\n"),
+        )
+        .unwrap();
+        for args in [["check", "src/app/Main.terl"], ["run", "Check.terls"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(dir.path())
+                .env("TERLAN_BUILD_JOBS", workers)
+                .args(args)
+                .args(["--cache-dir", "cache"])
+                .output()
+                .unwrap();
+            let log = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(i32::from(!success)), "{log}");
+            if !success {
+                assert!(
+                    log.contains("Left.terl") && log.contains("type_mismatch"),
+                    "{log}"
+                );
+            }
+        }
+    }
+}

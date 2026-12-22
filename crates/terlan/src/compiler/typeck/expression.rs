@@ -94,7 +94,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) module_aliases: &'a HashMap<String, String>,
     pub(super) file_imports: &'a HashMap<String, String>,
     pub(super) markdown_imports: &'a HashMap<String, String>,
-    pub(super) function_imports: &'a HashMap<String, Vec<ImportedFunctionTarget>>,
+    pub(super) function_imports: &'a FunctionImports,
     pub(super) imported_type_names: &'a HashMap<String, QualifiedTypeName>,
     pub(super) imported_traits: &'a HashMap<String, crate::terlan_hir::ImportedItem>,
     pub(super) constructor_aliases: &'a HashMap<String, QualifiedTypeName>,

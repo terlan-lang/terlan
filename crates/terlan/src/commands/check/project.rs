@@ -183,7 +183,7 @@ pub(super) fn run_with_roots(
                     ),
                     dependencies: collect_syntax_dependency_hashes(
                         &syntax,
-                        &source_graph.interfaces,
+                        source_graph.interfaces(),
                         Some(&file),
                         None,
                     ),

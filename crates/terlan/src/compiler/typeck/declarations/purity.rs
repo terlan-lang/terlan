@@ -326,7 +326,7 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         })
     };
     let mut selected = HashSet::new();
-    for (local_name, targets) in expr_ctx.function_imports {
+    for (local_name, targets) in &expr_ctx.function_imports.by_name {
         for target in targets {
             let Some(interface) = expr_ctx.interface_map.get(&target.module) else {
                 continue;

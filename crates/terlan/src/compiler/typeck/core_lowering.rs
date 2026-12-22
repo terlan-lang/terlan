@@ -60,6 +60,14 @@ pub fn lower_syntax_module_output_to_core(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> CoreModule {
+    lower_with_provider_aliases(module, resolved, None)
+}
+
+pub(crate) fn lower_with_provider_aliases(
+    module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+    providers: Option<&super::ProviderAliases>,
+) -> CoreModule {
     let mut normalized =
         crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
     trait_defaults::providers(&mut normalized);
@@ -78,7 +86,7 @@ pub fn lower_syntax_module_output_to_core(
         imported_aliases,
         aliases,
         ..
-    } = ModuleTypeAliases::resolve(&mut prepared_module, resolved, &import_maps);
+    } = ModuleTypeAliases::resolve(&mut prepared_module, resolved, &import_maps, providers);
     // A default type import names the provider's parent in source (for example
     // `std.http.{Request}`), while its constructor belongs to std.http.Request.
     // Use the resolver's identity before named/default argument expansion;
@@ -94,7 +102,7 @@ pub fn lower_syntax_module_output_to_core(
                     || interface.struct_fields.contains_key(&imported.source_name)
             })
         {
-            import_maps.function_imports.insert(
+            import_maps.function_imports.by_name.insert(
                 local.clone(),
                 vec![ImportedFunctionTarget {
                     module: imported.source_module.clone(),
@@ -107,6 +115,7 @@ pub fn lower_syntax_module_output_to_core(
     }
     core.selected_function_imports = import_maps
         .function_imports
+        .by_name
         .iter()
         .flat_map(|(local_name, targets)| {
             targets.iter().map(|target| CoreSelectedFunctionImport {
@@ -142,7 +151,7 @@ pub fn lower_syntax_module_output_to_core(
         if super::core_intrinsic_lowering::core_primitive_intrinsic(&resolved.name, &name, arity)
             .is_some()
         {
-            import_maps.function_imports.insert(
+            import_maps.function_imports.by_name.insert(
                 name.clone(),
                 vec![ImportedFunctionTarget {
                     module: resolved.name.clone(),
@@ -162,6 +171,7 @@ pub fn lower_syntax_module_output_to_core(
                 if signature.public {
                     import_maps
                         .function_imports
+                        .by_name
                         .entry(format!("{alias}.{name}"))
                         .or_default()
                         .push(ImportedFunctionTarget {
@@ -439,9 +449,9 @@ fn materialize_host_array_arguments(expr: &mut SyntaxExprOutput) {
 /// for aliased imports such as `ceil as round_up`.
 fn canonicalize_core_selected_function_imports(
     module: &mut SyntaxModuleOutput,
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
 ) {
-    if imports.is_empty() && !super::checked_receiver_calls::has_function_values() {
+    if imports.by_name.is_empty() && !super::checked_receiver_calls::has_function_values() {
         return;
     }
 
@@ -490,7 +500,7 @@ fn canonicalize_core_selected_function_imports(
 fn canonicalize_core_selected_import_function(
     params: &mut [crate::terlan_syntax::SyntaxParamOutput],
     clauses: &mut [crate::terlan_syntax::SyntaxFunctionClauseOutput],
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
 ) {
     let bound = params
         .iter()
@@ -506,7 +516,7 @@ fn canonicalize_core_selected_import_function(
 
 fn canonicalize_core_selected_import_clauses(
     clauses: &mut [crate::terlan_syntax::SyntaxFunctionClauseOutput],
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
     bound: &std::collections::HashSet<String>,
 ) {
     for clause in clauses {
@@ -519,7 +529,7 @@ fn canonicalize_core_selected_import_clauses(
 
 fn canonicalize_core_expr_selected_function_imports(
     expr: &mut SyntaxExprOutput,
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
     bound: &std::collections::HashSet<String>,
 ) {
     canonicalize_imports_at_site(expr, imports, bound, None);
@@ -527,7 +537,7 @@ fn canonicalize_core_expr_selected_function_imports(
 
 fn canonicalize_imports_at_site(
     expr: &mut SyntaxExprOutput,
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
     bound: &std::collections::HashSet<String>,
     invoked_arity: Option<usize>,
 ) {
@@ -597,7 +607,7 @@ fn canonicalize_imports_at_site(
             if matches!(callee.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {
                 if let Some(local_name) = callee.text.as_deref() {
                     if !bound.contains(local_name) {
-                        if let Some([target]) = imports.get(local_name).map(Vec::as_slice) {
+                        if let Some([target]) = imports.for_call(local_name, expr.arity) {
                             expr.remote = Some(target.module.clone());
                             callee.text = Some(target.function.clone());
                         }
@@ -651,7 +661,7 @@ fn canonicalize_imports_at_site(
 
 fn canonicalize_core_scoped_clauses(
     clauses: &mut [crate::terlan_syntax::SyntaxClauseOutput],
-    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    imports: &FunctionImports,
     bound: &std::collections::HashSet<String>,
 ) {
     for clause in clauses {

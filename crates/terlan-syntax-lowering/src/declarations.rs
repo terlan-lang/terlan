@@ -568,6 +568,7 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                     fields += 1;
                 }
             }
+            Some(Rule::ConstructorClauseSemicolon) => {}
             Some(Rule::ConstructorClause) => {
                 let mut items = Vec::new();
                 let mut count = 0;
@@ -580,7 +581,7 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                             }
                         }
                         Some(Rule::TypeExpr) => items.push(lower_type(source, item)?),
-                        Some(Rule::AssignmentExpr) => items.push(lower_expression(source, item)?),
+                        Some(Rule::Expr) => items.push(lower_expression(source, item)?),
                         Some(Rule::FunctionBodyArrow) => {}
                         _ => return Err(error(item, "unexpected constructor clause child")),
                     }

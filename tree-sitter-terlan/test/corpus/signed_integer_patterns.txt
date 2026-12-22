@@ -1,0 +1,52 @@
+==================
+Negative integer inside a list and constructor pattern
+==================
+
+module app.Signed.
+accept(n: Int): Bool ->
+    when { Some([42, -7]) <- Some([42, n]) } else { _ -> false };
+    true.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier))))
+    (type_expression
+      (type_identifier))
+    (expression
+      (refutable_expression
+        (refutable_binding
+          (pattern
+            (constructor_pattern
+              (type_identifier)
+              (pattern
+                (list_pattern
+                  (pattern
+                    (number))
+                  (pattern
+                    (number))))))
+          (expression
+            (call_expression
+              (type_identifier)
+              (arguments
+                (argument
+                  (expression
+                    (list_expression
+                      (expression
+                        (number))
+                      (expression
+                        (identifier)))))))))
+        (case_arm
+          (pattern)
+          (expression
+            (identifier)))
+        (expression
+          (identifier))))))
