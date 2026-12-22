@@ -20,7 +20,8 @@ use constructors::{
 };
 mod finite_coverage;
 pub(super) use finite_coverage::{
-    covers_list_partition, has_finite_fields, subtract_finite_pattern, subtract_value_pattern,
+    covers_list_partition, has_finite_fields, product_domain, subtract_finite_pattern,
+    subtract_value_pattern,
 };
 mod string_capture;
 use binary_layout::check_binary_layout_pattern;
@@ -345,7 +346,14 @@ pub(super) fn check_syntax_pattern(
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
     let declared = expected;
-    let expected = apply_subst(&expand_type_aliases(expected, aliases), subst);
+    let mut expected = apply_subst(&expand_type_aliases(expected, aliases), subst);
+    if pattern.kind == SyntaxPatternKind::Tuple {
+        if let Some(product) =
+            ctx.and_then(|ctx| super::constructors::local_opaque_product(&expected, ctx))
+        {
+            expected = product;
+        }
+    }
     if let Some(union) = pattern
         .text
         .as_deref()

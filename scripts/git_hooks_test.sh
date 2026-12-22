@@ -394,6 +394,41 @@ printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
     > "$temporary/early-bindings.log" 2>&1 || status=$?
   test "$status" = 37
 )
+# The local planner owns both checks. A failed entry point must stop
+# before the plan test, and a failed round trip must also block admission.
+cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
+    printf 'preflight:release-control\nshell\n' ;;
+  'run scripts/release_control/scripts/Release.terls -- self-test')
+    echo entry >> release.calls
+    exit "$ENTRY_STATUS" ;;
+  'test scripts/release_control/src/release_control/CandidatePlanTest.terl')
+    echo plan >> release.calls
+    exit 48 ;;
+  *) exit 99 ;;
+esac
+TERLC
+refresh_early_toolchain
+(
+  cd "$temporary/early-bindings"
+  for entry in 47 0; do
+    : > release.calls
+    status=0
+    ENTRY_STATUS=$entry PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
+      bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+      > "$temporary/early-release-$entry.log" 2>&1 || status=$?
+    if [[ "$entry" = 47 ]]; then
+      test "$status" = 47
+      printf '%s\n' entry | cmp - release.calls
+    else
+      test "$status" = 48
+      printf '%s\n' entry plan | cmp - release.calls
+    fi
+  done
+)
 # Both negative API contracts must run before the optimized compiler build.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
 #!/usr/bin/env bash

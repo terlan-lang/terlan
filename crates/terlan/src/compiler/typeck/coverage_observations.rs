@@ -199,7 +199,7 @@ fn analyze_patterns(
     expected: &Type,
     patterns: &[(SyntaxPatternOutput, bool)],
     aliases: &HashMap<String, TypeAlias>,
-    check_tagged_products: bool,
+    check_products: bool,
 ) -> Analysis {
     let expanded = expand_resolved_aliases(expected, aliases);
     let mut remaining = as_exhaustive_union_variants(&expanded);
@@ -214,12 +214,10 @@ fn analyze_patterns(
         reason: None,
         error: None,
     };
-    // A single constructor can still be missed by a guard or a payload
-    // literal. Subtraction can check this without inventing sibling variants.
-    let tagged_product = check_tagged_products
-        && matches!(&expanded, Type::Tuple(items) if matches!(items.first(), Some(Type::LiteralAtom(_))));
-    let keyed_product = check_tagged_products && matches!(&expanded, Type::Map(_));
-    if remaining.len() <= 1 && !tagged_product && !keyed_product && !has_finite_fields(&expanded) {
+    // A tuple pattern can miss a guard or an open scalar field even
+    // when the tuple has no tag or finite alternatives.
+    let product = check_products && matches!(&expanded, Type::Tuple(_) | Type::Map(_));
+    if remaining.len() <= 1 && !product && !has_finite_fields(&expanded) {
         result.reason = Some("finite_domain_not_available");
         return result;
     }

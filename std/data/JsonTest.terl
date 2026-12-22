@@ -382,6 +382,29 @@ pub typed_json_elements_return_scalars(): Bool ->
         and values.at[Bool](3) == Ok(true).
 
 @test
+pub subtree_lookups_support_mutable_receivers_after_matching(): Bool ->
+    let doc = Json.encode({items: [{count: 1}]});
+    when {
+        Ok(items) <- doc.get("items");
+        Ok(item) <- items.at(0)
+    } else {
+        _ -> false
+    };
+    let changed = item.put("count", 2);
+    let nested =
+        case Json.get(doc, "items") {
+            Ok(values) -> values.push(changed);
+            Err(_) -> Json.array()
+        };
+    when {
+        Ok(first) <- nested.at(0);
+        Ok(last) <- nested.at(1)
+    } else {
+        _ -> false
+    };
+    first.get[Int]("count") == Ok(1) and last.get[Int]("count") == Ok(2) and items.length() == Ok(1).
+
+@test
 pub typed_json_reads_preserve_errors(): Bool ->
     let value = Json.encode({name: "Ada", items: [2]});
     when {

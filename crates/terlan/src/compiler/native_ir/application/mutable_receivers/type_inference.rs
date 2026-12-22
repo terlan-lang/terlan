@@ -751,6 +751,15 @@ fn specialized_call_result(
             },
         );
     }
+    // A callee binder is not a nominal type in the caller. If this
+    // partial inference cannot close the result, let specialization bind
+    // the remaining parameters before resolving downstream receivers.
+    if target.generic_params.iter().any(|name| {
+        !substitution.contains_key(name)
+            && contains_generic_parameter(result, std::slice::from_ref(name))
+    }) {
+        return None;
+    }
     Some(substitute(result, &target.generic_params, &substitution))
 }
 

@@ -181,7 +181,6 @@ pub(super) fn check_syntax_module_functions(
                         requires_trait_purity: false,
                     },
                     CallableCheckEnvironment {
-                        alias_names,
                         aliases,
                         expr_ctx,
                         effectful_local_calls: &effectful_local_calls,
@@ -308,7 +307,6 @@ pub(super) fn check_syntax_module_functions(
                         requires_trait_purity,
                     },
                     CallableCheckEnvironment {
-                        alias_names,
                         aliases,
                         expr_ctx,
                         effectful_local_calls: &effectful_local_calls,
@@ -873,7 +871,6 @@ pub(super) fn is_unit_type_text(text: &str) -> bool {
 /// - `scheme`: parsed parameter and return types for the callable.
 /// - `fallback_span`: span used for diagnostics that are not tied to one
 ///   clause.
-/// - `alias_names`: local/imported names that may appear in patterns.
 /// - `aliases`: visible type aliases used for expected/inferred comparison.
 /// - `expr_ctx`: expression inference context.
 /// - `diagnostics`: output diagnostic buffer.
@@ -905,7 +902,6 @@ struct CallableDeclaration<'a> {
 }
 
 struct CallableCheckEnvironment<'a> {
-    alias_names: &'a HashSet<String>,
     aliases: &'a HashMap<String, TypeAlias>,
     expr_ctx: &'a ExprInferContext<'a>,
     effectful_local_calls: &'a HashSet<(String, usize)>,

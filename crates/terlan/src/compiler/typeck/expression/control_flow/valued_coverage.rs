@@ -7,18 +7,19 @@ pub(super) fn domain(
     patterns: &mut [(SyntaxPatternOutput, bool)],
     ctx: &ExprInferContext<'_>,
 ) -> Option<Type> {
+    let product = product_domain(expected, patterns.iter().map(|(pattern, _)| pattern), ctx);
     let mut names = HashSet::new();
     let mut records = false;
     for (pattern, _) in patterns {
         resolve_members(pattern, &mut names, &mut records);
     }
     if names.is_empty() && !records {
-        return None;
+        return product;
     }
     // The scrutinee is in the caller's scope. A private enum has no exported
     // alias, so a global short-name search could pick an unrelated provider
     // before its local members are expanded.
-    let mut ty = expand_type_aliases(expected, ctx.aliases);
+    let mut ty = product.unwrap_or_else(|| expand_type_aliases(expected, ctx.aliases));
     expand_members(&mut ty, &names, ctx);
     Some(ty)
 }

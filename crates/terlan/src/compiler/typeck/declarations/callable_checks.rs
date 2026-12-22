@@ -20,7 +20,6 @@ pub(super) fn check_syntax_callable_clauses(
         requires_trait_purity,
     } = declaration;
     let CallableCheckEnvironment {
-        alias_names,
         aliases,
         expr_ctx,
         effectful_local_calls,
@@ -266,13 +265,21 @@ pub(super) fn check_syntax_callable_clauses(
             resolve_coverage_pattern(pattern, expr_ctx);
         }
     }
-    check_syntax_function_clause_exhaustiveness(
-        callable_name,
-        params.first().map(|param| param.annotation.text.as_str()),
-        params.len(),
-        alias_names,
-        &clause_patterns,
-        aliases,
-        diagnostics,
-    );
+    if let [expected] = scheme.params.as_slice() {
+        let domain = product_domain(
+            expected,
+            clause_patterns
+                .iter()
+                .filter_map(|(patterns, _, _)| patterns.first()),
+            expr_ctx,
+        );
+        check_syntax_function_clause_exhaustiveness(
+            callable_name,
+            expected,
+            domain.as_ref(),
+            &clause_patterns,
+            aliases,
+            diagnostics,
+        );
+    }
 }

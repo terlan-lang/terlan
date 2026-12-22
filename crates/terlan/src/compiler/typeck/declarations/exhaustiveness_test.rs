@@ -16,9 +16,8 @@ fn guarded_function_catchall_cannot_certify_finite_coverage() {
         let mut diagnostics = Vec::new();
         check_syntax_function_clause_exhaustiveness(
             "value",
-            Some("Bool"),
-            1,
-            &HashSet::new(),
+            &Type::Bool,
+            None,
             &[(vec![pattern.clone()], span, guarded)],
             &HashMap::new(),
             &mut diagnostics,

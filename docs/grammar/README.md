@@ -293,6 +293,20 @@ name and arity are visible. External code may use values of the opaque type but
 may not construct, deconstruct, or coerce them through the representation type
 unless public functions expose that behavior.
 
+The defining module can match an opaque tuple directly. A binding retains
+each field's declared type, including type arguments and nested opaque types.
+A client must use the public operations even if it declares an identical tuple.
+
+```terlan
+module geometry.Pair.
+
+pub opaque type Pair = {Int, Int}.
+
+pub sum(pair: Pair): Int ->
+    let {left, right} = pair;
+    left + right.
+```
+
 A constructor with the same name as an opaque type owns calls to that name.
 Inside its own body a one-argument call wraps the representation. Other
 functions in the defining module call the declared constructor, even when

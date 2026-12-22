@@ -131,7 +131,6 @@ pub(super) fn check_trait_impl_methods(
                 requires_trait_purity,
             },
             CallableCheckEnvironment {
-                alias_names: ctx.alias_names,
                 aliases: ctx.aliases,
                 expr_ctx: ctx.expr_ctx,
                 effectful_local_calls: ctx.effectful_local_calls,

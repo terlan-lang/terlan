@@ -463,6 +463,30 @@ pub(super) fn opaque_representations(
         .collect()
 }
 
+/// Only the declaring module has the representation scheme. Project one
+/// product at a time so a binding to a nested opaque value stays nominal.
+pub(super) fn local_opaque_product(ty: &Type, ctx: &ExprInferContext<'_>) -> Option<Type> {
+    let Type::Named { module, name, args } = ty else {
+        return None;
+    };
+    if module
+        .as_deref()
+        .is_some_and(|owner| owner != ctx.current_module)
+    {
+        return None;
+    }
+    let scheme = ctx.opaque_representations.get(name)?;
+    let [product @ Type::Tuple(_)] = scheme.fixed_params.as_slice() else {
+        return None;
+    };
+    let params = &ctx.aliases.get(name)?.params;
+    if params.len() != args.len() {
+        return None;
+    }
+    let mapping = params.iter().copied().zip(args.iter().cloned()).collect();
+    Some(super::substitute_type_vars(product, &mapping))
+}
+
 pub(super) fn infer_opaque_constructor(
     name: &str,
     args: &[Type],

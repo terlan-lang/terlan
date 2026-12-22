@@ -1096,6 +1096,15 @@ if [[ "$hosted_workspace_suite_mode" == only ]]; then
   exit 0
 fi
 
+# The staged snapshot has no candidate commit yet. Exercise the actual
+# release entry point and the plan round trip here. Hosted admission binds
+# the plan to the clean commit with the same compiler.
+if preflight_has release-control; then
+  echo 'pre-commit: release control and candidate plan'
+  "$terlc" run scripts/release_control/scripts/Release.terls -- self-test
+  "$terlc" test scripts/release_control/src/release_control/CandidatePlanTest.terl
+fi
+
 # Native representation changes are cross-cutting: validate all bounded VM
 # source contracts before broad Cargo lanes, then mark them as consumed so
 # directly changed stdlib modules are not executed again by terlan.sh.

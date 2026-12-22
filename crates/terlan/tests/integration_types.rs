@@ -16,6 +16,8 @@ mod list_cons;
 mod literal_diagnostics;
 #[path = "nested_joins.rs"]
 mod nested_joins;
+#[path = "opaque_products.rs"]
+mod opaque_products;
 #[path = "receiver_capabilities.rs"]
 mod receiver_capabilities;
 #[path = "receiver_variables.rs"]

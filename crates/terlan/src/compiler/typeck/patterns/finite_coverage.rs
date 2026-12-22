@@ -30,6 +30,54 @@ impl std::fmt::Display for FiniteCoverageError {
 
 impl std::error::Error for FiniteCoverageError {}
 
+/// Coverage sees the same representation as each product pattern. Follow
+/// only the paths the source actually inspects. The nominal scrutinee and
+/// bindings, including aliases of the whole value, stay unchanged.
+pub(in crate::compiler::typeck) fn product_domain<'a>(
+    expected: &Type,
+    patterns: impl Iterator<Item = &'a SyntaxPatternOutput>,
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
+    if ctx.opaque_representations.is_empty() {
+        return None;
+    }
+    let mut domain = None;
+    for pattern in patterns {
+        if matches!(
+            pattern.kind,
+            SyntaxPatternKind::Tuple | SyntaxPatternKind::Alias | SyntaxPatternKind::Constructor
+        ) {
+            let ty = domain.get_or_insert_with(|| expand_type_aliases(expected, ctx.aliases));
+            project_products(ty, pattern, ctx);
+        }
+    }
+    domain
+}
+
+fn project_products(ty: &mut Type, pattern: &SyntaxPatternOutput, ctx: &ExprInferContext<'_>) {
+    if let Some(inner) = nested_pattern(pattern) {
+        return project_products(ty, inner, ctx);
+    }
+    if let Type::Union(variants) = ty {
+        for variant in variants {
+            project_products(variant, pattern, ctx);
+        }
+        return;
+    }
+    if pattern.kind == SyntaxPatternKind::Tuple {
+        if let Some(product) = super::super::local_opaque_product(ty, ctx) {
+            *ty = product;
+        }
+    }
+    if let Type::Tuple(items) = ty {
+        if let Some((offset, children)) = tuple_children(pattern, items) {
+            for (child, field) in children.iter().zip(&mut items[offset..]) {
+                project_products(field, child, ctx);
+            }
+        }
+    }
+}
+
 /// Identifies finite products that need checking even when their outer type is one tuple.
 pub(in crate::compiler::typeck) fn has_finite_fields(ty: &Type) -> bool {
     match ty {

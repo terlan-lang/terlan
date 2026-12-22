@@ -132,6 +132,7 @@ pub native_lowering_runs_compiler_preflight(): Bool ->
 pub preflight_records_keep_local_and_hosted_ownership_distinct(): Bool ->
     let paths = ["crates/terlan/src/compiler/native_ir.rs"];
     Plan.prefixed_preflight_lanes(paths) == [
+        "preflight:release-control",
         "preflight:compiler-build",
         "preflight:rust-format",
         "preflight:rust-lint-allowances",

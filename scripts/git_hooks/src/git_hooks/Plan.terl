@@ -178,7 +178,7 @@ pub preflight_lanes(paths: List[String]): List[String] ->
     ).
 
 pub prefixed_preflight_lanes(paths: List[String]): List[String] ->
-    prefix_preflight_lanes(preflight_lanes(paths)).
+    ["preflight:release-control" | prefix_preflight_lanes(preflight_lanes(paths))].
 
 /**
  * Removes source gates already owned by the parallel hosted preflight job.
