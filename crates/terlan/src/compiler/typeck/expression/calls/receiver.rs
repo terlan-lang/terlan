@@ -635,7 +635,7 @@ fn infer_trait_receiver_method_call(
                     let type_arguments = expr
                         .type_args
                         .iter()
-                        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+                        .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
                         .collect::<Option<Vec<_>>>();
                     if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
                     {

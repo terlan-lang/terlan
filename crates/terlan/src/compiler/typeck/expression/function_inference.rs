@@ -86,28 +86,57 @@ impl<P> CallFailure<P> {
     }
 }
 
-/// Only a unique declaration with a closed return type supplies recovery
-/// evidence. Never expose the provider's type variables or infer a result
-/// from the partial substitution of a rejected call.
-pub(super) fn recovery_result(scheme: &FunctionScheme) -> Box<Type> {
-    let mut vars = Vec::new();
-    collect_type_vars_in_order(&scheme.ret, &mut vars);
-    Box::new(if vars.is_empty() {
-        scheme.ret.clone()
-    } else {
-        Type::Dynamic
+pub(super) type RejectedCall = CallFailure<Box<Type>>;
+pub(super) type RejectedArgument = CallFailure<(usize, Box<Type>)>;
+
+/// Recover only for a single declaration. Replay independently checked inputs
+/// in isolation, without substitutions from the failing argument or caller.
+pub(super) fn infer_declared_call(
+    scheme: &FunctionScheme,
+    function_name: Option<&str>,
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<Type, RejectedArgument> {
+    infer_function_call(scheme, function_name, args, type_args, ctx, subst).map_err(|failure| {
+        match failure {
+            CallFailure::Call(message) => CallFailure::Call(message),
+            CallFailure::Argument(index, message) => {
+                let result = if closed_result(&scheme.ret) {
+                    scheme.ret.clone()
+                } else {
+                    recovery_result(scheme, &args[..index], type_args, ctx).unwrap_or(Type::Dynamic)
+                };
+                CallFailure::Argument((index, Box::new(result)), message)
+            }
+        }
     })
 }
 
-pub(super) type RejectedCall = CallFailure<Box<Type>>;
+fn closed_result(ty: &Type) -> bool {
+    let mut vars = Vec::new();
+    collect_type_vars_in_order(ty, &mut vars);
+    vars.is_empty()
+}
 
-impl CallFailure<usize> {
-    pub(super) fn rejected(self, scheme: &FunctionScheme) -> RejectedCall {
-        match self {
-            Self::Call(message) => RejectedCall::Call(message),
-            Self::Argument(_, message) => RejectedCall::Argument(recovery_result(scheme), message),
+fn recovery_result(
+    scheme: &FunctionScheme,
+    prefix: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
+    let mut trial = HashMap::new();
+    let first = call_type_var_floor(prefix, type_args, ctx, &trial);
+    let fresh = instantiate_function_scheme_from(scheme, first);
+    bind_explicit_call_type_args(&fresh, None, type_args, ctx, &mut trial).ok()?;
+    for (index, (param, actual)) in fresh.params.iter().zip(prefix).enumerate() {
+        if !defer_call_argument(&fresh, index, ctx) {
+            check_argument(param, actual, ctx, &mut trial).ok()?;
         }
     }
+    let result = apply_subst(&fresh.ret, &trial);
+    closed_result(&result).then_some(result)
 }
 
 impl RejectedCall {

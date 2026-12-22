@@ -8,6 +8,7 @@ mod termination;
 mod type_names;
 mod types;
 mod visit;
+
 pub(crate) use visit::{visit_core_expr_children_mut, visit_core_expr_mut};
 
 pub use function_source::CoreFunctionSource;
@@ -40,6 +41,22 @@ pub(crate) use types::{
     core_type_from_body_variants, core_type_from_text,
 };
 pub use types::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
+
+/// Array[N, T] has a language-defined meaning even when a linked provider
+/// exports an unrelated Array. Explicitly resolved nominal imports already
+/// carry the provider name and local declarations retain lexical priority.
+pub(crate) fn permits_implicit_nominal(name: &str) -> bool {
+    name != "Array"
+}
+
+/// Only argument positions carry const specialization keys. A singleton
+/// return annotation such as `7` still describes an ordinary Int value.
+pub(crate) fn core_type_argument_from_text(text: &str) -> Option<CoreType> {
+    if let Some(value) = crate::terlan_syntax::integer_literals::parse_integer(text.trim()) {
+        return Some(CoreType::Named(format!("$const:{value}")));
+    }
+    core_type_from_text(text)
+}
 
 pub const CORE_IR_SCHEMA: &str = "terlan.core_ir.v1";
 

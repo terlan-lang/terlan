@@ -46,12 +46,12 @@ crates/terlan/src/compiler/syntax/lalrpop_lowering/module/data.rs	implementation
 crates/terlan/src/compiler/syntax/syntax_output/annotations.rs	implementation	919	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	939	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	955	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	988	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/core_ir/types.rs	implementation	980	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/declarations.rs	implementation	932	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	implementation	925	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/signature_loading.rs	implementation	953	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/type_system/interface.rs	implementation	922	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/type_system/interface.rs	implementation	915	900	1000	compiler-structure	0.0.9
 crates/terlan/src/formal_pipeline.rs	implementation	903	900	1000	test-structure	0.0.9
 crates/terlan/src/lsp/backend/navigation.rs	implementation	937	900	1000	lsp-structure	0.0.9
 crates/terlan/src/lsp/hover.rs	implementation	938	900	1000	lsp-structure	0.0.9

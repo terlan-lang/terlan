@@ -148,3 +148,17 @@ fn primitive_helper_imports_do_not_rename_trait_arguments() {
         );
     }
 }
+
+#[test]
+fn explicit_array_providers_survive_exported_signatures() {
+    for import in ["import provider.Array.", "import provider.{Array}."] {
+        let syntax = parse_module_as_syntax_output(&format!(
+            "module sample.Consumer. {import} pub identity(value: Array[Int]): Array[Int] -> value."
+        ))
+        .unwrap();
+        let interface = syntax_module_output_to_interface(&syntax);
+        let signature = &interface.functions[&("identity".into(), 1)];
+        assert_eq!(signature.params[0].annotation, "provider.Array[Int]");
+        assert_eq!(signature.return_type, "provider.Array[Int]");
+    }
+}

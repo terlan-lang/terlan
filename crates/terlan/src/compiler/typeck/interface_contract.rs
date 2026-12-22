@@ -112,7 +112,7 @@ pub(super) fn signature_parameters(
 }
 
 /// Collect only names introduced by the annotation, in source order.
-pub(super) fn receiver_parameters(
+pub(in crate::compiler) fn receiver_parameters(
     receiver: &str,
     names: &HashSet<String>,
     generics: &[String],

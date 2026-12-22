@@ -96,7 +96,9 @@ pub(crate) fn qualify_application_nominal_types(cores: &mut [CoreModule]) {
                         *entry = None;
                     }
                 };
-                add(declaration.to_owned());
+                if crate::terlan_typeck::permits_implicit_nominal(declaration) {
+                    add(declaration.to_owned());
+                }
                 add(format!("{short}.{declaration}"));
                 if short == declaration {
                     add(provider.to_owned());

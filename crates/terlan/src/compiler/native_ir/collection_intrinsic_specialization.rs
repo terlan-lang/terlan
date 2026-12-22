@@ -98,7 +98,7 @@ fn specialize_collection_intrinsic_results_selected(
                 function_types.insert(
                     (core.module.clone(), nominal_type_key(&declaration.name), 0),
                     FunctionSignature {
-                        generic_params: declaration.params.clone(),
+                        generic_params: declaration.parameter_names(),
                         params: Vec::new(),
                         result: body,
                     },

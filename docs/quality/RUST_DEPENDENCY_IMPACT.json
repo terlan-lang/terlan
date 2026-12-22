@@ -839,13 +839,13 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174681,
+      "physical_lines": 174715,
       "rust_files": 502
     },
     {
       "name": "compiler",
-      "physical_lines": 226755,
-      "rust_files": 653
+      "physical_lines": 226850,
+      "rust_files": 654
     },
     {
       "name": "formal_pipeline",
@@ -884,8 +884,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 148496,
-      "rust_files": 710
+      "physical_lines": 148757,
+      "rust_files": 711
     },
     {
       "name": "root:accelerator_contract",
@@ -1366,7 +1366,7 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 68813,
+      "physical_lines": 68827,
       "rust_files": 269
     },
     {

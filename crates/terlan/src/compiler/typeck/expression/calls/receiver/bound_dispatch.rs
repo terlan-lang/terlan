@@ -28,7 +28,7 @@ pub(super) fn infer_current_bound_receiver_call(
         let type_arguments = expr
             .type_args
             .iter()
-            .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+            .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
             .collect::<Option<Vec<_>>>();
         if let Some(type_arguments) = type_arguments {
             let dispatch_owner = crate::terlan_typeck::bound_trait_dispatch_owner(&trait_owner);

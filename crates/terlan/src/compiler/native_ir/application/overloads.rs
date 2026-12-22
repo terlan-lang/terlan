@@ -121,7 +121,7 @@ fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
         for declaration in &core.types {
             if let Some(body) = &declaration.core_body {
                 let alias = AliasBody {
-                    params: declaration.params.clone(),
+                    params: declaration.parameter_names(),
                     body: body.clone(),
                 };
                 aliases.insert(declaration.name.clone(), alias.clone());

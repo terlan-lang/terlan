@@ -50,7 +50,7 @@ fn collect_syntax_type_refs(
         if items.is_empty() {
             if let Some(name) = module_name.rsplit('.').next().filter(|name| {
                 name.starts_with(char::is_uppercase)
-                    && (include_default_imports || !is_prelude_type(name))
+                    && (include_default_imports || !is_prelude_helper(name))
             }) {
                 refs.insert(name.to_string(), module_name.clone());
             }
@@ -60,7 +60,8 @@ fn collect_syntax_type_refs(
                 continue;
             }
             let selected_from_provider = selects_provider_symbols(module_name, *is_selected);
-            if !include_default_imports && !selected_from_provider && is_prelude_type(&item.name) {
+            if !include_default_imports && !selected_from_provider && is_prelude_helper(&item.name)
+            {
                 continue;
             }
             let local_name = item.as_alias.clone().unwrap_or_else(|| item.name.clone());
@@ -354,8 +355,15 @@ fn imported_type_ref_target(
     })
 }
 
-/// Prelude heads retain their language-owned meaning when importing helper modules.
+/// An implicit single export must never shadow a language-owned type.
 pub(super) fn is_prelude_type(name: &str) -> bool {
+    name == "Array" || is_prelude_helper(name)
+}
+
+/// A helper import such as std.collections.List leaves List[T] portable.
+/// Fixed arrays have no such helper. Importing an Array module explicitly
+/// names a nominal provider, which must survive in exported signatures.
+fn is_prelude_helper(name: &str) -> bool {
     matches!(
         name,
         "Bool"
@@ -371,7 +379,6 @@ pub(super) fn is_prelude_type(name: &str) -> bool {
             | "List"
             | "Binary"
             | "Number"
-            | "Array"
             | "Type"
             | "Ast"
             | "Html"

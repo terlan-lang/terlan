@@ -295,18 +295,9 @@ fn binding_inference_mask(module: &str, signature: &FunctionSignature) -> Vec<bo
         .collect()
 }
 
-/// Collects unambiguous short type names from the loaded interface graph.
-///
-/// Inputs:
-/// - `global_aliases`: aliases keyed by fully qualified provider type name.
-///
-/// Output:
-/// - Short names that occur in exactly one provider interface.
-///
-/// Transformation:
-/// - Lets interface signatures parse imported dependency types as named types
-///   before global alias expansion. Ambiguous short names remain unresolved
-///   rather than acquiring whichever provider appears first in a hash map.
+/// Only unambiguous short names can guide parsing of provider annotations.
+/// An unrelated global alias cannot shadow the built-in Array[N, T].
+/// Explicit declarations stay in the interface's own name set.
 pub(crate) fn unique_global_alias_short_names(
     global_aliases: &HashMap<String, TypeAlias>,
 ) -> HashSet<String> {
@@ -319,7 +310,9 @@ pub(crate) fn unique_global_alias_short_names(
     }
     counts
         .into_iter()
-        .filter(|&(_short, count)| count == 1)
+        .filter(|&(short, count)| {
+            count == 1 && crate::terlan_typeck::permits_implicit_nominal(short)
+        })
         .map(|(short, _count)| short.to_string())
         .collect()
 }

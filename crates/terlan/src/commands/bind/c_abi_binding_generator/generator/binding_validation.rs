@@ -135,6 +135,14 @@ pub(super) fn validate_binding_roles(manifest: &CAbiBindingManifest) -> Result<(
     let mut adapter_functions = BTreeSet::new();
     for module in &manifest.modules {
         for function in &module.functions {
+            crate::commands::bind::native_metadata::validate_release(
+                &function.operation,
+                function.role == CAbiFunctionRole::Dispose,
+                matches!(function.resource, CAbiResourcePolicy::DisposeHandle),
+                function.args.len(),
+                &function.returns,
+            )
+            .map_err(|error| error.to_string())?;
             if !public_signatures.insert((
                 module.module.as_str(),
                 function.name.as_str(),

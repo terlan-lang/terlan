@@ -53,3 +53,22 @@ pub(super) fn append_functions<'a>(
             )
         })
 }
+
+/// Worker dispatch follows the role while the consumer reads the resource
+/// policy. A release must mean the same thing on both sides of the boundary.
+pub(super) fn validate_release(
+    operation: &str,
+    dispose_role: bool,
+    dispose_policy: bool,
+    arity: usize,
+    returns: &str,
+) -> Result<(), BoundaryError> {
+    if dispose_role != dispose_policy || (dispose_role && (arity != 1 || returns != "Unit")) {
+        return Err(BoundaryError::message(
+            ErrorDomain::CommandExecution,
+            "validate native release",
+            format!("error[native_bindgen.release_contract]: operation `{operation}` requires matching `dispose` role and `dispose_handle` policy, one handle argument and a Unit result"),
+        ));
+    }
+    Ok(())
+}

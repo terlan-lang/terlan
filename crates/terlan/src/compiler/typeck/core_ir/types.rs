@@ -393,15 +393,7 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
             if let Some((constructor, args)) = core_type_application_parts(application) {
                 return args
                     .into_iter()
-                    // Constant arguments are part of the checked type. Keep
-                    // them before overload selection, even inside another type.
-                    .map(|arg| {
-                        if arg.bytes().all(|byte| byte.is_ascii_digit()) {
-                            Some(CoreType::Named(format!("$const:{arg}")))
-                        } else {
-                            core_type_from_text(arg)
-                        }
-                    })
+                    .map(super::core_type_argument_from_text)
                     .collect::<Option<Vec<_>>>()
                     .map(|args| CoreType::Apply {
                         constructor: constructor.to_string(),

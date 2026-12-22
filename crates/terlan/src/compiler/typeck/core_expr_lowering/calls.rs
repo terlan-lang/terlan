@@ -145,7 +145,7 @@ pub(super) fn core_named_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Optio
 pub(super) fn core_call_type_arguments(expr: &SyntaxExprOutput) -> Option<Vec<CoreType>> {
     expr.type_args
         .iter()
-        .map(|ty| core_type_from_text(&ty.text))
+        .map(|ty| core_type_argument_from_text(&ty.text))
         .collect()
 }
 

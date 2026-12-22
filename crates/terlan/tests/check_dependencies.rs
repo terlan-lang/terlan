@@ -476,8 +476,7 @@ artifact = "terlan-vm"
     }
 }
 
-#[test]
-fn imported_generic_layout_does_not_grant_raw_construction() {
+fn owner_client_packages() -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("client");
     for package in ["owner", "client"] {
@@ -504,6 +503,33 @@ artifact = "library"
         .unwrap();
     }
     fs::write(
+        app.join("Check.terls"),
+        "import client.Use.{answer}.\nimport std.core.Unit.\nassert(answer() == 42);\nUnit.\n",
+    )
+    .unwrap();
+
+    (dir, app)
+}
+
+fn run_client(app: &std::path::Path, valid: bool, context: &str) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(app)
+        .args(["run", "Check.terls", "--cache-dir", "cache"])
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(i32::from(!valid)),
+        "{context}: {error}"
+    );
+    error.into_owned()
+}
+
+#[test]
+fn imported_generic_layout_does_not_grant_raw_construction() {
+    let (dir, app) = owner_client_packages();
+    fs::write(
         dir.path().join("owner/src/owner/Types.terl"),
         r#"module owner.Types.
 pub struct Tagged[T] { tag: T, value: Int }.
@@ -513,12 +539,6 @@ pub constructor Tagged[T] {
 "#,
     )
     .unwrap();
-    fs::write(
-        app.join("Check.terls"),
-        "import client.Use.{answer}.\nimport std.core.Unit.\nassert(answer() == 42);\nUnit.\n",
-    )
-    .unwrap();
-
     // Warm the same package interface with both constructor forms. The
     // consumer may read the exported fields but cannot bypass the increment.
     for (name, body, valid) in [
@@ -543,22 +563,182 @@ pub answer(): Int -> make({local}(true, 40)).value.
             ),
         )
         .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
-            .current_dir(&app)
-            .args(["run", "Check.terls", "--cache-dir", "cache"])
-            .output()
-            .unwrap();
-        let error = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(
-            output.status.code(),
-            Some(i32::from(!valid)),
-            "{body}: {error}"
-        );
+        let error = run_client(&app, valid, body);
         if !valid {
             assert!(
                 error.contains("cannot raw-construct imported struct owner.Types.Tagged"),
                 "{body}: {error}"
             );
         }
+    }
+}
+
+#[test]
+fn fixed_array_extents_survive_calls_across_package_interfaces() {
+    let (dir, app) = owner_client_packages();
+    let declaration = "pair[const N: Int](a: Array[N, Int], b: Array[N, Int]): Array[N, Int] -> b.";
+    fs::write(
+        dir.path().join("owner/src/owner/Types.terl"),
+        format!("module owner.Types.\npub {declaration}\npub fixed(a: Array[2, Int]): Array[2, Int] -> a.\n"),
+    ).unwrap();
+    fs::write(
+        dir.path().join("owner/src/owner/Shadow.terl"),
+        "module owner.Shadow.\npub opaque type Array[T].\npub seed(): Int -> 42.\n",
+    )
+    .unwrap();
+    for (head, call, mismatch) in [
+        ("import owner.Shadow.{seed}.", "#[seed(), 43]", false),
+        (
+            "import owner.Shadow.{seed}.\nimport owner.Types.{pair}.",
+            "pair(#[1, 2], #[seed(), 43])",
+            false,
+        ),
+        ("", "pair[2](#[1, 2], #[42, 43])", false),
+        (
+            "import owner.Types.{pair}.",
+            "pair(#[1, 2], #[42, 43])",
+            false,
+        ),
+        (
+            "import owner.Types.{pair}.",
+            "pair[2](#[1, 2], #[42, 43])",
+            false,
+        ),
+        ("import owner.Types.{fixed}.", "fixed(#[42, 43])", false),
+        ("import owner.Types.{pair}.", "pair(#[1, 2], #[42])", true),
+        ("", "pair(#[1, 2], #[42])", true),
+    ] {
+        let local = if head.is_empty() { declaration } else { "" };
+        fs::write(
+            app.join("src/client/Use.terl"),
+            format!("{head}\nmodule client.Use.\n{local}\npub answer(): Int ->\n    let values = {call};\n    values[0].\n"),
+        ).unwrap();
+        let error = run_client(&app, !mismatch, &format!("{head} {call}"));
+        if mismatch {
+            assert_eq!(error.matches("error[").count(), 1, "{head} {call}: {error}");
+            for expected in ["Use.terl:5:32", "Array[2, Int]", "Array[1, Int]"] {
+                assert!(error.contains(expected), "{head} {call}: {error}");
+            }
+        }
+    }
+}
+
+#[test]
+fn nominal_const_arguments_link_receivers_and_fixed_arrays() {
+    let (dir, app) = owner_client_packages();
+    fs::write(
+        dir.path().join("owner/src/owner/Types.terl"),
+        r#"module owner.Types.
+pub struct Buffer[const N: Int] { payload: Array[N, Int] }.
+pub buffer[const N: Int](payload: Array[N, Int]): Buffer[N] -> Buffer {payload: payload}.
+pub (self: Buffer[Size]) read(): Array[Size, Int] -> self.payload.
+pub same[const N: Int](a: Buffer[N], b: Buffer[N]): Int -> 42.
+pub pair[const N: Int](a: Array[N, Int], b: Array[N, Int]): Array[N, Int] -> b.
+"#,
+    )
+    .unwrap();
+    for (body, rejected) in [
+        ("same(values, buffer(#[3, 4]))", None),
+        (
+            "same(values, buffer(#[3]))",
+            Some(("buffer(#[3])", "2", "1")),
+        ),
+        (
+            "let result = pair(values.read(), #[42, 43]); result[0]",
+            None,
+        ),
+        (
+            "let result = pair(values.read(), #[42]); result[0]",
+            Some(("#[42]", "Array[2, Int]", "Array[1, Int]")),
+        ),
+    ] {
+        let line = format!("    {body}.");
+        fs::write(
+            app.join("src/client/Use.terl"),
+            format!("import owner.Types.{{buffer, read, same, pair}}.\nmodule client.Use.\npub answer(): Int ->\n    let values = buffer(#[1, 2]);\n{line}\n"),
+        ).unwrap();
+        let error = run_client(&app, rejected.is_none(), body);
+        if let Some((arg, expected, actual)) = rejected {
+            let column = line.find(arg).unwrap() + 1;
+            assert_eq!(error.matches("error[").count(), 1, "{body}: {error}");
+            assert!(
+                error.contains("error[type_mismatch]")
+                    && error.contains(&format!("Use.terl:5:{column}")),
+                "{body}: {error}"
+            );
+            assert!(
+                error.lines().any(|line| line
+                    .split_once("expected:")
+                    .is_some_and(|(_, ty)| ty.trim() == expected))
+                    && error.lines().any(|line| line
+                        .split_once("found:")
+                        .is_some_and(|(_, ty)| ty.trim() == actual)),
+                "{body}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn provider_can_transform_a_phantom_role_but_clients_cannot_relabel_it() {
+    let (dir, app) = owner_client_packages();
+    fs::write(
+        dir.path().join("owner/src/owner/Types.terl"),
+        r#"module owner.Types.
+pub struct First { label: Int }.
+pub struct Second { label: Int }.
+pub struct Tagged[A, B, T] { payload: T }.
+pub tagged[T](value: T): Tagged[First, Second, T] -> Tagged {payload: value}.
+pub (self: Tagged[A, B, T]) swapped(): Tagged[B, A, T] -> Tagged {payload: self.payload}.
+pub take(t: Tagged[Second, First, Int]): Int -> t.payload.
+pub repeat(t: Tagged[Second, Second, Int]): Int -> t.payload.
+"#,
+    )
+    .unwrap();
+    for (name, valid) in [("take", true), ("repeat", false)] {
+        fs::write(
+            app.join("src/client/Use.terl"),
+            format!("import owner.Types.{{tagged, swapped, {name}}}.\nmodule client.Use.\npub answer(): Int ->\n    let value = tagged(42).swapped();\n    {name}(value).\n"),
+        ).unwrap();
+        let error = run_client(&app, valid, name);
+        if !valid {
+            assert_eq!(error.matches("error[").count(), 1, "{error}");
+            for expected in [
+                "error[type_mismatch]",
+                "Use.terl:5:12",
+                "owner.Types.Second",
+                "owner.Types.First",
+            ] {
+                assert!(error.contains(expected), "{error}");
+            }
+        }
+    }
+}
+
+#[test]
+fn forwarding_concrete_records_retains_the_return_application() {
+    let (dir, app) = owner_client_packages();
+    fs::write(
+        dir.path().join("owner/src/owner/Types.terl"),
+        r#"module owner.Types.
+pub struct Box[T] { value: T }.
+pub boxed(value: Int): Box[Int] -> Box {value: value}.
+pub unbox(item: Box[Int]): Int -> item.value.
+pub struct Buffer[const N: Int] { payload: Array[N, Int] }.
+pub buffer(payload: Array[2, Int]): Buffer[2] -> Buffer {payload: payload}.
+pub read(item: Buffer[2]): Array[2, Int] -> item.payload.
+"#,
+    )
+    .unwrap();
+    for body in [
+        "let item = boxed(42); unbox(item)",
+        "let item = buffer(#[42, 43]); let values = read(item); values[0]",
+        "let values = read(buffer(#[42, 43])); values[0]",
+    ] {
+        fs::write(
+            app.join("src/client/Use.terl"),
+            format!("import owner.Types.{{boxed, unbox, buffer, read}}.\nmodule client.Use.\npub answer(): Int -> {body}.\n"),
+        ).unwrap();
+        run_client(&app, true, body);
     }
 }

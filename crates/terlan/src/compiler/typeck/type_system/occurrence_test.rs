@@ -1,4 +1,4 @@
-use super::super::{bind_array_size, bind_var};
+use super::super::{bind_var, const_arguments::bind_integer_parameter};
 use super::*;
 use crate::terlan_typeck::test_support::check_syntax_output;
 
@@ -58,9 +58,9 @@ fn long_substitution_paths_and_repeated_size_constraints_terminate() {
     let mut subst = (0..10000).map(|id| (id, Type::Var(id + 1))).collect();
     assert!(occurs(10000, &Type::Var(0), &subst));
     assert!(!occurs(10001, &Type::Var(0), &subst));
-    bind_array_size(10000, Type::Var(0), &mut subst).unwrap();
+    bind_integer_parameter(10000, Type::Var(0), &mut subst).unwrap();
     assert!(!subst.contains_key(&10000));
-    bind_array_size(0, Type::LiteralInt(4), &mut subst).unwrap();
+    bind_integer_parameter(0, Type::LiteralInt(4), &mut subst).unwrap();
     assert_eq!(subst[&10000], Type::LiteralInt(4));
-    assert!(bind_array_size(0, Type::LiteralInt(5), &mut subst).is_err());
+    assert!(bind_integer_parameter(0, Type::LiteralInt(5), &mut subst).is_err());
 }

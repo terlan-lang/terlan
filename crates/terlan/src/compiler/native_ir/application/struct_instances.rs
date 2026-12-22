@@ -90,19 +90,19 @@ pub(super) fn retain(
         // must never become an admitted managed layout. Only applications
         // whose arguments no longer mention this declaration's parameters
         // are concrete struct instances.
+        let parameters = template.parameter_names();
         if args
             .iter()
-            .any(|argument| contains_parameter(argument, &template.params))
+            .any(|argument| contains_parameter(argument, &parameters))
         {
             continue;
         }
         let canonical = super::super::expression::managed_semantic_contract(&application);
-        if args.len() != template.params.len() || !seen.insert(canonical.clone()) {
+        if args.len() != parameters.len() || !seen.insert(canonical.clone()) {
             continue;
         }
         budget.reserve(SpecializationKind::Generic, &cores[*owner].module, 1)?;
-        let values = template
-            .params
+        let values = parameters
             .iter()
             .cloned()
             .zip(args.iter().cloned())
@@ -111,8 +111,7 @@ pub(super) fn retain(
         let Some(body) = &template.core_body else {
             continue;
         };
-        let mut body =
-            super::super::generic_specialization::substitute(body, &template.params, &values);
+        let mut body = super::super::generic_specialization::substitute(body, &parameters, &values);
         let CoreType::Struct { name, fields } = &mut body else {
             continue;
         };

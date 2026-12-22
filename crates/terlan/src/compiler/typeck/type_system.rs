@@ -10,6 +10,8 @@ pub(super) use alias_subtyping::{intersection_operands, is_subtype_with_aliases}
 mod application;
 use application::apply_type_constructor_subst;
 mod builtins;
+mod const_arguments;
+use const_arguments::{unify_array_sizes, unify_type_argument};
 pub(super) mod constructor_projection;
 mod interface;
 mod map_fields;
@@ -400,7 +402,7 @@ pub(super) fn unify(
                 };
             if same_identity && args1.len() == args2.len() {
                 for (a, b) in args1.iter().zip(args2.iter()) {
-                    unify(a, b, subst)?;
+                    unify_type_argument(a, b, subst)?;
                 }
                 Ok(())
             } else {
@@ -680,65 +682,9 @@ fn unify_type_constructor_application(
         subst,
     )?;
     for (expected, actual) in args.iter().zip(&named_args[split..]) {
-        unify(expected, actual, subst)?;
+        unify_type_argument(expected, actual, subst)?;
     }
     Ok(())
-}
-
-/// Unifies the compile-time size component of two array types.
-///
-/// Const-generic parameters deliberately retain their integer singleton value;
-/// ordinary type-variable binding widens integer literals to `Int`, which would
-/// erase the array identity needed by `Array[N, T]`.
-fn unify_array_sizes(
-    left: ArraySize,
-    right: ArraySize,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(), ()> {
-    match (left, right) {
-        (ArraySize::Known(left), ArraySize::Known(right)) if left == right => Ok(()),
-        (ArraySize::Param(left), ArraySize::Param(right)) if left == right => Ok(()),
-        (ArraySize::Param(id), ArraySize::Known(value))
-        | (ArraySize::Known(value), ArraySize::Param(id)) => bind_array_size(
-            id,
-            Type::LiteralInt(i64::try_from(value).map_err(|_| ())?),
-            subst,
-        ),
-        (ArraySize::Param(left), ArraySize::Param(right)) => {
-            bind_array_size(left, Type::Var(right), subst)
-        }
-        (ArraySize::Known(_), ArraySize::Known(_)) => Err(()),
-    }
-}
-
-fn bind_array_size(
-    id: TypeVarId,
-    value: Type,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(), ()> {
-    // Resolve both endpoints before joining them. A second constraint may
-    // revisit the same constant through a different variable chain.
-    let resolve = |mut current: Type| {
-        for _ in 0..=subst.len() {
-            match current {
-                Type::Var(next) => match subst.get(&next) {
-                    Some(bound) => current = bound.clone(),
-                    None => return Ok(current),
-                },
-                Type::LiteralInt(_) => return Ok(current),
-                _ => return Err(()),
-            }
-        }
-        Err(())
-    };
-    match (resolve(Type::Var(id))?, resolve(value)?) {
-        (left, right) if left == right => Ok(()),
-        (Type::Var(key), other) | (other, Type::Var(key)) => {
-            subst.insert(key, other);
-            Ok(())
-        }
-        _ => Err(()),
-    }
 }
 
 /// Binds a type variable to a concrete type.

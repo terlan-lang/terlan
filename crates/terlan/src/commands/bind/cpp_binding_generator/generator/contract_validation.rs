@@ -262,6 +262,13 @@ pub(super) fn validate_manifest<'a>(
         for function in &module.functions {
             validate_terlan_name("function", &function.name)?;
             validate_identifier_path("native operation", &function.operation)?;
+            crate::commands::bind::native_metadata::validate_release(
+                &function.operation,
+                function.role == NativeFunctionRole::Dispose,
+                matches!(function.resource, NativeResourcePolicy::DisposeHandle),
+                function.args.len(),
+                &function.returns,
+            )?;
             validate_argument_defaults(function)?;
             if !operations.insert(function.operation.as_str()) {
                 return Err(

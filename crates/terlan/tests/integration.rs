@@ -24,6 +24,8 @@ mod directory_reuse;
 mod execution_shard_process;
 #[path = "managed_continuation_aot.rs"]
 mod managed_continuation_aot;
+#[path = "native_bindings.rs"]
+mod native_bindings;
 #[path = "provider_closure.rs"]
 mod provider_closure;
 #[path = "string_byte_ranges.rs"]

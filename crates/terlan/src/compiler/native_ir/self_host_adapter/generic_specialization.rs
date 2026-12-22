@@ -671,6 +671,7 @@ pub(super) fn specialize_application(
             }
         }
     }
+    canonical_nominals.retain(|name, _| crate::terlan_typeck::permits_implicit_nominal(name));
     for ambiguous in ambiguous_nominals {
         canonical_nominals.remove(&ambiguous);
     }

@@ -177,7 +177,7 @@ fn nominal_types(cores: &[CoreModule]) -> NominalTypes {
                 continue;
             };
             let ty = NominalType {
-                params: declaration.params.clone(),
+                params: declaration.parameter_names(),
                 body: body.clone(),
                 opaque: declaration.visibility == crate::terlan_typeck::CoreVisibility::Opaque,
             };

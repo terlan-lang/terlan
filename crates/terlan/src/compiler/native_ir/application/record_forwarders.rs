@@ -2,10 +2,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule, CorePattern, CoreRecordExprField};
+use crate::terlan_typeck::{
+    CoreExpr, CoreFunction, CoreModule, CorePattern, CoreRecordExprField, CoreType,
+};
 
 #[derive(Clone)]
-struct RecordForwarder {
+pub(in crate::compiler::native_ir) struct RecordForwarder {
+    result: Option<Box<CoreType>>,
     fields: Vec<(String, bool)>,
     record: String,
 }
@@ -68,7 +71,12 @@ pub(super) fn inline_record_forwarders(cores: &mut [CoreModule]) {
 fn direct_forwarder(function: &CoreFunction) -> Option<DirectForwarder> {
     identity_forwarder(function)
         .then_some(DirectForwarder::Identity)
-        .or_else(|| record_forwarder(function).map(DirectForwarder::Record))
+        // Keep nullary calls observable to source coverage.
+        .or_else(|| {
+            RecordForwarder::recognize(function)
+                .filter(|forwarder| !forwarder.fields.is_empty())
+                .map(DirectForwarder::Record)
+        })
         .or_else(|| call_forwarder(function).map(DirectForwarder::Call))
 }
 
@@ -139,45 +147,80 @@ fn identity_forwarder(function: &CoreFunction) -> bool {
         )
 }
 
-fn record_forwarder(function: &CoreFunction) -> Option<RecordForwarder> {
-    let [clause] = function.clauses.as_slice() else {
-        return None;
-    };
-    if clause.guard.is_some()
-        || clause.core_patterns.len() != function.params.len()
-        || !clause
+impl RecordForwarder {
+    pub(in crate::compiler::native_ir) fn recognize(function: &CoreFunction) -> Option<Self> {
+        let [clause] = function.clauses.as_slice() else {
+            return None;
+        };
+        let CoreExpr::RecordConstruct { name, fields } = clause.body.core_expr.as_ref()? else {
+            return None;
+        };
+        if clause.guard.is_some()
+            || clause.core_patterns.len() != function.params.len()
+            || fields.len() != function.params.len()
+        {
+            return None;
+        }
+        let mut used = HashSet::new();
+        for ((pattern, field), param) in clause
             .core_patterns
             .iter()
+            .zip(fields)
             .zip(&function.params)
-            .all(|(pattern, parameter)| {
-                matches!(pattern, Some(CorePattern::Var(name)) if name == &parameter.name)
-            })
-    {
-        return None;
+        {
+            let (Some(CorePattern::Var(binding)), CoreExpr::Var(value)) = (pattern, &field.value)
+            else {
+                return None;
+            };
+            if binding != &param.name || value != binding || !used.insert(binding) {
+                return None;
+            }
+        }
+        Some(Self {
+            result: function
+                .core_return_type
+                .as_ref()
+                .filter(|ty| matches!(ty, CoreType::Apply { .. }))
+                .cloned()
+                .map(Box::new),
+            fields: fields
+                .iter()
+                .map(|field| (field.key.clone(), field.required))
+                .collect(),
+            record: name.clone(),
+        })
     }
-    let CoreExpr::RecordConstruct { name, fields } = clause.body.core_expr.as_ref()? else {
-        return None;
-    };
-    // A nullary record constructs a value without forwarding any inputs.
-    // Keep the source call so its declaration remains observable to coverage.
-    if fields.is_empty()
-        || fields.len() != function.params.len()
-        || !fields
-            .iter()
-            .zip(&function.params)
-            .all(|(field, parameter)| {
-                matches!(&field.value, CoreExpr::Var(name) if name == &parameter.name)
-            })
-    {
-        return None;
+
+    /// A record literal contains only its owner and fields. Keep its checked
+    /// application so inlining cannot erase type arguments or phantom roles.
+    pub(in crate::compiler::native_ir) fn instantiate(
+        &self,
+        values: impl ExactSizeIterator<Item = CoreExpr>,
+        specialize: impl FnOnce(&CoreType) -> CoreType,
+    ) -> CoreExpr {
+        debug_assert_eq!(self.fields.len(), values.len());
+        let record = CoreExpr::RecordConstruct {
+            name: self.record.clone(),
+            fields: self
+                .fields
+                .iter()
+                .cloned()
+                .zip(values)
+                .map(|((key, required), value)| CoreRecordExprField {
+                    key,
+                    required,
+                    value,
+                })
+                .collect(),
+        };
+        match self.result.as_deref() {
+            Some(result) => CoreExpr::Cast {
+                expr: Box::new(record),
+                target_type: specialize(result),
+            },
+            None => record,
+        }
     }
-    Some(RecordForwarder {
-        fields: fields
-            .iter()
-            .map(|field| (field.key.clone(), field.required))
-            .collect(),
-        record: name.clone(),
-    })
 }
 
 fn rewrite(
@@ -203,20 +246,9 @@ fn rewrite(
                     .into_iter()
                     .next()
                     .expect("identity forwarders have exactly one argument"),
-                DirectForwarder::Record(forwarder) => CoreExpr::RecordConstruct {
-                    name: forwarder.record.clone(),
-                    fields: forwarder
-                        .fields
-                        .iter()
-                        .cloned()
-                        .zip(values)
-                        .map(|((key, required), value)| CoreRecordExprField {
-                            key,
-                            required,
-                            value,
-                        })
-                        .collect(),
-                },
+                DirectForwarder::Record(forwarder) => {
+                    forwarder.instantiate(values.into_iter(), CoreType::clone)
+                }
                 DirectForwarder::Call(_) => unreachable!("resolved forwarders terminate at values"),
             };
         }

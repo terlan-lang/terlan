@@ -123,7 +123,7 @@ pub(super) fn checked_receiver_overload(
     let type_arguments = expr
         .type_args
         .iter()
-        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+        .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
         .collect::<Option<Vec<_>>>()?;
     let arguments = checked_key_callback_arguments(expr, args, 0, ctx, subst);
     let mut call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(

@@ -111,7 +111,7 @@ pub(super) fn resolve_const_generic_arguments(
 
     let mut diagnostics = Vec::new();
     for declaration in &mut module.declarations {
-        let in_scope = declaration_const_params(&declaration.payload);
+        let in_scope = declaration_const_params(&declaration.payload, &type_specs, evaluator);
         visit_declaration_type_texts_mut(&mut declaration.payload, |ty| {
             match rewrite_const_generic_type_text(
                 &ty.text,
@@ -306,8 +306,10 @@ pub(super) fn const_generic_params(params: &[String]) -> Vec<Option<ConstGeneric
         .collect()
 }
 
-pub(super) fn declaration_const_params(
+fn declaration_const_params(
     payload: &SyntaxDeclarationPayload,
+    specs: &HashMap<String, Vec<Option<ConstGenericParam>>>,
+    evaluator: &Evaluator,
 ) -> HashMap<String, String> {
     let params = match payload {
         SyntaxDeclarationPayload::Type { params, .. }
@@ -318,11 +320,40 @@ pub(super) fn declaration_const_params(
         | SyntaxDeclarationPayload::TraitImpl { generic_params, .. } => generic_params,
         _ => return HashMap::new(),
     };
-    const_generic_params(params)
+    let mut scope = const_generic_params(params)
         .into_iter()
         .flatten()
         .map(|param| (param.name, param.kind))
-        .collect()
+        .collect::<HashMap<_, _>>();
+    // Methods inherit omitted parameters from the receiver. Look up their
+    // kinds by position, even when the method renames the owner's parameter.
+    let SyntaxDeclarationPayload::Method { receiver, .. } = payload else {
+        return scope;
+    };
+    let text = &receiver.annotation.text;
+    let Some((owner, args)) = crate::terlan_typeck::type_system::parser::split_named_type(text)
+    else {
+        return scope;
+    };
+    let Some(slots) = specs
+        .get(owner)
+        .filter(|slots| slots.iter().any(Option::is_some))
+    else {
+        return scope;
+    };
+    let names = specs.keys().cloned().collect();
+    let inherited =
+        crate::terlan_typeck::interface_contract::receiver_parameters(text, &names, params);
+    for (argument, slot) in split_top_level_const_args(&args).into_iter().zip(slots) {
+        let Some(slot) = slot else { continue };
+        if inherited.contains(&argument)
+            && !evaluator.values.contains_key(&argument)
+            && !evaluator.definitions.contains_key(&argument)
+        {
+            scope.entry(argument).or_insert_with(|| slot.kind.clone());
+        }
+    }
+    scope
 }
 
 pub(super) fn visit_declaration_type_texts_mut(

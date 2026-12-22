@@ -392,6 +392,9 @@ fn imported_native_package_alias(
     if aliases.contains_key(&local) {
         return Ok(Some(local));
     }
+    if !crate::terlan_typeck::permits_implicit_nominal(name) {
+        return Ok(None);
+    }
     let mut matches = imports
         .iter()
         .map(|import| format!("{import}.{name}"))

@@ -78,9 +78,9 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(Type, &'a FunctionScheme), RejectedCall> {
+) -> Result<(Type, &'a FunctionScheme), RejectedArgument> {
     if schemes.len() == 1 {
-        return infer_function_call(
+        return infer_declared_call(
             &schemes[0],
             Some(function_name),
             arg_types,
@@ -88,8 +88,7 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
             ctx,
             subst,
         )
-        .map(|ty| (ty, &schemes[0]))
-        .map_err(|failure| failure.rejected(&schemes[0]));
+        .map(|ty| (ty, &schemes[0]));
     }
 
     let mut matches = Vec::new();
@@ -194,7 +193,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
             )
             .into());
         };
-        return infer_function_call(
+        return infer_declared_call(
             &scheme,
             Some(display_name),
             arg_types,
@@ -204,10 +203,8 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
         )
         .map(|ty| Some((ty, signature)))
         .map_err(|failure| match failure {
-            CallFailure::Argument(index, message) => match signature.params.get(index) {
-                Some(param) => {
-                    CallFailure::Argument((index, param, recovery_result(&scheme)), message)
-                }
+            CallFailure::Argument((index, result), message) => match signature.params.get(index) {
+                Some(param) => CallFailure::Argument((index, param, result), message),
                 None => CallFailure::Call(message),
             },
             CallFailure::Call(message) => CallFailure::Call(message),

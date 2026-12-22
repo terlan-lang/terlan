@@ -1,5 +1,26 @@
 use super::*;
 
+fn report_local(
+    failure: RejectedArgument,
+    arguments: SyntaxCallArguments<'_>,
+    symbol: Option<&FunctionSymbol>,
+    errors: &mut Vec<String>,
+) -> Type {
+    match failure {
+        CallFailure::Call(message) => {
+            errors.push(message);
+            Type::Dynamic
+        }
+        CallFailure::Argument((slot, result), message) => {
+            let name = symbol
+                .and_then(|s| s.params.get(slot))
+                .map(|p| p.name.as_str());
+            errors.push(arguments.argument_error(slot, name, message));
+            *result
+        }
+    }
+}
+
 /// Infers a local named call.
 ///
 /// Inputs:
@@ -106,7 +127,7 @@ pub(super) fn infer_syntax_local_call(
                     ctx,
                     subst,
                 );
-                match infer_function_call(
+                match infer_declared_call(
                     &scheme,
                     Some(function_name),
                     &effective_arg_types,
@@ -118,7 +139,7 @@ pub(super) fn infer_syntax_local_call(
                         call_observations::local(ctx.current_module, function_name, &scheme);
                         return ty;
                     }
-                    Err(failure) => return failure.rejected(&scheme).report(errors, None),
+                    Err(failure) => return report_local(failure, arguments, Some(symbol), errors),
                 }
             }
         }
@@ -164,7 +185,7 @@ pub(super) fn infer_syntax_local_call(
                 call_observations::local(ctx.current_module, function_name, scheme);
                 return ty;
             }
-            Err(failure) => return failure.report(errors, None),
+            Err(failure) => return report_local(failure, arguments, exact_local_symbol, errors),
         }
     }
 
@@ -173,7 +194,7 @@ pub(super) fn infer_syntax_local_call(
         .get(&(function_name.to_string(), effective_arg_types.len()))
     {
         if let Some(scheme) = local_symbol_scheme(symbol, ctx) {
-            match infer_function_call(
+            match infer_declared_call(
                 &scheme,
                 Some(function_name),
                 &effective_arg_types,
@@ -185,7 +206,7 @@ pub(super) fn infer_syntax_local_call(
                     call_observations::local(ctx.current_module, function_name, &scheme);
                     return ty;
                 }
-                Err(failure) => return failure.rejected(&scheme).report(errors, None),
+                Err(failure) => return report_local(failure, arguments, Some(symbol), errors),
             }
         }
     }

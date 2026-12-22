@@ -214,7 +214,7 @@ fn check(
     let type_arguments = arguments
         .type_args
         .iter()
-        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+        .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| format!("cannot lower type arguments for `{method}`"))?;
     let mut call = ReceiverCall::new(

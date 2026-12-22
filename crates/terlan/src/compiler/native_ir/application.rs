@@ -41,7 +41,7 @@ pub(crate) use overloads::resolve_selected_imports;
 pub(in crate::compiler::native_ir) use overloads::{
     receiver_type_evidence, take_receiver_type_evidence,
 };
-mod record_forwarders;
+pub(super) mod record_forwarders;
 mod remote_calls;
 mod source_constructors;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
