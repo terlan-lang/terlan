@@ -186,6 +186,19 @@ env -u CARGO_PROFILE_DEV_DEBUG EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=unset \
 CARGO_PROFILE_DEV_DEBUG=1 EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=1 \
   bash "$driver" check > "$temporary/debug-explicit.log" 2>&1
 
+# Changing the worker budget must reach the staged checker even after a hit.
+(
+  unset TERLAN_TEST_THREADS TERLAN_BUILD_JOBS RUST_TEST_THREADS
+  export TERLAN_TEST_THREADS=1 TERLAN_BUILD_JOBS=1 RUST_TEST_THREADS=1
+  bash "$driver" check > "$temporary/serial.log" 2>&1
+  bash "$driver" check > "$temporary/serial-retry.log" 2>&1
+  grep -Fq 'reuse passed staged tree' "$temporary/serial-retry.log"
+  for setting in TERLAN_TEST_THREADS TERLAN_BUILD_JOBS RUST_TEST_THREADS; do
+    env "$setting=3" bash "$driver" check > "$temporary/$setting.log" 2>&1
+    grep -Fq 'validating staged tree' "$temporary/$setting.log"
+  done
+)
+
 # A good working copy cannot hide a broken staged candidate.
 printf 'bad\n' > tracked.txt
 git add tracked.txt
@@ -585,6 +598,7 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
 refresh_early_toolchain
 (
   cd "$temporary/early-bindings"
+  unset TERLAN_TEST_THREADS
   calls="$temporary/early-rust-cache.calls"
   : > "$calls"
   PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_ORDER_CALLS="$calls" \
@@ -602,6 +616,11 @@ refresh_early_toolchain
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/early-rust-cache-forced.log" 2>&1
   test "$(wc -l < "$calls")" = 2
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_ORDER_CALLS="$calls" \
+    TERLAN_TEST_THREADS=2 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/early-rust-cache-thread-change.log" 2>&1
+  test "$(wc -l < "$calls")" = 3
 )
 # Hosted compiler CI builds the candidate once, then lets the canonical
 # disjoint suites own Rust execution without replaying focused lanes.

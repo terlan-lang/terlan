@@ -1039,6 +1039,11 @@ rust_lane_key() {
     printf '%s\n%s\n' \
       "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-<default>}" \
       "CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-<default>}"
+    # Unset selects automatic scheduling. Explicit values own separate results.
+    printf '%s\0' \
+      "TERLAN_TEST_THREADS=${TERLAN_TEST_THREADS+set:}${TERLAN_TEST_THREADS-}" \
+      "TERLAN_BUILD_JOBS=${TERLAN_BUILD_JOBS+set:}${TERLAN_BUILD_JOBS-}" \
+      "RUST_TEST_THREADS=${RUST_TEST_THREADS+set:}${RUST_TEST_THREADS-}"
     cargo -Vv
     rustc -Vv
   } | git hash-object --stdin

@@ -88,3 +88,48 @@ fn completion_requires_exact_input_scope_and_launch_records() {
     assert!(validate_completion(&valid, "certificate", "other-context", &launches).is_err());
     assert!(validate_completion(&valid, "certificate", "context", &[]).is_err());
 }
+
+#[test]
+fn cli_budget_respects_nested_builds_and_explicit_thread_settings() {
+    let budget = |host, tests: Option<&str>, jobs: Option<&str>| {
+        let entries = [("TERLAN_TEST_THREADS", tests), ("TERLAN_BUILD_JOBS", jobs)]
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.into(), value?.into())));
+        let environment = ExecutionEnvironment::from_entries(entries, Path::new(".")).unwrap();
+        let threads =
+            crate::local_concurrency::test_thread_count(environment.value("TERLAN_TEST_THREADS"));
+        cli_threads(&environment, threads, host)
+    };
+    assert_eq!(budget(1, None, None), 1);
+    assert_eq!(budget(2, None, None), 2);
+    assert_eq!(budget(32, None, None), 3);
+    assert_eq!(budget(4, None, Some("2")), 2);
+    assert_eq!(budget(2, None, Some("8")), 1);
+    for invalid in ["", "bad", "0"] {
+        assert_eq!(budget(16, None, Some(invalid)), 1);
+        assert_eq!(budget(16, Some(invalid), None), 1);
+    }
+    assert_eq!(budget(8, Some("1"), None), 1);
+    assert_eq!(budget(8, Some("5"), None), 5);
+}
+
+#[test]
+fn automatic_threads_are_exclusive_to_the_compiler_cli_targets() {
+    for (package, kind, name, expected) in [
+        ("terlan", "test", "integration", 3),
+        ("terlan", "test", "integration_types", 3),
+        ("terlan", "test", "other", 1),
+        ("support", "test", "integration", 1),
+        ("terlan", "lib", "integration", 1),
+    ] {
+        let target = json!({"package":package,"kind":kind,"target":name});
+        assert_eq!(
+            target_threads(&target, &json!(1), &json!(3)).unwrap(),
+            expected
+        );
+        assert_eq!(target_threads(&target, &json!(4), &json!(4)).unwrap(), 4);
+        for invalid in [Value::Null, json!(0), json!(4)] {
+            assert!(target_threads(&target, &json!(1), &invalid).is_err());
+        }
+    }
+}

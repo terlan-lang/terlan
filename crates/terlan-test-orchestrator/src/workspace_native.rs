@@ -17,6 +17,62 @@ struct ExpectedOwner {
     delegated: bool,
 }
 
+// The two compiler CLI targets use separate temporary projects and child
+// processes. Library and support tests may mutate process-wide state.
+const MAX_CLI_THREADS: usize = 3;
+
+fn cli_threads(environment: &ExecutionEnvironment, threads: usize, available: usize) -> usize {
+    if environment.value("TERLAN_TEST_THREADS").is_some() || threads != 1 {
+        return threads;
+    }
+    let jobs = match environment.value("TERLAN_BUILD_JOBS") {
+        None => 1,
+        Some(value) => match value.to_str().and_then(|text| text.parse::<usize>().ok()) {
+            Some(count) if count > 0 => count,
+            _ => return threads,
+        },
+    };
+    (available / jobs).clamp(1, MAX_CLI_THREADS)
+}
+
+/// Use the same target identity and bounds at launch, closeout and replay.
+pub(super) fn target_threads(
+    target: &Value,
+    default: &Value,
+    cli: &Value,
+) -> Result<u64, PhaseFailure> {
+    let count = |value: &Value| {
+        value
+            .as_u64()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| failure("invalid workspace thread count"))
+    };
+    let (default, cli) = (count(default)?, count(cli)?);
+    if default != cli && (default != 1 || cli > MAX_CLI_THREADS as u64) {
+        return Err(failure("invalid compiler integration thread budget"));
+    }
+    let compiler_cli = target["package"] == "terlan"
+        && target["kind"] == "test"
+        && matches!(
+            target["target"].as_str(),
+            Some("integration" | "integration_types")
+        );
+    Ok(if compiler_cli { cli } else { default })
+}
+
+/// A completion must match the admitted target's worker budget.
+pub(super) fn validate_threads(
+    record: &Value,
+    default: &Value,
+    cli: &Value,
+) -> Result<(), PhaseFailure> {
+    let expected = target_threads(&record["target"], default, cli)?;
+    if record["completion"]["test_threads"] != expected {
+        return Err(failure("workspace target used an unexpected thread count"));
+    }
+    Ok(())
+}
+
 /// Preserves Cargo's native execution context; doctests have a separate unmodified Cargo owner.
 pub(super) fn run(
     phase: &TestPhase,
@@ -60,7 +116,10 @@ fn run_registered(
 ) -> Result<TestEvidence, PhaseFailure> {
     let root = home::env::Env::current_dir(environment).map_err(failure)?;
     let directory = registry.path().to_path_buf();
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    let cli = cli_threads(environment, threads, available);
     let context = json!({"schema":"terlan.workspace-native-context.v1", "root":root,
+        "cli_threads":cli,
         "threads":threads, "timeout_seconds":crate::phase_timeout(environment).as_secs(), "main_harness":tools.3});
     write_new(&directory.join("context.json"), &context)?;
     let (_, context_identity) = read_json(&directory.join("context.json"), control)?;
@@ -179,13 +238,17 @@ fn run_registered(
             )?;
         }
         nested_process_launch_count += launches.len();
-        records.push(json!({"target":declaration.json(), "executable_binding":owner.binding.json(), "completion":completion, "delegated_main":owner.delegated}));
+        let record = json!({"target":declaration.json(), "executable_binding":owner.binding.json(), "completion":completion, "delegated_main":owner.delegated});
+        if !owner.delegated {
+            validate_threads(&record, &context["threads"], &context["cli_threads"])?;
+        }
+        records.push(record);
     }
     if total_passed == 0 {
         return Err(failure("workspace native owner executed no tests"));
     }
     Ok(TestEvidence(
-        json!({"scope":"cargo-native-libtest-records-v1", "passed":total_passed,
+        json!({"scope":"cargo-native-libtest-records-v1", "passed":total_passed, "cli_threads":cli,
         "nested_process_launch_count":nested_process_launch_count, "delegated_main_harnesses":delegated_count, "targets":records}),
     ))
 }

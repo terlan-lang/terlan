@@ -40,12 +40,17 @@ pub(super) fn inventory(report: &Value) -> Result<Vec<Target>, PhaseFailure> {
         .map(|phase| {
             phase["test_execution"]["targets"]
                 .as_array()
+                .map(|targets| {
+                    targets
+                        .iter()
+                        .map(|target| (target, &phase["test_execution"]["cli_threads"]))
+                })
                 .ok_or_else(|| failure("missing native targets"))
         })
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .flatten();
-    for row in rows {
+    for (row, cli_threads) in rows {
         if row["delegated_main"] == true {
             continue;
         }
@@ -56,6 +61,7 @@ pub(super) fn inventory(report: &Value) -> Result<Vec<Target>, PhaseFailure> {
             return Err(failure("duplicate native target coverage"));
         }
         let completion = &row["completion"];
+        crate::workspace_native::validate_threads(row, &report["test_threads"], cli_threads)?;
         let launches = completion["launches"]
             .as_array()
             .ok_or_else(|| failure("missing native launches"))?;

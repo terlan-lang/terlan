@@ -163,7 +163,15 @@ fn fixture() -> Fixture {
     write(
         root,
         "terlan/tests/integration_types.rs",
-        "#[test] fn types() { terlan::record(\"terlan-integration-types\"); }\n",
+        r#"#[test]
+fn types() {
+    terlan::record("terlan-integration-types");
+    let path = std::path::PathBuf::from(std::env::var_os("TERLAN_FIXTURE_RECORD").unwrap());
+    let mut arguments = std::env::args();
+    assert!(arguments.any(|arg| arg == "--test-threads"));
+    std::fs::write(path.with_extension("threads"), arguments.next().unwrap()).unwrap();
+}
+"#,
     );
     write(
         root,
@@ -340,6 +348,35 @@ fn make_reuses_live_coverage_and_rejects_uncovered_or_changed_requests() {
         "cargo"
     ])));
     assert!(run(&mut command(root, root.join("target/driver"))));
+    let suite: Value =
+        serde_json::from_slice(&fs::read(root.join("target/quality/suite.json")).unwrap()).unwrap();
+    let actual = fs::read_to_string(root.join("target/bodies.threads"))
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let targets = suite["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|phase| phase["test_execution"]["targets"].as_array())
+        .flatten();
+    let recorded = targets
+        .filter(|row| row["target"]["kind"] == "test")
+        .map(|row| {
+            let target = &row["target"];
+            let key = (
+                target["package"].as_str().unwrap(),
+                target["target"].as_str().unwrap(),
+            );
+            (key, &row["completion"]["test_threads"])
+        })
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(recorded[&("terlan", "integration_types")], actual);
+    assert_eq!(recorded[&("terlan", "integration")], actual);
+    assert_eq!(
+        recorded[&("support", "integration")],
+        &suite["test_threads"]
+    );
     let bodies = fs::read(root.join("target/bodies.txt")).unwrap();
     assert!(String::from_utf8_lossy(&bodies).lines().count() >= 4);
     let positive = coverage(root, "gates");

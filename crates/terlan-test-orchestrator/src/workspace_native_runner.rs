@@ -171,7 +171,20 @@ fn execute(arguments: Vec<OsString>) -> Result<(), PhaseFailure> {
     declaration.verify(control)?;
     let mut command = environment.command(&binding.verify_program("workspace-harness", control)?);
     let result_log = directory.join(format!("{key}.libtest.log"));
-    command.args(rest).arg("--logfile").arg(&result_log);
+    let effective = crate::workspace_native::target_threads(
+        &declaration.json(),
+        &context["threads"],
+        &context["cli_threads"],
+    )?;
+    // The Cargo arguments above must match the declared defaults exactly.
+    // Only the admitted compiler targets can use the separate CLI budget.
+    let mut arguments = expected_arguments;
+    arguments[1] = effective.to_string();
+    if effective != threads && environment.value("TERLAN_BUILD_JOBS").is_none() {
+        command.env("TERLAN_BUILD_JOBS", "1");
+    }
+    let environment_identity = crate::execution_environment::identity(&command);
+    command.args(arguments).arg("--logfile").arg(&result_log);
     let output = control
         .capture_stdout_observed(
             &mut command,
@@ -208,7 +221,7 @@ fn execute(arguments: Vec<OsString>) -> Result<(), PhaseFailure> {
         &directory.join(format!("{key}.complete.json")),
         &json!({
             "schema":"terlan.workspace-native-completion.v1", "decision":"pass", "certificate_identity":certificate_identity,
-            "context_identity":context_identity, "environment_identity":crate::execution_environment::identity(&environment.command(&declaration.executable)),
+            "context_identity":context_identity, "environment_identity":environment_identity, "test_threads":effective,
             "launches":launches, "test_execution":evidence.json(), "passed_names":expected.passed,
         }),
     )

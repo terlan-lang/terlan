@@ -89,6 +89,11 @@ validation_key="$({
     "CARGO_HOME=${CARGO_HOME:-<default>}" \
     "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-<default>}" \
     "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-<default>}"
+  # Unset selects automatic scheduling. Explicit values own separate results.
+  printf '%s\0' \
+    "TERLAN_TEST_THREADS=${TERLAN_TEST_THREADS+set:}${TERLAN_TEST_THREADS-}" \
+    "TERLAN_BUILD_JOBS=${TERLAN_BUILD_JOBS+set:}${TERLAN_BUILD_JOBS-}" \
+    "RUST_TEST_THREADS=${RUST_TEST_THREADS+set:}${RUST_TEST_THREADS-}"
   for executable in "$(command -v cargo)" "$(command -v rustc)"; do
     printf '%s:%s\n' "$executable" "$(git hash-object "$executable")"
   done

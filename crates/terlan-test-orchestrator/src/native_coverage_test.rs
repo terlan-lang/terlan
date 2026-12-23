@@ -4,11 +4,11 @@ fn report() -> Value {
     let names = json!(["integration::first", "integration::second"]);
     let identity = ExpectedTests::native_names(&names).unwrap().identity();
     let binding = json!({"verified":true,"before":[{"role":"workspace-harness","bytes":10}],"after":[{"role":"workspace-harness","bytes":10}]});
-    let completion = json!({"schema":"terlan.workspace-native-completion.v1","decision":"pass",
+    let completion = json!({"test_threads":3, "schema":"terlan.workspace-native-completion.v1","decision":"pass",
         "certificate_identity":"certificate","context_identity":"context","launches":[{"role":"run","pid":5}],
         "passed_names":names,"test_execution":{"scope":"admitted-libtest-records-v1","passed":2,"ignored":0,"filtered":0,"selection_identity_sha256":identity}});
-    json!({"phases":[{"executor":"cargo-native-harnesses","outcome":"passed","test_execution":{
-        "scope":"cargo-native-libtest-records-v1","targets":[{"delegated_main":false,
+    json!({"test_threads":1,"phases":[{"executor":"cargo-native-harnesses","outcome":"passed","test_execution":{
+        "scope":"cargo-native-libtest-records-v1","cli_threads":3,"targets":[{"delegated_main":false,
             "target":{"package":"terlan","kind":"test","target":"integration"},"executable_binding":binding,"completion":completion}]}}]})
 }
 
@@ -81,5 +81,18 @@ fn native_coverage_rejects_missing_duplicate_changed_or_forged_name_evidence() {
         .as_array_mut()
         .unwrap();
     targets.push(targets[0].clone());
+    assert!(inventory(&changed).is_err());
+}
+
+#[test]
+fn coverage_rejects_mismatched_target_concurrency() {
+    for invalid in [Value::Null, json!(0), json!(1), json!(4)] {
+        let mut changed = report();
+        changed["phases"][0]["test_execution"]["targets"][0]["completion"]["test_threads"] =
+            invalid;
+        assert!(inventory(&changed).is_err());
+    }
+    let mut changed = report();
+    changed["phases"][0]["test_execution"]["targets"][0]["target"]["package"] = json!("support");
     assert!(inventory(&changed).is_err());
 }
