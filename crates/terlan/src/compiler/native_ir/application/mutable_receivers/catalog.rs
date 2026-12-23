@@ -48,6 +48,13 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
             }) else {
                 continue;
             };
+            // Dispatch on the checked receiver. Its synthetic storage binders
+            // are meaningful only after an implementation has been selected.
+            let receiver = function
+                .trait_method
+                .as_ref()
+                .and_then(|method| method.receiver_domain.clone())
+                .unwrap_or(receiver);
             let receiver_storage = receiver_storage_type(&receiver, types);
             let target = ReceiverTarget {
                 module: core.module.clone(),

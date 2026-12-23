@@ -640,6 +640,7 @@ fn infer_trait_receiver_method_call(
                     if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
                     {
                         let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
+                            receiver_domain: None,
                             has_receiver: true,
                             trait_name: selected.dispatch_trait_name.clone(),
                             type_args: dispatch_args,

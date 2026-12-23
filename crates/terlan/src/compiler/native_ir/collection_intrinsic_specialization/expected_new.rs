@@ -122,7 +122,19 @@ pub(super) fn specialize_expected_collection_new(
     functions: &FunctionTypes,
     module: &str,
 ) {
-    let resolved = nominal_type(functions, module, expected);
+    // Only structural consumers need a layout. In particular, a call's
+    // result constrains the callee's generic arguments by declaration.
+    // Projecting Ticket[Row] to String here can rewrite an unrelated
+    // nested constructor argument to that type before unification.
+    let resolved = match expr {
+        CoreExpr::Call { .. }
+        | CoreExpr::RemoteCall { .. }
+        | CoreExpr::Let { .. }
+        | CoreExpr::Case { .. }
+        | CoreExpr::If { .. }
+        | CoreExpr::Cast { .. } => None,
+        _ => nominal_type(functions, module, expected),
+    };
     let expected = resolved.as_deref().unwrap_or(expected);
     match expr {
         CoreExpr::Intrinsic(call)
@@ -329,7 +341,14 @@ pub(super) fn specialize_expected_collection_new(
             ) || (matches!(expected, CoreType::String | CoreType::Binary)
                 && contextual_text_literal(expr))
             {
-                *target_type = expected.clone();
+                // Fields need the instantiated layout, but the enclosing cast
+                // still identifies its owner for generic call specialization.
+                // Never infer an owner from a matching layout alone.
+                let retains_owner = matches!(target_type, CoreType::Apply { .. })
+                    && nominal_type(functions, module, target_type).as_deref() == Some(expected);
+                if !retains_owner {
+                    *target_type = expected.clone();
+                }
             }
             specialize_cast_input(expr, expected, functions, module);
             // This pass runs before and after instantiation. Reapplying the

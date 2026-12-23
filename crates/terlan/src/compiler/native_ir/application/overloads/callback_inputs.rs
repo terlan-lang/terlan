@@ -145,7 +145,7 @@ pub(super) fn rewrite(
 /// Compare the checked callback against a concrete input without rewriting
 /// the declaration or its dispatch identity. The checker erases text to
 /// Binary and can expand standard aliases in callback parameters.
-fn checked_shape(ty: &CoreType) -> CoreType {
+pub(super) fn checked_shape(ty: &CoreType) -> CoreType {
     use crate::compiler::native_ir::{
         expression::structural_option_payload, generic_specialization::constructor_payload_type,
         standard_abi,

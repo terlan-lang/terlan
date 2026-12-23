@@ -105,37 +105,63 @@ pub(in crate::compiler::native_ir) fn is_definitely_non_suspending(
     body: &NativeExpr,
     suspending: &HashSet<usize>,
 ) -> bool {
-    non_suspending_with_targets(body, |function| !suspending.contains(function))
+    non_suspending_with_targets(body, |function| !suspending.contains(function), None)
 }
 
-/// Refines conservative call-graph suspension only with an explicit empty
-/// callee profile. Missing profiles and real transition nodes remain unsafe.
+fn empty_profile(profile: &ComposedCallProfile) -> bool {
+    profile.continuations.is_empty()
+        && profile.entries.is_empty()
+        && profile.tail_entries.values().all(Vec::is_empty)
+}
+
+/// Only a closed set of synchronous targets proves that a nested invocation
+/// can complete without leaving its lexical scope. An unresolved signature or
+/// a missing target set must defer the containing function's profile.
 pub(in crate::compiler::native_ir) fn is_non_suspending_with_profiles(
     body: &NativeExpr,
     suspending: &HashSet<usize>,
-    profiles: &HashMap<usize, super::ComposedCallProfile>,
+    profiles: &HashMap<usize, ComposedCallProfile>,
+    dynamic: &DynamicCallProfiles,
 ) -> bool {
-    non_suspending_with_targets(body, |function| {
-        !suspending.contains(function)
-            || profiles.get(function).is_some_and(|profile| {
-                profile.continuations.is_empty()
-                    && profile.entries.is_empty()
-                    && profile.tail_entries.values().all(Vec::is_empty)
-            })
-    })
+    non_suspending_with_targets(
+        body,
+        |function| {
+            !suspending.contains(function) || profiles.get(function).is_some_and(empty_profile)
+        },
+        Some(dynamic),
+    )
 }
 
 fn non_suspending_with_targets(
     body: &NativeExpr,
     target_is_non_suspending: impl Fn(&usize) -> bool,
+    dynamic: Option<&DynamicCallProfiles>,
 ) -> bool {
     let mut non_suspending = true;
     walk_native_expr(body, &mut |expr| match expr {
         NativeExpr::CallThen { resumes, .. } if resumes.is_empty() => {}
         NativeExpr::InvokeClosureThen { resumes, .. } if resumes.is_empty() => {}
+        NativeExpr::InvokeClosure {
+            parameter_types,
+            result_type,
+            args,
+            ..
+        } => {
+            non_suspending &= args.len() == parameter_types.len()
+                && dynamic
+                    .and_then(|profiles| {
+                        profiles.get(&DynamicCallSignature {
+                            parameters: parameter_types.clone(),
+                            result: *result_type,
+                        })
+                    })
+                    .is_some_and(|targets| {
+                        !targets.is_empty()
+                            && targets.iter().all(|target| empty_profile(&target.profile))
+                    });
+        }
         NativeExpr::Suspend { .. }
         | NativeExpr::CallThen { .. }
-        | NativeExpr::InvokeClosure { .. }
         | NativeExpr::InvokeClosureThen { .. }
         | NativeExpr::ContinuationTailCall { .. } => non_suspending = false,
         NativeExpr::TailCall {
@@ -545,5 +571,51 @@ pub(in crate::compiler::native_ir) fn walk_native_expr(
         | NativeExpr::AtomLiteral(_)
         | NativeExpr::ManagedLiteral { .. }
         | NativeExpr::Param(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_callback_requires_all_targets_to_be_synchronous() {
+        let signature = DynamicCallSignature {
+            parameters: vec![NativeType::Bool],
+            result: NativeType::Float,
+        };
+        let call = NativeExpr::InvokeClosure {
+            callee: Box::new(NativeExpr::Param(0)),
+            args: vec![NativeExpr::Bool(false)],
+            parameter_types: signature.parameters.clone(),
+            result_type: signature.result,
+        };
+        let body = NativeExpr::Try {
+            protected: Box::new(NativeExpr::Float(1.0_f64.to_bits())),
+            success: Box::new(NativeExpr::Param(1)),
+            failure: Box::new(call),
+            cleanup: vec![NativeExpr::Unit],
+        };
+        let proven = |dynamic: &DynamicCallProfiles| {
+            is_non_suspending_with_profiles(&body, &HashSet::new(), &HashMap::new(), dynamic)
+        };
+        let mut dynamic = DynamicCallProfiles::new();
+        assert!(!proven(&dynamic));
+        dynamic.insert(signature.clone(), Vec::new());
+        assert!(!proven(&dynamic));
+        for id in [1, 2] {
+            dynamic
+                .get_mut(&signature)
+                .unwrap()
+                .push(DynamicTargetProfile {
+                    export_id: id,
+                    source: format!("app.Callbacks.target{id}"),
+                    profile: ComposedCallProfile::pure(),
+                });
+        }
+        assert!(proven(&dynamic));
+        let target = &mut dynamic.get_mut(&signature).unwrap()[1];
+        std::sync::Arc::make_mut(&mut target.profile.entries).push(7);
+        assert!(!proven(&dynamic));
     }
 }

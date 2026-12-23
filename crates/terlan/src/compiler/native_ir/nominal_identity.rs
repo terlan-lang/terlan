@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreImportKind, CoreIntrinsicId, CoreModule, CorePattern, CoreType, CoreVisibility,
+    CoreExpr, CoreImportKind, CoreIntrinsicId, CoreModule, CorePattern, CoreType,
 };
 
 struct NominalScope<'a> {
@@ -23,13 +23,13 @@ fn nominal_declarations(core: &CoreModule, public_only: bool) -> HashSet<String>
     core.types
         .iter()
         .filter(|declaration| {
-            (!public_only || declaration.visibility != CoreVisibility::Private)
+            (!public_only || !declaration.visibility.is_private())
                 && (matches!(
                     declaration.core_body,
                     Some(CoreType::Struct { .. } | CoreType::ValuedUnion { .. })
                 ) || matches!(&declaration.core_body, Some(CoreType::Union(variants))
                         if variants.iter().all(|ty| matches!(ty, CoreType::AtomLiteral(_))))
-                    || matches!(declaration.visibility, CoreVisibility::Opaque))
+                    || declaration.visibility.is_opaque())
         })
         .map(|declaration| declaration.name.clone())
         .collect()

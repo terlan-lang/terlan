@@ -108,6 +108,14 @@ pub(super) fn alternatives(
     if members.len() > 1 {
         let mut seen = std::collections::HashSet::new();
         members.retain(|member| seen.insert(member.clone()));
+        // An empty list can enter any list branch. Its element type has no
+        // values and cannot compete with a sibling's concrete witness.
+        if members
+            .iter()
+            .any(|ty| matches!(ty, CoreType::List(element) if **element != CoreType::Never))
+        {
+            members.retain(|ty| !crate::compiler::native_ir::empty_list_values::is_bottom_list(ty));
+        }
     }
     match members.len() {
         0 => Some(CoreType::Never),
@@ -249,6 +257,74 @@ pub(super) fn nominal_field_type(
     }
 }
 
+/// A short name in another module must never disclose a private layout.
+fn owner_representation<'a>(
+    name: &str,
+    module: &str,
+    aliases: &'a AliasBodies,
+) -> Option<&'a super::AliasBody> {
+    let decl = match name.rsplit_once('.') {
+        Some((owner, _)) if owner == module => aliases.get(name),
+        Some(_) => None,
+        None => aliases.get(&format!("{module}.{name}")),
+    }?;
+    decl.opaque.then_some(decl)
+}
+
+pub(super) fn pattern_representation(
+    ty: &CoreType,
+    module: &str,
+    aliases: &AliasBodies,
+) -> Option<CoreType> {
+    let (name, args) = match ty {
+        CoreType::Named(name) => (name, &[][..]),
+        CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
+        _ => return None,
+    };
+    instantiate(owner_representation(name, module, aliases)?, args)
+}
+
+/// The checker normalizes text in inferred opaque constructor arguments.
+/// Recover the declared domain from the owner's actual representation only
+/// if all parameters unify and the checked application has the same shape.
+pub(super) fn refine_representation(
+    target: &mut CoreType,
+    actual: Option<CoreType>,
+    module: &str,
+    aliases: &AliasBodies,
+) {
+    let (CoreType::Apply { constructor, args }, Some(actual)) = (&*target, actual) else {
+        return;
+    };
+    let Some(decl) =
+        owner_representation(constructor, module, aliases).filter(|d| d.params.len() == args.len())
+    else {
+        return;
+    };
+    let mut bindings = std::collections::HashMap::new();
+    if unify(&decl.body, &actual, &decl.params, &mut bindings).is_err() {
+        return;
+    }
+    let Some(inferred) = decl
+        .params
+        .iter()
+        .map(|p| bindings.remove(p))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    let refined = CoreType::Apply {
+        constructor: constructor.clone(),
+        args: inferred,
+    };
+    if *target != refined
+        && super::callback_inputs::checked_shape(target)
+            == super::callback_inputs::checked_shape(&refined)
+    {
+        *target = refined;
+    }
+}
+
 /// A tagged constructor carries the payload types of its declaration. Retain
 /// that application so union scoring can compare each arm with the payload.
 pub(super) fn tagged_constructor(
@@ -307,6 +383,10 @@ fn instantiate_body(ty: &CoreType, aliases: &AliasBodies, field_access: bool) ->
     if alias.opaque && !field_access {
         return None;
     }
+    instantiate(alias, args)
+}
+
+fn instantiate(alias: &super::AliasBody, args: &[CoreType]) -> Option<CoreType> {
     (alias.params.len() == args.len()).then(|| {
         let values = alias
             .params

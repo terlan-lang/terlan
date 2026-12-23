@@ -289,12 +289,7 @@ pub(super) fn native_application_constructor_layouts(
             let Some(body @ CoreType::Union(_)) = &declaration.core_body else {
                 continue;
             };
-            if !declaration.params.is_empty()
-                || matches!(
-                    declaration.visibility,
-                    crate::terlan_typeck::CoreVisibility::Opaque
-                )
-            {
+            if !declaration.params.is_empty() || declaration.visibility.is_opaque() {
                 continue;
             }
             let key = format!("{module}.{}", declaration.name);

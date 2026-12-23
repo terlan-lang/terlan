@@ -17,10 +17,10 @@ pub(super) fn callable_profile(
 ) -> Option<ComposedCallProfile> {
     ComposedCallProfile::with_dynamic_targets(body, continuations, profiles, dynamic)
         .or_else(|| forwarded_dynamic_profile(body, dynamic))
-        .or_else(|| forwarded_named_profile(body, profiles, suspending))
+        .or_else(|| forwarded_named_profile(body, profiles, dynamic, suspending))
         .or_else(|| {
             super::super::super::call_composition::is_non_suspending_with_profiles(
-                body, suspending, profiles,
+                body, suspending, profiles, dynamic,
             )
             .then(ComposedCallProfile::pure)
         })
@@ -32,11 +32,12 @@ pub(super) fn callable_profile(
 fn forwarded_named_profile(
     body: &NativeExpr,
     profiles: &HashMap<usize, ComposedCallProfile>,
+    dynamic: &DynamicCallProfiles,
     suspending: &std::collections::HashSet<usize>,
 ) -> Option<ComposedCallProfile> {
     let pure = |value: &NativeExpr| {
         super::super::super::call_composition::is_non_suspending_with_profiles(
-            value, suspending, profiles,
+            value, suspending, profiles, dynamic,
         )
     };
     match body {
@@ -46,7 +47,7 @@ fn forwarded_named_profile(
             yield_continuation_id: None,
         } if args.iter().all(pure) => profiles.get(function).cloned(),
         NativeExpr::Let { bindings, body } if bindings.iter().all(pure) => {
-            forwarded_named_profile(body, profiles, suspending)
+            forwarded_named_profile(body, profiles, dynamic, suspending)
         }
         _ => None,
     }

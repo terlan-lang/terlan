@@ -159,6 +159,32 @@ fn called_open_functions(cores: &[CoreModule]) -> HashSet<(String, usize)> {
     calls
 }
 
+/// A literal empty list has no element witness. Keep the checked
+/// domain on its layout just like an explicit generic specialization.
+fn close_empty_list_result(function: &mut CoreFunction) {
+    let Some(CoreType::List(element)) = &function.core_return_type else {
+        return;
+    };
+    let Some(storage) = super::scalar_storage(element) else {
+        return;
+    };
+    let [clause] = function.clauses.as_mut_slice() else {
+        return;
+    };
+    let Some(body) = clause.body.core_expr.as_mut() else {
+        return;
+    };
+    if super::super::empty_list_values::is_literal(body) {
+        let result = CoreType::List(Box::new(storage));
+        *body = CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(Vec::new())),
+            target_type: result.clone(),
+        };
+        function.return_type = result.contract_text();
+        function.core_return_type = Some(result);
+    }
+}
+
 /// Open value parameters have no single native calling convention. Give
 /// each independent input a private storage parameter, then let the ordinary
 /// bounded monomorphizer instantiate it from checked calls. The result is
@@ -179,6 +205,7 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
             {
                 continue;
             }
+            close_empty_list_result(function);
             // A checked open result can have a different scalar tag at each
             // producer. Keep a common storage type across calls, even when
             // a single body proves a more specific type in isolation.
@@ -228,6 +255,18 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
                     if !called.contains(&identity) {
                         continue;
                     }
+                }
+            }
+            if let Some(method) = function.trait_method.as_mut().filter(|id| id.has_receiver) {
+                if let Some(receiver) = function
+                    .params
+                    .first()
+                    .and_then(|p| p.core_ty.as_ref())
+                    .filter(|ty| open_storage(ty))
+                {
+                    method
+                        .receiver_domain
+                        .get_or_insert_with(|| receiver.clone());
                 }
             }
             for parameter in &mut function.params {

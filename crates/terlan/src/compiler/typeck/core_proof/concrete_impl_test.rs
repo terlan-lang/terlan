@@ -6,6 +6,7 @@ use super::*;
 fn trait_dispatch_identity_canonicalizes_only_standard_string_representations() {
     let owner = |ty| {
         CoreTraitMethodIdentity {
+            receiver_domain: None,
             has_receiver: false,
             trait_name: "rules.Rule".into(),
             type_args: vec![ty],

@@ -668,7 +668,13 @@ fn result_pattern_payload_type_selects_nested_overloads() {
     };
     let mut environment = HashMap::new();
 
-    bind_pattern_type(&pattern, &result, &mut environment);
+    bind_local_pattern(
+        &pattern,
+        Some(&result),
+        &mut environment,
+        "probe",
+        &AliasBodies::new(),
+    );
 
     assert_eq!(
         environment.get("expression"),
@@ -718,7 +724,13 @@ fn tagged_result_pattern_payload_type_is_retained() {
     ]);
     let mut environment = HashMap::new();
 
-    bind_pattern_type(&pattern, &result, &mut environment);
+    bind_local_pattern(
+        &pattern,
+        Some(&result),
+        &mut environment,
+        "probe",
+        &AliasBodies::new(),
+    );
 
     assert_eq!(environment.get("value"), Some(&CoreType::Int));
 }

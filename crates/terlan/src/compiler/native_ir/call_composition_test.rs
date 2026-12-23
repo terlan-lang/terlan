@@ -455,6 +455,7 @@ fn missing_profile_is_pure_only_when_no_transition_edge_exists() {
 #[test]
 fn lexical_tail_purity_requires_an_explicit_empty_target_profile() {
     use super::call_composition::is_non_suspending_with_profiles;
+    let dynamic = HashMap::new();
     let suspending = HashSet::from([3]);
     let tail = NativeExpr::TailCall {
         function: 3,
@@ -468,20 +469,23 @@ fn lexical_tail_purity_requires_an_explicit_empty_target_profile() {
     assert!(!is_non_suspending_with_profiles(
         &wrapped,
         &suspending,
-        &HashMap::new()
+        &HashMap::new(),
+        &dynamic,
     ));
     let pure = HashMap::from([(3, ComposedCallProfile::pure())]);
     assert!(is_non_suspending_with_profiles(
         &wrapped,
         &suspending,
-        &pure
+        &pure,
+        &dynamic,
     ));
     let mut outward = ComposedCallProfile::pure();
     std::sync::Arc::make_mut(&mut outward.entries).push(19);
     assert!(!is_non_suspending_with_profiles(
         &wrapped,
         &suspending,
-        &HashMap::from([(3, outward)])
+        &HashMap::from([(3, outward)]),
+        &dynamic,
     ));
     let prefix_yield = NativeExpr::Let {
         bindings: vec![suspend(19)],
@@ -490,7 +494,8 @@ fn lexical_tail_purity_requires_an_explicit_empty_target_profile() {
     assert!(!is_non_suspending_with_profiles(
         &prefix_yield,
         &suspending,
-        &pure
+        &pure,
+        &dynamic,
     ));
     let reduction = NativeExpr::TailCall {
         function: 3,
@@ -500,7 +505,8 @@ fn lexical_tail_purity_requires_an_explicit_empty_target_profile() {
     assert!(!is_non_suspending_with_profiles(
         &reduction,
         &suspending,
-        &pure
+        &pure,
+        &dynamic,
     ));
 }
 

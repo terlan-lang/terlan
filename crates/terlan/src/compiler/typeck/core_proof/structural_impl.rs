@@ -127,6 +127,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             receiver_mutable: mutable,
             receiver_command: command,
             trait_method: Some(crate::terlan_typeck::CoreTraitMethodIdentity {
+                receiver_domain: None,
                 has_receiver: method.has_receiver,
                 trait_name: canonical_trait,
                 type_args,

@@ -2,9 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_typeck::{
-    CoreExpr, CoreImportKind, CoreModule, CorePattern, CoreType, CoreVisibility,
-};
+use crate::terlan_typeck::{CoreExpr, CoreImportKind, CoreModule, CorePattern, CoreType};
 
 #[cfg(test)]
 #[path = "atom_alias_values_test.rs"]
@@ -32,7 +30,7 @@ pub(crate) fn lower_atom_alias_values(cores: &mut [CoreModule]) {
                             tuple_arity: None,
                         },
                     )),
-                    None if declaration.visibility != CoreVisibility::Opaque
+                    None if !declaration.visibility.is_opaque()
                         && declaration.params.is_empty() =>
                     {
                         Some((

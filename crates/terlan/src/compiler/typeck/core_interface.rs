@@ -160,53 +160,64 @@ fn valued_union_type(module: &str, name: &str, representation: &str) -> Option<C
     })
 }
 
-/// Retains local type representations without exporting private interface data.
-/// Private aliases and generic structs need the same checked bodies and type
-/// parameters as public declarations while compiling their owning module.
+pub(crate) struct LocalTypeRepresentation {
+    pub params: Vec<String>,
+    pub body: Option<CoreType>,
+    pub opaque: bool,
+}
+
+/// The exported interface intentionally omits private type representations.
+/// Restore them from the owner's syntax without making them importable.
 pub(crate) fn core_syntax_type_representations(
     module: &SyntaxModuleOutput,
-) -> HashMap<String, (Vec<String>, Option<CoreType>)> {
+) -> HashMap<String, LocalTypeRepresentation> {
     module
         .declarations
         .iter()
-        .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::Type {
-                name,
-                params,
-                representation: Some(representation),
-                ..
-            } => Some((
+        .filter_map(|declaration| {
+            let (name, params, body, opaque) = match &declaration.payload {
+                SyntaxDeclarationPayload::Type {
+                    name,
+                    params,
+                    is_opaque,
+                    representation,
+                    variants,
+                    ..
+                } => {
+                    let body = match representation {
+                        Some(representation) => {
+                            valued_union_type(&module.module_name, name, &representation.text)
+                        }
+                        None => {
+                            let variants = variants
+                                .iter()
+                                .map(|variant| variant.text.clone())
+                                .collect::<Vec<_>>();
+                            core_type_from_body_variants(&variants)
+                        }
+                    };
+                    (name, params, body, *is_opaque)
+                }
+                SyntaxDeclarationPayload::Struct {
+                    name,
+                    generic_params,
+                    fields,
+                    ..
+                } => {
+                    let body =
+                        core_type_from_syntax_struct_fields(name, fields).map(|(_, body)| body);
+                    (name, generic_params, body, false)
+                }
+                _ => return None,
+            };
+            Some((
                 name.clone(),
-                (
-                    params.clone(),
-                    valued_union_type(&module.module_name, name, &representation.text),
-                ),
-            )),
-            SyntaxDeclarationPayload::Type {
-                name,
-                params,
-                variants,
-                ..
-            } => {
-                let variants = variants
-                    .iter()
-                    .map(|variant| variant.text.clone())
-                    .collect::<Vec<_>>();
-                Some((
-                    name.clone(),
-                    (params.clone(), core_type_from_body_variants(&variants)),
-                ))
-            }
-            SyntaxDeclarationPayload::Struct {
-                name,
-                generic_params,
-                fields,
-                ..
-            } => {
-                let body = core_type_from_syntax_struct_fields(name, fields).map(|(_, body)| body);
-                Some((name.clone(), (generic_params.clone(), body)))
-            }
-            _ => None,
+                LocalTypeRepresentation {
+                    params: params.clone(),
+                    body,
+                    opaque,
+                },
+            ))
         })
         .collect()
 }

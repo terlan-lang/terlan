@@ -70,6 +70,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
             };
             let locals = function_value_parameter_names(&method.params);
             let identity = CoreTraitMethodIdentity {
+                receiver_domain: None,
                 has_receiver: method.has_receiver,
                 trait_name: trait_name.clone(),
                 type_args: type_args.clone(),
@@ -215,6 +216,7 @@ fn rewrite_trait_summary(
                 return;
             };
             let identity = CoreTraitMethodIdentity {
+                receiver_domain: None,
                 has_receiver: false,
                 trait_name: trait_name.clone(),
                 type_args: instance_args,

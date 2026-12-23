@@ -267,6 +267,12 @@ pub(super) fn lower_native_function_with_callables(
             constructors,
         )?
     };
+    let lexical = structured_case::StructuredCaseEnvironment {
+        functions: identities,
+        function_types,
+        function_core_types,
+        constructors,
+    };
     let mut structured_case = if has_suspension_context {
         None
     } else {
@@ -275,12 +281,7 @@ pub(super) fn lower_native_function_with_callables(
             function,
             &params,
             &param_types,
-            structured_case::StructuredCaseEnvironment {
-                functions: identities,
-                function_types,
-                function_core_types,
-                constructors,
-            },
+            lexical,
         )?
     };
     let profiled_suspending = call_profiles.keys().copied().collect::<HashSet<_>>();
@@ -295,9 +296,8 @@ pub(super) fn lower_native_function_with_callables(
         function,
         &params,
         &param_types,
-        identities,
-        function_types,
-        constructors,
+        &param_core_types,
+        lexical,
     )?;
     let opaque_dynamic_boundary = matches!(core_body, CoreExpr::FunctionCall { .. })
         && !suspending_functions.contains(&(function.name.clone(), function.arity));

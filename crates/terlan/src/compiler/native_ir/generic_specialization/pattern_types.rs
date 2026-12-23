@@ -56,6 +56,20 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
     ty: &CoreType,
     variables: &mut HashMap<String, CoreType>,
 ) {
+    bind_pattern_types_with_projection(pattern, ty, variables, &|_| None);
+}
+
+/// Inspect a local representation only at a structural pattern. A variable
+/// binding at any depth retains its nominal identity, including alias names.
+pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
+    pattern: &CorePattern,
+    ty: &CoreType,
+    variables: &mut HashMap<String, CoreType>,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) {
+    let bind = |pattern: &CorePattern, ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
+        bind_pattern_types_with_projection(pattern, ty, scope, project);
+    };
     let ty = match ty {
         CoreType::Apply { constructor, args }
             if standard_abi::message(constructor) && args.len() == 1 =>
@@ -64,13 +78,22 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
         }
         _ => ty,
     };
+    let representation = match pattern {
+        CorePattern::Tuple(_)
+        | CorePattern::List(_)
+        | CorePattern::ListCons { .. }
+        | CorePattern::Map(_)
+        | CorePattern::Record { .. } => project(ty),
+        _ => None,
+    };
+    let ty = representation.as_ref().unwrap_or(ty);
     match pattern {
         CorePattern::Var(name) => {
             variables.insert(name.clone(), ty.clone());
         }
         CorePattern::Alias { alias, pattern } => {
             variables.insert(alias.clone(), ty.clone());
-            bind_pattern_types(pattern, ty, variables);
+            bind(pattern, ty, variables);
         }
         CorePattern::Constructor {
             name,
@@ -81,7 +104,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                 constructor_argument_types(ty, constructor_identity.as_deref().unwrap_or(name))
             {
                 for (pattern, argument_type) in args.iter().zip(argument_types) {
-                    bind_pattern_types(pattern, argument_type, variables);
+                    bind(pattern, argument_type, variables);
                 }
             }
         }
@@ -93,11 +116,11 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                     let ty = match element {
                         CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
                     };
-                    bind_pattern_types(pattern, ty, variables);
+                    bind(pattern, ty, variables);
                 }
             } else if let Some(fields) = iterator_step_fields(structural_ty) {
                 for (pattern, field_type) in patterns.iter().zip(fields) {
-                    bind_pattern_types(pattern, &field_type, variables);
+                    bind(pattern, &field_type, variables);
                 }
             }
         }
@@ -108,11 +131,11 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
             };
             if let CorePattern::List(items) = pattern {
                 for item in items {
-                    bind_pattern_types(item, element, variables);
+                    bind(item, element, variables);
                 }
             } else if let CorePattern::ListCons { head, tail } = pattern {
-                bind_pattern_types(head, element, variables);
-                bind_pattern_types(tail, list, variables);
+                bind(head, element, variables);
+                bind(tail, list, variables);
             }
         }
         CorePattern::BinaryLayout { fields, .. } => {
@@ -144,7 +167,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                 let mut candidates = Vec::new();
                 for member in super::super::structured_case::keyed_members(ty, fields) {
                     let mut bindings = HashMap::new();
-                    bind_pattern_types(pattern, member, &mut bindings);
+                    bind(pattern, member, &mut bindings);
                     candidates.push(bindings);
                 }
                 if let Some(first) = candidates.first() {
@@ -166,7 +189,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                     .cloned()
                     .or_else(|| iterator_step_field_type(ty, &field.key))
                 {
-                    bind_pattern_types(&field.value, &field_type, variables);
+                    bind(&field.value, &field_type, variables);
                 }
             }
         }
@@ -176,7 +199,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                     .cloned()
                     .or_else(|| iterator_step_field_type(ty, &field.key))
                 {
-                    bind_pattern_types(&field.value, &field_type, variables);
+                    bind(&field.value, &field_type, variables);
                 }
             }
         }
@@ -234,9 +257,14 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
         }
         return;
     }
+    let bind = |ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
+        bind_pattern_types_with_projection(pattern, ty, scope, &|ty| {
+            templates.owner_layout(ty, module)
+        });
+    };
     let nominal = templates.nominal_inferred_type(ty.clone(), module);
     if nominal != *ty {
-        bind_pattern_types(pattern, &nominal, variables);
+        bind(&nominal, variables);
         return;
     }
     if matches!(
@@ -247,20 +275,20 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
         // Keep the checked generic payload application intact. Expanding a
         // Result/Option payload before binding its constructor pattern erases
         // nominal arguments needed by the next receiver or trait dispatch.
-        bind_pattern_types(pattern, ty, variables);
+        bind(ty, variables);
         return;
     }
     // Structural fields are needed only to destructure a pattern. Whole
     // values, including collection tails, must keep the declaration's ABI.
     if !matches!(pattern, CorePattern::Var(_)) {
         let structural = templates.pattern_type(ty, module);
-        bind_pattern_types(pattern, &structural, variables);
+        bind(&structural, variables);
         if structural == *ty {
             return;
         }
     }
     let binding = templates.binding_type(ty, module);
-    bind_pattern_types(pattern, &binding, variables);
+    bind(&binding, variables);
 }
 
 pub(in crate::compiler::native_ir) fn structural_tuple_variant(

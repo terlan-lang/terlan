@@ -45,8 +45,8 @@ mod type_support_test;
 use binary::binary_plan;
 use constructor::{constructor_plan, option_constructor_plan};
 pub(super) use lowering::{
-    contains_case, lower_lexical_expr, lower_lexical_expr_as, lower_structured_case,
-    structured_result_type, StructuredCaseEnvironment,
+    contains_case, extend_core_bindings, lower_lexical_expr, lower_lexical_expr_as,
+    lower_structured_case, structured_result_type, StructuredCaseEnvironment,
 };
 pub(super) use suspending::lower_suspending_case;
 use tagged_union::{

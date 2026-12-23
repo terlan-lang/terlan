@@ -161,15 +161,7 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                             types.insert(binding.name.clone(), binding.ty);
                             types
                         });
-                let clause_core_types =
-                    plan.bindings
-                        .iter()
-                        .fold(core_types.clone(), |mut types, binding| {
-                            if let Some(core_ty) = &binding.core_ty {
-                                types.insert(binding.name.clone(), core_ty.clone());
-                            }
-                            types
-                        });
+                let clause_core_types = super::extend_core_bindings(core_types, &plan.bindings);
                 let ty = structured_result_type(
                     &clause.body,
                     &clause_types,
@@ -204,6 +196,11 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                 "error[native_ir.structured_case_result_type]: if has no result".into()
             })
         }
+        CoreExpr::FunctionCall { args, .. } => super::closure_invocation_signature(
+            expr, core_types, constructors,
+        ).filter(|signature| signature.parameters.len() == args.len())
+        .map(|signature| signature.result)
+        .ok_or_else(|| "error[native_ir.structured_case_closure]: indirect call has no matching checked arrow type".to_string()),
         _ => infer_native_type_with_constructors(expr, types, function_types, constructors)
             .ok_or_else(|| {
                 format!(

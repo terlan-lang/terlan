@@ -202,14 +202,22 @@ impl CoreTypeDecl {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-/// Core visibility for declarations.
-///
-/// Inputs: source visibility and opacity modifiers. Output: public/private/
-/// opaque tag. Transformation: normalizes visibility for backend validation.
+/// Retain opacity independently of whether the owner exports the declaration.
 pub enum CoreVisibility {
     Public,
     Private,
     Opaque,
+    PrivateOpaque,
+}
+
+impl CoreVisibility {
+    pub(crate) fn is_opaque(&self) -> bool {
+        matches!(self, Self::Opaque | Self::PrivateOpaque)
+    }
+
+    pub(crate) fn is_private(&self) -> bool {
+        matches!(self, Self::Private | Self::PrivateOpaque)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -251,6 +259,10 @@ pub struct CoreFunction {
 /// Canonical trait identity retained independently of generated function names.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CoreTraitMethodIdentity {
+    /// Checked receiver before the backend introduces storage parameters.
+    /// Different implementations can share the same storage pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receiver_domain: Option<CoreType>,
     /// An associated function has no receiver, even when its first argument
     /// happens to have the implementation type.
     #[serde(default)]

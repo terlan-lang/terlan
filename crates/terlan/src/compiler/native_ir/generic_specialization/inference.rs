@@ -268,6 +268,12 @@ pub(in crate::compiler::native_ir) fn infer_type(
             let base_type = infer_type(base, variables, templates, module)?;
             templates.field_type(&base_type, field, module)
         }
+        CoreExpr::Cast { expr, target_type } if templates.has_open_owner(target_type, module) => {
+            Some(
+                scalar_cast_target(expr, target_type, variables, templates, module)
+                    .unwrap_or_else(|| target_type.clone()),
+            )
+        }
         CoreExpr::Cast { expr, target_type } if contains_implicit_generic_type(target_type) => {
             infer_type(expr, variables, templates, module)
         }
@@ -393,7 +399,8 @@ fn infer_call_type(
     for candidate in candidates {
         let instantiated = templates.instantiate_constructors(candidate, type_args, module);
         let template = instantiated.as_ref();
-        let Ok(mut values) = explicit_type_bindings(template, type_args) else {
+        let Ok(mut values) = explicit_type_bindings(template, type_args, args, templates, module)
+        else {
             continue;
         };
         let Ok(argument_types) =
@@ -548,6 +555,17 @@ fn contextual_lambda_type(
     })
 }
 
+pub(super) fn scalar_cast_target(
+    expr: &CoreExpr,
+    target: &CoreType,
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) -> Option<CoreType> {
+    let payload = infer_generic_argument_type(expr, &[], variables, templates, module)?;
+    templates.scalar_application(target, &payload, module)
+}
+
 fn infer_generic_argument_type(
     argument: &CoreExpr,
     generic_params: &[String],
@@ -556,6 +574,9 @@ fn infer_generic_argument_type(
     module: &str,
 ) -> Option<CoreType> {
     match argument {
+        CoreExpr::Cast { target_type, .. } if templates.has_open_owner(target_type, module) => {
+            infer_type(argument, variables, templates, module)
+        }
         CoreExpr::Cast { expr, target_type }
             if contains_generic_parameter(target_type, generic_params)
                 || (super::super::expression::needs_contextual_type(expr)
@@ -575,6 +596,25 @@ fn infer_generic_argument_type(
                     .then(|| super::super::collections::array_type(length, (**element).clone()));
             }
             Some(inferred)
+        }
+        CoreExpr::Cast { expr, target_type }
+            if matches!(
+                (expr.as_ref(), target_type),
+                (CoreExpr::Tuple(_), CoreType::Tuple(_)) | (CoreExpr::List(_), CoreType::List(_))
+            ) =>
+        {
+            // Collection annotations describe storage. The producer still
+            // owns any opaque applications nested in the literal.
+            let semantic =
+                infer_generic_argument_type(expr, generic_params, variables, templates, module);
+            Some(
+                semantic
+                    .filter(|ty| {
+                        ty != target_type
+                            && templates.matches_opaque_storage(ty, target_type, module)
+                    })
+                    .unwrap_or_else(|| target_type.clone()),
+            )
         }
         CoreExpr::List(items) if !items.is_empty() => {
             super::super::expression::homogeneous_list_type(items, |item| {
@@ -607,7 +647,8 @@ pub(super) fn infer_generic_argument_types(
     templates: &CallableTemplates,
     module: &str,
 ) -> Result<Vec<CoreType>, String> {
-    let mut substitution = explicit_type_bindings(template, type_args)?;
+    let mut substitution =
+        explicit_type_bindings(template, type_args, arguments, templates, module)?;
     let mut concrete = vec![None; arguments.len()];
     // Function values and declared unions carry more type information than
     // constructor literals. Apply their checked signatures first so inference

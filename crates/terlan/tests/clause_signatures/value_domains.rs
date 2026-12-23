@@ -848,6 +848,15 @@ mod handlers;
 
 #[path = "value_domains/patterns.rs"]
 mod patterns;
+#[path = "value_domains/phantoms.rs"]
+mod phantoms;
+#[path = "value_domains/products.rs"]
+mod products;
+#[path = "value_domains/recovery.rs"]
+mod recovery;
 
 #[path = "value_domains/callables.rs"]
 mod callables;
+
+#[path = "value_domains/constructors.rs"]
+mod constructors;

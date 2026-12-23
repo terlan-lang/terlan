@@ -108,6 +108,126 @@ impl CallableTemplates {
         }
     }
 
+    fn owner_template(
+        &self,
+        name: &str,
+        arity: usize,
+        module: &str,
+    ) -> Option<&NominalTypeTemplate> {
+        let local = (!name.contains('.')).then(|| format!("{module}.{name}"));
+        let decl = self.nominal_types.get(local.as_deref().unwrap_or(name))?;
+        (decl.module == module && !decl.transparent && decl.params.len() == arity).then_some(decl)
+    }
+
+    pub(in crate::compiler::native_ir::generic_specialization) fn has_open_owner(
+        &self,
+        target: &CoreType,
+        module: &str,
+    ) -> bool {
+        matches!(target, CoreType::Apply { constructor, args }
+            if target.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic))
+                && self.owner_template(constructor, args.len(), module).is_some())
+    }
+
+    /// Only the declaring module can destructure an opaque application.
+    /// Expand a single layer so a nested variable keeps its nominal type.
+    pub(in crate::compiler::native_ir::generic_specialization) fn owner_layout(
+        &self,
+        ty: &CoreType,
+        module: &str,
+    ) -> Option<CoreType> {
+        let (name, args) = match ty {
+            CoreType::Named(name) => (name, &[][..]),
+            CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
+            _ => return None,
+        };
+        let decl = self.owner_template(name, args.len(), module)?;
+        let values = decl
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect();
+        Some(substitute(&decl.body, &decl.params, &values))
+    }
+
+    /// Retain the checked owner when scalar arguments acquire tagged storage.
+    /// Phantom arguments still come from the declaration, never the payload.
+    pub(in crate::compiler::native_ir::generic_specialization) fn scalar_application(
+        &self,
+        target: &CoreType,
+        payload: &CoreType,
+        module: &str,
+    ) -> Option<CoreType> {
+        let CoreType::Apply { constructor, args } = target else {
+            return None;
+        };
+        let decl = self.owner_template(constructor, args.len(), module)?;
+        let mut values = HashMap::new();
+        super::super::unify(&decl.body, payload, &decl.params, &mut values).ok()?;
+        let inferred = CoreType::Apply {
+            constructor: constructor.clone(),
+            args: decl
+                .params
+                .iter()
+                .zip(args)
+                .map(|(name, arg)| values.remove(name).unwrap_or_else(|| arg.clone()))
+                .collect(),
+        };
+        crate::compiler::native_ir::dynamic_return::matches_scalar_storage(target, &inferred)
+            .then_some(inferred)
+    }
+
+    /// Confirm a producer's declared type against a literal's layout.
+    /// Never reconstruct an owner from storage. Two opaque types can
+    /// share a representation without being interchangeable.
+    pub(in crate::compiler::native_ir::generic_specialization) fn matches_opaque_storage(
+        &self,
+        source: &CoreType,
+        layout: &CoreType,
+        module: &str,
+    ) -> bool {
+        if source == layout {
+            return true;
+        }
+        match (source, layout) {
+            (CoreType::List(a), CoreType::List(b)) => self.matches_opaque_storage(a, b, module),
+            (CoreType::Tuple(a), CoreType::Tuple(b)) if a.len() == b.len() => {
+                a.iter().zip(b).all(|(left, right)| match (left, right) {
+                    (CoreTupleTypeElem::Type(x), CoreTupleTypeElem::Type(y)) => {
+                        self.matches_opaque_storage(x, y, module)
+                    }
+                    (
+                        CoreTupleTypeElem::Field { name: x, ty: a },
+                        CoreTupleTypeElem::Field { name: y, ty: b },
+                    ) => x == y && self.matches_opaque_storage(a, b, module),
+                    _ => false,
+                })
+            }
+            (CoreType::Apply { constructor, args }, _) => {
+                let identity = if constructor.contains('.') {
+                    constructor.clone()
+                } else {
+                    format!("{module}.{constructor}")
+                };
+                let Some(decl) = self.nominal_types.get(&identity) else {
+                    return false;
+                };
+                if decl.transparent || decl.params.len() != args.len() || args.is_empty() {
+                    return false;
+                }
+                let values = decl
+                    .params
+                    .iter()
+                    .cloned()
+                    .zip(args.iter().cloned())
+                    .collect();
+                substitute(&decl.body, &decl.params, &values) == *layout
+            }
+            _ => false,
+        }
+    }
+
     /// Restores an expanded generic nominal value before callable unification.
     pub(in crate::compiler::native_ir::generic_specialization) fn nominal_inferred_type(
         &self,
@@ -263,7 +383,7 @@ pub(super) fn nominal_type_templates(cores: &[CoreModule]) -> HashMap<String, No
                 module: core.module.clone(),
                 params: declaration.parameter_names(),
                 body: body.clone(),
-                transparent: declaration.visibility != crate::terlan_typeck::CoreVisibility::Opaque,
+                transparent: !declaration.visibility.is_opaque(),
             };
             templates.insert(
                 format!("{}.{}", core.module, declaration.name),

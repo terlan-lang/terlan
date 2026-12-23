@@ -62,6 +62,7 @@ impl<'a> Scope<'a> {
         self.qualify(&mut owner, &fact.generic_params);
         Some((
             CoreTraitMethodIdentity {
+                receiver_domain: None,
                 has_receiver: true,
                 trait_name,
                 type_args,

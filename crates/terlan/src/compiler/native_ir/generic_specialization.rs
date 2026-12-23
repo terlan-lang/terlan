@@ -60,7 +60,8 @@ pub(super) use nominal_parameters::{
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
-    bind_pattern_types, constructor_payload_type, lambda_signature, lambda_type_scope, list_variant,
+    bind_pattern_types, bind_pattern_types_with_projection, constructor_payload_type,
+    lambda_signature, lambda_type_scope, list_variant,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
@@ -380,7 +381,8 @@ fn rewrite_expr(
                 return Ok(());
             };
             let argument_types = argument_types.expect("generic template has argument types");
-            let mut substitution = inference::explicit_type_bindings(template, type_args)?;
+            let mut substitution =
+                inference::explicit_type_bindings(template, type_args, args, templates, module)?;
             for (parameter, argument) in template.params.iter().zip(&argument_types) {
                 unify(
                     parameter.core_ty.as_ref().ok_or_else(|| {
@@ -683,7 +685,20 @@ fn rewrite_expr(
             target_type,
         } => {
             let inferred =
-                control_flow::generic_cast_target(base, target_type, variables, templates, module);
+                control_flow::generic_cast_target(base, target_type, variables, templates, module)
+                    .or_else(|| {
+                        if templates.has_open_owner(target_type, module) {
+                            inference::scalar_cast_target(
+                                base,
+                                target_type,
+                                variables,
+                                templates,
+                                module,
+                            )
+                        } else {
+                            None
+                        }
+                    });
             contextual_result::seed(base, target_type, variables, templates, module);
             let concrete_target = inferred.or_else(|| {
                 contains_implicit_generic_type(target_type)

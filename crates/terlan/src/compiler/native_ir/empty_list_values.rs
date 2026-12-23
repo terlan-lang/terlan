@@ -11,6 +11,22 @@ use crate::terlan_typeck::{
 #[path = "empty_list_values_test.rs"]
 mod tests;
 
+/// Contextual typing can wrap the same empty literal in several list casts.
+pub(super) fn without_list_casts(mut value: &CoreExpr) -> &CoreExpr {
+    while let CoreExpr::Cast {
+        expr,
+        target_type: CoreType::List(_),
+    } = value
+    {
+        value = expr;
+    }
+    value
+}
+
+pub(super) fn is_literal(value: &CoreExpr) -> bool {
+    matches!(without_list_casts(value), CoreExpr::List(items) if items.is_empty())
+}
+
 pub(super) fn is_bottom_list(ty: &CoreType) -> bool {
     matches!(ty, CoreType::List(element) if element.as_ref() == &CoreType::Never)
 }
@@ -78,14 +94,13 @@ pub(super) fn coerce(expr: &mut CoreExpr, actual: &CoreType, expected: &CoreType
     };
     let source = std::mem::replace(expr, empty.clone());
     let is_pure_empty = matches!(&source, CoreExpr::Var(_))
-        || matches!(&source, CoreExpr::List(items) if items.is_empty())
+        || is_literal(&source)
         || matches!(
             &source,
             CoreExpr::Intrinsic(call)
                 if call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
                     && call.args.is_empty()
-        )
-        || matches!(&source, CoreExpr::Cast { expr, .. } if matches!(expr.as_ref(), CoreExpr::List(items) if items.is_empty()));
+        );
     if !is_pure_empty {
         *expr = CoreExpr::Let {
             bindings: vec![CoreLetBinding {

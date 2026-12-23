@@ -1,10 +1,14 @@
 //! Explicit specialization follows the same receiver slots as type checking.
 use super::*;
+use crate::compiler::native_ir::empty_list_values;
 
 /// Binds declaration-order type arguments before contextual argument inference.
 pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bindings(
     template: &CoreFunction,
     type_args: &[CoreType],
+    arguments: &[CoreExpr],
+    templates: &CallableTemplates,
+    module: &str,
 ) -> crate::compiler::native_ir::NativeIrResult<HashMap<String, CoreType>> {
     if type_args.is_empty() {
         return Ok(
@@ -49,9 +53,66 @@ pub(in crate::compiler::native_ir::generic_specialization) fn explicit_type_bind
         )
         .into());
     }
-    Ok(slots
+    let mut bindings: HashMap<_, _> = slots
         .into_iter()
         .map(|index| declared[index].clone())
         .zip(type_args.iter().cloned())
-        .collect())
+        .collect();
+    // With no payload, an explicit open domain supplies identity but no
+    // element layout. Use its distinct tagged carrier only after proving
+    // the producer returns the empty value. A populated list must obtain
+    // storage from its actual elements, which need not be scalars.
+    let Some(CoreType::List(element)) = &template.core_return_type else {
+        return Ok(bindings);
+    };
+    let CoreType::Named(name) = element.as_ref() else {
+        return Ok(bindings);
+    };
+    if let Some(storage) = bindings
+        .get(name)
+        .and_then(crate::compiler::native_ir::dynamic_return::scalar_storage)
+    {
+        if arguments.iter().all(empty_list_values::is_literal)
+            && returns_empty_list(template, templates, module)
+        {
+            bindings.insert(name.clone(), storage);
+        }
+    }
+    Ok(bindings)
+}
+
+/// Follow unambiguous forwarding calls, including a variadic adapter
+/// passing an empty argument pack. Stop at recursion or unknown producers.
+fn returns_empty_list<'a>(
+    mut producer: &'a CoreFunction,
+    templates: &'a CallableTemplates,
+    module: &str,
+) -> bool {
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert((&producer.name, producer.arity)) {
+            return false;
+        }
+        let [clause] = producer.clauses.as_slice() else {
+            return false;
+        };
+        let Some(body) = clause.body.core_expr.as_ref() else {
+            return false;
+        };
+        match empty_list_values::without_list_casts(body) {
+            CoreExpr::List(items) => return items.is_empty(),
+            CoreExpr::Var(name) => return producer.params.iter().any(|p| p.name == *name),
+            CoreExpr::Call { function, args, .. }
+                if args.iter().all(empty_list_values::is_literal) =>
+            {
+                let owner = producer.name.rsplit_once('.').map_or(module, |(m, _)| m);
+                let Some([next]) = callable_templates(templates, owner, function, args.len())
+                else {
+                    return false;
+                };
+                producer = next;
+            }
+            _ => return false,
+        }
+    }
 }

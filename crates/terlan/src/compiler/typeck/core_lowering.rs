@@ -256,10 +256,13 @@ pub(crate) fn lower_with_provider_aliases(
     core.trait_conformances = core_syntax_trait_conformances(module, resolved);
     let syntax_types = core_syntax_type_representations(module);
     for type_decl in &mut core.types {
-        if let Some((params, core_body)) = syntax_types.get(&type_decl.name) {
-            type_decl.params = params.clone();
-            if let Some(core_body) = core_body {
-                type_decl.core_body = Some(core_body.clone());
+        if let Some(local) = syntax_types.get(&type_decl.name) {
+            type_decl.params.clone_from(&local.params);
+            if local.opaque && type_decl.visibility.is_private() {
+                type_decl.visibility = CoreVisibility::PrivateOpaque;
+            }
+            if let Some(body) = &local.body {
+                type_decl.core_body = Some(body.clone());
             }
         }
     }

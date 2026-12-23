@@ -283,6 +283,7 @@ fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
     helper.receiver_mutable = true;
     helper.receiver_command = true;
     helper.trait_method = Some(CoreTraitMethodIdentity {
+        receiver_domain: None,
         has_receiver: false,
         trait_name: "app.Apply".into(),
         type_args: vec![CoreType::Int],

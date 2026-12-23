@@ -67,13 +67,28 @@ impl Signatures {
             CoreExpr::Case { scrutinee, clauses } => {
                 let found = self.rewrite(scrutinee, vars);
                 let mut join = Join::default();
-                for clause in clauses.iter_mut() {
-                    let mut scope = vars.clone();
-                    bind(&mut scope, &clause.pattern, found.clone());
-                    if let Some(guard) = &mut clause.guard {
-                        self.rewrite(guard, &scope);
-                    }
-                    join.add(self.rewrite(&mut clause.body, &scope));
+                self.join_clauses(clauses, found, vars, &mut join);
+                join.finish(value)
+            }
+            CoreExpr::Try {
+                body,
+                of_clauses,
+                catch_clauses,
+                after_clause,
+            } => {
+                let found = self.rewrite(body, vars);
+                let mut join = Join::default();
+                if of_clauses.is_empty() {
+                    join.add(found);
+                } else {
+                    self.join_clauses(of_clauses, found, vars, &mut join);
+                }
+                // A catch pattern receives the failure status. Cleanup is
+                // evaluated but never contributes to the selected result.
+                self.join_clauses(catch_clauses, Some(CoreType::Int), vars, &mut join);
+                if let Some(after) = after_clause {
+                    self.rewrite(&mut after.trigger, vars);
+                    self.rewrite(&mut after.body, vars);
                 }
                 join.finish(value)
             }
@@ -178,6 +193,23 @@ impl Signatures {
             }
         }
     }
+    fn join_clauses(
+        &self,
+        clauses: &mut [crate::terlan_typeck::CoreCaseClause],
+        scrutinee: Option<CoreType>,
+        vars: &VariableTypes,
+        join: &mut Join,
+    ) {
+        for clause in clauses {
+            let mut scope = vars.clone();
+            bind(&mut scope, &clause.pattern, scrutinee.clone());
+            if let Some(guard) = &mut clause.guard {
+                self.rewrite(guard, &scope);
+            }
+            join.add(self.rewrite(&mut clause.body, &scope));
+        }
+    }
+
     fn rewrite_tuple(
         &self,
         value: &mut CoreExpr,

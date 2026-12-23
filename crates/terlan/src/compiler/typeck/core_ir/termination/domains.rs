@@ -1,7 +1,7 @@
 //! Resolve only the equation needed for a decreasing integer measure.
 //! The proof never rewrites declaration identities or reads physical layouts.
 
-use super::super::{CoreFunction, CoreType, CoreTypeDecl, CoreVisibility};
+use super::super::{CoreFunction, CoreType, CoreTypeDecl};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct IntegerDomains<'a> {
@@ -71,7 +71,7 @@ impl<'a> IntegerDomains<'a> {
             let Some(body) = &decl.core_body else {
                 return false;
             };
-            if decl.visibility == CoreVisibility::Opaque
+            if decl.visibility.is_opaque()
                 || decl.params.len() != args.len()
                 || !active.insert(decl.name.as_str())
             {

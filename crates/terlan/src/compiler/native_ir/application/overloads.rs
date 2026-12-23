@@ -10,7 +10,7 @@ mod callback_inputs;
 mod selection;
 use selection::select_candidate;
 mod selected_imports;
-use super::super::generic_specialization::bind_pattern_types as bind_pattern_type;
+use super::super::generic_specialization::bind_pattern_types_with_projection;
 mod trait_methods;
 mod type_scoring;
 use callable_lookup::{
@@ -83,7 +83,13 @@ fn rewrite_application(
                     clause.core_patterns.iter().flatten().zip(&function.params)
                 {
                     if let Some(ty) = &parameter.core_ty {
-                        bind_pattern_type(pattern, ty, &mut clause_environment);
+                        bind_local_pattern(
+                            pattern,
+                            Some(ty),
+                            &mut clause_environment,
+                            &core.module,
+                            &aliases,
+                        );
                     }
                 }
                 if let Some(guard) = &mut clause.guard {
@@ -122,7 +128,7 @@ fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
         for declaration in &core.types {
             if let Some(body) = &declaration.core_body {
                 let alias = AliasBody {
-                    opaque: declaration.visibility == crate::terlan_typeck::CoreVisibility::Opaque,
+                    opaque: declaration.visibility.is_opaque(),
                     params: declaration.parameter_names(),
                     body: body.clone(),
                 };
@@ -218,6 +224,23 @@ fn rename_overload_declarations(
     Ok(())
 }
 
+fn bind_local_pattern(
+    pattern: &crate::terlan_typeck::CorePattern,
+    ty: Option<&CoreType>,
+    scope: &mut HashMap<String, CoreType>,
+    module: &str,
+    aliases: &AliasBodies,
+) {
+    pattern.visit_bindings(|name, _| {
+        scope.remove(name);
+    });
+    if let Some(ty) = ty {
+        bind_pattern_types_with_projection(pattern, ty, scope, &|value| {
+            type_scoring::pattern_representation(value, module, aliases)
+        });
+    }
+}
+
 /// Rewrites nested calls and returns the best retained expression type.
 fn rewrite_expr(
     expr: &mut CoreExpr,
@@ -237,7 +260,8 @@ fn rewrite_expr(
             .cloned()
             .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Cast { expr, target_type } => {
-            rewrite_expr(expr, current_module, environment, groups, returns, aliases)?;
+            let actual = rewrite_expr(expr, current_module, environment, groups, returns, aliases)?;
+            type_scoring::refine_representation(target_type, actual, current_module, aliases);
             Some(target_type.clone())
         }
         CoreExpr::List(items) => {
@@ -462,10 +486,12 @@ fn rewrite_expr(
                     returns,
                     aliases,
                 )?;
-                super::super::structured_case::rebind_pattern(
-                    &mut nested,
+                bind_local_pattern(
                     &binding.pattern,
-                    value_type,
+                    value_type.as_ref(),
+                    &mut nested,
+                    current_module,
+                    aliases,
                 );
             }
             rewrite_expr(body, current_module, &mut nested, groups, returns, aliases)?
@@ -528,9 +554,13 @@ fn rewrite_expr(
             let mut branch_types = Vec::new();
             for clause in clauses {
                 let mut nested = environment.clone();
-                if let Some(scrutinee_type) = &scrutinee_type {
-                    bind_pattern_type(&clause.pattern, scrutinee_type, &mut nested);
-                }
+                bind_local_pattern(
+                    &clause.pattern,
+                    scrutinee_type.as_ref(),
+                    &mut nested,
+                    current_module,
+                    aliases,
+                );
                 if let Some(guard) = &mut clause.guard {
                     rewrite_expr(guard, current_module, &mut nested, groups, returns, aliases)?;
                 }
@@ -560,12 +590,13 @@ fn rewrite_expr(
             for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
                 for clause in clauses {
                     let mut nested = environment.clone();
-                    clause.pattern.visit_bindings(|name, _| {
-                        nested.remove(name);
-                    });
-                    if let Some(ty) = subject {
-                        bind_pattern_type(&clause.pattern, ty, &mut nested);
-                    }
+                    bind_local_pattern(
+                        &clause.pattern,
+                        subject,
+                        &mut nested,
+                        current_module,
+                        aliases,
+                    );
                     if let Some(guard) = &mut clause.guard {
                         rewrite_expr(guard, current_module, &mut nested, groups, returns, aliases)?;
                     }

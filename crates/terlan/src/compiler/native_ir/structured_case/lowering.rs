@@ -497,15 +497,7 @@ fn lower_case(
             scrutinee_slot.saturating_add(1),
             &plan.bindings,
         );
-        let binding_core_types =
-            plan.bindings
-                .iter()
-                .fold(core_types.clone(), |mut types, binding| {
-                    if let Some(core_ty) = &binding.core_ty {
-                        types.insert(binding.name.clone(), core_ty.clone());
-                    }
-                    types
-                });
+        let binding_core_types = extend_core_bindings(core_types, &plan.bindings);
         let guard = clause
             .guard
             .as_ref()
@@ -660,14 +652,7 @@ fn lower_scalar_tuple_case(
         let first_binding_slot = first_item_slot + items.len();
         let (binding_slots, binding_types) =
             extend_bindings(&outer_slots, &outer_types, first_binding_slot, &bindings);
-        let binding_core_types = bindings
-            .iter()
-            .fold(core_types.clone(), |mut types, binding| {
-                if let Some(core_ty) = &binding.core_ty {
-                    types.insert(binding.name.clone(), core_ty.clone());
-                }
-                types
-            });
+        let binding_core_types = extend_core_bindings(core_types, &bindings);
         let guard = clause
             .guard
             .as_ref()
@@ -699,6 +684,23 @@ fn lower_scalar_tuple_case(
         }),
     })
 }
+/// Keep pattern shadowing identical in result analysis and emission.
+/// A binding without a semantic type still hides any outer callback.
+pub(in crate::compiler::native_ir) fn extend_core_bindings(
+    outer: &HashMap<String, CoreType>,
+    bindings: &[super::PatternBinding],
+) -> HashMap<String, CoreType> {
+    let mut types = outer.clone();
+    for binding in bindings {
+        if let Some(ty) = &binding.core_ty {
+            types.insert(binding.name.clone(), ty.clone());
+        } else {
+            types.remove(&binding.name);
+        }
+    }
+    types
+}
+
 fn lower_child(
     expr: &CoreExpr,
     params: &HashMap<String, usize>,

@@ -78,10 +78,7 @@ pub(super) fn native_package_aliases(cores: &[CoreModule]) -> HashMap<String, (S
         .flat_map(|core| {
             core.types.iter().filter_map(move |declaration| {
                 let canonical = format!("{}.{}", core.module, declaration.name);
-                let opaque = matches!(
-                    declaration.visibility,
-                    crate::terlan_typeck::CoreVisibility::Opaque
-                ) && declaration.core_body.is_none();
+                let opaque = declaration.visibility.is_opaque() && declaration.core_body.is_none();
                 if opaque && is_compiler_owned_value_facade(&canonical) {
                     return None;
                 }
@@ -165,10 +162,7 @@ pub(super) fn canonicalize_native_package_types(
                 .iter()
                 .filter(|&declaration| {
                     (include_generic_handles || declaration.params.is_empty())
-                        && matches!(
-                            declaration.visibility,
-                            crate::terlan_typeck::CoreVisibility::Opaque
-                        )
+                        && declaration.visibility.is_opaque()
                 })
                 .map(|declaration| format!("{}.{}", core.module, declaration.name))
         })
@@ -633,10 +627,8 @@ pub(super) fn native_handle_layouts(
         .iter()
         .filter(|declaration| {
             let canonical = format!("{}.{}", core.module, declaration.name);
-            matches!(
-                declaration.visibility,
-                crate::terlan_typeck::CoreVisibility::Opaque
-            ) && declaration.core_body.is_none()
+            declaration.visibility.is_opaque()
+                && declaration.core_body.is_none()
                 && !is_compiler_owned_value_facade(&canonical)
         })
         .map(|declaration| {
@@ -680,10 +672,7 @@ pub(super) fn native_transparent_record_layouts(
     core.types
         .iter()
         .filter(|declaration| {
-            !matches!(
-                declaration.visibility,
-                crate::terlan_typeck::CoreVisibility::Opaque
-            )
+            !declaration.visibility.is_opaque()
         })
         // Generic declarations do not have a physical layout until their
         // parameters are specialized. Concrete applications are admitted by

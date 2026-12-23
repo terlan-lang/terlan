@@ -28,10 +28,7 @@ impl Phase {
                     let body = task.as_ref().or(declaration.core_body.as_ref())?;
                     if (self != Self::Storage || declaration.params.is_empty())
                         && task.is_none()
-                        && matches!(
-                            declaration.visibility,
-                            crate::terlan_typeck::CoreVisibility::Opaque
-                        )
+                        && declaration.visibility.is_opaque()
                     {
                         return None;
                     }
