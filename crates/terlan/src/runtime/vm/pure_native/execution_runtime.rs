@@ -37,6 +37,8 @@ pub(crate) type PendingNativeCompletions = VecDeque<PendingNativeCompletionFrame
 /// One VM-owned caller frame retained independently of generated code.
 #[derive(Debug)]
 pub(crate) struct PendingNativeCompletionFrame {
+    /// Alternative entry receiving the same captures and a failure status.
+    pub(crate) failure_id: Option<u64>,
     pub(crate) continuation_id: u64,
     pub(crate) scalar_captures: Vec<i64>,
     pub(crate) managed: Option<PendingManagedCaptures>,

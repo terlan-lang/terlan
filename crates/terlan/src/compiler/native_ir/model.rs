@@ -69,6 +69,13 @@ pub(crate) struct NativeDynamicCallResume {
     pub(crate) caller_value_start: usize,
 }
 
+/// Alternate exit of a protected call. Both exits share one capture layout.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct NativeFailureExit {
+    pub(crate) id: u64,
+    pub(crate) function: Option<usize>,
+}
+
 /// Typed native expression independent from any code-generation backend.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum NativeExpr {
@@ -140,6 +147,8 @@ pub(crate) enum NativeExpr {
     },
     /// A terminal suspending call followed by a caller-owned continuation.
     CallThen {
+        #[serde(default)]
+        failure: Option<NativeFailureExit>,
         function: usize,
         args: Vec<NativeExpr>,
         resumes: Vec<NativeCallResume>,
@@ -163,6 +172,8 @@ pub(crate) enum NativeExpr {
     FloatFloor(Box<NativeExpr>),
     FloatCeil(Box<NativeExpr>),
     IntToFloat(Box<NativeExpr>),
+    /// Repropagate a caught status after running cleanup.
+    Reraise(Box<NativeExpr>),
     Not(Box<NativeExpr>),
     Binary {
         operator: NativeBinaryOperator,
@@ -319,6 +330,7 @@ impl NativeExpr {
             | Self::FloatNeg(value)
             | Self::FloatFloor(value)
             | Self::FloatCeil(value)
+            | Self::Reraise(value)
             | Self::IntToFloat(value)
             | Self::Not(value) => value.collect_managed_encodings(encodings),
             Self::Binary { left, right, .. } => {

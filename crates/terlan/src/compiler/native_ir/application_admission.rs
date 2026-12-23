@@ -403,6 +403,7 @@ fn validate_continuation_references(
             validate_native_sequence(values, owners, module)
         }
         NativeExpr::CallThen {
+            failure,
             args,
             resumes,
             completion_continuation_id,
@@ -414,6 +415,9 @@ fn validate_continuation_references(
                 require_continuation(resume.continuation_id, owners, module)?;
             }
             require_continuation(*completion_continuation_id, owners, module)?;
+            if let Some(exit) = failure {
+                require_continuation(exit.id, owners, module)?;
+            }
             validate_native_sequence(args, owners, module)?;
             validate_native_sequence(values, owners, module)
         }
@@ -428,6 +432,7 @@ fn validate_continuation_references(
         | NativeExpr::FloatNeg(operand)
         | NativeExpr::FloatFloor(operand)
         | NativeExpr::FloatCeil(operand)
+        | NativeExpr::Reraise(operand)
         | NativeExpr::IntToFloat(operand)
         | NativeExpr::Not(operand) => validate_continuation_references(operand, owners, module),
         NativeExpr::Binary { left, right, .. } => {

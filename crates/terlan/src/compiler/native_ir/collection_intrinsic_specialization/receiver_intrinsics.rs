@@ -262,6 +262,32 @@ pub(super) fn set_intrinsic_return_type(
     }
 }
 
+/// Recover result identities from the same operand projection used by
+/// specialization. At this stage the source owner still matters to overloads.
+/// Checked widening is intentional even if the operand has narrower storage.
+pub(in crate::compiler::native_ir) fn overload_result(
+    call: &CoreIntrinsicCall,
+    arguments: &[Option<CoreType>],
+) -> CoreType {
+    use super::super::task_values;
+    let declared = &call.return_type;
+    let CoreIntrinsicId::Primitive(intrinsic) = &call.id else {
+        return declared.clone();
+    };
+    if matches!(intrinsic, CorePrimitiveIntrinsic::TaskDone) {
+        if task_values::element(declared)
+            .is_some_and(|ty| matches!(ty, CoreType::Number | CoreType::Dynamic | CoreType::Term))
+        {
+            return declared.clone();
+        }
+        return task_values::intrinsic_result(&call.id, arguments, task_values::nominal)
+            .unwrap_or_else(|| declared.clone());
+    }
+    specialized_result(intrinsic, declared, || arguments.first()?.as_ref())
+        .filter(|result| !result.contains_deferred())
+        .unwrap_or_else(|| declared.clone())
+}
+
 /// The checker uses Binary for both String and Binary. A collection operation
 /// must therefore wait for the producer's layout before it can contextualize
 /// its consumers. Keep the checked result in Core while the operand is open.
@@ -276,6 +302,24 @@ pub(in crate::compiler::native_ir) fn specialized_result<T: std::borrow::Borrow<
         // Indexing a fixed array also lowers to ListGet. Keep its checked
         // element without making other list operations accept arrays.
         P::ListGet => indexed_element(operand()?.borrow())?.clone(),
+        P::VmEffectRun => {
+            // The checked intrinsic proves this is the standard runner.
+            // Source signatures can still use the short owner here. Once
+            // expanded, the effect pass solves the descriptor union.
+            if let Some(receiver) = operand() {
+                if let CoreType::Apply { constructor, args } = receiver.borrow() {
+                    if super::super::standard_abi::effect(constructor) && args.len() == 1 {
+                        return args.first().cloned();
+                    }
+                }
+            }
+            declared.clone()
+        }
+        P::TaskResult => {
+            use super::super::task_values;
+            let receiver = operand()?;
+            task_values::result(task_values::element(receiver.borrow())?.clone())
+        }
         P::ListFirst
         | P::ListRest
         | P::ListIterator

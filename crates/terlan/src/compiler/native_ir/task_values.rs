@@ -9,6 +9,37 @@ use std::thread;
 const TASK: &str = "std.core.Task.Task";
 const COMPLETED: &str = "$aot.completed_task";
 
+/// Keep the declared identity until storage expansion. In particular a
+/// nested Task in a generic argument must still unify with Task[T].
+pub(super) fn nominal(value: CoreType) -> CoreType {
+    CoreType::Apply {
+        constructor: TASK.into(),
+        args: vec![value],
+    }
+}
+
+/// Use the same payload projection before overload resolution and during
+/// storage specialization. The checker's intrinsic annotation can already
+/// contain expanded aliases, so retain the operand's source identity.
+pub(super) fn intrinsic_result(
+    id: &CoreIntrinsicId,
+    arguments: &[Option<CoreType>],
+    task: fn(CoreType) -> CoreType,
+) -> Option<CoreType> {
+    let [Some(argument)] = arguments else {
+        return None;
+    };
+    match id {
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::TaskDone) => {
+            Some(task(argument.clone()))
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::TaskResult) => {
+            Some(result(element(argument)?.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Supplies a private layout only for the canonical opaque Task declaration.
 pub(super) fn declaration_storage(canonical: &str, parameters: &[String]) -> Option<CoreType> {
     let [parameter] = parameters else { return None };

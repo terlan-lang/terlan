@@ -1,6 +1,10 @@
 //! Direct execution-shard loader for admitted Terlan AOT images.
 
 mod closure_entry;
+mod completions;
+use completions::{
+    decode_completion_frame_words, take_completion, validate_handler, EncodedCompletion,
+};
 #[path = "direct_backend/frames.rs"]
 mod frames;
 #[path = "direct_backend/managed_values.rs"]
@@ -20,7 +24,7 @@ use crate::runtime::native_image::managed::{
 };
 use crate::runtime::native_image::{
     SealedTvmImage, TvmBoundaryType, TvmCallableDescriptor, TvmContinuationDescriptor,
-    TvmExportDescriptor, TVM_DISPATCH_SYMBOL_V4,
+    TvmExportDescriptor, TVM_COMPLETION_HANDLER, TVM_DISPATCH_SYMBOL_V4,
 };
 use crate::runtime::vm::bitstring::VmBitString;
 use crate::runtime::vm::ReplValue;
@@ -223,13 +227,23 @@ impl DirectNativeBackend {
             let mut frame =
                 frame_from_status(request_id, owner_id, status, value, transition_values)?;
             self.validate_result(context, entry_id, &frame)?;
-            match &frame {
-                TvmControlFrame::Success { value, .. } if !completions.is_empty() => {
-                    let completion = completions.pop_front().expect("nonempty completion stack");
-                    let parameters = self.entry_parameters(completion.continuation_id)?.to_vec();
-                    let capture_types = parameters.get(..parameters.len().saturating_sub(1)).ok_or_else(|| {
-                    format!("error[execution_shard.completion_shape]: completion {} has no result parameter", completion.continuation_id)
-                })?;
+            let exit = match &frame {
+                TvmControlFrame::Success { value, .. } => Some((*value, false)),
+                TvmControlFrame::Failure { status, .. } => Some((i64::from(*status), true)),
+                TvmControlFrame::Transition { .. } => {
+                    self.park_transition(context, &mut frame, completions)?;
+                    return Ok(frame);
+                }
+                _ => None,
+            };
+            if let Some((result, failed)) = exit {
+                if let Some((completion, target)) = take_completion(&mut completions, failed) {
+                    // Roots are owned by the parked success entry. Restore them
+                    // exactly once before selecting the checked alternative.
+                    let parameters = self.entry_parameters(completion.continuation_id)?;
+                    let (_, capture_types) = parameters.split_last().ok_or_else(|| {
+                        format!("error[execution_shard.completion_shape]: completion {} has no result parameter", completion.continuation_id)
+                    })?;
                     let mut restored = context.managed().restore_continuation_captures(
                         owner_id,
                         completion.continuation_id,
@@ -237,15 +251,11 @@ impl DirectNativeBackend {
                         &completion.scalar_captures,
                         completion.managed,
                     )?;
-                    restored.push(*value);
-                    entry_id = completion.continuation_id;
+                    restored.push(result);
+                    entry_id = target;
                     arguments = restored;
                     continue;
                 }
-                TvmControlFrame::Transition { .. } => {
-                    self.park_transition(context, &mut frame, completions)?;
-                }
-                _ => {}
             }
             return Ok(frame);
         }
@@ -350,7 +360,18 @@ impl DirectNativeBackend {
         }
         let encoded_completions = values.split_off(captures.len());
         let inherited = completions.len();
-        for (completion_id, raw_captures) in decode_completion_frame_words(encoded_completions)? {
+        for EncodedCompletion {
+            completion_id,
+            failure_id,
+            captures: raw_captures,
+        } in decode_completion_frame_words(encoded_completions)?
+        {
+            if let Some(handler) = failure_id {
+                validate_handler(
+                    self.continuation(completion_id)?,
+                    self.continuation(handler)?,
+                )?;
+            }
             let capture_count = raw_captures.len();
             let parameters = self.entry_parameters(completion_id)?.to_vec();
             let declared_captures = parameters.len().checked_sub(1).ok_or_else(|| {
@@ -368,6 +389,7 @@ impl DirectNativeBackend {
                 &raw_captures,
             )?;
             completions.push_back(PendingNativeCompletionFrame {
+                failure_id,
                 continuation_id: completion_id,
                 scalar_captures,
                 managed,
@@ -442,30 +464,6 @@ impl DirectNativeBackend {
                 )
             })
     }
-}
-
-/// Decodes append-only completion trailers into innermost-first VM frames.
-fn decode_completion_frame_words(mut words: Vec<i64>) -> Result<Vec<(u64, Vec<i64>)>, String> {
-    let mut reversed = Vec::new();
-    while !words.is_empty() {
-        let capture_count = usize::try_from(words.pop().ok_or_else(|| {
-            "error[execution_shard.completion_frame]: missing capture count".to_string()
-        })?)
-        .map_err(|_| {
-            "error[execution_shard.completion_frame]: negative capture count".to_string()
-        })?;
-        let completion_word = words.pop().ok_or_else(|| {
-            "error[execution_shard.completion_frame]: missing completion identity".to_string()
-        })?;
-        let completion_id = u64::from_ne_bytes(completion_word.to_ne_bytes());
-        if words.len() < capture_count {
-            return Err("error[execution_shard.completion_frame]: truncated captures".to_string());
-        }
-        let capture_start = words.len() - capture_count;
-        reversed.push((completion_id, words.split_off(capture_start)));
-    }
-    reversed.reverse();
-    Ok(reversed)
 }
 
 /// Computes storage for the largest transition frame admitted by an image.

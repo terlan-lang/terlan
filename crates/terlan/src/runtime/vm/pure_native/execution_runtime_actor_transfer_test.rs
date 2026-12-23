@@ -132,6 +132,7 @@ fn parked_collection_relocates_top_and_nested_completion_roots() {
             None,
             top_pending,
             PendingNativeCompletions::from([PendingNativeCompletionFrame {
+                failure_id: Some(44),
                 continuation_id: 43,
                 scalar_captures: Vec::new(),
                 managed: completion_pending,
@@ -151,6 +152,7 @@ fn parked_collection_relocates_top_and_nested_completion_roots() {
         .restore_continuation_captures(owner, 41, &[TvmBoundaryType::String], &[], top_pending)
         .expect("restore relocated top root");
     let completion = completions.pop_front().expect("completion frame");
+    assert_eq!(completion.failure_id, Some(44));
     let restored_completion = runtime
         .managed
         .restore_continuation_captures(

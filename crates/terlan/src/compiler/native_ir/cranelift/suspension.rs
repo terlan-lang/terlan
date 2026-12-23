@@ -118,41 +118,35 @@ pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize
             function,
             resumes,
             completion_function,
-            ..
-        } if resumes.is_empty() => function_counts.get(*function).copied().unwrap_or(0).max(
-            completion_function
-                .and_then(|function| function_counts.get(function).copied())
-                .unwrap_or(0),
-        ),
-        NativeExpr::CallThen {
-            function,
-            resumes,
-            completion_function,
+            failure,
             values,
             ..
-        } => resumes
-            .iter()
-            .map(|resume| {
-                resume
-                    .callee_capture_count
-                    .saturating_add(values.len().saturating_sub(resume.caller_value_start))
-                    .saturating_add(2)
-            })
-            .max()
-            .unwrap_or(0)
-            .max(
-                completion_function
-                    .and_then(|function| function_counts.get(function).copied())
-                    .unwrap_or(0),
-            )
-            .max(
-                function_counts
-                    .get(*function)
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_add(values.len())
-                    .saturating_add(2),
-            ),
+        } => {
+            let handler = failure
+                .and_then(|exit| exit.function)
+                .and_then(|index| function_counts.get(index).copied())
+                .unwrap_or(0);
+            let completed = completion_function
+                .and_then(|index| function_counts.get(index).copied())
+                .unwrap_or(0);
+            let callee = function_counts.get(*function).copied().unwrap_or(0);
+            if resumes.is_empty() {
+                return callee.max(completed).max(handler);
+            }
+            let trailer = if failure.is_some() { 4 } else { 2 };
+            let parked = resumes
+                .iter()
+                .map(|resume| {
+                    resume
+                        .callee_capture_count
+                        .saturating_add(values.len().saturating_sub(resume.caller_value_start))
+                })
+                .max()
+                .unwrap_or(0)
+                .max(callee.saturating_add(values.len()))
+                .saturating_add(trailer);
+            parked.max(completed).max(handler)
+        }
         NativeExpr::InvokeClosureThen {
             resumes,
             completion_function,
@@ -211,6 +205,11 @@ pub(super) fn is_suspending(body: &NativeExpr, function_suspending: &[bool]) -> 
         NativeExpr::Call { function, .. } => {
             function_suspending.get(*function).copied().unwrap_or(false)
         }
+        // A protected call has two terminal exits. Even a synchronous
+        // protected child may enter a suspending handler.
+        NativeExpr::CallThen {
+            failure: Some(_), ..
+        } => true,
         NativeExpr::CallThen {
             function,
             resumes,

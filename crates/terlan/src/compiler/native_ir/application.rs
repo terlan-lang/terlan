@@ -488,6 +488,8 @@ impl NativeModule {
         // introduce fresh Option/collection aliases after generic expansion.
         // Close those generated types before admitting managed image layouts.
         transparent_aliases::expand_storage_aliases(&mut normalized_cores)?;
+        super::try_lowering::outline_nested(&mut normalized_cores);
+        for_each_module(&mut normalized_cores, super::try_lowering::prepare)?;
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
             // Specialization may clone a typed constructor-chain expression

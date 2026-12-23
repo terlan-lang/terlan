@@ -108,7 +108,8 @@ fn dispatch(schema: &Schema, result: &CoreType, callbacks: &[Callback], flat: bo
                 params: vec![cb.input.clone()],
                 return_type: Box::new(output),
             };
-            let input = run_call(&cb.input, cast(var("$child"), schema.plan(&cb.input)));
+            let child = schema.plan(&cb.input);
+            let input = run_call(&cb.input, cast(var("$child"), child.clone()));
             let invoke = CoreExpr::FunctionCall {
                 callee: Box::new(var("$invoke")),
                 args: vec![var("$input")],
@@ -119,11 +120,22 @@ fn dispatch(schema: &Schema, result: &CoreType, callbacks: &[Callback], flat: bo
                 invoke
             };
             CoreIfClause {
-                condition: intrinsic(
-                    CoreIntrinsicId::ErasedValueIs(signature.clone()),
-                    vec![var("$callback")],
-                    CoreType::Bool,
-                ),
+                // Different inputs can share a callback ABI (e.g. Number and
+                // Term) while their child plans have distinct managed layouts.
+                // Match both envelopes before committing to either unbox.
+                condition: CoreExpr::BinaryOp {
+                    operator: "and".into(),
+                    left: Box::new(intrinsic(
+                        CoreIntrinsicId::ErasedValueIs(signature.clone()),
+                        vec![var("$callback")],
+                        CoreType::Bool,
+                    )),
+                    right: Box::new(intrinsic(
+                        CoreIntrinsicId::ErasedValueIs(child),
+                        vec![var("$child")],
+                        CoreType::Bool,
+                    )),
+                },
                 body: CoreExpr::Let {
                     bindings: vec![
                         binding("$input", input),

@@ -33,6 +33,13 @@ pub(super) fn process_scalar(name: &str) -> bool {
     )
 }
 
+pub(super) fn effect(name: &str) -> bool {
+    matches!(
+        name,
+        "Effect" | "std.core.Effect" | "std.core.Effect.Effect"
+    )
+}
+
 pub(super) fn list(name: &str) -> bool {
     matches!(
         name,

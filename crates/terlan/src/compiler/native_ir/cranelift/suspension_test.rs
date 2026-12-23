@@ -20,6 +20,7 @@ fn yielding_tail_call_preserves_the_resumed_callee_transition_capacity() {
 #[test]
 fn call_then_reserves_the_direct_callee_transition_frame() {
     let body = NativeExpr::CallThen {
+        failure: None,
         function: 1,
         args: Vec::new(),
         resumes: vec![NativeCallResume {
@@ -68,6 +69,7 @@ fn closure_call_then_reserves_the_indirect_transition_frame() {
 #[test]
 fn empty_resume_profiles_remain_synchronous() {
     let direct = NativeExpr::CallThen {
+        failure: None,
         function: 1,
         args: Vec::new(),
         resumes: Vec::new(),

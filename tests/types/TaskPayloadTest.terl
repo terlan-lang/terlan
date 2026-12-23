@@ -1,0 +1,70 @@
+import std.core.Result.{Ok}.
+import std.core.Task.
+import std.vm.Process.
+
+module tests.types.TaskPayloadTest.
+
+struct Row {
+    label: String,
+}.
+
+complete[T](value: T): Task[Task[T]] ->
+    let _parked = Process.yield_now();
+    Task.done(Task.done(value)).
+
+@test
+pub nested_task_keeps_record_list_after_yield(): Bool ->
+    let rows = [Row {label: "first"}, Row {label: "second"}];
+    let pending = complete(rows);
+    let _parked = Process.yield_now();
+    case pending.result() {
+        Ok(task) -> task.result() == Ok(rows) and task.result() == Ok(rows);
+        _ -> false
+    }.
+
+text_pair(value: {Bool, String}): Bool ->
+    value == {true, "one"}.
+
+text_pair(value: {Bool, Int}): Bool -> false.
+
+@test
+pub result_keeps_nested_string_type(): Bool ->
+    let pair = {true, "one"};
+    when {
+        Ok(task) <- complete(pair).result();
+        Ok(value) <- task.result()
+    } else {
+        _ -> false
+    };
+    text_pair(value) and not text_pair({true, 1}).
+
+deferred_number(value: Number): Task[Number] ->
+    let _parked = Process.yield_now();
+    Task.done(value).
+
+numeric(value: Number): Bool ->
+    value == 1 or value == 2.5.
+
+numeric(value: String): Bool -> false.
+
+@test
+pub declared_and_explicit_numbers_keep_their_overload(): Bool ->
+    let direct = Task.done[Number](1);
+    let from_int = deferred_number(1);
+    let from_float = deferred_number(2.5);
+    let first =
+        case direct.result() {
+            Ok(value) -> numeric(value);
+            _ -> false
+        };
+    let second =
+        case from_int.result() {
+            Ok(value) -> numeric(value);
+            _ -> false
+        };
+    let third =
+        case from_float.result() {
+            Ok(value) -> numeric(value);
+            _ -> false
+        };
+    first and second and third and not numeric("one").

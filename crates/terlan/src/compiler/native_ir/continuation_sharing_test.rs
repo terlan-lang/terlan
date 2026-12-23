@@ -89,6 +89,7 @@ fn protocol_roles_prevent_completion_and_outward_continuation_aliasing() {
             params: Vec::new(),
             return_type: NativeType::Int,
             body: NativeExpr::CallThen {
+                failure: None,
                 function: 0,
                 args: Vec::new(),
                 resumes: vec![NativeCallResume {

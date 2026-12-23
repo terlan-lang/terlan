@@ -26,6 +26,7 @@ pub(crate) fn is_materialized_continuation_module(module: &NativeModule) -> bool
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 struct ContinuationProtocolRole {
     completion: bool,
+    handler: bool,
     outward: bool,
 }
 
@@ -360,6 +361,7 @@ fn continuation_references(expr: &NativeExpr, references: &mut Vec<u64>) {
                 .for_each(|value| continuation_references(value, references));
         }
         NativeExpr::CallThen {
+            failure,
             args,
             resumes,
             completion_continuation_id,
@@ -371,6 +373,7 @@ fn continuation_references(expr: &NativeExpr, references: &mut Vec<u64>) {
                 references.push(resume.continuation_id);
             }
             references.push(*completion_continuation_id);
+            references.extend(failure.iter().map(|exit| exit.id));
             args.iter()
                 .chain(values)
                 .for_each(|value| continuation_references(value, references));
@@ -387,6 +390,7 @@ fn continuation_references(expr: &NativeExpr, references: &mut Vec<u64>) {
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => continuation_references(value, references),
         NativeExpr::Binary { left, right, .. } => {
@@ -491,6 +495,7 @@ fn rewrite_continuation_ids(expr: &mut NativeExpr, aliases: &HashMap<u64, u64>) 
                 .for_each(|value| rewrite_continuation_ids(value, aliases));
         }
         NativeExpr::CallThen {
+            failure,
             args,
             resumes,
             completion_continuation_id,
@@ -505,6 +510,10 @@ fn rewrite_continuation_ids(expr: &mut NativeExpr, aliases: &HashMap<u64, u64>) 
             }
             *completion_continuation_id = canonical_id(*completion_continuation_id, aliases);
             *completion_function = None;
+            if let Some(exit) = failure {
+                exit.id = canonical_id(exit.id, aliases);
+                exit.function = None;
+            }
             args.iter_mut()
                 .chain(values)
                 .for_each(|value| rewrite_continuation_ids(value, aliases));
@@ -521,6 +530,7 @@ fn rewrite_continuation_ids(expr: &mut NativeExpr, aliases: &HashMap<u64, u64>) 
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => rewrite_continuation_ids(value, aliases),
         NativeExpr::Binary { left, right, .. } => {
@@ -595,6 +605,7 @@ fn continuation_protocol_roles<'a>(
     for root in roots {
         super::call_composition::walk_native_expr(root, &mut |expr| match expr {
             NativeExpr::CallThen {
+                failure,
                 resumes,
                 completion_continuation_id,
                 ..
@@ -603,6 +614,12 @@ fn continuation_protocol_roles<'a>(
                     .entry(*completion_continuation_id)
                     .or_default()
                     .completion = true;
+                if let Some(exit) = failure {
+                    let role = roles.entry(exit.id).or_default();
+                    role.handler = true;
+                    role.outward = true;
+                    role.completion = true;
+                }
                 for resume in resumes {
                     roles.entry(resume.continuation_id).or_default().outward = true;
                 }
@@ -720,12 +737,16 @@ fn resolve_calls(
                 Some(continuation_function(*completion_continuation_id, indexes)?.0);
         }
         NativeExpr::CallThen {
+            failure,
             args,
             completion_continuation_id,
             completion_function,
             values,
             ..
         } => {
+            if let Some(exit) = failure {
+                exit.function = Some(continuation_function(exit.id, indexes)?.0);
+            }
             resolve_sequence(args, indexes)?;
             resolve_sequence(values, indexes)?;
             *completion_function =
@@ -735,6 +756,7 @@ fn resolve_calls(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => resolve_calls(value, indexes)?,
         NativeExpr::Binary { left, right, .. } => {

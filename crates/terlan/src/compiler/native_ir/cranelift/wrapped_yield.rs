@@ -11,6 +11,7 @@ pub(super) struct WrappedCallYield<'a> {
     pub(super) flags: &'a transition::TransitionFlags,
     pub(super) callee_capture_count: usize,
     pub(super) continuation_id: u64,
+    pub(super) failure_id: Option<u64>,
     pub(super) forward_callee_frame: bool,
     pub(super) caller_value_start: usize,
     pub(super) values: &'a [NativeExpr],
@@ -36,6 +37,7 @@ pub(super) fn emit_wrapped_call_yield(
         flags,
         callee_capture_count,
         continuation_id,
+        failure_id,
         forward_callee_frame,
         caller_value_start,
         values,
@@ -64,6 +66,12 @@ pub(super) fn emit_wrapped_call_yield(
         status::TRANSITION_CAPACITY,
         error_block,
     );
+    if failure_id.is_some() && (forward_callee_frame || caller_value_start != 0) {
+        return Err(
+            "error[cranelift.call_then]: protected completion requires its entire capture frame"
+                .into(),
+        );
+    }
     if forward_callee_frame {
         // A recursive tail-component edge already owns the complete parked
         // frame under this same continuation identity. Appending a second
@@ -80,7 +88,9 @@ pub(super) fn emit_wrapped_call_yield(
     let pointer = transition_pointer.ok_or_else(|| {
         "error[cranelift.call_then]: transition buffer is unavailable".to_string()
     })?;
-    let appended_count = values.len().saturating_add(2);
+    let appended_count = values
+        .len()
+        .saturating_add(if failure_id.is_some() { 4 } else { 2 });
     let value_count = builder
         .ins()
         .iadd_imm_s(actual_count, appended_count as i64);
@@ -132,6 +142,19 @@ pub(super) fn emit_wrapped_call_yield(
         append_pointer,
         count_offset,
     );
+    if let Some(handler) = failure_id {
+        let id = builder.ins().iconst(types::I64, handler as i64);
+        let tag = builder.ins().iconst(
+            types::I64,
+            crate::runtime::native_image::TVM_COMPLETION_HANDLER,
+        );
+        builder
+            .ins()
+            .store(MemFlagsData::new(), id, append_pointer, count_offset + 8);
+        builder
+            .ins()
+            .store(MemFlagsData::new(), tag, append_pointer, count_offset + 16);
+    }
     builder
         .ins()
         .store(MemFlagsData::new(), value_count, len_pointer, 0);

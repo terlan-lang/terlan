@@ -146,6 +146,7 @@ fn contains_managed_operation(expr: &NativeExpr, magic: &[u8; 4], tag: u8) -> bo
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => contains_managed_operation(value, magic, tag),
         NativeExpr::Binary { left, right, .. } => {

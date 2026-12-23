@@ -193,6 +193,7 @@ fn merge_expr_contracts(existing: &mut NativeExpr, other: &NativeExpr) {
         | (NativeExpr::FloatNeg(existing), NativeExpr::FloatNeg(other))
         | (NativeExpr::FloatFloor(existing), NativeExpr::FloatFloor(other))
         | (NativeExpr::FloatCeil(existing), NativeExpr::FloatCeil(other))
+        | (NativeExpr::Reraise(existing), NativeExpr::Reraise(other))
         | (NativeExpr::IntToFloat(existing), NativeExpr::IntToFloat(other))
         | (NativeExpr::Not(existing), NativeExpr::Not(other)) => {
             merge_expr_contracts(existing, other);
@@ -355,6 +356,7 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contracts(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => refresh_recursive_call_contracts(value, functions, entries),
         NativeExpr::Binary { left, right, .. } => {
@@ -541,6 +543,7 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => close_call_contracts(value, profiles, dynamic),
         NativeExpr::Binary { left, right, .. } => {

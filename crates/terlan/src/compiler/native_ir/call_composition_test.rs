@@ -618,6 +618,7 @@ fn recursive_component_contract_includes_every_members_outward_yields() {
             source_span: None,
             params: vec![NativeType::Int],
             body: NativeExpr::CallThen {
+                failure: None,
                 function: 2,
                 args: vec![NativeExpr::Param(0)],
                 resumes: vec![NativeCallResume {
@@ -725,6 +726,7 @@ fn composed_wrapper_identity_does_not_depend_on_profile_width() {
 #[test]
 fn recursive_contract_preserves_non_tail_caller_completion_frames() {
     let mut body = NativeExpr::CallThen {
+        failure: None,
         function: 4,
         args: vec![NativeExpr::Param(0)],
         resumes: Vec::new(),
@@ -752,6 +754,7 @@ fn recursive_contract_preserves_non_tail_caller_completion_frames() {
 #[test]
 fn recursive_component_contracts_refresh_multiple_targets_together() {
     let call = |function| NativeExpr::CallThen {
+        failure: None,
         function,
         args: vec![NativeExpr::Param(0)],
         resumes: Vec::new(),
@@ -794,6 +797,7 @@ fn recursive_component_contracts_refresh_multiple_targets_together() {
 #[test]
 fn nested_wrapper_appends_only_the_new_caller_value_suffix() {
     let body = NativeExpr::CallThen {
+        failure: None,
         function: 4,
         args: vec![NativeExpr::Param(0)],
         resumes: vec![NativeCallResume {
@@ -851,6 +855,7 @@ fn root_owned_wrapper_is_valid_without_a_reusable_caller_profile() {
     let profiles = HashMap::from([(4, callee)]);
     let labels = HashMap::from([(4, "fixture.callee/0".to_string())]);
     let body = NativeExpr::CallThen {
+        failure: None,
         function: 4,
         args: Vec::new(),
         resumes: vec![NativeCallResume {

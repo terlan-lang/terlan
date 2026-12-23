@@ -3,9 +3,7 @@
 #[path = "control_join.rs"]
 mod control_join;
 pub(in crate::compiler::native_ir) use control_join::canonical_boundary_variant;
-use control_join::{
-    complete_control_result, is_nullary_none, option_control_variant_tree, tagged_some_tuple,
-};
+use control_join::{option_control_variant_tree, tagged_some_tuple, ControlResult};
 
 use std::collections::HashMap;
 
@@ -198,14 +196,49 @@ fn core_expr_type_impl(
             }
             core_expr_type_impl(body, &lexical, functions, constructors)
         }
-        CoreExpr::If { clauses } => control_result_type(
-            clauses.iter().map(|clause| &clause.body),
-            types,
-            functions,
-            constructors,
-        ),
+        CoreExpr::If { clauses } => {
+            let mut result = ControlResult::default();
+            for clause in clauses {
+                result.include(&clause.body, || {
+                    core_expr_type_impl(&clause.body, types, functions, constructors)
+                })?;
+            }
+            result.finish()
+        }
         CoreExpr::Case { scrutinee, clauses } => {
             case_result_type(scrutinee, clauses, types, functions, constructors)
+        }
+        CoreExpr::Try {
+            body,
+            of_clauses,
+            catch_clauses,
+            ..
+        } => {
+            // Only the protected value (or its selected arm) and the handler
+            // produce results. Cleanup is evaluated for its effects.
+            let protected = core_expr_type_impl(body, types, functions, constructors);
+            let mut result = ControlResult::default();
+            if of_clauses.is_empty() {
+                result.include(body, || protected)?;
+            } else {
+                join_clauses(
+                    &mut result,
+                    protected,
+                    of_clauses,
+                    types,
+                    functions,
+                    constructors,
+                )?;
+            }
+            join_clauses(
+                &mut result,
+                Some(CoreType::Int),
+                catch_clauses,
+                types,
+                functions,
+                constructors,
+            )?;
+            result.finish()
         }
         _ => None,
     };
@@ -266,35 +299,43 @@ fn case_result_type(
             types.keys().collect::<Vec<_>>(),
         );
     }
-    let mut result = None;
-    let mut inherited_none = false;
+    let mut result = ControlResult::default();
+    join_clauses(
+        &mut result,
+        scrutinee_type,
+        clauses,
+        types,
+        functions,
+        constructors,
+    )?;
+    result.finish()
+}
+
+fn join_clauses(
+    result: &mut ControlResult,
+    scrutinee_type: Option<CoreType>,
+    clauses: &[crate::terlan_typeck::CoreCaseClause],
+    types: &HashMap<String, CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
+    constructors: Option<&NativeConstructorLayouts>,
+) -> Option<()> {
     for clause in clauses {
-        if is_nullary_none(&clause.body) {
-            inherited_none = true;
-            continue;
-        }
-        let mut lexical = types.clone();
-        if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-            bind_pattern_types(&clause.pattern, scrutinee_type, &mut lexical);
-        }
-        let clause_type = core_expr_type_impl(&clause.body, &lexical, functions, constructors);
-        if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
-            eprintln!(
-                "[native-aot case-type] pattern={} body={} type={clause_type:?} variables={:?}",
-                clause.pattern.contract_text(),
-                clause.body.contract_text(),
-                lexical.keys().collect::<Vec<_>>(),
-            );
-        }
-        match clause_type {
-            Some(found) => match result.take() {
-                Some(expected) => result = Some(merge_control_types(expected, found)?),
-                None => result = Some(found),
-            },
-            None => return None,
-        }
+        result.include(&clause.body, || {
+            let mut lexical = types.clone();
+            super::rebind_pattern(&mut lexical, &clause.pattern, scrutinee_type.clone());
+            let clause_type = core_expr_type_impl(&clause.body, &lexical, functions, constructors);
+            if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
+                eprintln!(
+                    "[native-aot case-type] pattern={} body={} type={clause_type:?} variables={:?}",
+                    clause.pattern.contract_text(),
+                    clause.body.contract_text(),
+                    lexical.keys().collect::<Vec<_>>(),
+                );
+            }
+            clause_type
+        })?;
     }
-    complete_control_result(result?, inherited_none)
+    Some(())
 }
 
 /// Bind structural variables using the checked scrutinee type.
@@ -308,34 +349,6 @@ fn tagged_constructor_atom(constructor: &str) -> Option<String> {
         "Err" => Some("error".to_string()),
         _ => None,
     }
-}
-
-/// Recovers one checked control result while permitting the atom-form nullary
-/// `None` arm to inherit the concrete managed `Option` representation from a
-/// sibling. Type checking has already established branch compatibility; this
-/// step restores the erased structural type needed by NativeIR allocation.
-fn control_result_type<'a>(
-    expressions: impl Iterator<Item = &'a CoreExpr>,
-    types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
-    constructors: Option<&NativeConstructorLayouts>,
-) -> Option<CoreType> {
-    let mut result = None;
-    let mut inherited_none = false;
-    for expression in expressions {
-        if is_nullary_none(expression) {
-            inherited_none = true;
-            continue;
-        }
-        match core_expr_type_impl(expression, types, functions, constructors) {
-            Some(found) => match result.take() {
-                Some(expected) => result = Some(merge_control_types(expected, found)?),
-                None => result = Some(found),
-            },
-            None => return None,
-        }
-    }
-    complete_control_result(result?, inherited_none)
 }
 
 /// Reconstructs checked joins while retaining constructor variants and labels.

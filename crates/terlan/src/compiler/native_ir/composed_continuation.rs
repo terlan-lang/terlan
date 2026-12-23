@@ -81,7 +81,11 @@ fn wrap_composed_continuation_at(
                 values,
             })
         }
+        NativeExpr::CallThen {failure: Some(_), ..} => Err(
+            "error[native_ir.call_then]: a protected frame cannot be flattened into a legacy wrapper".into()
+        ),
         NativeExpr::CallThen {
+            failure: None,
             function,
             args,
             resumes,
@@ -147,6 +151,7 @@ fn wrap_composed_continuation_at(
             let mut values = values.clone();
             values.extend(caller_captures());
             Ok(NativeExpr::CallThen {
+            failure: None,
                 function: *function,
                 args: args.clone(),
                 resumes,
@@ -268,6 +273,7 @@ fn wrap_composed_continuation_at(
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(NativeExpr::CallThen {
+            failure: None,
                 function: *function,
                 args: args.clone(),
                 resumes,

@@ -19,7 +19,18 @@ fn completion_frame_trailers_decode_in_execution_order() {
     let words = vec![11, 101, 1, 21, 22, 202, 2];
     assert_eq!(
         decode_completion_frame_words(words).expect("decode completion stack"),
-        vec![(101, vec![11]), (202, vec![21, 22])]
+        vec![
+            EncodedCompletion {
+                completion_id: 101,
+                failure_id: None,
+                captures: vec![11]
+            },
+            EncodedCompletion {
+                completion_id: 202,
+                failure_id: None,
+                captures: vec![21, 22]
+            }
+        ]
     );
 }
 
@@ -36,7 +47,11 @@ fn completion_frame_identity_preserves_all_u64_bits() {
     let encoded = i64::from_ne_bytes(id.to_ne_bytes());
     assert_eq!(
         decode_completion_frame_words(vec![encoded, 0]).expect("decode high-bit identity"),
-        vec![(id, Vec::new())]
+        vec![EncodedCompletion {
+            completion_id: id,
+            failure_id: None,
+            captures: Vec::new()
+        }]
     );
 }
 
@@ -974,4 +989,76 @@ fn public_collection_failure_is_atomic_and_schema_directed() {
     .expect_err("wrong public collection shape")
     .contains("managed_collection"));
     assert_eq!(managed.heap_usage(107), Some((0, 0)));
+}
+
+#[test]
+fn guarded_completions_keep_ids_and_share_only_compatible_captures() {
+    let high = u64::MAX - 3;
+    let words = vec![11, 101, 1, high as i64, TVM_COMPLETION_HANDLER, 204, 0];
+    assert_eq!(
+        decode_completion_frame_words(words).unwrap(),
+        vec![
+            EncodedCompletion {
+                completion_id: 101,
+                failure_id: Some(high),
+                captures: vec![11]
+            },
+            EncodedCompletion {
+                completion_id: 204,
+                failure_id: None,
+                captures: vec![]
+            },
+        ]
+    );
+    for malformed in [
+        vec![TVM_COMPLETION_HANDLER],
+        vec![1, TVM_COMPLETION_HANDLER],
+        vec![101, 1, 102, TVM_COMPLETION_HANDLER],
+        vec![101, -1],
+    ] {
+        assert!(decode_completion_frame_words(malformed).is_err());
+    }
+    use TvmBoundaryType::{Bool, Int, String as Text};
+    let success = TvmContinuationDescriptor {
+        id: 101,
+        parameters: vec![Text, Bool],
+        results: vec![Bool],
+    };
+    let mut handler = TvmContinuationDescriptor {
+        id: high,
+        parameters: vec![Text, Int],
+        results: vec![Bool],
+    };
+    validate_handler(&success, &handler).unwrap();
+    for shape in [vec![Text, Bool], vec![Bool, Int], vec![Int], vec![]] {
+        handler.parameters = shape;
+        assert!(validate_handler(&success, &handler).is_err());
+    }
+    handler.parameters = vec![Text, Int];
+    handler.results = vec![Int];
+    assert!(validate_handler(&success, &handler).is_err());
+}
+
+#[test]
+fn failed_calls_unwind_to_the_nearest_handler_once() {
+    let frame = |continuation_id, failure_id| PendingNativeCompletionFrame {
+        continuation_id,
+        failure_id,
+        scalar_captures: vec![9],
+        managed: None,
+    };
+    let mut stack = PendingNativeCompletions::from([
+        frame(1, None),
+        frame(2, Some(3)),
+        frame(4, Some(5)),
+        frame(6, None),
+    ]);
+    let (inner, target) = take_completion(&mut stack, true).unwrap();
+    assert_eq!((inner.continuation_id, target), (2, 3));
+    assert_eq!(inner.scalar_captures, vec![9]);
+    assert_eq!(take_completion(&mut stack, true).unwrap().1, 5);
+    assert!(take_completion(&mut stack, true).is_none());
+    stack.push_back(frame(7, Some(8)));
+    assert_eq!(take_completion(&mut stack, false).unwrap().1, 7);
+    assert!(stack.is_empty());
 }

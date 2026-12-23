@@ -32,6 +32,7 @@ fn module(body: NativeExpr) -> NativeModule {
 
 fn returning_call() -> NativeExpr {
     NativeExpr::CallThen {
+        failure: None,
         function: 0,
         args: Vec::new(),
         resumes: Vec::new(),
@@ -125,6 +126,7 @@ fn unavailable_callback_retains_its_export_identity() {
 #[test]
 fn recursive_rewrite_preserves_the_uncomposed_caller_value_suffix() {
     let mut expression = NativeExpr::CallThen {
+        failure: None,
         function: 0,
         args: vec![NativeExpr::Param(0)],
         resumes: vec![NativeCallResume {

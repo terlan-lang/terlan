@@ -147,11 +147,12 @@ pub(super) fn suspending_targets(
     suspending_targets
 }
 
-pub(super) fn validate_profile_completeness(
+/// Seal suspension profiles and retain proven synchronous region exits.
+pub(super) fn complete_profiles(
     candidate_to_native: &HashMap<usize, usize>,
     candidates: &[Candidate<'_>],
     suspending: &HashSet<usize>,
-    call_profiles: &HashMap<usize, crate::compiler::native_ir::ComposedCallProfile>,
+    call_profiles: &mut HashMap<usize, ComposedCallProfile>,
     call_profile_gaps: &HashMap<usize, String>,
 ) -> Result<(), crate::compiler::native_ir::NativeIrError> {
     let mut missing_profiles = candidate_to_native
@@ -178,6 +179,16 @@ pub(super) fn validate_profile_completeness(
             missing_profiles.join("; ")
         )
         .into());
+    }
+    // A protected call has a completion even when the child is synchronous:
+    // the other exit or cleanup may park. Record only regions proven pure
+    // by the suspension graph, then verify that contract during emission.
+    for (&candidate, &native) in candidate_to_native {
+        if !suspending.contains(&candidate)
+            && super::super::super::try_lowering::is_region(candidates[candidate].function)
+        {
+            call_profiles.insert(native, ComposedCallProfile::pure());
+        }
     }
     Ok(())
 }

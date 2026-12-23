@@ -41,6 +41,7 @@ fn synchronous_completion_can_reach_the_first_suspension() {
     for body in [
         callback(),
         NativeExpr::CallThen {
+            failure: None,
             function: 0,
             args: vec![NativeExpr::Int(42)],
             resumes: Vec::new(),

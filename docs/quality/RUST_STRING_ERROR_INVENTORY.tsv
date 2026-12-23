@@ -319,6 +319,8 @@ crates/terlan/src/compiler/native_ir/tail_position.rs	2	internal-helper	compiler
 crates/terlan/src/compiler/native_ir/template_values.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/template_values/render.rs	16	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/try_lowering.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/try_lowering/regions.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/try_lowering/suspended.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/union_values.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/union_values/widen.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/syntax/string_interpolation.rs	1	internal-helper	compiler-errors	0.0.9
@@ -501,7 +503,8 @@ crates/terlan/src/runtime/vm/protocol_task_executor/process_ids.rs	3	internal-he
 crates/terlan/src/runtime/vm/protocol_task_executor/server.rs	3	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/protocol_task_executor/transport.rs	1	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native.rs	28	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/runtime/vm/pure_native/direct_backend.rs	27	internal-helper	runtime-errors	0.0.9
+crates/terlan/src/runtime/vm/pure_native/direct_backend.rs	26	internal-helper	runtime-errors	0.0.9
+crates/terlan/src/runtime/vm/pure_native/direct_backend/completions.rs	2	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/direct_backend/frames.rs	2	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values.rs	13	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values/public_shapes.rs	1	internal-helper	runtime-errors	0.0.9

@@ -43,6 +43,16 @@ pub(super) fn emit_expr(
     let function_ids = scope.ids;
     let managed_layouts = scope.layouts;
     match expr {
+        NativeExpr::Reraise(operand) => {
+            let value = emit_expr(builder, module, operand, params, scope, error_block)?;
+            let status = builder.ins().ireduce(types::I32, value);
+            builder.ins().jump(error_block, &[BlockArg::Value(status)]);
+            // The common expression emitter requires a value even for an
+            // unreachable result following an unconditional transfer.
+            let unreachable = builder.create_block();
+            builder.switch_to_block(unreachable);
+            Ok(builder.ins().iconst(types::I64, 0))
+        }
         NativeExpr::Unit => Ok(builder.ins().iconst(types::I64, 0)),
         NativeExpr::Int(value) => Ok(builder.ins().iconst(types::I64, *value)),
         NativeExpr::Float(value) => Ok(builder.ins().iconst(types::I64, *value as i64)),

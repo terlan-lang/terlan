@@ -11,6 +11,12 @@ use super::structured_case::{
 };
 use super::{NativeExpr, NativeType};
 
+mod nested;
+mod regions;
+pub(super) use nested::outline_nested;
+pub(super) mod suspended;
+pub(super) use regions::{is_region, prepare};
+
 const MAX_TRY_CLAUSES: usize = 256;
 const FAILURE_STATUS_TYPE: NativeType = NativeType::Int;
 

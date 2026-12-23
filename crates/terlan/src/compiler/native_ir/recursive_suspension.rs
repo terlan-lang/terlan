@@ -358,12 +358,14 @@ fn call_graph(functions: &[&NativeFunction]) -> Result<Vec<Vec<usize>>, Recursiv
                     calls.push(*function)
                 }
                 NativeExpr::CallThen {
+                    failure,
                     function,
                     completion_function,
                     ..
                 } => {
                     calls.push(*function);
                     calls.extend(completion_function);
+                    calls.extend(failure.and_then(|exit| exit.function));
                 }
                 NativeExpr::InvokeClosureThen {
                     completion_function,

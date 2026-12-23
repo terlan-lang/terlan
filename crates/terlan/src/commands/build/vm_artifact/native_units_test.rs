@@ -254,6 +254,7 @@ fn module_imports_follow_calls_and_completion_targets_at_application_indices() {
             args: vec![],
         }],
         body: Box::new(NativeExpr::CallThen {
+            failure: None,
             function: 2,
             args: vec![],
             resumes: vec![],

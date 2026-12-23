@@ -793,11 +793,11 @@ pub(super) fn lower_selected_application(
         )
         .into());
     }
-    candidate_analysis::validate_profile_completeness(
+    candidate_analysis::complete_profiles(
         &candidate_to_native,
         candidates,
         &suspending,
-        &call_profiles,
+        &mut call_profiles,
         &call_profile_gaps,
     )?;
     emission::close_profiles(

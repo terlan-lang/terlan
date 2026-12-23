@@ -263,6 +263,7 @@ fn rewrite_scalar_aggregate_body(
             yield_continuation_id: *yield_continuation_id,
         },
         NativeExpr::CallThen {
+            failure,
             function,
             args,
             resumes,
@@ -270,6 +271,7 @@ fn rewrite_scalar_aggregate_body(
             completion_function,
             values,
         } => NativeExpr::CallThen {
+            failure: *failure,
             function: *function,
             args: rewrite_expressions(args, aggregate_semantic, field)?,
             resumes: resumes.clone(),
@@ -291,6 +293,11 @@ fn rewrite_scalar_aggregate_body(
         NativeExpr::FloatCeil(value) => NativeExpr::FloatCeil(Box::new(
             rewrite_scalar_aggregate_body(value, aggregate_semantic, field)?,
         )),
+        NativeExpr::Reraise(value) => NativeExpr::Reraise(Box::new(rewrite_scalar_aggregate_body(
+            value,
+            aggregate_semantic,
+            field,
+        )?)),
         NativeExpr::IntToFloat(value) => NativeExpr::IntToFloat(Box::new(
             rewrite_scalar_aggregate_body(value, aggregate_semantic, field)?,
         )),
@@ -564,6 +571,7 @@ impl Analysis<'_> {
             | NativeExpr::FloatNeg(value)
             | NativeExpr::FloatFloor(value)
             | NativeExpr::FloatCeil(value)
+            | NativeExpr::Reraise(value)
             | NativeExpr::IntToFloat(value)
             | NativeExpr::Not(value) => {
                 let use_origin = self.expr(value, origins);

@@ -892,6 +892,7 @@ fn mutually_recursive_component_rewrites_only_its_terminal_internal_edges() {
 fn materialized_identity_completion_uses_typed_dispatcher_lanes() {
     let call_then =
         |function, completion_continuation_id, completion_function| NativeExpr::CallThen {
+            failure: None,
             function,
             args: vec![NativeExpr::Param(0), NativeExpr::Param(1)],
             resumes: Vec::new(),

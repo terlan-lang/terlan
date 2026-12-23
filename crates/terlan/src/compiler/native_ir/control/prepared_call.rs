@@ -445,6 +445,7 @@ pub(super) fn lower_prepared_call(
         .collect::<Result<Vec<_>, _>>()?;
     let call = if let Some(function) = function_index {
         NativeExpr::CallThen {
+            failure: None,
             function,
             args,
             resumes: direct_resumes,

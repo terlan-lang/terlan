@@ -728,7 +728,8 @@ fn rewrite_expr(
                 })
         }
         CoreExpr::Intrinsic(call) => {
-            rewrite_items(
+            use super::super::collection_intrinsic_specialization::receiver_intrinsics;
+            let arguments = rewrite_items(
                 &mut call.args,
                 current_module,
                 environment,
@@ -736,7 +737,7 @@ fn rewrite_expr(
                 returns,
                 aliases,
             )?;
-            Some(call.return_type.clone())
+            Some(receiver_intrinsics::overload_result(call, &arguments))
         }
         CoreExpr::MutableReceiverCall { receiver, args, .. } => {
             rewrite_expr(

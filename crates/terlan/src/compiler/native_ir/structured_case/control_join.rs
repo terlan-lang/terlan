@@ -2,6 +2,37 @@
 
 use super::{merge_control_types, tuple_element_type, CoreExpr, CoreTupleTypeElem, CoreType};
 
+/// Keep nullary alternatives pending until all exits of one expression
+/// have supplied their evidence. A handler can provide the only Some value.
+#[derive(Default)]
+pub(super) struct ControlResult {
+    result: Option<CoreType>,
+    inherited_none: bool,
+}
+
+impl ControlResult {
+    pub(super) fn include(
+        &mut self,
+        body: &CoreExpr,
+        infer: impl FnOnce() -> Option<CoreType>,
+    ) -> Option<()> {
+        if is_nullary_none(body) {
+            self.inherited_none = true;
+        } else {
+            let found = infer()?;
+            self.result = Some(match self.result.take() {
+                Some(previous) => merge_control_types(previous, found)?,
+                None => found,
+            });
+        }
+        Some(())
+    }
+
+    pub(super) fn finish(self) -> Option<CoreType> {
+        complete_control_result(self.result?, self.inherited_none)
+    }
+}
+
 /// Recover positional variants at a native boundary without changing
 /// labelled declarations or widening a stored list of exact constructors.
 pub(in crate::compiler::native_ir) fn canonical_boundary_variant(

@@ -5,19 +5,8 @@ use super::*;
 
 /// Retains payload types across both task creation and result observation.
 pub(super) fn specialize_result(call: &mut CoreIntrinsicCall, arguments: &[Option<CoreType>]) {
-    let Some(Some(argument)) = arguments.first() else {
-        return;
-    };
-    match call.id {
-        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::TaskDone) => {
-            call.return_type = task_values::storage(argument.clone());
-        }
-        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::TaskResult) => {
-            if let Some(value) = task_values::element(argument) {
-                call.return_type = task_values::result(value.clone());
-            }
-        }
-        _ => {}
+    if let Some(result) = task_values::intrinsic_result(&call.id, arguments, task_values::storage) {
+        call.return_type = result;
     }
 }
 

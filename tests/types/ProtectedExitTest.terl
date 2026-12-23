@@ -1,0 +1,88 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Process.
+
+module tests.types.ProtectedExitTest.
+
+struct Row {
+    label: String,
+}.
+
+divide(divisor: Int): Int ->
+    let _parked = Process.yield_now();
+    84 div divisor.
+
+select(divisor: Int, rows: List[Row]): Result[Option[Row], List[Row]] ->
+    try divide(divisor) {
+        42 -> Ok(rows.first());
+        _ -> Ok(None)
+        catch _ -> Err(rows)
+        after 0 -> Process.yield_now()
+    }.
+
+@test
+pub success_keeps_optional_record(): Bool ->
+    let rows = [Row {label: "kept"}];
+    case select(2, rows) {
+        Ok(Some(row)) -> row.label == "kept";
+        _ -> false
+    }.
+
+@test
+pub handler_keeps_original_list(): Bool ->
+    let rows = [Row {label: "left"}, Row {label: "right"}];
+    case select(0, rows) {
+        Err(original) -> original == rows;
+        _ -> false
+    }.
+
+@test
+pub nonmatching_success_uses_next_arm(): Bool ->
+    case select(3, []) {
+        Ok(None) -> true;
+        _ -> false
+    }.
+
+adjust(divisor: Int): Int ->
+    let result =
+        try divide(divisor) {
+            n -> n
+            catch _ -> 13
+        };
+    result + 1.
+
+@test
+pub subsequent_expression_uses_selected_value(): Bool ->
+    adjust(0) == 14 and adjust(2) == 43.
+
+cleanup_can_fail(divisor: Int): Int ->
+    try divide(2) {
+        n -> n
+        catch _ -> 17
+        after 0 -> divide(divisor)
+    }.
+
+outside(divisor: Int): Int ->
+    try cleanup_can_fail(divisor) {
+        n -> n
+        catch _ -> 13
+    }.
+
+@test
+pub cleanup_failure_reaches_outer_handler(): Bool ->
+    outside(0) == 13 and outside(2) == 42.
+
+optional_pair(divisor: Int): Int ->
+    let item =
+        try divide(divisor) {
+            n -> Some({n, "ok"})
+            catch _ -> None
+        };
+    case item {
+        Some({i, _}) -> i;
+        _ -> 13
+    }.
+
+@test
+pub nested_optional_pair_uses_both_exits(): Bool ->
+    optional_pair(2) == 42 and optional_pair(0) == 13.

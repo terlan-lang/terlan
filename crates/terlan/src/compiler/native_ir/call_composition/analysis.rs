@@ -55,6 +55,7 @@ pub(in crate::compiler::native_ir) fn has_uncomposed_suspending_call(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => has_uncomposed_suspending_call(value, suspending),
         NativeExpr::Binary { left, right, .. } => {
@@ -139,7 +140,11 @@ fn non_suspending_with_targets(
 ) -> bool {
     let mut non_suspending = true;
     walk_native_expr(body, &mut |expr| match expr {
-        NativeExpr::CallThen { resumes, .. } if resumes.is_empty() => {}
+        NativeExpr::CallThen {
+            failure: None,
+            resumes,
+            ..
+        } if resumes.is_empty() => {}
         NativeExpr::InvokeClosureThen { resumes, .. } if resumes.is_empty() => {}
         NativeExpr::InvokeClosure {
             parameter_types,
@@ -292,6 +297,7 @@ pub(in crate::compiler::native_ir) fn rebase_callee_locals(
                 .collect(),
         },
         NativeExpr::CallThen {
+            failure,
             function,
             args,
             resumes,
@@ -299,6 +305,7 @@ pub(in crate::compiler::native_ir) fn rebase_callee_locals(
             completion_function,
             values,
         } => NativeExpr::CallThen {
+            failure: *failure,
             function: *function,
             args: args
                 .iter()
@@ -328,6 +335,11 @@ pub(in crate::compiler::native_ir) fn rebase_callee_locals(
             caller_param_count,
         ))),
         NativeExpr::FloatCeil(operand) => NativeExpr::FloatCeil(Box::new(rebase_callee_locals(
+            operand,
+            callee_param_count,
+            caller_param_count,
+        ))),
+        NativeExpr::Reraise(operand) => NativeExpr::Reraise(Box::new(rebase_callee_locals(
             operand,
             callee_param_count,
             caller_param_count,
@@ -467,9 +479,13 @@ pub(in crate::compiler::native_ir) fn direct_completion_ids(body: &NativeExpr) -
     walk_native_expr(body, &mut |expr| match expr {
         NativeExpr::CallThen {
             completion_continuation_id,
+            failure,
             ..
+        } => {
+            ids.push(*completion_continuation_id);
+            ids.extend(failure.iter().map(|exit| exit.id));
         }
-        | NativeExpr::InvokeClosureThen {
+        NativeExpr::InvokeClosureThen {
             completion_continuation_id,
             ..
         } => ids.push(*completion_continuation_id),
@@ -533,6 +549,7 @@ pub(in crate::compiler::native_ir) fn walk_native_expr(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => walk_native_expr(value, visit),
         NativeExpr::Binary { left, right, .. } => {

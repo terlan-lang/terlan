@@ -518,6 +518,7 @@ impl ComposedCallProfile {
                 source_span: None,
                 params: member.params.clone(),
                 body: NativeExpr::CallThen {
+                    failure: None,
                     function: member.function,
                     args: (0..member.params.len()).map(NativeExpr::Param).collect(),
                     resumes: resumes.clone(),

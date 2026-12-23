@@ -291,14 +291,19 @@ pub(super) fn lower_native_function_with_callables(
     {
         structured_case = None;
     }
-    let try_expr = try_lowering::lower_try(
-        &core_body,
-        function,
-        &params,
-        &param_types,
-        &param_core_types,
-        lexical,
-    )?;
+    let suspending_try = has_suspension_context && matches!(core_body, CoreExpr::Try { .. });
+    let try_expr = if suspending_try {
+        None
+    } else {
+        try_lowering::lower_try(
+            &core_body,
+            function,
+            &params,
+            &param_types,
+            &param_core_types,
+            lexical,
+        )?
+    };
     let opaque_dynamic_boundary = matches!(core_body, CoreExpr::FunctionCall { .. })
         && !suspending_functions.contains(&(function.name.clone(), function.arity));
     let indirect_invocation = if has_suspension_context && !opaque_dynamic_boundary {
@@ -370,6 +375,14 @@ pub(super) fn lower_native_function_with_callables(
         (body, Vec::new())
     } else if let Some(body) = structured_case {
         (body, Vec::new())
+    } else if suspending_try {
+        try_lowering::suspended::lower(
+            &core_body,
+            &param_names,
+            &native_params,
+            &yield_environment,
+            stable_ids,
+        )?
     } else if let Some(body) = try_expr {
         (body, Vec::new())
     } else if let Some(body) = indirect_invocation {

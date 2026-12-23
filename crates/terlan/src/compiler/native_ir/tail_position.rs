@@ -423,6 +423,7 @@ fn collect_calls(
             calls.push(*function);
         }
         NativeExpr::CallThen {
+            failure,
             function,
             completion_continuation_id,
             completion_function,
@@ -433,10 +434,14 @@ fn collect_calls(
             // it is active and the materialized completion after its VM frame
             // is popped.  Completion edges are required to discover recursive
             // SCCs that cross generated continuation functions.
-            if values.is_empty() && forwarding_completions.contains(completion_continuation_id) {
+            if failure.is_none()
+                && values.is_empty()
+                && forwarding_completions.contains(completion_continuation_id)
+            {
                 calls.push(*function);
             }
             if include_completion_edges {
+                calls.extend(failure.and_then(|exit| exit.function));
                 if let Some(completion) = completion_function {
                     calls.push(*completion);
                 }
@@ -533,6 +538,7 @@ fn collect_resume_ids(expr: &NativeExpr, identities: &mut HashSet<u64>) {
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => collect_resume_ids(value, identities),
         NativeExpr::Binary { left, right, .. } => {
@@ -647,6 +653,7 @@ fn attach_reduction_yields(
         | NativeExpr::FloatNeg(value)
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
+        | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
         | NativeExpr::Not(value) => {
             attach_reduction_yields(value, function_identities, installed);

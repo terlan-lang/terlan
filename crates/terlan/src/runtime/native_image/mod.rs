@@ -61,6 +61,10 @@ pub(crate) const TVM_INDIRECT_TRANSITION_WORD_CAPACITY: usize =
 /// non-tail suspension therefore uses this deterministic resource bound rather
 /// than requiring an impossible compile-time proof of an unbounded width.
 pub(crate) const TVM_COMPLETION_TRANSITION_WORD_CAPACITY: usize = 8_192;
+/// Protected completions append a handler ID and this marker after the
+/// ordinary frame. Counts are nonnegative and IDs retain all 64 bits.
+pub(crate) const TVM_COMPLETION_HANDLER: i64 = -2;
+
 /// Transition scratch shared by loaded images and linked execution probes.
 /// Reserve the indirect frame plus capability arguments and completion words.
 pub(crate) fn transition_scratch_capacity(callable_width: usize) -> usize {

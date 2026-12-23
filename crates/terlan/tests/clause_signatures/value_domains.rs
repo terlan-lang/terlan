@@ -529,26 +529,6 @@ Unit.
 }
 
 #[test]
-fn suspended_completed_task_aliases_preserve_value_domains() {
-    run_domains(
-        r#"import std.core.Task.
-import std.core.Result.{Ok}.
-import std.vm.Process.
-observe[T](task: Task[T], expected: T): Bool ->
-    let alias = task;
-    let _parked = Process.yield_now();
-    alias.result() == Ok(expected) and task.result() == Ok(expected).
-"#,
-        |i| {
-            format!(
-                r#"let chosen = if {{ flag -> a; _ -> b }};
-    Domains.scalar{i}(chosen) and observe(Task.done(chosen), chosen)"#
-            )
-        },
-    );
-}
-
-#[test]
 fn mapped_and_sequenced_effects_preserve_value_domains() {
     run_domains(
         r#"import std.core.Effect.
@@ -860,3 +840,12 @@ mod callables;
 
 #[path = "value_domains/constructors.rs"]
 mod constructors;
+
+#[path = "value_domains/tasks.rs"]
+mod tasks;
+
+#[path = "value_domains/effects.rs"]
+mod effects;
+
+#[path = "value_domains/projections.rs"]
+mod projections;

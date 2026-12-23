@@ -92,6 +92,7 @@ pub(super) fn emit_suspending_body(
         }
         NativeExpr::CallThen {
             function,
+            failure,
             args,
             resumes,
             completion_function,
@@ -137,40 +138,13 @@ pub(super) fn emit_suspending_body(
             let results = builder.inst_results(call).to_vec();
             let call_status = results[0];
             let call_value = results[1];
-            if !callee_suspending {
-                if function_managed_returns
+            if !callee_suspending
+                && function_managed_returns
                     .get(*function)
                     .copied()
                     .unwrap_or(false)
-                {
-                    builder.declare_value_needs_stack_map(call_value);
-                }
-                let completed = builder.create_block();
-                let succeeded =
-                    builder
-                        .ins()
-                        .icmp_imm_s(IntCC::Equal, call_status, i64::from(status::OK));
-                let error_args = [BlockArg::Value(call_status)];
-                builder
-                    .ins()
-                    .brif(succeeded, completed, &[], error_block, &error_args);
-                builder.switch_to_block(completed);
-                return call_then::return_from_synchronous_completion(
-                    builder,
-                    module,
-                    call_then::SynchronousCompletion {
-                        function: *completion_function,
-                        values,
-                        call_value,
-                    },
-                    params,
-                    NativeTransitionFrame {
-                        pointer: transition_pointer,
-                        len_pointer: Some(len_pointer),
-                    },
-                    catalog,
-                    call_then::SynchronousControl { tail, error_block },
-                );
+            {
+                builder.declare_value_needs_stack_map(call_value);
             }
             let completed = builder.create_block();
             let inspect_yield = builder.create_block();
@@ -201,16 +175,41 @@ pub(super) fn emit_suspending_body(
             )?;
 
             builder.switch_to_block(inspect_yield);
-            let wrap_yield = builder.create_block();
-            let return_error = builder.create_block();
             let flags = transition_flags(builder, call_status);
-            builder
-                .ins()
-                .brif(flags.transitioned, wrap_yield, &[], return_error, &[]);
-            builder.switch_to_block(return_error);
-            let error_args = [BlockArg::Value(call_status)];
-            builder.ins().jump(error_block, &error_args);
-
+            let wrap_yield = if callee_suspending {
+                let parked = builder.create_block();
+                let failed = builder.create_block();
+                builder
+                    .ins()
+                    .brif(flags.transitioned, parked, &[], failed, &[]);
+                builder.switch_to_block(failed);
+                Some(parked)
+            } else {
+                None
+            };
+            if let Some(handler) = failure {
+                let status_word = builder.ins().sextend(types::I64, call_status);
+                call_then::return_from_synchronous_completion(
+                    builder,
+                    module,
+                    call_then::SynchronousCompletion {
+                        function: handler.function,
+                        values,
+                        call_value: status_word,
+                    },
+                    params,
+                    transition,
+                    catalog,
+                    call_then::SynchronousControl { tail, error_block },
+                )?;
+            } else {
+                builder
+                    .ins()
+                    .jump(error_block, &[BlockArg::Value(call_status)]);
+            }
+            let Some(wrap_yield) = wrap_yield else {
+                return Ok(());
+            };
             builder.switch_to_block(wrap_yield);
             if resumes.is_empty() {
                 // An empty closed profile proves that this specialization has
@@ -245,6 +244,7 @@ pub(super) fn emit_suspending_body(
                         builder,
                         module,
                         WrappedCallYield {
+                            failure_id: failure.map(|exit| exit.id),
                             call_status,
                             call_value,
                             transition: NativeTransitionFrame {
@@ -272,6 +272,7 @@ pub(super) fn emit_suspending_body(
                     builder,
                     module,
                     WrappedCallYield {
+                        failure_id: failure.map(|exit| exit.id),
                         call_status,
                         call_value,
                         transition: NativeTransitionFrame {
@@ -471,6 +472,7 @@ pub(super) fn emit_suspending_body(
                         builder,
                         module,
                         WrappedCallYield {
+                            failure_id: None,
                             call_status,
                             call_value,
                             transition: NativeTransitionFrame {
@@ -498,6 +500,7 @@ pub(super) fn emit_suspending_body(
                     builder,
                     module,
                     WrappedCallYield {
+                        failure_id: None,
                         call_status,
                         call_value,
                         transition: NativeTransitionFrame {

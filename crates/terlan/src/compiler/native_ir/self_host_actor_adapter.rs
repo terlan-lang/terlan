@@ -46,6 +46,7 @@ pub(super) fn apply_suspension_site(
                 ).into());
             }
             Ok(NativeExpr::CallThen {
+            failure: None,
                 function,
                 args,
                 resumes: site.direct_resumes.clone(),

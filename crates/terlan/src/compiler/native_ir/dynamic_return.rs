@@ -55,7 +55,8 @@ const SCALARS: [CoreType; 5] = [
 mod application;
 mod numbers;
 pub(super) use application::{
-    close_application_returns, declared_parameters, specialize_open_inputs,
+    callable_results, close_application_returns, declared_parameters, specialize_open_inputs,
+    visible_results,
 };
 pub(super) use numbers::{lower_numbers, mixed_number_result};
 
@@ -104,6 +105,20 @@ pub(super) fn infer_expression_type(
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
         CoreExpr::List(items) => infer_homogeneous_list(items, variables),
+        CoreExpr::Intrinsic(call) => {
+            use super::task_values;
+            let [value] = call.args.as_slice() else {
+                return None;
+            };
+            // The initial alias pass has already materialized Task as its
+            // private tagged tuple. Compare the body and signature at the
+            // same phase so a returned payload can retain its input binder.
+            task_values::intrinsic_result(
+                &call.id,
+                &[infer_expression_type(value, variables)],
+                task_values::storage,
+            )
+        }
         CoreExpr::Let { bindings, body } => {
             let mut scoped = variables.clone();
             for binding in bindings {

@@ -56,15 +56,20 @@ fn open_input(function: &CoreFunction) -> bool {
 /// A type argument is shared by all elements of a list, but two open tuple
 /// positions are independent. Retain the checked container and every closed
 /// argument while assigning one private binder to each open position.
-fn storage_pattern(ty: &CoreType, binders: &mut Vec<String>) -> CoreType {
+fn storage_pattern(
+    ty: &CoreType,
+    binders: &mut Vec<String>,
+    domains: &mut HashMap<String, CoreType>,
+) -> CoreType {
     if open_result(ty) {
         let name = format!("{INPUT_PREFIX}{}", binders.len());
+        domains.insert(name.clone(), ty.clone());
         binders.push(name.clone());
         return CoreType::Named(name);
     }
     ty.map_children(|child| {
         if open_storage(child) {
-            storage_pattern(child, binders)
+            storage_pattern(child, binders, domains)
         } else {
             child.clone()
         }
@@ -269,27 +274,71 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
                         .get_or_insert_with(|| receiver.clone());
                 }
             }
+            let mut domains = HashMap::new();
             for parameter in &mut function.params {
                 let Some(ty) = parameter.core_ty.as_ref().filter(|ty| open_storage(ty)) else {
                     continue;
                 };
-                let pattern = storage_pattern(ty, &mut function.generic_params);
+                let pattern = storage_pattern(ty, &mut function.generic_params, &mut domains);
                 parameter.ty = pattern.contract_text();
                 parameter.core_ty = Some(pattern);
+            }
+            if !domains.is_empty() {
+                retain_return_bindings(function, &domains);
             }
         }
     }
 }
 
+/// A wrapped return can carry storage parameters introduced for its inputs.
+/// Only the body can establish which input supplies each position. Replacing
+/// every synthetic parameter with its original domain must reproduce the
+/// complete declared result, including owners, labels and type arguments.
+fn retain_return_bindings(function: &mut CoreFunction, domains: &HashMap<String, CoreType>) {
+    let Some(declared) = function.core_return_type.as_ref() else {
+        return;
+    };
+    if open_result(declared) || !open_storage(declared) {
+        return;
+    }
+    let [clause] = function.clauses.as_slice() else {
+        return;
+    };
+    let Some(body) = &clause.body.core_expr else {
+        return;
+    };
+    let locals = function
+        .params
+        .iter()
+        .filter_map(|p| Some((p.name.clone(), p.core_ty.clone()?)))
+        .collect();
+    let Some(inferred) = super::infer_expression_type(body, &locals) else {
+        return;
+    };
+    if inferred != *declared && restore_domains(&inferred, domains) == *declared {
+        function.return_type = inferred.contract_text();
+        function.core_return_type = Some(inferred);
+    }
+}
+
+fn restore_domains(ty: &CoreType, domains: &HashMap<String, CoreType>) -> CoreType {
+    if let CoreType::Named(name) = ty {
+        if let Some(domain) = domains.get(name) {
+            return domain.clone();
+        }
+    }
+    ty.map_children(|child| restore_domains(child, domains))
+}
+
 /// Retains only unambiguous results for an exact resolved name and arity.
-fn results(cores: &[CoreModule]) -> Results {
+pub(in crate::compiler::native_ir) fn callable_results(
+    cores: &[CoreModule],
+    result_of: impl Fn(&CoreFunction) -> Option<CoreType>,
+) -> Results {
     let mut results = HashMap::<_, Option<Arc<CoreType>>>::new();
     for core in cores {
         for function in &core.functions {
-            let result = super::inferred_dynamic_return_type(function)
-                .or_else(|| function.core_return_type.clone())
-                .filter(|ty| !open_result(ty))
-                .map(Arc::new);
+            let result = result_of(function).map(Arc::new);
             let key = (format!("{}.{}", core.module, function.name), function.arity);
             results
                 .entry(key)
@@ -305,6 +354,20 @@ fn results(cores: &[CoreModule]) -> Results {
         .into_iter()
         .filter_map(|(key, result)| result.map(|result| (key, result)))
         .collect()
+}
+
+pub(in crate::compiler::native_ir) fn visible_results(
+    core: &CoreModule,
+    results: &Results,
+) -> Results {
+    let mut visible = results.clone();
+    for function in &core.functions {
+        let key = (format!("{}.{}", core.module, function.name), function.arity);
+        if let Some(result) = results.get(&key) {
+            visible.insert((function.name.clone(), function.arity), result.clone());
+        }
+    }
+    visible
 }
 
 /// Closes the normalized application's result without modifying checked source.
@@ -328,7 +391,11 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
         {
             break;
         }
-        let results = results(cores);
+        let results = callable_results(cores, |function| {
+            super::inferred_dynamic_return_type(function)
+                .or_else(|| function.core_return_type.clone())
+                .filter(|ty| !open_result(ty))
+        });
         let mut changed = false;
         for core in cores.iter_mut() {
             if !core.functions.iter().any(|function| {
@@ -337,13 +404,7 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
             }) {
                 continue;
             }
-            let mut visible = results.clone();
-            for function in &core.functions {
-                let key = (format!("{}.{}", core.module, function.name), function.arity);
-                if let Some(result) = results.get(&key) {
-                    visible.insert((function.name.clone(), function.arity), result.clone());
-                }
-            }
+            let visible = visible_results(core, &results);
             for function in &mut core.functions {
                 if !function.core_return_type.as_ref().is_some_and(open_result)
                     || super::inferred_dynamic_return_type(function).is_some()
