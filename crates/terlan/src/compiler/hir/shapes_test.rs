@@ -37,7 +37,7 @@ fn contains_constructor(pattern: &SyntaxPatternOutput, names: &[&str]) -> bool {
 fn imported_shape_expansion_normalizes_selected_alias_and_nested_guard() {
     let (provider_name, provider) = provider_interface(
         "module provider.Shapes.\n\
-         pub shape Positive(value) = value where value > 0.\n\
+         pub shape Positive(value) = value where is_type(value, Int) and value > 0.\n\
          pub shape Tagged(value) = {Atom[\"ok\"], Positive(value)}.\n",
     );
     let mut interfaces = HashMap::new();
@@ -64,7 +64,13 @@ fn imported_shape_expansion_normalizes_selected_alias_and_nested_guard() {
     ));
     let guard = case_clause.guard.as_ref().expect("nested provider guard");
     assert_eq!(guard.kind, SyntaxExprKind::BinaryOp);
-    assert_eq!(guard.operator.as_deref(), Some(">"));
+    assert_eq!(guard.operator.as_deref(), Some("and"));
+    let [predicate, comparison] = guard.children.as_slice() else {
+        panic!("expected both parts of the imported guard");
+    };
+    assert_eq!(predicate.kind, SyntaxExprKind::Call);
+    assert_eq!(predicate.children[0].text.as_deref(), Some("is_type"));
+    assert_eq!(comparison.operator.as_deref(), Some(">"));
 
     let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
     let diagnostics = type_check_syntax_module_output(&consumer, &resolved);

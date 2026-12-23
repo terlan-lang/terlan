@@ -236,6 +236,24 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
     else {
         return Ok(None);
     };
+    // A numeric collection has one layout even when each expression
+    // independently supplies a concrete scalar. Use the same tagged cast
+    // as a Number parameter, never a numeric conversion or an unchecked box.
+    if expected == &CoreType::Number && matches!(actual, NativeType::Int | NativeType::Float) {
+        let cast = CoreExpr::Cast {
+            expr: Box::new(value.clone()),
+            target_type: CoreType::Number,
+        };
+        return lower_expr_with_constructors(
+            &cast,
+            params,
+            param_types,
+            functions,
+            function_types,
+            constructors,
+        )
+        .map(Some);
+    }
     if actual != expected_native
         && !transparent_union_accepts_native(expected, actual, constructors)
     {

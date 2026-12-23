@@ -14,6 +14,31 @@ use super::{
     NativeConstructorLayouts, NativeExpr, NativeType,
 };
 
+pub(super) fn common_box(left: NativeType, right: NativeType) -> Option<NativeType> {
+    if left == right
+        || !matches!(left, NativeType::ManagedRef(_)) && !matches!(right, NativeType::ManagedRef(_))
+    {
+        return None;
+    }
+    let boxed = super::type_mapping::erased_reference()?;
+    let scalar = if left == boxed {
+        right
+    } else if right == boxed {
+        left
+    } else {
+        return None;
+    };
+    matches!(
+        scalar,
+        NativeType::Int
+            | NativeType::Float
+            | NativeType::StringRef
+            | NativeType::Bool
+            | NativeType::Atom
+    )
+    .then_some(boxed)
+}
+
 pub(super) fn managed_equality_semantic(ty: NativeType) -> Option<SemanticTypeId> {
     match ty {
         NativeType::ManagedRef(semantic) => Some(semantic),
@@ -53,6 +78,27 @@ pub(super) fn lower_equality_operand(
     function_types: &HashMap<(String, usize), NativeType>,
     constructors: &NativeConstructorLayouts,
 ) -> Result<NativeExpr, String> {
+    if Some(expected) == super::type_mapping::erased_reference() {
+        if let Some(actual) =
+            infer_native_type_with_constructors(expr, param_types, function_types, constructors)
+        {
+            if common_box(expected, actual).is_some() {
+                let storage = crate::terlan_typeck::CoreType::Named(
+                    super::super::effect_values::ERASED_VALUE_TYPE.into(),
+                );
+                return super::casts::lower_cast(
+                    expr,
+                    &storage,
+                    params,
+                    param_types,
+                    functions,
+                    function_types,
+                    constructors,
+                )
+                .map_err(|error| error.to_string());
+            }
+        }
+    }
     if is_empty_list(expr) {
         let NativeType::ManagedRef(semantic) = expected else {
             return Err(

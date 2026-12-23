@@ -542,6 +542,7 @@ pub(in crate::compiler::native_ir) fn projection_type(
         CoreType::Never => ProjectionType::Never,
         CoreType::Bool
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::List(_)

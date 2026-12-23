@@ -11,6 +11,25 @@ mod valued_coverage;
 pub(super) use function::infer_syntax_fun_expr;
 use let_else::infer_syntax_let_else;
 
+/// A diagnostic placeholder is not an explicit Dynamic contract. Give a
+/// failed binding a fresh variable for continued checking, just as for a
+/// failed pattern. The original error still prevents compilation.
+fn binding_input(
+    ty: Type,
+    diagnosed: bool,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Type {
+    if !diagnosed || !matches!(apply_subst(&ty, subst), Type::Dynamic) {
+        return ty;
+    }
+    ctx.reserve_fresh_types(locals.values());
+    let recovery = Type::Var(ctx.fresh_start(next_function_type_var(&[], subst)));
+    ctx.reserve_fresh_types([&recovery]);
+    recovery
+}
+
 /// Diagnose a binding at its pattern, keeping unbound names in scope only
 /// for error recovery. Speculative pattern checks must never invent bindings.
 fn check_binding_pattern(
@@ -76,7 +95,9 @@ pub(super) fn infer_syntax_case_expr(
         errors.push("case expression requires a scrutinee".into());
         return Type::Dynamic;
     };
+    let before = errors.len();
     let scrutinee_type = infer_syntax_expr(scrutinee, locals, ctx, subst, errors);
+    let scrutinee_type = binding_input(scrutinee_type, errors.len() > before, locals, ctx, subst);
     let match_type = case_match_type(expr, scrutinee_type, ctx, subst);
     check_case_exhaustiveness(expr, &match_type, ctx, errors);
     let branches = expr
@@ -104,7 +125,7 @@ pub(super) fn infer_syntax_case_expr(
                 check_clause_guard_type(
                     guard,
                     "case guard",
-                    &clause_locals,
+                    &mut clause_locals,
                     ctx,
                     &mut clause_subst,
                     errors,
@@ -181,9 +202,6 @@ pub(super) fn case_scope(
         .err();
     }
 
-    if let Some(guard) = clause.guard.as_ref() {
-        refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
-    }
     CaseScope {
         locals: clause_locals,
         subst: clause_subst,
@@ -293,14 +311,17 @@ fn pattern_is_irrefutable(pattern: &SyntaxPatternOutput) -> bool {
 fn check_clause_guard_type(
     guard: &SyntaxExprOutput,
     label: &str,
-    locals: &HashMap<String, Type>,
+    locals: &mut HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) {
+    let before = errors.len();
     let guard_type = infer_syntax_expr(guard, locals, ctx, subst, errors);
     if let Err(message) = unify(&Type::Bool, &guard_type, subst) {
         errors.push(format!("{label} {message}"));
+    } else if before == errors.len() {
+        refine_by_syntax_guard(guard, locals, ctx.aliases, subst);
     }
 }
 
@@ -708,11 +729,10 @@ pub(super) fn infer_syntax_try_expr(
             }
 
             if let Some(guard) = clause.guard.as_ref() {
-                refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
                 check_clause_guard_type(
                     guard,
                     "try guard",
-                    &clause_locals,
+                    &mut clause_locals,
                     ctx,
                     &mut clause_subst,
                     errors,
@@ -752,11 +772,10 @@ pub(super) fn infer_syntax_try_expr(
         }
 
         if let Some(guard) = clause.guard.as_ref() {
-            refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
             check_clause_guard_type(
                 guard,
                 "catch guard",
-                &clause_locals,
+                &mut clause_locals,
                 ctx,
                 &mut clause_subst,
                 errors,
@@ -812,17 +831,21 @@ pub(super) fn infer_syntax_if_expr(
         .iter()
         .map(|clause| {
             let mut clause_subst = subst.clone();
+            let mut clause_locals = std::borrow::Cow::Borrowed(locals);
             if let Some(condition) = clause.guard.as_ref() {
+                let before = errors.len();
                 let condition_type =
                     infer_syntax_expr(condition, locals, ctx, &mut clause_subst, errors);
                 if let Err(message) = unify(&Type::Bool, &condition_type, &mut clause_subst) {
                     errors.push(message);
+                } else if before == errors.len() {
+                    clause_locals = guard_scope(condition, locals, ctx, &clause_subst);
                 }
             }
             let branch_type = infer_syntax_expr_in_context(
                 &clause.body,
                 expected,
-                locals,
+                &clause_locals,
                 ctx,
                 &mut clause_subst,
                 errors,

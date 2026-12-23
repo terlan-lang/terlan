@@ -7,6 +7,7 @@ pub(super) use construction::{checked_struct_field, struct_arity};
 mod control_flow;
 mod function_inference;
 mod guard_purity;
+mod guards;
 mod indexing;
 mod operators;
 mod overloads;
@@ -30,8 +31,8 @@ use control_flow::{
     infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_if_expr, infer_syntax_let_expr,
     infer_syntax_list_comprehension, infer_syntax_try_expr,
 };
+pub(super) use function_inference::bind_explicit_call_type_args;
 use function_inference::*;
-pub(super) use function_inference::{bind_explicit_call_type_args, refine_by_syntax_guard};
 pub(crate) use function_inference::{
     check_function_bounds, collect_trait_bound_impl_type_args, infer_function_with_bounds,
     TraitLookupCache,
@@ -40,6 +41,8 @@ pub(super) use guard_purity::{
     check_clause_guard_purity, check_pure_expression_effects_with_call_facts,
     collect_call_resolutions, expression_has_effects_with_call_facts, EffectfulCallFacts,
 };
+use guards::guard_scope;
+pub(super) use guards::refine_by_syntax_guard;
 use indexing::{infer_syntax_index, infer_syntax_index_assign};
 use operators::{infer_syntax_binary_op, infer_syntax_unary_op};
 pub(crate) use overloads::infer_function_scheme_overload;
@@ -62,8 +65,7 @@ pub(super) fn check_type_alias_implication_bounds(
     function_inference::check_type_alias_implication_bounds(ty, ctx)
 }
 
-/// Dynamic is assignable to a parameter, but cannot select a concrete
-/// provider. Only a declaration explicitly accepting Dynamic can own the call.
+/// Only a declaration explicitly accepting Dynamic can own a dynamic call.
 fn accepts_dispatch_type(actual: &Type, declared: &Type) -> bool {
     !matches!(actual, Type::Dynamic) || matches!(declared, Type::Dynamic)
 }
@@ -647,7 +649,7 @@ fn infer_sequence(
                 function_inference::check_argument(&resolved_tail, &supplied, ctx, &mut trial)
             } else {
                 // An unconstrained tail must itself be a list.
-                unify_component(&supplied, &resolved_tail, &mut trial)
+                unify(&supplied, &resolved_tail, &mut trial)
             };
             match result {
                 Ok(()) => *subst = trial,
@@ -660,10 +662,12 @@ fn infer_sequence(
                 expr.children
                     .iter()
                     .map(|elem| {
-                        match infer_syntax_expr_in_context(
-                            elem, element, locals, ctx, subst, errors,
-                        ) {
-                            Type::LiteralInt(_) => Type::Int,
+                        let ty =
+                            infer_syntax_expr_in_context(elem, element, locals, ctx, subst, errors);
+                        match widen_list_literal_element_type(ty) {
+                            // Unit has its own layout even when an imported
+                            // result spells it as the standard singleton atom.
+                            ty if is_unit_literal_type(&ty) => ty,
                             Type::LiteralAtom(_) => Type::Atom,
                             other => other,
                         }

@@ -1,13 +1,15 @@
 //! Schema-directed structural equality for actor-owned managed values.
 
+use super::super::closures::managed_semantic_id;
 use super::super::{
-    managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap,
-    ManagedAggregate, ManagedBinary, ManagedBytes, ManagedCollectionKind, ManagedFieldType,
-    ManagedFieldValue, ManagedLayoutRegistry, ManagedList, ManagedMap, ManagedMemoryError,
-    ManagedSet, ManagedString, SemanticTypeId, TvmRef,
+    managed_binary_semantic_id, managed_bytes_semantic_id, managed_erased_value_semantic_id,
+    managed_string_semantic_id, ActorHeap, ManagedAggregate, ManagedBinary, ManagedBytes,
+    ManagedCollectionKind, ManagedFieldType, ManagedFieldValue, ManagedLayoutRegistry, ManagedList,
+    ManagedMap, ManagedMemoryError, ManagedSet, ManagedString, SemanticTypeId, TvmRef,
 };
 use super::immediate_union::{immediate_variant, is_immediate_union_word};
 use super::reference_word;
+use crate::runtime::native_image::TvmBoundaryType;
 use std::collections::HashSet;
 
 const MAGIC: &[u8; 4] = b"TVME";
@@ -94,7 +96,8 @@ fn references_equal(
 ) -> Result<bool, ManagedMemoryError> {
     require_semantic(heap, semantic, left)?;
     require_semantic(heap, semantic, right)?;
-    if left == right {
+    let erased = semantic == managed_erased_value_semantic_id()?;
+    if left == right && !erased {
         return Ok(true);
     }
     let pair = ordered_pair(left.encoded_abi_word(), right.encoded_abi_word());
@@ -102,6 +105,31 @@ fn references_equal(
         return Ok(true);
     }
 
+    // Two separately boxed values have the same envelope descriptor even
+    // when their payloads differ. Validate both before comparing their words.
+    if erased {
+        let (left_type, left) = heap.erased_value(left.cast())?;
+        let (right_type, right) = heap.erased_value(right.cast())?;
+        if left_type != right_type {
+            return Ok(false);
+        }
+        if let Some(payload) = managed_semantic_id(&left_type)? {
+            return references_equal(
+                heap,
+                layouts,
+                payload,
+                reference_word(left)?,
+                reference_word(right)?,
+                visited,
+            );
+        }
+        return Ok(match left_type {
+            TvmBoundaryType::Float => {
+                f64::from_ne_bytes(left.to_ne_bytes()) == f64::from_ne_bytes(right.to_ne_bytes())
+            }
+            _ => left == right,
+        });
+    }
     if semantic == managed_string_semantic_id() {
         return Ok(heap.read_string(left.cast::<ManagedString>())?
             == heap.read_string(right.cast::<ManagedString>())?);

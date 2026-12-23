@@ -318,3 +318,24 @@ Unit.
         Some("type_mismatch"),
     );
 }
+
+#[test]
+fn open_inputs_specialize_at_each_lexical_use() {
+    verify(
+        r#"import std.core.Unit.
+constant(value: Dynamic): Int -> 3.
+inc(value: Int): Int -> value + 1.
+accept(f: (Int) -> Int): Int -> f(42).
+let saved = constant;
+let again = saved;
+assert(saved(42) == 3);
+assert(again("different storage") == 3);
+assert(accept(again) == 3);
+let saved = inc;
+assert(accept(saved) == 43);
+assert(again(true) == 3);
+Unit.
+"#,
+        None,
+    );
+}

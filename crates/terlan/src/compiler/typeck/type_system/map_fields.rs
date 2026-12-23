@@ -99,7 +99,7 @@ pub(crate) fn unify_map_fields(
                 field.key
             ));
         }
-        unify_component(&field.value, &supplied.value, subst)?;
+        unify(&field.value, &supplied.value, subst)?;
     }
 
     for field in actual {

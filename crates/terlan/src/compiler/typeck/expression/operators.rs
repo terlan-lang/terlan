@@ -41,7 +41,15 @@ pub(super) fn infer_syntax_binary_op(
     let right_type = expr
         .children
         .get(1)
-        .map(|right| infer_syntax_expr(right, locals, ctx, subst, errors))
+        .map(|right| {
+            if matches!(op, SyntaxBinaryOp::And) {
+                if let Some(left) = expr.children.first() {
+                    let right_locals = guard_scope(left, locals, ctx, subst);
+                    return infer_syntax_expr(right, &right_locals, ctx, subst, errors);
+                }
+            }
+            infer_syntax_expr(right, locals, ctx, subst, errors)
+        })
         .unwrap_or(Type::Dynamic);
     infer_syntax_binary_types(&op, &left_type, &right_type, ctx.aliases, subst, errors)
 }
@@ -358,27 +366,57 @@ fn unify_equality_either_direction(
     }
 }
 
-/// Unifies ordered comparison operands with transparent alias expansion.
+/// Assignment compatibility alone does not provide an ordering. In particular,
+/// Dynamic accepts any value and matching aggregate types support equality only.
 fn unify_ordered_types(
     left: &Type,
     right: &Type,
     aliases: &HashMap<String, TypeAlias>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
-    if let Err(original_message) = unify(left, right, subst) {
-        if are_broadly_ordered(left, right) {
-            return Ok(());
-        }
-        let left_expanded = expand_type_aliases(left, aliases);
-        let right_expanded = expand_type_aliases(right, aliases);
-        if unify(&left_expanded, &right_expanded, subst).is_err()
-            && !are_broadly_ordered(&left_expanded, &right_expanded)
-        {
-            return Err(original_message);
-        }
+    let normalize = |ty| expand_type_aliases(&apply_subst(ty, subst), aliases);
+    let left = normalize(left);
+    let right = normalize(right);
+    match (ordering_domain(&left), ordering_domain(&right)) {
+        (Some(a), Some(b)) if a == b => Ok(()),
+        (Some(_), None) if matches!(right, Type::Var(_)) => unify(&right, &left, subst),
+        (None, Some(_)) if matches!(left, Type::Var(_)) => unify(&left, &right, subst),
+        _ => Err(format!(
+            "ordered comparison requires compatible scalar operands, found {} and {}",
+            pretty_type(&left),
+            pretty_type(&right)
+        )),
     }
+}
 
-    Ok(())
+/// A union is ordered only if every possible pair belongs to one domain.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OrderingDomain {
+    Number,
+    Bool,
+    Atom,
+    String,
+    Unit,
+}
+
+fn ordering_domain(ty: &Type) -> Option<OrderingDomain> {
+    match ty {
+        Type::Int | Type::LiteralInt(_) | Type::Float | Type::Number => {
+            Some(OrderingDomain::Number)
+        }
+        Type::Bool | Type::LiteralBool(_) => Some(OrderingDomain::Bool),
+        Type::Atom | Type::LiteralAtom(_) => Some(OrderingDomain::Atom),
+        Type::Union(arms) => {
+            let (first, rest) = arms.split_first()?;
+            let domain = ordering_domain(first)?;
+            rest.iter()
+                .all(|arm| ordering_domain(arm) == Some(domain))
+                .then_some(domain)
+        }
+        _ if is_string_like(ty) => Some(OrderingDomain::String),
+        _ if is_unit_named_type(ty) => Some(OrderingDomain::Unit),
+        _ => None,
+    }
 }
 
 /// Returns whether two non-identical literal or primitive types can be checked
@@ -462,12 +500,7 @@ fn are_structurally_equal_compatible(left: &Type, right: &Type) -> bool {
     }
 }
 
-/// Returns whether two non-identical literal or primitive types can be ordered.
-fn are_broadly_ordered(left: &Type, right: &Type) -> bool {
-    is_numeric_operand(left) && is_numeric_operand(right)
-}
-
-fn is_numeric_operand(ty: &Type) -> bool {
+pub(super) fn is_numeric_operand(ty: &Type) -> bool {
     match ty {
         Type::Int | Type::LiteralInt(_) | Type::Float | Type::Number => true,
         Type::Union(arms) => !arms.is_empty() && arms.iter().all(is_numeric_operand),

@@ -473,26 +473,26 @@ fn check_syntax_constructor_clauses(
     for (clause, scheme) in clauses.iter().zip(schemes.iter()) {
         let span = clause.span.into();
         let mut subst = HashMap::new();
-        let mut locals = HashMap::new();
-        let mut fixed_param_index = 0usize;
-
-        for param in &clause.params {
-            let ty = if param.is_varargs {
-                scheme
-                    .vararg
-                    .as_ref()
-                    .map(|item| Type::List(Box::new(item.clone())))
-                    .unwrap_or(Type::Dynamic)
-            } else {
-                let ty = scheme
-                    .fixed_params
-                    .get(fixed_param_index)
-                    .cloned()
-                    .unwrap_or(Type::Dynamic);
-                fixed_param_index += 1;
-                ty
-            };
-            locals.insert(param.name.clone(), ty);
+        let mut locals = scheme
+            .param_names
+            .iter()
+            .cloned()
+            .zip(scheme.fixed_params.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        if let (Some(item), Some(param)) =
+            (&scheme.vararg, clause.params.iter().find(|p| p.is_varargs))
+        {
+            locals.insert(param.name.clone(), Type::List(Box::new(item.clone())));
+        }
+        if scheme.fixed_params.len() + usize::from(scheme.vararg.is_some()) != clause.params.len() {
+            diagnostics.push(Diagnostic {
+                span,
+                message: format!(
+                    "constructor `{constructor_name}` parameter count disagrees with its signature"
+                ),
+                severity: DiagSeverity::Error,
+            });
+            continue;
         }
 
         let mut constructor_expr_ctx =

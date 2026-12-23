@@ -6,11 +6,10 @@ use super::*;
 use crate::terlan_typeck::{core_type_contract_text, CoreTupleTypeElem};
 
 mod callable_lookup;
-mod patterns;
 mod selection;
 use selection::select_candidate;
 mod selected_imports;
-use patterns::bind_pattern_type;
+use super::super::generic_specialization::bind_pattern_types as bind_pattern_type;
 mod trait_methods;
 mod type_scoring;
 use callable_lookup::{
@@ -26,7 +25,7 @@ struct OverloadCandidate {
     module: String,
     selected_import: bool,
     receiver_method: bool,
-    private_trait_impl: bool,
+    public: bool,
     trait_method: bool,
     generic_trait_method: bool,
     arity: usize,
@@ -38,6 +37,7 @@ struct OverloadCandidate {
 
 #[derive(Clone)]
 struct AliasBody {
+    opaque: bool,
     params: Vec<String>,
     body: CoreType,
 }
@@ -114,13 +114,14 @@ fn rewrite_application(
     Ok(())
 }
 
-/// Collects transparent type aliases used during overload matching.
+/// Retain visibility alongside each body so dispatch preserves opaque identities.
 fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
     let mut aliases = HashMap::new();
     for core in cores {
         for declaration in &core.types {
             if let Some(body) = &declaration.core_body {
                 let alias = AliasBody {
+                    opaque: declaration.visibility == crate::terlan_typeck::CoreVisibility::Opaque,
                     params: declaration.parameter_names(),
                     body: body.clone(),
                 };
@@ -133,71 +134,38 @@ fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
 }
 
 /// Collects only callable groups that contain multiple distinct type vectors.
-fn collect_overload_groups(
-    cores: &[CoreModule],
-) -> Result<HashMap<OverloadKey, Vec<OverloadCandidate>>, String> {
-    let mut declarations =
-        HashMap::<OverloadKey, Vec<(Vec<CoreType>, CoreType, Vec<String>, bool)>>::new();
+fn collect_overload_groups(cores: &[CoreModule]) -> HashMap<OverloadKey, Vec<OverloadCandidate>> {
+    let mut groups = HashMap::<OverloadKey, Vec<OverloadCandidate>>::new();
     for core in cores {
         for function in &core.functions {
-            let Some(parameters) = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Option<Vec<_>>>()
-            else {
+            let Some(candidate) = OverloadCandidate::from_function(&core.module, function) else {
                 continue;
             };
-            let Some(result) = function.core_return_type.clone() else {
-                continue;
-            };
-            declarations
+            groups
                 .entry((core.module.clone(), function.name.clone(), function.arity))
                 .or_default()
-                .push((
-                    parameters,
-                    result,
-                    super::super::generic_specialization::generic_parameters(function),
-                    function.receiver_method,
-                ));
+                .push(candidate);
         }
     }
 
-    let mut groups = HashMap::new();
-    for ((module, name, arity), mut signatures) in declarations {
-        signatures.sort_by_key(|signature| parameter_contract(&signature.0));
-        if signatures.len() < 2 {
-            continue;
+    groups.retain(|(_, name, _), candidates| {
+        if candidates.len() < 2 {
+            return false;
         }
-        if signatures.windows(2).any(|pair| pair[0].0 == pair[1].0) {
-            // Exact duplicates are not overloads. Leave their source identities
-            // intact so application admission reports its established diagnostic.
-            continue;
+        candidates.sort_by_key(|candidate| parameter_contract(&candidate.parameters));
+        // Preserve duplicate declarations for the ordinary admission diagnostic.
+        if candidates
+            .windows(2)
+            .any(|pair| pair[0].parameters == pair[1].parameters)
+        {
+            return false;
         }
-        let candidates = signatures
-            .into_iter()
-            .enumerate()
-            .map(
-                |(index, (parameters, result, generic_params, receiver_method))| {
-                    OverloadCandidate {
-                        receiver_method,
-                        module: module.clone(),
-                        selected_import: false,
-                        private_trait_impl: false,
-                        trait_method: false,
-                        generic_trait_method: false,
-                        arity,
-                        internal_name: format!("{name}__terlan_overload_{index}"),
-                        parameters,
-                        result,
-                        generic_params,
-                    }
-                },
-            )
-            .collect();
-        groups.insert((module, name, arity), candidates);
-    }
-    Ok(groups)
+        for (index, candidate) in candidates.iter_mut().enumerate() {
+            candidate.internal_name = format!("{name}__terlan_overload_{index}");
+        }
+        true
+    });
+    groups
 }
 
 /// Renames declarations by matching their complete parameter contracts.
@@ -259,7 +227,7 @@ fn rewrite_expr(
     aliases: &AliasBodies,
 ) -> Result<Option<CoreType>, String> {
     let inferred = match expr {
-        CoreExpr::Int(_) => Some(CoreType::Int),
+        CoreExpr::Int(value) => Some(CoreType::IntLiteral(*value)),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Atom(value) => Some(CoreType::atom_value(value)),
@@ -274,14 +242,17 @@ fn rewrite_expr(
         CoreExpr::List(items) => {
             let item_types =
                 rewrite_items(items, current_module, environment, groups, returns, aliases)?;
-            common_type(item_types).map(|item| CoreType::List(Box::new(item)))
+            type_scoring::list_type(item_types)
         }
         CoreExpr::ListCons { head, tail } => {
             let head = rewrite_expr(head, current_module, environment, groups, returns, aliases)?;
             let tail = rewrite_expr(tail, current_module, environment, groups, returns, aliases)?;
             match tail {
+                Some(CoreType::List(item)) if *item == CoreType::Never => {
+                    type_scoring::list_type([head])
+                }
                 Some(CoreType::List(item)) => Some(CoreType::List(item)),
-                _ => head.map(|item| CoreType::List(Box::new(item))),
+                _ => None,
             }
         }
         CoreExpr::Tuple(items) => {
@@ -296,7 +267,7 @@ fn rewrite_expr(
         CoreExpr::Array(items) => {
             let item_types =
                 rewrite_items(items, current_module, environment, groups, returns, aliases)?;
-            common_type(item_types)
+            type_scoring::array_element_type(item_types)
                 .map(|item| super::super::collections::array_type(items.len(), item))
         }
         CoreExpr::Call {
@@ -485,10 +456,10 @@ fn rewrite_expr(
                 returns,
                 aliases,
             )?;
-            if operator == "not" {
-                Some(CoreType::Bool)
-            } else {
-                operand
+            match (operator.as_str(), operand) {
+                ("not", _) => Some(CoreType::Bool),
+                (_, Some(CoreType::IntLiteral(_))) => Some(CoreType::Int),
+                (_, other) => other,
             }
         }
         CoreExpr::BinaryOp {
@@ -520,7 +491,7 @@ fn rewrite_expr(
                     aliases,
                 )?);
             }
-            common_type(branch_types)
+            type_scoring::alternatives(branch_types)
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type = rewrite_expr(
@@ -549,7 +520,7 @@ fn rewrite_expr(
                     aliases,
                 )?);
             }
-            common_type(branch_types)
+            type_scoring::alternatives(branch_types)
         }
         CoreExpr::Try {
             body,
@@ -557,29 +528,33 @@ fn rewrite_expr(
             catch_clauses,
             after_clause,
         } => {
-            let mut branch_types = vec![rewrite_expr(
-                body,
-                current_module,
-                environment,
-                groups,
-                returns,
-                aliases,
-            )?];
-            if !of_clauses.is_empty() {
-                branch_types.clear();
+            let protected =
+                rewrite_expr(body, current_module, environment, groups, returns, aliases)?;
+            let mut branch_types = Vec::new();
+            if of_clauses.is_empty() {
+                branch_types.push(protected.clone());
             }
-            for clause in of_clauses.iter_mut().chain(catch_clauses.iter_mut()) {
-                if let Some(guard) = &mut clause.guard {
-                    rewrite_expr(guard, current_module, environment, groups, returns, aliases)?;
+            for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
+                for clause in clauses {
+                    let mut nested = environment.clone();
+                    clause.pattern.visit_bindings(|name, _| {
+                        nested.remove(name);
+                    });
+                    if let Some(ty) = subject {
+                        bind_pattern_type(&clause.pattern, ty, &mut nested);
+                    }
+                    if let Some(guard) = &mut clause.guard {
+                        rewrite_expr(guard, current_module, &mut nested, groups, returns, aliases)?;
+                    }
+                    branch_types.push(rewrite_expr(
+                        &mut clause.body,
+                        current_module,
+                        &mut nested,
+                        groups,
+                        returns,
+                        aliases,
+                    )?);
                 }
-                branch_types.push(rewrite_expr(
-                    &mut clause.body,
-                    current_module,
-                    environment,
-                    groups,
-                    returns,
-                    aliases,
-                )?);
             }
             if let Some(after) = after_clause {
                 rewrite_expr(
@@ -599,7 +574,7 @@ fn rewrite_expr(
                     aliases,
                 )?;
             }
-            common_type(branch_types)
+            type_scoring::alternatives(branch_types)
         }
         CoreExpr::Index { base, index } => {
             let base = rewrite_expr(base, current_module, environment, groups, returns, aliases)?;
@@ -851,13 +826,6 @@ fn rewrite_fields(
         )?;
     }
     Ok(())
-}
-
-/// Missing branch evidence must not become an overload match.
-fn common_type(types: Vec<Option<CoreType>>) -> Option<CoreType> {
-    types.into_iter().try_fold(CoreType::Never, |prior, next| {
-        super::super::structured_case::merge_control_types(prior, next?)
-    })
 }
 
 /// Receiver dispatch prefixes the type arguments with a private witness.

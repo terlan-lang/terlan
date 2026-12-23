@@ -39,6 +39,14 @@ pub struct SyntaxShapeOrigin {
 }
 
 impl SyntaxPatternOutput {
+    /// Compare and lower integer patterns by value, independent of source radix.
+    pub(crate) fn integer_value(&self) -> Option<i64> {
+        if self.kind != SyntaxPatternKind::Int {
+            return None;
+        }
+        crate::terlan_syntax::integer_literals::parse_integer(self.text.as_deref()?)
+    }
+
     pub(super) fn at(mut self, span: crate::terlan_syntax::span::Span) -> Self {
         self.span = Some(span);
         self

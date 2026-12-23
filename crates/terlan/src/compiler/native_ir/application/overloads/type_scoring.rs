@@ -68,6 +68,54 @@ pub(super) fn record_application(
     })
 }
 
+/// Match the checker's sequence inference. Only direct integer elements
+/// widen. Tuple fields and conditional alternatives retain their refinements.
+fn sequence_element(ty: CoreType) -> CoreType {
+    match ty {
+        CoreType::IntLiteral(_) => CoreType::Int,
+        other => other,
+    }
+}
+
+pub(super) fn list_type(items: impl IntoIterator<Item = Option<CoreType>>) -> Option<CoreType> {
+    let elements = items.into_iter().map(|ty| ty.map(sequence_element));
+    alternatives(elements).map(|element| CoreType::List(Box::new(element)))
+}
+
+/// Arrays widen literal atoms as well. Lists keep nullary variants distinct.
+pub(super) fn array_element_type(items: Vec<Option<CoreType>>) -> Option<CoreType> {
+    alternatives(items.into_iter().map(|ty| {
+        ty.map(|value| match value {
+            CoreType::AtomLiteral(name) if name != "unit" => CoreType::Atom,
+            other => sequence_element(other),
+        })
+    }))
+}
+
+/// Join alternatives before choosing a storage layout. A missing type is
+/// unknown evidence, while Never contributes no values to the union.
+pub(super) fn alternatives(
+    branches: impl IntoIterator<Item = Option<CoreType>>,
+) -> Option<CoreType> {
+    let mut members = Vec::new();
+    for branch in branches {
+        match branch? {
+            CoreType::Never => {}
+            CoreType::Union(variants) => members.extend(variants),
+            ty => members.push(ty),
+        }
+    }
+    if members.len() > 1 {
+        let mut seen = std::collections::HashSet::new();
+        members.retain(|member| seen.insert(member.clone()));
+    }
+    match members.len() {
+        0 => Some(CoreType::Never),
+        1 => members.pop(),
+        _ => Some(CoreType::Union(members)),
+    }
+}
+
 /// Scores structural compatibility, preferring exact nested type matches.
 pub(super) fn type_match_score(
     expected: &CoreType,
@@ -103,20 +151,23 @@ fn type_match_score_at(
     match (expected, actual) {
         // An empty literal contributes no element preference to a list overload.
         (CoreType::List(_), CoreType::List(element)) if **element == CoreType::Never => Some(4),
-        (CoreType::Dynamic | CoreType::Term, _) | (_, CoreType::Dynamic) => Some(1),
-        (CoreType::Number, CoreType::Int | CoreType::Float | CoreType::Number) => Some(2),
+        // Only the parameter can admit arbitrary values. Letting a Dynamic
+        // argument satisfy a concrete parameter would allow unrelated exact
+        // arguments to overturn the only overload accepted by type checking.
+        (CoreType::Dynamic | CoreType::Term, _) => Some(1),
+        (CoreType::Int, CoreType::IntLiteral(_)) => Some(4),
+        (
+            CoreType::Number,
+            CoreType::Int | CoreType::IntLiteral(_) | CoreType::Float | CoreType::Number,
+        ) => Some(2),
         (CoreType::Atom, CoreType::AtomLiteral(_)) => Some(4),
-        (CoreType::Union(expected), CoreType::Union(actual)) if expected.len() == actual.len() => {
-            let mut score = 4;
-            for actual_variant in actual {
-                score += expected
-                    .iter()
-                    .filter_map(|expected_variant| {
-                        type_match_score_at(expected_variant, actual_variant, aliases, depth + 1)
-                    })
-                    .max()?;
-            }
-            Some(score)
+        // A single candidate must accept every possible argument. Neither
+        // union length nor branch count is a measure of specificity.
+        (_, CoreType::Union(variants)) if !variants.is_empty() => {
+            variants.iter().try_fold(8, |score, variant| {
+                type_match_score_at(expected, variant, aliases, depth + 1)
+                    .map(|found| score.min(found))
+            })
         }
         (CoreType::Union(variants), actual) => variants
             .iter()
@@ -190,7 +241,8 @@ pub(super) fn nominal_field_type(
 ) -> Option<CoreType> {
     match base {
         CoreType::Named(_) | CoreType::Apply { .. } if depth < 16 => {
-            let expanded = expand_alias(base, aliases)?;
+            // Field access has already been checked in its declaring scope.
+            let expanded = instantiate_body(base, aliases, true)?;
             nominal_field_type(&expanded, field, aliases, depth + 1)
         }
         _ => named_field_type(base, field).cloned(),
@@ -238,6 +290,10 @@ pub(super) fn tagged_constructor(
 
 /// Expands one transparent alias application with its concrete arguments.
 pub(super) fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreType> {
+    instantiate_body(ty, aliases, false)
+}
+
+fn instantiate_body(ty: &CoreType, aliases: &AliasBodies, field_access: bool) -> Option<CoreType> {
     let (name, args) = match ty {
         CoreType::Named(name) => (name, &[][..]),
         CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
@@ -246,6 +302,11 @@ pub(super) fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreT
     let alias = aliases
         .get(name)
         .or_else(|| aliases.get(name.rsplit('.').next().unwrap_or(name)))?;
+    // Distinct opaque applications can have identical storage. Their
+    // arguments must participate in dispatch until layout is selected.
+    if alias.opaque && !field_access {
+        return None;
+    }
     (alias.params.len() == args.len()).then(|| {
         let values = alias
             .params
@@ -319,6 +380,7 @@ pub check(): Bool ->
     #[test]
     fn generic_tagged_payloads_respect_identity_and_argument_types() {
         let alias = super::super::AliasBody {
+            opaque: false,
             params: vec!["T".into()],
             body: CoreType::Tuple(vec![
                 CoreTupleTypeElem::Type(CoreType::AtomLiteral("pair".into())),
@@ -397,7 +459,7 @@ pub check(): Bool ->
         assert_eq!(score(vec![id.clone()]), None);
         assert_eq!(
             score(vec![id.clone(), field("label", CoreType::Dynamic)]),
-            Some(1)
+            None
         );
         let mut optional = label;
         optional.operator = "?:".into();

@@ -25,7 +25,7 @@ impl DeferredOverloads {
 pub(in crate::compiler::native_ir::application) fn resolve_typed_overloads(
     cores: &mut [CoreModule],
 ) -> NativeIrResult<DeferredOverloads> {
-    let mut groups = collect_overload_groups(cores)?;
+    let mut groups = collect_overload_groups(cores);
     rename_overload_declarations(cores, &groups)?;
     // A module and its namesake trait share the bare owner path. That path
     // belongs to the declared function when present. Checked trait calls use

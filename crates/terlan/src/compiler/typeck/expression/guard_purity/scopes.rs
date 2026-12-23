@@ -1,5 +1,6 @@
 //! Preserve lexical bindings while classifying calls before body checking.
 use super::super::control_flow::{case_match_type, case_scope};
+use super::super::guard_scope;
 use super::*;
 
 pub(super) fn collect(
@@ -9,6 +10,25 @@ pub(super) fn collect(
     subst: &HashMap<TypeVarId, Type>,
     calls: &mut HashMap<usize, CallResolution>,
 ) -> bool {
+    if expr.kind == SyntaxExprKind::BinaryOp && expr.operator.as_deref() == Some("and") {
+        if let [left, right] = expr.children.as_slice() {
+            collect_pure_calls(left, locals, ctx, subst, calls);
+            let scoped = guard_scope(left, locals, ctx, subst);
+            collect_pure_calls(right, &scoped, ctx, subst, calls);
+            return true;
+        }
+    }
+    if expr.kind == SyntaxExprKind::If {
+        for clause in &expr.clauses {
+            let mut scoped = std::borrow::Cow::Borrowed(locals);
+            if let Some(guard) = clause.guard.as_deref() {
+                collect_pure_calls(guard, locals, ctx, subst, calls);
+                scoped = guard_scope(guard, locals, ctx, subst);
+            }
+            collect_pure_calls(&clause.body, &scoped, ctx, subst, calls);
+        }
+        return true;
+    }
     if expr.kind != SyntaxExprKind::Case {
         return collect_let(expr, locals, ctx, subst, calls);
     }
@@ -24,13 +44,14 @@ pub(super) fn collect(
     }
     let matched = case_match_type(expr, ty, ctx, &trial);
     for (index, clause) in expr.clauses.iter().enumerate() {
-        let scope = case_scope(expr, index, &matched, locals, ctx, &trial);
+        let mut scope = case_scope(expr, index, &matched, locals, ctx, &trial);
         if scope.pattern_error.is_some() {
             // The checker reports invalid patterns. They cannot prove purity.
             continue;
         }
         if let Some(guard) = clause.guard.as_deref() {
             collect_pure_calls(guard, &scope.locals, ctx, &scope.subst, calls);
+            refine_by_syntax_guard(guard, &mut scope.locals, ctx.aliases, &scope.subst);
         }
         collect_pure_calls(&clause.body, &scope.locals, ctx, &scope.subst, calls);
     }
@@ -103,7 +124,7 @@ fn collect_let(
             let mut inner = *ctx;
             inner.effectful_calls.conditional_function_values = Some(&proven);
             collect_pure_calls(guard, &scoped, &inner, &trial_subst, calls);
-            refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &mut trial_subst);
+            refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &trial_subst);
         }
     }
 

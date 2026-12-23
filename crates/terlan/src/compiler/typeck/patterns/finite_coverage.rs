@@ -167,7 +167,9 @@ pub(super) fn covers_values(
                 .zip(&items[offset..])
                 .all(|(child, ty)| covers_values(child, ty, aliases, depth + 1))
         }),
-        Type::LiteralAtom(_) => syntax_pattern_subsumes_variant(pattern, ty, aliases),
+        Type::LiteralAtom(_) | Type::LiteralInt(_) => {
+            syntax_pattern_subsumes_variant(pattern, ty, aliases)
+        }
         Type::Map(fields) if pattern.kind == SyntaxPatternKind::Map => {
             pattern.fields.iter().all(|field| {
                 fields.iter().any(|entry| {
@@ -257,6 +259,9 @@ fn disjoint(
         return disjoint(child, ty, aliases);
     }
     match ty {
+        Type::LiteralInt(_) if pattern.kind == SyntaxPatternKind::Int => {
+            !syntax_pattern_subsumes_variant(pattern, ty, aliases)
+        }
         Type::LiteralAtom(atom) if pattern.kind == SyntaxPatternKind::Atom => {
             pattern.text.as_ref().is_some_and(|value| value != atom)
         }

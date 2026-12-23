@@ -1,6 +1,46 @@
 //! Preserve the checked call form when a provider overloads a method name.
 use super::*;
 
+impl OverloadCandidate {
+    /// Keep the declaration owner and visibility through every regrouping.
+    /// A selected import can become a qualified call before final dispatch.
+    pub(super) fn from_function(
+        module: &str,
+        function: &crate::terlan_typeck::CoreFunction,
+    ) -> Option<Self> {
+        Some(Self {
+            module: module.to_owned(),
+            public: function.public,
+            receiver_method: function.receiver_method,
+            selected_import: false,
+            trait_method: false,
+            generic_trait_method: false,
+            arity: function.arity,
+            internal_name: function.name.clone(),
+            parameters: function
+                .params
+                .iter()
+                .map(|param| param.core_ty.clone())
+                .collect::<Option<_>>()?,
+            result: function.core_return_type.clone()?,
+            generic_params: crate::compiler::native_ir::generic_specialization::generic_parameters(
+                function,
+            ),
+        })
+    }
+
+    pub(super) fn into_trait_method(mut self, public: bool) -> Self {
+        self.public &= public;
+        self.trait_method = true;
+        self.generic_trait_method = !self.generic_params.is_empty();
+        self
+    }
+
+    fn visible_to(&self, caller: &str) -> bool {
+        self.public || self.module == caller
+    }
+}
+
 /// Selects the unique most-specific candidate accepted by inferred arguments.
 pub(super) fn select_candidate<'a>(
     candidates: &'a [OverloadCandidate],
@@ -26,7 +66,7 @@ pub(super) fn select_candidate<'a>(
                         .map(CoreType::contract_text)
                         .collect::<Vec<_>>(),
                     candidate.selected_import,
-                    candidate.private_trait_impl,
+                    candidate.public,
                     candidate.trait_method,
                     candidate.generic_trait_method,
                 ))
@@ -39,7 +79,7 @@ pub(super) fn select_candidate<'a>(
     if let [candidate] = candidates {
         if (!receiver_only || candidate.receiver_method || candidate.trait_method)
             && (candidate.selected_import || candidate.trait_method)
-            && (!candidate.private_trait_impl || candidate.module == current_module)
+            && candidate.visible_to(current_module)
         {
             return Ok(candidate);
         }
@@ -48,7 +88,7 @@ pub(super) fn select_candidate<'a>(
         .iter()
         .filter(|candidate| !receiver_only || candidate.receiver_method || candidate.trait_method)
         .filter_map(|candidate| {
-            if candidate.private_trait_impl && candidate.module != current_module {
+            if !candidate.visible_to(current_module) {
                 return None;
             }
             let mut score = 0usize;

@@ -14,35 +14,10 @@ pub(super) fn collect(
             let Some(identity) = &function.trait_method else {
                 continue;
             };
-            let Some(parameters) = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Option<Vec<_>>>()
-            else {
+            let Some(candidate) = OverloadCandidate::from_function(&core.module, function) else {
                 continue;
             };
-            let Some(result) = function.core_return_type.clone() else {
-                continue;
-            };
-            let candidate = OverloadCandidate {
-                selected_import: false,
-                receiver_method: function.receiver_method,
-                module: core.module.clone(),
-                private_trait_impl: !function.public,
-                trait_method: true,
-                generic_trait_method:
-                    !crate::compiler::native_ir::generic_specialization::generic_parameters(
-                        function,
-                    )
-                    .is_empty(),
-                arity: function.arity,
-                internal_name: function.name.clone(),
-                parameters,
-                result,
-                generic_params:
-                    crate::compiler::native_ir::generic_specialization::generic_parameters(function),
-            };
+            let candidate = candidate.into_trait_method(true);
             // Bracket syntax carries an implicit trait name without an import.
             // Match the same IndexGet/IndexSet contracts accepted by typechecking.
             if let Some(short) = identity.trait_name.rsplit('.').next() {
@@ -138,35 +113,10 @@ fn collect_declaration_site_methods(
             {
                 continue;
             }
-            let Some(parameters) = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Option<Vec<_>>>()
-            else {
+            let Some(candidate) = OverloadCandidate::from_function(&core.module, function) else {
                 continue;
             };
-            let Some(result) = function.core_return_type.clone() else {
-                continue;
-            };
-            let candidate = OverloadCandidate {
-                selected_import: false,
-                receiver_method: function.receiver_method,
-                module: core.module.clone(),
-                private_trait_impl: !(conformance.public && function.public),
-                trait_method: true,
-                generic_trait_method:
-                    !crate::compiler::native_ir::generic_specialization::generic_parameters(
-                        function,
-                    )
-                    .is_empty(),
-                arity: function.arity,
-                internal_name: function.name.clone(),
-                parameters,
-                result,
-                generic_params:
-                    crate::compiler::native_ir::generic_specialization::generic_parameters(function),
-            };
+            let candidate = candidate.into_trait_method(conformance.public);
             let method_name = crate::compiler::native_ir::conformance::declaration_site_method_name(
                 &function.name,
             );

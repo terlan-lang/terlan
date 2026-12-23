@@ -34,6 +34,7 @@ impl NativeType {
             // A Number whose scalar kind varies at runtime carries its checked
             // Int or Float tag in the same envelope as existential values.
             CoreType::Number => erased_reference(),
+            ty if super::super::dynamic_return::is_scalar_storage(ty) => erased_reference(),
             CoreType::Named(name) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
                 erased_reference()
             }
@@ -42,7 +43,7 @@ impl NativeType {
                 Some(NativeType::Unit)
             }
             CoreType::ValuedUnion { representation, .. } => NativeType::from_core(representation),
-            CoreType::Int => Some(NativeType::Int),
+            CoreType::Int | CoreType::IntLiteral(_) => Some(NativeType::Int),
             CoreType::Float => Some(NativeType::Float),
             CoreType::Bool => Some(NativeType::Bool),
             CoreType::Atom | CoreType::AtomLiteral(_) => Some(NativeType::Atom),
@@ -118,7 +119,7 @@ impl NativeType {
     }
 }
 
-fn erased_reference() -> Option<NativeType> {
+pub(super) fn erased_reference() -> Option<NativeType> {
     crate::runtime::native_image::managed::managed_erased_value_semantic_id()
         .ok()
         .map(NativeType::ManagedRef)
@@ -128,6 +129,7 @@ fn closed_managed_type(core: &CoreType) -> bool {
     match core {
         CoreType::ValuedUnion { representation, .. } => closed_managed_type(representation),
         CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::String
         | CoreType::Binary

@@ -26,3 +26,5 @@ mod receiver_variables;
 mod selected_imports;
 #[path = "termination_contract.rs"]
 mod termination_contract;
+#[path = "typed_sql.rs"]
+mod typed_sql;

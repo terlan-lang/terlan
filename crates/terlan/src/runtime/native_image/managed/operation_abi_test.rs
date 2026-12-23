@@ -662,7 +662,7 @@ fn closure_captures_materialize_only_admitted_nullary_variants() {
     let generation = ManagedClosureImageGeneration::new([7; 32]).unwrap();
     let entry = TvmCallableDescriptor {
         id: 21,
-        parameters: vec![],
+        parameters: vec![TvmBoundaryType::Managed(ty.bytes())],
         results: vec![TvmBoundaryType::Int],
         captures: vec![TvmBoundaryType::Managed(ty.bytes())],
     };
@@ -691,16 +691,26 @@ fn closure_captures_materialize_only_admitted_nullary_variants() {
         .validate_abi_reference(closure, closure_ty)
         .unwrap()
         .cast::<ManagedClosure>();
-    let call = heap
-        .prepare_closure_invocation(
+    let invoke = |argument| {
+        heap.prepare_closure_call(
             closure,
             &table,
             generation,
-            &[],
-            &[],
+            Some(&layouts),
+            (&[TvmBoundaryType::Managed(ty.bytes())], &[argument]),
             &[TvmBoundaryType::Int],
         )
-        .unwrap();
+    };
+    assert_eq!(
+        invoke(some).unwrap_err(),
+        ManagedMemoryError::ManagedTypeMismatch
+    );
+    assert_eq!(
+        invoke(word(foreign)).unwrap_err(),
+        ManagedMemoryError::CrossActorReference
+    );
+    let call = invoke(none).unwrap();
+    assert_eq!(call.words()[1], none);
     let stored = u64::from_ne_bytes(call.words()[0].to_ne_bytes());
     let reference = heap.validate_abi_reference(stored, ty).unwrap();
     assert_eq!(

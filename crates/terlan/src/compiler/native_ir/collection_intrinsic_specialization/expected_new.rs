@@ -544,6 +544,18 @@ fn contextualize_call_arguments(
         }
     }
     for (argument, parameter) in args.iter_mut().zip(&signature.params) {
+        // A result type can determine only some of the callee's binders.
+        // Leave argument-only binders to specialization. Copying one into an
+        // empty tail would turn its symbolic name into a runtime layout.
+        if signature.generic_params.iter().any(|name| {
+            !values.contains_key(name)
+                && super::super::generic_specialization::contains_generic_parameter(
+                    parameter,
+                    std::slice::from_ref(name),
+                )
+        }) {
+            continue;
+        }
         // Instantiate callback signatures in the callee's scope before
         // annotating lambda returns. An outer T can denote just one field
         // of the tuple bound to the callee's T.

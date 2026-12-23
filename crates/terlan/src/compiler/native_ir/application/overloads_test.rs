@@ -179,7 +179,7 @@ fn concrete_trait_receiver_uses_checked_empty_collection_type() {
         module: "app.Template".to_string(),
         selected_import: false,
         receiver_method: false,
-        private_trait_impl: false,
+        public: true,
         trait_method: true,
         generic_trait_method: false,
         arity: 1,
@@ -732,6 +732,7 @@ fn atom_literal_matches_a_transparent_union_member() {
         (
             "DataType".to_string(),
             AliasBody {
+                opaque: false,
                 params: Vec::new(),
                 body: CoreType::Union(vec![
                     CoreType::Named("Int64".to_string()),
@@ -742,6 +743,7 @@ fn atom_literal_matches_a_transparent_union_member() {
         (
             "Int64".to_string(),
             AliasBody {
+                opaque: false,
                 params: Vec::new(),
                 body: CoreType::AtomLiteral("int_64".to_string()),
             },
@@ -749,6 +751,7 @@ fn atom_literal_matches_a_transparent_union_member() {
         (
             "Float64".to_string(),
             AliasBody {
+                opaque: false,
                 params: Vec::new(),
                 body: CoreType::AtomLiteral("float_64".to_string()),
             },

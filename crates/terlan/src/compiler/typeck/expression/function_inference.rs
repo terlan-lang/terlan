@@ -11,9 +11,8 @@ pub(super) use explicit_type_args::parse_explicit_call_type_arg;
 pub(crate) use trait_bounds::{
     alias_name_for_type, canonicalize_trait_lookup_types, check_function_bounds,
     check_function_call_bounds, collect_trait_bound_impl_type_args,
-    infer_trait_method_call_from_current_bounds, is_key_argument, refine_by_syntax_guard,
-    refine_call_local_trait_bounds, structural_implication_field_type,
-    trait_has_bound_implementation, TraitLookupCache,
+    infer_trait_method_call_from_current_bounds, is_key_argument, refine_call_local_trait_bounds,
+    structural_implication_field_type, trait_has_bound_implementation, TraitLookupCache,
 };
 pub(super) use trait_bounds::{
     bound_method_parameters, check_owner_evidence, infer_bound_method, TraitMethodLookupKey,
@@ -546,8 +545,16 @@ fn infer_instantiated_function_with_bounds_from(
                     continue;
                 }
             }
-            check_argument(expected, actual, ctx, subst)
-                .map_err(|message| CallFailure::Argument(index, message))?;
+            if let Err(message) = check_argument(expected, actual, ctx, subst) {
+                trait_bounds::check_named_argument_evidence(
+                    scheme,
+                    function_name,
+                    args,
+                    ctx,
+                    subst,
+                )?;
+                return Err(CallFailure::Argument(index, message));
+            }
         }
     }
     if let Some(call_local_var_floor) = call_local_var_floor {

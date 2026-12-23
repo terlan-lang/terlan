@@ -356,30 +356,33 @@ pub query(): Dynamic ->\n\
 
 #[test]
 fn syntax_output_uses_sql_wrapper_result_type_for_return_checking() {
-    let diagnostics = check_syntax_output(
-        "\
-module syntax_typed_sql_return_match.\n\
-pub struct UserRow {\n\
-    id: Int\n\
-}.\n\
-pub query(): Result[Option[UserRow], Error] ->\n\
-    sql[UserRow] {select id from users limit 1}.\n\
-",
-    );
+    let source = r#"
+module syntax_typed_sql_return_match.
+import std.core.Error.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
 
+pub struct UserRow { id: Int }.
+pub query(): Result[Option[UserRow], Error] ->
+    sql[UserRow] {select id from users limit 1}.
+pub many(): Result[List[UserRow], Error] ->
+    sql[UserRow] {select id from users}.
+pub message(): String ->
+    case sql[UserRow] {select id from users limit 1} {
+        Err(e) -> e.message;
+        _ -> ""
+    }.
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+
+    let wrong = source.replace("Option[UserRow], Error", "Option[UserRow], String");
+    let diagnostics = check_syntax_output(&wrong);
     assert!(
-        diagnostics.iter().all(|diagnostic| !diagnostic
-            .message
-            .contains("expected Result[Option[UserRow], Error] found")),
-        "diagnostics: {:?}",
         diagnostics
-    );
-    assert!(
-        diagnostics.iter().all(|diagnostic| !diagnostic
-            .message
-            .contains("Postgres SQL form lowering is not implemented yet")),
-        "diagnostics: {:?}",
-        diagnostics
+            .iter()
+            .any(|d| d.message.contains("(error, std.core.Error)")),
+        "{diagnostics:?}"
     );
 }
 
@@ -581,42 +584,68 @@ pub query(): Dynamic ->\n\
 
 #[test]
 fn syntax_output_accepts_local_unguarded_shape_synonym_after_expansion() {
-    let diagnostics = check_syntax_output(
-        "\
+    let source = "\
 module shape_synonym_expanded.\n\
 \n\
 shape UserAsset(id) =\n\
     {Atom[\"user_asset\"], id}.\n\
 \n\
-pub asset_id(value: Dynamic): Int ->\n\
+pub asset_id(value: {Atom, Int}): Int ->\n\
     case value {\n\
         UserAsset(id) -> id;\n\
         _ -> 0\n\
     }.\n\
-",
-    );
-
+";
+    let diagnostics = check_syntax_output(source);
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+
+    // Matching the tuple structure alone does not establish a payload type.
+    let erased = source.replace("value: {Atom, Int}", "value: Dynamic");
+    let errors = check_syntax_output(&erased);
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("expected Int found Dynamic")),
+        "{errors:?}"
+    );
 }
 
 #[test]
 fn syntax_output_typechecks_composed_shape_guards() {
-    let diagnostics = check_syntax_output(
-        "\
+    let source = "\
 module guarded_shape_synonym.\n\
 \n\
 shape Success(body) =\n\
     {status, body} where status >= 200 and status < 300.\n\
 \n\
-pub body(value: Dynamic): Int ->\n\
+pub body(value: {Int, Int}): Int ->\n\
     case value {\n\
         Success(found) where found > 0 -> found;\n\
         _ -> 0\n\
     }.\n\
-",
-    );
-
+";
+    let diagnostics = check_syntax_output(source);
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+
+    // Matching the tuple structure alone does not establish a payload type.
+    let erased = source.replace("value: {Int, Int}", "value: Dynamic");
+    let errors = check_syntax_output(&erased);
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("ordered comparison") && d.message.contains("Dynamic")),
+        "{errors:?}"
+    );
+    let unguarded = erased
+        .replace(" where status >= 200 and status < 300", "")
+        .replace(" where found > 0", "");
+    let errors = check_syntax_output(&unguarded);
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("expected Int found Dynamic")),
+        "{errors:?}"
+    );
 }
 
 #[test]

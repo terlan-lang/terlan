@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::terlan_typeck::{CoreModule, CoreType};
+use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule, CoreType};
 
 type Results = super::super::NativeFunctionCoreTypes;
 
@@ -23,26 +23,88 @@ pub(in crate::compiler::native_ir) fn declared_parameters(parameters: &[String])
     &parameters[..count]
 }
 
+/// Only value slots participate in storage inference. A callback has its
+/// own calling convention, and a union or nominal layout keeps its identity.
+fn open_storage(ty: &CoreType) -> bool {
+    use crate::terlan_typeck::CoreTupleTypeElem;
+    match ty {
+        CoreType::List(item) => open_storage(item),
+        CoreType::Apply { args, .. } => args.iter().any(open_storage),
+        CoreType::Map(fields) => fields.iter().any(|field| open_storage(&field.value)),
+        CoreType::Tuple(items) => items.iter().any(|item| match item {
+            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => open_storage(ty),
+        }),
+        _ => open_result(ty),
+    }
+}
+
+fn open_input(function: &CoreFunction) -> bool {
+    function
+        .params
+        .iter()
+        .any(|p| p.core_ty.as_ref().is_some_and(open_storage))
+}
+
+/// A type argument is shared by all elements of a list, but two open tuple
+/// positions are independent. Retain the checked container and every closed
+/// argument while assigning one private binder to each open position.
+fn storage_pattern(ty: &CoreType, binders: &mut Vec<String>) -> CoreType {
+    if open_result(ty) {
+        let name = format!("{INPUT_PREFIX}{}", binders.len());
+        binders.push(name.clone());
+        return CoreType::Named(name);
+    }
+    ty.map_children(|child| {
+        if open_storage(child) {
+            storage_pattern(child, binders)
+        } else {
+            child.clone()
+        }
+    })
+}
+
+/// Only an unambiguous declaration can be substituted for an alias.
+/// Receiver dispatch and user generics keep their own resolution paths.
+fn open_alias_targets(cores: &[CoreModule]) -> HashMap<String, usize> {
+    let mut targets = HashMap::new();
+    for core in cores {
+        let mut seen = HashSet::new();
+        for function in &core.functions {
+            if !seen.insert(&function.name) {
+                targets.remove(&format!("{}.{}", core.module, function.name));
+            } else if function.source.is_some()
+                && function.native_operation.is_none()
+                && !function.clauses.is_empty()
+                && function.generic_params.is_empty()
+                && !function.receiver_method
+                && function.trait_method.is_none()
+                && open_input(function)
+            {
+                targets.insert(format!("{}.{}", core.module, function.name), function.arity);
+            }
+        }
+    }
+    targets
+}
+
 /// Keep standalone exports subject to ABI admission. In an application a
 /// public source helper can also have direct callers with concrete inputs.
 /// Only those calls can justify private storage specializations.
-fn called_open_exports(cores: &[CoreModule]) -> HashSet<(String, usize)> {
+fn called_open_functions(cores: &[CoreModule]) -> HashSet<(String, usize)> {
     let mut names = HashSet::new();
     let mut calls = HashSet::new();
     for core in cores {
         for function in &core.functions {
-            if function.public
+            let open_export = function.public
                 && function.generic_params.is_empty()
-                && function.native_operation.is_none()
                 && !function.receiver_method
                 && function.trait_method.is_none()
-                && function.params.iter().any(|p| {
-                    matches!(
-                        p.core_ty,
-                        Some(CoreType::Term | CoreType::Dynamic | CoreType::Number)
-                    )
-                })
-            {
+                && open_input(function);
+            let open_return = matches!(
+                function.core_return_type,
+                Some(CoreType::Dynamic | CoreType::Term)
+            );
+            if function.native_operation.is_none() && (open_export || open_return) {
                 names.insert((function.name.as_str(), function.arity));
             }
         }
@@ -57,9 +119,23 @@ fn called_open_exports(cores: &[CoreModule]) -> HashSet<(String, usize)> {
                 .as_ref()
                 .and_then(|guard| guard.core_expr.as_ref());
             for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
-                super::super::application::dynamic_targets::walk_calls(expr, &mut |name, args| {
+                super::super::application::dynamic_targets::walk_expressions(expr, &mut |value| {
+                    let (name, arity) = match value {
+                        CoreExpr::Call { function, args, .. } => (function, args.len()),
+                        CoreExpr::RemoteFunRef {
+                            module,
+                            function,
+                            arity,
+                        } => {
+                            if names.contains(&(function.as_str(), *arity)) {
+                                calls.insert((format!("{module}.{function}"), *arity));
+                            }
+                            return;
+                        }
+                        _ => return,
+                    };
                     let short = name.rsplit('.').next().unwrap_or(name);
-                    if !names.contains(&(short, args.len())) {
+                    if !names.contains(&(short, arity)) {
                         return;
                     }
                     let qualified = if name.contains('.') {
@@ -67,7 +143,7 @@ fn called_open_exports(cores: &[CoreModule]) -> HashSet<(String, usize)> {
                     } else {
                         format!("{}.{name}", core.module)
                     };
-                    calls.insert((qualified, args.len()));
+                    calls.insert((qualified, arity));
                 });
             }
         }
@@ -84,7 +160,9 @@ fn called_open_exports(cores: &[CoreModule]) -> HashSet<(String, usize)> {
 /// Keep their source binders and dispatch identity intact when adding storage
 /// parameters. Concrete exports and native bindings keep their declared ABI.
 pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
-    let called = called_open_exports(cores);
+    let targets = open_alias_targets(cores);
+    super::super::static_callable::resolve_open_aliases(cores, &targets);
+    let called = called_open_functions(cores);
     for core in cores {
         for function in &mut core.functions {
             if function.source.is_none()
@@ -92,6 +170,39 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
                 || function.clauses.is_empty()
             {
                 continue;
+            }
+            // A checked open result can have a different scalar tag at each
+            // producer. Keep a common storage type across calls, even when
+            // a single body proves a more specific type in isolation.
+            if let (Some(storage), [clause]) = (
+                function
+                    .core_return_type
+                    .as_ref()
+                    .and_then(super::scalar_storage),
+                function.clauses.as_mut_slice(),
+            ) {
+                if let Some(body) = &mut clause.body.core_expr {
+                    if let Some(ty) = super::infer_expression_type(body, &HashMap::new())
+                        .filter(|ty| super::super::NativeType::from_core(ty).is_some())
+                    {
+                        // An entry with no caller must keep its recovered scalar ABI.
+                        let result = if super::SCALARS.contains(&ty)
+                            && called.contains(&(
+                                format!("{}.{}", core.module, function.name),
+                                function.arity,
+                            )) {
+                            *body = super::super::case_lowering::contextualize_control_result(
+                                std::mem::replace(body, CoreExpr::Int(0)),
+                                &storage,
+                            );
+                            storage
+                        } else {
+                            ty
+                        };
+                        function.return_type = result.contract_text();
+                        function.core_return_type = Some(result);
+                    }
+                }
             }
             let trait_receiver = function
                 .trait_method
@@ -111,17 +222,13 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
                     }
                 }
             }
-            for (index, parameter) in function.params.iter_mut().enumerate() {
-                if !matches!(
-                    parameter.core_ty,
-                    Some(CoreType::Number | CoreType::Term | CoreType::Dynamic)
-                ) {
+            for parameter in &mut function.params {
+                let Some(ty) = parameter.core_ty.as_ref().filter(|ty| open_storage(ty)) else {
                     continue;
-                }
-                let name = format!("{INPUT_PREFIX}{index}");
-                parameter.core_ty = Some(CoreType::Named(name.clone()));
-                parameter.ty.clone_from(&name);
-                function.generic_params.push(name);
+                };
+                let pattern = storage_pattern(ty, &mut function.generic_params);
+                parameter.ty = pattern.contract_text();
+                parameter.core_ty = Some(pattern);
             }
         }
     }

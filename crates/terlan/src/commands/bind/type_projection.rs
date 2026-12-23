@@ -375,6 +375,7 @@ fn from_core_with_values(ty: &CoreType, depth: usize, runtime: bool) -> Option<T
     }
     let child = |ty: &CoreType| from_core_with_values(ty, next, runtime);
     Some(match ty {
+        CoreType::IntLiteral(value) => numeric_literal(*value)?,
         CoreType::Int | CoreType::Float | CoreType::Number => {
             TsTypeRef::Primitive(TsPrimitiveType::Number)
         }

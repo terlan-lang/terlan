@@ -23,6 +23,11 @@ impl CoreType {
     fn append_contract(&self, out: &mut String) {
         match self {
             Self::Int => out.push_str("Int"),
+            Self::IntLiteral(value) => {
+                out.push_str("IntLiteral(");
+                out.push_str(&value.to_string());
+                out.push(')');
+            }
             Self::Float => out.push_str("Float"),
             Self::Number => out.push_str("Number"),
             Self::String => out.push_str("String"),

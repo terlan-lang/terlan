@@ -189,6 +189,7 @@ fn resolve_constructor_types(ty: &mut CoreType, constructors: &NativeConstructor
             .for_each(|ty| resolve_constructor_types(ty, constructors)),
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

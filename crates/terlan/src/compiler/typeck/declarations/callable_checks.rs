@@ -148,21 +148,8 @@ pub(super) fn check_syntax_callable_clauses(
         local_expr_ctx.current_type_parameters = &type_parameters;
         local_expr_ctx.rigid_type_parameters = rigid;
         local_expr_ctx.effectful_calls = facts;
-        let mut call_resolutions = HashMap::new();
-        if requires_pure_body {
-            collect_call_resolutions(
-                &clause.body,
-                &locals,
-                &local_expr_ctx,
-                &subst,
-                &mut call_resolutions,
-            );
-            facts.call_resolutions = Some(&call_resolutions);
-            local_expr_ctx.effectful_calls = facts;
-        }
         let mut local_errors = Vec::new();
         if let Some(guard) = clause.guard.as_ref() {
-            refine_by_syntax_guard(guard, &mut locals, aliases, &mut subst);
             check_clause_guard_purity(
                 guard,
                 "function guard",
@@ -184,7 +171,21 @@ pub(super) fn check_syntax_callable_clauses(
                     message: format!("function guard {message}"),
                     severity: DiagSeverity::Error,
                 });
+            } else if local_errors.is_empty() {
+                refine_by_syntax_guard(guard, &mut locals, aliases, &subst);
             }
+        }
+        let mut call_resolutions = HashMap::new();
+        if requires_pure_body {
+            collect_call_resolutions(
+                &clause.body,
+                &locals,
+                &local_expr_ctx,
+                &subst,
+                &mut call_resolutions,
+            );
+            facts.call_resolutions = Some(&call_resolutions);
+            local_expr_ctx.effectful_calls = facts;
         }
         let bounds_error = if let Err(message) =
             check_function_bounds(&instantiated, Some(callable_name), &local_expr_ctx, &subst)

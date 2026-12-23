@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::runtime::native_image::{TvmBoundaryType, TvmCallableDescriptor};
 
 use super::closures::{
-    validate_scalar_capture, MAX_CLOSURE_CAPTURES, MAX_CLOSURE_PARAMETERS, MAX_CLOSURE_RESULTS,
+    managed_semantic_id, validate_scalar_capture, MAX_CLOSURE_CAPTURES, MAX_CLOSURE_PARAMETERS,
+    MAX_CLOSURE_RESULTS,
 };
 use super::{
     ActorHeap, ManagedClosure, ManagedClosureDescriptor, ManagedClosureImageGeneration,
-    ManagedClosureView, ManagedMemoryError, SemanticTypeId, TvmRef,
+    ManagedClosureView, ManagedLayoutRegistry, ManagedMemoryError, SemanticTypeId, TvmRef,
 };
 
 /// Closed callable membership admitted with one sealed executable generation.
@@ -199,12 +200,46 @@ impl ActorHeap {
         parameter_words: &[i64],
         result_types: &[TvmBoundaryType],
     ) -> Result<ManagedClosureInvocation, ManagedMemoryError> {
+        self.prepare_closure_call(
+            closure,
+            table,
+            generation,
+            None,
+            (parameter_types, parameter_words),
+            result_types,
+        )
+    }
+
+    /// Image dispatch also accepts compact, fieldless variants whose exact
+    /// identity can be checked against this image's admitted layouts.
+    pub(crate) fn prepare_closure_call(
+        &self,
+        closure: TvmRef<ManagedClosure>,
+        table: &ManagedClosureDispatchTable,
+        generation: ManagedClosureImageGeneration,
+        layouts: Option<&ManagedLayoutRegistry>,
+        parameters: (&[TvmBoundaryType], &[i64]),
+        result_types: &[TvmBoundaryType],
+    ) -> Result<ManagedClosureInvocation, ManagedMemoryError> {
+        let (parameter_types, parameter_words) = parameters;
         if parameter_types.len() != parameter_words.len() {
             return Err(ManagedMemoryError::ClosureSignatureMismatch);
         }
         let closure = self.closure_view(closure)?;
         let target = table.resolve(&closure, generation, parameter_types, result_types)?;
         for (boundary_type, word) in parameter_types.iter().zip(parameter_words) {
+            // A resumed parameter may still be a compact nullary variant.
+            // Captures below are traced slots and must remain real references.
+            if let (Some(layouts), TvmBoundaryType::Managed(identity)) = (layouts, boundary_type) {
+                if super::operation_abi::is_immediate_union_word(*word) {
+                    super::operation_abi::immediate_variant(
+                        layouts,
+                        SemanticTypeId::from_bytes(*identity),
+                        *word,
+                    )?;
+                    continue;
+                }
+            }
             self.validate_closure_word(boundary_type, *word)?;
         }
         for (boundary_type, word) in closure.capture_types.iter().zip(&closure.capture_words) {
@@ -222,22 +257,7 @@ impl ActorHeap {
         word: i64,
     ) -> Result<(), ManagedMemoryError> {
         validate_scalar_capture(boundary_type, word)?;
-        let semantic = match boundary_type {
-            TvmBoundaryType::String => {
-                Some(super::SemanticTypeId::from_canonical("std.core.String")?)
-            }
-            TvmBoundaryType::Bytes => {
-                Some(super::SemanticTypeId::from_canonical("std.binary.Bytes")?)
-            }
-            TvmBoundaryType::Binary => {
-                Some(super::SemanticTypeId::from_canonical("std.binary.Binary")?)
-            }
-            TvmBoundaryType::Managed(identity) => {
-                Some(super::SemanticTypeId::from_bytes(*identity))
-            }
-            _ => None,
-        };
-        if let Some(semantic) = semantic {
+        if let Some(semantic) = managed_semantic_id(boundary_type)? {
             self.validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)?;
         }
         Ok(())

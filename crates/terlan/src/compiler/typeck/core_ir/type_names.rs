@@ -82,6 +82,7 @@ impl CoreType {
             }
             Self::Union(types) => types.iter_mut().for_each(|ty| ty.visit_names_mut(visit)),
             Self::Int
+            | Self::IntLiteral(_)
             | Self::Float
             | Self::Number
             | Self::String
@@ -126,6 +127,7 @@ impl CoreType {
                     return_type,
                 } => params.iter().any(nested) || nested(return_type),
                 Self::Int
+                | Self::IntLiteral(_)
                 | Self::Float
                 | Self::Number
                 | Self::String
@@ -196,6 +198,7 @@ impl CoreType {
             },
             Self::Union(items) => Self::Union(items.iter().map(&mut map).collect()),
             Self::Int
+            | Self::IntLiteral(_)
             | Self::Float
             | Self::Number
             | Self::String

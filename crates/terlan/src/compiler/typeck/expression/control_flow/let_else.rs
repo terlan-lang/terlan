@@ -122,7 +122,6 @@ fn infer_fallback_clause(
         }
     }
     if let Some(guard) = clause.guard.as_ref() {
-        refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
         super::super::check_clause_guard_purity(
             guard,
             "refutable fallback guard",
@@ -134,7 +133,7 @@ fn infer_fallback_clause(
         check_clause_guard_type(
             guard,
             "refutable fallback guard",
-            &clause_locals,
+            &mut clause_locals,
             ctx,
             &mut clause_subst,
             errors,

@@ -601,6 +601,18 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
     expr: CoreExpr,
     target_type: &CoreType,
 ) -> CoreExpr {
+    fn result_clauses(
+        clauses: Vec<crate::terlan_typeck::CoreCaseClause>,
+        target: &CoreType,
+    ) -> Vec<crate::terlan_typeck::CoreCaseClause> {
+        clauses
+            .into_iter()
+            .map(|mut clause| {
+                clause.body = contextualize_control_result(clause.body, target);
+                clause
+            })
+            .collect()
+    }
     match expr {
         CoreExpr::BinaryOp {
             operator,
@@ -634,16 +646,28 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
         },
         CoreExpr::Case { scrutinee, clauses } => CoreExpr::Case {
             scrutinee,
-            clauses: clauses
-                .into_iter()
-                .map(|clause| crate::terlan_typeck::CoreCaseClause {
-                    binding_success: clause.binding_success,
-                    pattern: clause.pattern,
-                    guard: clause.guard,
-                    body: contextualize_control_result(clause.body, target_type),
-                })
-                .collect(),
+            clauses: result_clauses(clauses, target_type),
         },
+        CoreExpr::Try {
+            body,
+            of_clauses,
+            catch_clauses,
+            after_clause,
+        } => {
+            // With explicit success patterns the protected body is their
+            // scrutinee. Only the selected result crosses the boundary.
+            let body = if of_clauses.is_empty() {
+                Box::new(contextualize_control_result(*body, target_type))
+            } else {
+                body
+            };
+            CoreExpr::Try {
+                body,
+                of_clauses: result_clauses(of_clauses, target_type),
+                catch_clauses: result_clauses(catch_clauses, target_type),
+                after_clause,
+            }
+        }
         CoreExpr::Let { bindings, body } => CoreExpr::Let {
             bindings,
             body: Box::new(contextualize_control_result(*body, target_type)),
@@ -655,7 +679,10 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
             || super::structured_case::control_types_equivalent(&existing, target_type))
             && matches!(
                 expr.as_ref(),
-                CoreExpr::If { .. } | CoreExpr::Case { .. } | CoreExpr::Let { .. }
+                CoreExpr::If { .. }
+                    | CoreExpr::Case { .. }
+                    | CoreExpr::Let { .. }
+                    | CoreExpr::Try { .. }
             ) =>
         {
             // A checked contextual cast must not obscure the control node.

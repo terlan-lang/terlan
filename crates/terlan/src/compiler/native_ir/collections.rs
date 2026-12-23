@@ -169,6 +169,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
         }
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

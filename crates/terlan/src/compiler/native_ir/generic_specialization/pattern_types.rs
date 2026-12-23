@@ -298,17 +298,38 @@ pub(in crate::compiler::native_ir) fn constructor_payload_type<'a>(
         "Err" => "error",
         _ => return None,
     };
-    let CoreType::Union(variants) = ty else {
-        return super::super::collection_values::applied_variant_payload(ty, expected_tag);
+    // Before storage selection a branch can still be the constructor's
+    // own application. Resolve it the same way alone and inside a union.
+    let variants = match ty {
+        CoreType::Union(variants) => variants.as_slice(),
+        other => std::slice::from_ref(other),
     };
-    variants.iter().find_map(|variant| {
+    let mut payloads = variants.iter().filter_map(|variant| {
+        if let CoreType::Apply { constructor, args } = variant {
+            if constructor == name
+                && matches!(
+                    name,
+                    "std.core.Option.Some" | "std.core.Result.Ok" | "std.core.Result.Err"
+                )
+            {
+                let [payload] = args.as_slice() else {
+                    return None;
+                };
+                return Some(payload);
+            }
+            return super::super::collection_values::applied_variant_payload(variant, expected_tag);
+        }
         let CoreType::Tuple(elements) = variant else {
             return None;
         };
         let tag = tuple_element_type(elements.first()?)?;
         let payload = tuple_element_type(elements.get(1)?)?;
         matches!(tag, CoreType::AtomLiteral(actual) if actual == expected_tag).then_some(payload)
-    })
+    });
+    let selected = payloads.next()?;
+    payloads
+        .all(|payload| payload == selected)
+        .then_some(selected)
 }
 
 /// Resolves all payload fields carried by one tagged constructor pattern.

@@ -592,42 +592,6 @@ pub(crate) fn remap_type_var_id(
     })
 }
 
-/// Narrow only the guarded branch. Never constrain a generic variable in
-/// every branch just because one runtime predicate could succeed.
-pub(crate) fn refine_by_syntax_guard(
-    guard: &SyntaxExprOutput,
-    locals: &mut HashMap<String, Type>,
-    aliases: &HashMap<String, TypeAlias>,
-    subst: &mut HashMap<TypeVarId, Type>,
-) {
-    let [_, value, target] = guard.children.as_slice() else {
-        return;
-    };
-    if guard.kind != SyntaxExprKind::Call
-        || guard.remote.is_some()
-        || syntax_callee_name(guard) != Some("is_type")
-        || value.kind != SyntaxExprKind::Var
-        || target.kind != SyntaxExprKind::Var
-    {
-        return;
-    }
-    let (Some(name), Some(target)) = (value.text.as_deref(), target.text.as_deref()) else {
-        return;
-    };
-    if locals.contains_key(target) || locals.contains_key("is_type") {
-        return;
-    }
-    let (Some(existing), Some(narrowed)) = (locals.get(name), guard_narrow_type(target)) else {
-        return;
-    };
-    let actual = expand_type_aliases(&apply_subst(existing, subst), aliases);
-    if matches!(actual, Type::Dynamic | Type::Term | Type::Var(_))
-        || (actual == Type::Number && matches!(narrowed, Type::Int | Type::Float))
-    {
-        locals.insert(name.to_owned(), narrowed);
-    }
-}
-
 /// Canonicalizes trait lookup types for cache keys.
 ///
 /// Inputs:

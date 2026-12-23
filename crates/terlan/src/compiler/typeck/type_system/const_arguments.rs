@@ -1,6 +1,6 @@
 //! Preserve singleton integers when matching type arguments and fixed extents.
 
-use super::{apply_subst, pretty_type, unify_component, ArraySize, HashMap, Type, TypeVarId};
+use super::{apply_subst, pretty_type, unify, ArraySize, HashMap, Type, TypeVarId};
 
 /// Type arguments already carry checked identities. Widening a singleton
 /// here would turn Buffer[2] into Buffer[Int] and lose the equality with
@@ -20,7 +20,7 @@ pub(super) fn unify_type_argument(
                 )
             })
         }
-        _ => unify_component(left, right, subst),
+        _ => unify(left, right, subst),
     }
 }
 

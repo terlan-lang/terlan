@@ -13,8 +13,12 @@ pub(in crate::compiler::native_ir) fn infer_core_binary_type(
     left: Option<CoreType>,
     right: Option<CoreType>,
 ) -> Option<CoreType> {
-    let left = left?;
-    let right = right?;
+    let scalar = |ty| match ty {
+        CoreType::IntLiteral(_) => CoreType::Int,
+        other => other,
+    };
+    let left = scalar(left?);
+    let right = scalar(right?);
     match operator {
         "+" | "-" | "*" | "/"
             if matches!(&left, CoreType::Int | CoreType::Float | CoreType::Number)
@@ -260,9 +264,10 @@ pub(super) fn infer_native_type_impl(
                     Some(NativeType::Int)
                 }
                 "==" | "!="
-                    if left == right
-                        && (scalar_types::native_word_equality(left)
-                            || managed_equality_semantic(left).is_some()) =>
+                    if super::equality::common_box(left, right).is_some()
+                        || left == right
+                            && (scalar_types::native_word_equality(left)
+                                || managed_equality_semantic(left).is_some()) =>
                 {
                     Some(NativeType::Bool)
                 }

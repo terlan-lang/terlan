@@ -126,7 +126,7 @@ fn infer_call_inputs(
         (ty, errors.len() > before)
     };
     let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
-    let mut arg_types = infer_syntax_call_arg_types(expr, &deferred, locals, ctx, subst, errors);
+    let mut arg_types = infer_syntax_call_arg_types(expr, &deferred, locals, ctx, subst, errors)?;
     let (receiver_type, diagnosed) =
         contextual_receiver.unwrap_or_else(|| infer_receiver(subst, errors));
     // Recovery from a failed receiver must not select a second provider.
@@ -164,6 +164,9 @@ fn infer_call_inputs(
                     subst,
                     errors,
                 );
+                if errors.len() > before && matches!(actual, Type::Dynamic) {
+                    return None;
+                }
                 if let Some(contract) =
                     expected.filter(|ty| errors.len() == before && max_type_var(ty).is_some())
                 {
@@ -222,7 +225,7 @@ fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
 /// - `locals`, `ctx`, `subst`, and `errors`: active expression inference state.
 ///
 /// Output:
-/// - Argument types in source order.
+/// - Argument types in source order, or no inputs after a failed inference.
 ///
 /// Transformation:
 /// - For ordinary local calls with a known exact signature, supplies each
@@ -236,9 +239,11 @@ fn infer_syntax_call_arg_types(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
-) -> Vec<Type> {
+) -> Option<Vec<Type>> {
     let expected_arg_types = exact_local_call_expected_arg_types(expr, ctx, subst);
-    expr.children
+    let mut failed = false;
+    let inputs = expr
+        .children
         .iter()
         .skip(1)
         .enumerate()
@@ -246,22 +251,18 @@ fn infer_syntax_call_arg_types(
             if deferred[index] {
                 return Type::Dynamic;
             }
-            if arg.kind == SyntaxExprKind::Var {
-                let name = arg.text.as_deref().unwrap_or_default();
-                if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
-                    && !ctx.signatures.keys().any(|(function, _)| function == name)
-                    && !ctx.function_imports.by_name.contains_key(name)
-                {
-                    errors.push(format!("unresolved value `{name}`"));
-                }
-            }
+            let before = errors.len();
             let expected = expected_arg_types
                 .as_ref()
                 .and_then(|all| all.get(index))
                 .and_then(Option::as_ref);
-            infer_syntax_expr_in_context(arg, expected, locals, ctx, subst, errors)
+            let actual = infer_syntax_expr_in_context(arg, expected, locals, ctx, subst, errors);
+            // Visit independent siblings, but never dispatch on diagnostic recovery.
+            failed |= errors.len() > before && matches!(actual, Type::Dynamic);
+            actual
         })
-        .collect()
+        .collect();
+    (!failed).then_some(inputs)
 }
 
 /// Builds positional expected argument types for an exact local function call.

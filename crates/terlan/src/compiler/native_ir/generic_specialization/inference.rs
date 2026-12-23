@@ -87,11 +87,18 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 return_type: Box::new(infer_type(body, &locals, templates, module)?),
             })
         }
-        CoreExpr::ListCons { head, tail } => infer_type(tail, variables, templates, module)
-            .or_else(|| {
-                infer_type(head, variables, templates, module)
-                    .map(|element| CoreType::List(Box::new(element)))
-            }),
+        CoreExpr::ListCons { head, tail } => {
+            let tail = infer_type(tail, variables, templates, module);
+            match tail {
+                Some(CoreType::List(ref ty)) if **ty == CoreType::Never => {
+                    infer_type(head, variables, templates, module)
+                        .map(|element| CoreType::List(Box::new(element)))
+                }
+                None => infer_type(head, variables, templates, module)
+                    .map(|element| CoreType::List(Box::new(element))),
+                list => list,
+            }
+        }
         CoreExpr::Let { bindings, body } => {
             let mut locals = variables.clone();
             for binding in bindings {
@@ -113,9 +120,17 @@ pub(in crate::compiler::native_ir) fn infer_type(
             }
             infer_type(body, &locals, templates, module)
         }
-        CoreExpr::List(items) => super::super::expression::checked_list_type(items, |item| {
-            infer_type(item, variables, templates, module)
-        }),
+        CoreExpr::List(items) | CoreExpr::Array(items) => {
+            let list = super::super::expression::checked_list_type(items, |item| {
+                infer_type(item, variables, templates, module)
+            })?;
+            match (expr, list) {
+                (CoreExpr::Array(_), CoreType::List(element)) => {
+                    Some(super::super::collections::array_type(items.len(), *element))
+                }
+                (_, ty) => Some(ty),
+            }
+        }
         CoreExpr::Tuple(items) => items
             .iter()
             .map(|item| infer_type(item, variables, templates, module).map(CoreTupleTypeElem::Type))
@@ -544,7 +559,19 @@ fn infer_generic_argument_type(
         CoreExpr::Cast { expr, target_type }
             if contains_generic_parameter(target_type, generic_params) =>
         {
-            infer_generic_argument_type(expr, generic_params, variables, templates, module)
+            let inferred =
+                infer_generic_argument_type(expr, generic_params, variables, templates, module)?;
+            // Fixed arrays use a list payload after literal annotation.
+            // Their checked length survives replacement of the element binder.
+            if let (Some((length, _)), CoreExpr::List(items), CoreType::List(element)) = (
+                super::super::collections::fixed_array(target_type),
+                expr.as_ref(),
+                &inferred,
+            ) {
+                return (items.len() == length)
+                    .then(|| super::super::collections::array_type(length, (**element).clone()));
+            }
+            Some(inferred)
         }
         CoreExpr::List(items) if !items.is_empty() => {
             super::super::expression::homogeneous_list_type(items, |item| {

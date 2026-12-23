@@ -1,5 +1,27 @@
 use super::*;
 
+/// Distinct checked alternatives can resolve to the same storage type.
+/// Collapse only identical contracts. Mixed numeric values retain their tags.
+pub(super) fn native_union(mut arms: Vec<CoreType>) -> CoreType {
+    if arms.len() > 1 {
+        let mut seen = HashSet::new();
+        arms.retain(|arm| seen.insert(arm.clone()));
+    }
+    if arms.len() == 1 {
+        return arms.remove(0);
+    }
+    if !arms.is_empty()
+        && arms
+            .iter()
+            .all(|arm| matches!(arm, CoreType::Int | CoreType::Float | CoreType::Number))
+    {
+        return CoreType::Number;
+    }
+    CoreType::Union(super::super::super::structured_case::canonical_alias_union(
+        arms,
+    ))
+}
+
 /// Project checked applications only when choosing native storage. Callable's
 /// effect row constrains admission, but is not an extra runtime argument.
 pub(super) fn native_application(constructor: &str, args: &[CoreType]) -> Option<CoreType> {
@@ -171,6 +193,7 @@ pub(super) fn collect_alias_references(
         }
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String
@@ -182,16 +205,6 @@ pub(super) fn collect_alias_references(
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_) => {}
-    }
-}
-
-/// A checked integer singleton has Int storage in a value position. Numeric
-/// type arguments (including array sizes) must retain their exact value.
-pub(super) fn signature_storage_type(text: &str) -> Option<CoreType> {
-    if text.trim().parse::<i64>().is_ok() {
-        Some(CoreType::Int)
-    } else {
-        core_type_from_text(text)
     }
 }
 
@@ -445,6 +458,7 @@ fn constructor_context_evidence(
             ..ConstructorContextEvidence::default()
         },
         CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

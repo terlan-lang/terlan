@@ -17,15 +17,30 @@ requires total behavior must call `CoreTerminationEvidence::require_total`.
 Every syntax-backed checked `CoreModule` carries
 `terlan.core_termination.v1`. Each function has one deterministic state:
 
-- `proven`;
-- `unproven`;
-- `intentional_persistent`;
-- `productive_persistent`.
+- `proven` admits a totality requirement.
+- `unproven` means the checker lacks sufficient evidence.
+- `proven_nonterminating` identifies an unconditional call cycle or an
+  unconditional chain leading into one.
+- `intentional_persistent` identifies an actor cycle without a productivity proof.
+- `productive_persistent` identifies an actor cycle with a productivity proof.
 
-The initial proof subset recognizes nonrecursive functions, structural
-subterms from list and constructor patterns, integer descent guarded by a
-lower bound, one fixed lexicographic parameter order, and mutually recursive
-components whose every internal edge decreases that order. Evidence records
+A termination proof covers every callee outside the recursive component.
+For recursive calls the checker tracks structural subterms and integer
+descent guarded by a lower bound. A floating-point value can remain unchanged
+when one is subtracted, so a lower bound alone cannot justify descent for
+`Float` or `Number`.
+
+The checker selects one lexicographic order for the component. Each selected
+parameter must stay unchanged or strictly decrease on every remaining call.
+A strict decrease settles that call. Later parameters can change freely on
+settled calls. Unrelated parameters need no place in the measure.
+
+A nontermination proof requires a single unguarded forwarding clause at
+each step, with every parameter passed unchanged to a resolved local target.
+A conditional call to a known loop stays unproven. The checker never runs
+the loop to establish this result.
+
+Evidence records
 every recursive edge, its per-argument relation, its tail-position fact, the
 selected measure, and any productivity boundary.
 

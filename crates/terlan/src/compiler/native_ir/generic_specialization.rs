@@ -633,11 +633,6 @@ fn rewrite_expr(
         | CoreExpr::Index {
             base: head,
             index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
         } => {
             rewrite_expr(head, variables, templates, cache, generated, module, budget)?;
             rewrite_expr(tail, variables, templates, cache, generated, module, budget)?;
@@ -716,7 +711,8 @@ fn rewrite_expr(
         | CoreExpr::UnaryOp { operand: base, .. } => {
             rewrite_expr(base, variables, templates, cache, generated, module, budget)?;
         }
-        CoreExpr::Lam { .. }
+        CoreExpr::BinaryOp { .. }
+        | CoreExpr::Lam { .. }
         | CoreExpr::Let { .. }
         | CoreExpr::If { .. }
         | CoreExpr::Case { .. }

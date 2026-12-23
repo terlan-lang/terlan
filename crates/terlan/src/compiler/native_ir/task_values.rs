@@ -46,10 +46,7 @@ pub(super) fn element(ty: &CoreType) -> Option<&CoreType> {
 
 /// Observing a completed task returns the public, recoverable Result contract.
 pub(super) fn result(value: CoreType) -> CoreType {
-    CoreType::Apply {
-        constructor: "std.core.Result.Result".to_string(),
-        args: vec![value, CoreType::Named("std.core.Error.Error".to_string())],
-    }
+    CoreType::standard_result(value)
 }
 
 fn lower_modules(cores: &mut [CoreModule]) -> Option<&'static str> {

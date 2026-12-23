@@ -48,9 +48,21 @@ pub enum CoreType {
         return_type: Box<CoreType>,
     },
     Union(Vec<CoreType>),
+    /// A singleton value type. Const arguments such as array lengths have
+    /// separate identities and are never widened to the value carrier.
+    IntLiteral(i64),
 }
 
 impl CoreType {
+    /// Runtime-produced failures always use the standard Error owner, even
+    /// inside modules that omit its import or define a different Error.
+    pub(crate) fn standard_result(value: Self) -> Self {
+        Self::Apply {
+            constructor: "std.core.Result.Result".into(),
+            args: vec![value, Self::Named("std.core.Error.Error".into())],
+        }
+    }
+
     /// Only reserved runtime values have non-atom types. Type witnesses
     /// are resolved in variable position and never reinterpret literal atoms.
     pub(crate) fn builtin_atom(name: &str) -> Option<Self> {
@@ -203,6 +215,9 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
     }
     match text {
         "Int" => Some(CoreType::Int),
+        value if matches!(value.as_bytes().first(), Some(b'0'..=b'9' | b'-')) => {
+            crate::terlan_syntax::integer_literals::parse_integer(value).map(CoreType::IntLiteral)
+        }
         "Float" => Some(CoreType::Float),
         "Number" => Some(CoreType::Number),
         "String" => Some(CoreType::String),

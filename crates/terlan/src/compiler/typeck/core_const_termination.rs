@@ -28,7 +28,11 @@ impl ConstFunction {
         }
     }
 
-    fn proof_function(&self, visible: &HashMap<(String, usize), Self>) -> CoreFunction {
+    fn proof_function(
+        &self,
+        contracts: &ConstContracts,
+        visible: &HashMap<(String, usize), Self>,
+    ) -> CoreFunction {
         let clause = SyntaxFunctionClauseOutput {
             patterns: self
                 .params
@@ -97,7 +101,7 @@ impl ConstFunction {
                 .map(|(name, ty)| CoreParam {
                     name: name.clone(),
                     ty: ty.clone(),
-                    core_ty: core_type_from_text(ty),
+                    core_ty: contracts.parameter_type(self, ty),
                 })
                 .collect(),
             return_type: self.return_type.clone(),
@@ -111,66 +115,14 @@ impl ConstFunction {
 /// Aliases are lookup keys only. No provider-supplied proof flag is trusted.
 pub(crate) fn core_const_function_termination_evidence(
     visible: &HashMap<(String, usize), ConstFunction>,
+    contracts: &ConstContracts,
 ) -> CoreTerminationEvidence {
     let mut functions = visible
         .iter()
         .filter(|((name, _), function)| name == &function.identity)
-        .map(|(_, function)| function.proof_function(visible))
+        .map(|(_, function)| function.proof_function(contracts, visible))
         .collect::<Vec<_>>();
     functions.sort_by(|a, b| (&a.name, a.arity).cmp(&(&b.name, b.arity)));
     // Every call has already been resolved in its original lexical module.
-    analyze_core_function_termination("", &functions, &[])
-}
-
-/// Check an unevaluated boolean operand in a scope containing only constant
-/// bindings. The ordinary expression checker still rejects ill-typed operands.
-pub(crate) fn check_const_boolean_operand(
-    expr: &SyntaxExprOutput,
-    values: impl Iterator<Item = (String, String)>,
-    functions: &HashMap<(String, usize), ConstFunction>,
-    owner: Option<&str>,
-) -> bool {
-    let parse = |text: &str| parse_type_expr(text, &HashSet::new(), &mut HashMap::new(), &mut 0);
-    let mut signatures = HashMap::new();
-    for ((name, arity), function) in functions {
-        let name = match owner {
-            Some(module) if function.owner() == Some(module) => {
-                function.identity.rsplit('.').next().unwrap_or(name)
-            }
-            Some(_) => continue,
-            None => name,
-        };
-        let Some(params) = function
-            .params
-            .iter()
-            .map(|(_, ty)| parse(ty))
-            .collect::<Option<Vec<_>>>()
-        else {
-            continue;
-        };
-        if let Some(ret) = parse(&function.return_type) {
-            signatures.insert(
-                (name.to_owned(), *arity),
-                vec![FunctionScheme {
-                    skip_inference: vec![false; *arity],
-                    params,
-                    ret,
-                    generic_params: Vec::new(),
-                    bounds: Vec::new(),
-                }],
-            );
-        }
-    }
-    let mut locals = HashMap::new();
-    for (name, ty) in values {
-        if let Some(ty) = parse(&ty) {
-            locals.insert(name, ty);
-        }
-    }
-    expression_context::with_const_context(&signatures, |ctx| {
-        let mut errors = Vec::new();
-        let mut subst = HashMap::new();
-        let ty = expression::infer_syntax_expr(expr, &locals, ctx, &mut subst, &mut errors);
-        errors.is_empty() && matches!(apply_subst(&ty, &subst), Type::Bool | Type::LiteralBool(_))
-    })
+    analyze_core_function_termination("", &functions, &[], &[])
 }

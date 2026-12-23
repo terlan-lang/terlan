@@ -92,6 +92,7 @@ fn resolve_module(
     let module = &normalized;
 
     let mut function_symbols = HashMap::new();
+    let mut constructor_names = HashSet::new();
     let mut local_type_names = HashMap::new();
     let mut imported_types = HashMap::new();
     let mut implicit_types = HashMap::new();
@@ -194,8 +195,19 @@ fn resolve_module(
                     );
                 }
             }
-            SyntaxDeclarationPayload::Constructor { .. }
-            | SyntaxDeclarationPayload::Constant { .. }
+            SyntaxDeclarationPayload::Constructor { name, .. } => {
+                // Both the exported signature and local clause indices belong
+                // to one declaration. A second block would overwrite the first.
+                if !constructor_names.insert(name) {
+                    diagnostics.push(Diagnostic {
+                        span: declaration.span.into(),
+                        message: format!(
+                            "duplicate constructor declaration `{name}`. Combine its clauses in one block"
+                        ),
+                    });
+                }
+            }
+            SyntaxDeclarationPayload::Constant { .. }
             | SyntaxDeclarationPayload::ConstFunction { .. }
             | SyntaxDeclarationPayload::Trait { .. }
             | SyntaxDeclarationPayload::TraitImpl { .. }

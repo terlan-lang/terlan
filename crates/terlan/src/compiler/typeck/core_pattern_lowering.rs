@@ -102,11 +102,7 @@ pub(crate) fn core_pattern_from_syntax(pattern: &SyntaxPatternOutput) -> Option<
         | SyntaxPatternKind::Ignore
         | SyntaxPatternKind::Placeholder => Some(CorePattern::Wildcard),
         SyntaxPatternKind::Var => pattern.text.clone().map(CorePattern::Var),
-        SyntaxPatternKind::Int => pattern
-            .text
-            .as_ref()
-            .and_then(|value| value.parse::<i64>().ok())
-            .map(CorePattern::Int),
+        SyntaxPatternKind::Int => pattern.integer_value().map(CorePattern::Int),
         SyntaxPatternKind::Atom => pattern.text.clone().map(CorePattern::Atom),
         SyntaxPatternKind::String => pattern.text.clone().map(CorePattern::String),
         SyntaxPatternKind::StringPattern => core_string_pattern_from_syntax(pattern),

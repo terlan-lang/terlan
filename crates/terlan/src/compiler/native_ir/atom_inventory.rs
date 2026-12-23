@@ -137,6 +137,7 @@ pub(super) fn collect_type(ty: &CoreType, atoms: &mut BTreeSet<String>) {
         }
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

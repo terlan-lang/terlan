@@ -36,8 +36,16 @@ pub(crate) fn infer_syntax_list_comprehension(
                 "list comprehension source references later generator binding `{name}`"
             ));
         }
+        let before = errors.len();
         let source_type = infer_syntax_expr(source, &item_locals, ctx, &mut item_subst, errors);
         let element_type = comprehension_element_type(&source_type, ctx, errors);
+        let element_type = binding_input(
+            element_type,
+            errors.len() > before,
+            &item_locals,
+            ctx,
+            &item_subst,
+        );
         if let Err(message) = check_binding_pattern(
             pattern,
             &element_type,
@@ -50,7 +58,7 @@ pub(crate) fn infer_syntax_list_comprehension(
     }
     let mut lift_constructor: Option<Type> = None;
     for guard in expr.children.iter().skip(expr.patterns.len() + 1) {
-        refine_by_syntax_guard(guard, &mut item_locals, ctx.aliases, &mut item_subst);
+        let before = errors.len();
         let guard_type = infer_syntax_expr(guard, &item_locals, ctx, &mut item_subst, errors);
         let mut bool_subst = item_subst.clone();
         if unify(&Type::Bool, &guard_type, &mut bool_subst).is_ok() {
@@ -63,6 +71,9 @@ pub(crate) fn infer_syntax_list_comprehension(
                 errors,
             );
             item_subst = bool_subst;
+            if before == errors.len() {
+                refine_by_syntax_guard(guard, &mut item_locals, ctx.aliases, &item_subst);
+            }
         } else if is_completed_comprehension_guard_result(&guard_type, ctx.aliases) {
             super::check_clause_guard_purity(
                 guard,
@@ -485,7 +496,9 @@ pub(crate) fn infer_syntax_let_expr(
     let mut scoped = locals.clone();
     let mut binding_types = Vec::with_capacity(expr.patterns.len());
     for (index, (pattern, value)) in expr.patterns.iter().zip(expr.children.iter()).enumerate() {
+        let before = errors.len();
         let value_type = infer_syntax_expr(value, &scoped, ctx, subst, errors);
+        let value_type = binding_input(value_type, errors.len() > before, &scoped, ctx, subst);
         let binding_type = apply_subst(&value_type, subst);
         binding_types.push(binding_type.clone());
         if let Err(message) = check_binding_pattern(pattern, &binding_type, ctx, &mut scoped, subst)
@@ -493,9 +506,8 @@ pub(crate) fn infer_syntax_let_expr(
             errors.push(message);
         }
         if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {
-            refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, subst);
             check_clause_guard_purity(guard, "let success guard", &scoped, ctx, subst, errors);
-            check_clause_guard_type(guard, "let success guard", &scoped, ctx, subst, errors);
+            check_clause_guard_type(guard, "let success guard", &mut scoped, ctx, subst, errors);
             apply_subst_to_locals(&mut scoped, subst);
         }
     }

@@ -346,6 +346,11 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     if expected == found || control_join::same_struct_layout(&expected, &found) {
         return Some(expected);
     }
+    if matches!(expected, CoreType::Int | CoreType::IntLiteral(_))
+        && matches!(found, CoreType::Int | CoreType::IntLiteral(_))
+    {
+        return Some(CoreType::Int);
+    }
     if expected == CoreType::Never {
         return Some(found);
     }
@@ -538,6 +543,12 @@ fn canonical_control_type_at_boundary(
         other => other,
     };
     if !widen || !matches!(ty, CoreType::Union(_) | CoreType::Tuple(_)) {
+        return ty;
+    }
+    // A boxed union's member order is part of its registered semantic
+    // identity. Another call may use the same arms in the opposite order.
+    // Only constructor-backed sums need declaration-site tag restoration.
+    if super::super::union_values::is_boxed(&ty) {
         return ty;
     }
     constructors

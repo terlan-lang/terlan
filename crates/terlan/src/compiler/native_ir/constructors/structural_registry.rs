@@ -291,6 +291,7 @@ pub(super) fn install_type<'a>(
         }
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

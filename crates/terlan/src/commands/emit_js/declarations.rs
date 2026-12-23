@@ -408,6 +408,7 @@ fn core_type_to_typescript(ty: &CoreType) -> String {
     }
     match ty {
         CoreType::ValuedUnion { representation, .. } => core_type_to_typescript(representation),
+        CoreType::IntLiteral(value) => value.to_string(),
         CoreType::Int | CoreType::Float | CoreType::Number => "number".to_string(),
         CoreType::String | CoreType::Binary => "string".to_string(),
         CoreType::Bool => "boolean".to_string(),

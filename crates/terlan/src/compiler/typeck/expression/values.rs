@@ -177,11 +177,11 @@ pub(super) fn contextual_candidate(
         ret: Box::new(fresh.ret.clone()),
     };
     let mut trial = subst.clone();
-    if unify(&candidate, expected, &mut trial).is_err() {
+    if unify(expected, &candidate, &mut trial).is_err() {
         trial = subst.clone();
         let actual = expand_type_aliases(&candidate, ctx.aliases);
         let expected = expand_type_aliases(expected, ctx.aliases);
-        if unify(&actual, &expected, &mut trial).is_err() {
+        if unify(&expected, &actual, &mut trial).is_err() {
             return Ok(None);
         }
     }

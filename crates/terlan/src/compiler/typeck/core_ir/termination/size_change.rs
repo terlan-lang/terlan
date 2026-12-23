@@ -19,7 +19,7 @@ pub(super) fn analyze_components(
     for (index, &id) in ids.iter().enumerate() {
         groups[id].push(index);
     }
-    let mut proven = vec![false; groups.len()];
+    let mut states = vec![CoreTerminationState::Unproven; groups.len()];
     let mut evidence = Vec::with_capacity(functions.len());
     for (id, members) in groups.iter().enumerate().rev() {
         let mut recursive_calls = Vec::new();
@@ -30,7 +30,7 @@ pub(super) fn analyze_components(
                 if ids[*target] == id {
                     recursive_calls.push(edge.clone());
                 } else {
-                    callees_proven &= proven[ids[*target]];
+                    callees_proven &= states[ids[*target]] == CoreTerminationState::Proven;
                 }
             }
         }
@@ -44,7 +44,24 @@ pub(super) fn analyze_components(
             functions[members[0]].arity,
             &recursive_calls,
         );
-        let (state, reason, measure) = if state == CoreTerminationState::Proven && !callees_proven {
+        let unconditional = !actor_cycle
+            && members.iter().all(|&index| {
+                forwards_unchanged(&functions[index], &facts[index]).is_some_and(|target| {
+                    ids[target] == id
+                        || states[ids[target]] == CoreTerminationState::ProvenNonterminating
+                })
+            });
+        let (state, reason, measure) = if unconditional {
+            (
+                CoreTerminationState::ProvenNonterminating,
+                if recursive {
+                    CoreTerminationReason::UnconditionalCycle
+                } else {
+                    CoreTerminationReason::NonterminatingCallee
+                },
+                Vec::new(),
+            )
+        } else if state == CoreTerminationState::Proven && !callees_proven {
             (
                 CoreTerminationState::Unproven,
                 CoreTerminationReason::UnprovenCallee,
@@ -53,7 +70,7 @@ pub(super) fn analyze_components(
         } else {
             (state, reason, measure)
         };
-        proven[id] = state == CoreTerminationState::Proven;
+        states[id] = state;
         let component = if recursive {
             members
                 .iter()
@@ -83,6 +100,40 @@ pub(super) fn analyze_components(
         }
     }
     evidence
+}
+
+/// A sole, unguarded forwarding clause must reach its resolved target.
+/// Reuse the checked edge for identity and parameter origins. Conditionals,
+/// argument computations, patterns that can fail and indirect calls cannot
+/// establish divergence, even when their only recorded call is recursive.
+fn forwards_unchanged(function: &CoreFunction, facts: &FunctionFacts) -> Option<usize> {
+    use super::super::CorePattern;
+    let [clause] = function.clauses.as_slice() else {
+        return None;
+    };
+    let [(target, edge)] = facts.calls.as_slice() else {
+        return None;
+    };
+    if facts.unresolved_call
+        || clause.guard.is_some()
+        || clause.core_patterns.len() != function.arity
+        || !clause
+            .core_patterns
+            .iter()
+            .all(|pattern| matches!(pattern, Some(CorePattern::Var(_))))
+        || !matches!(
+            clause.body.core_expr,
+            Some(CoreExpr::Call { .. } | CoreExpr::RemoteCall { .. })
+        )
+        || edge.callee_arity != function.arity
+        || !edge
+            .argument_relations
+            .iter()
+            .all(|r| *r == CoreDecreaseKind::NonIncreasing)
+    {
+        return None;
+    }
+    Some(*target)
 }
 
 /// Classifies a recursive component from its witnessed decrease and yield edges.
@@ -157,49 +208,36 @@ fn find_lexicographic_measure(
     {
         return None;
     }
+    // Prefer a single witness. For a longer order, a position is safe
+    // first whenever no remaining edge increases there. It discharges
+    // every strict edge and cannot invalidate any order on the others.
+    // Each step removes at least one edge, so no permutations are needed.
     for index in 0..arity {
-        let singleton = [index];
-        if lexicographically_decreases(&singleton, edges) {
-            return Some(singleton.to_vec());
+        if edges
+            .iter()
+            .all(|edge| edge.argument_relations[index].is_strict())
+        {
+            return Some(vec![index]);
         }
     }
-    let mut order = (0..arity).collect::<Vec<_>>();
-    if lexicographically_decreases(&order, edges) {
-        return Some(order);
+    let mut remaining = edges.iter().collect::<Vec<_>>();
+    let mut measure = Vec::new();
+    while !remaining.is_empty() {
+        let index = (0..arity).find(|&index| {
+            let mut strict = false;
+            for edge in &remaining {
+                let relation = edge.argument_relations[index];
+                if relation == CoreDecreaseKind::Unknown {
+                    return false;
+                }
+                strict |= relation.is_strict();
+            }
+            strict
+        })?;
+        remaining.retain(|edge| !edge.argument_relations[index].is_strict());
+        measure.push(index);
     }
-    if arity <= 7 && permute_measure(0, &mut order, edges) {
-        return Some(order);
-    }
-    None
-}
-
-fn permute_measure(start: usize, order: &mut [usize], edges: &[CoreRecursiveCallEvidence]) -> bool {
-    if start == order.len() {
-        return lexicographically_decreases(order, edges);
-    }
-    for index in start..order.len() {
-        order.swap(start, index);
-        if permute_measure(start + 1, order, edges) {
-            return true;
-        }
-        order.swap(start, index);
-    }
-    false
-}
-
-fn lexicographically_decreases(order: &[usize], edges: &[CoreRecursiveCallEvidence]) -> bool {
-    edges.iter().all(|edge| {
-        order.iter().any(|index| {
-            let relation = edge.argument_relations[*index];
-            relation.is_strict()
-                && order
-                    .iter()
-                    .take_while(|candidate| *candidate != index)
-                    .all(|previous| {
-                        edge.argument_relations[*previous] == CoreDecreaseKind::NonIncreasing
-                    })
-        })
-    })
+    Some(measure)
 }
 
 /// Orders recursive-edge evidence deterministically for reproducible reports.

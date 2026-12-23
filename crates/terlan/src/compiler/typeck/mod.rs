@@ -695,6 +695,8 @@ fn type_check_prepared_syntax_module_output(
     diagnostics
 }
 
+mod const_contracts;
+pub(crate) use const_contracts::ConstContracts;
 mod core_const_termination;
 pub(crate) mod core_expr_lowering;
 mod core_expr_proof;
@@ -706,9 +708,7 @@ mod core_pattern_lowering;
 mod core_proof;
 pub(super) mod interface_contract;
 
-pub(crate) use core_const_termination::{
-    check_const_boolean_operand, core_const_function_termination_evidence, ConstFunction,
-};
+pub(crate) use core_const_termination::{core_const_function_termination_evidence, ConstFunction};
 pub(crate) use core_intrinsic_lowering::core_intrinsic_is_pure;
 pub use core_intrinsic_lowering::core_primitive_intrinsic_return_type;
 pub(crate) use core_lowering::lower_with_provider_aliases;

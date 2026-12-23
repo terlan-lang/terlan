@@ -544,7 +544,10 @@ pub(super) fn lower_expr_with_constructors(
                 })?;
             let numeric = matches!(left_type, NativeType::Int | NativeType::Float)
                 && matches!(right_type, NativeType::Int | NativeType::Float);
-            let operand_type = if left_type == right_type {
+            let boxed = matches!(operator.as_str(), "==" | "!=").then(|| equality::common_box(left_type,right_type)).flatten();
+            let operand_type = if let Some(ty) = boxed {
+                ty
+            } else if left_type == right_type {
                 left_type
             } else if matches!(operator.as_str(), "==" | "!=")
                 && matches!(
@@ -702,15 +705,37 @@ pub(super) fn lower_expr_with_constructors(
                     &local_types,
                     function_types,
                     constructors,
-                )?
-                .ok_or_else(|| {
-                    format!(
+                )?;
+                // A scalar-only block can still bind the result of a
+                // heterogeneous conditional. Use the same checked branch
+                // join and per-arm boxing as structured expression lowering.
+                let contextual = if binding_type.is_none()
+                    && matches!(binding.value, CoreExpr::If { .. })
+                {
+                    let variables = core_types_from_native(&local_types, constructors);
+                    let results = core_types_from_native(function_types, constructors)
+                        .into_iter()
+                        .map(|(key, ty)| (key, Arc::new(ty)))
+                        .collect();
+                    super::structured_case::core_expr_type_with_constructors(
+                        &binding.value, &variables, &results, constructors,
+                    )
+                    .filter(super::union_values::is_boxed)
+                } else {
+                    None
+                };
+                let binding_type = binding_type
+                    .or_else(|| contextual.as_ref().and_then(NativeType::from_core))
+                    .ok_or_else(|| format!(
                         "error[native_ir.let_type]: cannot infer scalar binding `{name}` from {value:?}",
                         value = binding.value
-                    )
-                })?;
+                    ))?;
+                let contextual = contextual.map(|target_type| CoreExpr::Cast {
+                    expr: Box::new(binding.value.clone()),
+                    target_type,
+                });
                 lowered.push(lower_expr_with_constructors(
-                    &binding.value,
+                    contextual.as_ref().unwrap_or(&binding.value),
                     &locals,
                     &local_types,
                     functions,

@@ -6,9 +6,7 @@ use crate::runtime::native_image::managed::{
     encode_erased_value_box_operation, encode_erased_value_is_type_operation,
     encode_erased_value_unbox_operation, managed_erased_value_semantic_id,
 };
-use crate::terlan_typeck::{
-    CoreCaseClause, CoreExpr, CoreIfClause, CoreIntrinsicCall, CoreIntrinsicId, CoreType,
-};
+use crate::terlan_typeck::{CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreType};
 
 use super::{
     infer_native_type_for_lowering, lower_expected_field, lower_expr_with_constructors,
@@ -86,81 +84,35 @@ pub(super) fn lower_cast(
         }
         target_type = payload;
     }
-    // A checked conditional may join distinct constructor representations.
-    // Apply its expected type to each result, never to the guard expressions.
-    if let CoreExpr::If { clauses } = expr {
-        if !clauses.is_empty() {
-            let contextual = CoreExpr::If {
-                clauses: clauses
-                    .iter()
-                    .map(|clause| CoreIfClause {
-                        condition: clause.condition.clone(),
-                        body: CoreExpr::Cast {
-                            expr: Box::new(clause.body.clone()),
-                            target_type: target_type.clone(),
-                        },
-                    })
-                    .collect(),
-            };
-            let core_types = super::core_types_from_native(param_types, constructors);
-            let function_core_types = super::core_types_from_native(function_types, constructors)
-                .into_iter()
-                .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
-                .collect();
-            return super::super::structured_case::lower_lexical_expr(
-                &contextual,
-                params,
-                param_types,
-                &core_types,
-                super::super::structured_case::StructuredCaseEnvironment {
-                    functions,
-                    function_types,
-                    function_core_types: &function_core_types,
-                    constructors,
-                },
-            )
-            .map_err(Into::into);
-        }
-    }
-    // A checked case has the same contextual join requirement as an if. Each
-    // selected body must construct the exact managed identity established by
-    // type checking, even when its constructor is otherwise underconstrained.
-    if let CoreExpr::Case { scrutinee, clauses } = expr {
-        if !clauses.is_empty() {
-            let contextual = CoreExpr::Case {
-                scrutinee: scrutinee.clone(),
-                clauses: clauses
-                    .iter()
-                    .map(|clause| CoreCaseClause {
-                        binding_success: clause.binding_success,
-                        pattern: clause.pattern.clone(),
-                        guard: clause.guard.clone(),
-                        body: CoreExpr::Cast {
-                            expr: Box::new(clause.body.clone()),
-                            target_type: target_type.clone(),
-                        },
-                    })
-                    .collect(),
-            };
-            let core_types = super::core_types_from_native(param_types, constructors);
-            let function_core_types = super::core_types_from_native(function_types, constructors)
-                .into_iter()
-                .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
-                .collect();
-            return super::super::structured_case::lower_lexical_expr(
-                &contextual,
-                params,
-                param_types,
-                &core_types,
-                super::super::structured_case::StructuredCaseEnvironment {
-                    functions,
-                    function_types,
-                    function_core_types: &function_core_types,
-                    constructors,
-                },
-            )
-            .map_err(Into::into);
-        }
+    // Scalar case normalization can introduce a let for the scrutinee.
+    // Preserve every binding and guard, and cast only value-producing leaves.
+    let control = match expr {
+        CoreExpr::If { clauses } => !clauses.is_empty(),
+        CoreExpr::Case { clauses, .. } => !clauses.is_empty(),
+        CoreExpr::Let { .. } => true,
+        _ => false,
+    };
+    if control {
+        let contextual =
+            super::super::case_lowering::contextualize_control_result(expr.clone(), target_type);
+        let core_types = super::core_types_from_native(param_types, constructors);
+        let function_core_types = super::core_types_from_native(function_types, constructors)
+            .into_iter()
+            .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
+            .collect();
+        return super::super::structured_case::lower_lexical_expr(
+            &contextual,
+            params,
+            param_types,
+            &core_types,
+            super::super::structured_case::StructuredCaseEnvironment {
+                functions,
+                function_types,
+                function_core_types: &function_core_types,
+                constructors,
+            },
+        )
+        .map_err(Into::into);
     }
     if let Some(value) = super::super::union_values::lower(
         expr,

@@ -766,6 +766,7 @@ pub(super) fn checked_type(
             size: ArraySize::Param(_),
             ..
         } => return None,
+        Type::LiteralInt(value) => CoreType::IntLiteral(*value),
         Type::LiteralAtom(atom) => CoreType::AtomLiteral(atom.clone()),
         Type::Named { module, name, args } => {
             let name = module.as_ref().map_or_else(

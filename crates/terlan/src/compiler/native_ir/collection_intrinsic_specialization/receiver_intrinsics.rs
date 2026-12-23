@@ -273,8 +273,10 @@ pub(in crate::compiler::native_ir) fn specialized_result<T: std::borrow::Borrow<
 ) -> Option<CoreType> {
     use CorePrimitiveIntrinsic as P;
     Some(match intrinsic {
-        P::ListGet
-        | P::ListFirst
+        // Indexing a fixed array also lowers to ListGet. Keep its checked
+        // element without making other list operations accept arrays.
+        P::ListGet => indexed_element(operand()?.borrow())?.clone(),
+        P::ListFirst
         | P::ListRest
         | P::ListIterator
         | P::ListConcat

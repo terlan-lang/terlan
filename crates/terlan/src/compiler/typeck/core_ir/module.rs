@@ -142,6 +142,14 @@ impl CoreModule {
     /// Selected functions need executable providers, and type-only imports own
     /// runtime layouts even when no function from their module is called.
     pub(crate) fn implementation_imports(&self) -> impl Iterator<Item = String> + '_ {
+        // A SQL expression constructs these standard types without a source
+        // import. Include their declarations in every executable closure while
+        // leaving the user's lexical namespace and public interface unchanged.
+        let providers: &[&str] = if self.uses_sql_runtime_boundary() {
+            &["std.core.Result", "std.core.Option", "std.core.Error"]
+        } else {
+            &[]
+        };
         self.imports
             .iter()
             .filter(|import| {
@@ -156,6 +164,7 @@ impl CoreModule {
                     .iter()
                     .map(|import| import.module.clone()),
             )
+            .chain(providers.iter().map(|name| (*name).to_owned()))
     }
 
     /// Renders the interface portion of the core module for golden tests and
@@ -511,11 +520,17 @@ fn core_expr_uses_sql_runtime(expr: &CoreExpr) -> bool {
         CoreExpr::Map(fields) => fields
             .iter()
             .any(|field| core_expr_uses_sql_runtime(&field.value)),
-        CoreExpr::RecordConstruct { fields, .. }
-        | CoreExpr::RecordUpdate { fields, .. }
-        | CoreExpr::TemplateInstantiate { fields, .. } => fields
-            .iter()
-            .any(|field| core_expr_uses_sql_runtime(&field.value)),
+        CoreExpr::RecordUpdate { base, fields, .. } => {
+            core_expr_uses_sql_runtime(base)
+                || fields
+                    .iter()
+                    .any(|field| core_expr_uses_sql_runtime(&field.value))
+        }
+        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
+            fields
+                .iter()
+                .any(|field| core_expr_uses_sql_runtime(&field.value))
+        }
         CoreExpr::ListCons { head, tail }
         | CoreExpr::Index {
             base: head,
@@ -588,8 +603,8 @@ fn core_expr_uses_sql_runtime(expr: &CoreExpr) -> bool {
         | CoreExpr::Binary(_)
         | CoreExpr::Atom(_)
         | CoreExpr::Var(_)
-        | CoreExpr::RemoteFunRef { .. }
-        | CoreExpr::Intrinsic(_) => false,
+        | CoreExpr::RemoteFunRef { .. } => false,
+        CoreExpr::Intrinsic(call) => call.args.iter().any(core_expr_uses_sql_runtime),
     }
 }
 

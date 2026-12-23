@@ -901,7 +901,7 @@ pub demo(): Int ->\n\
     assert!(
         diagnostics
             .iter()
-            .any(|diag| diag.message.contains("expected Number but found")),
+            .any(|diag| diag.message.contains("expected Int found Number")),
         "diagnostics: {:?}",
         diagnostics
     );

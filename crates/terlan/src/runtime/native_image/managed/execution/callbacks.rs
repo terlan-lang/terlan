@@ -183,12 +183,12 @@ fn resolve_closure_inner(raw: ManagedClosureResolutionRaw) -> i32 {
                 })?;
             runtime
                 .heap_ref(context.owner_id)?
-                .prepare_closure_invocation(
+                .prepare_closure_call(
                     closure,
                     &table,
                     table.generation(),
-                    &parameter_types,
-                    parameters,
+                    Some(&runtime.layouts),
+                    (&parameter_types, parameters),
                     &result_types,
                 )
                 .map_err(|error| format!("error[managed_execution.closure_resolver]: {error}"))

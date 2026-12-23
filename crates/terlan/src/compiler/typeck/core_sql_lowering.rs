@@ -27,6 +27,19 @@ pub fn sql_query_core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreEx
         .collect::<Option<Vec<_>>>()?;
     debug_assert_eq!(expr.sql_parameter_count(), plan.parameter_count);
 
+    // The wrapper text is for display. Resolve built-in owners here so a
+    // consumer's short-name imports cannot change the capability payload.
+    use crate::terlan_typeck::sql_forms::SqlCardinality;
+    let row = || crate::terlan_typeck::core_type_from_text(&plan.row_type);
+    let value = match plan.cardinality {
+        SqlCardinality::OptionalOne => CoreType::Apply {
+            constructor: "std.core.Option.Option".into(),
+            args: vec![row()?],
+        },
+        SqlCardinality::ManyRows => CoreType::List(Box::new(row()?)),
+        SqlCardinality::AffectedRows => CoreType::Int,
+        SqlCardinality::Ambiguous => return None,
+    };
     Some(CoreExpr::SqlQuery {
         row_type: plan.row_type,
         bound_sql: plan.bound_sql,
@@ -38,7 +51,7 @@ pub fn sql_query_core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreEx
             .as_diagnostic_label()
             .to_string(),
         cardinality: plan.cardinality.as_diagnostic_label().to_string(),
-        result_core_type: crate::terlan_typeck::core_type_from_text(&plan.result_type)?,
+        result_core_type: CoreType::standard_result(value),
         result_type: plan.result_type,
         projection_fields: plan.projection_fields.unwrap_or_default(),
     })

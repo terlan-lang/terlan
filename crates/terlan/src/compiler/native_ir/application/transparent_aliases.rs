@@ -226,7 +226,7 @@ fn expand_aliases(cores: &mut [CoreModule], phase: Phase) -> Result<(), String> 
             }
             for parameter in &mut function.params {
                 if parameter.core_ty.is_none() {
-                    parameter.core_ty = signature_storage_type(&parameter.ty);
+                    parameter.core_ty = core_type_from_text(&parameter.ty);
                 }
                 if let Some(ty) = &mut parameter.core_ty {
                     *ty = resolve(
@@ -240,7 +240,7 @@ fn expand_aliases(cores: &mut [CoreModule], phase: Phase) -> Result<(), String> 
                 }
             }
             if function.core_return_type.is_none() {
-                function.core_return_type = signature_storage_type(&function.return_type);
+                function.core_return_type = core_type_from_text(&function.return_type);
             }
             if let Some(ty) = &mut function.core_return_type {
                 *ty = resolve(
@@ -312,6 +312,9 @@ fn resolve_bound(
         )
     };
     match ty {
+        // Value refinements distinguish overloads until selection. Only
+        // physical lowering shares their scalar representation.
+        CoreType::IntLiteral(_) => CoreType::Int,
         // Unit's public alias and source sentinel share one native storage type,
         // including inside callback signatures and generic aggregate arguments.
         CoreType::AtomLiteral(value) if value == "unit" => CoreType::Named("Unit".into()),
@@ -431,11 +434,7 @@ fn resolve_bound(
             params: params.iter().map(&mut child).collect(),
             return_type: Box::new(child(return_type)),
         },
-        CoreType::Union(types) => {
-            CoreType::Union(super::super::structured_case::canonical_alias_union(
-                types.iter().map(&mut child).collect(),
-            ))
-        }
+        CoreType::Union(types) => native_union(types.iter().map(&mut child).collect()),
         _ => ty.clone(),
     }
 }

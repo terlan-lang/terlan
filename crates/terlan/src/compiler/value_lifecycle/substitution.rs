@@ -708,32 +708,6 @@ pub(super) fn sequence_pattern_matches(
             .all(|(pattern, value)| match_pattern(pattern, value, bindings))
 }
 
-pub(super) fn ensure_type(
-    expected: &str,
-    value: &ConstValue,
-    span: EbnfSourceSpan,
-) -> Result<(), ValueLifecycleDiagnostic> {
-    let expected = expected.trim();
-    let matches = expected == value.type_name()
-        || (expected.starts_with("List[") && matches!(value, ConstValue::List(_)))
-        || (expected.starts_with("Array[") && matches!(value, ConstValue::Array(_)))
-        || (expected.starts_with('{') && matches!(value, ConstValue::Tuple(_)))
-        || (expected.starts_with("Map[") && matches!(value, ConstValue::Map(_)))
-        || matches!(value, ConstValue::Record { name, .. } if name == expected);
-    if matches {
-        Ok(())
-    } else {
-        Err(diagnostic(
-            "CONST_TYPE_MISMATCH",
-            format!(
-                "constant declared as `{expected}` evaluated to `{}`",
-                value.type_name()
-            ),
-            span,
-        ))
-    }
-}
-
 pub(super) fn required_child(
     expr: &SyntaxExprOutput,
     index: usize,

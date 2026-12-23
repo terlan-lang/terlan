@@ -368,7 +368,7 @@ module profile_test_a0_4_raw_atoms.\n\npub none(): Dynamic ->\n    Atom[\"none\"
 pub(super) fn target_profile_accepts_tuples_for_a0_6_vm_profile() {
     let module = lower(
         "\
-module profile_test_a0_6_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\"none\"]}.\n\npub first(value: Dynamic): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
+module profile_test_a0_6_tuples.\n\npub pair(x: Int): {Int, Atom} ->\n    {x, Atom[\"none\"]}.\n\npub first(value: {Int, Atom}): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
         "src/profile_test_a0_6_tuples.terl",
     );
 
@@ -398,7 +398,7 @@ module profile_test_a0_6_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\
 pub(super) fn target_profile_keeps_tuples_out_of_a0_5_vm_profile() {
     let module = lower(
         "\
-module profile_test_a0_5_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\"none\"]}.\n\npub first(value: Dynamic): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
+module profile_test_a0_5_tuples.\n\npub pair(x: Int): {Int, Atom} ->\n    {x, Atom[\"none\"]}.\n\npub first(value: {Int, Atom}): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
         "src/profile_test_a0_5_tuples.terl",
     );
 
@@ -431,7 +431,7 @@ module profile_test_a0_5_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\
 pub(super) fn target_profile_accepts_lists_for_a0_7_vm_profile() {
     let module = lower(
         "\
-module profile_test_a0_7_lists.\n\npub values(): Dynamic ->\n    [1, 2, 3].\n\npub first(value: Dynamic): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
+module profile_test_a0_7_lists.\n\npub values(): List[Int] ->\n    [1, 2, 3].\n\npub first(value: List[Int]): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
         "src/profile_test_a0_7_lists.terl",
     );
 
@@ -461,7 +461,7 @@ module profile_test_a0_7_lists.\n\npub values(): Dynamic ->\n    [1, 2, 3].\n\np
 pub(super) fn target_profile_keeps_lists_out_of_a0_6_vm_profile() {
     let module = lower(
         "\
-module profile_test_a0_6_lists.\n\npub values(): Dynamic ->\n    [1, 2, 3].\n\npub first(value: Dynamic): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
+module profile_test_a0_6_lists.\n\npub values(): List[Int] ->\n    [1, 2, 3].\n\npub first(value: List[Int]): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
         "src/profile_test_a0_6_lists.terl",
     );
 

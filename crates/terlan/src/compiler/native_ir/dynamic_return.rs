@@ -4,6 +4,40 @@ use std::collections::HashMap;
 
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreTupleTypeElem, CoreType};
 
+// Only checked scalar producers enter this representation. Keep the two
+// source domains distinct even though both use the same tagged storage.
+const DYNAMIC_SCALAR: &str = "$aot.dynamic_scalar";
+const TERM_SCALAR: &str = "$aot.term_scalar";
+
+pub(super) fn scalar_storage(ty: &CoreType) -> Option<CoreType> {
+    let name = match ty {
+        CoreType::Dynamic => DYNAMIC_SCALAR,
+        CoreType::Term => TERM_SCALAR,
+        _ => return None,
+    };
+    Some(CoreType::Named(name.into()))
+}
+
+pub(super) fn is_scalar_storage(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Named(name) if matches!(name.as_str(), DYNAMIC_SCALAR | TERM_SCALAR))
+}
+
+pub(super) fn scalar_tags(ty: &CoreType) -> Option<&'static [CoreType]> {
+    match ty {
+        CoreType::Number => Some(&[CoreType::Int, CoreType::Float]),
+        ty if is_scalar_storage(ty) => Some(&SCALARS),
+        _ => None,
+    }
+}
+
+const SCALARS: [CoreType; 5] = [
+    CoreType::Int,
+    CoreType::Float,
+    CoreType::String,
+    CoreType::Bool,
+    CoreType::Atom,
+];
+
 mod application;
 mod numbers;
 pub(super) use application::{

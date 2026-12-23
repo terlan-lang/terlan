@@ -47,16 +47,12 @@ fn declared_console_and_file_capabilities_suspend_with_typed_results() {
 /// type metadata recovered from the function's lexical scope.
 #[test]
 fn sql_query_suspends_with_typed_parameters_and_emits_native_object() {
-    let modules = lower_application(
+    let mut cores = super::source_constructor_test::checked_source_cores(&[
         r#"
 module native_sql_capability.
-
-pub type Option[T] = None | Some[T].
-pub type Result[T, E] = Ok[T] | Err[E].
-
-pub struct Error {
-    message: String
-}.
+import std.core.Error.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
 
 pub struct UserRow {
     id: String
@@ -65,7 +61,17 @@ pub struct UserRow {
 pub find(id: String): Result[Option[UserRow], Error] ->
     sql[UserRow] {SELECT id FROM users WHERE id = ${id} LIMIT 1}.
 "#,
-    );
+        include_str!("../../../../../std/core/Error.terl"),
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+    super::prune_application_to_function_roots(
+        &mut cores,
+        &[("native_sql_capability".into(), "find".into(), 1)],
+    )
+    .expect("retain SQL query and its standard providers");
+    let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
+        .expect("lower typed SQL capability");
     let function = modules[0]
         .functions
         .iter()

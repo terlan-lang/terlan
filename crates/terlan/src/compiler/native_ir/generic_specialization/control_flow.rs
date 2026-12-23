@@ -1,5 +1,7 @@
 //! Specialize checked control flow while preserving lexical bindings.
 
+use crate::terlan_typeck::{CoreCaseClause, CoreIfClause, CoreLetBinding, CorePattern};
+
 use super::{
     apply_contextual_argument_type, bind_pattern_types_with_templates,
     contains_implicit_generic_type, infer_type, lambda_type_scope, module, rewrite_expr,
@@ -84,7 +86,35 @@ pub(super) fn rewrite(
             }
             rewrite_expr(body, &locals, templates, cache, generated, module, budget)?;
         }
+        CoreExpr::BinaryOp { .. } => {
+            if matches!(expr, CoreExpr::BinaryOp { operator, .. } if operator == "and") {
+                Guards {
+                    scope: variables,
+                    templates,
+                    module,
+                }
+                .condition(expr, &mut Vec::new());
+            }
+            if let CoreExpr::BinaryOp { left, right, .. } = expr {
+                rewrite_expr(left, variables, templates, cache, generated, module, budget)?;
+                rewrite_expr(
+                    right, variables, templates, cache, generated, module, budget,
+                )?;
+            } else {
+                rewrite_expr(expr, variables, templates, cache, generated, module, budget)?;
+            }
+        }
         CoreExpr::If { clauses } => {
+            let guards = Guards {
+                scope: variables,
+                templates,
+                module,
+            };
+            specialize_arms(
+                clauses,
+                |clause| guards.arm(&mut clause.condition, &mut clause.body),
+                resume_if,
+            );
             for clause in clauses {
                 rewrite_expr(
                     &mut clause.condition,
@@ -148,9 +178,34 @@ pub(super) fn rewrite(
             }
             // A specialized input may make a guarded arm impossible. Resolve
             // this before inferring the join or introducing payload casts.
-            if let Some(ty) = &scrutinee_type {
-                refine_type_guards(clauses, ty);
-            }
+            specialize_arms(
+                clauses,
+                |clause| {
+                    let Some(guard) = &mut clause.guard else {
+                        return Reach::Possible;
+                    };
+                    let mut scope = variables.clone();
+                    clause.pattern.visit_bindings(|name, _| {
+                        scope.remove(name);
+                    });
+                    if let Some(ty) = &scrutinee_type {
+                        bind_pattern_types_with_templates(
+                            &clause.pattern,
+                            ty,
+                            &mut scope,
+                            templates,
+                            module,
+                        );
+                    }
+                    Guards {
+                        scope: &scope,
+                        templates,
+                        module,
+                    }
+                    .arm(guard, &mut clause.body)
+                },
+                resume_case,
+            );
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {
@@ -183,21 +238,35 @@ pub(super) fn rewrite(
             after_clause,
         } => {
             rewrite_expr(body, variables, templates, cache, generated, module, budget)?;
-            for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                if let Some(guard) = &mut clause.guard {
+            let protected = infer_type(body, variables, templates, module);
+            for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
+                for clause in clauses {
+                    let mut locals = variables.clone();
+                    clause.pattern.visit_bindings(|name, _| {
+                        locals.remove(name);
+                    });
+                    if let Some(ty) = subject {
+                        bind_pattern_types_with_templates(
+                            &clause.pattern,
+                            ty,
+                            &mut locals,
+                            templates,
+                            module,
+                        );
+                    }
+                    if let Some(guard) = &mut clause.guard {
+                        rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
+                    }
                     rewrite_expr(
-                        guard, variables, templates, cache, generated, module, budget,
+                        &mut clause.body,
+                        &locals,
+                        templates,
+                        cache,
+                        generated,
+                        module,
+                        budget,
                     )?;
                 }
-                rewrite_expr(
-                    &mut clause.body,
-                    variables,
-                    templates,
-                    cache,
-                    generated,
-                    module,
-                    budget,
-                )?;
             }
             if let Some(after) = after_clause {
                 rewrite_expr(
@@ -247,65 +316,252 @@ fn retain_record_layout(value: &mut CoreExpr, ty: &CoreType) {
     }
 }
 
-/// Only a direct variable test is pure enough to discard. The case retains
-/// its scrutinee and all earlier predicates in the original evaluation order.
-fn refine_type_guards(clauses: &mut Vec<crate::terlan_typeck::CoreCaseClause>, ty: &CoreType) {
-    use crate::terlan_typeck::{
-        CoreIntrinsicId, CoreLetBinding, CorePattern, CorePrimitiveIntrinsic,
-    };
+/// A known mismatch cuts off only the unexecuted suffix. Calls and
+/// potentially trapping computations in the prefix must still run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Possible,
+    Excluded,
+    EvaluatePrefix,
+}
+
+fn specialize_arms<T>(
+    clauses: &mut Vec<T>,
+    mut inspect: impl FnMut(&mut T) -> Reach,
+    resume: impl FnOnce(&mut T, Vec<T>),
+) {
     let mut remaining = clauses.len();
+    let mut resume_at = None;
+    let mut kept = 0;
     clauses.retain_mut(|clause| {
-        let CorePattern::Var(name) = &clause.pattern else {
-            return true;
-        };
-        let Some(CoreExpr::Intrinsic(call)) = &clause.guard else {
-            return true;
-        };
-        let [CoreExpr::Var(value), CoreExpr::Var(expected)] = call.args.as_slice() else {
-            return true;
-        };
-        if name != value
-            || !matches!(
-                call.id,
-                CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IsType)
-            )
-            || !crate::terlan_typeck::is_implicit_type_value_name(expected)
-        {
-            return true;
+        if resume_at.is_none() && remaining > 1 {
+            match inspect(clause) {
+                Reach::Excluded => {
+                    remaining -= 1;
+                    return false;
+                }
+                Reach::EvaluatePrefix if kept + 1 < remaining => resume_at = Some(kept),
+                _ => {}
+            }
         }
-        let Some(target) = crate::terlan_typeck::core_type_from_text(expected) else {
-            return true;
+        kept += 1;
+        true
+    });
+    if let Some(index) = resume_at {
+        let rest = clauses.split_off(index + 1);
+        resume(&mut clauses[index], rest);
+    }
+}
+
+fn sequence(value: CoreExpr, body: CoreExpr) -> CoreExpr {
+    CoreExpr::Let {
+        bindings: vec![CoreLetBinding {
+            pattern: CorePattern::Wildcard,
+            value,
+        }],
+        body: Box::new(body),
+    }
+}
+
+fn resume_if(clause: &mut CoreIfClause, clauses: Vec<CoreIfClause>) {
+    let prefix = std::mem::replace(&mut clause.condition, CoreExpr::Atom("true".into()));
+    clause.body = sequence(prefix, CoreExpr::If { clauses });
+}
+
+/// Match the original pattern before evaluating its guard. Capture the
+/// scrutinee once, outside that pattern's scope, for the remaining arms.
+fn resume_case(clause: &mut CoreCaseClause, clauses: Vec<CoreCaseClause>) {
+    let name = "$guard_subject";
+    let subject = || CoreExpr::Var(name.into());
+    let pattern = std::mem::replace(&mut clause.pattern, CorePattern::Var(name.into()));
+    let guard = clause
+        .guard
+        .take()
+        .expect("only guarded arms have a residual prefix");
+    let prefix = if matches!(pattern, CorePattern::Var(_) | CorePattern::Wildcard) {
+        CoreExpr::Let {
+            bindings: vec![CoreLetBinding {
+                pattern,
+                value: subject(),
+            }],
+            body: Box::new(guard),
+        }
+    } else {
+        CoreExpr::Case {
+            scrutinee: Box::new(subject()),
+            clauses: vec![
+                CoreCaseClause {
+                    pattern,
+                    guard: None,
+                    binding_success: false,
+                    body: guard,
+                },
+                CoreCaseClause {
+                    pattern: CorePattern::Wildcard,
+                    guard: None,
+                    binding_success: false,
+                    body: CoreExpr::Atom("false".into()),
+                },
+            ],
+        }
+    };
+    clause.body = sequence(
+        prefix,
+        CoreExpr::Case {
+            scrutinee: Box::new(subject()),
+            clauses,
+        },
+    );
+}
+
+struct Guards<'a> {
+    scope: &'a HashMap<String, CoreType>,
+    templates: &'a CallableTemplates,
+    module: &'a str,
+}
+
+impl Guards<'_> {
+    fn arm(&self, condition: &mut CoreExpr, body: &mut CoreExpr) -> Reach {
+        let mut bindings = Vec::new();
+        let reach = self.condition(condition, &mut bindings);
+        if reach == Reach::Possible {
+            bind_narrowed(body, &bindings);
+        }
+        reach
+    }
+
+    fn condition(&self, condition: &mut CoreExpr, bindings: &mut Vec<CoreLetBinding>) -> Reach {
+        if let CoreExpr::Cast {
+            expr,
+            target_type: CoreType::Bool,
+        } = condition
+        {
+            return self.condition(expr, bindings);
+        }
+        if let CoreExpr::BinaryOp {
+            operator,
+            left,
+            right,
+        } = condition
+        {
+            if operator != "and" {
+                return Reach::Possible;
+            }
+            let start = bindings.len();
+            let left_reach = self.condition(left, bindings);
+            if left_reach != Reach::Possible {
+                *condition = std::mem::replace(left.as_mut(), CoreExpr::Atom("false".into()));
+                return left_reach;
+            }
+            let end = bindings.len();
+            let right_reach = self.condition(right, bindings);
+            bind_narrowed(right, &bindings[start..end]);
+            if right_reach == Reach::Excluded && discardable(left, self.scope) {
+                *condition = CoreExpr::Atom("false".into());
+                return Reach::Excluded;
+            }
+            return if right_reach == Reach::Possible {
+                Reach::Possible
+            } else {
+                Reach::EvaluatePrefix
+            };
+        }
+        let Some((name, target)) = type_predicate(condition, self.scope) else {
+            return Reach::Possible;
         };
-        if *ty == CoreType::Number && matches!(target, CoreType::Int | CoreType::Float) {
-            let narrowed = CoreLetBinding {
-                pattern: clause.pattern.clone(),
+        let Some(ty) = self.scope.get(name) else {
+            return Reach::Possible;
+        };
+        if super::super::dynamic_return::scalar_tags(ty).is_some_and(|tags| tags.contains(&target))
+        {
+            let binding = CoreLetBinding {
+                pattern: CorePattern::Var(name.to_owned()),
                 value: CoreExpr::Cast {
-                    expr: Box::new(CoreExpr::Var(name.clone())),
+                    expr: Box::new(CoreExpr::Var(name.to_owned())),
                     target_type: target,
                 },
             };
-            // Both specialization rounds visit retained generic bodies.
-            if let CoreExpr::Let { bindings, .. } = &clause.body {
-                if bindings.first() == Some(&narrowed) {
-                    return true;
-                }
+            if !bindings.contains(&binding) {
+                bindings.push(binding);
             }
-            let body = std::mem::replace(&mut clause.body, CoreExpr::Int(0));
-            clause.body = CoreExpr::Let {
-                bindings: vec![narrowed],
-                body: Box::new(body),
-            };
-            return true;
+            return Reach::Possible;
         }
-        let scalar = matches!(
-            ty,
-            CoreType::Int | CoreType::Float | CoreType::Bool | CoreType::String | CoreType::Atom
-        );
-        let numeric = target == CoreType::Number && matches!(ty, CoreType::Int | CoreType::Float);
-        if remaining > 1 && scalar && ty != &target && target != CoreType::Dynamic && !numeric {
-            remaining -= 1;
+        if self.excludes(ty, &target) {
+            *condition = CoreExpr::Atom("false".into());
+            return Reach::Excluded;
+        }
+        Reach::Possible
+    }
+
+    fn excludes(&self, ty: &CoreType, target: &CoreType) -> bool {
+        if ty == target || *target == CoreType::Dynamic {
             return false;
         }
-        true
-    });
+        match ty {
+            CoreType::AtomLiteral(_) => *target != CoreType::Atom,
+            CoreType::Int | CoreType::Float => *target != CoreType::Number,
+            CoreType::Bool
+            | CoreType::String
+            | CoreType::Atom
+            | CoreType::Number
+            | CoreType::Tuple(_)
+            | CoreType::List(_)
+            | CoreType::Map(_)
+            | CoreType::Arrow { .. } => true,
+            CoreType::Named(name) if name == "Unit" => true,
+            CoreType::Struct { name, .. } => name != "Type",
+            CoreType::Named(_) | CoreType::Apply { .. } => {
+                matches!(self.templates.pattern_type(ty, self.module), CoreType::Struct { name, .. } if name != "Type")
+            }
+            _ => false,
+        }
+    }
+}
+
+fn discardable(expr: &CoreExpr, scope: &HashMap<String, CoreType>) -> bool {
+    match expr {
+        CoreExpr::Atom(_) | CoreExpr::Var(_) => true,
+        CoreExpr::BinaryOp {
+            operator,
+            left,
+            right,
+        } if operator == "and" => discardable(left, scope) && discardable(right, scope),
+        _ => type_predicate(expr, scope).is_some(),
+    }
+}
+
+fn type_predicate<'a>(
+    condition: &'a CoreExpr,
+    scope: &HashMap<String, CoreType>,
+) -> Option<(&'a str, CoreType)> {
+    use crate::terlan_typeck::{CoreIntrinsicId, CorePrimitiveIntrinsic};
+    let CoreExpr::Intrinsic(call) = condition else {
+        return None;
+    };
+    let [CoreExpr::Var(name), CoreExpr::Var(expected)] = call.args.as_slice() else {
+        return None;
+    };
+    if !matches!(
+        call.id,
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IsType)
+    ) || scope.contains_key(expected)
+        || !crate::terlan_typeck::is_implicit_type_value_name(expected)
+    {
+        return None;
+    }
+    Some((name, crate::terlan_typeck::core_type_from_text(expected)?))
+}
+
+fn bind_narrowed(expr: &mut CoreExpr, narrowed: &[CoreLetBinding]) {
+    // Both specialization rounds visit retained generic bodies.
+    if narrowed.is_empty()
+        || matches!(expr, CoreExpr::Let { bindings, .. } if bindings.starts_with(narrowed))
+    {
+        return;
+    }
+    let body = std::mem::replace(expr, CoreExpr::Int(0));
+    *expr = CoreExpr::Let {
+        bindings: narrowed.to_vec(),
+        body: Box::new(body),
+    };
 }

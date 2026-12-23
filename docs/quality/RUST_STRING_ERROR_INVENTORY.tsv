@@ -223,7 +223,7 @@ crates/terlan/src/compiler/native_ir/application/callable_metadata.rs	1	internal
 crates/terlan/src/compiler/native_ir/application/lowering/module_assembly.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/mutable_receivers/target_selection.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/native_packages.rs	7	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/application/overloads.rs	5	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/application/overloads.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/selection.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/persistence.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	5	internal-helper	compiler-errors	0.0.9
@@ -331,7 +331,7 @@ crates/terlan/src/compiler/typeck/expression/control_flow/comprehension.rs	1	int
 crates/terlan/src/compiler/typeck/expression/function_inference.rs	6	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/explicit_type_args.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/foreign_method_bounds.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	5	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/js_record_bounds.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/json_encodable.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/json_readable.rs	2	internal-helper	compiler-errors	0.0.9
@@ -339,7 +339,7 @@ crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/per
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/record_field_type.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/record_payload.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/record_string_key.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/structural_evidence.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/structural_evidence.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds/trait_lookup.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/operators.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/expression/overloads.rs	2	internal-helper	compiler-errors	0.0.9
@@ -349,7 +349,7 @@ crates/terlan/src/compiler/typeck/patterns/binary_layout.rs	2	internal-helper	co
 crates/terlan/src/compiler/typeck/patterns/string_capture.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/method_contract.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/negative_impls.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/type_system.rs	5	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/typeck/type_system.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system/const_arguments.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system/map_fields.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system/parameters.rs	1	internal-helper	compiler-errors	0.0.9

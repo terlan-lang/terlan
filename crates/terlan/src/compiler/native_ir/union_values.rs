@@ -103,31 +103,46 @@ pub(super) fn lower(
     // Retain checked aggregate fields: scalar ABI inference cannot recover a
     // record literal's layout or a tagged tuple's singleton enum identity.
     if let CoreType::Union(members) = target {
+        let matches_field = |field: &CoreExpr, expected: &CoreType| {
+            if let (CoreExpr::Atom(actual), CoreType::AtomLiteral(tag)) = (field, expected) {
+                return actual == tag;
+            }
+            // Unknown aggregate fields can only be resolved by a unique
+            // surrounding contract. The typed lowerer checks every field.
+            let source = super::infer_native_type_with_constructors(
+                field,
+                param_types,
+                function_types,
+                constructors,
+            );
+            source.is_none_or(|source| {
+                NativeType::from_core(expected) == Some(source)
+                    || matches!(expected, CoreType::Union(variants) if variants.iter().any(|variant|
+                        NativeType::from_core(variant) == Some(source)))
+                    || matches!(
+                        (expected, source),
+                        (CoreType::Number, NativeType::Int | NativeType::Float)
+                    )
+            })
+        };
         let candidates = members
             .iter()
             .filter(|member| match (value, member) {
-                (CoreExpr::Tuple(items), CoreType::Tuple(fields)) if fields.len() == items.len() => {
-                    match (items.first(), fields.first()) {
-                        (
-                            Some(CoreExpr::Atom(actual)),
-                            Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(expected))),
-                        ) => actual == expected,
-                        _ => false,
-                    }
+                (CoreExpr::Tuple(items), CoreType::Tuple(fields))
+                    if fields.len() == items.len() =>
+                {
+                    items.iter().zip(fields).all(|(item, field)| {
+                        let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) =
+                            field;
+                        matches_field(item, ty)
+                    })
                 }
                 (CoreExpr::Map(fields), CoreType::Map(types)) if fields.len() == types.len() => {
                     fields.iter().all(|field| {
-                        let Some(ty) = types.iter().find(|ty| ty.key == field.key) else {
-                            return false;
-                        };
-                        let source = super::infer_native_type_with_constructors(
-                            &field.value, param_types, function_types, constructors,
-                        );
-                        source.is_none_or(|source| {
-                            NativeType::from_core(&ty.value) == Some(source)
-                                || matches!(&ty.value, CoreType::Union(variants) if variants.iter().any(|variant|
-                                    NativeType::from_core(variant) == Some(source)))
-                        })
+                        types
+                            .iter()
+                            .find(|ty| ty.key == field.key)
+                            .is_some_and(|ty| matches_field(&field.value, &ty.value))
                     })
                 }
                 _ => false,

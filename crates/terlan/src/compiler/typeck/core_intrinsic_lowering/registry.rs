@@ -20,7 +20,7 @@ pub(crate) fn core_typed_receiver_intrinsic(
             "std.vm.Port"
         }
         CoreType::String => "std.core.String",
-        CoreType::Int => "std.core.Int",
+        CoreType::Int | CoreType::IntLiteral(_) => "std.core.Int",
         CoreType::Float => "std.core.Float",
         CoreType::Named(name)
             if name == "std.vm.Process.ExitReason" && function == "fail" && arity == 1 =>

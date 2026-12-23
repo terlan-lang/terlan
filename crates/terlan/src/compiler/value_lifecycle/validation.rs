@@ -72,25 +72,26 @@ pub(super) fn validate_valued_union_case_exhaustiveness(
     diagnostics
 }
 
+fn walk(expr: &SyntaxExprOutput, visit: &mut dyn FnMut(&SyntaxExprOutput)) {
+    visit(expr);
+    for child in &expr.children {
+        walk(child, visit);
+    }
+    for field in &expr.fields {
+        walk(&field.value, visit);
+    }
+    for clause in expr.clauses.iter().chain(&expr.catch_clauses) {
+        if let Some(guard) = &clause.guard {
+            walk(guard, visit);
+        }
+        walk(&clause.body, visit);
+    }
+}
+
 pub(super) fn for_each_runtime_expr(
     declaration: &crate::terlan_syntax::SyntaxDeclarationOutput,
     mut visit: impl FnMut(&SyntaxExprOutput),
 ) {
-    fn walk(expr: &SyntaxExprOutput, visit: &mut dyn FnMut(&SyntaxExprOutput)) {
-        visit(expr);
-        for child in &expr.children {
-            walk(child, visit);
-        }
-        for field in &expr.fields {
-            walk(&field.value, visit);
-        }
-        for clause in expr.clauses.iter().chain(&expr.catch_clauses) {
-            if let Some(guard) = &clause.guard {
-                walk(guard, visit);
-            }
-            walk(&clause.body, visit);
-        }
-    }
     match &declaration.payload {
         SyntaxDeclarationPayload::Function { clauses, .. } => {
             for clause in clauses {
@@ -254,7 +255,13 @@ pub(super) fn validate_constant_namespaces(
                 None
             }
             SyntaxDeclarationPayload::ConstFunction { name, params, .. } => {
-                const_functions.insert((name.clone(), params.len()));
+                if !const_functions.insert((name.clone(), params.len())) {
+                    diagnostics.push(diagnostic(
+                        "AMBIGUOUS_CONST_FUNCTION",
+                        format!("duplicate const function `{name}/{}`", params.len()),
+                        declaration.span,
+                    ));
+                }
                 None
             }
             _ => None,
@@ -453,6 +460,7 @@ pub(crate) fn expression_is_const_safe(
     atoms: HashMap<String, String>,
 ) -> bool {
     let mut evaluator = Evaluator {
+        contracts: Default::default(),
         definitions: HashMap::new(),
         functions: HashMap::new(),
         provider: None,
@@ -570,9 +578,12 @@ pub(super) fn validate_trait_constants(
             };
             match evaluator.evaluate_expr(&constant.value, &HashMap::new()) {
                 Ok(value) => {
-                    if let Err(error) =
-                        ensure_type(&contract.annotation.text, &value, constant.span)
-                    {
+                    if let Err(error) = evaluator.ensure_type(
+                        None,
+                        &contract.annotation.text,
+                        &value,
+                        constant.span,
+                    ) {
                         diagnostics.push(error);
                     }
                 }
@@ -601,4 +612,116 @@ pub(super) fn associated_constant_owner(trait_ref: &str, for_type: &str) -> Stri
     } else {
         format!("{trait_ref}[{for_type}]")
     }
+}
+
+impl Evaluator {
+    pub(super) fn check_const_source(
+        &self,
+        expr: &SyntaxExprOutput,
+        expected: &str,
+        locals: impl Iterator<Item = (String, String)>,
+    ) -> Result<(), ValueLifecycleDiagnostic> {
+        let names = self
+            .values
+            .iter()
+            .map(|(name, value)| (name.clone(), value.type_name().to_owned()))
+            .chain(
+                self.definitions
+                    .iter()
+                    .map(|(name, def)| (name.clone(), def.type_name.clone())),
+            )
+            .filter_map(|(name, ty)| match &self.provider {
+                Some(owner) => name
+                    .strip_prefix(owner)?
+                    .strip_prefix('.')
+                    .map(|name| (name.to_owned(), ty)),
+                None => Some((name, ty)),
+            })
+            .chain(locals);
+        self.contracts
+            .check(
+                expr,
+                expected,
+                names,
+                &self.functions,
+                self.provider.as_deref(),
+            )
+            .map_err(const_type_error)
+    }
+
+    /// Check all declared bodies, including unused functions and calls in
+    /// branches that will disappear during constant folding.
+    pub(super) fn validate_const_contracts(
+        &self,
+        module: &SyntaxModuleOutput,
+    ) -> Vec<ValueLifecycleDiagnostic> {
+        let mut errors = Vec::new();
+        for declaration in &module.declarations {
+            let result = match &declaration.payload {
+                SyntaxDeclarationPayload::ConstFunction {
+                    params,
+                    return_type,
+                    body,
+                    ..
+                } => self.check_const_source(
+                    body,
+                    &return_type.text,
+                    params
+                        .iter()
+                        .map(|param| (param.name.clone(), param.annotation.text.clone())),
+                ),
+                SyntaxDeclarationPayload::Constant {
+                    annotation, value, ..
+                } => {
+                    let mut needs_source_check = false;
+                    walk(value, &mut |expr| {
+                        needs_source_check |= matches!(
+                            expr.kind,
+                            SyntaxExprKind::Call
+                                | SyntaxExprKind::FunctionCall
+                                | SyntaxExprKind::Case
+                        )
+                    });
+                    if !needs_source_check {
+                        continue;
+                    }
+                    self.check_const_source(value, &annotation.text, std::iter::empty())
+                }
+                _ => continue,
+            };
+            if let Err(error) = result {
+                errors.push(error);
+            }
+        }
+        errors
+    }
+
+    pub(super) fn ensure_type(
+        &self,
+        owner: Option<&str>,
+        expected: &str,
+        value: &ConstValue,
+        span: EbnfSourceSpan,
+    ) -> Result<(), ValueLifecycleDiagnostic> {
+        // Primitive values carry complete type information. Containers,
+        // aliases and nominal records need the full structural check.
+        if matches!(
+            value,
+            ConstValue::Int(_)
+                | ConstValue::Float(_)
+                | ConstValue::Bool(_)
+                | ConstValue::Atom(_)
+                | ConstValue::Binary(_)
+        ) && expected.trim() == value.type_name()
+        {
+            return Ok(());
+        }
+        self.contracts
+            .check_value(owner, &value_to_expr(value, span), expected)
+            .map_err(const_type_error)
+    }
+}
+
+fn const_type_error(error: crate::terlan_typeck::Diagnostic) -> ValueLifecycleDiagnostic {
+    diagnostic("CONST_TYPE_MISMATCH", error.message, error.span.into())
 }

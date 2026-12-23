@@ -153,6 +153,7 @@ fn contains_parameter(ty: &CoreType, parameters: &[String]) -> bool {
         }
         CoreType::ValuedUnion { .. }
         | CoreType::Int
+        | CoreType::IntLiteral(_)
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

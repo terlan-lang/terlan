@@ -252,21 +252,8 @@ pub(super) fn unify(
     right: &Type,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
-    // A standalone Dynamic value can cross an open call boundary. Once
-    // stored inside a typed aggregate, it supplies no proof of the layout
-    // of a concrete component. Keep generic bindings in either case.
-    if matches!(right, Type::Dynamic) && !matches!(left, Type::Var(_)) {
-        return Ok(());
-    }
-    unify_component(left, right, subst)
-}
-
-/// Unify evidence required by a composite type, including nested alternatives.
-pub(super) fn unify_component(
-    left: &Type,
-    right: &Type,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(), String> {
+    // Dynamic admits values into an open contract. It cannot supply
+    // evidence for a concrete parameter, return type or nested component.
     let left = apply_subst(left, subst);
     let right = apply_subst(right, subst);
 
@@ -278,10 +265,10 @@ pub(super) fn unify_component(
     }
     if let (Some(left), Some(right)) = (portable_list_element(&left), portable_list_element(&right))
     {
-        return unify_component(left, right, subst);
+        return unify(left, right, subst);
     }
     if let Some((expected, actual)) = js_variadic_result_for_restricted_arguments(&left, &right) {
-        return unify_component(expected, actual, subst);
+        return unify(expected, actual, subst);
     }
 
     match (&left, &right) {
@@ -295,6 +282,12 @@ pub(super) fn unify_component(
         // Matching an existing alternative must not rebind an independent generic.
         (Type::Union(members), member) if members.contains(member) => Ok(()),
         (Type::Var(left_id), Type::Var(right_id)) if left_id == right_id => Ok(()),
+        // Keep a caller's original variable as the representative even when
+        // contravariance reverses the order of the two operands. Instantiation
+        // allocates fresh variables above the enclosing declaration's range.
+        (Type::Var(left_id), Type::Var(right_id)) if left_id < right_id => {
+            bind_var(*right_id, left, subst)
+        }
         (Type::Var(id), rhs) => bind_var(*id, rhs.clone(), subst),
         (lhs, Type::Var(id)) => bind_var(*id, lhs.clone(), subst),
         (Type::Existential { .. }, Type::Existential { .. }) => {
@@ -316,7 +309,7 @@ pub(super) fn unify_component(
                 let mut trial_ok = false;
                 for l in left {
                     let mut trial_subst = subst.clone();
-                    if unify_component(l, r, &mut trial_subst).is_ok() {
+                    if unify(l, r, &mut trial_subst).is_ok() {
                         *subst = trial_subst;
                         trial_ok = true;
                         break;
@@ -335,7 +328,7 @@ pub(super) fn unify_component(
         (Type::Union(left), rhs) => {
             for l in left {
                 let mut trial_subst = subst.clone();
-                if unify_component(l, rhs, &mut trial_subst).is_ok() {
+                if unify(l, rhs, &mut trial_subst).is_ok() {
                     *subst = trial_subst;
                     return Ok(());
                 }
@@ -349,7 +342,7 @@ pub(super) fn unify_component(
         (lhs, Type::Union(right)) => {
             for r in right {
                 let mut trial_subst = subst.clone();
-                if unify_component(lhs, r, &mut trial_subst).is_err() {
+                if unify(lhs, r, &mut trial_subst).is_err() {
                     return Err(format!(
                         "expected {} found {}",
                         pretty_type(lhs),
@@ -393,7 +386,7 @@ pub(super) fn unify_component(
                 ));
             }
             for (left_item, right_item) in lhs.iter().zip(rhs.iter()) {
-                unify_component(left_item, right_item, subst)?;
+                unify(left_item, right_item, subst)?;
             }
             Ok(())
         }
@@ -479,7 +472,7 @@ pub(super) fn unify_component(
         ) => {
             if left_constructor == right_constructor && left_args.len() == right_args.len() {
                 for (left_arg, right_arg) in left_args.iter().zip(right_args.iter()) {
-                    unify_component(left_arg, right_arg, subst)?;
+                    unify(left_arg, right_arg, subst)?;
                 }
                 Ok(())
             } else {
@@ -583,7 +576,7 @@ pub(super) fn unify_component(
                     })
                 )
             })?;
-            unify_component(elem_a, elem_b, subst)
+            unify(elem_a, elem_b, subst)
         }
         _ => Err(format!(
             "expected {} found {}",
@@ -610,7 +603,9 @@ fn unify_callable_parts(
         ));
     }
     for (a, b) in params_a.iter().zip(params_b.iter()) {
-        unify(a, b, subst)?;
+        // A supplied callable must accept every argument promised by the
+        // expected signature. Results flow in the opposite direction.
+        unify(b, a, subst)?;
     }
     unify(ret_a, ret_b, subst)?;
     let empty_a = crate::terlan_typeck::types::empty_effect_row();

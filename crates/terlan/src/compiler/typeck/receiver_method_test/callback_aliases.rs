@@ -4,12 +4,18 @@ use crate::terlan_hir::{
 };
 
 #[test]
-fn callback_arguments_require_a_binding_without_rejecting_dynamic_parameters() {
-    for (body, valid) in [
-        ("accept(missing)", false),
-        ("let callback = identity; accept(callback)", true),
-        ("accept(identity)", true),
-        ("accept(dynamic)", true),
+fn callback_arguments_require_a_binding_and_a_signature() {
+    for (body, error) in [
+        (
+            "accept(missing)",
+            Some("unknown value `missing`; import or declare it before use"),
+        ),
+        ("let callback = identity; accept(callback)", None),
+        ("accept(identity)", None),
+        (
+            "accept(dynamic)",
+            Some("expected (Int) -> Int found Dynamic"),
+        ),
     ] {
         let source = format!(
             r#"module callback_bindings.
@@ -22,12 +28,11 @@ pub check(dynamic: Dynamic): Int -> {body}.
         let resolved =
             resolve_syntax_module_output_with_interfaces(&syntax, &HashMap::new()).module;
         let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
-        assert_eq!(diagnostics.is_empty(), valid, "{body}: {diagnostics:?}");
-        if !valid {
-            assert!(diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.message == "unresolved value `missing`"));
-        }
+        let messages = diagnostics
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(messages, error.into_iter().collect::<Vec<_>>(), "{body}");
     }
 }
 

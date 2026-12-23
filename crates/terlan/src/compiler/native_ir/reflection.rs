@@ -148,34 +148,38 @@ fn reflect(
     ty: CoreType,
     named_function: bool,
 ) -> Result<CoreExpr, String> {
-    let actual = match ty {
-        CoreType::Number => CoreExpr::If {
-            clauses: vec![
-                CoreIfClause {
-                    condition: CoreExpr::Intrinsic(CoreIntrinsicCall {
-                        id: CoreIntrinsicId::ErasedValueIs(CoreType::Int),
-                        args: vec![var(VALUE)],
-                        return_type: CoreType::Bool,
-                        effects: CoreEffectSet {
-                            effects: vec!["pure".into()],
-                        },
-                        span: call.span,
-                    }),
-                    body: token(&CoreType::Int)?,
-                },
-                CoreIfClause {
-                    condition: CoreExpr::Atom("true".into()),
-                    body: token(&CoreType::Float)?,
-                },
-            ],
-        },
-        CoreType::Union(ref variants) => union_token(variants)?,
-        CoreType::AtomLiteral(_) => token(&CoreType::Atom)?,
-        CoreType::Deferred | CoreType::Dynamic | CoreType::Term => return Err(
-            "error[native_ir.type_identity]: reflection requires a concrete operand or runtime tag"
-                .into(),
-        ),
-        _ => token(&ty)?,
+    let actual = if let Some(alternatives) = super::dynamic_return::scalar_tags(&ty) {
+        let mut clauses = vec![];
+        for (i, alternative) in alternatives.iter().enumerate() {
+            let condition = if i + 1 == alternatives.len() {
+                CoreExpr::Atom("true".into())
+            } else {
+                CoreExpr::Intrinsic(CoreIntrinsicCall {
+                    id: CoreIntrinsicId::ErasedValueIs(alternative.clone()),
+                    args: vec![var(VALUE)],
+                    return_type: CoreType::Bool,
+                    effects: CoreEffectSet {
+                        effects: vec!["pure".into()],
+                    },
+                    span: call.span,
+                })
+            };
+            clauses.push(CoreIfClause {
+                condition,
+                body: token(alternative)?,
+            });
+        }
+        CoreExpr::If { clauses }
+    } else {
+        match ty {
+            CoreType::Union(ref variants) => union_token(variants)?,
+            CoreType::AtomLiteral(_) => token(&CoreType::Atom)?,
+            CoreType::Deferred | CoreType::Dynamic | CoreType::Term => return Err(
+                "error[native_ir.type_identity]: reflection requires a concrete operand or runtime tag"
+                    .into(),
+            ),
+            _ => token(&ty)?,
+        }
     };
     let mut args = std::mem::take(&mut call.args).into_iter();
     let mut value = args.next().expect("checked argument");

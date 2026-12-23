@@ -466,7 +466,7 @@ pub(super) fn run_check_single_file_accepts_tuples_for_a0_6_vm_target_profile() 
     let path = fixture(
             &dir,
             "\
-module a0_6_vm_accepts_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\"none\"]}.\n\npub first(value: Dynamic): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
+module a0_6_vm_accepts_tuples.\n\npub pair(x: Int): {Int, Atom} ->\n    {x, Atom[\"none\"]}.\n\npub first(value: {Int, Atom}): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
         );
 
     let exit = commands::check::run(
@@ -504,7 +504,7 @@ pub(super) fn run_check_single_file_keeps_tuples_out_of_a0_5_vm_target_profile()
     let path = fixture(
             &dir,
             "\
-module a0_5_vm_rejects_tuples.\n\npub pair(x: Int): Dynamic ->\n    {x, Atom[\"none\"]}.\n\npub first(value: Dynamic): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
+module a0_5_vm_rejects_tuples.\n\npub pair(x: Int): {Int, Atom} ->\n    {x, Atom[\"none\"]}.\n\npub first(value: {Int, Atom}): Int ->\n    case value { {n, Atom[\"none\"]} -> n; _ -> 0 }.\n",
         );
 
     let exit = commands::check::run(
@@ -541,7 +541,7 @@ pub(super) fn run_check_single_file_accepts_lists_for_a0_7_vm_target_profile() {
     let path = fixture(
             &dir,
             "\
-module a0_7_vm_accepts_lists.\n\npub values(): Dynamic ->\n    [1, 2, 3].\n\npub first(value: Dynamic): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
+module a0_7_vm_accepts_lists.\n\npub values(): List[Int] ->\n    [1, 2, 3].\n\npub first(value: List[Int]): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
         );
 
     let exit = commands::check::run(
@@ -579,7 +579,7 @@ pub(super) fn run_check_single_file_keeps_lists_out_of_a0_6_vm_target_profile() 
     let path = fixture(
             &dir,
             "\
-module a0_6_vm_rejects_lists.\n\npub values(): Dynamic ->\n    [1, 2, 3].\n\npub first(value: Dynamic): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
+module a0_6_vm_rejects_lists.\n\npub values(): List[Int] ->\n    [1, 2, 3].\n\npub first(value: List[Int]): Int ->\n    case value { [n, _] -> n; _ -> 0 }.\n",
         );
 
     let exit = commands::check::run(

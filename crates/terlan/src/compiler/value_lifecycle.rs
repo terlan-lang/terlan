@@ -164,6 +164,7 @@ pub(crate) struct ValueLifecycleReport {
 }
 
 struct Evaluator {
+    contracts: crate::terlan_typeck::ConstContracts,
     definitions: HashMap<String, ConstDefinition>,
     functions: HashMap<(String, usize), ConstFunction>,
     provider: Option<String>,
@@ -287,6 +288,7 @@ impl Evaluator {
             }
         }
         let mut evaluator = Self {
+            contracts: crate::terlan_typeck::ConstContracts::new(module, interfaces),
             definitions,
             functions,
             provider: None,
@@ -335,7 +337,7 @@ impl Evaluator {
         let result = self.evaluate_expr(&definition.expression, &HashMap::new());
         self.active.pop();
         let value = result?;
-        ensure_type(&definition.type_name, &value, definition.span)?;
+        self.ensure_type(None, &definition.type_name, &value, definition.span)?;
         if value.size() > VALUE_SIZE_LIMIT {
             return Err(diagnostic(
                 "CONST_EVALUATOR_EXHAUSTED",
@@ -532,39 +534,13 @@ impl Evaluator {
             (expr.operator.as_deref(), &left),
             (Some("and"), ConstValue::Bool(false)) | (Some("or"), ConstValue::Bool(true))
         ) {
-            let names = self
-                .definitions
-                .iter()
-                .map(|(name, def)| (name.clone(), def.type_name.clone()))
-                .chain(
-                    self.values
-                        .iter()
-                        .map(|(name, value)| (name.clone(), value.type_name().to_owned())),
-                )
-                .filter_map(|(name, ty)| match &self.provider {
-                    Some(owner) => name
-                        .strip_prefix(owner)?
-                        .strip_prefix('.')
-                        .map(|name| (name.to_owned(), ty)),
-                    None => Some((name, ty)),
-                })
-                .chain(
-                    locals
-                        .iter()
-                        .map(|(name, value)| (name.clone(), value.type_name().to_owned())),
-                );
-            if !crate::terlan_typeck::check_const_boolean_operand(
+            self.check_const_source(
                 operand,
-                names,
-                &self.functions,
-                self.provider.as_deref(),
-            ) {
-                return Err(diagnostic(
-                    "CONST_TYPE_MISMATCH",
-                    "expected a boolean constant operand",
-                    operand.span,
-                ));
-            }
+                "Bool",
+                locals
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.type_name().to_owned())),
+            )?;
             return Ok(left);
         }
         let right = self.evaluate_expr(operand, locals)?;
@@ -626,8 +602,18 @@ impl Evaluator {
                 format!("ordinary function call `{name}`"),
             ));
         };
+        // The callee may discard an argument. Validate every value before
+        // evaluating the body, even when it has a constant result.
+        for (((_, expected), value), argument) in
+            function.params.iter().zip(&args).zip(&expr.children[1..])
+        {
+            self.ensure_type(function.owner(), expected, value, argument.span)?;
+        }
         let termination = self.termination.get_or_insert_with(|| {
-            crate::terlan_typeck::core_const_function_termination_evidence(&self.functions)
+            crate::terlan_typeck::core_const_function_termination_evidence(
+                &self.functions,
+                &self.contracts,
+            )
         });
         termination
             .require_total(&function.identity, args.len())
@@ -638,7 +624,8 @@ impl Evaluator {
                     expr.span,
                 )
             })?;
-        let previous = std::mem::replace(&mut self.provider, function.owner().map(str::to_owned));
+        let owner = function.owner().map(str::to_owned);
+        let previous = std::mem::replace(&mut self.provider, owner);
         let call_locals = function
             .params
             .into_iter()
@@ -646,10 +633,17 @@ impl Evaluator {
             .zip(args)
             .collect();
         let value = self.evaluate_expr(&function.body, &call_locals);
+        let value = value.and_then(|value| {
+            self.ensure_type(
+                self.provider.as_deref(),
+                &function.return_type,
+                &value,
+                expr.span,
+            )?;
+            Ok(value)
+        });
         self.provider = previous;
-        let value = value?;
-        ensure_type(&function.return_type, &value, expr.span)?;
-        Ok(value)
+        value
     }
 
     fn evaluate_let(
@@ -720,6 +714,9 @@ pub(crate) fn evaluate_and_substitute_module_constants_with_interfaces(
     report
         .diagnostics
         .extend(validate_valued_union_case_exhaustiveness(module));
+    report
+        .diagnostics
+        .extend(evaluator.validate_const_contracts(module));
     let names = evaluator.definitions.keys().cloned().collect::<Vec<_>>();
     for name in names {
         match evaluator.evaluate_named(&name) {

@@ -37,7 +37,7 @@ pub query(): Int ->\n\
     assert_eq!(diagnostics.len(), 1, "diagnostics: {diagnostics:?}");
     assert_eq!(
         diagnostics[0].message,
-        "expected Int found (ok, none | (some, (Int, Binary))) | (error, Dynamic)"
+        "expected Int found (ok, none | (some, (Int, Binary))) | (error, std.core.Error)"
     );
 }
 

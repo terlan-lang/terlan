@@ -107,9 +107,11 @@ pub(super) fn add_integer_constraints(
 }
 
 pub(super) fn argument_relation(
+    caller: &CoreFunction,
     expr: &CoreExpr,
     target_parameter: usize,
     environment: &AnalysisEnvironment,
+    domains: &super::domains::IntegerDomains<'_>,
 ) -> CoreDecreaseKind {
     if let CoreExpr::Var(name) = expr {
         return environment
@@ -134,9 +136,12 @@ pub(super) fn argument_relation(
     let Some(origin) = environment.origins.get(name) else {
         return CoreDecreaseKind::Unknown;
     };
+    // A lower bound and an integer step do not imply strict descent on
+    // Float or Number. At 2^54, subtracting one can leave a float unchanged.
     if origin.parameter == target_parameter
         && origin.relation == CoreDecreaseKind::NonIncreasing
         && environment.lower_bounded.contains(&origin.parameter)
+        && domains.is_integer_parameter(caller, origin.parameter)
     {
         CoreDecreaseKind::GuardedInteger
     } else {

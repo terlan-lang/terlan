@@ -254,24 +254,10 @@ fn dispatch(name: &str, tagged: bool, body: impl Fn(CoreExpr) -> CoreExpr) -> Co
 /// Place conversions on terminal values so control and suspension boundaries
 /// remain visible to the continuation builder.
 fn pack(value: &mut CoreExpr) {
-    match value {
-        CoreExpr::If { clauses } => {
-            for clause in clauses {
-                pack(&mut clause.body);
-            }
-        }
-        CoreExpr::Case { clauses, .. } => {
-            for clause in clauses {
-                pack(&mut clause.body);
-            }
-        }
-        CoreExpr::Let { body, .. } => pack(body),
-        CoreExpr::Cast {
-            target_type: CoreType::Number,
-            ..
-        } => {}
-        _ => *value = cast(std::mem::replace(value, CoreExpr::Int(0)), CoreType::Number),
-    }
+    *value = super::super::case_lowering::contextualize_control_result(
+        std::mem::replace(value, CoreExpr::Int(0)),
+        &CoreType::Number,
+    );
 }
 
 pub(in crate::compiler::native_ir) fn lower_numbers(cores: &mut [CoreModule]) {

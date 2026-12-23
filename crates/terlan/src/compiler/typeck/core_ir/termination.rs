@@ -20,6 +20,9 @@ pub enum CoreTerminationState {
     Unproven,
     IntentionalPersistent,
     ProductivePersistent,
+    /// Checked unconditional recursion with no exit. Never inferred from
+    /// failure to find a decreasing measure.
+    ProvenNonterminating,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -45,6 +48,8 @@ pub enum CoreTerminationReason {
     UnsupportedRecursiveShape,
     ActorCycleMissingProductivityBoundary,
     ActorCycleProductive,
+    UnconditionalCycle,
+    NonterminatingCallee,
 }
 
 #[derive(
@@ -229,6 +234,7 @@ impl CoreTerminationEvidence {
 }
 
 mod descent;
+mod domains;
 use descent::{add_integer_constraints, argument_relation, AnalysisEnvironment, Origin};
 
 #[derive(Default)]
@@ -240,11 +246,17 @@ struct FunctionFacts {
 
 /// Analyzes core termination.
 pub fn analyze_core_termination(module: &CoreModule) -> CoreTerminationEvidence {
-    analyze_core_function_termination(&module.module, &module.functions, &module.constructors)
+    analyze_core_function_termination(
+        &module.module,
+        &module.functions,
+        &module.constructors,
+        &module.types,
+    )
 }
 
 struct LocalFunctions<'a> {
     module: &'a str,
+    domains: domains::IntegerDomains<'a>,
     indices: BTreeMap<(&'a str, usize), Option<usize>>,
     constructors: BTreeMap<&'a str, Vec<&'a CoreConstructorDecl>>,
 }
@@ -284,6 +296,7 @@ pub(crate) fn analyze_core_function_termination(
     module: &str,
     functions: &[CoreFunction],
     constructors: &[CoreConstructorDecl],
+    types: &[super::CoreTypeDecl],
 ) -> CoreTerminationEvidence {
     let mut indices = BTreeMap::new();
     for (index, function) in functions.iter().enumerate() {
@@ -295,6 +308,7 @@ pub(crate) fn analyze_core_function_termination(
     }
     let mut known = LocalFunctions {
         module,
+        domains: domains::IntegerDomains::new(module, types),
         indices,
         constructors: BTreeMap::new(),
     };
@@ -388,7 +402,9 @@ impl FunctionFacts {
                     argument_relations: args
                         .iter()
                         .enumerate()
-                        .map(|(index, argument)| argument_relation(argument, index, environment))
+                        .map(|(index, argument)| {
+                            argument_relation(caller, argument, index, environment, &known.domains)
+                        })
                         .collect(),
                     tail_position,
                     productivity_boundaries: boundaries.into_iter().collect(),

@@ -168,13 +168,11 @@ fn infer_group(
             // supply evidence, but the body can still prove a signature so
             // declaration checking reports the precise type or purity error.
             let mut trial = subst.clone();
-            let mut narrowed = locals.clone();
             let mut errors = Vec::new();
-            refine_by_syntax_guard(guard, &mut narrowed, ctx.aliases, &mut trial);
-            let actual = infer_syntax_expr(guard, &narrowed, ctx, &mut trial, &mut errors);
+            let actual = infer_syntax_expr(guard, &locals, ctx, &mut trial, &mut errors);
             if errors.is_empty() && unify(&Type::Bool, &actual, &mut trial).is_ok() {
                 subst = trial;
-                locals = narrowed;
+                refine_by_syntax_guard(guard, &mut locals, ctx.aliases, &subst);
             }
         }
         let mut errors = Vec::new();

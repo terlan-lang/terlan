@@ -519,10 +519,10 @@ pub(super) fn infer_sql_form_result_type(
     if !sql_row_descriptor_is_supported(&resolved, ctx) {
         return None;
     }
-    Some(sql_result_type_for_cardinality(
+    sql_result_type_for_cardinality(
         plan.cardinality,
         qualify_type_names(&parsed, ctx.imported_type_names),
-    ))
+    )
 }
 
 fn parse_sql_row_descriptor(row_type: &str, ctx: &ExprInferContext) -> Option<(Type, Type)> {
@@ -581,7 +581,7 @@ fn parse_sql_row_type(row_type: &str, ctx: &ExprInferContext, row_type_name: &st
 fn sql_result_type_for_cardinality(
     cardinality: crate::terlan_typeck::sql_forms::SqlCardinality,
     row_type: Type,
-) -> Type {
+) -> Option<Type> {
     let ok_value = match cardinality {
         crate::terlan_typeck::sql_forms::SqlCardinality::OptionalOne => normalize_union(vec![
             Type::LiteralAtom("none".to_string()),
@@ -589,12 +589,19 @@ fn sql_result_type_for_cardinality(
         ]),
         crate::terlan_typeck::sql_forms::SqlCardinality::ManyRows => Type::List(Box::new(row_type)),
         crate::terlan_typeck::sql_forms::SqlCardinality::AffectedRows => Type::Int,
-        crate::terlan_typeck::sql_forms::SqlCardinality::Ambiguous => Type::Dynamic,
+        crate::terlan_typeck::sql_forms::SqlCardinality::Ambiguous => return None,
     };
-    normalize_union(vec![
+    // The SQL capability constructs std.core.Error on every failure. A local
+    // declaration named Error must not change the type of this payload.
+    let error = Type::Named {
+        module: Some("std.core.Error".into()),
+        name: "Error".into(),
+        args: vec![],
+    };
+    Some(normalize_union(vec![
         Type::Tuple(vec![Type::LiteralAtom("ok".to_string()), ok_value]),
-        Type::Tuple(vec![Type::LiteralAtom("error".to_string()), Type::Dynamic]),
-    ])
+        Type::Tuple(vec![Type::LiteralAtom("error".to_string()), error]),
+    ]))
 }
 
 fn some_type(value: Type) -> Type {

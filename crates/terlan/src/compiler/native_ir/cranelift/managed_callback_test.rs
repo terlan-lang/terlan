@@ -248,7 +248,7 @@ fn generated_closure_owns_captures_and_dispatches_lifted_target() {
     });
     let closure_word = closure_word.expect("generated closure allocation");
     let invocation = runtime
-        .with_public_materialization(owner, |heap, _| {
+        .with_public_materialization(owner, |heap, layouts| {
             let closure = heap
                 .validate_abi_reference(
                     u64::from_ne_bytes(closure_word.to_ne_bytes()),
@@ -261,12 +261,12 @@ fn generated_closure_owns_captures_and_dispatches_lifted_target() {
                 .map_err(|error| error.to_string())?;
             assert_eq!(view.callable_id, callable.id);
             assert_eq!(view.capture_words, [40]);
-            heap.prepare_closure_invocation(
+            heap.prepare_closure_call(
                 closure,
                 &table,
                 table.generation(),
-                &[TvmBoundaryType::Int],
-                &[2],
+                Some(layouts),
+                (&[TvmBoundaryType::Int], &[2]),
                 &[TvmBoundaryType::Int],
             )
             .map_err(|error| error.to_string())
@@ -645,7 +645,7 @@ fn source_named_function_value_becomes_executable_owned_closure() {
         })
         .expect("source closure allocation");
     let invocation = runtime
-        .with_public_materialization(owner, |heap, _| {
+        .with_public_materialization(owner, |heap, layouts| {
             let closure = heap
                 .validate_abi_reference(
                     u64::from_ne_bytes(closure_word.to_ne_bytes()),
@@ -658,12 +658,12 @@ fn source_named_function_value_becomes_executable_owned_closure() {
                 .map_err(|error| error.to_string())?;
             assert_eq!(view.callable_id, target.export_id);
             assert!(view.capture_words.is_empty());
-            heap.prepare_closure_invocation(
+            heap.prepare_closure_call(
                 closure,
                 &table,
                 table.generation(),
-                &[TvmBoundaryType::Int],
-                &[21],
+                Some(layouts),
+                (&[TvmBoundaryType::Int], &[21]),
                 &[TvmBoundaryType::Int],
             )
             .map_err(|error| error.to_string())
@@ -843,7 +843,7 @@ fn source_let_local_captured_lambda_becomes_executable_owned_closure() {
         })
         .expect("source captured closure allocation");
     let invocation = runtime
-        .with_public_materialization(owner, |heap, _| {
+        .with_public_materialization(owner, |heap, layouts| {
             let closure = heap
                 .validate_abi_reference(
                     u64::from_ne_bytes(closure_word.to_ne_bytes()),
@@ -856,12 +856,12 @@ fn source_let_local_captured_lambda_becomes_executable_owned_closure() {
                 .map_err(|error| error.to_string())?;
             assert_eq!(view.callable_id, target.export_id);
             assert_eq!(view.capture_words, &[40]);
-            heap.prepare_closure_invocation(
+            heap.prepare_closure_call(
                 closure,
                 &table,
                 table.generation(),
-                &[TvmBoundaryType::Int],
-                &[2],
+                Some(layouts),
+                (&[TvmBoundaryType::Int], &[2]),
                 &[TvmBoundaryType::Int],
             )
             .map_err(|error| error.to_string())
@@ -1003,7 +1003,7 @@ fn source_if_selects_distinct_executable_captured_closures() {
             })
             .expect("branch closure allocation");
         let invocation = runtime
-            .with_public_materialization(owner, |heap, _| {
+            .with_public_materialization(owner, |heap, layouts| {
                 let closure = heap
                     .validate_abi_reference(
                         u64::from_ne_bytes(closure_word.to_ne_bytes()),
@@ -1016,12 +1016,12 @@ fn source_if_selects_distinct_executable_captured_closures() {
                     .map_err(|error| error.to_string())?;
                 assert_eq!(view.callable_id, target.export_id);
                 assert_eq!(view.capture_words, &[40]);
-                heap.prepare_closure_invocation(
+                heap.prepare_closure_call(
                     closure,
                     &table,
                     table.generation(),
-                    &[TvmBoundaryType::Int],
-                    &[2],
+                    Some(layouts),
+                    (&[TvmBoundaryType::Int], &[2]),
                     &[TvmBoundaryType::Int],
                 )
                 .map_err(|error| error.to_string())

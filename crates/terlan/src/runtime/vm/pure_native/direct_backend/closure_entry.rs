@@ -39,22 +39,23 @@ impl DirectNativeBackend {
             .zip(args)
             .map(|(ty, value)| encode_public_argument(context.managed(), owner, ty, value))
             .collect::<Result<Vec<_>, _>>()?;
-        let invocation = context
-            .managed_ref()
-            .with_public_materialization(owner, |heap, _| {
-                let reference = heap
-                    .validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)
-                    .map_err(|error| format!("error[execution_shard.closure]: {error}"))?;
-                heap.prepare_closure_invocation(
-                    reference.cast(),
-                    table,
-                    table.generation(),
-                    &callable.parameters,
-                    &arguments,
-                    &callable.results,
-                )
-                .map_err(|error| format!("error[execution_shard.closure]: {error}"))
-            })?;
+        let invocation =
+            context
+                .managed_ref()
+                .with_public_materialization(owner, |heap, layouts| {
+                    let reference = heap
+                        .validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)
+                        .map_err(|error| format!("error[execution_shard.closure]: {error}"))?;
+                    heap.prepare_closure_call(
+                        reference.cast(),
+                        table,
+                        table.generation(),
+                        Some(layouts),
+                        (&callable.parameters, &arguments),
+                        &callable.results,
+                    )
+                    .map_err(|error| format!("error[execution_shard.closure]: {error}"))
+                })?;
         self.dispatch(
             context,
             request_id,

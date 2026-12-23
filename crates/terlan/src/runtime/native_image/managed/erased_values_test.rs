@@ -1,9 +1,9 @@
 use super::*;
 use crate::runtime::native_image::managed::{
     encode_erased_value_box_operation, encode_erased_value_unbox_operation,
-    execute_managed_operation, managed_abi_result_is_reference, ActorId, HeapLimits,
-    ManagedClosureDescriptor, ManagedClosureImageGeneration, ManagedLayoutRegistry, ManagedRoot,
-    RootLocation,
+    encode_managed_value_equal_operation, execute_managed_operation,
+    managed_abi_result_is_reference, ActorId, HeapLimits, ManagedClosureDescriptor,
+    ManagedClosureImageGeneration, ManagedLayoutRegistry, ManagedRoot, RootLocation,
 };
 
 fn heap(actor: u64) -> ActorHeap {
@@ -57,6 +57,40 @@ fn erased_values_preserve_scalar_bits_and_reject_type_confusion() {
     assert!(heap
         .allocate_erased_value(&TvmBoundaryType::NativeResource(1), 1)
         .is_err());
+}
+
+#[test]
+fn erased_equality_checks_payload_types_and_compares_managed_contents() {
+    let mut heap = heap(73);
+    let layouts = ManagedLayoutRegistry::default();
+    let operation =
+        encode_managed_value_equal_operation(managed_erased_value_semantic_id().unwrap());
+    let left = abi_word(heap.allocate_string("same").unwrap());
+    let right = abi_word(heap.allocate_string("same").unwrap());
+    let other = abi_word(heap.allocate_string("other").unwrap());
+    assert_ne!(left, right);
+    use TvmBoundaryType::{Atom, Bool, Float, Int, String, Unit};
+    for (a, x, b, y, expected) in [
+        (Unit, 0, Unit, 0, 1),
+        (Bool, 1, Int, 1, 0),
+        (Int, 0, Float, 0, 0),
+        (Float, 0, Float, i64::MIN, 1),
+        (Atom, 1, Atom, 2, 0),
+        (String, left, String, right, 1),
+        (String, left, String, other, 0),
+    ] {
+        let first = abi_word(heap.allocate_erased_value(&a, x).unwrap());
+        let second = abi_word(heap.allocate_erased_value(&b, y).unwrap());
+        assert_eq!(
+            execute_managed_operation(&mut heap, &layouts, &operation, &[first, second]),
+            Ok(expected),
+            "{a:?} and {b:?}"
+        );
+    }
+    assert_eq!(
+        execute_managed_operation(&mut heap, &layouts, &operation, &[left, right]),
+        Err(ManagedMemoryError::ManagedTypeMismatch)
+    );
 }
 
 #[test]

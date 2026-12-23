@@ -11,7 +11,7 @@ mod preflight;
 mod renaming;
 use preflight::reject_deep_immediate_callable_chain;
 use renaming::bind_static_pattern;
-pub(super) use renaming::rename_free_variables;
+pub(super) use renaming::{rename_free_variables, resolve_open_aliases};
 
 /// Maximum number of function-value applications expanded in one expression.
 const MAX_STATIC_CALL_EXPANSIONS: usize = 128;

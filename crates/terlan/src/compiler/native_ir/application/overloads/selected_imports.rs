@@ -44,17 +44,12 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                 {
                     continue;
                 }
-                let Some(parameters) = function
-                    .params
-                    .iter()
-                    .map(|param| param.core_ty.clone())
-                    .collect::<Option<Vec<_>>>()
+                let Some(mut candidate) =
+                    OverloadCandidate::from_function(&provider.module, function)
                 else {
                     continue;
                 };
-                let Some(result) = function.core_return_type.clone() else {
-                    continue;
-                };
+                candidate.selected_import = true;
                 groups
                     .entry((
                         caller.module.clone(),
@@ -62,22 +57,7 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                         function.arity,
                     ))
                     .or_default()
-                    .push(OverloadCandidate {
-                        module: provider.module.clone(),
-                        selected_import: true,
-                        receiver_method: function.receiver_method,
-                        private_trait_impl: false,
-                        trait_method: false,
-                        generic_trait_method: false,
-                        arity: function.arity,
-                        internal_name: function.name.clone(),
-                        parameters,
-                        result,
-                        generic_params:
-                            crate::compiler::native_ir::generic_specialization::generic_parameters(
-                                function,
-                            ),
-                    });
+                    .push(candidate);
             }
         }
     }

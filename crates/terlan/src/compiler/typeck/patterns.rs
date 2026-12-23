@@ -131,6 +131,7 @@ pub(super) fn syntax_pattern_subsumes_variant(
             .children
             .first()
             .is_some_and(|inner| syntax_pattern_subsumes_variant(inner, &ty, aliases)),
+        (SyntaxPatternKind::Int, Type::LiteralInt(value)) => pattern.integer_value() == Some(value),
         (SyntaxPatternKind::Int, Type::Int | Type::Union(_)) => true,
         (SyntaxPatternKind::Float, Type::Float | Type::Union(_)) => true,
         (
@@ -514,6 +515,12 @@ pub(super) fn check_syntax_pattern(
         // A case can inspect a known literal against several patterns.
         // Match the primitive domain here, not the assignment contract.
         SyntaxPatternKind::Int if matches!(expected, Type::LiteralInt(_)) => Ok(()),
+        SyntaxPatternKind::Int if matches!(expected, Type::Union(_)) => {
+            let value = pattern
+                .integer_value()
+                .ok_or_else(|| "invalid integer pattern".to_string())?;
+            unify(&expected, &Type::LiteralInt(value), subst)
+        }
         SyntaxPatternKind::Int => unify(&expected, &Type::Int, subst),
         SyntaxPatternKind::Float => unify(&expected, &Type::Float, subst),
         SyntaxPatternKind::String => unify(&expected, &Type::Binary, subst),
