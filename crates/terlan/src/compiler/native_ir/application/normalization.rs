@@ -2,24 +2,6 @@
 
 use super::*;
 
-pub(super) fn normalize_static_callables(
-    core: &mut CoreModule,
-    budget: &mut super::super::specialization_budget::SpecializationBudget,
-) -> Result<(), super::super::NativeIrError> {
-    for function in &mut core.functions {
-        for clause in &mut function.clauses {
-            if let Some(body) = &mut clause.body.core_expr {
-                *body = super::super::static_callable::normalize_static_callables_with_budget(
-                    body,
-                    &core.module,
-                    budget,
-                )?;
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Reifies calls through closure-typed lexical aliases after type checking.
 pub(super) fn normalize_dynamic_callable_aliases(core: &mut CoreModule) {
     for function in &mut core.functions {

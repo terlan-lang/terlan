@@ -1,6 +1,7 @@
 //! Iterative static-callable budget preflight across the complete CoreIR tree.
 
-use crate::terlan_typeck::CoreExpr;
+use crate::terlan_typeck::{CoreExpr, CorePattern};
+use std::collections::{HashMap, HashSet};
 
 use super::MAX_STATIC_CALL_EXPANSIONS;
 
@@ -135,4 +136,96 @@ fn push_clauses<'a>(
         }
         pending.push(&clause.body);
     }
+}
+
+pub(super) fn simple_lambda(value: &CoreExpr) -> bool {
+    matches!(value, CoreExpr::Lam {params, ..}
+        if params.iter().all(|p| matches!(p, CorePattern::Var(_))))
+}
+
+/// Select local lambdas used as callees or direct callback arguments.
+/// Other escapes keep the whole alias chain available for closure conversion.
+/// Name collisions can only defer work. The rewriter tracks lexical scope.
+pub(super) fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
+    let mut pending = vec![expr];
+    // Most expressions contain no stored lambda. Avoid constructing a
+    // use index for ordinary code and for immediate callback arguments.
+    while let Some(node) = pending.pop() {
+        if matches!(node, CoreExpr::Let {bindings,..} if bindings.iter().any(|b| simple_lambda(&b.value)))
+        {
+            pending.clear();
+            pending.push(expr);
+            break;
+        }
+        push_children(node, &mut pending);
+    }
+    if pending.is_empty() {
+        return HashSet::new();
+    }
+    let mut lambdas = HashSet::new();
+    let mut calls = HashSet::new();
+    let mut escapes = HashSet::new();
+    let mut aliases = HashMap::<&str, Vec<&str>>::new();
+    while let Some(node) = pending.pop() {
+        match node {
+            CoreExpr::Let { bindings, body } => {
+                pending.push(body);
+                for binding in bindings {
+                    if let CorePattern::Var(name) = &binding.pattern {
+                        match &binding.value {
+                            value if simple_lambda(value) => {
+                                lambdas.insert(name.as_str());
+                            }
+                            CoreExpr::Var(source) => {
+                                aliases.entry(name).or_default().push(source);
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
+                    pending.push(&binding.value);
+                }
+            }
+            CoreExpr::Call { function, args, .. } => {
+                calls.insert(function.as_str());
+                for arg in args {
+                    if let CoreExpr::Var(name) = arg {
+                        calls.insert(name.as_str());
+                    } else {
+                        pending.push(arg);
+                    }
+                }
+            }
+            CoreExpr::FunctionCall { callee, args } => {
+                if let CoreExpr::Var(name) = callee.as_ref() {
+                    calls.insert(name.as_str());
+                } else {
+                    pending.push(callee);
+                }
+                pending.extend(args);
+            }
+            CoreExpr::Var(name) => {
+                escapes.insert(name.as_str());
+            }
+            _ => push_children(node, &mut pending),
+        }
+    }
+    if lambdas.is_empty() {
+        return HashSet::new();
+    }
+    for names in [&mut calls, &mut escapes] {
+        let mut work = names.iter().copied().collect::<Vec<_>>();
+        while let Some(name) = work.pop() {
+            for source in aliases.get(name).into_iter().flatten() {
+                if names.insert(source) {
+                    work.push(source);
+                }
+            }
+        }
+    }
+    lambdas
+        .into_iter()
+        .filter(|name| calls.contains(name) && !escapes.contains(name))
+        .map(str::to_owned)
+        .collect()
 }

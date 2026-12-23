@@ -8,6 +8,47 @@ use super::{
     CallableTemplates, CoreExpr, CoreFunction, CoreType, HashMap,
 };
 
+pub(super) fn generic_cast_target(
+    base: &CoreExpr,
+    target_type: &CoreType,
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) -> Option<CoreType> {
+    match base {
+        CoreExpr::Call { function, args, .. } => {
+            super::generic_template(templates, module, function, args.len())
+                .filter(|template| {
+                    super::contains_generic_parameter(target_type, &template.generic_params)
+                })
+                .and_then(|template| {
+                    infer_type(base, variables, templates, module).filter(|inferred| {
+                        !super::contains_generic_parameter(inferred, &template.generic_params)
+                    })
+                })
+        }
+        _ => None,
+    }
+}
+
+/// The early collection pass may have recorded the source type of a
+/// scrutinee before a generic producer chose its storage. Preserve real
+/// conversions and require exact agreement on every nested source type.
+pub(super) fn refine_cast_target(
+    base: &CoreExpr,
+    target: &mut CoreType,
+    cache: &module::Specializations,
+) {
+    if !target.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
+        return;
+    }
+    if let Some(result) = cache.result(base) {
+        if super::super::dynamic_return::matches_scalar_storage(target, result) {
+            *target = result.clone();
+        }
+    }
+}
+
 pub(super) fn rewrite(
     expr: &mut CoreExpr,
     variables: &HashMap<String, CoreType>,
@@ -43,15 +84,9 @@ pub(super) fn rewrite(
                 // result inferred before rewriting. Generic parameters may
                 // have descriptive names such as `Handler`, so the legacy
                 // single-letter heuristic cannot reliably identify them.
-                let generated_type = match &binding.value {
-                    CoreExpr::Call { function, .. } => generated
-                        .iter()
-                        .rev()
-                        .find(|generated| generated.name == *function)
-                        .and_then(|generated| generated.core_return_type.clone()),
-                    _ => None,
-                };
-                let binding_type = generated_type
+                let binding_type = cache
+                    .result(&binding.value)
+                    .cloned()
                     .or_else(|| infer_type(&binding.value, &locals, templates, module))
                     .or(binding_type_before);
                 if let Some(ty) = binding_type {
@@ -145,15 +180,9 @@ pub(super) fn rewrite(
             // Prefer that result over inference from the original template:
             // descriptive parameters such as `Output` are not distinguishable
             // from nominal types by the legacy implicit-generic heuristic.
-            let generated_type = match scrutinee.as_ref() {
-                CoreExpr::Call { function, .. } => generated
-                    .iter()
-                    .rev()
-                    .find(|generated| generated.name == *function)
-                    .and_then(|generated| generated.core_return_type.clone()),
-                _ => None,
-            };
-            let scrutinee_type = generated_type
+            let scrutinee_type = cache
+                .result(scrutinee)
+                .cloned()
                 .or_else(|| {
                     infer_type(scrutinee, variables, templates, module)
                         .filter(|ty| !contains_implicit_generic_type(ty))

@@ -543,6 +543,9 @@ fn resolve_expr(
         }
         CoreExpr::Let { bindings, body } => {
             for binding in bindings {
+                if expand_recursive {
+                    super::super::static_callable::select_argument_storage(binding);
+                }
                 resolve_pattern(&mut binding.pattern, module, imports, aliases);
                 resolve_expr(
                     &mut binding.value,

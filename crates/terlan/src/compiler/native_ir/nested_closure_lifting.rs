@@ -784,21 +784,16 @@ fn infer(
             parameter_types,
             body,
         } => {
-            if params.len() != parameter_types.len() {
-                return None;
-            }
-            let parameter_types = parameter_types
-                .iter()
-                .cloned()
-                .collect::<Option<Vec<_>>>()?;
-            let mut variables = variables.clone();
-            for (pattern, ty) in params.iter().zip(&parameter_types) {
-                bind_pattern_variables(pattern, ty, &mut variables);
-            }
-            Some(CoreType::Arrow {
-                params: parameter_types,
-                return_type: Box::new(infer(body, &variables, signatures, declarations, module)?),
-            })
+            let locals = super::generic_specialization::lambda_type_scope(
+                params,
+                parameter_types,
+                variables,
+            );
+            super::generic_specialization::lambda_signature(
+                params,
+                parameter_types,
+                infer(body, &locals, signatures, declarations, module),
+            )
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type = infer(scrutinee, variables, signatures, declarations, module);

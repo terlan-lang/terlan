@@ -1,0 +1,68 @@
+//! Exercise lexical bindings across guards, eager matches and callbacks.
+use super::{fs, run, run_domains};
+
+fn select(declarations: &str, expression: &str) {
+    run_domains(declarations, |i| {
+        format!(
+            r#"let answer = {expression};
+    Domains.scalar{i}(answer) and answer == (if {{ flag -> a; _ -> b }})"#
+        )
+    })
+}
+
+#[test]
+fn parameter_aliases_preserve_value_domains() {
+    select("choose[T]({left, right} = pair: {T, T}, flag: Bool): T -> if {flag and pair == {left, right} -> left; _ -> right}.\n", "choose({a, b}, flag)");
+}
+
+#[test]
+fn guarded_function_heads_preserve_value_domains() {
+    select("choose[T](pair: {T, T}, flag: Bool): T.\nchoose({left, _}, flag) where flag -> left;\nchoose({_, right}, _) -> right.\n", "choose({a, b}, flag)");
+}
+
+#[test]
+fn callback_case_arms_preserve_value_domains() {
+    select(
+        "relay[T](value: T, f: (T) -> T): T -> f(value).\n",
+        "case flag { true -> relay(a, (v) -> v); false -> relay(b, (v) -> v) }",
+    );
+}
+
+const IDENTITY: &str = "identity[T](value: T): T -> value.\n";
+
+#[test]
+fn tuple_case_arguments_preserve_value_domains() {
+    select(
+        IDENTITY,
+        "identity(case {flag, a, b} { {true, x, _} -> x; {false, _, y} -> y })",
+    );
+}
+
+#[test]
+fn stored_tuple_matches_preserve_value_domains() {
+    select(IDENTITY,"let triple = {flag, a, b}; identity(case triple { {true, x, _} -> x; {false, _, y} -> y })");
+}
+
+#[test]
+fn mixed_numeric_arms_preserve_runtime_kinds() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"import std.core.Unit.
+identity[T](value: T): T -> value.
+pick(flag: Bool): Number ->
+    identity(case {flag, 1, 3.25} { {true, x, _} -> x; {false, _, y} -> y }).
+integer(value: Number): Bool -> case value { n where is_type(n, Int) -> true; _ -> false }.
+verify(flag: Bool): Bool ->
+    let answer = identity(case {flag, 1, 3.25} { {true, x, _} -> x; {false, _, y} -> y });
+    integer(answer) == flag and answer == pick(flag).
+assert(verify(true)); assert(verify(false));
+assert(integer(pick(true)));
+assert(not integer(pick(false)));
+assert(pick(true) == 1);
+assert(pick(false) == 3.25);
+Unit.
+"#;
+    fs::write(dir.path().join("Numeric.terls"), source).unwrap();
+    for mode in ["check", "run"] {
+        run(dir.path(), &[mode, "Numeric.terls"], true);
+    }
+}

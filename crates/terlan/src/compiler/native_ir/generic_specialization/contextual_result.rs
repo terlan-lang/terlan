@@ -12,6 +12,14 @@ pub(super) fn seed(
     templates: &CallableTemplates,
     module: &str,
 ) {
+    // A named function can be returned from a generic factory just as
+    // it can be passed as an argument. Instantiate it before the generic
+    // declaration is pruned, using the same lexical lookup in both places.
+    if let CoreType::Arrow { params, .. } = expected {
+        contextual_arguments::resolve_named_callback(
+            value, 0, params, variables, templates, module, false,
+        );
+    }
     match value {
         CoreExpr::Var(name) => {
             if let Some(widened) = variables

@@ -180,7 +180,7 @@ impl Pass<'_> {
                 // Replay every charge through the same provider, recursion and
                 // application limits, even when another module changed first.
                 state.admit(module, entry, budget)?;
-                generated.push(body);
+                state.emit(body, &mut generated);
             }
             if let Some(clauses) = clauses {
                 function.clauses = clauses;

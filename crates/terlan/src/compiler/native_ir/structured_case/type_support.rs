@@ -785,7 +785,7 @@ fn payload_labels(ty: &CoreType) -> usize {
 }
 
 /// Reports whether a type is one transparent constructor variant.
-pub(super) fn is_tagged_variant(ty: &CoreType) -> bool {
+pub(in crate::compiler::native_ir) fn is_tagged_variant(ty: &CoreType) -> bool {
     match ty {
         CoreType::AtomLiteral(_) => true,
         CoreType::Tuple(elements) => matches!(

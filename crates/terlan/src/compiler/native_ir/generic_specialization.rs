@@ -19,6 +19,7 @@ pub(super) use constructor_projection::{
 mod constructor_signatures;
 #[path = "generic_specialization/contextual_arguments.rs"]
 mod contextual_arguments;
+pub(super) use contextual_arguments::named_callback;
 mod contextual_result;
 mod control_flow;
 #[cfg(test)]
@@ -59,7 +60,7 @@ pub(super) use nominal_parameters::{
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
-    bind_pattern_types, constructor_payload_type, lambda_type_scope, list_variant,
+    bind_pattern_types, constructor_payload_type, lambda_signature, lambda_type_scope, list_variant,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
@@ -259,7 +260,7 @@ fn rewrite_expr(
                         body.name = local.clone();
                         // The clone is executable code, not another impl.
                         body.clear_receiver_dispatch();
-                        generated.push(body);
+                        cache.emit(body, generated);
                         local
                     };
                     *function = local;
@@ -503,7 +504,7 @@ fn rewrite_expr(
                 &substitution,
                 default.as_ref(),
             );
-            generated.push(specialized);
+            cache.emit(specialized, generated);
             *function = name;
             type_args.clear();
         }
@@ -681,30 +682,19 @@ fn rewrite_expr(
             expr: base,
             target_type,
         } => {
-            let generic_call_target = match base.as_ref() {
-                CoreExpr::Call { function, args, .. } => {
-                    generic_template(templates, module, function, args.len())
-                        .filter(|template| {
-                            contains_generic_parameter(target_type, &template.generic_params)
-                        })
-                        .and_then(|template| {
-                            infer_type(base, variables, templates, module).filter(|inferred| {
-                                !contains_generic_parameter(inferred, &template.generic_params)
-                            })
-                        })
-                }
-                _ => None,
-            };
+            let inferred =
+                control_flow::generic_cast_target(base, target_type, variables, templates, module);
             contextual_result::seed(base, target_type, variables, templates, module);
-            let concrete_target = generic_call_target.or_else(|| {
+            let concrete_target = inferred.or_else(|| {
                 contains_implicit_generic_type(target_type)
                     .then(|| infer_type(base, variables, templates, module))
                     .flatten()
             });
             rewrite_expr(base, variables, templates, cache, generated, module, budget)?;
-            if let Some(concrete_target) = concrete_target {
-                *target_type = concrete_target;
+            if let Some(target) = concrete_target {
+                *target_type = target;
             }
+            control_flow::refine_cast_target(base, target_type, cache);
         }
         CoreExpr::FieldAccess { base, .. }
         | CoreExpr::RecordAccess { base, .. }

@@ -6,6 +6,7 @@ use super::*;
 use crate::terlan_typeck::{core_type_contract_text, CoreTupleTypeElem};
 
 mod callable_lookup;
+mod callback_inputs;
 mod selection;
 use selection::select_candidate;
 mod selected_imports;
@@ -275,8 +276,17 @@ fn rewrite_expr(
             type_args,
             args,
         } => {
-            let mut argument_types =
-                rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            let mut argument_types = if callback_inputs::has_callback(args, environment) {
+                let signature = callback_inputs::unique_signature(
+                    local_overload_candidates(current_module, function, args.len(), groups),
+                    || lookup_signature(current_module, function, args.len(), returns),
+                );
+                callback_inputs::rewrite(args, signature, current_module, returns, |arg| {
+                    rewrite_expr(arg, current_module, environment, groups, returns, aliases)
+                })?
+            } else {
+                rewrite_items(args, current_module, environment, groups, returns, aliases)?
+            };
             // Before specialization a lexical callback can still be a named call.
             if let Some(CoreType::Arrow {
                 params,
@@ -375,8 +385,19 @@ fn rewrite_expr(
             type_args,
             args,
         } => {
-            let mut argument_types =
-                rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            let mut argument_types = if callback_inputs::has_callback(args, environment) {
+                let signature = callback_inputs::unique_signature(
+                    groups
+                        .get(&(module.clone(), function.clone(), args.len()))
+                        .map(Vec::as_slice),
+                    || returns.get(&(module.clone(), function.clone(), args.len())),
+                );
+                callback_inputs::rewrite(args, signature, current_module, returns, |arg| {
+                    rewrite_expr(arg, current_module, environment, groups, returns, aliases)
+                })?
+            } else {
+                rewrite_items(args, current_module, environment, groups, returns, aliases)?
+            };
             if let Some(candidates) = groups.get(&(module.clone(), function.clone(), args.len())) {
                 // Selected-import rewriting also traverses unrelated calls.
                 // Only consume the witness when choosing the actual target.
@@ -441,9 +462,11 @@ fn rewrite_expr(
                     returns,
                     aliases,
                 )?;
-                if let Some(value_type) = value_type {
-                    bind_pattern_type(&binding.pattern, &value_type, &mut nested);
-                }
+                super::super::structured_case::rebind_pattern(
+                    &mut nested,
+                    &binding.pattern,
+                    value_type,
+                );
             }
             rewrite_expr(body, current_module, &mut nested, groups, returns, aliases)?
         }
@@ -783,8 +806,8 @@ fn rewrite_expr(
                 parameter_types,
                 environment,
             );
-            rewrite_expr(body, current_module, &mut locals, groups, returns, aliases)?;
-            None
+            let result = rewrite_expr(body, current_module, &mut locals, groups, returns, aliases)?;
+            super::super::generic_specialization::lambda_signature(params, parameter_types, result)
         }
         CoreExpr::RemoteFunRef { .. } => None,
     };

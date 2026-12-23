@@ -298,16 +298,7 @@ pub(super) fn specialize_lambda(
     let locals =
         super::super::generic_specialization::lambda_type_scope(params, parameter_types, variables);
     let result = specialize_expr(body, &locals, functions, module);
-    if params.len() != parameter_types.len() {
-        return None;
-    }
-    Some(CoreType::Arrow {
-        params: parameter_types
-            .iter()
-            .cloned()
-            .collect::<Option<Vec<_>>>()?,
-        return_type: Box::new(result?),
-    })
+    super::super::generic_specialization::lambda_signature(params, parameter_types, result)
 }
 
 /// Intrinsics retain their result type but no parameter signature for metadata

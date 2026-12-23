@@ -75,10 +75,11 @@ pub(in crate::compiler::native_ir) fn unify(
             return match substitution.get(name) {
                 // An explicit open source argument and its proven storage
                 // representation identify the same specialization.
-                Some(previous) if super::super::dynamic_return::scalar_storage(previous).as_ref() == Some(concrete) => {
+                Some(previous) if super::super::dynamic_return::matches_scalar_storage(previous, concrete) => {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
                 }
+                Some(previous) if super::super::dynamic_return::matches_scalar_storage(concrete, previous) => Ok(()),
                 Some(CoreType::Never) => {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())

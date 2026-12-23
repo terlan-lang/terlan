@@ -137,7 +137,10 @@ fn closed_managed_type(core: &CoreType) -> bool {
         | CoreType::Bool
         | CoreType::Never
         | CoreType::AtomLiteral(_) => true,
-        CoreType::Number | CoreType::Term | CoreType::Dynamic | CoreType::Deferred => false,
+        // Number has a fixed tagged representation. An enclosing record
+        // can use it even before the nested record descriptor is installed.
+        CoreType::Number => true,
+        CoreType::Term | CoreType::Dynamic | CoreType::Deferred => false,
         CoreType::Named(name) => {
             name.contains('.')
                 || name.starts_with('$')

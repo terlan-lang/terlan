@@ -22,6 +22,20 @@ pub(super) fn is_scalar_storage(ty: &CoreType) -> bool {
     matches!(ty, CoreType::Named(name) if matches!(name.as_str(), DYNAMIC_SCALAR | TERM_SCALAR))
 }
 
+/// An explicit argument can describe a container holding open source
+/// domains. Only adopt a checked storage witness when replacing its tags
+/// reproduces the entire declared shape, including nominal identities.
+pub(super) fn matches_scalar_storage(declared: &CoreType, witness: &CoreType) -> bool {
+    fn source_type(ty: &CoreType) -> CoreType {
+        match ty {
+            CoreType::Named(name) if name == TERM_SCALAR => CoreType::Term,
+            CoreType::Named(name) if name == DYNAMIC_SCALAR => CoreType::Dynamic,
+            _ => ty.map_children(source_type),
+        }
+    }
+    witness.any_type(is_scalar_storage) && source_type(witness) == *declared
+}
+
 pub(super) fn scalar_tags(ty: &CoreType) -> Option<&'static [CoreType]> {
     match ty {
         CoreType::Number => Some(&[CoreType::Int, CoreType::Float]),
@@ -43,7 +57,7 @@ mod numbers;
 pub(super) use application::{
     close_application_returns, declared_parameters, specialize_open_inputs,
 };
-pub(super) use numbers::lower_numbers;
+pub(super) use numbers::{lower_numbers, mixed_number_result};
 
 /// Recovers one concrete return type from a compiler-generated dynamic entry.
 ///

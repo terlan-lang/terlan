@@ -160,6 +160,7 @@ pub(super) type Key = (String, Vec<String>);
 #[derive(Default)]
 pub(super) struct Specializations {
     pub(super) entries: BTreeMap<Key, String>,
+    results: HashMap<String, CoreType>,
     previous: usize,
     pub(super) reads: Option<BTreeMap<Key, String>>,
     caller: String,
@@ -168,6 +169,23 @@ pub(super) struct Specializations {
 }
 
 impl Specializations {
+    /// Store the result beside the symbol for the entire worklist. Each
+    /// caller has its own output buffer, so scanning that buffer would lose
+    /// a result when a second caller reused an earlier specialization.
+    pub(super) fn emit(&mut self, body: CoreFunction, generated: &mut Vec<CoreFunction>) {
+        if let Some(result) = &body.core_return_type {
+            self.results.insert(body.name.clone(), result.clone());
+        }
+        generated.push(body);
+    }
+
+    pub(super) fn result(&self, expr: &CoreExpr) -> Option<&CoreType> {
+        let CoreExpr::Call { function, .. } = expr else {
+            return None;
+        };
+        self.results.get(function)
+    }
+
     // A hit consumes the exact name assigned by an earlier caller. A miss
     // is accounted for by the corresponding generated body and admission.
     pub(super) fn lookup(&mut self, key: &Key) -> Option<&String> {

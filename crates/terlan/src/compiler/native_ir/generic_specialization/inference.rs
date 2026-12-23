@@ -557,7 +557,10 @@ fn infer_generic_argument_type(
 ) -> Option<CoreType> {
     match argument {
         CoreExpr::Cast { expr, target_type }
-            if contains_generic_parameter(target_type, generic_params) =>
+            if contains_generic_parameter(target_type, generic_params)
+                || (super::super::expression::needs_contextual_type(expr)
+                    && target_type
+                        .any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic))) =>
         {
             let inferred =
                 infer_generic_argument_type(expr, generic_params, variables, templates, module)?;
@@ -733,6 +736,9 @@ pub(super) fn infer_generic_argument_types(
                 .or_else(|| contextual_literal_type(argument, &contextual_expected))
                 .or_else(|| {
                     (contextual_literal(argument, &contextual_expected)
+                        // A source annotation supplies a domain, not the
+                        // runtime storage of an open field in the literal.
+                        && !contextual_expected.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic))
                         && !contains_generic_parameter(
                             &contextual_expected,
                             &template.generic_params,

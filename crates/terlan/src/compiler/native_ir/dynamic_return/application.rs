@@ -24,10 +24,18 @@ pub(in crate::compiler::native_ir) fn declared_parameters(parameters: &[String])
 }
 
 /// Only value slots participate in storage inference. A callback has its
-/// own calling convention, and a union or nominal layout keeps its identity.
+/// own calling convention. Transparent constructors keep their tags and
+/// order while their payloads specialize just like ordinary tuple fields.
+/// Untagged unions and nominal layouts keep their original identity.
 fn open_storage(ty: &CoreType) -> bool {
     use crate::terlan_typeck::CoreTupleTypeElem;
     match ty {
+        CoreType::Union(arms) => {
+            arms.iter().any(open_storage)
+                && arms
+                    .iter()
+                    .all(super::super::structured_case::is_tagged_variant)
+        }
         CoreType::List(item) => open_storage(item),
         CoreType::Apply { args, .. } => args.iter().any(open_storage),
         CoreType::Map(fields) => fields.iter().any(|field| open_storage(&field.value)),

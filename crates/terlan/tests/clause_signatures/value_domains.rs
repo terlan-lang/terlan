@@ -99,9 +99,16 @@ pub protect{index}(value: {ty}): Bool ->
 /// Run each lowering path in one package so a single generic declaration
 /// has to specialize for every domain, including distinct layouts in one VM.
 fn run_domains(declarations: &str, body: impl Fn(usize) -> String) {
+    run_with_modules(&[], declarations, body);
+}
+
+fn run_with_modules(modules: &[(&str, &str)], declarations: &str, body: impl Fn(usize) -> String) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write_provider(root);
+    for (name, source) in modules {
+        fs::write(root.join(format!("src/provider/{name}.terl")), source).unwrap();
+    }
     let mut caller = String::from(
         "import provider.Domains.\nimport std.core.Unit.\nimport std.collections.List.\n",
     );
@@ -574,3 +581,273 @@ fn generic_tuple_projections_preserve_value_domains() {
         },
     );
 }
+
+#[test]
+fn local_lambda_applications_preserve_value_domains() {
+    run_domains(
+        r#"second[T](pair: {T,T}): T -> let {_, v} = pair; v.
+"#,
+        |i| {
+            format!(
+                r#"let project = ((v) -> second({{a, v}}));
+    let saved = project;
+    let first = saved(a);
+    let selected = if {{ flag -> a; _ -> b }};
+    let answer = project(selected);
+    Domains.scalar{i}(first) and Domains.scalar{i}(answer) and first == a and answer == selected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn local_lambda_argument_order_preserve_value_domains() {
+    run_domains("", |i| {
+        format!(
+            r#"let choose = ((a, other) -> if {{flag -> other; _ -> a}});
+    let answer = choose(b,a);
+    Domains.scalar{i}(answer) and (if {{flag -> answer == a; _ -> answer == b}})"#
+        )
+    });
+}
+
+#[test]
+fn suspended_local_lambda_results_preserve_value_domains() {
+    run_domains(
+        r#"import std.vm.Process.
+first[T](pair: {T, T}): T -> let {v, _} = pair; v.
+"#,
+        |i| {
+            format!(
+                r#"let take = ((v) -> let _p = Process.yield_now(); first({{v, b}}));
+    let selected = if {{flag -> a; _ -> b}};
+    let answer = take(selected);
+    Domains.scalar{i}(answer) and answer == selected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn partially_typed_local_lambda_arguments_preserve_value_domains() {
+    run_domains("", |i| {
+        format!(
+            r#"let project = ((use_value: Bool, v) -> if {{use_value -> v; _ -> a}});
+    let selected = if {{flag -> a; _ -> b}};
+    let answer = project(true, selected);
+    Domains.scalar{i}(answer) and answer == selected"#
+        )
+    });
+}
+
+#[test]
+fn annotated_local_lambda_results_preserve_value_domains() {
+    run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+second[T](pair: {T, T}): T -> let {_, v} = pair; v.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let project = ((v: {ty}) -> second({{a, v}}));
+    let selected = if {{flag -> a; _ -> b}};
+    let answer = project(selected);
+    Domains.scalar{i}(answer) and answer == selected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn one_local_lambda_can_dispatch_on_each_call_domain() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_provider(root);
+    let mut caller = String::from(
+        "import provider.Domains.\nimport std.core.Unit.\nlet identity = ((value) -> value);\n",
+    );
+    for i in 0..DOMAINS.len() {
+        caller.push_str(&format!(
+            "assert(Domains.scalar{i}(identity(Domains.left{i}())));\n"
+        ));
+    }
+    fs::write(root.join("Local.terls"), caller + "Unit.\n").unwrap();
+    for mode in ["check", "run"] {
+        run(root, &[mode, "Local.terls"], true);
+    }
+}
+
+#[test]
+fn explicit_lambda_domains_govern_dispatch_with_narrower_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = provider_project(root);
+    fs::write(
+        src.join("Dispatch.terl"),
+        r#"module provider.Dispatch.
+pub numeric(v: Int): Bool -> false.
+pub numeric(v: Number): Bool -> true.
+pub unrestricted(v: Int): Bool -> false.
+pub unrestricted(v: Term): Bool -> true.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("Numbers.terls"),
+        r#"import provider.Dispatch.
+import std.core.Unit.
+let check = ((v: Number) -> Dispatch.numeric(v));
+let unrestricted = ((v: Term) -> Dispatch.unrestricted(v));
+assert(unrestricted(1));
+let partial = ((v: Number, keep) -> keep and Dispatch.numeric(v));
+assert(check(1));
+assert(partial(1, true));
+Unit.
+"#,
+    )
+    .unwrap();
+    for mode in ["check", "run"] {
+        run(root, &[mode, "Numbers.terls"], true);
+    }
+}
+
+#[test]
+fn local_calls_share_the_static_expansion_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    provider_project(root);
+    let mut source = String::from(
+        r#"import std.core.Unit.
+let identity = ((v) -> v);
+let typed = ((v: Int) -> v);
+"#,
+    );
+    source.push_str(&"assert(identity(1) == 1);\n".repeat(64));
+    source.push_str(&"assert(typed(2) == 2);\n".repeat(64));
+    fs::write(root.join("Limit.terls"), format!("{source}Unit.\n")).unwrap();
+    run(root, &["run", "Limit.terls"], true);
+    for text in [
+        source.clone(),
+        source.replace("typed(2)", "((v: Int) -> v)(2)"),
+    ] {
+        fs::write(
+            root.join("Limit.terls"),
+            format!("{text}assert(identity(3) == 3);\nUnit.\n"),
+        )
+        .unwrap();
+        let error = run(root, &["run", "Limit.terls"], false);
+        assert!(error.contains("native_ir.specialization_limit"), "{error}");
+    }
+}
+
+fn caller_type(i: usize) -> &'static str {
+    match DOMAINS[i].0 {
+        "Row" => "Domains.Row",
+        "Ticket[Row]" => "Domains.Ticket[Domains.Row]",
+        "Signal" => "Domains.Signal",
+        ty => ty,
+    }
+}
+
+fn constructor_lists(element: &str, values: &str, pattern: &str) {
+    run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            let element = element.replace('$', ty);
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    consume{i}({values}, selected).
+consume{i}(items: List[{element}], selected: {ty}): Bool ->
+    case items {{
+        {pattern} -> Domains.scalar{i}(v) and v == selected;
+        _ -> false
+    }}"#
+            )
+        },
+    );
+}
+
+#[test]
+fn option_list_arguments_preserve_value_domains() {
+    constructor_lists("Option[$]", "[Some(selected), None]", "[Some(v), None]");
+}
+
+#[test]
+fn result_list_arguments_preserve_value_domains() {
+    constructor_lists("Result[$, $]", "[Ok(selected), Err(b)]", "[Ok(v), Err(_)]");
+}
+
+#[test]
+fn nested_constructor_list_arguments_preserve_value_domains() {
+    constructor_lists(
+        "Option[Result[$, $]]",
+        "[Some(Ok(selected)), None, Some(Err(b))]",
+        "[Some(Ok(v)), None, Some(Err(_))]",
+    );
+}
+
+#[test]
+fn suspended_valued_union_branches_preserve_value_domains() {
+    run_domains(
+        r#"import std.vm.Process.
+type Mode: Int = LEFT = 0 | RIGHT = 1.
+select[T](mode: Mode, a: T, b: T): T ->
+    case mode {
+        Mode.LEFT -> let _p = Process.yield_now(); a;
+        Mode.RIGHT -> let _p = Process.yield_now(); b
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let answer = select(if {{flag -> Mode.LEFT; _ -> Mode.RIGHT}}, a, b);
+    Domains.scalar{i}(answer) and answer == selected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn suspended_non_tail_recursive_results_preserve_value_domains() {
+    run_domains(
+        r#"import std.vm.Process.
+walk[T](a: T, b: T, n: Int): T ->
+    if {
+        n == 0 -> a;
+        _ ->
+            let _p = Process.yield_now();
+            let saved = walk(b, a, n - 1);
+            let _q = Process.yield_now();
+            if {n == 1 -> b; _ -> saved}
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let answer = walk(a, b, if {{flag -> 2; _ -> 3}});
+    Domains.scalar{i}(answer) and answer == selected"#
+            )
+        },
+    );
+}
+
+#[path = "value_domains/traits.rs"]
+mod traits;
+
+#[path = "value_domains/commands.rs"]
+mod commands;
+
+#[path = "value_domains/handlers.rs"]
+mod handlers;
+
+#[path = "value_domains/patterns.rs"]
+mod patterns;
+
+#[path = "value_domains/callables.rs"]
+mod callables;

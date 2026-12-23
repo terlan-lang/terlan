@@ -110,7 +110,11 @@ pub(crate) fn refine_with_inputs(
                 .iter()
                 .zip(&normalized_candidate)
                 .any(|(required, implementation)| {
-                    unify(required, implementation, &mut trial).is_err()
+                    if freshen {
+                        match_bound_argument(required, implementation, &mut trial).is_err()
+                    } else {
+                        unify(required, implementation, &mut trial).is_err()
+                    }
                 })
             {
                 continue;

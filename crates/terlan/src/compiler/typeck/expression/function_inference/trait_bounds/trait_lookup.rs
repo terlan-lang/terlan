@@ -291,7 +291,7 @@ pub(crate) fn trait_has_bound_implementation(
             .iter()
             .map(|arg| expand_type_aliases(arg, ctx.aliases))
             .collect::<Vec<_>>();
-        types_unify_with_renaming(bound_args, &expanded).is_ok()
+        match_with_renaming(bound_args, &expanded, match_bound_argument).is_ok()
     };
     // Existence checks may stop at the first witness. Only refinement
     // needs every applicable provider to establish an unambiguous output.
@@ -511,6 +511,29 @@ pub(crate) fn collect_trait_bound_impl_type_args(
 /// - Remaps candidate type-variable IDs into a fresh range before ordinary
 ///   unification.
 fn types_unify_with_renaming(expected: &[Type], actual: &[Type]) -> Result<(), String> {
+    match_with_renaming(expected, actual, unify)
+}
+
+/// A concrete caller supplies the input to the provider. Reversing
+/// these operands would treat Term and Dynamic in the caller's type as
+/// wildcards, allowing a narrower implementation to act as evidence.
+/// Unresolved outputs still need to learn their type from the provider.
+pub(super) fn match_bound_argument(
+    required: &Type,
+    provider: &Type,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
+    if trait_bound_type_is_concrete(required) {
+        unify(provider, required, subst)?;
+    }
+    unify(required, provider, subst)
+}
+
+fn match_with_renaming(
+    expected: &[Type],
+    actual: &[Type],
+    compare: impl Fn(&Type, &Type, &mut HashMap<TypeVarId, Type>) -> Result<(), String>,
+) -> Result<(), String> {
     let mut required_variables = HashSet::new();
     for argument in expected {
         remap_type(argument, &mut |id| {
@@ -527,7 +550,7 @@ fn types_unify_with_renaming(expected: &[Type], actual: &[Type]) -> Result<(), S
 
     let mut local_subst = HashMap::new();
     for (expected_arg, actual_arg) in expected.iter().zip(normalized_actual.iter()) {
-        unify(expected_arg, actual_arg, &mut local_subst)?;
+        compare(expected_arg, actual_arg, &mut local_subst)?;
     }
     // Implementation variables may specialize to the requested types. The
     // caller's generic variables must stay universally quantified: a concrete

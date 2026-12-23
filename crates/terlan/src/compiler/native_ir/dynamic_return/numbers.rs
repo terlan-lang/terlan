@@ -38,6 +38,16 @@ impl Signatures {
     // generated tag tests would repeatedly walk nested arithmetic expressions.
     fn rewrite(&self, value: &mut CoreExpr, vars: &VariableTypes) -> Option<CoreType> {
         match value {
+            // Tuple matching may project the fields directly without ever
+            // allocating the product. Give each field its checked storage
+            // before that optimization can expose an unboxed number.
+            CoreExpr::Cast {
+                expr,
+                target_type: CoreType::Tuple(fields),
+            } if matches!(expr.as_ref(), CoreExpr::Tuple(items) if items.len() == fields.len()) => {
+                self.rewrite_tuple(expr, fields, vars);
+                Some(CoreType::Tuple(fields.clone()))
+            }
             CoreExpr::Let { bindings, body } => {
                 let mut scope = vars.clone();
                 for binding in bindings {
@@ -153,6 +163,7 @@ impl Signatures {
                 match value {
                     CoreExpr::Int(_)
                     | CoreExpr::Float(_)
+                    | CoreExpr::Tuple(_)
                     | CoreExpr::Var(_)
                     | CoreExpr::Cast { .. }
                     | CoreExpr::Intrinsic(_)
@@ -164,6 +175,31 @@ impl Signatures {
                     }
                     _ => None,
                 }
+            }
+        }
+    }
+    fn rewrite_tuple(
+        &self,
+        value: &mut CoreExpr,
+        fields: &[crate::terlan_typeck::CoreTupleTypeElem],
+        vars: &VariableTypes,
+    ) {
+        use crate::terlan_typeck::CoreTupleTypeElem;
+        let CoreExpr::Tuple(items) = value else {
+            return;
+        };
+        for (item, field) in items.iter_mut().zip(fields) {
+            let (CoreTupleTypeElem::Type(expected) | CoreTupleTypeElem::Field { ty: expected, .. }) =
+                field;
+            if let (CoreType::Tuple(nested), CoreExpr::Tuple(children)) = (expected, &*item) {
+                if nested.len() == children.len() {
+                    self.rewrite_tuple(item, nested, vars);
+                    continue;
+                }
+            }
+            let actual = self.rewrite(item, vars);
+            if *expected == CoreType::Number && actual != Some(CoreType::Number) {
+                pack(item);
             }
         }
     }
@@ -203,6 +239,20 @@ impl Join {
             self.kind
         }
     }
+}
+
+/// Specialization and execution must agree about a mixed numeric result.
+/// Do not infer this layout when any arm lacks type evidence.
+pub(in crate::compiler::native_ir) fn mixed_number_result(types: &[CoreType]) -> bool {
+    let mut join = Join::default();
+    for ty in types {
+        match ty {
+            CoreType::Int | CoreType::IntLiteral(_) => join.add(Some(CoreType::Int)),
+            CoreType::Float | CoreType::Number | CoreType::Never => join.add(Some(ty.clone())),
+            _ => return false,
+        }
+    }
+    join.mixed
 }
 
 // These names cannot occur in source, and the operands are evaluated

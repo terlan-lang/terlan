@@ -229,10 +229,20 @@ pub(super) fn resolve_named_callback(
         }
         _ => return,
     };
+    *arg = named_callback(function, index, parameter_types);
+}
+
+/// A checked function reference can be elaborated as soon as all callback
+/// inputs are established, before or during generic specialization.
+pub(in crate::compiler::native_ir) fn named_callback(
+    function: String,
+    index: usize,
+    parameter_types: &[CoreType],
+) -> CoreExpr {
     let parameters = (0..parameter_types.len())
         .map(|parameter| format!("$native_named_callback_{index}_{parameter}"))
         .collect::<Vec<_>>();
-    *arg = CoreExpr::Lam {
+    CoreExpr::Lam {
         parameter_types: parameter_types.iter().cloned().map(Some).collect(),
         params: parameters
             .iter()
@@ -244,5 +254,5 @@ pub(super) fn resolve_named_callback(
             function,
             args: parameters.into_iter().map(CoreExpr::Var).collect(),
         }),
-    };
+    }
 }

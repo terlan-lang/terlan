@@ -42,6 +42,9 @@ pub(super) fn infer_case_type(
 /// Prefer a declared layout covering every arm. When each arm only contributes
 /// a constructor, use the same join as control-flow lowering.
 pub(super) fn common_branch_type(inferred: Vec<CoreType>) -> Option<CoreType> {
+    if crate::compiler::native_ir::dynamic_return::mixed_number_result(&inferred) {
+        return Some(CoreType::Number);
+    }
     let concrete = inferred
         .iter()
         .filter(|ty| !contains_implicit_generic_type(ty))

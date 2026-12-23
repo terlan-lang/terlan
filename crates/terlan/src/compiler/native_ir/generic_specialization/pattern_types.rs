@@ -12,6 +12,26 @@ use crate::terlan_typeck::{CorePattern, CoreTupleTypeElem, CoreType};
 #[path = "pattern_types_test.rs"]
 mod tests;
 
+/// Retain a callable only with a complete parameter vector and a known
+/// result. Every consumer uses the same arity and missing-evidence rules.
+pub(in crate::compiler::native_ir) fn lambda_signature(
+    params: &[CorePattern],
+    parameter_types: &[Option<CoreType>],
+    result: Option<CoreType>,
+) -> Option<CoreType> {
+    let result = result?;
+    if params.len() != parameter_types.len() {
+        return None;
+    }
+    Some(CoreType::Arrow {
+        params: parameter_types
+            .iter()
+            .cloned()
+            .collect::<Option<Vec<_>>>()?,
+        return_type: Box::new(result),
+    })
+}
+
 /// Enters a lambda's lexical scope, hiding outer names even when parameter
 /// inference is deferred. Known annotations then restore only checked types.
 pub(in crate::compiler::native_ir) fn lambda_type_scope(

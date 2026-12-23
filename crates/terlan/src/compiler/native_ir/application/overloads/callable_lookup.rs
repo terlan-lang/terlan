@@ -1,16 +1,27 @@
 use super::*;
 
-#[derive(Clone, Debug)]
+use crate::compiler::native_ir::generic_specialization::{self, CallableTemplates};
+use std::rc::Rc;
+
+struct BoundSignature {
+    templates: Rc<CallableTemplates>,
+    name: String,
+    bounds: Vec<CoreType>,
+}
+
 pub(super) struct CallableSignature {
     pub(super) parameters: Vec<CoreType>,
     pub(super) result: CoreType,
     pub(super) generic_params: Vec<String>,
+    bound: Option<BoundSignature>,
 }
 
 pub(super) type CallableSignatures = HashMap<OverloadKey, CallableSignature>;
 
 /// Collects callable contracts after overload declarations have unique names.
 pub(super) fn collect_callable_signatures(cores: &[CoreModule]) -> CallableSignatures {
+    let templates = std::cell::OnceCell::new();
+    let templates = &templates;
     cores
         .iter()
         .flat_map(|core| {
@@ -24,6 +35,14 @@ pub(super) fn collect_callable_signatures(cores: &[CoreModule]) -> CallableSigna
                     Some((
                         (core.module.clone(), function.name.clone(), function.arity),
                         CallableSignature {
+                            bound: (!function.generic_bounds.is_empty()).then(|| BoundSignature {
+                                templates: Rc::clone(
+                                    templates
+                                        .get_or_init(|| Rc::new(CallableTemplates::new(cores))),
+                                ),
+                                name: format!("{}.{}", core.module, function.name),
+                                bounds: function.generic_bounds.clone(),
+                            }),
                             parameters,
                             result,
                             generic_params:
@@ -36,6 +55,27 @@ pub(super) fn collect_callable_signatures(cores: &[CoreModule]) -> CallableSigna
             })
         })
         .collect()
+}
+
+impl CallableSignature {
+    /// A bound can link an input to a result even when the two positions
+    /// share no declaration binder. A failed or ambiguous projection gives
+    /// no evidence to the consuming overload.
+    fn bound_result(&self, arguments: &[Option<CoreType>]) -> Option<CoreType> {
+        let bound = self.bound.as_ref()?;
+        let params = &self.generic_params;
+        let mut values = HashMap::new();
+        for (parameter, actual) in self.parameters.iter().zip(arguments) {
+            if let Some(actual) = actual {
+                generic_specialization::unify(parameter, actual, params, &mut values).ok()?;
+            }
+        }
+        bound
+            .templates
+            .refine_bound_arguments(&bound.name, params, &bound.bounds, &mut values);
+        let result = generic_specialization::substitute(&self.result, params, &values);
+        (!generic_specialization::contains_generic_parameter(&result, params)).then_some(result)
+    }
 }
 
 /// Applies concrete argument evidence to a generic callable's result.
@@ -245,6 +285,15 @@ pub(super) fn resolve_call_result(
                 return_type: Box::new(selected.result.clone()),
             });
         }
+    }
+    if type_args.is_empty()
+        && signature.bound.is_some()
+        && generic_specialization::contains_generic_parameter(
+            &signature.result,
+            &signature.generic_params,
+        )
+    {
+        return Ok(signature.bound_result(types));
     }
     Ok(Some(specialize_callable_result(
         &signature.parameters,

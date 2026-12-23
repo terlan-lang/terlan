@@ -40,8 +40,28 @@ enum StaticCallable {
     },
 }
 
+const LOCAL_ARGUMENT: &str = "$native_local_argument_";
+
+/// A source annotation guides receiver and overload selection. Open
+/// parameters have no conversion of their own. Recover the argument's
+/// storage witness only for the binding created by this normalizer.
+pub(super) fn select_argument_storage(binding: &mut CoreLetBinding) {
+    if !matches!(&binding.pattern,CorePattern::Var(name) if name.starts_with(LOCAL_ARGUMENT)) {
+        return;
+    }
+    if let CoreExpr::Cast {
+        expr,
+        target_type: CoreType::Term | CoreType::Dynamic,
+    } = &mut binding.value
+    {
+        binding.value = std::mem::replace(expr.as_mut(), CoreExpr::Int(0));
+    }
+}
+
 /// Stateful bounded static-callable normalizer.
 struct StaticCallableNormalizer<'a> {
+    /// Local bindings with fully visible non-escaping invocations.
+    early: Option<HashSet<String>>,
     /// Monotonic identity for deterministic compiler-generated capture locals.
     capture_ordinal: u64,
     /// Number of static calls expanded in the current function body.
@@ -60,25 +80,101 @@ struct StaticCallableNormalizer<'a> {
 #[cfg(test)]
 pub(super) fn normalize_static_callables(expr: &CoreExpr) -> Result<CoreExpr, String> {
     let mut budget = super::specialization_budget::SpecializationBudget::default();
-    normalize_static_callables_with_budget(expr, "<expression>", &mut budget)
+    let mut output = expr.clone();
+    normalize_expression(&mut output, "<expression>", &mut budget, None, 0)?;
+    Ok(output)
 }
 
-/// Erases static callables under one application-wide specialization budget.
-pub(super) fn normalize_static_callables_with_budget(
-    expr: &CoreExpr,
+/// The final pass can still encounter immediate calls and generated
+/// applications. Give each specialized copy the remaining allowance of
+/// its original clause, independent of symbol renaming and pruning.
+#[derive(Default)]
+pub(super) struct LocalExpansions {
+    counts: HashMap<(String, String, usize, usize), usize>,
+}
+
+impl LocalExpansions {
+    pub(super) fn expose(
+        &mut self,
+        core: &mut crate::terlan_typeck::CoreModule,
+        budget: &mut super::specialization_budget::SpecializationBudget,
+    ) -> Result<(), String> {
+        for function in &mut core.functions {
+            for (index, clause) in function.clauses.iter_mut().enumerate() {
+                let Some(expr) = clause.body.core_expr.as_mut() else {
+                    continue;
+                };
+                let names = preflight::invoked_lambdas(expr);
+                if names.is_empty() {
+                    continue;
+                }
+                let used = normalize_expression(expr, &core.module, budget, Some(names), 0)?;
+                if let Some(source) = &function.source {
+                    self.counts.insert(
+                        (
+                            source.module.clone(),
+                            source.runtime_name(),
+                            source.arity,
+                            index,
+                        ),
+                        used,
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(
+        &self,
+        core: &mut crate::terlan_typeck::CoreModule,
+        budget: &mut super::specialization_budget::SpecializationBudget,
+    ) -> Result<(), String> {
+        for function in &mut core.functions {
+            for (index, clause) in function.clauses.iter_mut().enumerate() {
+                let Some(expr) = clause.body.core_expr.as_mut() else {
+                    continue;
+                };
+                let used = function
+                    .source
+                    .as_ref()
+                    .filter(|_| !self.counts.is_empty())
+                    .and_then(|source| {
+                        self.counts.get(&(
+                            source.module.clone(),
+                            source.runtime_name(),
+                            source.arity,
+                            index,
+                        ))
+                    })
+                    .copied()
+                    .unwrap_or_default();
+                normalize_expression(expr, &core.module, budget, None, used)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn normalize_expression(
+    expr: &mut CoreExpr,
     module: &str,
     budget: &mut super::specialization_budget::SpecializationBudget,
-) -> Result<CoreExpr, String> {
+    early: Option<HashSet<String>>,
+    expansions: usize,
+) -> Result<usize, String> {
     let coverage = super::lowering_coverage::expression_coverage(expr);
     debug_assert!(!coverage.node.is_empty());
     reject_deep_immediate_callable_chain(expr)?;
-    StaticCallableNormalizer {
+    let mut normalizer = StaticCallableNormalizer {
+        early,
         capture_ordinal: 0,
-        expansions: 0,
+        expansions,
         module,
         budget,
-    }
-    .rewrite(expr, &HashMap::new())
+    };
+    *expr = normalizer.rewrite(expr, &HashMap::new())?;
+    Ok(normalizer.expansions)
 }
 
 impl StaticCallableNormalizer<'_> {
@@ -126,8 +222,16 @@ impl StaticCallableNormalizer<'_> {
                 self.reserve_static_expansion()?;
                 self.rewrite_function_call(&CoreExpr::Var(function.clone()), args, callables)
             }
-            CoreExpr::Call { function, args, .. } => Ok(CoreExpr::Call {
-                type_args: Vec::new(),
+            CoreExpr::Call {
+                function,
+                args,
+                type_args,
+            } => Ok(CoreExpr::Call {
+                type_args: if self.early.is_some() {
+                    type_args.clone()
+                } else {
+                    Vec::new()
+                },
                 function: function.clone(),
                 args: self.rewrite_many(args, callables)?,
             }),
@@ -135,9 +239,13 @@ impl StaticCallableNormalizer<'_> {
                 module,
                 function,
                 args,
-                ..
+                type_args,
             } => Ok(CoreExpr::RemoteCall {
-                type_args: Vec::new(),
+                type_args: if self.early.is_some() {
+                    type_args.clone()
+                } else {
+                    Vec::new()
+                },
                 module: module.clone(),
                 function: function.clone(),
                 args: self.rewrite_many(args, callables)?,
@@ -259,7 +367,9 @@ impl StaticCallableNormalizer<'_> {
                 })
             }
             CoreExpr::FunctionCall { callee, args } => {
-                if self.static_callable(callee, callables)?.is_some() {
+                if (self.early.is_none() || matches!(callee.as_ref(), CoreExpr::Var(_)))
+                    && self.static_callable(callee, callables)?.is_some()
+                {
                     self.reserve_static_expansion()?;
                     self.rewrite_function_call(callee, args, callables)
                 } else {
@@ -305,6 +415,13 @@ impl StaticCallableNormalizer<'_> {
             // Whole-result named references are closure-lowered after closed-world
             // application admission; immediate invocation was handled above.
             CoreExpr::RemoteFunRef { .. } => Ok(expr.clone()),
+            // The early pass only exposes lambdas used by calls. Reify a
+            // direct argument with its original capture snapshot so the
+            // receiving signature can supply missing parameter types.
+            CoreExpr::Var(name) if self.early.is_some() && callables.contains_key(name) => {
+                self.reserve_static_expansion()?;
+                retain_terminal_callable(callables[name].clone(), Vec::new())
+            }
             CoreExpr::Var(name) if callables.contains_key(name) => Err(format!(
                 "error[native_ir.function_value_escape]: `{name}` escapes static native lowering"
             )),
@@ -393,13 +510,29 @@ impl StaticCallableNormalizer<'_> {
         for (index, binding) in bindings.iter().enumerate() {
             let CorePattern::Var(name) = &binding.pattern else {
                 let value = self.rewrite(&binding.value, &scope)?;
+                remove_pattern_callables(&binding.pattern, &mut scope);
                 lowered.push(CoreLetBinding {
                     pattern: binding.pattern.clone(),
                     value,
                 });
                 continue;
             };
-            if let Some(callable) = self.static_callable(&binding.value, &scope)? {
+            let eligible = self
+                .early
+                .as_ref()
+                .is_none_or(|names| match &binding.value {
+                    CoreExpr::Lam { .. } => {
+                        names.contains(name) && preflight::simple_lambda(&binding.value)
+                    }
+                    CoreExpr::Var(alias) => scope.contains_key(alias),
+                    _ => false,
+                });
+            let callable = if eligible {
+                self.static_callable(&binding.value, &scope)?
+            } else {
+                None
+            };
+            if let Some(callable) = callable {
                 let terminal_escape = index + 1 == bindings.len()
                     && matches!(body, CoreExpr::Var(body_name) if body_name == name);
                 if terminal_escape {
@@ -409,10 +542,11 @@ impl StaticCallableNormalizer<'_> {
                 scope.insert(name.clone(), callable);
                 continue;
             }
+            let value = self.rewrite(&binding.value, &scope)?;
             scope.remove(name);
             lowered.push(CoreLetBinding {
                 pattern: binding.pattern.clone(),
-                value: self.rewrite(&binding.value, &scope)?,
+                value,
             });
         }
         let body = self.rewrite(body, &scope)?;
@@ -449,16 +583,48 @@ impl StaticCallableNormalizer<'_> {
                     args,
                 })
             }
-            StaticCallable::Lambda { params, body, .. } => {
+            StaticCallable::Lambda {
+                mut params,
+                mut body,
+                parameter_types,
+            } => {
                 if params.len() != args.len() {
                     return Err(static_arity_error(params.len(), args.len()));
+                }
+                // All arguments are evaluated in the caller's scope. A
+                // preceding parameter must never shadow a later argument.
+                if self.early.is_some() || params.len() > 1 {
+                    let mut renames = HashMap::new();
+                    for name in &mut params {
+                        let prefix = if self.early.is_some() {
+                            LOCAL_ARGUMENT
+                        } else {
+                            "$native_static_argument_"
+                        };
+                        let fresh = format!("{prefix}{}_{}", self.capture_ordinal, name);
+                        self.capture_ordinal += 1;
+                        renames.insert(std::mem::replace(name, fresh.clone()), fresh);
+                    }
+                    *body = rename_free_variables(&body, &renames, &mut HashSet::new());
                 }
                 let bindings = params
                     .into_iter()
                     .zip(args)
-                    .map(|(name, value)| CoreLetBinding {
-                        pattern: CorePattern::Var(name),
-                        value,
+                    .enumerate()
+                    .map(|(index, (name, value))| {
+                        // An explicit parameter domain governs overload choice.
+                        // Preserve the argument expression as the storage witness.
+                        let value = match parameter_types.get(index) {
+                            Some(Some(ty)) if self.early.is_some() => CoreExpr::Cast {
+                                expr: Box::new(value),
+                                target_type: ty.clone(),
+                            },
+                            _ => value,
+                        };
+                        CoreLetBinding {
+                            pattern: CorePattern::Var(name),
+                            value,
+                        }
                     })
                     .collect();
                 self.rewrite(&CoreExpr::Let { bindings, body }, callables)
@@ -560,10 +726,12 @@ impl StaticCallableNormalizer<'_> {
         }
         let mut renames = HashMap::new();
         for capture in captures {
-            let fresh = format!(
-                "$native_closure_capture_{}_{}",
-                self.capture_ordinal, capture
-            );
+            let prefix = if self.early.is_some() {
+                "$native_local_capture"
+            } else {
+                "$native_closure_capture"
+            };
+            let fresh = format!("{prefix}_{}_{}", self.capture_ordinal, capture);
             self.capture_ordinal = self.capture_ordinal.saturating_add(1);
             bindings.push(CoreLetBinding {
                 pattern: CorePattern::Var(fresh.clone()),

@@ -60,7 +60,7 @@ use native_packages::{
     canonicalize_native_package_types, lower_compiler_native_declarations, native_handle_layouts,
     native_package_aliases, native_transparent_record_layouts,
 };
-use normalization::{normalize_dynamic_callable_aliases, normalize_static_callables};
+use normalization::normalize_dynamic_callable_aliases;
 use remote_calls::{normalize_remote_calls, RemoteCallPhase};
 
 #[derive(Clone, Copy)]
@@ -286,6 +286,15 @@ impl NativeModule {
         // Resolve source receiver names before overloads rename their declarations.
         // Otherwise a method sharing a name with a free function loses its target.
         normalize_application_remote_calls(&mut normalized_cores, true);
+        let mut specialization_budget =
+            super::specialization_budget::SpecializationBudget::default();
+        // A lexical call can be the only source of types for the body of
+        // a stored lambda. Expose that binding before resolving its receivers,
+        // generic applications and consumers of the call result.
+        let mut local_calls = super::static_callable::LocalExpansions::default();
+        for core in &mut normalized_cores {
+            local_calls.expose(core, &mut specialization_budget)?;
+        }
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         let deferred_overloads = overloads::resolve_typed_overloads(&mut normalized_cores)?;
         timings.mark("early-calls-receivers-and-overloads");
@@ -308,8 +317,6 @@ impl NativeModule {
             &mut normalized_cores,
         )?;
         timings.mark("early-collection-specialization");
-        let mut specialization_budget =
-            super::specialization_budget::SpecializationBudget::default();
         let comprehension_templates =
             super::generic_specialization::application_callable_templates(&normalized_cores);
         let template_types = super::template_values::application_types(&normalized_cores);
@@ -426,7 +433,7 @@ impl NativeModule {
         normalize_application_remote_calls(&mut normalized_cores, false);
         timings.mark("first-remote-call-normalization");
         for core in &mut normalized_cores {
-            normalize_static_callables(core, &mut specialization_budget)?;
+            local_calls.finish(core, &mut specialization_budget)?;
             normalize_dynamic_callable_aliases(core);
         }
         timings.mark("static-callable-normalization");

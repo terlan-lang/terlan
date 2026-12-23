@@ -33,11 +33,11 @@ crates/terlan/src/compiler/accelerator.rs	implementation	910	900	1000	compiler-s
 crates/terlan/src/compiler/accelerator/ir.rs	implementation	925	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/hir/interface_conversion.rs	implementation	920	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/application/lowering.rs	implementation	996	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	implementation	924	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	implementation	927	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/constructors.rs	implementation	976	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/control.rs	implementation	977	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/function.rs	implementation	917	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	992	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	982	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/list_comprehension.rs	implementation	916	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/self_host_adapter.rs	implementation	961	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/self_host_adapter/expressions.rs	implementation	989	900	1000	compiler-structure	0.0.9

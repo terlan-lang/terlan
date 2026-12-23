@@ -8,30 +8,39 @@ impl CallableTemplates {
         template: &CoreFunction,
         substitution: &mut HashMap<String, CoreType>,
     ) {
-        for bound in &template.generic_bounds {
+        self.refine_bound_arguments(
+            &template.name,
+            &template.generic_params,
+            &template.generic_bounds,
+            substitution,
+        );
+    }
+
+    /// Overload resolution runs before specialization and needs the same
+    /// output witnesses. Only the signature participates in this operation.
+    pub(in crate::compiler::native_ir) fn refine_bound_arguments(
+        &self,
+        name: &str,
+        generics: &[String],
+        bounds: &[CoreType],
+        substitution: &mut HashMap<String, CoreType>,
+    ) {
+        for bound in bounds {
             let CoreType::Apply { constructor, .. } = bound else {
                 continue;
             };
             if constructor == js_binding_registry::METHOD_APPLICATION_BOUND {
-                let required = substitute(bound, &template.generic_params, substitution);
-                refine_typescript_application(&required, &template.generic_params, substitution);
+                let required = substitute(bound, generics, substitution);
+                refine_typescript_application(&required, generics, substitution);
                 continue;
             }
             if RecordFieldBound::from_canonical_name(constructor).is_some() {
-                let module = template
-                    .name
-                    .rsplit_once('.')
-                    .map_or("", |(module, _)| module);
-                refine_record_field_bound(
-                    bound,
-                    &template.generic_params,
-                    substitution,
-                    |shape, key, kind| {
-                        declared_record_field_type(shape, key, kind)
-                            .map(|value| self.resolve_declared_alias(value))
-                            .or_else(|| self.field_type(shape, key, module))
-                    },
-                );
+                let module = name.rsplit_once('.').map_or("", |(module, _)| module);
+                refine_record_field_bound(bound, generics, substitution, |shape, key, kind| {
+                    declared_record_field_type(shape, key, kind)
+                        .map(|value| self.resolve_declared_alias(value))
+                        .or_else(|| self.field_type(shape, key, module))
+                });
                 continue;
             }
             // An empty collection supplies no element witness. Keep that
@@ -40,9 +49,9 @@ impl CallableTemplates {
                 if values.values().any(|ty| matches!(ty, CoreType::Never)) {
                     let mut concrete = values.clone();
                     concrete.retain(|_, ty| !matches!(ty, CoreType::Never));
-                    substitute(bound, &template.generic_params, &concrete)
+                    substitute(bound, generics, &concrete)
                 } else {
-                    substitute(bound, &template.generic_params, values)
+                    substitute(bound, generics, values)
                 }
             };
             let required = known(substitution);
@@ -60,9 +69,10 @@ impl CallableTemplates {
                 if let (Some(position), CoreType::Apply { args, .. }) =
                     (candidate.receiver_position, &required)
                 {
-                    if args.get(position).is_none_or(|owner| {
-                        contains_generic_parameter(owner, &template.generic_params)
-                    }) {
+                    if args
+                        .get(position)
+                        .is_none_or(|owner| contains_generic_parameter(owner, generics))
+                    {
                         continue;
                     }
                 }
@@ -86,8 +96,7 @@ impl CallableTemplates {
                     // Output-only caller binders do not constrain provider
                     // instantiation. The second unification fills them from
                     // the fully instantiated provider head.
-                    let unresolved = template
-                        .generic_params
+                    let unresolved = generics
                         .iter()
                         .filter(|parameter| {
                             matches!(substitution.get(*parameter), None | Some(CoreType::Never))
@@ -95,8 +104,7 @@ impl CallableTemplates {
                         .cloned()
                         .map(|parameter| (parameter, CoreType::Never))
                         .collect();
-                    let candidate_required =
-                        substitute(&required, &template.generic_params, &unresolved);
+                    let candidate_required = substitute(&required, generics, &unresolved);
                     let mut candidate_values = HashMap::new();
                     if unify(
                         &fresh_instance,
@@ -120,13 +128,18 @@ impl CallableTemplates {
                 // variant. A failed or ambiguous candidate cannot affect its peers.
                 let widened = reconcile_variant_inputs(bound, &instantiated, &mut trial)
                     .then(|| known(&trial));
-                if unify(
-                    widened.as_ref().unwrap_or(&required),
-                    &instantiated,
-                    &template.generic_params,
-                    &mut trial,
-                )
-                .is_ok()
+                // Explicit source arguments may describe open payloads.
+                // Keep their binders visible when a concrete implementation
+                // supplies checked storage, so unification can refine the
+                // output as well as the receiver.
+                let required = if instantiated
+                    .any_type(crate::compiler::native_ir::dynamic_return::is_scalar_storage)
+                {
+                    bound
+                } else {
+                    widened.as_ref().unwrap_or(&required)
+                };
+                if unify(required, &instantiated, generics, &mut trial).is_ok()
                     && !refinements.iter().any(|existing| existing == &trial)
                 {
                     refinements.push(trial);

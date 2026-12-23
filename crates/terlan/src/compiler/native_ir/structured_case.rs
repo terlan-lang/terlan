@@ -56,7 +56,7 @@ use tagged_union::{
 pub(super) use type_support::{
     bind_pattern_types, canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
     canonical_control_type, canonical_scrutinee_type, control_type_covers,
-    control_types_equivalent, merge_control_types,
+    control_types_equivalent, is_tagged_variant, merge_control_types,
 };
 use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
