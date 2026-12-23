@@ -1,5 +1,6 @@
 // Shared-join lowering for short-circuited suspending calls.
 use super::*;
+use crate::compiler::native_ir::NativeType;
 
 pub(super) fn lower_gated_prepared_call(
     mut region: CallRegion,
@@ -138,7 +139,7 @@ pub(super) fn lower_gated_prepared_call(
         };
         let call_result_type = call_result_core_type
             .as_ref()
-            .and_then(|ty| super::super::native_type(Some(ty), &ty.contract_text()))
+            .and_then(NativeType::from_core)
             .or_else(|| match &region.target {
                 CallTarget::Direct(function) => function_types
                     .get(&(function.clone(), region.args.len()))
@@ -235,9 +236,9 @@ pub(super) fn lower_gated_prepared_call(
             function_types,
             constructors,
         );
-        let typed_result = result_core_type.as_ref().and_then(|ty| {
-            super::super::native_type_with_constructors(Some(ty), &ty.contract_text(), constructors)
-        });
+        let typed_result = result_core_type
+            .as_ref()
+            .and_then(|ty| NativeType::from_core_with_constructors(ty, constructors));
         let result_type = if let Some(typed_result) = typed_result {
             typed_result
         } else {

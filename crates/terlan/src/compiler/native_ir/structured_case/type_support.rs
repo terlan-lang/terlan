@@ -15,8 +15,7 @@ use crate::terlan_typeck::{
 };
 
 use super::super::{
-    expression::infer_core_binary_type, native_type, NativeConstructorLayouts, NativeExpr,
-    NativeType,
+    expression::infer_core_binary_type, NativeConstructorLayouts, NativeExpr, NativeType,
 };
 pub(super) use super::type_disjoint::type_excludes_pattern;
 
@@ -26,7 +25,7 @@ mod applied_identity;
 pub(super) fn native_core_type(
     ty: &CoreType,
 ) -> Result<NativeType, crate::compiler::native_ir::NativeIrError> {
-    Ok(native_type(Some(ty), &ty.contract_text()).ok_or_else(|| {
+    Ok(NativeType::from_core(ty).ok_or_else(|| {
         format!(
             "error[native_ir.structured_pattern_type]: unsupported `{}`",
             ty.contract_text()

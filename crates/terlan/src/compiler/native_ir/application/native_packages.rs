@@ -1,5 +1,6 @@
 //! Native-package declarations, aliases, and opaque handle layouts.
 
+use crate::compiler::native_ir::NativeType;
 use std::collections::{HashMap, HashSet};
 
 use crate::terlan_syntax::span::Span;
@@ -703,7 +704,7 @@ pub(super) fn native_transparent_record_layouts(
             let fields = fields
                 .iter()
                 .map(|field| {
-                    super::super::native_type(Some(&field.ty), &field.ty.contract_text())
+                    NativeType::from_core(&field.ty)
                         .ok_or_else(|| {
                             format!(
                                 "error[native_ir.native_record_layout_type]: unsupported field `{}`",

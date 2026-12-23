@@ -1,5 +1,6 @@
 //! Concrete structural-union layouts retained after transparent alias expansion.
 
+use crate::compiler::native_ir::NativeType;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -7,8 +8,8 @@ use crate::runtime::native_image::managed::{encode_aggregate_layout, ManagedAggr
 use crate::terlan_typeck::{CoreTupleTypeElem, CoreType};
 
 use super::{
-    canonical_structural_field_name, managed_field_type, native_type,
-    structural_constructor_fields, NativeConstructorLayout, NativeConstructorLayouts,
+    canonical_structural_field_name, managed_field_type, structural_constructor_fields,
+    NativeConstructorLayout, NativeConstructorLayouts,
 };
 use crate::compiler::native_ir::expression::managed_semantic_contract;
 
@@ -75,7 +76,7 @@ fn install_variant_layouts(
         );
     }
     let canonical = managed_semantic_contract(identity);
-    let result = native_type(Some(identity), &identity.contract_text()).ok_or_else(|| {
+    let result = NativeType::from_core(identity).ok_or_else(|| {
         format!(
             "error[native_ir.structural_registry_type]: `{}` has no native representation",
             identity.contract_text()
@@ -115,7 +116,7 @@ fn install_variant_layouts(
         }
         let parameters = fields
             .iter()
-            .map(|(_, field)| native_type(Some(field), &field.contract_text()))
+            .map(|(_, field)| NativeType::from_core(field))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| {
                 format!(
@@ -218,8 +219,7 @@ fn install_root_layouts(
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
     if crate::compiler::native_ir::union_values::is_boxed(ty) {
-        let result = native_type(Some(ty), &ty.contract_text())
-            .ok_or("closed union has no native identity")?;
+        let result = NativeType::from_core(ty).ok_or("closed union has no native identity")?;
         let canonical = managed_semantic_contract(ty);
         for (index, (kind, descriptor)) in crate::compiler::native_ir::union_values::layouts(ty)?
             .into_iter()

@@ -460,13 +460,12 @@ pub(super) fn lower_structural_constructor_call(
             let field_type = match element {
                 CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
             };
-            let expected =
-                native_type(Some(field_type), &field_type.contract_text()).ok_or_else(|| {
-                    format!(
-                        "error[native_ir.structural_constructor_type]: unsupported `{}`",
-                        field_type.contract_text()
-                    )
-                })?;
+            let expected = NativeType::from_core(field_type).ok_or_else(|| {
+                format!(
+                    "error[native_ir.structural_constructor_type]: unsupported `{}`",
+                    field_type.contract_text()
+                )
+            })?;
             let (field, actual) = lower_field(argument, field_type)?;
             if actual != expected {
                 return Err(format!(
@@ -507,13 +506,12 @@ pub(super) fn lower_structural_constructor_call(
     let mut lowered = Vec::with_capacity(fields.len());
     let mut descriptor_fields = Vec::with_capacity(fields.len());
     for (index, (argument, (field_name, field_type))) in args.iter().zip(&fields).enumerate() {
-        let expected =
-            native_type(Some(field_type), &field_type.contract_text()).ok_or_else(|| {
-                format!(
-                    "error[native_ir.structural_constructor_type]: unsupported `{}`",
-                    field_type.contract_text()
-                )
-            })?;
+        let expected = NativeType::from_core(field_type).ok_or_else(|| {
+            format!(
+                "error[native_ir.structural_constructor_type]: unsupported `{}`",
+                field_type.contract_text()
+            )
+        })?;
         let (field, actual) =
             if let Some(field) = lower_zero_field_managed_variant(argument, expected, layouts)? {
                 (field, expected)

@@ -438,10 +438,7 @@ pub(in crate::compiler::native_ir) fn lower_yield_region(
                 function_types,
                 constructors,
             )
-            .or_else(|| {
-                core.as_ref()
-                    .and_then(|ty| native_type(Some(ty), &ty.contract_text()))
-            })
+            .or_else(|| core.as_ref().and_then(NativeType::from_core))
             .ok_or_else(|| {
                 format!(
                     "error[native_ir.yield_type]: cannot infer captured scalar `{}`",
@@ -724,7 +721,7 @@ fn lower_transition_arguments(
                 variable_core_types,
                 environment.function_core_types,
             )
-            .and_then(|core_type| native_type(Some(&core_type), &core_type.contract_text()))
+            .and_then(|core_type| NativeType::from_core(&core_type))
         })
         .ok_or_else(|| {
             format!(

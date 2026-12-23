@@ -204,3 +204,21 @@ fn sql_payloads_keep_their_kind_even_when_the_text_is_a_keyword() {
         assert_eq!(&source[body.start..body.end], payload);
     }
 }
+
+#[test]
+fn prepared_lexical_rules_preserve_grammar_specific_matches_and_spans() {
+    use crate::ebnf_projection::{project_with_rules, LexicalRules};
+
+    let lower = "@lexical:LowerIdent";
+    let first = LexicalRules::compile([(lower, "alpha")]).unwrap();
+    let second = LexicalRules::compile([(lower, "beta")]).unwrap();
+    let source = "  alpha";
+    let project = |rules: &LexicalRules<'_>| project_with_rules(source, rules, |_| false);
+    assert_eq!(project(&first).unwrap()[0].terminal, lower);
+    assert_eq!(
+        project(&second).unwrap_err().span,
+        crate::span::Span::new(2, 7)
+    );
+    assert!(LexicalRules::compile([(lower, "(")]).is_err());
+    assert_eq!(project(&first).unwrap()[0].terminal, lower);
+}

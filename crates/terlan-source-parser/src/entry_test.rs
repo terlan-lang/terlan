@@ -271,3 +271,30 @@ fn shared_fragment_entries_preserve_trivia_and_eof_spans() {
         );
     }
 }
+
+#[test]
+fn generated_terminals_are_sorted_unique_and_resolve_to_their_tokens() {
+    assert!(TERMINALS.windows(2).all(|pair| pair[0].0 < pair[1].0));
+    for &(name, token) in TERMINALS {
+        assert_eq!(terminal(name), Some(token));
+    }
+    assert_eq!(terminal(""), None);
+    assert_eq!(terminal("@lexical:NotAToken"), None);
+}
+
+#[test]
+fn parallel_entry_points_keep_context_and_errors_local() {
+    let source = "annotation as {}.";
+    let expected = parse_source(source).unwrap();
+    let error = parse_expression("  1__2").unwrap_err();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                assert_eq!(parse_source(source).unwrap(), expected);
+                parse_expression("annotation as Int").unwrap();
+                parse_expression("value <- read(); value").unwrap();
+                assert_eq!(parse_expression("  1__2").unwrap_err(), error);
+            });
+        }
+    });
+}

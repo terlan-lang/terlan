@@ -24,7 +24,7 @@ pub(super) fn lower_plain(
     if matches!(expr, CoreExpr::If { .. }) {
         if let Some(expected) = core_expr_type(expr, core_types, function_core_types) {
             if matches!(
-                crate::compiler::native_ir::native_type(Some(&expected), &expected.contract_text(),),
+                NativeType::from_core(&expected),
                 Some(NativeType::ManagedRef(_))
             ) {
                 return super::lowering::lower_lexical_expr_as(

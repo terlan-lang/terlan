@@ -11,8 +11,8 @@ use crate::runtime::native_image::managed::{
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
 use super::{
-    infer_native_type_with_constructors, lower_expr_with_constructors, native_type,
-    NativeConstructorLayouts, NativeExpr, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
 pub(super) fn lower_list_intrinsic(
@@ -62,7 +62,7 @@ pub(super) fn lower_list_intrinsic(
             })
             .collect::<Result<Vec<_>, _>>()?;
         let result_is_reference = matches!(
-            native_type(Some(&call.return_type), &call.return_type.contract_text()),
+            NativeType::from_core(&call.return_type),
             Some(NativeType::ManagedRef(_))
         );
         return Ok(NativeExpr::ManagedOperation {
@@ -171,7 +171,7 @@ pub(super) fn infer_list_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nati
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListIsEmpty) => Some(NativeType::Bool),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListLength) => Some(NativeType::Int),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListGet) => {
-            native_type(Some(&call.return_type), &call.return_type.contract_text())
+            NativeType::from_core(&call.return_type)
         }
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::ListNew
@@ -182,7 +182,7 @@ pub(super) fn infer_list_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nati
             | CorePrimitiveIntrinsic::ListIterator
             | CorePrimitiveIntrinsic::ListPush
             | CorePrimitiveIntrinsic::ListClear,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
 }
@@ -190,7 +190,7 @@ pub(super) fn infer_list_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nati
 fn managed_semantic_from_type(
     ty: &crate::terlan_typeck::CoreType,
 ) -> Result<SemanticTypeId, String> {
-    let NativeType::ManagedRef(semantic) = native_type(Some(ty), &ty.contract_text())
+    let NativeType::ManagedRef(semantic) = NativeType::from_core(ty)
         .ok_or_else(|| "error[native_ir.list_intrinsic]: unsupported managed result".to_string())?
     else {
         return Err("error[native_ir.list_intrinsic]: result is not managed".to_string());

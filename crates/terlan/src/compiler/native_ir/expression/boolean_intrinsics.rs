@@ -9,9 +9,7 @@ use crate::runtime::native_image::managed::{
 use crate::terlan_typeck::{CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
 use super::super::{call_composition::rebase_callee_locals, collection_values::lower_typed_value};
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 #[cfg(test)]
 #[path = "boolean_intrinsics_test.rs"]
@@ -122,7 +120,7 @@ pub(super) fn infer_boolean_intrinsic_type(call: &CoreIntrinsicCall) -> Option<N
             Some(NativeType::StringRef)
         }
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::BoolFromString) => {
-            native_type(Some(&call.return_type), &call.return_type.contract_text())
+            NativeType::from_core(&call.return_type)
         }
         _ => None,
     }

@@ -97,10 +97,7 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                     .or_else(|| {
                         core_expr_type(&binding.value, &local_core_types, function_core_types)
                             .and_then(|ty| {
-                                crate::compiler::native_ir::native_type(
-                                    Some(&ty),
-                                    &ty.contract_text(),
-                                )
+                                NativeType::from_core(&ty)
                             })
                     })
                     .ok_or_else(|| {
@@ -135,10 +132,7 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                 infer_native_type_with_constructors(scrutinee, types, function_types, constructors)
                     .or_else(|| {
                         core_expr_type(scrutinee, core_types, function_core_types).and_then(|ty| {
-                            crate::compiler::native_ir::native_type(
-                                Some(&ty),
-                                &ty.contract_text(),
-                            )
+                            NativeType::from_core(&ty)
                         })
                     })
                     .ok_or_else(|| {

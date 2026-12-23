@@ -1,6 +1,7 @@
 //! Checked collection-schema inventory for direct AOT images.
 
 use crate::compiler::native_ir::standard_abi;
+use crate::compiler::native_ir::NativeType;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -14,7 +15,6 @@ use crate::terlan_typeck::{
 use super::{
     constructors::managed_field_type,
     expression::{managed_semantic_contract, normalize_recursive_managed_type},
-    native_type,
 };
 
 /// Encodes every concrete List, Map, and Set schema reachable from checked types.
@@ -425,7 +425,7 @@ fn transparent_reference_variants(ty: &CoreType) -> Result<Vec<SemanticTypeId>, 
     };
     let mut semantics = Vec::with_capacity(variants.len());
     for variant in variants {
-        let Some(native) = native_type(Some(variant), &variant.contract_text()) else {
+        let Some(native) = NativeType::from_core(variant) else {
             return Ok(Vec::new());
         };
         let ManagedFieldType::Reference(semantic) = managed_field_type(native)? else {
@@ -440,7 +440,7 @@ fn transparent_reference_variants(ty: &CoreType) -> Result<Vec<SemanticTypeId>, 
         )
     }) {
         let fixpoint = CoreType::List(Box::new(ty.clone()));
-        let native = native_type(Some(&fixpoint), &fixpoint.contract_text()).ok_or_else(|| {
+        let native = NativeType::from_core(&fixpoint).ok_or_else(|| {
             "error[native_ir.collection_type]: recursive union fixpoint is not native".to_string()
         })?;
         let ManagedFieldType::Reference(semantic) = managed_field_type(native)? else {
@@ -488,7 +488,7 @@ fn insert_set(
 
 /// Converts one concrete collection slot through the canonical NativeIR type map.
 fn collection_field_type(ty: &CoreType) -> Result<ManagedFieldType, String> {
-    native_type(Some(ty), &ty.contract_text())
+    NativeType::from_core(ty)
         .ok_or_else(|| {
             format!(
                 "error[native_ir.collection_type]: `{}` is not a concrete managed collection field",

@@ -10,16 +10,12 @@ use crate::runtime::native_image::managed::{
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
 use super::super::aggregate_types::memory_layout_descriptor;
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 /// Returns the native result type for one memory intrinsic.
 pub(super) fn infer_memory_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
     match &call.id {
-        CoreIntrinsicId::MemoryLayoutOf(_) => {
-            native_type(Some(&call.return_type), &call.return_type.contract_text())
-        }
+        CoreIntrinsicId::MemoryLayoutOf(_) => NativeType::from_core(&call.return_type),
         CoreIntrinsicId::MemoryShallowSize(_) | CoreIntrinsicId::MemoryRetainedSize(_) => {
             Some(NativeType::Int)
         }
@@ -201,7 +197,7 @@ fn lower_layout_of(
 
 /// Computes the selected target's direct value representation.
 fn representation_layout(value_type: &CoreType) -> Result<RepresentationLayout, String> {
-    let native = native_type(Some(value_type), &value_type.contract_text()).ok_or_else(|| {
+    let native = NativeType::from_core(value_type).ok_or_else(|| {
         format!(
             "error[native_ir.memory_type]: `{}` has no admitted physical representation",
             value_type.contract_text()

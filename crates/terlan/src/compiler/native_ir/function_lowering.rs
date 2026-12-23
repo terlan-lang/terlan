@@ -239,9 +239,9 @@ pub(super) fn lower_native_function_with_callables(
         .then(|| native_return_type_with_constructors(function, constructors))
         .flatten()
         .or_else(|| {
-            inferred_dynamic_return.as_ref().and_then(|ty| {
-                native_type_with_constructors(Some(ty), &ty.contract_text(), constructors)
-            })
+            inferred_dynamic_return
+                .as_ref()
+                .and_then(|ty| NativeType::from_core_with_constructors(ty, constructors))
         })
         .ok_or_else(|| native_error(function, "has an unsupported return type"))?;
     let boundary_return_type = declared_return

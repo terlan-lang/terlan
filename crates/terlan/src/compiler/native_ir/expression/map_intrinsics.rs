@@ -15,8 +15,8 @@ use crate::terlan_typeck::{
 };
 
 use super::{
-    infer_native_type_with_constructors, lower_expr_with_constructors, native_type,
-    NativeConstructorLayouts, NativeExpr, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
 pub(super) fn infer_map_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
@@ -34,7 +34,7 @@ pub(super) fn infer_map_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nativ
             | CorePrimitiveIntrinsic::MapPut
             | CorePrimitiveIntrinsic::MapRemove
             | CorePrimitiveIntrinsic::MapClear,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
 }
@@ -177,7 +177,7 @@ fn map_semantic(
 }
 
 fn managed_semantic(ty: &CoreType) -> Result<SemanticTypeId, String> {
-    let NativeType::ManagedRef(semantic) = native_type(Some(ty), &ty.contract_text())
+    let NativeType::ManagedRef(semantic) = NativeType::from_core(ty)
         .ok_or_else(|| "error[native_ir.map_intrinsic]: unsupported managed type".to_string())?
     else {
         return Err("error[native_ir.map_intrinsic]: type is not managed".to_string());

@@ -9,8 +9,7 @@ use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreType};
 use super::transitions::is_process_transition;
 use super::{
     closure_conversion::NativeCallableShape, infer_native_type_with_constructors,
-    lower_expr_with_constructors, native_type_with_constructors, NativeConstructorLayouts,
-    NativeExpr, NativeType,
+    lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType,
 };
 
 use super::call_composition::DynamicCallSignature;
@@ -275,9 +274,7 @@ impl DynamicCallSignature {
         return_type: &CoreType,
         constructors: &NativeConstructorLayouts,
     ) -> Result<Self, &'static str> {
-        let resolve = |ty: &CoreType| {
-            native_type_with_constructors(Some(ty), &ty.contract_text(), constructors)
-        };
+        let resolve = |ty: &CoreType| NativeType::from_core_with_constructors(ty, constructors);
         let parameters = params
             .iter()
             .map(resolve)

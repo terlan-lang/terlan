@@ -13,7 +13,6 @@ use crate::terlan_typeck::{
 };
 
 use super::empty_list_values::at_boundary as adapt_empty_list;
-use super::native_type_with_constructors as native_type;
 use super::{
     infer_native_type_with_constructors, lower_expr_with_constructors, NativeConstructorLayouts,
     NativeExpr, NativeType,
@@ -171,12 +170,8 @@ fn lower_boundary_collection_value_with_recursive_element(
         );
     }
     if let CoreExpr::Cast { expr, target_type } = body {
-        let expected_native = native_type(Some(expected), &expected.contract_text(), constructors);
-        let target_native = native_type(
-            Some(target_type),
-            &target_type.contract_text(),
-            constructors,
-        );
+        let expected_native = NativeType::from_core_with_constructors(expected, constructors);
+        let target_native = NativeType::from_core_with_constructors(target_type, constructors);
         if target_type == expected
             || super::structured_case::control_types_equivalent(target_type, expected)
             || expected_native == target_native
@@ -207,7 +202,7 @@ fn lower_boundary_collection_value_with_recursive_element(
         )
         .map_err(String::from);
     }
-    if let Some(ty) = native_type(Some(expected), &expected.contract_text(), constructors) {
+    if let Some(ty) = NativeType::from_core_with_constructors(expected, constructors) {
         if let Some(value) =
             super::constructors::lower_zero_field_managed_variant(body, ty, constructors)?
         {
@@ -252,7 +247,7 @@ fn lower_boundary_collection_value_with_recursive_element(
         (CoreType::Union(variants), _) => projected_tuple(
             variants,
             body,
-            native_type(Some(expected), &expected.contract_text(), constructors),
+            NativeType::from_core_with_constructors(expected, constructors),
             Some(constructors),
             |producer| {
                 infer_native_type_with_constructors(
@@ -281,7 +276,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             .enumerate()
             .map(|(index, element)| {
                 let ty = constructors.payload_type(tuple_element_type(element));
-                native_type(Some(ty), &ty.contract_text(), constructors)
+                NativeType::from_core_with_constructors(ty, constructors)
                     .ok_or_else(|| {
                         format!(
                             "error[native_ir.union_value_type]: unsupported union field `{}`",
@@ -371,7 +366,7 @@ fn lower_boundary_collection_value_with_recursive_element(
                     .skip(1)
                     .map(|(offset, element)| {
                         let ty = constructors.payload_type(tuple_element_type(element));
-                        let native = native_type(Some(ty), &ty.contract_text(), constructors)
+                        let native = NativeType::from_core_with_constructors(ty, constructors)
                             .ok_or_else(|| {
                                 format!(
                                     "error[native_ir.union_value_type]: unsupported union field {}",
@@ -414,7 +409,7 @@ fn lower_boundary_collection_value_with_recursive_element(
         let fields = element_types
             .iter()
             .map(|ty| {
-                native_type(Some(ty), &ty.contract_text(), constructors)
+                NativeType::from_core_with_constructors(ty, constructors)
                     .ok_or_else(|| {
                         format!(
                             "error[native_ir.tuple_value_type]: unsupported tuple field `{}`",
@@ -688,10 +683,9 @@ pub(super) fn projected_tuple<'a>(
     let NativeType::ManagedRef(semantic) = actual? else {
         return None;
     };
-    let raw_type = |ty: &CoreType| super::expression::native_type(Some(ty), &ty.contract_text());
     // A checked tuple witness identifies its physical storage including field
     // names. Only top-level labels may differ. Each payload keeps its own ABI.
-    let source = witness.filter(|ty| raw_type(ty) == actual);
+    let source = witness.filter(|ty| NativeType::from_core(ty) == actual);
     let mut matching = variants.iter().filter_map(|variant| {
         let CoreType::Tuple(elements) = variant else {
             return None;
@@ -705,11 +699,11 @@ pub(super) fn projected_tuple<'a>(
             };
             super::structured_case::control_types_equivalent(variant, ty)
                 && items.iter().zip(elements).all(|(left, right)| {
-                    let left = raw_type(tuple_element_type(left));
-                    left.is_some() && left == raw_type(tuple_element_type(right))
+                    let left = NativeType::from_core(tuple_element_type(left));
+                    left.is_some() && left == NativeType::from_core(tuple_element_type(right))
                 })
         });
-        if labels_only || raw_type(variant) == actual {
+        if labels_only || NativeType::from_core(variant) == actual {
             return Some(tag.as_str());
         }
         // A constructor stored in a local can lose its outer field labels.
@@ -727,7 +721,7 @@ pub(super) fn projected_tuple<'a>(
                 })
                 .collect(),
         );
-        (raw_type(&positional) == actual).then_some(tag.as_str())
+        (NativeType::from_core(&positional) == actual).then_some(tag.as_str())
     });
     let tag = matching.next()?;
     let same_tag = |ty: &&CoreType| {

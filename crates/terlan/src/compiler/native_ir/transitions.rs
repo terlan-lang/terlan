@@ -80,14 +80,12 @@ pub(super) fn process_transition(
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessReceiveAtom) => {
             typed_receive_transition(call, NativeType::Atom)
         }
-        CoreIntrinsicId::VmProcessSendMessage(value_type) => typed_send_transition(
-            call,
-            native_type(Some(value_type), &value_type.contract_text())?,
-        ),
-        CoreIntrinsicId::VmProcessReceiveMessage(value_type) => typed_receive_transition(
-            call,
-            native_type(Some(value_type), &value_type.contract_text())?,
-        ),
+        CoreIntrinsicId::VmProcessSendMessage(value_type) => {
+            typed_send_transition(call, NativeType::from_core(value_type)?)
+        }
+        CoreIntrinsicId::VmProcessReceiveMessage(value_type) => {
+            typed_receive_transition(call, NativeType::from_core(value_type)?)
+        }
         CoreIntrinsicId::VmProcessCurrent(_) if call.args.is_empty() => Some((
             NativeTransitionOperation::Identity,
             Vec::new(),
@@ -271,10 +269,10 @@ fn native_operation_transition(
         return None;
     }
     let operation = super::json_read::operation(operation, &call.return_type)?;
-    let result = native_type(Some(&call.return_type), &call.return_type.contract_text())?;
+    let result = NativeType::from_core(&call.return_type)?;
     let parameter_native_types = parameter_types
         .iter()
-        .map(|ty| native_type(Some(ty), &ty.contract_text()))
+        .map(NativeType::from_core)
         .collect::<Option<Vec<_>>>()?;
     let alternatives = parameter_types
         .iter()
@@ -289,7 +287,7 @@ fn native_operation_transition(
             {
                 variants
                     .iter()
-                    .map(|variant| native_type(Some(variant), &variant.contract_text()))
+                    .map(NativeType::from_core)
                     .collect::<Option<Vec<_>>>()
             }
             _ => Some(Vec::new()),
@@ -429,7 +427,7 @@ fn fixed_transition(
     arity: usize,
     capability: Option<&CoreRuntimeCapability>,
 ) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
-    let result = native_type(Some(&call.return_type), &call.return_type.contract_text())?;
+    let result = NativeType::from_core(&call.return_type)?;
     (call.args.len() == arity).then(|| {
         let mut arguments = vec![CoreExpr::Int(tag)];
         arguments.extend(typed_transition_metadata(result));

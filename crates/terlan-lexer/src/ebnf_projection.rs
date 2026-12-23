@@ -41,16 +41,43 @@ pub fn project(
     terminals: &[&str],
     lexical_rules: &[(&str, &str)],
 ) -> Result<Vec<ProjectedToken>, ProjectionError> {
-    let patterns = lexical_rules
-        .iter()
-        .map(|(name, pattern)| {
-            regex::Regex::new(&format!("\\A(?:{pattern})\\z"))
-                .map(|pattern| (*name, pattern))
-                .map_err(|error| {
-                    ProjectionError::new(format!("invalid lexical rule: {error}"), 0, 0)
-                })
-        })
-        .collect::<Result<std::collections::BTreeMap<_, _>, _>>()?;
+    let rules = LexicalRules::compile(lexical_rules.iter().copied())?;
+    project_with_rules(source, &rules, |name| terminals.contains(&name))
+}
+
+/// Anchored patterns for a single grammar. The generated parser can share
+/// these across files while grammar validation supplies independent rules.
+pub struct LexicalRules<'a>(std::collections::BTreeMap<&'a str, regex::Regex>);
+
+impl<'a> LexicalRules<'a> {
+    /// Compile before scanning, including rules unused by the current file.
+    pub fn compile(
+        rules: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<Self, ProjectionError> {
+        rules
+            .into_iter()
+            .map(|(name, pattern)| {
+                regex::Regex::new(&format!("\\A(?:{pattern})\\z"))
+                    .map(|pattern| (name, pattern))
+                    .map_err(|error| {
+                        ProjectionError::new(format!("invalid lexical rule: {error}"), 0, 0)
+                    })
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+}
+
+/// Project with a reusable grammar and the terminals allowed by this entry.
+pub fn project_with_rules(
+    source: &str,
+    rules: &LexicalRules<'_>,
+    has_terminal: impl Fn(&str) -> bool,
+) -> Result<Vec<ProjectedToken>, ProjectionError> {
+    let named_callables = has_terminal("@predicate:start of a named callable declaration");
+    let configuration = has_terminal("@predicate:start of a configuration declaration");
+    let annotations =
+        has_terminal("@predicate:annotation keyword introducing a schema declaration");
     let tokens = lex(source).map_err(|errors| {
         let error = errors
             .into_iter()
@@ -93,18 +120,14 @@ pub fn project(
             index += 1;
             continue;
         }
-        if terminals.contains(&"@predicate:start of a named callable declaration")
-            && callables.starts.binary_search(&index).is_ok()
-        {
+        if named_callables && callables.starts.binary_search(&index).is_ok() {
             result.push(ProjectedToken {
                 terminal: "@predicate:start of a named callable declaration".into(),
                 start: token.start,
                 end: token.start,
             });
         }
-        if terminals.contains(&"@predicate:start of a configuration declaration")
-            && configs.binary_search(&index).is_ok()
-        {
+        if configuration && configs.binary_search(&index).is_ok() {
             result.push(ProjectedToken {
                 terminal: "@predicate:start of a configuration declaration".into(),
                 start: token.start,
@@ -185,10 +208,7 @@ pub fn project(
             });
             index = close + 1;
             continue;
-        } else if terminals
-            .contains(&"@predicate:annotation keyword introducing a schema declaration")
-            && schemas.binary_search(&index).is_ok()
-        {
+        } else if annotations && schemas.binary_search(&index).is_ok() {
             "@predicate:annotation keyword introducing a schema declaration"
         } else if arrows.contains(&index) {
             "@predicate:arrow starting a typed function or constructor body"
@@ -246,7 +266,7 @@ pub fn project(
                 // SQL is a contextual introducer only for the balanced typed raw
                 // form; calls, bindings and declarations retain the identifier.
                 TokenKind::Atom if token.text == "sql" && projection::expression_raw_macro_end(&tokens, index).is_none() => "@lexical:LowerIdent",
-                TokenKind::Atom | TokenKind::Ident if terminals.contains(&token.text.as_str()) => &token.text,
+                TokenKind::Atom | TokenKind::Ident if has_terminal(&token.text) => &token.text,
                 TokenKind::Atom | TokenKind::Ident => "@lexical:LowerIdent",
                 TokenKind::Var if token.text == "Binary" && tokens.iter().enumerate().skip(index + 1)
                     .find(|(_, next)| !projection::is_trivia(&next.kind))
@@ -274,7 +294,7 @@ pub fn project(
             }
         };
         if name.starts_with("@lexical:") {
-            let pattern = patterns.get(name).ok_or_else(|| {
+            let pattern = rules.0.get(name).ok_or_else(|| {
                 ProjectionError::new("missing lexical contract", token.start, end)
             })?;
             if !pattern.is_match(&source[token.start..end]) {

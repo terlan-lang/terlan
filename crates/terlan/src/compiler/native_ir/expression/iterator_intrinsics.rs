@@ -6,8 +6,8 @@ use crate::runtime::native_image::managed::{encode_iterator_next_operation, Sema
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
 use super::{
-    infer_native_type_with_constructors, lower_expr_with_constructors, native_type,
-    NativeConstructorLayouts, NativeExpr, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
 pub(super) fn infer_iterator_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
@@ -15,7 +15,7 @@ pub(super) fn infer_iterator_intrinsic_type(call: &CoreIntrinsicCall) -> Option<
         call.id,
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IteratorNext)
     )
-    .then(|| native_type(Some(&call.return_type), &call.return_type.contract_text()))
+    .then(|| NativeType::from_core(&call.return_type))
     .flatten()
 }
 pub(super) fn lower_iterator_intrinsic(

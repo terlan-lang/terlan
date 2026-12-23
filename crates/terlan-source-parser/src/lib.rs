@@ -1,11 +1,13 @@
 //! Source recognition through the generated EBNF parser, including structured
 //! lexical islands. There is no dependency on the handwritten parser.
+use std::sync::LazyLock;
 use terlan_generated_parser::{
     canonical_program::SyntaxSpecParser,
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
 use terlan_grammar::Rule;
+use terlan_lexer::ebnf_projection::{project_with_rules, LexicalRules, ProjectionError};
 
 mod diagnostics;
 mod fragments;
@@ -13,54 +15,56 @@ pub use diagnostics::ParseError;
 type Result<T> = std::result::Result<T, ParseError>;
 type ParserToken = std::result::Result<(usize, Token, usize), String>;
 
+// The generated ABI lists terminals in lexical order. Lexical rules are
+// grammar-wide, while declaration predicates depend on the entry point.
+fn terminal(name: &str) -> Option<Token> {
+    TERMINALS
+        .binary_search_by_key(&name, |(label, _)| *label)
+        .ok()
+        .map(|index| TERMINALS[index].1)
+}
+
+static RULES: LazyLock<std::result::Result<LexicalRules<'static>, ProjectionError>> =
+    LazyLock::new(|| {
+        LexicalRules::compile(LEXICAL_RULES.iter().map(|(pattern, token)| {
+            let name = TERMINALS
+                .iter()
+                .find(|(_, candidate)| candidate == token)
+                .expect("generated lexical terminal")
+                .0;
+            (name, *pattern)
+        }))
+    });
+
 fn tokens(source: &str, offset: usize, declarations: bool) -> Result<Vec<ParserToken>> {
-    let names: Vec<_> = TERMINALS
-        .iter()
-        .map(|(name, _)| *name)
-        .filter(|name| {
-            declarations
-                || !matches!(
-                    *name,
-                    "@predicate:annotation keyword introducing a schema declaration"
-                        | "@predicate:start of a configuration declaration"
-                )
-        })
-        .collect();
-    let lexical: Vec<_> = LEXICAL_RULES
-        .iter()
-        .map(|(pattern, token)| {
-            (
-                TERMINALS
-                    .iter()
-                    .find(|(_, candidate)| candidate == token)
-                    .unwrap()
-                    .0,
-                *pattern,
-            )
-        })
-        .collect();
-    let projected =
-        terlan_lexer::ebnf_projection::project(source, &names, &lexical).map_err(|error| {
-            ParseError::new(
-                error.message,
-                offset + error.span.start,
-                offset + error.span.end,
-            )
-        })?;
+    let diagnostic = |error: ProjectionError| {
+        ParseError::new(
+            error.message,
+            offset + error.span.start,
+            offset + error.span.end,
+        )
+    };
+    let rules = RULES.as_ref().map_err(|error| diagnostic(error.clone()))?;
+    let projected = project_with_rules(source, rules, |name| {
+        (declarations
+            || !matches!(
+                name,
+                "@predicate:annotation keyword introducing a schema declaration"
+                    | "@predicate:start of a configuration declaration"
+            ))
+            && terminal(name).is_some()
+    })
+    .map_err(diagnostic)?;
     projected
         .into_iter()
         .map(|token| {
-            let value = TERMINALS
-                .iter()
-                .find(|(name, _)| *name == token.terminal)
-                .ok_or_else(|| {
-                    ParseError::new(
-                        "unsupported token",
-                        token.start + offset,
-                        token.end + offset,
-                    )
-                })?
-                .1;
+            let value = terminal(&token.terminal).ok_or_else(|| {
+                ParseError::new(
+                    "unsupported token",
+                    token.start + offset,
+                    token.end + offset,
+                )
+            })?;
             Ok(Ok((token.start + offset, value, token.end + offset)))
         })
         .collect()
@@ -99,30 +103,23 @@ pub fn parse_metadata(source: &str) -> Result<SyntaxNode> {
 fn parse_source_mode(source: &str, declarations: bool, marker: Option<&str>) -> Result<SyntaxNode> {
     let mut input = tokens(source, 0, declarations)?;
     if let Some(marker) = marker {
-        let token = TERMINALS
-            .iter()
-            .find(|(name, _)| *name == marker)
-            .ok_or_else(|| {
-                ParseError::new(
-                    "generated parser has no requested entry marker",
-                    0,
-                    source.len(),
-                )
-            })?
-            .1;
+        let token = terminal(marker).ok_or_else(|| {
+            ParseError::new(
+                "generated parser has no requested entry marker",
+                0,
+                source.len(),
+            )
+        })?;
         input.insert(0, Ok((0, token, 0)));
     }
-    let eof = TERMINALS
-        .iter()
-        .find(|(name, _)| *name == "@predicate:end of input after optional whitespace and comments")
+    let eof = terminal("@predicate:end of input after optional whitespace and comments")
         .ok_or_else(|| {
             ParseError::new(
                 "generated source parser has no EOF terminal",
                 0,
                 source.len(),
             )
-        })?
-        .1;
+        })?;
     let last_token_end = input
         .last()
         .and_then(|token| token.as_ref().ok())

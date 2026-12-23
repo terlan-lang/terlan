@@ -1,5 +1,6 @@
 //! Canonical managed layouts for structural product types at native boundaries.
 
+use crate::compiler::native_ir::NativeType;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -14,7 +15,6 @@ use crate::terlan_typeck::{
 use super::{
     constructors::{canonical_structural_field_name, managed_field_type},
     expression::managed_semantic_contract,
-    native_type,
 };
 
 // Expanded aliases can repeat the same large subtree hundreds of times.
@@ -99,7 +99,7 @@ pub(super) fn map_record_descriptor(
         fields
             .iter()
             .map(|field| {
-                native_type(Some(&field.value), &field.value.contract_text())
+                NativeType::from_core(&field.value)
                     .ok_or_else(|| {
                         format!(
                             "error[native_ir.map_record_layout_type]: unsupported field `{}`",
@@ -133,7 +133,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                     CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
                 })
                 .map(|ty| {
-                    native_type(Some(ty), &ty.contract_text())
+                    NativeType::from_core(ty)
                         .ok_or_else(|| {
                             format!(
                                 "error[native_ir.tuple_layout_type]: unsupported tuple field `{}`",
@@ -163,7 +163,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
         CoreType::Apply { constructor, args }
             if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
         {
-            let field_type = native_type(Some(&args[0]), &args[0].contract_text())
+            let field_type = NativeType::from_core(&args[0])
                 .ok_or_else(|| {
                     format!(
                         "error[native_ir.option_layout_type]: unsupported Option field `{}`",
@@ -197,7 +197,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
             let fields = [("Ok", "value", &args[0]), ("Err", "reason", &args[1])];
             let canonical = managed_semantic_contract(ty);
             for (discriminant, (variant, field_name, field)) in fields.into_iter().enumerate() {
-                let field_type = native_type(Some(field), &field.contract_text())
+                let field_type = NativeType::from_core(field)
                     .ok_or_else(|| {
                         format!(
                             "error[native_ir.result_layout_type]: unsupported Result field `{}`",
@@ -240,7 +240,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                         .iter()
                         .enumerate()
                         .map(|(index, (name, field))| {
-                            native_type(Some(field), &field.contract_text())
+                            NativeType::from_core(field)
                                 .ok_or_else(|| {
                                     format!(
                                         "error[native_ir.union_layout_type]: unsupported field `{}`",
@@ -283,7 +283,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                 fields
                     .iter()
                     .map(|field| {
-                        native_type(Some(&field.ty), &field.ty.contract_text())
+                        NativeType::from_core(&field.ty)
                             .ok_or_else(|| {
                                 format!(
                                     "error[native_ir.struct_layout_type]: unsupported field `{}`",

@@ -9,9 +9,7 @@ use crate::runtime::native_image::managed::{
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 pub(super) fn lower_integer_intrinsic(
     call: &CoreIntrinsicCall,
@@ -95,7 +93,7 @@ pub(super) fn infer_integer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<N
             | CorePrimitiveIntrinsic::IntFromStringBase
             | CorePrimitiveIntrinsic::IntCheckedMulDiv
             | CorePrimitiveIntrinsic::IntCheckedMulDivRound,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
 }
@@ -103,10 +101,8 @@ pub(super) fn infer_integer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<N
 fn option_semantic(
     call: &CoreIntrinsicCall,
 ) -> Result<crate::runtime::native_image::managed::SemanticTypeId, String> {
-    let NativeType::ManagedRef(semantic) =
-        native_type(Some(&call.return_type), &call.return_type.contract_text()).ok_or_else(
-            || "error[native_ir.int_intrinsic]: unsupported Option result".to_string(),
-        )?
+    let NativeType::ManagedRef(semantic) = NativeType::from_core(&call.return_type)
+        .ok_or_else(|| "error[native_ir.int_intrinsic]: unsupported Option result".to_string())?
     else {
         return Err("error[native_ir.int_intrinsic]: result is not managed".to_string());
     };

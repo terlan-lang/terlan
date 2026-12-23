@@ -1,8 +1,8 @@
 //! Checked field lowering and field-specific diagnostic translation.
 
 use super::{
-    infer_native_type_for_lowering, lower_expr_with_constructors, native_type,
-    NativeConstructorLayouts, NativeExpr, NativeType,
+    infer_native_type_for_lowering, lower_expr_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 use crate::terlan_typeck::{CoreExpr, CoreType};
 use std::collections::HashMap;
@@ -29,7 +29,7 @@ pub(super) fn lower_expected_field(
     type_error_code: &str,
     context: &ExpectedFieldContext<'_>,
 ) -> Result<(NativeExpr, NativeType), String> {
-    let expected_native = native_type(Some(expected), &expected.contract_text())
+    let expected_native = NativeType::from_core(expected)
         .ok_or_else(|| format!("error[{type_error_code}]: expected field type is not native"))?;
     let lowered = super::super::collection_values::try_lower_typed_value(
         field,

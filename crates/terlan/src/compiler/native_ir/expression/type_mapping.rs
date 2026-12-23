@@ -7,106 +7,114 @@ use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 use super::{scalar_types, NativeType};
 
 pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeType> {
-    if core.is_some_and(CoreType::contains_deferred) {
-        return None;
+    if let Some(core) = core {
+        return NativeType::from_core(core);
     }
-    match core {
-        // A Number whose scalar kind varies at runtime carries its checked
-        // Int or Float tag in the same envelope as existential values.
-        Some(CoreType::Number) => erased_reference(),
-        Some(CoreType::Named(name)) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
-            erased_reference()
+    match text {
+        "Unit" => Some(NativeType::Unit),
+        "Int" => Some(NativeType::Int),
+        "Float" => Some(NativeType::Float),
+        "Bool" => Some(NativeType::Bool),
+        "Atom" => Some(NativeType::Atom),
+        "String" => Some(NativeType::StringRef),
+        _ if standard_abi::bytes(text) => Some(NativeType::BytesRef),
+        _ if standard_abi::binary(text) => Some(NativeType::BinaryRef),
+        _ => None,
+    }
+}
+
+impl NativeType {
+    /// Resolve checked types without expanding a textual fallback. A fallback
+    /// is meaningful only when no Core type was supplied.
+    pub(in crate::compiler::native_ir) fn from_core(core: &CoreType) -> Option<Self> {
+        if core.contains_deferred() {
+            return None;
         }
-        Some(CoreType::Named(name)) if name == "Unit" => Some(NativeType::Unit),
-        Some(CoreType::AtomLiteral(name)) if matches!(name.as_str(), "Unit" | "unit") => {
-            Some(NativeType::Unit)
-        }
-        Some(CoreType::ValuedUnion { representation, .. }) => {
-            native_type(Some(representation), &representation.contract_text())
-        }
-        Some(CoreType::Int) => Some(NativeType::Int),
-        Some(CoreType::Float) => Some(NativeType::Float),
-        Some(CoreType::Bool) => Some(NativeType::Bool),
-        Some(CoreType::Atom | CoreType::AtomLiteral(_)) => Some(NativeType::Atom),
-        Some(CoreType::Union(variants))
-            if variants
-                .iter()
-                .all(|variant| matches!(variant, CoreType::Atom | CoreType::AtomLiteral(_))) =>
-        {
-            Some(NativeType::Atom)
-        }
-        Some(CoreType::String) => Some(NativeType::StringRef),
-        Some(CoreType::Binary) => Some(NativeType::BinaryRef),
-        // Never has no value constructor or aggregate layout. Its reference
-        // carrier lets empty collections retain a distinct checked schema;
-        // it does not turn an uninhabited element into an ordinary Unit value.
-        Some(core @ CoreType::Never) => managed_reference_type(core),
-        Some(CoreType::Arrow {
-            params,
-            return_type,
-        }) => {
-            let parameters = params
-                .iter()
-                .map(|ty| native_type(Some(ty), &ty.contract_text()).map(NativeType::boundary_type))
-                .collect::<Option<Vec<_>>>()?;
-            let result =
-                native_type(Some(return_type), &return_type.contract_text())?.boundary_type();
-            ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result])
-                .ok()
-                .map(NativeType::ManagedRef)
-        }
-        Some(CoreType::Named(name)) if standard_abi::bytes(name) => Some(NativeType::BytesRef),
-        Some(CoreType::Named(name)) if standard_abi::binary(name) => Some(NativeType::BinaryRef),
-        Some(CoreType::Apply { constructor, args })
-            if standard_abi::process_handle(constructor) && args.len() == 1 =>
-        {
-            Some(NativeType::Int)
-        }
-        Some(CoreType::Apply { constructor, args })
-            if standard_abi::message(constructor) && args.len() == 1 =>
-        {
-            native_type(Some(&args[0]), &args[0].contract_text())
-        }
-        Some(CoreType::Apply { constructor, args })
-            if standard_abi::iterator(constructor) && args.len() == 1 =>
-        {
-            let physical = CoreType::List(Box::new(args[0].clone()));
-            managed_reference_type(&physical)
-        }
-        Some(CoreType::Named(name)) if standard_abi::process_scalar(name) => Some(NativeType::Int),
-        Some(core @ CoreType::Named(_)) => managed_reference_type(core),
-        Some(
+        match core {
+            // A Number whose scalar kind varies at runtime carries its checked
+            // Int or Float tag in the same envelope as existential values.
+            CoreType::Number => erased_reference(),
+            CoreType::Named(name) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
+                erased_reference()
+            }
+            CoreType::Named(name) if name == "Unit" => Some(NativeType::Unit),
+            CoreType::AtomLiteral(name) if matches!(name.as_str(), "Unit" | "unit") => {
+                Some(NativeType::Unit)
+            }
+            CoreType::ValuedUnion { representation, .. } => NativeType::from_core(representation),
+            CoreType::Int => Some(NativeType::Int),
+            CoreType::Float => Some(NativeType::Float),
+            CoreType::Bool => Some(NativeType::Bool),
+            CoreType::Atom | CoreType::AtomLiteral(_) => Some(NativeType::Atom),
+            CoreType::Union(variants)
+                if variants.iter().all(|variant| {
+                    matches!(variant, CoreType::Atom | CoreType::AtomLiteral(_))
+                }) =>
+            {
+                Some(NativeType::Atom)
+            }
+            CoreType::String => Some(NativeType::StringRef),
+            CoreType::Binary => Some(NativeType::BinaryRef),
+            // Never has no value constructor or aggregate layout. Its reference
+            // carrier lets empty collections retain a distinct checked schema;
+            // it does not turn an uninhabited element into an ordinary Unit value.
+            core @ CoreType::Never => managed_reference_type(core),
+            CoreType::Arrow {
+                params,
+                return_type,
+            } => {
+                let parameters = params
+                    .iter()
+                    .map(|ty| NativeType::from_core(ty).map(NativeType::boundary_type))
+                    .collect::<Option<Vec<_>>>()?;
+                let result = NativeType::from_core(return_type)?.boundary_type();
+                ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result])
+                    .ok()
+                    .map(NativeType::ManagedRef)
+            }
+            CoreType::Named(name) if standard_abi::bytes(name) => Some(NativeType::BytesRef),
+            CoreType::Named(name) if standard_abi::binary(name) => Some(NativeType::BinaryRef),
+            CoreType::Apply { constructor, args }
+                if standard_abi::process_handle(constructor) && args.len() == 1 =>
+            {
+                Some(NativeType::Int)
+            }
+            CoreType::Apply { constructor, args }
+                if standard_abi::message(constructor) && args.len() == 1 =>
+            {
+                NativeType::from_core(&args[0])
+            }
+            CoreType::Apply { constructor, args }
+                if standard_abi::iterator(constructor) && args.len() == 1 =>
+            {
+                let physical = CoreType::List(Box::new(args[0].clone()));
+                managed_reference_type(&physical)
+            }
+            CoreType::Named(name) if standard_abi::process_scalar(name) => Some(NativeType::Int),
+            core @ CoreType::Named(_) => managed_reference_type(core),
             core @ (CoreType::Tuple(_)
             | CoreType::Struct { .. }
             | CoreType::Map(_)
             | CoreType::Union(_)
-            | CoreType::List(_)),
-        ) => managed_reference_type(core),
-        Some(core @ CoreType::Apply { constructor, .. })
-            if scalar_types::managed_aggregate_constructor(constructor) =>
-        {
-            managed_reference_type(core)
+            | CoreType::List(_)) => managed_reference_type(core),
+            core @ CoreType::Apply { constructor, .. }
+                if scalar_types::managed_aggregate_constructor(constructor) =>
+            {
+                managed_reference_type(core)
+            }
+            // Generic nominal structs are retained as concrete layouts before
+            // native admission. Their checked uses remain `Apply` nodes, including
+            // when transparent Option/Result aliases expose them as nested union
+            // payloads. Admit only qualified applications whose complete argument
+            // graph is closed; unqualified/open applications must still fail rather
+            // than manufacturing a managed identity without a concrete layout.
+            core @ CoreType::Apply { constructor, args }
+                if constructor.contains('.') && args.iter().all(closed_managed_type) =>
+            {
+                managed_reference_type(core)
+            }
+            _ => None,
         }
-        // Generic nominal structs are retained as concrete layouts before
-        // native admission. Their checked uses remain `Apply` nodes, including
-        // when transparent Option/Result aliases expose them as nested union
-        // payloads. Admit only qualified applications whose complete argument
-        // graph is closed; unqualified/open applications must still fail rather
-        // than manufacturing a managed identity without a concrete layout.
-        Some(core @ CoreType::Apply { constructor, args })
-            if constructor.contains('.') && args.iter().all(closed_managed_type) =>
-        {
-            managed_reference_type(core)
-        }
-        None if text == "Unit" => Some(NativeType::Unit),
-        None if text == "Int" => Some(NativeType::Int),
-        None if text == "Float" => Some(NativeType::Float),
-        None if text == "Bool" => Some(NativeType::Bool),
-        None if text == "Atom" => Some(NativeType::Atom),
-        None if text == "String" => Some(NativeType::StringRef),
-        None if standard_abi::bytes(text) => Some(NativeType::BytesRef),
-        None if standard_abi::binary(text) => Some(NativeType::BinaryRef),
-        _ => None,
     }
 }
 

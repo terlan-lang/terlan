@@ -16,9 +16,7 @@ use crate::runtime::native_image::managed::{
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 pub(super) fn lower_float_intrinsic(
     call: &CoreIntrinsicCall,
@@ -62,10 +60,7 @@ pub(super) fn lower_float_intrinsic(
             let encoded = match intrinsic {
                 CorePrimitiveIntrinsic::FloatToString => encode_float_to_string_operation(),
                 CorePrimitiveIntrinsic::FloatFromString => {
-                    let NativeType::ManagedRef(semantic) = native_type(
-                        Some(&call.return_type),
-                        &call.return_type.contract_text(),
-                    )
+                    let NativeType::ManagedRef(semantic) = NativeType::from_core(&call.return_type)
                     .ok_or_else(|| {
                         "error[native_ir.float_from_string]: unsupported Option[Float] result"
                             .to_string()
@@ -78,10 +73,7 @@ pub(super) fn lower_float_intrinsic(
                     encode_float_from_string_operation(semantic)
                 }
                 CorePrimitiveIntrinsic::FloatToIntExact => {
-                    let NativeType::ManagedRef(semantic) = native_type(
-                        Some(&call.return_type),
-                        &call.return_type.contract_text(),
-                    )
+                    let NativeType::ManagedRef(semantic) = NativeType::from_core(&call.return_type)
                     .ok_or_else(|| {
                         "error[native_ir.float_to_int_exact]: unsupported Option[Int] result"
                             .to_string()
@@ -159,7 +151,7 @@ pub(super) fn infer_float_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nat
         }
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::FloatFromString | CorePrimitiveIntrinsic::FloatToIntExact,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         CoreIntrinsicId::Primitive(intrinsic)
             if float_unary_operation(intrinsic).is_some()
                 || float_binary_operation(intrinsic).is_some() =>

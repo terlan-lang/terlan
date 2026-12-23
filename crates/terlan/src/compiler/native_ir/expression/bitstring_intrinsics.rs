@@ -7,9 +7,7 @@ use crate::runtime::native_image::managed::{
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 pub(super) fn lower_bitstring_intrinsic(
     call: &CoreIntrinsicCall,
@@ -53,7 +51,7 @@ pub(super) fn infer_bitstring_intrinsic_type(call: &CoreIntrinsicCall) -> Option
         return None;
     };
     bitstring_operation(intrinsic)?;
-    native_type(Some(&call.return_type), &call.return_type.contract_text())
+    NativeType::from_core(&call.return_type)
 }
 
 pub(super) fn is_bitstring_intrinsic(intrinsic: &CorePrimitiveIntrinsic) -> bool {

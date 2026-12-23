@@ -1,5 +1,5 @@
 import std.collections.List.
-import std.core.Option.{Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.io.Console.{eprintln}.
 
 module tests.GenericCaptureTest.
@@ -85,3 +85,24 @@ pub list_identity_crosses_resume(): Bool ->
 @test
 pub applied_fields_cross_resume(): Bool ->
     keep_fields(Hold {key: 42}, "verified") and not keep_fields(Hold {key: 3}, "skip").
+
+struct Snapshot {
+    left: Entry[Int, String],
+    right: Entry[Int, String],
+}.
+
+after_pause(rows: List[Snapshot], project: (Snapshot) -> String): Option[String] ->
+    when {
+        Some(1) <- pause(rows.length());
+        [row] <- rows
+    } else {
+        _ -> None
+    };
+    Some(project(row)).
+
+@test
+pub repeated_record_layouts_survive_callback_capture_and_resume(): Bool ->
+    let row = Snapshot(left = Entry(key = 1, value = "left"), right = Entry(key = 2, value = "right"));
+    let suffix = row.left.value;
+    let project = ((item: Snapshot) -> item.right.value + suffix);
+    after_pause([row], project) == Some("rightleft") and after_pause([], project) == None.

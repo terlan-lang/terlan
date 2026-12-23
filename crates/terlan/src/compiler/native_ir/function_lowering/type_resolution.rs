@@ -17,7 +17,7 @@ pub(in crate::compiler::native_ir) fn native_return_type(
     native_type(function.core_return_type.as_ref(), &function.return_type)
         .or_else(|| {
             let inferred = dynamic_return::inferred_dynamic_return_type(function)?;
-            native_type(Some(&inferred), &inferred.contract_text())
+            NativeType::from_core(&inferred)
         })
         .or_else(|| {
             let variables = function
@@ -67,20 +67,45 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
     text: &str,
     constructors: &NativeConstructorLayouts,
 ) -> Option<NativeType> {
-    if core.is_some_and(CoreType::contains_deferred) {
+    match core {
+        Some(ty) => resolve_core(ty, Some(text), constructors),
+        None => native_type(None, text),
+    }
+}
+
+impl NativeType {
+    /// Recover dynamic fields from a contract only when the checked type
+    /// actually needs refinement. Closed types pass directly to layout lookup.
+    pub(in crate::compiler::native_ir) fn from_core_with_constructors(
+        ty: &CoreType,
+        constructors: &NativeConstructorLayouts,
+    ) -> Option<Self> {
+        resolve_core(ty, None, constructors)
+    }
+}
+
+fn resolve_core(
+    ty: &CoreType,
+    declared: Option<&str>,
+    constructors: &NativeConstructorLayouts,
+) -> Option<NativeType> {
+    if ty.contains_deferred() {
         return None;
     }
-    let refined_core = core
-        .filter(|core| core.contains_dynamic())
-        .and_then(|_| concrete_textual_core_type(text, constructors));
-    let core = refined_core.as_ref().or(core);
-    let canonical_variant =
-        core.and_then(|core| structured_case::canonical_boundary_variant(core, constructors));
-    let core = canonical_variant.as_ref().or(core);
-    if let Some(CoreType::Arrow {
+    let refined_core = ty
+        .contains_dynamic()
+        .then(|| match declared {
+            Some(text) => concrete_textual_core_type(text, constructors),
+            None => concrete_textual_core_type(&ty.contract_text(), constructors),
+        })
+        .flatten();
+    let core = refined_core.as_ref().unwrap_or(ty);
+    let canonical_variant = structured_case::canonical_boundary_variant(core, constructors);
+    let core = canonical_variant.as_ref().unwrap_or(core);
+    if let CoreType::Arrow {
         params,
         return_type,
-    }) = core
+    } = core
     {
         use super::super::{
             call_composition::DynamicCallSignature, closure_invocation::closure_native_type,
@@ -88,7 +113,7 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
         let signature = DynamicCallSignature::resolve(params, return_type, constructors).ok()?;
         return closure_native_type(&signature).ok();
     }
-    if let Some(core @ CoreType::Apply { .. }) = core {
+    if let CoreType::Apply { .. } = core {
         let canonical = super::super::expression::managed_semantic_contract(core);
         if let Some(layout) = constructors
             .values()
@@ -97,7 +122,7 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
             return Some(layout.result);
         }
     }
-    if let Some(crate::terlan_typeck::CoreType::Named(name)) = core {
+    if let CoreType::Named(name) = core {
         let mut matching = constructors
             .iter()
             .filter(|((identity, _), _)| identity == name)
@@ -108,7 +133,7 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
             }
         }
     }
-    native_type(core, text)
+    NativeType::from_core(core)
 }
 
 /// Recovers concrete imported record types erased to `Dynamic` inside a

@@ -11,9 +11,8 @@ use crate::terlan_typeck::{
 use super::call_composition::DynamicCallSignature;
 use super::{
     contains_process_yield, expr_calls_suspending, free_variables,
-    infer_native_type_with_constructors, lower_expr_with_constructors,
-    native_type_with_constructors, stable_export_id, NativeConstructorLayouts, NativeExpr,
-    NativeFunction, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors, stable_export_id,
+    NativeConstructorLayouts, NativeExpr, NativeFunction, NativeType,
 };
 
 mod suspension_entry;
@@ -119,8 +118,8 @@ fn lower_escaping_closure_at(
     {
         return Ok(Some((reference, Vec::new())));
     }
-    if let Some(expected_native) = expected
-        .and_then(|ty| native_type_with_constructors(Some(ty), &ty.contract_text(), constructors))
+    if let Some(expected_native) =
+        expected.and_then(|ty| NativeType::from_core_with_constructors(ty, constructors))
     {
         if !contains_process_yield(body)
             && !expr_calls_suspending(body, suspending)

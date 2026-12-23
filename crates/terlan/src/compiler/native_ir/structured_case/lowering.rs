@@ -480,7 +480,7 @@ fn lower_case(
         let clause_core = residual_core.as_ref().or(scrutinee_core.as_ref());
         let clause_type = residual_core
             .as_ref()
-            .and_then(|ty| crate::compiler::native_ir::native_type(Some(ty), &ty.contract_text()))
+            .and_then(NativeType::from_core)
             .unwrap_or(scrutinee_type);
         let plan = pattern_plan(
             &clause.pattern,
@@ -606,10 +606,7 @@ fn lower_scalar_tuple_case(
         .map(|(item, core_type)| {
             infer_native_type_with_constructors(item, param_types, function_types, constructors)
                 .or_else(|| {
-                    crate::compiler::native_ir::native_type(
-                        Some(core_type),
-                        &core_type.contract_text(),
-                    )
+                    NativeType::from_core(core_type)
                 })
                 .ok_or_else(|| {
                     format!(

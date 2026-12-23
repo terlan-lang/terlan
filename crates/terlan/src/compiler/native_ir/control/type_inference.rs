@@ -27,7 +27,7 @@ pub(super) fn lexical_result_type(
     .map(|ty| structured_case::canonical_control_type(ty, constructors));
     let from_core = || {
         let ty = core.as_ref()?;
-        super::super::native_type(Some(ty), &ty.contract_text())
+        NativeType::from_core(ty)
     };
     let direct = || {
         super::super::infer_native_type_with_constructors(

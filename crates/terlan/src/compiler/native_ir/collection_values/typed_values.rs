@@ -108,7 +108,7 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
                     constructors,
                 );
                 let target_type = canonical.as_ref().unwrap_or(target_type);
-                let binding_type = native_type(Some(target_type), &target_type.contract_text(), constructors)
+                let binding_type = NativeType::from_core_with_constructors(target_type, constructors)
                     .ok_or_else(|| {
                         format!(
                             "error[native_ir.typed_let_type]: cast prefix `{name}` has unsupported type `{}`",
@@ -191,13 +191,14 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
         expected,
         constructors,
         |field, field_type| {
-            let ty = native_type(Some(field_type), &field_type.contract_text(), constructors)
-                .ok_or_else(|| {
+            let ty = NativeType::from_core_with_constructors(field_type, constructors).ok_or_else(
+                || {
                     format!(
                         "error[native_ir.collection_constructor_type]: `{}` is not a native field",
                         field_type.contract_text()
                     )
-                })?;
+                },
+            )?;
             let lowered = lower_typed_value(
                 field,
                 field_type,
@@ -223,7 +224,7 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
     )? {
         return Ok(Some(value));
     }
-    let expected_native = native_type(Some(expected), &expected.contract_text(), constructors)
+    let expected_native = NativeType::from_core_with_constructors(expected, constructors)
         .ok_or_else(|| {
             format!(
                 "error[native_ir.collection_type]: `{}` is not a native collection field",
@@ -284,7 +285,7 @@ pub(super) fn transparent_union_accepts_native(
         return false;
     };
     variants.iter().any(|variant| {
-        native_type(Some(variant), &variant.contract_text(), constructors)
+        NativeType::from_core_with_constructors(variant, constructors)
             .is_some_and(|native| native == actual)
     })
 }

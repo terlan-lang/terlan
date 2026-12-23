@@ -159,7 +159,7 @@ pub(super) fn infer_native_type_impl(
                     },
                 )
             })?;
-            native_type(Some(&ty), &ty.contract_text())
+            NativeType::from_core(&ty)
         }
         CoreExpr::ListCons { tail, .. } => {
             let ty = infer_native_type_impl(tail, variables, functions, constructors)?;
@@ -318,7 +318,7 @@ pub(super) fn infer_native_type_impl(
                     &core_variables,
                     &core_functions,
                 )?;
-                native_type(Some(&core_type), &core_type.contract_text())
+                NativeType::from_core(&core_type)
             })
         }
         CoreExpr::Cast { expr, target_type } => {
@@ -333,9 +333,9 @@ pub(super) fn infer_native_type_impl(
             );
             let target_type = &canonical_target;
             if super::super::union_values::is_boxed(target_type) {
-                return native_type(Some(target_type), &target_type.contract_text());
+                return NativeType::from_core(target_type);
             }
-            let target = native_type(Some(target_type), &target_type.contract_text());
+            let target = NativeType::from_core(target_type);
             if let (Some(target), Some(constructors)) = (target, constructors) {
                 match super::super::constructors::zero_field_managed_variant_layout(
                     expr,
@@ -365,16 +365,16 @@ pub(super) fn infer_native_type_impl(
             if matches!(expr.as_ref(), CoreExpr::Binary(_))
                 && matches!(target_type, CoreType::Binary | CoreType::String)
             {
-                return native_type(Some(target_type), &target_type.contract_text());
+                return NativeType::from_core(target_type);
             }
             if matches!(
                 expr.as_ref(),
                 CoreExpr::List(_) | CoreExpr::Tuple(_) | CoreExpr::Map(_)
             ) {
-                return native_type(Some(target_type), &target_type.contract_text());
+                return NativeType::from_core(target_type);
             }
             if matches!(expr.as_ref(), CoreExpr::ConstructorCall { .. }) {
-                return native_type(Some(target_type), &target_type.contract_text());
+                return NativeType::from_core(target_type);
             }
             if let CoreType::Union(variants) = target_type {
                 if super::super::collection_values::projected_tuple(

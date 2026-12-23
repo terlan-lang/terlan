@@ -13,9 +13,7 @@ use crate::runtime::native_image::managed::{
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
-use super::{
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
-};
+use super::{lower_expr_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType};
 
 #[cfg(test)]
 #[path = "bytes_intrinsics_test.rs"]
@@ -142,7 +140,7 @@ pub(super) fn infer_bytes_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nat
             | CorePrimitiveIntrinsic::VmBytesReadIntBe
             | CorePrimitiveIntrinsic::VmBytesReadUintLe
             | CorePrimitiveIntrinsic::VmBytesReadIntLe,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
 }

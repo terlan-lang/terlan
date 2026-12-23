@@ -7,8 +7,8 @@ use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntr
 use super::{
     bitstring_intrinsics, boolean_intrinsics, bytes_intrinsics, float_intrinsics,
     integer_intrinsics, iterator_intrinsics, list_intrinsics, map_intrinsics, memory_intrinsics,
-    native_type, set_intrinsics, string_intrinsics, value_intrinsics, NativeConstructorLayouts,
-    NativeExpr, NativeType,
+    set_intrinsics, string_intrinsics, value_intrinsics, NativeConstructorLayouts, NativeExpr,
+    NativeType,
 };
 
 pub(super) fn infer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
@@ -29,7 +29,7 @@ pub(super) fn infer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeTyp
         .or_else(|| set_intrinsics::infer_set_intrinsic_type(call))
         .or_else(|| iterator_intrinsics::infer_iterator_intrinsic_type(call))
         .or_else(|| string_intrinsics::infer_string_intrinsic_type(call))
-        .or_else(|| native_type(Some(&call.return_type), &call.return_type.contract_text()))
+        .or_else(|| NativeType::from_core(&call.return_type))
 }
 
 pub(super) fn lower_intrinsic(

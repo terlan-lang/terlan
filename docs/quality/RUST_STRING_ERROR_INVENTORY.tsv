@@ -260,7 +260,7 @@ crates/terlan/src/compiler/native_ir/cranelift/expression.rs	1	internal-helper	c
 crates/terlan/src/compiler/native_ir/cranelift/float.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/image_entry.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/indirect.rs	6	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/cranelift/managed.rs	5	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/cranelift/managed.rs	6	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/setup.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/suspending_body.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/tail_call.rs	2	internal-helper	compiler-errors	0.0.9

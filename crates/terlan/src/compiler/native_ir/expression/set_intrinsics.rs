@@ -12,8 +12,8 @@ use crate::runtime::native_image::managed::{
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
 use super::{
-    infer_native_type_with_constructors, lower_expr_with_constructors, native_type,
-    NativeConstructorLayouts, NativeExpr, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
 pub(super) fn infer_set_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
@@ -29,7 +29,7 @@ pub(super) fn infer_set_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nativ
             | CorePrimitiveIntrinsic::SetAdd
             | CorePrimitiveIntrinsic::SetRemove
             | CorePrimitiveIntrinsic::SetClear,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         _ => None,
     }
 }
@@ -148,9 +148,9 @@ fn set_semantic(
         }
     }
     let NativeType::ManagedRef(semantic) =
-        native_type(Some(&call.return_type), &call.return_type.contract_text()).ok_or_else(
-            || "error[native_ir.set_intrinsic]: unsupported managed set type".to_string(),
-        )?
+        NativeType::from_core(&call.return_type).ok_or_else(|| {
+            "error[native_ir.set_intrinsic]: unsupported managed set type".to_string()
+        })?
     else {
         return Err("error[native_ir.set_intrinsic]: set type is not managed".into());
     };

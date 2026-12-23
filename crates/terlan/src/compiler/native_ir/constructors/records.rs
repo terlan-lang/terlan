@@ -153,7 +153,7 @@ pub(super) fn install_anonymous_record_layout(
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
     let core_type = CoreType::Map(fields.to_vec());
-    let Some(result) = native_type(Some(&core_type), &core_type.contract_text()) else {
+    let Some(result) = NativeType::from_core(&core_type) else {
         return Ok(());
     };
     let canonical = super::super::expression::managed_semantic_contract(&core_type);

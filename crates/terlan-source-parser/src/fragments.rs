@@ -1,5 +1,5 @@
 //! Internal entry selection; all recognition remains in the authored EBNF.
-use super::{ParserToken, SyntaxNode, SyntaxSpecParser, Token, TERMINALS};
+use super::{terminal, ParserToken, SyntaxNode, SyntaxSpecParser, Token};
 use lalrpop_util::ParseError;
 use terlan_grammar::tree::NodeKind;
 use terlan_grammar::Rule;
@@ -28,13 +28,7 @@ pub(super) fn parse(
             Rule::TypeExpr,
         ),
     };
-    let token = |name| {
-        TERMINALS
-            .iter()
-            .find(|(label, _)| *label == name)
-            .expect("authored fragment entry token")
-            .1
-    };
+    let token = |name| terminal(name).expect("authored fragment entry token");
     let eof = token("@predicate:end of input after optional whitespace and comments");
     let start = input
         .first()

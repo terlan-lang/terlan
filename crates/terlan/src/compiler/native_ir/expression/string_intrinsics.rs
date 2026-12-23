@@ -20,7 +20,7 @@ use crate::terlan_typeck::{
 };
 
 use super::{
-    lower_expected_field, lower_expr_with_constructors, native_type, ExpectedFieldContext,
+    lower_expected_field, lower_expr_with_constructors, ExpectedFieldContext,
     NativeConstructorLayouts, NativeExpr, NativeType,
 };
 
@@ -43,7 +43,7 @@ pub(super) fn infer_string_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Na
             | CorePrimitiveIntrinsic::StringSplitOnce
             | CorePrimitiveIntrinsic::StringCharacters
             | CorePrimitiveIntrinsic::StringCodepoints,
-        ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
+        ) => NativeType::from_core(&call.return_type),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::StringUtf8Slice) => {
             Some(NativeType::StringRef)
         }
@@ -179,7 +179,7 @@ pub(super) fn lower_string_intrinsic(
 }
 
 fn managed_semantic(ty: &CoreType) -> super::super::NativeIrResult<SemanticTypeId> {
-    let Some(NativeType::ManagedRef(semantic)) = native_type(Some(ty), &ty.contract_text()) else {
+    let Some(NativeType::ManagedRef(semantic)) = NativeType::from_core(ty) else {
         return Err(format!(
             "error[native_ir.string_intrinsic]: `{}` is not a managed result",
             ty.contract_text()

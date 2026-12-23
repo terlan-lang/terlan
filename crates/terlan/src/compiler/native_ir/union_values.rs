@@ -25,7 +25,7 @@ pub(super) fn is_boxed(ty: &CoreType) -> bool {
     // layout retain their established tagged-sum path. Nominal list elements
     // also require the transparent collection path to retain recursive context.
     if variants.iter().any(|member| {
-        super::native_type(Some(member), &member.contract_text()).is_none()
+        NativeType::from_core(member).is_none()
             || matches!(member, CoreType::List(element) if matches!(element.as_ref(), CoreType::Named(_)))
     }) {
         return false;
@@ -56,7 +56,7 @@ pub(super) fn layouts(
     };
     let mut kinds = Vec::new();
     for member in members {
-        let kind = super::native_type(Some(member), &member.contract_text()).ok_or_else(|| {
+        let kind = NativeType::from_core(member).ok_or_else(|| {
             format!(
                 "error[native_ir.union_member]: unsupported {}",
                 member.contract_text()
@@ -124,9 +124,9 @@ pub(super) fn lower(
                             &field.value, param_types, function_types, constructors,
                         );
                         source.is_none_or(|source| {
-                            super::native_type(Some(&ty.value), &ty.value.contract_text()) == Some(source)
+                            NativeType::from_core(&ty.value) == Some(source)
                                 || matches!(&ty.value, CoreType::Union(variants) if variants.iter().any(|variant|
-                                    super::native_type(Some(variant), &variant.contract_text()) == Some(source)))
+                                    NativeType::from_core(variant) == Some(source)))
                         })
                     })
                 }
@@ -134,7 +134,7 @@ pub(super) fn lower(
             })
             .collect::<Vec<_>>();
         if let [member] = candidates.as_slice() {
-            let kind = super::native_type(Some(member), &member.contract_text())
+            let kind = NativeType::from_core(member)
                 .ok_or("union aggregate has no native representation")?;
             let (_, descriptor) = layouts(target)?
                 .into_iter()
@@ -168,13 +168,12 @@ pub(super) fn lower(
         _ => super::collection_values::transparent_collection_variant(target, value),
     };
     let source = if let Some(member) = checked_member {
-        super::native_type(Some(member), &member.contract_text())
+        NativeType::from_core(member)
     } else {
         super::infer_native_type_with_constructors(value, param_types, function_types, constructors)
     }
     .ok_or_else(|| format!("error[native_ir.union_source]: cannot infer {value:?}"))?;
-    let expected = super::native_type(Some(target), &target.contract_text())
-        .ok_or("union has no native identity")?;
+    let expected = NativeType::from_core(target).ok_or("union has no native identity")?;
     if source == expected {
         return super::lower_expr_with_constructors(
             value,

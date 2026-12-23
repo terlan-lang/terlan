@@ -108,8 +108,7 @@ pub(super) fn case_binding_type(
 ) -> Option<(CoreType, NativeType)> {
     let inferred = core_expr_type_with_constructors(expr, types, functions, constructors)?;
     let core = canonical_control_type(inferred, constructors);
-    let native =
-        super::native_type_with_constructors(Some(&core), &core.contract_text(), constructors)?;
+    let native = NativeType::from_core_with_constructors(&core, constructors)?;
     Some((core, native))
 }
 
@@ -129,11 +128,7 @@ fn contextualize_managed_control_result(
                     CoreExpr::Let { .. } | CoreExpr::If { .. } | CoreExpr::Case { .. }
                 ))
                 && matches!(
-                    super::native_type_with_constructors(
-                        Some(core_type),
-                        &core_type.contract_text(),
-                        constructors,
-                    ),
+                    NativeType::from_core_with_constructors(core_type, constructors),
                     Some(NativeType::ManagedRef(_))
                 )
         })

@@ -1,5 +1,6 @@
 //! Typed native runners for deferred Effect plans; no runtime source interpreter.
 
+use crate::compiler::native_ir::NativeType;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::terlan_typeck::{
@@ -149,7 +150,7 @@ pub(super) fn lower(
 }
 
 fn require_concrete(ty: &CoreType) -> NativeIrResult<()> {
-    if super::expression::native_type(Some(ty), &ty.contract_text()).is_none() {
+    if NativeType::from_core(ty).is_none() {
         return Err(format!(
             "error[native_ir.effect_type]: Effect execution needs a concrete native type, got `{}`",
             ty.contract_text(),

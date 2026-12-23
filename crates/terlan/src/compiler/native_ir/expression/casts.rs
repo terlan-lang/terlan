@@ -12,8 +12,8 @@ use crate::terlan_typeck::{
 
 use super::{
     infer_native_type_for_lowering, lower_expected_field, lower_expr_with_constructors,
-    lower_structural_constructor_call, native_type, ExpectedFieldContext, NativeConstructorLayouts,
-    NativeExpr, NativeType,
+    lower_structural_constructor_call, ExpectedFieldContext, NativeConstructorLayouts, NativeExpr,
+    NativeType,
 };
 
 /// Queries a checked existential without treating a bad envelope as a type miss.
@@ -42,7 +42,7 @@ pub(super) fn lower_type_query(
     {
         return Err("error[native_ir.erased_query]: expected a boxed value and Bool result".into());
     }
-    let expected = native_type(Some(expected), &expected.contract_text()).ok_or_else(|| {
+    let expected = NativeType::from_core(expected).ok_or_else(|| {
         "error[native_ir.erased_query]: expected type is not concrete".to_string()
     })?;
     let encoded = encode_erased_value_is_type_operation(&expected.boundary_type())
@@ -176,7 +176,7 @@ pub(super) fn lower_cast(
     let erased = NativeType::ManagedRef(
         managed_erased_value_semantic_id().map_err(|error| error.to_string())?,
     );
-    let target = native_type(Some(target_type), &target_type.contract_text());
+    let target = NativeType::from_core(target_type);
     if let Some(target) = target {
         if let Some(value) = super::super::constructors::lower_zero_field_managed_variant(
             expr,
@@ -316,7 +316,7 @@ pub(super) fn lower_cast(
         .ok_or_else(|| {
         format!("error[native_ir.cast_source]: cannot infer cast source for {expr:?}")
     })?;
-    let target = native_type(Some(target_type), &target_type.contract_text())
+    let target = NativeType::from_core(target_type)
         .ok_or_else(|| "error[native_ir.cast_target]: unsupported cast target".to_string())?;
     if source != target {
         if let Some(value) = super::super::union_values::lower_widening(

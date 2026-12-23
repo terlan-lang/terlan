@@ -17,10 +17,9 @@ pub(super) fn lower(
         expected,
         constructors,
         |field, expected| {
-            let ty = native_type(Some(expected), &expected.contract_text(), constructors)
-                .ok_or_else(|| {
-                    "error[native_ir.structural_record_field_type]: cannot infer field".to_string()
-                })?;
+            let ty = NativeType::from_core_with_constructors(expected, constructors).ok_or_else(
+                || "error[native_ir.structural_record_field_type]: cannot infer field".to_string(),
+            )?;
             let lowered = lower_typed_value(
                 field,
                 expected,

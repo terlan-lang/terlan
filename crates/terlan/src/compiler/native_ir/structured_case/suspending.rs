@@ -14,7 +14,7 @@ use super::{
 use crate::compiler::native_ir::{
     control,
     control::{YieldLoweringEnvironment, YieldLoweringScope, YieldLoweringState},
-    expr_calls_suspending, infer_native_type_with_constructors, NativeContinuation,
+    expr_calls_suspending, infer_native_type_with_constructors, NativeContinuation, NativeType,
 };
 
 const MAX_SUSPENDING_CASE_CLAUSES: usize = 256;
@@ -92,8 +92,8 @@ pub(crate) fn lower_suspending_case(
     .map(|core_type| canonical_control_type(core_type, constructors));
     let managed_result_core = result_core.as_ref().filter(|result| {
         matches!(
-            crate::compiler::native_ir::native_type(Some(result), &result.contract_text(),),
-            Some(crate::compiler::native_ir::NativeType::ManagedRef(_))
+            NativeType::from_core(result),
+            Some(NativeType::ManagedRef(_))
         )
     });
     let scrutinee_core = core_expr_type_with_constructors(
@@ -181,7 +181,7 @@ pub(crate) fn lower_suspending_case(
         let clause_core = residual_core.as_ref().or(scrutinee_core.as_ref());
         let clause_type = residual_core
             .as_ref()
-            .and_then(|ty| crate::compiler::native_ir::native_type(Some(ty), &ty.contract_text()))
+            .and_then(NativeType::from_core)
             .unwrap_or(scrutinee_type);
         let plan = pattern_plan(
             &clause.pattern,

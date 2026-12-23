@@ -55,7 +55,7 @@ pub(super) fn at_boundary(
         return None;
     }
     let bottom = CoreType::List(Box::new(CoreType::Never));
-    let bottom_native = super::native_type(Some(&bottom), &bottom.contract_text())?;
+    let bottom_native = NativeType::from_core(&bottom)?;
     if super::infer_native_type_with_constructors(value, variables, functions, constructors)
         != Some(bottom_native)
     {
