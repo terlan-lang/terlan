@@ -618,3 +618,35 @@ fn record_unification_binds_by_key_across_declaration_orders() {
         assert!(unify(&expected, &machine(fields), &params, &mut bindings.clone()).is_err());
     }
 }
+
+#[test]
+fn inferred_constructor_retains_owner_and_fixed_prefix() {
+    let application = |name: &str, args| CoreType::Apply {
+        constructor: name.into(),
+        args,
+    };
+    let expected = application("F", vec![CoreType::Named("T".into())]);
+    let params = ["F".into(), "T".into()];
+    let pair = |name, key| application(name, vec![key, CoreType::Int]);
+    let actual = pair("left.Pair", CoreType::String);
+    let mut bindings = HashMap::new();
+    unify(&expected, &actual, &params, &mut bindings).unwrap();
+    assert_eq!(substitute(&expected, &params, &bindings), actual);
+    let original = bindings.clone();
+    for invalid in [
+        pair("right.Pair", CoreType::String),
+        pair("left.Pair", CoreType::Bool),
+        application("left.Pair", vec![CoreType::String, CoreType::Bool]),
+        application("left.Pair", vec![]),
+    ] {
+        assert!(unify(&expected, &invalid, &params, &mut bindings).is_err());
+        assert_eq!(bindings, original);
+    }
+    unify(
+        &expected,
+        &pair("left.Pair.Pair", CoreType::String),
+        &params,
+        &mut bindings,
+    )
+    .unwrap();
+}

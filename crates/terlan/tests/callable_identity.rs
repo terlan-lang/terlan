@@ -82,8 +82,10 @@ seed(): Int -> 2.
 assert(empty(seed) == 2);
 Unit.
 "#;
-    for domain in ["Unit", "std.core.Unit.Unit"] {
-        verify(&source.replace("DOMAIN", domain), None);
+    for domain in ["Unit", "std.core.Unit", "std.core.Unit.Unit"] {
+        let source = source.replace("DOMAIN", domain);
+        verify(&source, None);
+        verify(&source.replace("Callable[", "std.core.Callable["), None);
     }
     verify(
         &source.replace("DOMAIN", "other.Claims.Unit"),
@@ -121,6 +123,7 @@ pub sample(): Unit -> Unit {count: 2}.
         r#"module provider.Calls.
 import std.core.Unit.{Unit as Marker}.
 pub empty(f: Callable[Marker, Int, EmptyEffects]): Int -> f().
+pub apply(f: Callable[{Int}, Int, EmptyEffects], x: Int): Int -> f(x).
 pub single(f: Callable[{Unit}, Int, EmptyEffects], value: Unit): Int -> f(value).
 "#,
     )
@@ -133,7 +136,54 @@ pub invoke(f: Callable[Unit, Int, EmptyEffects], value: Unit): Int -> f(value).
 "#,
     )
     .unwrap();
+    fs::write(
+        src.join("Shape.terl"),
+        r#"module provider.Shape.
+pub struct Callable[A, B, C] { first: A, second: B, third: C }.
+pub sample(): Callable[Int, Bool, String] -> Callable { first: 3, second: true, third: "ok" }.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("Forward.terl"),
+        r#"module provider.Forward.
+pub opaque type Audit.
+empty(f: Callable[Unit, Int, Effects[Audit]]): Int -> f().
+pair(f: Callable[{Int, Int}, Int, Effects[Audit]]): Int -> f(2, 3).
+boxed(f: Callable[{{Int, Int}}, Int, Effects[Audit]]): Int -> f({2, 3}).
+pub forward_empty(f) -> empty(f).
+pub forward_pair(f) -> pair(f).
+pub forward_boxed(f) -> boxed(f).
+"#,
+    )
+    .unwrap();
     for (name, source) in [
+        (
+            "ForwardTest",
+            r#"module provider.ForwardTest.
+import provider.Forward.{forward_empty, forward_pair, forward_boxed}.
+import provider.Shape.{Callable, sample}.
+zero(): Int -> 7.
+add(a: Int, b: Int): Int -> a + b.
+product(pair: {Int, Int}): Int -> let {a, b} = pair; a * b.
+read(value: Callable[Int, Bool, String]): Int -> value.first.
+@test
+pub result(): Bool ->
+    forward_empty(zero) == 7 and forward_pair(add) == 5
+        and forward_boxed(product) == 6 and read(sample()) == 3.
+"#,
+        ),
+        (
+            "CallableTest",
+            r#"module provider.CallableTest.
+import provider.Calls.{apply}.
+import provider.Shape.{Callable, sample}.
+first(x: Callable[Int, Bool, String]): Int -> x.first.
+inc(x: Int): Int -> x + 1.
+@test
+pub result(): Bool -> apply(inc, first(sample())) == 4.
+"#,
+        ),
         (
             "ImplicitTest",
             r#"module provider.ImplicitTest.
@@ -171,4 +221,100 @@ pub result(): Bool -> invoke(read, sample()) == 2.
             String::from_utf8_lossy(&output.stderr)
         );
     }
+    let reject = src.join("Reject.terl");
+    fs::write(
+        &reject,
+        r#"module provider.Reject.
+import provider.Forward.{forward_pair}.
+pub opaque type Write.
+pub wrong(f: Callable[{Int, Int}, Int, Effects[Write]]): Int -> forward_pair(f).
+"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(dir.path())
+        .arg("check")
+        .arg(&reject)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("type_mismatch") && err.contains("Audit") && err.contains("Write"),
+        "{err}"
+    );
+}
+
+#[test]
+fn lexical_callable_names_are_not_function_types() {
+    verify(
+        r#"import std.core.Unit.
+opaque type Callable[A, B, C].
+invoke(value: Callable[{Int}, Int, Int]): Int -> value(2).
+Unit.
+"#,
+        Some("unknown function value/1"),
+    );
+    verify(
+        r#"import std.core.Unit.
+struct Callable[A, B, C] { first: A, second: B, third: C }.
+first(value: Callable[Int, Bool, String]): Int -> value.first.
+apply(f: std.core.Callable.Callable[{Int}, Int, EmptyEffects], x: Int): Int -> f(x).
+inc(x: Int): Int -> x + 1.
+assert(apply(inc, first(Callable { first: 3, second: true, third: "ok" })) == 4);
+Unit.
+"#,
+        None,
+    );
+    verify(
+        r#"import std.core.Unit.
+type Callable[A, B, C] = {A, B, C}.
+first(value: Callable[Int, Bool, String]): Int -> let {n, _, _} = value; n.
+assert(first({3, true, "ok"}) == 3);
+Unit.
+"#,
+        None,
+    );
+}
+
+#[test]
+fn applied_parameters_infer_the_constructor_and_its_fixed_arguments() {
+    verify(
+        r#"import std.core.Unit.
+struct Box[T] { value: T }.
+keep[Callable[_]](item: Callable[Int]): Callable[Int] -> item.
+assert(keep(Box { value: 3 }).value == 3);
+Unit.
+"#,
+        None,
+    );
+    verify(
+        r#"import std.core.Unit.
+struct Pair[K, V] { key: K, value: V }.
+keep[F[_], T](item: F[T]): F[T] -> item.
+let value = keep(Pair { key: "left", value: 3 });
+assert(value.key == "left" and value.value == 3);
+Unit.
+"#,
+        None,
+    );
+    verify(
+        r#"import std.core.Unit.
+keep[F[_], T](item: F[T]): F[T] -> item.
+assert(keep([1, 2]) == [1, 2]);
+Unit.
+"#,
+        None,
+    );
+    verify(
+        r#"import std.core.Unit.
+struct Box[T] { value: T }.
+struct Cell[T] { value: T }.
+keep[F[_], T](item: F[T], other: F[T]): F[T] -> item.
+let x = keep(Cell { value: 3 }, Box { value: 4 });
+assert(x.value == 3);
+Unit.
+"#,
+        Some("type_mismatch"),
+    );
 }

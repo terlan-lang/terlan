@@ -68,6 +68,12 @@ struct TypeNames<'a> {
 }
 
 impl TypeNames<'_> {
+    fn unbound(self, name: &str, vars: &HashMap<String, TypeVarId>) -> bool {
+        !self.visible.contains(name)
+            && !vars.contains_key(name)
+            && !self.owners.is_some_and(|owners| owners.contains_key(name))
+    }
+
     fn is_unit_domain(self, domain: &Type) -> bool {
         if let Type::Named {
             module: None,
@@ -153,7 +159,11 @@ fn parse_scoped_type(
     }
 
     if let Some((base, args)) = split_named_type(&src) {
-        if base == "Callable" || base == "std.core.Callable.Callable" {
+        if matches!(
+            base,
+            crate::terlan_hir::CALLABLE_MODULE | crate::terlan_hir::CALLABLE_TYPE_PATH
+        ) || (base == "Callable" && aliases.unbound(base, vars))
+        {
             let args = split_top_level_csv(&args);
             let [arguments, result, effects] = args.as_slice() else {
                 return None;
@@ -185,7 +195,7 @@ fn parse_scoped_type(
 
         // Explicitly declared or imported Array types keep their own identity
         // and arity (for example, the JavaScript-native Array[T] wrapper).
-        if base == "Array" && !aliases.visible.contains(base) && !vars.contains_key(base) {
+        if base == "Array" && aliases.unbound(base, vars) {
             let mut args = split_top_level_csv(&args).into_iter();
             let first = args.next()?;
             let second = args.next()?;
@@ -246,12 +256,12 @@ fn parse_effect_row(
     next_var: &mut TypeVarId,
 ) -> Option<Type> {
     use crate::terlan_typeck::types::{empty_effect_row, CALLABLE_MODULE};
-    if source == "EmptyEffects" && !aliases.visible.contains(source) && !vars.contains_key(source) {
+    if source == "EmptyEffects" && aliases.unbound(source, vars) {
         return Some(empty_effect_row());
     }
     let mut row = parse_scoped_type(source, aliases, vars, next_var)?;
     if let Type::Named { module, name, .. } = &mut row {
-        if module.is_none() && name == "Effects" && !aliases.visible.contains(name) {
+        if module.is_none() && name == "Effects" && aliases.unbound(name, vars) {
             *module = Some(CALLABLE_MODULE.to_owned());
         }
     }

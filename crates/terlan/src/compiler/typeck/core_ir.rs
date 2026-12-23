@@ -42,11 +42,11 @@ pub(crate) use types::{
 };
 pub use types::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
-/// An unrelated provider cannot claim a fixed array or the unit singleton.
+/// An unrelated provider cannot claim a language-owned type by its short name.
 /// Selected imports already carry the provider name. Local declarations
 /// retain lexical priority.
 pub(crate) fn permits_implicit_nominal(name: &str) -> bool {
-    !matches!(name, "Array" | "Unit")
+    !matches!(name, "Array" | "Unit") && !crate::terlan_hir::is_callable_type_name(name)
 }
 
 /// Only argument positions carry const specialization keys. A singleton

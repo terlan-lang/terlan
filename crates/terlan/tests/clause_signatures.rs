@@ -19,10 +19,7 @@ fn run(root: &Path, args: &[&str], success: bool) -> String {
     }
 }
 
-#[test]
-fn inferred_contracts_survive_formatting_exports_and_native_specialization() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+fn provider_project(root: &Path) -> std::path::PathBuf {
     let src = root.join("src/provider");
     fs::create_dir_all(&src).unwrap();
     fs::write(
@@ -37,6 +34,14 @@ artifact = "library"
 "#,
     )
     .unwrap();
+    src
+}
+
+#[test]
+fn inferred_contracts_survive_formatting_exports_and_native_specialization() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    provider_project(root);
     let provider = "src/provider/Label.terl";
     fs::write(
         root.join(provider),
@@ -142,4 +147,42 @@ fn missing_evidence_never_publishes_dynamic() {
     let declared = &report["core"]["functions"][0];
     assert_eq!(declared["params"][0]["ty"], "Dynamic");
     assert_eq!(declared["return_type"], "Dynamic");
+}
+
+#[test]
+fn imported_defaults_and_field_order_follow_the_selected_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = provider_project(root);
+    fs::write(
+        src.join("Layout.terl"),
+        r#"module provider.Layout.
+pub struct Pair[T] { first: T, second: String }.
+pub number(a: Int = 1, b: Int = 2, c: Int = 3): Int -> a * 100 + b * 10 + c.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("Other.terl"),
+        r#"module provider.Other.
+pub number(c: Int = 4, a: Int = 5, b: Int = 6): Int -> a * 100 + b * 10 + c.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("ParamsTest.terl"),
+        r#"module provider.ParamsTest.
+import provider.Layout.{Pair, number}.
+import provider.Other.
+local(value: Int, extra: Int = 1): Int -> value + extra.
+@test
+pub arguments(): Bool ->
+    let pair = Pair[Int](second = "two", first = local(number(c = 9)));
+    pair.first == 130 and pair.second == "two"
+        and Other.number(c = 9) == 569 and number() == 123 and Other.number() == 564.
+"#,
+    )
+    .unwrap();
+    let output = run(root, &["test", "src/provider/ParamsTest.terl"], true);
+    assert!(output.contains("test arguments ... ok"), "{output}");
 }

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::terlan_hir::{ConstructorSignature, ModuleInterface};
 use crate::terlan_syntax::{
     SyntaxDeclarationPayload, SyntaxExprFieldOutput, SyntaxExprKind, SyntaxExprOutput,
     SyntaxModuleOutput,
@@ -9,14 +10,76 @@ use crate::terlan_syntax::{
 
 use super::super::{CoreConstructorDecl, ResolvedModule};
 
-#[derive(Clone)]
+#[derive(PartialEq)]
 struct DefaultParameter {
     name: String,
-    default: Option<SyntaxExprOutput>,
+    default: Option<Box<SyntaxExprOutput>>,
     variadic: bool,
 }
 
-type SignatureMap = HashMap<(Option<String>, String), Vec<Vec<DefaultParameter>>>;
+type Candidates = Vec<Vec<DefaultParameter>>;
+type SignatureMap = HashMap<String, Candidates>;
+
+/// Most visible interfaces contribute no calls to this module. Only index
+/// providers that survive call resolution, once each, in their own namespace.
+struct Signatures<'a> {
+    resolved: &'a ResolvedModule,
+    local: SignatureMap,
+    providers: HashMap<&'a str, SignatureMap>,
+}
+
+impl Signatures<'_> {
+    fn candidates(&mut self, remote: Option<&str>, name: &str) -> Option<&Candidates> {
+        let (provider, name) = match remote {
+            Some(module) => (module, name),
+            None => {
+                if let Some(local) = self.local.get(name) {
+                    return Some(local);
+                }
+                // A selected type import retains its local spelling until
+                // constructor lowering. Do not select a same-named function.
+                let imported = self.resolved.imported_types.get(name)?;
+                let provider = self.resolved.interface_map.get(&imported.source_module)?;
+                if !provider.constructors.contains_key(&imported.source_name)
+                    && !provider.struct_fields.contains_key(&imported.source_name)
+                {
+                    return None;
+                }
+                (
+                    imported.source_module.as_str(),
+                    imported.source_name.as_str(),
+                )
+            }
+        };
+        let (module, interface) = self.resolved.interface_map.get_key_value(provider)?;
+        self.providers
+            .entry(module.as_str())
+            .or_insert_with(|| provider_signatures(interface))
+            .get(name)
+    }
+}
+
+fn constructor_signatures(declarations: &[ConstructorSignature]) -> Candidates {
+    declarations
+        .iter()
+        .map(|declaration| {
+            declaration
+                .params
+                .iter()
+                .map(|param| DefaultParameter {
+                    name: param.name.clone(),
+                    default: param.default.clone().map(Box::new),
+                    variadic: false,
+                })
+                .chain(declaration.vararg.iter().map(|param| DefaultParameter {
+                    name: param.name.clone(),
+                    default: None,
+                    variadic: true,
+                }))
+                .collect()
+        })
+        .collect()
+}
 
 /// Expands callable arguments before parser-owned names disappear at CoreIR.
 ///
@@ -29,66 +92,19 @@ pub(super) fn materialize_default_call_arguments(
     resolved: &ResolvedModule,
     constructors: &[CoreConstructorDecl],
 ) {
-    let mut signatures = collect_signatures(module, resolved);
-    let initializers = signatures.clone();
-    for (provider, interface) in std::iter::once((None, &resolved.interface)).chain(
-        resolved
-            .interface_map
-            .iter()
-            .map(|(name, interface)| (Some(name.clone()), interface)),
-    ) {
-        for (name, declarations) in &interface.constructors {
-            signatures.insert(
-                (provider.clone(), name.clone()),
-                declarations
-                    .iter()
-                    .map(|declaration| {
-                        declaration
-                            .params
-                            .iter()
-                            .map(|param| DefaultParameter {
-                                name: param.name.clone(),
-                                default: param.default.clone(),
-                                variadic: false,
-                            })
-                            .chain(declaration.vararg.iter().map(|param| DefaultParameter {
-                                name: param.name.clone(),
-                                default: None,
-                                variadic: true,
-                            }))
-                            .collect()
-                    })
-                    .collect(),
-            );
+    let mut local = local_signatures(module);
+    // Only explicit constructors need a separate field layout for self-initialization.
+    let mut initializers = HashMap::new();
+    for (name, declarations) in &resolved.interface.constructors {
+        if let Some(fields) = local.insert(name.clone(), constructor_signatures(declarations)) {
+            initializers.insert(name.as_str(), fields);
         }
     }
-    // Selected type imports keep a local constructor spelling until constructor
-    // identity lowering. Materialize named/default arguments before that pass
-    // drops their source names, using the resolved provider rather than guessing
-    // from the local type's spelling.
-    for (local, imported) in &resolved.imported_types {
-        if !resolved
-            .interface_map
-            .get(&imported.source_module)
-            .is_some_and(|interface| {
-                interface.constructors.contains_key(&imported.source_name)
-                    || interface.struct_fields.contains_key(&imported.source_name)
-            })
-        {
-            continue;
-        }
-        if let Some(candidates) = signatures
-            .get(&(
-                Some(imported.source_module.clone()),
-                imported.source_name.clone(),
-            ))
-            .cloned()
-        {
-            signatures
-                .entry((None, local.clone()))
-                .or_insert(candidates);
-        }
-    }
+    let mut signatures = Signatures {
+        resolved,
+        local,
+        providers: HashMap::new(),
+    };
     for declaration in &mut module.declarations {
         let active_initializer = match &declaration.payload {
             SyntaxDeclarationPayload::Function { name, .. } => constructors
@@ -99,12 +115,12 @@ pub(super) fn materialize_default_call_arguments(
                         .as_ref()
                         .is_some_and(|implementation| implementation.function == *name)
                 })
-                .map(|constructor| (None, constructor.name.clone())),
+                .map(|constructor| constructor.name.as_str()),
             _ => None,
         };
-        let initializer = active_initializer.as_ref().and_then(|key| {
-            let fields = initializers.get(key)?.first()?;
-            Some((key.1.as_str(), fields.as_slice()))
+        let initializer = active_initializer.and_then(|owner| {
+            let fields = initializers.get(owner)?.first()?;
+            Some((owner, fields.as_slice()))
         });
         let callables = match &mut declaration.payload {
             SyntaxDeclarationPayload::Function {
@@ -122,20 +138,20 @@ pub(super) fn materialize_default_call_arguments(
         for (params, clauses) in callables {
             for param in params {
                 if let Some(default) = &mut param.default {
-                    materialize_expression(default, &signatures, initializer);
+                    materialize_expression(default, &mut signatures, initializer);
                 }
             }
             for clause in clauses {
                 if let Some(guard) = &mut clause.guard {
-                    materialize_expression(guard, &signatures, initializer);
+                    materialize_expression(guard, &mut signatures, initializer);
                 }
-                materialize_expression(&mut clause.body, &signatures, initializer);
+                materialize_expression(&mut clause.body, &mut signatures, initializer);
             }
         }
     }
 }
 
-fn collect_signatures(module: &SyntaxModuleOutput, resolved: &ResolvedModule) -> SignatureMap {
+fn local_signatures(module: &SyntaxModuleOutput) -> SignatureMap {
     let mut signatures = SignatureMap::new();
     for declaration in &module.declarations {
         let (name, parameters) = match &declaration.payload {
@@ -145,7 +161,7 @@ fn collect_signatures(module: &SyntaxModuleOutput, resolved: &ResolvedModule) ->
                     .iter()
                     .map(|param| DefaultParameter {
                         name: param.name.clone(),
-                        default: param.default.clone(),
+                        default: param.default.clone().map(Box::new),
                         variadic: false,
                     })
                     .collect(),
@@ -156,79 +172,67 @@ fn collect_signatures(module: &SyntaxModuleOutput, resolved: &ResolvedModule) ->
                     .iter()
                     .map(|field| DefaultParameter {
                         name: field.name.clone(),
-                        default: field.default.clone(),
+                        default: field.default.clone().map(Box::new),
                         variadic: false,
                     })
                     .collect(),
             ),
             _ => continue,
         };
-        signatures
-            .entry((None, name.clone()))
-            .or_default()
-            .push(parameters);
-    }
-    for (module_name, interface) in resolved.interface_map.iter() {
-        // Implicit imported constructors have field metadata but no constructor
-        // signature. Use the provider's layout before dropping argument labels.
-        // Explicit constructors replace this entry in the caller above.
-        for (name, fields) in &interface.struct_fields {
-            if !interface.public_types.contains(name) || fields.iter().any(|field| field.is_private)
-            {
-                continue;
-            }
-            signatures.insert(
-                (Some(module_name.clone()), name.clone()),
-                vec![fields
-                    .iter()
-                    .map(|field| DefaultParameter {
-                        name: field.name.clone(),
-                        default: None,
-                        variadic: false,
-                    })
-                    .collect()],
-            );
-        }
-        for signature in interface
-            .functions
-            .values()
-            .chain(interface.function_overloads.values().flatten())
-        {
-            let candidate = signature
-                .params
-                .iter()
-                .map(|param| DefaultParameter {
-                    name: param.name.clone(),
-                    default: param.default.clone(),
-                    variadic: false,
-                })
-                .collect::<Vec<_>>();
-            let entry = signatures
-                .entry((Some(module_name.clone()), signature.name.clone()))
-                .or_default();
-            if !entry
-                .iter()
-                .any(|existing| same_signature(existing, &candidate))
-            {
-                entry.push(candidate);
-            }
-        }
+        signatures.entry(name.clone()).or_default().push(parameters);
     }
     signatures
 }
 
-fn same_signature(left: &[DefaultParameter], right: &[DefaultParameter]) -> bool {
-    left.len() == right.len()
-        && left.iter().zip(right).all(|(left, right)| {
-            left.name == right.name
-                && left.default == right.default
-                && left.variadic == right.variadic
-        })
+fn provider_signatures(interface: &ModuleInterface) -> SignatureMap {
+    let mut signatures = SignatureMap::new();
+    // Implicit imported constructors have field metadata but no constructor
+    // signature. Use the provider's layout before dropping argument labels.
+    // Explicit constructors replace the implicit field layout below.
+    for (name, fields) in &interface.struct_fields {
+        if !interface.public_types.contains(name) || fields.iter().any(|field| field.is_private) {
+            continue;
+        }
+        signatures.insert(
+            name.clone(),
+            vec![fields
+                .iter()
+                .map(|field| DefaultParameter {
+                    name: field.name.clone(),
+                    default: None,
+                    variadic: false,
+                })
+                .collect()],
+        );
+    }
+    for signature in interface
+        .functions
+        .values()
+        .chain(interface.function_overloads.values().flatten())
+    {
+        let candidate = signature
+            .params
+            .iter()
+            .map(|param| DefaultParameter {
+                name: param.name.clone(),
+                default: param.default.clone().map(Box::new),
+                variadic: false,
+            })
+            .collect::<Vec<_>>();
+        let entry = signatures.entry(signature.name.clone()).or_default();
+        if !entry.contains(&candidate) {
+            entry.push(candidate);
+        }
+    }
+    for (name, declarations) in &interface.constructors {
+        signatures.insert(name.clone(), constructor_signatures(declarations));
+    }
+    signatures
 }
 
 fn materialize_expression(
     expr: &mut SyntaxExprOutput,
-    signatures: &SignatureMap,
+    signatures: &mut Signatures<'_>,
     initializer: Option<(&str, &[DefaultParameter])>,
 ) {
     for child in &mut expr.children {
@@ -292,26 +296,31 @@ fn materialize_expression(
             return;
         }
     }
-    let key = (expr.remote.clone(), function.clone());
-    let Some(candidates) = signatures.get(&key) else {
+    let Some(candidates) = signatures.candidates(expr.remote.as_deref(), function) else {
         return;
     };
-    let expanded = candidates
-        .iter()
-        .filter_map(|candidate| expand_arguments(args, &expr.arg_names, candidate))
-        .collect::<Vec<_>>();
-    let Some(first) = expanded.first() else {
-        return;
-    };
-    if expanded.iter().skip(1).any(|candidate| candidate != first) {
+    // A fully supplied positional call already owns the correct subtrees.
+    // Rebuilding it at every enclosing call recursively copies all descendants.
+    if matches!(candidates.as_slice(), [only] if only.len() == args.len())
+        && expr.arg_names.iter().all(Option::is_none)
+    {
+        expr.arg_names.resize(args.len(), None);
+        expr.arity = args.len();
         return;
     }
-    let callee = callee.clone();
-    expr.children = std::iter::once(callee)
-        .chain(first.iter().cloned())
-        .collect();
+    let mut expanded = candidates
+        .iter()
+        .filter_map(|candidate| expand_arguments(args, &expr.arg_names, candidate));
+    let Some(first) = expanded.next() else {
+        return;
+    };
+    if expanded.any(|candidate| candidate != first) {
+        return;
+    }
     expr.arg_names = vec![None; first.len()];
     expr.arity = first.len();
+    expr.children.truncate(1);
+    expr.children.extend(first);
 }
 
 fn expand_arguments(
@@ -352,7 +361,7 @@ fn expand_arguments(
     let mut arguments = slots
         .into_iter()
         .zip(params)
-        .map(|(argument, param)| argument.or_else(|| param.default.clone()))
+        .map(|(argument, param)| argument.or_else(|| param.default.as_deref().cloned()))
         .collect::<Option<Vec<_>>>()?;
     arguments.extend(tail);
     Some(arguments)

@@ -438,6 +438,17 @@ pub(super) fn unify_component(
                 ))
             }
         }
+        (Type::Apply { constructor, args }, Type::List(item))
+        | (Type::List(item), Type::Apply { constructor, args }) => {
+            unify_type_constructor_application(
+                *constructor,
+                args,
+                &Some("std.collections.List".into()),
+                "List",
+                std::slice::from_ref(item.as_ref()),
+                subst,
+            )
+        }
         (
             Type::Apply { constructor, args },
             Type::Named {

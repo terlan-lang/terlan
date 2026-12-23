@@ -110,7 +110,7 @@ pub enum Type {
 
 /// Authority for the built-in row constructors, including reconstructed
 /// signatures after type substitution and import qualification.
-pub(crate) const CALLABLE_MODULE: &str = "std.core.Callable";
+pub(crate) use crate::terlan_hir::CALLABLE_MODULE;
 
 /// Only canonical rows participate in effect-set normalization and inclusion.
 pub(crate) fn effect_members(ty: &Type) -> Option<&[Type]> {
@@ -364,11 +364,25 @@ fn render_type(ty: &Type, source: bool) -> String {
             params,
             ret,
             effects,
-        } => format!(
-            "Callable[({}), {}, {}]",
-            params.iter().map(render).collect::<Vec<_>>().join(", "),
-            render(ret),
-            render(effects)
-        ),
+        } => {
+            let parameters = params.iter().map(render).collect::<Vec<_>>().join(", ");
+            // A domain is an argument list. Keep the outer braces even for
+            // one tuple argument, and qualify names in synthesized signatures.
+            let (constructor, domain) = if source {
+                let domain = if params.is_empty() {
+                    "std.core.Unit.Unit".to_string()
+                } else {
+                    format!("{{{parameters}}}")
+                };
+                (crate::terlan_hir::CALLABLE_TYPE_PATH, domain)
+            } else {
+                ("Callable", format!("({parameters})"))
+            };
+            format!(
+                "{constructor}[{domain}, {}, {}]",
+                render(ret),
+                render(effects)
+            )
+        }
     }
 }

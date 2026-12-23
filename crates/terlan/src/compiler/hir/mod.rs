@@ -30,7 +30,8 @@ mod shapes_test;
 pub(crate) mod test_support;
 
 pub(crate) use imported_type_refs::{
-    collect_syntax_callable_type_refs, qualify_syntax_type_text_with_binders,
+    collect_syntax_callable_type_refs, is_callable_type_name,
+    qualify_syntax_type_text_with_binders, CALLABLE_MODULE, CALLABLE_TYPE_PATH,
 };
 pub(crate) use interface_loading::install_interfaces;
 pub use interface_loading::{

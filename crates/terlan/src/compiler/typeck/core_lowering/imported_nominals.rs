@@ -37,16 +37,18 @@ pub(super) fn qualify(
         })
         .collect::<HashMap<_, _>>();
     let singletons = singleton_types(imported_aliases);
+    let declared_here = |name: &str| {
+        resolved.interface.public_types.contains(name)
+            || resolved.interface.private_types.contains(name)
+            || resolved.interface.opaque_types.contains(name)
+    };
     let mut names = resolved
         .imported_types
         .iter()
         .filter_map(|(local, imported)| {
             // A selected member can make its provider's owner type visible.
             // It must not rewrite a same-named declaration owned by this module.
-            if resolved.interface.public_types.contains(local)
-                || resolved.interface.private_types.contains(local)
-                || resolved.interface.opaque_types.contains(local)
-            {
+            if declared_here(local) {
                 return None;
             }
             let provider = resolved.interface_map.get(&imported.source_module)?;
@@ -86,6 +88,15 @@ pub(super) fn qualify(
                 format!("{}.{name}", interface.module),
             );
         }
+    }
+    // Resolve the callable constructor while lexical ownership is still
+    // available. Native storage must never infer an arrow from a short name.
+    // Generic binders take precedence in qualify_type.
+    if !declared_here("Callable") && !resolved.imported_types.contains_key("Callable") {
+        names.insert(
+            "Callable".into(),
+            crate::terlan_hir::CALLABLE_TYPE_PATH.into(),
+        );
     }
     if names.is_empty() && singletons.is_empty() && resolved.imported_traits.is_empty() {
         return;

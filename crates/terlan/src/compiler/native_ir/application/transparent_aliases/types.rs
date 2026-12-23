@@ -9,7 +9,10 @@ pub(super) fn native_application(constructor: &str, args: &[CoreType]) -> Option
         ("std.collections.List" | "std.collections.List.List", [item]) => {
             Some(CoreType::List(Box::new(item.clone())))
         }
-        ("Callable" | "std.core.Callable.Callable", [domain, result, _effects]) => {
+        (
+            crate::terlan_hir::CALLABLE_MODULE | crate::terlan_hir::CALLABLE_TYPE_PATH,
+            [domain, result, _effects],
+        ) => {
             let params = match domain {
                 CoreType::Tuple(items) => items
                     .iter()

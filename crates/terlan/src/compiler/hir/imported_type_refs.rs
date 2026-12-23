@@ -355,9 +355,19 @@ fn imported_type_ref_target(
     })
 }
 
+/// Only the declaring scope may bind these compiler type spellings to a
+/// user declaration. Seeing a namesake elsewhere in the graph is insufficient.
+pub(crate) fn is_callable_type_name(name: &str) -> bool {
+    matches!(name, "Callable" | "Effects" | "EmptyEffects")
+}
+
+/// Interfaces publish the module path for its same-named primary type.
+pub(crate) const CALLABLE_MODULE: &str = "std.core.Callable";
+pub(crate) const CALLABLE_TYPE_PATH: &str = "std.core.Callable.Callable";
+
 /// An implicit single export must never shadow a language-owned type.
 pub(super) fn is_prelude_type(name: &str) -> bool {
-    name == "Array" || is_prelude_helper(name)
+    name == "Array" || is_callable_type_name(name) || is_prelude_helper(name)
 }
 
 /// A helper import such as std.collections.List leaves List[T] portable.

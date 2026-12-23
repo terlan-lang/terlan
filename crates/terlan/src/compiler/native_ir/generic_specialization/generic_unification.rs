@@ -130,7 +130,45 @@ pub(in crate::compiler::native_ir) fn unify(
             return Ok(());
         }
     }
-    if let CoreType::Apply { constructor, .. } = template {
+    if let CoreType::Apply { constructor, args } = template {
+        if generic_params.contains(constructor) {
+            // Mirror checked F[T] inference. A unary F matched against Pair[K, V]
+            // retains Pair[K] as its constructor and binds T to V.
+            let application = match concrete {
+                CoreType::Apply { constructor, args } => {
+                    Some((constructor.as_str(), args.as_slice()))
+                }
+                CoreType::List(item) => {
+                    Some(("std.collections.List", std::slice::from_ref(item.as_ref())))
+                }
+                _ => None,
+            };
+            if let Some((owner, actual)) = application {
+                let Some(split) = actual.len().checked_sub(args.len()) else {
+                    return Err(format!("error[native_ir.generic_unification]: constructor `{owner}` has too few arguments for `{constructor}`"));
+                };
+                let head = if split == 0 {
+                    CoreType::Named(owner.to_owned())
+                } else {
+                    CoreType::Apply {
+                        constructor: owner.to_owned(),
+                        args: actual[..split].to_vec(),
+                    }
+                };
+                let mut trial = substitution.clone();
+                unify(
+                    &CoreType::Named(constructor.clone()),
+                    &head,
+                    generic_params,
+                    &mut trial,
+                )?;
+                for (left, right) in args.iter().zip(&actual[split..]) {
+                    unify(left, right, generic_params, &mut trial)?;
+                }
+                *substitution = trial;
+                return Ok(());
+            }
+        }
         if computed_type_projection(constructor).is_some() {
             // Explicit type arguments can resolve a projection whose result
             // cannot itself be used to infer those same arguments.
@@ -211,7 +249,7 @@ pub(in crate::compiler::native_ir) fn unify(
                 constructor: b,
                 args: y,
             },
-        ) if a.rsplit('.').next() == b.rsplit('.').next() && x.len() == y.len() => {
+        ) if same_constructor(a, b) && x.len() == y.len() => {
             for (left, right) in x.iter().zip(y) {
                 unify(left, right, generic_params, substitution)?;
             }
@@ -600,6 +638,16 @@ fn canonical_nominal_name(name: &str) -> &str {
     }
 }
 
+/// A short name can still occur in a provider's own templates. Two known
+/// providers must agree, including for the fixed prefix of a partial application.
+fn same_constructor(left: &str, right: &str) -> bool {
+    if left.contains('.') && right.contains('.') {
+        canonical_nominal_name(left) == canonical_nominal_name(right)
+    } else {
+        left.rsplit('.').next() == right.rsplit('.').next()
+    }
+}
+
 /// Reuses ordinary unification equivalence for repeated generic witnesses.
 /// In particular, a recursive type's nominal anchor and its one-layer struct
 /// view are the same concrete type even though their CoreIR trees differ.
@@ -670,18 +718,30 @@ pub(in crate::compiler::native_ir) fn substitute(
                 .map(|ty| substitute(ty, generic_params, values))
                 .collect::<Vec<_>>();
             if generic_params.contains(constructor) {
-                if let Some(CoreType::Named(name)) = values.get(constructor) {
-                    if matches!(
-                        name.as_str(),
-                        "List" | "std.collections.List" | "std.collections.List.List"
-                    ) && args.len() == 1
+                match values.get(constructor) {
+                    Some(CoreType::Named(name))
+                        if super::super::standard_abi::list(name) && args.len() == 1 =>
                     {
                         return CoreType::List(Box::new(args[0].clone()));
                     }
-                    return CoreType::Apply {
-                        constructor: name.clone(),
-                        args,
-                    };
+                    Some(CoreType::Named(name)) => {
+                        return CoreType::Apply {
+                            constructor: name.clone(),
+                            args,
+                        }
+                    }
+                    Some(CoreType::Apply {
+                        constructor,
+                        args: prefix,
+                    }) => {
+                        let mut applied = prefix.clone();
+                        applied.extend(args);
+                        return CoreType::Apply {
+                            constructor: constructor.clone(),
+                            args: applied,
+                        };
+                    }
+                    _ => {}
                 }
             }
             let projection = computed_type_projection(constructor).filter(|_| {
