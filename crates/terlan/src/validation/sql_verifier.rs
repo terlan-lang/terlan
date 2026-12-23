@@ -108,6 +108,11 @@ impl std::fmt::Debug for PackageVerifier<'_> {
 }
 
 impl<'a> PackageVerifier<'a> {
+    /// A check that invoked the package verifier must revalidate its checkout.
+    pub(crate) fn was_used(&self) -> bool {
+        self.loaded.get().is_some()
+    }
+
     pub(crate) fn new(source: &'a Path) -> Self {
         Self {
             source,

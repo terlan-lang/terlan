@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use terlan_source_cache::{CacheStatus, DiskSourceCache};
 
+#[path = "selected.rs"]
+mod selected;
+pub(crate) use selected::Selected;
+
 type Hash = [u8; 32];
 type Dependencies = Vec<(String, u64)>;
 
@@ -85,7 +89,7 @@ pub(super) fn load_bundle(
     crate::terlan_hir::install_interfaces(rows, interfaces);
 }
 
-#[derive(Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(in crate::formal_pipeline) struct Inputs {
     bundles: Vec<Hash>,
     providers: BTreeMap<String, Option<Hash>>,

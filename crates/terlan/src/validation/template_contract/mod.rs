@@ -54,6 +54,7 @@ pub(crate) fn type_check_syntax_module_output_with_templates(
 /// - Retains validated frontend values so later compiler phases never reopen
 ///   template source after the contract check.
 pub(crate) struct TemplateTypeCheckResult {
+    pub(crate) external_inputs: bool,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) template_inputs: Vec<crate::template_inputs::SyntaxTemplateFrontendInput>,
 }
@@ -83,22 +84,27 @@ pub(crate) fn type_check_syntax_module_output_with_template_inputs(
             Err(error) => (None, Some(error.to_string())),
         };
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    let mut diagnostics = crate::terlan_typeck::type_check_with_sql_verifier(
-        module,
-        resolved,
-        database_schema.as_ref(),
-        Some(&crate::validation::sql_verifier::PackageVerifier::new(
-            source_path,
-        )),
-        providers,
-    );
+    let (mut diagnostics, verified_sql) = {
+        let verifier = crate::validation::sql_verifier::PackageVerifier::new(source_path);
+        let diagnostics = crate::terlan_typeck::type_check_with_sql_verifier(
+            module,
+            resolved,
+            database_schema.as_ref(),
+            Some(&verifier),
+            providers,
+        );
+        (diagnostics, verifier.was_used())
+    };
     #[cfg(not(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen")))]
-    let mut diagnostics = crate::terlan_typeck::type_check_with_sql_verifier(
-        module,
-        resolved,
-        database_schema.as_ref(),
-        None,
-        providers,
+    let (mut diagnostics, verified_sql) = (
+        crate::terlan_typeck::type_check_with_sql_verifier(
+            module,
+            resolved,
+            database_schema.as_ref(),
+            None,
+            providers,
+        ),
+        false,
     );
     if let Some(message) = database_schema_error {
         diagnostics.push(Diagnostic {
@@ -120,6 +126,7 @@ pub(crate) fn type_check_syntax_module_output_with_template_inputs(
         Some(TemplateExpressionContext::new(module, resolved)),
     ));
     TemplateTypeCheckResult {
+        external_inputs: verified_sql || database_schema.is_some() || !collected.inputs.is_empty(),
         diagnostics,
         template_inputs: collected.inputs,
     }

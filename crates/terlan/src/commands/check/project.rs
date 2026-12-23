@@ -341,14 +341,6 @@ pub(super) fn run_selected(
         return ExitCode::from(1);
     }
     let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
-    let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
-        inputs
-            .iter()
-            .map(|(path, _, syntax)| (path.as_path(), syntax)),
-        Some(&cache_dir),
-        syntax_cache.as_ref(),
-    );
-    mark("interface-graph");
     let target = match effective_check_target_profile_from_input(
         TargetInferenceInput::from_syntax_modules(inputs.iter().map(|(_, _, syntax)| syntax)),
         state.target_profile,
@@ -376,83 +368,107 @@ pub(super) fn run_selected(
         }
     }
 
-    // Inputs already have canonical path order. Retire dependencies before
-    // publishing a successful manifest for any selected file.
-    let mut ordered = inputs.iter().collect::<Vec<_>>();
-    ordered.sort_by_key(|(path, _, syntax)| {
-        (
-            selected.contains(path),
-            syntax.source_kind != SyntaxSourceKind::Interface,
-        )
-    });
-    let count = ordered.len();
-    let mut progress = std::time::Instant::now();
-    let outcome = check_in_order(
-        count,
-        crate::compiler_workers::limit(count, 4),
-        |index| {
-            compile_syntax_module_with_interfaces(
-                ModuleSource::Prepared(ordered[index]),
-                state.diagnostic_format,
-                crate::formal_pipeline::InterfaceInputs::new(Some(&cache_dir), Some(&source_graph)),
-                state.native_policy,
-                target,
-                TargetProfileCheckOptions::default(),
-            )
-        },
-        |index, result| {
-            let (file, source, syntax) = ordered[index];
-            let manifest = manifests
-                .filter(|root| {
-                    selected.contains(file)
-                        || (root.extension().is_some() && result.exit_code != ExitCode::SUCCESS)
-                })
-                .map(|root| {
-                    if root.extension().is_some() {
-                        return root.to_owned();
+    let closure = crate::formal_pipeline::interface_graph::evidence::Selected {
+        sources: &inputs,
+        roots: &roots,
+        cache_dir: &cache_dir,
+        cache: syntax_cache.as_ref(),
+        native_policy: state.native_policy.as_str(),
+        target: target.as_str(),
+        timings,
+    };
+    let result = closure.check(
+        |path| state.trace_invalidation || (manifests.is_some() && selected.contains(path)),
+        |source_graph, silent| {
+            // Inputs already have canonical path order. Retire dependencies before
+            // publishing a successful manifest for any selected file.
+            let mut ordered = (0..inputs.len())
+                .filter(|&i| !silent[i])
+                .collect::<Vec<_>>();
+            ordered.sort_by_key(|&i| {
+                let (path, _, syntax) = &inputs[i];
+                (
+                    selected.contains(path),
+                    syntax.source_kind != SyntaxSourceKind::Interface,
+                )
+            });
+            let count = ordered.len();
+            let mut progress = std::time::Instant::now();
+            let outcome = check_in_order(
+                count,
+                crate::compiler_workers::limit(count, 4),
+                |index| {
+                    compile_syntax_module_with_interfaces(
+                        ModuleSource::Prepared(&inputs[ordered[index]]),
+                        state.diagnostic_format,
+                        crate::formal_pipeline::InterfaceInputs::new(
+                            Some(&cache_dir),
+                            Some(source_graph),
+                        ),
+                        state.native_policy,
+                        target,
+                        TargetProfileCheckOptions::default(),
+                    )
+                },
+                |index, result| {
+                    let (file, source, syntax) = &inputs[ordered[index]];
+                    silent[ordered[index]] =
+                        result.graph_only && result.typecheck_diagnostics.is_empty();
+                    let manifest = manifests
+                        .filter(|root| {
+                            selected.contains(file)
+                                || (root.extension().is_some()
+                                    && result.exit_code != ExitCode::SUCCESS)
+                        })
+                        .map(|root| {
+                            if root.extension().is_some() {
+                                return root.to_owned();
+                            }
+                            let name = if file
+                                .extension()
+                                .is_some_and(|extension| extension == "terls")
+                            {
+                                file.file_stem()
+                                    .and_then(|stem| stem.to_str())
+                                    .unwrap_or("script")
+                                    .to_string()
+                            } else if syntax.source_kind == SyntaxSourceKind::Interface {
+                                format!("{}.interface", syntax.module_name)
+                            } else {
+                                syntax.module_name.clone()
+                            };
+                            super::directory::check_dir_phase_manifest_path(root, &name)
+                        });
+                    let status = finish_check(
+                        &file.to_string_lossy(),
+                        fingerprint(source.as_bytes()),
+                        &state,
+                        manifest.as_deref(),
+                        result,
+                    );
+                    if timings && (progress.elapsed().as_secs() >= 5 || index + 1 == count) {
+                        eprintln!(
+                            "terlc timing: check.selected: complete={} remaining={} {}",
+                            index + 1,
+                            count - index - 1,
+                            crate::compiler_timings::memory_fields(),
+                        );
+                        progress = std::time::Instant::now();
                     }
-                    let name = if file
-                        .extension()
-                        .is_some_and(|extension| extension == "terls")
-                    {
-                        file.file_stem()
-                            .and_then(|stem| stem.to_str())
-                            .unwrap_or("script")
-                            .to_string()
-                    } else if syntax.source_kind == SyntaxSourceKind::Interface {
-                        format!("{}.interface", syntax.module_name)
-                    } else {
-                        syntax.module_name.clone()
-                    };
-                    super::directory::check_dir_phase_manifest_path(root, &name)
-                });
-            let status = finish_check(
-                &file.to_string_lossy(),
-                fingerprint(source.as_bytes()),
-                &state,
-                manifest.as_deref(),
-                result,
+                    status == ExitCode::SUCCESS
+                },
             );
-            if timings && (progress.elapsed().as_secs() >= 5 || index + 1 == count) {
-                eprintln!(
-                    "terlc timing: check.selected: complete={} remaining={} {}",
-                    index + 1,
-                    count - index - 1,
-                    crate::compiler_timings::memory_fields(),
-                );
-                progress = std::time::Instant::now();
+            match outcome {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(ExitCode::from(1)),
+                Err(error) => {
+                    eprintln!("{error}");
+                    Err(ExitCode::from(1))
+                }
             }
-            status == ExitCode::SUCCESS
         },
     );
-    match outcome {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::from(1),
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::from(1)
-        }
-    }
+    result.map_or_else(|exit| exit, |()| ExitCode::SUCCESS)
 }
 
 /// Transfer each checked module to the manifest writer in source order.

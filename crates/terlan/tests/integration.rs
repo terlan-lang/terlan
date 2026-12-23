@@ -28,6 +28,8 @@ mod managed_continuation_aot;
 mod native_bindings;
 #[path = "provider_closure.rs"]
 mod provider_closure;
+#[path = "selected_reuse.rs"]
+mod selected_reuse;
 #[path = "string_byte_ranges.rs"]
 mod string_byte_ranges;
 #[path = "tvm_transition_rejection.rs"]

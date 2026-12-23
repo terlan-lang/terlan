@@ -839,7 +839,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174778,
+      "physical_lines": 174794,
       "rust_files": 503
     },
     {
@@ -849,8 +849,8 @@
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 2356,
-      "rust_files": 13
+      "physical_lines": 2531,
+      "rust_files": 14
     },
     {
       "name": "formal_pipeline_test",
@@ -884,8 +884,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 151401,
-      "rust_files": 715
+      "physical_lines": 151758,
+      "rust_files": 716
     },
     {
       "name": "root:accelerator_contract",
@@ -924,7 +924,7 @@
     },
     {
       "name": "root:formal_pipeline",
-      "physical_lines": 857,
+      "physical_lines": 865,
       "rust_files": 1
     },
     {
@@ -1009,7 +1009,7 @@
     },
     {
       "name": "validation",
-      "physical_lines": 9253,
+      "physical_lines": 9265,
       "rust_files": 25
     },
     {

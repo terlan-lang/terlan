@@ -75,6 +75,8 @@ pub(crate) struct CheckedSyntaxModuleArtifacts {
 /// - Preserves parse, resolve, and typecheck status so commands can emit phase
 ///   manifests without rerunning compilation.
 pub(crate) struct CompileSyntaxModuleThroughPhasesResult {
+    /// True only when a successful check consumed no files outside its source graph.
+    pub(crate) graph_only: bool,
     pub(crate) resolved_imports: Vec<resolution_metadata::ResolvedImportMetadata>,
     pub(crate) artifacts: Option<CheckedSyntaxModuleArtifacts>,
     pub(crate) checked_interface: Option<CheckedInterfaceArtifacts>,
@@ -391,6 +393,7 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     let cache_dir = inputs.cache_dir;
     let mut timings = phase_timings::FormalPipelineTimings::new(path);
     let mut result = CompileSyntaxModuleThroughPhasesResult {
+        graph_only: false,
         resolved_imports: Vec::new(),
         artifacts: None,
         checked_interface: None,
@@ -585,6 +588,11 @@ pub(crate) fn compile_syntax_module_with_interfaces(
             )
         });
     timings.mark("typecheck");
+    result.graph_only = !template_typecheck.external_inputs
+        && !syntax_output.declarations.iter().any(|decl| {
+            matches!(decl.payload, SyntaxDeclarationPayload::Import { import_kind, .. }
+            if import_kind != crate::terlan_syntax::SyntaxImportKind::Module)
+        });
     let checked_template_inputs = template_typecheck.template_inputs;
     let mut typecheck_diagnostics = template_typecheck.diagnostics;
     typecheck_diagnostics.extend(dependency_diagnostics);
