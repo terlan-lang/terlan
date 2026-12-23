@@ -1,3 +1,4 @@
+pub(crate) mod call_graph;
 mod constant_preparation;
 mod singleton_receivers;
 use constant_preparation::{local_valued_unions, prepare_syntax_constants_with_interfaces};
@@ -705,7 +706,9 @@ mod core_pattern_lowering;
 mod core_proof;
 pub(super) mod interface_contract;
 
-pub(crate) use core_const_termination::core_const_function_termination_evidence;
+pub(crate) use core_const_termination::{
+    check_const_boolean_operand, core_const_function_termination_evidence, ConstFunction,
+};
 pub(crate) use core_intrinsic_lowering::core_intrinsic_is_pure;
 pub use core_intrinsic_lowering::core_primitive_intrinsic_return_type;
 pub(crate) use core_lowering::lower_with_provider_aliases;

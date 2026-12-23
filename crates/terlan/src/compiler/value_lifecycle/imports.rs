@@ -17,15 +17,7 @@ impl Evaluator {
             for ((name, arity), signature) in &interface.const_functions {
                 self.functions.insert(
                     (format!("{module_name}.{name}"), *arity),
-                    ConstFunction {
-                        params: signature
-                            .params
-                            .iter()
-                            .map(|param| param.name.clone())
-                            .collect(),
-                        return_type: signature.return_type.clone(),
-                        body: signature.body.clone(),
-                    },
+                    const_function_from_signature(module_name, signature),
                 );
             }
             for (type_name, union) in &interface.valued_unions {
@@ -57,10 +49,11 @@ impl Evaluator {
                         }
                     }
                     for ((name, arity), signature) in &interface.const_functions {
-                        self.functions.insert(
-                            (name.clone(), *arity),
-                            const_function_from_signature(signature),
-                        );
+                        self.functions
+                            .entry((name.clone(), *arity))
+                            .or_insert_with(|| {
+                                const_function_from_signature(module_name, signature)
+                            });
                     }
                     for (type_name, union) in &interface.valued_unions {
                         self.load_imported_union(module_name, type_name, union);
@@ -75,10 +68,11 @@ impl Evaluator {
                 }
                 for ((name, arity), signature) in &interface.const_functions {
                     if name == &item.name {
-                        self.functions.insert(
-                            (local_name.clone(), *arity),
-                            const_function_from_signature(signature),
-                        );
+                        self.functions
+                            .entry((local_name.clone(), *arity))
+                            .or_insert_with(|| {
+                                const_function_from_signature(module_name, signature)
+                            });
                     }
                 }
                 if let Some(union) = interface.valued_unions.get(&item.name) {

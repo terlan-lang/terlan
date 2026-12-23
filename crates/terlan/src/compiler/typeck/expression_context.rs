@@ -151,6 +151,54 @@ pub(super) fn with_module_context<R>(
     inspect(&expr_ctx)
 }
 
+/// Check a constant expression without introducing runtime declarations,
+/// imports or effects. Overloads keep the same name/arity keys as in a module.
+pub(super) fn with_const_context<R>(
+    signatures: &HashMap<(String, usize), Vec<FunctionScheme>>,
+    inspect: impl FnOnce(&ExprInferContext<'_>) -> R,
+) -> R {
+    let floor = enclosing_type_var_floor(signatures, &HashMap::new());
+    inspect(&ExprInferContext {
+        fresh_type_var_floor: floor,
+        next_inference_var: &std::cell::Cell::new(floor),
+        current_module: "",
+        local_valued_unions: &HashMap::new(),
+        sql_verifier: None,
+        database_schema: None,
+        local_fns: &HashMap::new(),
+        signatures,
+        interface_map: &HashMap::new(),
+        module_aliases: &HashMap::new(),
+        file_imports: &HashMap::new(),
+        markdown_imports: &HashMap::new(),
+        function_imports: &FunctionImports::default(),
+        imported_type_names: &HashMap::new(),
+        imported_traits: &HashMap::new(),
+        constructor_aliases: &HashMap::new(),
+        opaque_representations: &HashMap::new(),
+        constructors: &HashMap::new(),
+        templates: &HashMap::new(),
+        aliases: &HashMap::new(),
+        struct_fields: &HashMap::new(),
+        struct_schemes: &HashMap::new(),
+        struct_field_visibility: &HashMap::new(),
+        receiver_methods: &HashMap::new(),
+        trait_method_calls: &HashMap::new(),
+        trait_bound_impl_type_args: &HashMap::new(),
+        negative_trait_impl_type_args: &HashMap::new(),
+        trait_signatures: &HashMap::new(),
+        alias_names: &HashSet::new(),
+        current_bounds: &[],
+        current_type_parameters: &HashMap::new(),
+        rigid_type_parameters: &HashMap::new(),
+        command_body: None,
+        argument_sources: None,
+        current_constructor_target: None,
+        trait_lookup_cache: &RefCell::new(TraitLookupCache::default()),
+        effectful_calls: EffectfulCallFacts::default(),
+    })
+}
+
 /// Implicit primitives and imported names must have the same meaning while
 /// inferring a signature, checking its body and preparing dispatch for Core.
 pub(super) fn visible_type_names(

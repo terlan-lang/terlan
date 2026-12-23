@@ -304,13 +304,15 @@ pub(super) fn qualified_expr_name(expr: &SyntaxExprOutput) -> Option<String> {
 }
 
 pub(super) fn const_function_from_signature(
+    module: &str,
     signature: &crate::terlan_hir::ConstFunctionSignature,
 ) -> ConstFunction {
     ConstFunction {
+        identity: format!("{module}.{}", signature.name),
         params: signature
             .params
             .iter()
-            .map(|param| param.name.clone())
+            .map(|param| (param.name.clone(), param.annotation.clone()))
             .collect(),
         return_type: signature.return_type.clone(),
         body: signature.body.clone(),

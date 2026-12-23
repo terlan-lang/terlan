@@ -272,58 +272,9 @@ fn collect_case_clauses(
 }
 
 fn bind_pattern(pattern: &CorePattern, bound: &mut HashSet<String>) {
-    match pattern {
-        CorePattern::Var(name) => {
-            bound.insert(name.clone());
-        }
-        CorePattern::Alias { alias, pattern } => {
-            bound.insert(alias.clone());
-            bind_pattern(pattern, bound);
-        }
-        CorePattern::Tuple(patterns) | CorePattern::List(patterns) => {
-            for pattern in patterns {
-                bind_pattern(pattern, bound);
-            }
-        }
-        CorePattern::ListCons { head, tail } => {
-            bind_pattern(head, bound);
-            bind_pattern(tail, bound);
-        }
-        CorePattern::Map(fields) => {
-            for field in fields {
-                bind_pattern(&field.value, bound);
-            }
-        }
-        CorePattern::Record { fields, .. } => {
-            for field in fields {
-                bind_pattern(&field.value, bound);
-            }
-        }
-        CorePattern::Constructor { args, .. } => {
-            for pattern in args {
-                bind_pattern(pattern, bound);
-            }
-        }
-        CorePattern::BinaryLayout { fields, .. } => {
-            for field in fields {
-                if field.name != "_" {
-                    bound.insert(field.name.clone());
-                }
-            }
-        }
-        CorePattern::StringPattern(segments) => {
-            for segment in segments {
-                if let crate::terlan_typeck::CoreStringPatternSegment::Capture(capture) = segment {
-                    bound.insert(capture.name.clone());
-                }
-            }
-        }
-        CorePattern::Wildcard
-        | CorePattern::Int(_)
-        | CorePattern::Float(_)
-        | CorePattern::String(_)
-        | CorePattern::Atom(_) => {}
-    }
+    pattern.visit_bindings(|name, _| {
+        bound.insert(name.to_owned());
+    });
 }
 
 /// Locate the initializer whose value a let returns, following aliases in

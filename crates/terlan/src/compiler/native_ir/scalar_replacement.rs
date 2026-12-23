@@ -2,9 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_typeck::{
-    CoreExpr, CoreLetBinding, CorePattern, CoreRecordExprField, CoreStringPatternSegment,
-};
+use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreRecordExprField};
 
 use super::constructors::NativeConstructorLayouts;
 
@@ -316,9 +314,7 @@ fn local_fixed_destructuring(
             }
             return Some((consumer, leaves));
         }
-        if expr_observes_local(&binding.value, target)
-            || pattern_binds_local(&binding.pattern, target)
-        {
+        if expr_observes_local(&binding.value, target) || binding.pattern.binds_name(target) {
             return None;
         }
     }
@@ -332,12 +328,12 @@ fn local_observed_after_binding(
     binding_index: usize,
     target: &str,
 ) -> bool {
-    let mut active = !pattern_binds_local(&bindings[binding_index].pattern, target);
+    let mut active = !bindings[binding_index].pattern.binds_name(target);
     for binding in &bindings[binding_index + 1..] {
         if active && expr_observes_local(&binding.value, target) {
             return true;
         }
-        if active && pattern_binds_local(&binding.pattern, target) {
+        if active && binding.pattern.binds_name(target) {
             active = false;
         }
     }
@@ -566,7 +562,7 @@ fn expr_observes_local(expr: &CoreExpr, target: &str) -> bool {
                 if active && expr_observes_local(&binding.value, target) {
                     return true;
                 }
-                if active && pattern_binds_local(&binding.pattern, target) {
+                if active && binding.pattern.binds_name(target) {
                     active = false;
                 }
             }
@@ -577,42 +573,6 @@ fn expr_observes_local(expr: &CoreExpr, target: &str) -> bool {
                 || expr_observes_local(&clause.body, target)
         }),
         _ => true,
-    }
-}
-
-/// Reports whether one Core pattern introduces a local with the target name.
-fn pattern_binds_local(pattern: &CorePattern, target: &str) -> bool {
-    match pattern {
-        CorePattern::Var(name) => name == target,
-        CorePattern::Tuple(patterns) | CorePattern::List(patterns) => patterns
-            .iter()
-            .any(|pattern| pattern_binds_local(pattern, target)),
-        CorePattern::Alias { alias, pattern } => {
-            alias == target || pattern_binds_local(pattern, target)
-        }
-        CorePattern::ListCons { head, tail } => {
-            pattern_binds_local(head, target) || pattern_binds_local(tail, target)
-        }
-        CorePattern::Map(fields) => fields
-            .iter()
-            .any(|field| pattern_binds_local(&field.value, target)),
-        CorePattern::Record { fields, .. } => fields
-            .iter()
-            .any(|field| pattern_binds_local(&field.value, target)),
-        CorePattern::Constructor { args, .. } => args
-            .iter()
-            .any(|pattern| pattern_binds_local(pattern, target)),
-        CorePattern::StringPattern(segments) => segments.iter().any(|segment| {
-            matches!(segment, CoreStringPatternSegment::Capture(capture) if capture.name == target)
-        }),
-        CorePattern::BinaryLayout { fields, .. } => {
-            fields.iter().any(|field| field.name == target)
-        }
-        CorePattern::Wildcard
-        | CorePattern::Int(_)
-        | CorePattern::Float(_)
-        | CorePattern::String(_)
-        | CorePattern::Atom(_) => false,
     }
 }
 

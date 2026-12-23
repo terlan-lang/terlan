@@ -10,6 +10,7 @@ use crate::terlan_syntax::{
     SyntaxExprOutput, SyntaxImplConstOutput, SyntaxModuleOutput, SyntaxPatternFieldOutput,
     SyntaxPatternKind, SyntaxPatternOutput,
 };
+use crate::terlan_typeck::ConstFunction;
 
 const STEP_LIMIT: usize = 10_000;
 const VALUE_SIZE_LIMIT: usize = 1_048_576;
@@ -142,13 +143,6 @@ impl ConstValue {
 }
 
 #[derive(Clone, Debug)]
-struct ConstFunction {
-    params: Vec<String>,
-    return_type: String,
-    body: SyntaxExprOutput,
-}
-
-#[derive(Clone, Debug)]
 struct ConstDefinition {
     type_name: String,
     expression: SyntaxExprOutput,
@@ -172,8 +166,8 @@ pub(crate) struct ValueLifecycleReport {
 struct Evaluator {
     definitions: HashMap<String, ConstDefinition>,
     functions: HashMap<(String, usize), ConstFunction>,
-    local_functions: HashSet<(String, usize)>,
-    termination: crate::terlan_typeck::CoreTerminationEvidence,
+    provider: Option<String>,
+    termination: Option<crate::terlan_typeck::CoreTerminationEvidence>,
     values: HashMap<String, ConstValue>,
     active: Vec<String>,
     steps: usize,
@@ -221,7 +215,11 @@ impl Evaluator {
                     functions.insert(
                         (name.clone(), params.len()),
                         ConstFunction {
-                            params: params.iter().map(|param| param.name.clone()).collect(),
+                            identity: name.clone(),
+                            params: params
+                                .iter()
+                                .map(|param| (param.name.clone(), param.annotation.text.clone()))
+                                .collect(),
                             return_type: return_type.text.clone(),
                             body: body.clone(),
                         },
@@ -288,13 +286,11 @@ impl Evaluator {
                 _ => {}
             }
         }
-        let local_functions = functions.keys().cloned().collect();
-        let termination = crate::terlan_typeck::core_const_function_termination_evidence(module);
         let mut evaluator = Self {
             definitions,
             functions,
-            local_functions,
-            termination,
+            provider: None,
+            termination: None,
             values: HashMap::new(),
             active: Vec::new(),
             steps: 0,
@@ -401,7 +397,7 @@ impl Evaluator {
                 if let Some(value) = locals.get(name) {
                     return Ok(value.clone());
                 }
-                self.evaluate_named(name)
+                self.evaluate_named(&ConstFunction::qualify(self.provider.as_deref(), name))
             }
             SyntaxExprKind::FieldAccess => {
                 let name = qualified_expr_name(expr)
@@ -531,7 +527,47 @@ impl Evaluator {
         locals: &HashMap<String, ConstValue>,
     ) -> Result<ConstValue, ValueLifecycleDiagnostic> {
         let left = self.evaluate_expr(required_child(expr, 0)?, locals)?;
-        let right = self.evaluate_expr(required_child(expr, 1)?, locals)?;
+        let operand = required_child(expr, 1)?;
+        if matches!(
+            (expr.operator.as_deref(), &left),
+            (Some("and"), ConstValue::Bool(false)) | (Some("or"), ConstValue::Bool(true))
+        ) {
+            let names = self
+                .definitions
+                .iter()
+                .map(|(name, def)| (name.clone(), def.type_name.clone()))
+                .chain(
+                    self.values
+                        .iter()
+                        .map(|(name, value)| (name.clone(), value.type_name().to_owned())),
+                )
+                .filter_map(|(name, ty)| match &self.provider {
+                    Some(owner) => name
+                        .strip_prefix(owner)?
+                        .strip_prefix('.')
+                        .map(|name| (name.to_owned(), ty)),
+                    None => Some((name, ty)),
+                })
+                .chain(
+                    locals
+                        .iter()
+                        .map(|(name, value)| (name.clone(), value.type_name().to_owned())),
+                );
+            if !crate::terlan_typeck::check_const_boolean_operand(
+                operand,
+                names,
+                &self.functions,
+                self.provider.as_deref(),
+            ) {
+                return Err(diagnostic(
+                    "CONST_TYPE_MISMATCH",
+                    "expected a boolean constant operand",
+                    operand.span,
+                ));
+            }
+            return Ok(left);
+        }
+        let right = self.evaluate_expr(operand, locals)?;
         match (expr.operator.as_deref(), left, right) {
             (Some("+"), ConstValue::Int(a), ConstValue::Int(b)) => {
                 checked_int(a.checked_add(b), expr.span)
@@ -582,7 +618,7 @@ impl Evaluator {
             .remote
             .as_ref()
             .map(|module| format!("{module}.{local_name}"))
-            .unwrap_or(local_name);
+            .unwrap_or_else(|| ConstFunction::qualify(self.provider.as_deref(), &local_name));
         let args = self.evaluate_sequence(&expr.children[1..], locals)?;
         let Some(function) = self.functions.get(&(name.clone(), args.len())).cloned() else {
             return Err(not_const(
@@ -590,33 +626,27 @@ impl Evaluator {
                 format!("ordinary function call `{name}`"),
             ));
         };
-        let call_name = format!("{name}/{}", args.len());
-        let key = (name.clone(), args.len());
-        if self.local_functions.contains(&key) {
-            self.termination
-                .require_total(&name, args.len())
-                .map_err(|message| {
-                    diagnostic(
-                        "CONST_TOTALITY_UNPROVEN",
-                        format!("const-function call requires proven termination: {message}"),
-                        expr.span,
-                    )
-                })?;
-        } else if self.active.iter().any(|active| active == &call_name) {
-            return Err(diagnostic(
-                "CONST_TOTALITY_UNPROVEN",
-                "recursive imported const function lacks validated termination evidence",
-                expr.span,
-            ));
-        }
-        self.active.push(call_name);
+        let termination = self.termination.get_or_insert_with(|| {
+            crate::terlan_typeck::core_const_function_termination_evidence(&self.functions)
+        });
+        termination
+            .require_total(&function.identity, args.len())
+            .map_err(|message| {
+                diagnostic(
+                    "CONST_TOTALITY_UNPROVEN",
+                    format!("const-function call requires proven termination: {message}"),
+                    expr.span,
+                )
+            })?;
+        let previous = std::mem::replace(&mut self.provider, function.owner().map(str::to_owned));
         let call_locals = function
             .params
             .into_iter()
+            .map(|(name, _)| name)
             .zip(args)
-            .collect::<HashMap<_, _>>();
+            .collect();
         let value = self.evaluate_expr(&function.body, &call_locals);
-        self.active.pop();
+        self.provider = previous;
         let value = value?;
         ensure_type(&function.return_type, &value, expr.span)?;
         Ok(value)

@@ -1,10 +1,10 @@
 //! Backend-independent termination and actor-productivity evidence.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::{
-    CoreCaseClause, CoreExpr, CoreFunction, CoreIfClause, CoreIntrinsicId, CoreModule, CorePattern,
-    CorePrimitiveIntrinsic,
+    CoreCaseClause, CoreConstructorDecl, CoreExpr, CoreFunction, CoreIfClause, CoreIntrinsicId,
+    CoreModule, CorePrimitiveIntrinsic,
 };
 use terlan_runtime_abi::{BoundaryError, ErrorDomain};
 
@@ -36,6 +36,7 @@ pub enum CoreActorBehavior {
 /// Variants representing core termination reason.
 pub enum CoreTerminationReason {
     NonRecursive,
+    UnprovenCallee,
     StructuralDescent,
     GuardedIntegerDescent,
     LexicographicDescent,
@@ -144,9 +145,12 @@ impl Default for CoreTerminationEvidence {
 impl CoreTerminationEvidence {
     /// Returns function.
     pub fn function(&self, name: &str, arity: usize) -> Option<&CoreFunctionTerminationEvidence> {
-        self.functions
+        let mut matching = self
+            .functions
             .iter()
-            .find(|item| item.function == name && item.arity == arity)
+            .filter(|item| item.function == name && item.arity == arity);
+        let first = matching.next()?;
+        matching.next().is_none().then_some(first)
     }
 
     /// Enforces a total-only compiler context without using a depth heuristic.
@@ -224,111 +228,84 @@ impl CoreTerminationEvidence {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Origin {
-    parameter: usize,
-    relation: CoreDecreaseKind,
-}
-
-#[derive(Default)]
-struct AnalysisEnvironment {
-    origins: BTreeMap<String, Origin>,
-    lower_bounded: BTreeSet<usize>,
-    boundaries: BTreeSet<CoreProductivityBoundary>,
-}
-
-impl Clone for AnalysisEnvironment {
-    fn clone(&self) -> Self {
-        Self {
-            origins: self.origins.clone(),
-            lower_bounded: self.lower_bounded.clone(),
-            boundaries: self.boundaries.clone(),
-        }
-    }
-}
+mod descent;
+use descent::{add_integer_constraints, argument_relation, AnalysisEnvironment, Origin};
 
 #[derive(Default)]
 struct FunctionFacts {
-    calls: Vec<CoreRecursiveCallEvidence>,
+    calls: Vec<(usize, CoreRecursiveCallEvidence)>,
+    unresolved_call: bool,
     actor_operations: bool,
 }
 
 /// Analyzes core termination.
 pub fn analyze_core_termination(module: &CoreModule) -> CoreTerminationEvidence {
-    analyze_core_function_termination(&module.module, &module.functions)
+    analyze_core_function_termination(&module.module, &module.functions, &module.constructors)
 }
 
 struct LocalFunctions<'a> {
     module: &'a str,
-    keys: BTreeSet<(String, usize)>,
+    indices: BTreeMap<(&'a str, usize), Option<usize>>,
+    constructors: BTreeMap<&'a str, Vec<&'a CoreConstructorDecl>>,
+}
+
+enum ConstructorTarget<'a> {
+    Layout,
+    Function(&'a str),
+    Unknown,
+}
+
+impl LocalFunctions<'_> {
+    fn constructor_target(&self, identity: Option<&str>, arity: usize) -> ConstructorTarget<'_> {
+        let Some(name) = identity.filter(|name| !name.contains('.')) else {
+            return ConstructorTarget::Unknown;
+        };
+        let Some(constructors) = self.constructors.get(name) else {
+            return ConstructorTarget::Layout;
+        };
+        let mut candidates = constructors.iter().filter(|ctor| {
+            arity >= ctor.min_arity && (ctor.vararg.is_some() || arity <= ctor.params.len())
+        });
+        let Some(ctor) = candidates.next() else {
+            return ConstructorTarget::Unknown;
+        };
+        // Arity alone cannot choose an overload or prove descent through a packed list.
+        if candidates.next().is_some() || ctor.vararg.is_some() {
+            return ConstructorTarget::Unknown;
+        }
+        match &ctor.implementation {
+            Some(implementation) => ConstructorTarget::Function(&implementation.function),
+            None => ConstructorTarget::Layout,
+        }
+    }
 }
 
 pub(crate) fn analyze_core_function_termination(
     module: &str,
     functions: &[CoreFunction],
+    constructors: &[CoreConstructorDecl],
 ) -> CoreTerminationEvidence {
-    let keys = functions.iter().map(function_key).collect::<Vec<_>>();
-    let known = LocalFunctions {
+    let mut indices = BTreeMap::new();
+    for (index, function) in functions.iter().enumerate() {
+        // A name and arity may not uniquely identify an overloaded receiver.
+        indices
+            .entry((function.name.as_str(), function.arity))
+            .and_modify(|slot| *slot = None)
+            .or_insert(Some(index));
+    }
+    let mut known = LocalFunctions {
         module,
-        keys: keys.iter().cloned().collect(),
+        indices,
+        constructors: BTreeMap::new(),
     };
+    for ctor in constructors {
+        known.constructors.entry(&ctor.name).or_default().push(ctor);
+    }
     let facts = functions
         .iter()
         .map(|function| analyze_function(function, &known))
         .collect::<Vec<_>>();
-    let reachability = call_reachability(&keys, &facts);
-    let mut evidence = Vec::with_capacity(functions.len());
-
-    for (index, function) in functions.iter().enumerate() {
-        let component_indices = (0..functions.len())
-            .filter(|other| reachability[index][*other] && reachability[*other][index])
-            .collect::<Vec<_>>();
-        let component_keys = component_indices
-            .iter()
-            .map(|member| keys[*member].clone())
-            .collect::<BTreeSet<_>>();
-        let recursive = component_indices.len() > 1
-            || facts[index]
-                .calls
-                .iter()
-                .any(|edge| edge.callee == function.name && edge.callee_arity == function.arity);
-        let mut recursive_calls = component_indices
-            .iter()
-            .flat_map(|member| facts[*member].calls.iter())
-            .filter(|edge| component_keys.contains(&(edge.callee.clone(), edge.callee_arity)))
-            .cloned()
-            .collect::<Vec<_>>();
-        recursive_calls.sort_by(edge_order);
-        let actor_cycle = component_indices
-            .iter()
-            .any(|member| facts[*member].actor_operations);
-        let (state, reason, measure) = classify_component(
-            recursive,
-            actor_cycle,
-            component_indices.len(),
-            function.arity,
-            &recursive_calls,
-        );
-        evidence.push(CoreFunctionTerminationEvidence {
-            function: function.name.clone(),
-            arity: function.arity,
-            state,
-            reason,
-            actor_behavior: if actor_cycle {
-                CoreActorBehavior::Persistent
-            } else if facts[index].actor_operations {
-                CoreActorBehavior::FiniteWorker
-            } else {
-                CoreActorBehavior::NotActor
-            },
-            component: component_indices
-                .iter()
-                .map(|member| format!("{}/{}", keys[*member].0, keys[*member].1))
-                .collect(),
-            measure,
-            recursive_calls,
-        });
-    }
+    let mut evidence = size_change::analyze_components(functions, &facts);
     evidence.sort_by(|left, right| {
         left.function
             .cmp(&right.function)
@@ -363,96 +340,63 @@ fn validate_core_termination_evidence_untyped(module: &CoreModule) -> Result<(),
     }
 }
 
-fn function_key(function: &CoreFunction) -> (String, usize) {
-    (function.name.clone(), function.arity)
-}
-
 fn analyze_function(function: &CoreFunction, known: &LocalFunctions<'_>) -> FunctionFacts {
-    let mut facts = FunctionFacts::default();
+    let mut facts = FunctionFacts {
+        unresolved_call: function.clauses.is_empty() || function.native_operation.is_some(),
+        ..FunctionFacts::default()
+    };
     for clause in &function.clauses {
-        let mut environment = AnalysisEnvironment::default();
-        for (index, param) in function.params.iter().enumerate() {
-            environment.origins.insert(
-                param.name.clone(),
-                Origin {
-                    parameter: index,
-                    relation: CoreDecreaseKind::NonIncreasing,
-                },
-            );
-        }
-        for (index, pattern) in clause.core_patterns.iter().enumerate() {
-            if let Some(pattern) = pattern {
-                bind_pattern(
-                    pattern,
-                    index,
-                    CoreDecreaseKind::NonIncreasing,
-                    &mut environment,
-                );
-            }
-        }
-        if let Some(guard) = clause
-            .guard
-            .as_ref()
-            .and_then(|guard| guard.core_expr.as_ref())
-        {
-            add_integer_constraints(guard, &mut environment);
-            collect_expr(
-                guard,
-                function,
-                known,
-                &mut environment.clone(),
-                &mut facts,
-                false,
-            );
+        let mut environment = AnalysisEnvironment::for_clause(function, clause);
+        if let Some(guard) = &clause.guard {
+            let Some(guard) = guard.core_expr.as_ref() else {
+                facts.unresolved_call = true;
+                continue;
+            };
+            collect_guard(guard, function, known, &mut environment, &mut facts);
         }
         if let Some(body) = clause.body.core_expr.as_ref() {
             collect_expr(body, function, known, &mut environment, &mut facts, true);
+        } else {
+            facts.unresolved_call = true;
         }
     }
     facts
 }
 
-fn bind_pattern(
-    pattern: &CorePattern,
-    parameter: usize,
-    relation: CoreDecreaseKind,
-    environment: &mut AnalysisEnvironment,
-) {
-    match pattern {
-        CorePattern::Var(name) => {
-            environment.origins.insert(
-                name.clone(),
-                Origin {
-                    parameter,
-                    relation,
-                },
-            );
-        }
-        CorePattern::Alias { alias, pattern } => {
-            environment.origins.insert(
-                alias.clone(),
-                Origin {
-                    parameter,
-                    relation,
-                },
-            );
-            bind_pattern(pattern, parameter, relation, environment);
-        }
-        CorePattern::ListCons { head, tail } => {
-            bind_pattern(head, parameter, CoreDecreaseKind::Structural, environment);
-            bind_pattern(tail, parameter, CoreDecreaseKind::Structural, environment);
-        }
-        CorePattern::Constructor { args, .. } => {
-            for argument in args {
-                bind_pattern(
-                    argument,
-                    parameter,
-                    CoreDecreaseKind::Structural,
-                    environment,
-                );
+impl FunctionFacts {
+    fn record_call(
+        &mut self,
+        caller: &CoreFunction,
+        known: &LocalFunctions<'_>,
+        environment: &AnalysisEnvironment,
+        name: &str,
+        args: &[CoreExpr],
+        tail_position: bool,
+    ) {
+        if let Some(&Some(target)) = known.indices.get(&(name, args.len())) {
+            let mut boundaries = environment.boundaries.clone();
+            if tail_position {
+                boundaries.insert(CoreProductivityBoundary::ReductionSafepoint);
             }
+            self.calls.push((
+                target,
+                CoreRecursiveCallEvidence {
+                    caller: caller.name.clone(),
+                    caller_arity: caller.arity,
+                    callee: name.to_owned(),
+                    callee_arity: args.len(),
+                    argument_relations: args
+                        .iter()
+                        .enumerate()
+                        .map(|(index, argument)| argument_relation(argument, index, environment))
+                        .collect(),
+                    tail_position,
+                    productivity_boundaries: boundaries.into_iter().collect(),
+                },
+            ));
+        } else {
+            self.unresolved_call = true;
         }
-        _ => {}
     }
 }
 
@@ -472,56 +416,33 @@ fn collect_expr(
             // Checked receivers carry an owner before native normalization and
             // a qualified function afterwards. Only local edges form this graph.
             let name = match expr {
-                CoreExpr::RemoteCall { module, .. } if module != known.module => return,
+                CoreExpr::RemoteCall { module, .. } if module != known.module => {
+                    facts.unresolved_call = true;
+                    return;
+                }
                 CoreExpr::Call { .. } => function
                     .rsplit_once('.')
                     .filter(|(owner, _)| *owner == known.module)
                     .map_or(function.as_str(), |(_, local)| local),
                 _ => function.as_str(),
             };
-            let key = (name.to_owned(), args.len());
-            if known.keys.contains(&key) {
-                let mut boundaries = environment.boundaries.clone();
-                if tail_position {
-                    boundaries.insert(CoreProductivityBoundary::ReductionSafepoint);
-                }
-                facts.calls.push(CoreRecursiveCallEvidence {
-                    caller: caller.name.clone(),
-                    caller_arity: caller.arity,
-                    callee: key.0,
-                    callee_arity: args.len(),
-                    argument_relations: args
-                        .iter()
-                        .enumerate()
-                        .map(|(index, argument)| argument_relation(argument, index, environment))
-                        .collect(),
-                    tail_position,
-                    productivity_boundaries: boundaries.into_iter().collect(),
-                });
-            }
+            facts.record_call(caller, known, environment, name, args, tail_position);
         }
         CoreExpr::Let { bindings, body } => {
+            let mut scope = environment.clone();
             for binding in bindings {
-                collect_expr(&binding.value, caller, known, environment, facts, false);
-                if let CoreExpr::Var(name) = &binding.value {
-                    if let Some(origin) = environment.origins.get(name).copied() {
-                        bind_pattern(
-                            &binding.pattern,
-                            origin.parameter,
-                            origin.relation,
-                            environment,
-                        );
-                    }
-                }
+                collect_expr(&binding.value, caller, known, &mut scope, facts, false);
+                scope.bind(&binding.pattern, scope.origin(&binding.value));
             }
-            collect_expr(body, caller, known, environment, facts, tail_position);
+            collect_expr(body, caller, known, &mut scope, facts, tail_position);
+            environment.boundaries = scope.boundaries;
         }
         CoreExpr::Case { scrutinee, clauses } => {
             collect_expr(scrutinee, caller, known, environment, facts, false);
             for clause in clauses {
                 collect_case_clause(
                     clause,
-                    scrutinee,
+                    environment.origin(scrutinee),
                     caller,
                     known,
                     environment,
@@ -542,8 +463,19 @@ fn collect_expr(
             after_clause,
         } => {
             collect_expr(body, caller, known, environment, facts, false);
-            for clause in of_clauses.iter().chain(catch_clauses) {
-                collect_case_clause(clause, body, caller, known, environment, facts, false);
+            for clause in of_clauses {
+                collect_case_clause(
+                    clause,
+                    environment.origin(body),
+                    caller,
+                    known,
+                    environment,
+                    facts,
+                    false,
+                );
+            }
+            for clause in catch_clauses {
+                collect_case_clause(clause, None, caller, known, environment, facts, false);
             }
             if let Some(after) = after_clause {
                 collect_expr(&after.trigger, caller, known, environment, facts, false);
@@ -580,8 +512,15 @@ fn collect_expr(
             right,
         } => {
             collect_expr(left, caller, known, environment, facts, false);
-            let right_is_tail = tail_position && matches!(operator.as_str(), "and" | "or");
-            collect_expr(right, caller, known, environment, facts, right_is_tail);
+            if matches!(operator.as_str(), "and" | "or") {
+                // The right operand executes only on this path. Its constraints
+                // and productivity boundaries cannot escape into the other path.
+                let mut branch = environment.clone();
+                add_integer_constraints(left, operator == "and", &mut branch);
+                collect_expr(right, caller, known, &mut branch, facts, tail_position);
+            } else {
+                collect_expr(right, caller, known, environment, facts, false);
+            }
         }
         CoreExpr::ListComprehension {
             expr,
@@ -589,13 +528,15 @@ fn collect_expr(
             guards,
             ..
         } => {
+            let mut scope = environment.clone();
             for generator in generators {
-                collect_expr(&generator.source, caller, known, environment, facts, false);
+                collect_expr(&generator.source, caller, known, &mut scope, facts, false);
+                scope.bind(&generator.pattern, None);
             }
             for guard in guards {
-                collect_expr(guard, caller, known, environment, facts, false);
+                collect_guard(guard, caller, known, &mut scope, facts);
             }
-            collect_expr(expr, caller, known, environment, facts, false);
+            collect_expr(expr, caller, known, &mut scope, facts, false);
         }
         CoreExpr::Map(fields) => {
             for field in fields {
@@ -619,24 +560,49 @@ fn collect_expr(
         | CoreExpr::UnaryOp { operand: base, .. } => {
             collect_expr(base, caller, known, environment, facts, false);
         }
-        CoreExpr::ConstructorChain { args, record, .. } => {
+        CoreExpr::ConstructorChain {
+            base_constructor_identity: identity,
+            args,
+            ..
+        }
+        | CoreExpr::ConstructorCall {
+            constructor_identity: identity,
+            args,
+            ..
+        } => {
             for argument in args {
                 collect_expr(argument, caller, known, environment, facts, false);
             }
-            collect_expr(record, caller, known, environment, facts, false);
-        }
-        CoreExpr::ConstructorCall { args, .. } => {
-            for argument in args {
-                collect_expr(argument, caller, known, environment, facts, false);
+            let chain = matches!(expr, CoreExpr::ConstructorChain { .. });
+            // Local data construction is inert. An explicit constructor runs a
+            // provider function, with checked default expressions already in args.
+            match known.constructor_target(identity.as_deref(), args.len()) {
+                ConstructorTarget::Layout => {}
+                ConstructorTarget::Unknown => facts.unresolved_call = true,
+                ConstructorTarget::Function(name) => {
+                    facts.record_call(
+                        caller,
+                        known,
+                        environment,
+                        name,
+                        args,
+                        tail_position && !chain,
+                    );
+                }
+            }
+            if let CoreExpr::ConstructorChain { record, .. } = expr {
+                collect_expr(record, caller, known, environment, facts, false);
             }
         }
         CoreExpr::MutableReceiverCall { receiver, args, .. } => {
+            facts.unresolved_call = true;
             collect_expr(receiver, caller, known, environment, facts, false);
             for argument in args {
                 collect_expr(argument, caller, known, environment, facts, false);
             }
         }
         CoreExpr::FunctionCall { callee, args } => {
+            facts.unresolved_call = true;
             collect_expr(callee, caller, known, environment, facts, false);
             for argument in args {
                 collect_expr(argument, caller, known, environment, facts, false);
@@ -662,7 +628,7 @@ fn collect_expr(
 
 fn collect_case_clause(
     clause: &CoreCaseClause,
-    scrutinee: &CoreExpr,
+    source: Option<Origin>,
     caller: &CoreFunction,
     known: &LocalFunctions<'_>,
     environment: &AnalysisEnvironment,
@@ -670,19 +636,9 @@ fn collect_case_clause(
     tail_position: bool,
 ) {
     let mut branch = environment.clone();
-    if let CoreExpr::Var(name) = scrutinee {
-        if let Some(origin) = branch.origins.get(name).copied() {
-            bind_pattern(
-                &clause.pattern,
-                origin.parameter,
-                origin.relation,
-                &mut branch,
-            );
-        }
-    }
+    branch.bind(&clause.pattern, source);
     if let Some(guard) = &clause.guard {
-        add_integer_constraints(guard, &mut branch);
-        collect_expr(guard, caller, known, &mut branch, facts, false);
+        collect_guard(guard, caller, known, &mut branch, facts);
     }
     collect_expr(
         &clause.body,
@@ -703,8 +659,7 @@ fn collect_if_clause(
     tail_position: bool,
 ) {
     let mut branch = environment.clone();
-    add_integer_constraints(&clause.condition, &mut branch);
-    collect_expr(&clause.condition, caller, known, &mut branch, facts, false);
+    collect_guard(&clause.condition, caller, known, &mut branch, facts);
     collect_expr(
         &clause.body,
         caller,
@@ -715,68 +670,16 @@ fn collect_if_clause(
     );
 }
 
-fn add_integer_constraints(expr: &CoreExpr, environment: &mut AnalysisEnvironment) {
-    let CoreExpr::BinaryOp {
-        operator,
-        left,
-        right,
-    } = expr
-    else {
-        return;
-    };
-    if operator == "and" {
-        add_integer_constraints(left, environment);
-        add_integer_constraints(right, environment);
-        return;
-    }
-    let lower_bounded_name = match (operator.as_str(), left.as_ref(), right.as_ref()) {
-        (">" | ">=", CoreExpr::Var(name), CoreExpr::Int(_)) => Some(name),
-        ("<" | "<=", CoreExpr::Int(_), CoreExpr::Var(name)) => Some(name),
-        _ => None,
-    };
-    if let Some(name) = lower_bounded_name {
-        if let Some(origin) = environment.origins.get(name) {
-            environment.lower_bounded.insert(origin.parameter);
-        }
-    }
-}
-
-fn argument_relation(
-    expr: &CoreExpr,
-    target_parameter: usize,
-    environment: &AnalysisEnvironment,
-) -> CoreDecreaseKind {
-    if let CoreExpr::Var(name) = expr {
-        return environment
-            .origins
-            .get(name)
-            .filter(|origin| origin.parameter == target_parameter)
-            .map_or(CoreDecreaseKind::Unknown, |origin| origin.relation);
-    }
-    let CoreExpr::BinaryOp {
-        operator,
-        left,
-        right,
-    } = expr
-    else {
-        return CoreDecreaseKind::Unknown;
-    };
-    let (name, decreasing) = match (operator.as_str(), left.as_ref(), right.as_ref()) {
-        ("-", CoreExpr::Var(name), CoreExpr::Int(amount)) if *amount > 0 => (name, true),
-        ("+", CoreExpr::Var(name), CoreExpr::Int(amount)) if *amount < 0 => (name, true),
-        _ => return CoreDecreaseKind::Unknown,
-    };
-    let Some(origin) = environment.origins.get(name) else {
-        return CoreDecreaseKind::Unknown;
-    };
-    if origin.parameter == target_parameter
-        && decreasing
-        && environment.lower_bounded.contains(&origin.parameter)
-    {
-        CoreDecreaseKind::GuardedInteger
-    } else {
-        CoreDecreaseKind::Unknown
-    }
+fn collect_guard(
+    guard: &CoreExpr,
+    caller: &CoreFunction,
+    known: &LocalFunctions<'_>,
+    environment: &mut AnalysisEnvironment,
+    facts: &mut FunctionFacts,
+) {
+    // Calls in a guard run before its outcome is known.
+    collect_expr(guard, caller, known, environment, facts, false);
+    add_integer_constraints(guard, true, environment);
 }
 
 fn intrinsic_is_actor_operation(id: &CoreIntrinsicId) -> bool {
@@ -863,7 +766,6 @@ fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> 
 }
 
 mod size_change;
-use size_change::{call_reachability, classify_component, edge_order};
 
 #[cfg(test)]
 #[path = "termination_test.rs"]

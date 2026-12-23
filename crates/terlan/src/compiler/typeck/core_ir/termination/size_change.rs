@@ -1,43 +1,92 @@
-//! Call-graph closure and lexicographic size-change classification.
+//! Callee-first termination proofs and lexicographic size-change classification.
 
 use super::*;
+use crate::terlan_typeck::call_graph::strongly_connected_components;
+use std::collections::BTreeSet;
 
-/// Computes transitive reachability for exact local function identities.
-pub(super) fn call_reachability(
-    keys: &[(String, usize)],
+/// Prove each recursive component once, requiring totality of all callees
+/// outside the component even when a particular input avoids the call.
+pub(super) fn analyze_components(
+    functions: &[CoreFunction],
     facts: &[FunctionFacts],
-) -> Vec<Vec<bool>> {
-    let indices = keys
+) -> Vec<CoreFunctionTerminationEvidence> {
+    let graph = facts
         .iter()
-        .enumerate()
-        .map(|(index, key)| (key.clone(), index))
-        .collect::<BTreeMap<_, _>>();
-    let mut adjacency = vec![Vec::new(); keys.len()];
-    for (caller, fact) in facts.iter().enumerate() {
-        for edge in &fact.calls {
-            if let Some(callee) = indices.get(&(edge.callee.clone(), edge.callee_arity)) {
-                adjacency[caller].push(*callee);
+        .map(|fact| fact.calls.iter().map(|(target, _)| *target).collect())
+        .collect::<Vec<_>>();
+    let ids = strongly_connected_components(&graph);
+    let mut groups = vec![Vec::new(); ids.iter().max().map_or(0, |id| id + 1)];
+    for (index, &id) in ids.iter().enumerate() {
+        groups[id].push(index);
+    }
+    let mut proven = vec![false; groups.len()];
+    let mut evidence = Vec::with_capacity(functions.len());
+    for (id, members) in groups.iter().enumerate().rev() {
+        let mut recursive_calls = Vec::new();
+        let mut callees_proven = true;
+        for &index in members {
+            callees_proven &= !facts[index].unresolved_call;
+            for (target, edge) in &facts[index].calls {
+                if ids[*target] == id {
+                    recursive_calls.push(edge.clone());
+                } else {
+                    callees_proven &= proven[ids[*target]];
+                }
             }
         }
-        adjacency[caller].sort_unstable();
-        adjacency[caller].dedup();
-    }
-
-    let mut reachable = vec![vec![false; keys.len()]; keys.len()];
-    for start in 0..keys.len() {
-        let mut pending = adjacency[start].clone();
-        while let Some(next) = pending.pop() {
-            if std::mem::replace(&mut reachable[start][next], true) {
-                continue;
-            }
-            pending.extend(adjacency[next].iter().copied());
+        recursive_calls.sort_by(edge_order);
+        let recursive = !recursive_calls.is_empty();
+        let actor_cycle = recursive && members.iter().any(|&i| facts[i].actor_operations);
+        let (state, reason, measure) = classify_component(
+            recursive,
+            actor_cycle,
+            members.len(),
+            functions[members[0]].arity,
+            &recursive_calls,
+        );
+        let (state, reason, measure) = if state == CoreTerminationState::Proven && !callees_proven {
+            (
+                CoreTerminationState::Unproven,
+                CoreTerminationReason::UnprovenCallee,
+                Vec::new(),
+            )
+        } else {
+            (state, reason, measure)
+        };
+        proven[id] = state == CoreTerminationState::Proven;
+        let component = if recursive {
+            members
+                .iter()
+                .map(|&i| format!("{}/{}", functions[i].name, functions[i].arity))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        for &index in members {
+            let function = &functions[index];
+            evidence.push(CoreFunctionTerminationEvidence {
+                function: function.name.clone(),
+                arity: function.arity,
+                state,
+                reason,
+                actor_behavior: if actor_cycle {
+                    CoreActorBehavior::Persistent
+                } else if facts[index].actor_operations {
+                    CoreActorBehavior::FiniteWorker
+                } else {
+                    CoreActorBehavior::NotActor
+                },
+                component: component.clone(),
+                measure: measure.clone(),
+                recursive_calls: recursive_calls.clone(),
+            });
         }
     }
-    reachable
+    evidence
 }
 
 /// Classifies a recursive component from its witnessed decrease and yield edges.
-pub(super) fn classify_component(
+fn classify_component(
     recursive: bool,
     actor_cycle: bool,
     component_len: usize,
@@ -154,7 +203,7 @@ fn lexicographically_decreases(order: &[usize], edges: &[CoreRecursiveCallEviden
 }
 
 /// Orders recursive-edge evidence deterministically for reproducible reports.
-pub(super) fn edge_order(
+fn edge_order(
     left: &CoreRecursiveCallEvidence,
     right: &CoreRecursiveCallEvidence,
 ) -> std::cmp::Ordering {
@@ -170,42 +219,18 @@ pub(super) fn edge_order(
 mod tests {
     use super::*;
 
-    /// A sparse package call graph must not require cubic closure work.
+    /// Long chains must neither recurse on the host stack nor allocate a closure matrix.
     #[test]
-    fn sparse_call_reachability_scales_with_edges() {
-        const FUNCTIONS: usize = 1_024;
-        let keys = (0..FUNCTIONS)
-            .map(|index| (format!("function_{index}"), 0))
+    fn sparse_components_are_ordered_for_proof_propagation() {
+        const FUNCTIONS: usize = 32_768;
+        let mut graph = (0..FUNCTIONS)
+            .map(|index| vec![(index + 1).min(FUNCTIONS - 1)])
             .collect::<Vec<_>>();
-        let mut facts = (0..FUNCTIONS)
-            .map(|_| FunctionFacts::default())
-            .collect::<Vec<_>>();
-        for index in 0..FUNCTIONS - 1 {
-            facts[index]
-                .calls
-                .push(edge(&keys[index], &keys[index + 1]));
-        }
-        facts[FUNCTIONS - 1]
-            .calls
-            .push(edge(&keys[FUNCTIONS - 1], &keys[FUNCTIONS - 1]));
-
-        let reachable = call_reachability(&keys, &facts);
-
-        assert!(reachable[0][FUNCTIONS - 1]);
-        assert!(reachable[FUNCTIONS - 1][FUNCTIONS - 1]);
-        assert!(!reachable[FUNCTIONS - 1][0]);
-        assert!(!reachable[0][0]);
-    }
-
-    fn edge(caller: &(String, usize), callee: &(String, usize)) -> CoreRecursiveCallEvidence {
-        CoreRecursiveCallEvidence {
-            caller: caller.0.clone(),
-            caller_arity: caller.1,
-            callee: callee.0.clone(),
-            callee_arity: callee.1,
-            argument_relations: Vec::new(),
-            tail_position: true,
-            productivity_boundaries: Vec::new(),
-        }
+        graph[FUNCTIONS - 1].push(FUNCTIONS - 2);
+        let ids = strongly_connected_components(&graph);
+        assert!(ids[..FUNCTIONS - 1]
+            .windows(2)
+            .all(|pair| pair[0] < pair[1]));
+        assert_eq!(ids[FUNCTIONS - 2], ids[FUNCTIONS - 1]);
     }
 }

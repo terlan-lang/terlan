@@ -455,8 +455,8 @@ pub(crate) fn expression_is_const_safe(
     let mut evaluator = Evaluator {
         definitions: HashMap::new(),
         functions: HashMap::new(),
-        local_functions: HashSet::new(),
-        termination: crate::terlan_typeck::CoreTerminationEvidence::default(),
+        provider: None,
+        termination: None,
         values: atoms
             .into_iter()
             .map(|(name, atom)| (name, ConstValue::Atom(atom)))

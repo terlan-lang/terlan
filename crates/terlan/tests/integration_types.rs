@@ -24,3 +24,5 @@ mod receiver_capabilities;
 mod receiver_variables;
 #[path = "selected_imports.rs"]
 mod selected_imports;
+#[path = "termination_contract.rs"]
+mod termination_contract;

@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use super::{NativeContinuation, NativeExpr, NativeModule};
+pub(super) use crate::terlan_typeck::call_graph::strongly_connected_components;
 
 /// Installs one stable resume entry for every recursive application function.
 ///
@@ -687,61 +688,4 @@ fn attach_reduction_yields(
         | NativeExpr::ManagedLiteral { .. }
         | NativeExpr::Param(_) => {}
     }
-}
-
-/// Computes canonical SCC identities with iterative Kosaraju traversals.
-pub(super) fn strongly_connected_components(graph: &[Vec<usize>]) -> Vec<usize> {
-    let mut visited = vec![false; graph.len()];
-    let mut finish_order = Vec::with_capacity(graph.len());
-    for start in 0..graph.len() {
-        if visited[start] {
-            continue;
-        }
-        visited[start] = true;
-        let mut stack = vec![(start, 0_usize)];
-        while let Some((node, edge)) = stack.last_mut() {
-            if *edge < graph[*node].len() {
-                let next = graph[*node][*edge];
-                *edge = edge.saturating_add(1);
-                if !visited[next] {
-                    visited[next] = true;
-                    stack.push((next, 0));
-                }
-            } else {
-                finish_order.push(*node);
-                stack.pop();
-            }
-        }
-    }
-
-    let mut reverse = vec![Vec::new(); graph.len()];
-    for (source, targets) in graph.iter().enumerate() {
-        for target in targets {
-            reverse[*target].push(source);
-        }
-    }
-    for predecessors in &mut reverse {
-        predecessors.sort_unstable();
-        predecessors.dedup();
-    }
-
-    let mut components = vec![usize::MAX; graph.len()];
-    let mut component = 0_usize;
-    while let Some(start) = finish_order.pop() {
-        if components[start] != usize::MAX {
-            continue;
-        }
-        components[start] = component;
-        let mut stack = vec![start];
-        while let Some(node) = stack.pop() {
-            for predecessor in &reverse[node] {
-                if components[*predecessor] == usize::MAX {
-                    components[*predecessor] = component;
-                    stack.push(*predecessor);
-                }
-            }
-        }
-        component = component.saturating_add(1);
-    }
-    components
 }

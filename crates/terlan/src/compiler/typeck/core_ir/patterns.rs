@@ -137,6 +137,79 @@ pub struct CoreRecordPatternField {
     pub value: CorePattern,
 }
 
+/// How a pattern obtains the value assigned to a lexical binding.
+#[derive(Clone, Copy)]
+pub(crate) enum BindingProjection {
+    Whole,
+    Subterm,
+    Capture,
+}
+
+impl CorePattern {
+    /// Enumerate exactly the names introduced by a successful match.
+    pub(crate) fn visit_bindings(&self, mut visit: impl FnMut(&str, BindingProjection)) {
+        self.visit_projected_bindings(BindingProjection::Whole, &mut visit);
+    }
+
+    fn visit_projected_bindings(
+        &self,
+        projection: BindingProjection,
+        visit: &mut impl FnMut(&str, BindingProjection),
+    ) {
+        use BindingProjection::{Capture, Subterm};
+        match self {
+            Self::Var(name) => visit(name, projection),
+            Self::Alias { alias, pattern } => {
+                visit(alias, projection);
+                pattern.visit_projected_bindings(projection, visit);
+            }
+            Self::Tuple(patterns)
+            | Self::List(patterns)
+            | Self::Constructor { args: patterns, .. } => {
+                for pattern in patterns {
+                    pattern.visit_projected_bindings(Subterm, visit);
+                }
+            }
+            Self::ListCons { head, tail } => {
+                head.visit_projected_bindings(Subterm, visit);
+                tail.visit_projected_bindings(Subterm, visit);
+            }
+            Self::Map(fields) => {
+                for field in fields {
+                    field.value.visit_projected_bindings(Subterm, visit);
+                }
+            }
+            Self::Record { fields, .. } => {
+                for field in fields {
+                    field.value.visit_projected_bindings(Subterm, visit);
+                }
+            }
+            Self::BinaryLayout { fields, .. } => {
+                for field in fields {
+                    if field.name != "_" {
+                        visit(&field.name, Capture);
+                    }
+                }
+            }
+            Self::StringPattern(segments) => {
+                for segment in segments {
+                    if let CoreStringPatternSegment::Capture(capture) = segment {
+                        visit(&capture.name, Capture);
+                    }
+                }
+            }
+            Self::Wildcard | Self::Int(_) | Self::Float(_) | Self::String(_) | Self::Atom(_) => {}
+        }
+    }
+
+    /// Check lexical shadowing without allocating a name set.
+    pub(crate) fn binds_name(&self, target: &str) -> bool {
+        let mut found = false;
+        self.visit_bindings(|name, _| found |= name == target);
+        found
+    }
+}
+
 impl CorePattern {
     /// Renders a typed Core pattern as deterministic contract text.
     ///
