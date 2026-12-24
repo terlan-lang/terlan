@@ -21,22 +21,10 @@ pub(super) fn common_box(left: NativeType, right: NativeType) -> Option<NativeTy
         return None;
     }
     let boxed = super::type_mapping::erased_reference()?;
-    let scalar = if left == boxed {
-        right
-    } else if right == boxed {
-        left
-    } else {
-        return None;
-    };
-    matches!(
-        scalar,
-        NativeType::Int
-            | NativeType::Float
-            | NativeType::StringRef
-            | NativeType::Bool
-            | NativeType::Atom
-    )
-    .then_some(boxed)
+    // Every NativeType has a concrete boundary type. A comparison with
+    // an erased value must box its peer through the ordinary checked cast,
+    // preserving the exact managed identity as well as scalar tags.
+    (left == boxed || right == boxed).then_some(boxed)
 }
 
 pub(super) fn managed_equality_semantic(ty: NativeType) -> Option<SemanticTypeId> {

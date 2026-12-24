@@ -171,3 +171,66 @@ fn returned_record_projections_preserve_value_domains() {
         "let call = access(selected); let answer = call(Observation(selected))",
     );
 }
+
+#[test]
+fn nested_recursive_forwarding_keeps_distinct_callback_captures() {
+    run_domains(
+        r#"advance[T](n: Int, item: T, f: (T) -> T): T ->
+    if {n == 0 -> item; _ -> advance(n - 1, f(item), f)}.
+walk[T](n: Int, item: T, f: (T) -> T): T ->
+    if {n == 0 -> item; _ -> walk(n - 1, advance(2, item, f), f)}.
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let other = if {{flag -> b; _ -> a}};
+    let left = walk(2, other, (v) -> selected);
+    let right = walk(2, left, (v) -> other);
+    Domains.scalar{i}(left) and Domains.scalar{i}(right)
+        and left == selected and right == other"#
+            )
+        },
+    );
+}
+
+fn capture_endpoints(construction: &str) {
+    let source = format!(
+        r#"struct Endpoint[T] {{ handle: () -> T }}.
+endpoint[T](read: () -> T): Endpoint[T] -> {construction}.
+"#
+    );
+    run_domains(&source, |i| {
+        format!(
+            r#"let selected = if {{flag -> a; _ -> b}};
+    let first = endpoint(() -> selected);
+    let second = endpoint(() -> b);
+    let read = first.handle;
+    let other = second.handle;
+    let result = read();
+    Domains.scalar{i}(result) and result == selected and other() == b and read() == selected"#
+        )
+    });
+}
+
+#[test]
+fn returned_record_literals_keep_nullary_callbacks() {
+    capture_endpoints("Endpoint {handle: (() -> read())}");
+}
+
+#[test]
+fn returned_record_constructors_keep_nullary_callbacks() {
+    capture_endpoints("Endpoint(handle = () -> read())");
+}
+
+#[test]
+fn explicit_open_lambdas_keep_widened_operands() {
+    super::run_domains("", |_| {
+        r#"let first = if {flag -> a; _ -> b};
+    let second = if {flag -> b; _ -> a};
+    let term = ((value: Term) -> value == first);
+    let dynamic = ((value: Dynamic, accept) -> accept and value == second);
+    term(first) and dynamic(second, true) and not dynamic(second, false)
+        and term(second) == (first == second) and dynamic(first, true) == (first == second)"#
+            .into()
+    });
+}

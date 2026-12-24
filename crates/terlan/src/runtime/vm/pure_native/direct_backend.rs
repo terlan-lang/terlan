@@ -20,7 +20,7 @@ use smallvec::SmallVec;
 use crate::runtime::native_image::control::{TvmControlFrame, TvmTransitionOperation};
 use crate::runtime::native_image::dispatch_lookup::{tvm_dispatch_lookup_v1, TvmDispatchLookup};
 use crate::runtime::native_image::managed::{
-    ManagedClosureDispatchTable, ManagedExecutionRuntime, SemanticTypeId,
+    is_immediate_union_word, ManagedClosureDispatchTable, ManagedExecutionRuntime, SemanticTypeId,
 };
 use crate::runtime::native_image::{
     SealedTvmImage, TvmBoundaryType, TvmCallableDescriptor, TvmContinuationDescriptor,
@@ -602,7 +602,12 @@ impl NativeImageBackend for DirectNativeBackend {
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<Option<crate::runtime::vm::process::VmManagedMailboxToken>, String> {
-        if !boundary_type.is_managed_reference() {
+        // A compact constructor has no heap graph. Decode it through the
+        // typed value path, which validates its exact union before enqueueing.
+        if !boundary_type.is_managed_reference()
+            || (matches!(boundary_type, TvmBoundaryType::Managed(_))
+                && is_immediate_union_word(value))
+        {
             return Ok(None);
         }
         let owner_id = context.owner_id();
@@ -762,6 +767,13 @@ fn decode_public_result(
             VmBitString::from_bytes(packed, bit_length)
                 .map(ReplValue::BitString)
                 .map_err(|error| format!("error[execution_shard.binary]: {error}"))
+        }
+        TvmBoundaryType::Managed(identity) if is_immediate_union_word(value) => {
+            managed_values::materialize_immediate(
+                managed.layout_registry(),
+                SemanticTypeId::from_bytes(*identity),
+                value,
+            )
         }
         TvmBoundaryType::Managed(identity) => {
             let closures = managed.admitted_closures();

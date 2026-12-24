@@ -1,5 +1,5 @@
 import std.collections.Iterator.{Iterator, next}.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.vm.Message.{Message}.
 import std.vm.Process.{ActorMessage, Process}.
 import std.vm.{Message, Process}.
@@ -131,3 +131,24 @@ pub scalar_receive_cannot_consume_a_process_handle(): Bool ->
     _ <- returned.send(Message.wrap[Int](82));
     let last = Process.receive[Int]().unwrap();
     scalar == 81 and last == 82.
+
+optional_payload(ready: Bool): Option[String] ->
+    if {
+        ready -> Some("arrived");
+        _ -> None
+    }.
+
+pub spawn_863(): Unit ->
+    let parent = Process.receive[Process[Option[String]]]().unwrap();
+    _ <- parent.send(Message.wrap[Option[String]](optional_payload(false)));
+    parent.send(Message.wrap[Option[String]](optional_payload(true))).
+
+@test
+pub compact_and_allocated_options_share_a_typed_mailbox(): Bool ->
+    let child = Process.entry[Process[Option[String]]](863).spawn();
+    let owner = Process.current[Option[String]]();
+    _ <- child.send(Message.wrap[Process[Option[String]]](owner));
+    let first = Process.receive[Option[String]]().unwrap();
+    let _parked = Process.yield_now();
+    let second = Process.receive[Option[String]]().unwrap();
+    first == None and second == Some("arrived").

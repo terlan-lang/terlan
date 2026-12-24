@@ -93,6 +93,19 @@ pub(super) fn allocate_public_managed(
     ))
 }
 
+/// A compact constructor and its allocated form have one public shape.
+/// Resolve the word against the exact admitted union before exposing it.
+pub(super) fn materialize_immediate(
+    layouts: &crate::runtime::native_image::managed::ManagedLayoutRegistry,
+    semantic: SemanticTypeId,
+    word: i64,
+) -> Result<ReplValue, String> {
+    let descriptor =
+        crate::runtime::native_image::managed::immediate_variant(layouts, semantic, word)
+            .map_err(|error| format!("error[managed_execution.immediate]: {error}"))?;
+    Ok(public_shapes::public_aggregate(descriptor, Vec::new()))
+}
+
 /// Materializes one complete managed graph into public runtime values.
 pub(super) fn materialize_public_managed(
     heap: &ActorHeap,

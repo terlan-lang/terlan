@@ -7,7 +7,15 @@ const DYNAMIC_FIELD: &str = "$aot.dynamic_field";
 const TERM_FIELD: &str = "$aot.term_field";
 
 pub(in crate::compiler::native_ir) fn is_open_field(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Named(name) if matches!(name.as_str(), DYNAMIC_FIELD | TERM_FIELD))
+    field_domain(ty).is_some()
+}
+
+pub(super) fn field_domain(ty: &CoreType) -> Option<CoreType> {
+    match ty {
+        CoreType::Named(name) if name == TERM_FIELD => Some(CoreType::Term),
+        CoreType::Named(name) if name == DYNAMIC_FIELD => Some(CoreType::Dynamic),
+        _ => None,
+    }
 }
 
 fn field_storage(ty: &CoreType) -> CoreType {
@@ -15,6 +23,97 @@ fn field_storage(ty: &CoreType) -> CoreType {
         CoreType::Dynamic => CoreType::Named(DYNAMIC_FIELD.into()),
         CoreType::Term => CoreType::Named(TERM_FIELD.into()),
         other => other.clone(),
+    }
+}
+
+/// A mailbox may receive unrelated producers. An explicitly open payload
+/// needs the same checked box as a fixed field, even when this sender has
+/// already proved a narrower scalar representation. Keep the two source
+/// domains distinct for selective receive and leave inferred slots alone.
+pub(in crate::compiler::native_ir) fn prepare_mailbox_storage(
+    call: &mut crate::terlan_typeck::CoreIntrinsicCall,
+    prepare_record: impl Fn(&str, &mut [CoreType]),
+) {
+    use crate::terlan_typeck::CoreIntrinsicId;
+    let (CoreIntrinsicId::VmProcessSendMessage(payload)
+    | CoreIntrinsicId::VmProcessReceiveMessage(payload)) = &mut call.id
+    else {
+        return;
+    };
+    prepare_mailbox_payload(payload, prepare_record);
+    if let CoreType::Apply { constructor, args } = &mut call.return_type {
+        if super::super::standard_abi::message(constructor) && args.len() == 1 {
+            args[0] = payload.clone();
+        }
+    }
+}
+
+/// A receiver can be specialized before it sees any sender. Project its
+/// record fields with the exact same witnesses as final layout selection.
+pub(in crate::compiler::native_ir) fn prepare_mailbox_payload(
+    payload: &mut CoreType,
+    prepare_record: impl Fn(&str, &mut [CoreType]),
+) {
+    if matches!(payload, CoreType::Apply { .. }) {
+        prepare_nested_record_storage(payload, prepare_record);
+    } else {
+        prepare_open_payload(payload);
+    }
+}
+
+pub(in crate::compiler::native_ir) fn prepare_open_payload(payload: &mut CoreType) {
+    if let Some(storage) = shared_storage(payload) {
+        *payload = storage;
+    }
+}
+
+fn shared_storage(ty: &CoreType) -> Option<CoreType> {
+    match ty {
+        CoreType::Dynamic | CoreType::Term => Some(field_storage(ty)),
+        _ => super::scalar_domain(ty).map(|domain| field_storage(&domain)),
+    }
+}
+
+/// A receiver can precede its sender, and substituting the arguments of a
+/// retained struct can introduce applications after the storage pass. Visit
+/// those applications bottom up without unfolding recursive declarations.
+pub(in crate::compiler::native_ir) fn prepare_nested_record_storage(
+    ty: &mut CoreType,
+    prepare_record: impl Fn(&str, &mut [CoreType]),
+) {
+    fn project(ty: &CoreType, prepare: &impl Fn(&str, &mut [CoreType])) -> CoreType {
+        let mut ty = ty.map_children(|child| project(child, prepare));
+        if let CoreType::Apply { constructor, args } = &mut ty {
+            prepare(constructor, args);
+        }
+        ty
+    }
+
+    if ty.any_type(|part| {
+        matches!(part, CoreType::Term | CoreType::Dynamic) || super::is_scalar_storage(part)
+    }) {
+        *ty = project(ty, &prepare_record);
+    }
+}
+
+/// A concrete record has one layout across producers, consumers and
+/// mailbox descriptors. Only normalize direct field binders after dispatch.
+/// Phantom arguments and concrete nominal arguments keep their identities.
+pub(in crate::compiler::native_ir) fn prepare_record_storage(
+    fields: &[CoreStructTypeField],
+    parameters: &[String],
+    args: &mut [CoreType],
+) {
+    for (param, arg) in parameters.iter().zip(args) {
+        let Some(storage) = shared_storage(arg) else {
+            continue;
+        };
+        if fields
+            .iter()
+            .any(|field| matches!(&field.ty, CoreType::Named(name) if name == param))
+        {
+            *arg = storage;
+        }
     }
 }
 

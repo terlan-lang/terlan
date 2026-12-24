@@ -817,10 +817,12 @@ fn specialized_typed_intrinsic(
             crate::terlan_syntax::span::Span::new(0, 0),
         );
     }
-    // Message wrappers erase after type checking, including when receiver
-    // resolution supplies the payload type instead of explicit syntax.
     if module == "std.vm.Message" {
-        return (matches!(function, "wrap" | "unwrap") && args.len() == 1).then(|| args[0].clone());
+        return crate::terlan_typeck::core_intrinsic_lowering::core_typed_message_expr(
+            function,
+            value_type,
+            args.to_vec(),
+        );
     }
     crate::terlan_typeck::core_intrinsic_lowering::core_typed_process_intrinsic_expr_from_core_parts(
         "std.vm.Process",

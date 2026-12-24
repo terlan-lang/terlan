@@ -103,3 +103,76 @@ fn structured_conditions_short_circuit_across_value_domains() {
         )
     });
 }
+
+#[test]
+fn nested_suspending_calls_keep_each_argument_domain() {
+    select(
+        r#"import std.vm.Process.
+pause[T](item: T): T -> let _p = Process.yield_now(); item.
+pick[T](left: T, right: T, first: Bool): T ->
+    let _p = Process.yield_now();
+    if { first -> left; _ -> right }.
+"#,
+        "pause(pick(pause(a), pause(b), pause(flag)))",
+    );
+}
+
+#[test]
+fn sequential_suspending_cases_retain_prior_bindings() {
+    select(
+        r#"import std.vm.Process.
+import std.core.Option.{Option, Some, None}.
+pause[T](item: T): T -> let _p = Process.yield_now(); item.
+read[T](value: T, ready: Bool): Option[T] ->
+    let _p = Process.yield_now();
+    if {ready -> Some(value); _ -> None}.
+"#,
+        r#"let first = case read(a, flag) { Some(x) -> pause(x); None -> pause(b) };
+    let second = case read(b, not flag) { Some(y) -> pause(y); None -> pause(a) };
+    if {first == second -> pause(first); _ -> if {flag -> b; _ -> a}}"#,
+    );
+}
+
+#[test]
+fn suspended_nested_lists_keep_records_after_an_empty_first_row() {
+    select(
+        r#"import std.vm.Process.
+struct Cell[T] { item: T }.
+choose[T](value: T, other: T): T ->
+    let matrix = [[], [Cell {item: value}], []];
+    let _p = Process.yield_now();
+    case matrix {
+        [[], [cell], []] -> cell.item;
+        _ -> other
+    }.
+"#,
+        "if {flag -> choose(a, b); _ -> choose(b, a)}",
+    );
+}
+
+#[test]
+fn discarded_suspended_cases_do_not_change_live_domains() {
+    select(
+        r#"import std.vm.Process.
+retain[T](item: T, flag: Bool): T ->
+    (if {flag -> let _p = Process.yield_now(); item; _ -> Unit};
+     case flag {false -> let _q = Process.yield_now(); [item]; _ -> true};
+     item).
+"#,
+        "retain(if {flag -> a; _ -> b}, flag)",
+    );
+}
+
+#[test]
+fn suspended_guards_retain_none_and_present_values() {
+    select(
+        r#"import std.vm.Process.
+import std.core.Option.{Option, Some, None}.
+ready(flag: Bool): Bool -> let _p = Process.yield_now(); flag.
+guarded[T](value: T, skip: Bool): Option[T] ->
+    when {true <- ready(true); true <- ready(skip)} else {_ -> Some(value)};
+    None.
+"#,
+        "case guarded(a, not flag) {Some(x) -> x; None -> b}",
+    );
+}

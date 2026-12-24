@@ -52,6 +52,8 @@ impl Phase {
                 })
             })
             .collect::<HashMap<_, _>>();
-        AliasInventory::new(aliases)
+        let mut inventory = AliasInventory::new(aliases);
+        inventory.storage = self == Self::Storage;
+        inventory
     }
 }

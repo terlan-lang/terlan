@@ -18,22 +18,43 @@ pub(super) fn scalar_storage(ty: &CoreType) -> Option<CoreType> {
     Some(CoreType::Named(name.into()))
 }
 
+fn scalar_domain(ty: &CoreType) -> Option<CoreType> {
+    match ty {
+        CoreType::Named(name) if name == TERM_SCALAR => Some(CoreType::Term),
+        CoreType::Named(name) if name == DYNAMIC_SCALAR => Some(CoreType::Dynamic),
+        _ => None,
+    }
+}
+
 pub(super) fn is_scalar_storage(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Named(name) if matches!(name.as_str(), DYNAMIC_SCALAR | TERM_SCALAR))
+    scalar_domain(ty).is_some()
+}
+
+pub(super) fn is_open_storage(ty: &CoreType) -> bool {
+    is_scalar_storage(ty) || is_open_field(ty)
 }
 
 /// An explicit argument can describe a container holding open source
 /// domains. Only adopt a checked storage witness when replacing its tags
 /// reproduces the entire declared shape, including nominal identities.
 pub(super) fn matches_scalar_storage(declared: &CoreType, witness: &CoreType) -> bool {
-    fn source_type(ty: &CoreType) -> CoreType {
-        match ty {
-            CoreType::Named(name) if name == TERM_SCALAR => CoreType::Term,
-            CoreType::Named(name) if name == DYNAMIC_SCALAR => CoreType::Dynamic,
-            _ => ty.map_children(source_type),
-        }
-    }
-    witness.any_type(is_scalar_storage) && source_type(witness) == *declared
+    witness.any_type(is_scalar_storage) && source_type(witness, false) == *declared
+}
+
+pub(super) fn matches_open_storage(declared: &CoreType, witness: &CoreType) -> bool {
+    witness.any_type(is_open_storage) && source_type(witness, true) == *declared
+}
+
+fn source_type(ty: &CoreType, allow_fields: bool) -> CoreType {
+    scalar_domain(ty)
+        .or_else(|| {
+            if allow_fields {
+                fields::field_domain(ty)
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| ty.map_children(|child| source_type(child, allow_fields)))
 }
 
 pub(super) fn scalar_tags(ty: &CoreType) -> Option<&'static [CoreType]> {
@@ -54,7 +75,11 @@ const SCALARS: [CoreType; 5] = [
 
 mod application;
 mod fields;
-pub(super) use fields::{boxed_field, is_open_field, prepare_field_storage};
+pub(super) use fields::{
+    boxed_field, is_open_field, prepare_field_storage, prepare_mailbox_payload,
+    prepare_mailbox_storage, prepare_nested_record_storage, prepare_open_payload,
+    prepare_record_storage,
+};
 mod numbers;
 pub(super) use application::{
     callable_results, close_application_returns, declared_parameters, specialize_open_inputs,

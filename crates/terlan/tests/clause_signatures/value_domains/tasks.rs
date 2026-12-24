@@ -210,3 +210,27 @@ fn task_payloads_preserve_types_through_local_case_bindings() {
         )
     });
 }
+
+#[test]
+fn widened_completed_tasks_keep_scalar_and_managed_operands() {
+    run_domains(
+        r#"import std.core.Task.
+import std.core.Result.{Ok}.
+import std.vm.Process.
+observe(first: Term, second: Dynamic): Bool ->
+    let left = Task.done[Term](first);
+    let right = Task.done[Dynamic](second);
+    let _parked = Process.yield_now();
+    case {left.result(), right.result()} {
+        {Ok(a), Ok(b)} -> a == first and b == second and (a == b) == (first == second);
+        _ -> false
+    }.
+"#,
+        |_| {
+            r#"let first = if {flag -> a; _ -> b};
+    let second = if {flag -> b; _ -> a};
+    observe(first, second)"#
+                .into()
+        },
+    );
+}

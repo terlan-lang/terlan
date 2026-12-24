@@ -882,12 +882,17 @@ pub(super) fn infer_generic_argument_types(
         }
         pending = deferred;
     }
+    templates.prepare_message_binding(
+        template.core_return_type.as_ref(),
+        &mut substitution,
+        module,
+    );
     // A later argument can establish storage for an earlier callback's
     // open domains. Its body is specialized before the outer call, so use
     // the final evidence here. Keep refinements and distinct owners intact.
     if substitution
         .values()
-        .any(|ty| ty.any_type(super::super::dynamic_return::is_scalar_storage))
+        .any(|ty| ty.any_type(super::super::dynamic_return::is_open_storage))
     {
         for (parameter, actual) in template.params.iter().zip(&mut concrete) {
             let (Some(declared), Some(actual)) = (&parameter.core_ty, actual) else {
@@ -895,7 +900,7 @@ pub(super) fn infer_generic_argument_types(
             };
             if actual.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
                 let witness = substitute(declared, &template.generic_params, &substitution);
-                if super::super::dynamic_return::matches_scalar_storage(actual, &witness) {
+                if super::super::dynamic_return::matches_open_storage(actual, &witness) {
                     *actual = witness;
                 }
             }

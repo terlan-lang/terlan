@@ -171,8 +171,37 @@ pub(super) fn core_typed_message_expr_from_parts(
     if module != "std.vm.Message" || type_args.len() != 1 || args.len() != 1 {
         return None;
     }
-    core_type_from_text(&type_args[0].text)?;
-    matches!(function, "wrap" | "unwrap")
-        .then(|| args.into_iter().next())
-        .flatten()
+    core_typed_message_expr(function, core_type_from_text(&type_args[0].text)?, args)
+}
+
+/// Most envelopes erase without changing storage. An open or numeric
+/// payload, however, may require a checked box. Preserve its declared
+/// domain so receiver inference cannot replace it with a producer type.
+pub(crate) fn core_typed_message_expr(
+    function: &str,
+    payload: CoreType,
+    mut args: Vec<CoreExpr>,
+) -> Option<CoreExpr> {
+    if args.len() != 1 {
+        return None;
+    }
+    let value = args.pop()?;
+    match function {
+        "wrap"
+            if matches!(
+                payload,
+                CoreType::Term | CoreType::Dynamic | CoreType::Number
+            ) =>
+        {
+            Some(CoreExpr::Cast {
+                expr: Box::new(value),
+                target_type: CoreType::Apply {
+                    constructor: "std.vm.Message.Message".into(),
+                    args: vec![payload],
+                },
+            })
+        }
+        "wrap" | "unwrap" => Some(value),
+        _ => None,
+    }
 }

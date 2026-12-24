@@ -697,24 +697,43 @@ Unit.
 fn local_calls_share_the_static_expansion_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    provider_project(root);
+    write_provider(root);
     let mut source = String::from(
-        r#"import std.core.Unit.
-let identity = ((v) -> v);
-let typed = ((v: Int) -> v);
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 "#,
     );
-    source.push_str(&"assert(identity(1) == 1);\n".repeat(64));
-    source.push_str(&"assert(typed(2) == 2);\n".repeat(64));
+    for i in 0..DOMAINS.len() {
+        let ty = caller_type(i);
+        source.push_str(&format!(
+            "let identity{i} = ((v) -> v);\nlet typed{i} = ((v: {ty}) -> v);\n"
+        ));
+    }
+    // Typed, inferred and immediately applied lambdas share one budget
+    // across all domains. Keep the two boundaries exactly 128 and 129.
+    let mut inline = source.clone();
+    for index in 0..64 {
+        let i = index % DOMAINS.len();
+        let ty = caller_type(i);
+        let inferred = format!("assert(identity{i}(Domains.left{i}()) == Domains.left{i}());\n");
+        source.push_str(&inferred);
+        inline.push_str(&inferred);
+        source.push_str(&format!(
+            "assert(typed{i}(Domains.right{i}()) == Domains.right{i}());\n"
+        ));
+        inline.push_str(&format!(
+            "assert(((v: {ty}) -> v)(Domains.right{i}()) == Domains.right{i}());\n"
+        ));
+    }
     fs::write(root.join("Limit.terls"), format!("{source}Unit.\n")).unwrap();
     run(root, &["run", "Limit.terls"], true);
-    for text in [
-        source.clone(),
-        source.replace("typed(2)", "((v: Int) -> v)(2)"),
-    ] {
+    for text in [source, inline] {
         fs::write(
             root.join("Limit.terls"),
-            format!("{text}assert(identity(3) == 3);\nUnit.\n"),
+            format!("{text}assert(identity0(3) == 3);\nUnit.\n"),
         )
         .unwrap();
         let error = run(root, &["run", "Limit.terls"], false);

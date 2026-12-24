@@ -1,6 +1,7 @@
 //! Retains concrete nominal struct layouts used by monomorphized applications.
 
 use super::super::{
+    dynamic_return::{prepare_nested_record_storage, prepare_record_storage},
     specialization_budget::{SpecializationBudget, SpecializationKind},
     NativeIrResult,
 };
@@ -112,6 +113,13 @@ pub(super) fn retain(
             continue;
         };
         let mut body = super::super::generic_specialization::substitute(body, &parameters, &values);
+        prepare_nested_record_storage(&mut body, |constructor, args| {
+            if let Some((_, nested)) = templates.get(constructor) {
+                if let Some(CoreType::Struct { fields, .. }) = &nested.core_body {
+                    prepare_record_storage(fields, &nested.parameter_names(), args);
+                }
+            }
+        });
         let CoreType::Struct { name, fields } = &mut body else {
             continue;
         };

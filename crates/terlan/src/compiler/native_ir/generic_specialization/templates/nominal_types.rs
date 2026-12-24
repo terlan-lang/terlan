@@ -3,6 +3,41 @@
 use super::*;
 
 impl CallableTemplates {
+    /// A selective receive predicate is specialized before it sees a
+    /// producer. Share the direct receive contract for explicit and
+    /// inferred Message[T] payloads, including applied record fields.
+    pub(in crate::compiler::native_ir::generic_specialization) fn prepare_message_binding(
+        &self,
+        result: Option<&CoreType>,
+        bindings: &mut HashMap<String, CoreType>,
+        module: &str,
+    ) {
+        use crate::compiler::native_ir::{dynamic_return, standard_abi};
+        let Some(CoreType::Apply { constructor, args }) = result else {
+            return;
+        };
+        let [CoreType::Named(parameter)] = args.as_slice() else {
+            return;
+        };
+        if !standard_abi::message(constructor) {
+            return;
+        }
+        let Some(payload) = bindings.get_mut(parameter) else {
+            return;
+        };
+        if !payload.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
+            return;
+        }
+        dynamic_return::prepare_mailbox_payload(payload, |owner, args| {
+            let name = (!owner.contains('.')).then(|| format!("{module}.{owner}"));
+            if let Some(template) = self.nominal_types.get(name.as_deref().unwrap_or(owner)) {
+                if let CoreType::Struct { fields, .. } = &template.body {
+                    dynamic_return::prepare_record_storage(fields, &template.params, args);
+                }
+            }
+        });
+    }
+
     /// Reject unknown, partial and instantiated generic layouts even when
     /// they have the same field names as a concrete declaration.
     pub(in crate::compiler::native_ir::generic_specialization) fn is_declared_struct(

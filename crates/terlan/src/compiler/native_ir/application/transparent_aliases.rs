@@ -39,6 +39,7 @@ struct Alias {
 /// Keep ambiguous suffixes unresolved, including multi-segment suffixes.
 /// Build the index once per pass from the same declarations as the resolver.
 struct AliasInventory {
+    storage: bool,
     entries: HashMap<String, Alias>,
     suffixes: HashMap<String, Option<String>>,
     union_variants: std::sync::OnceLock<HashSet<String>>,
@@ -56,6 +57,7 @@ impl AliasInventory {
             }
         }
         let mut inventory = Self {
+            storage: false,
             entries,
             suffixes,
             union_variants: Default::default(),
@@ -333,7 +335,12 @@ fn resolve_bound(
         CoreType::AtomLiteral(value) if value == "unit" => CoreType::unit(),
         CoreType::Named(name) if name != "Unit" && CoreType::is_unit_name(name) => CoreType::unit(),
         CoreType::Apply { constructor, args } => {
-            let args = args.iter().map(&mut child).collect::<Vec<_>>();
+            let mut args = args.iter().map(&mut child).collect::<Vec<_>>();
+            if super::super::standard_abi::message(constructor) {
+                if let [payload] = args.as_mut_slice() {
+                    super::super::dynamic_return::prepare_open_payload(payload);
+                }
+            }
             if let Some(projected) = native_application(constructor, &args) {
                 return projected;
             }
@@ -346,11 +353,20 @@ fn resolve_bound(
                 }
                 // Nominal struct applications keep their type arguments in
                 // their managed identity; only transparent aliases erase them.
-                if matches!(alias.body, CoreType::Struct { .. }) && !alias.params.is_empty() {
-                    return CoreType::Apply {
-                        constructor: key,
-                        args,
-                    };
+                if let CoreType::Struct { fields, .. } = &alias.body {
+                    if !alias.params.is_empty() {
+                        if aliases.inventory.storage {
+                            super::super::dynamic_return::prepare_record_storage(
+                                fields,
+                                &alias.params,
+                                &mut args,
+                            );
+                        }
+                        return CoreType::Apply {
+                            constructor: key,
+                            args,
+                        };
+                    }
                 }
                 if alias.params.len() == args.len() && visiting.insert(key.clone()) {
                     let resolved = resolve_bound(
@@ -518,6 +534,17 @@ fn resolve_expr(
                 | CoreIntrinsicId::Runtime(_)
                 | CoreIntrinsicId::VmEffectFail => {}
             }
+            super::super::dynamic_return::prepare_mailbox_storage(call, |owner, args| {
+                if let Some((_, alias)) = find_alias(owner, module, imports, aliases) {
+                    if let CoreType::Struct { fields, .. } = &alias.body {
+                        super::super::dynamic_return::prepare_record_storage(
+                            fields,
+                            &alias.params,
+                            args,
+                        );
+                    }
+                }
+            });
         }
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
             items
