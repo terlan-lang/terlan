@@ -262,7 +262,7 @@ pub(super) fn effectful_call_facts<'a>(
         trait_qualified: Some(&imported.trait_calls),
         trait_receiver: Some(&imported.trait_receiver_calls),
         module_aliases: Some(&imported.module_aliases),
-        call_resolutions: None,
+        ..EffectfulCallFacts::default()
     }
 }
 

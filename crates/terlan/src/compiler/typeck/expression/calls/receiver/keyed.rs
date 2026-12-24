@@ -320,7 +320,7 @@ pub(super) fn contextualize_string_literals(
                             && index < scheme.params.len()
                             && is_projected_call_argument(scheme, index, ctx)
                         {
-                            Type::Dynamic
+                            Type::Placeholder
                         } else {
                             qualify_imported_named_heads(ty, ctx)
                         }

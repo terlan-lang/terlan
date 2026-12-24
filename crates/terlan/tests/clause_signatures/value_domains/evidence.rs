@@ -262,3 +262,85 @@ struct Right{i} {{ payload: {ty} }}.
         },
     );
 }
+
+fn callable_field_chain(binding: &str) {
+    super::run_domains(
+        r#"import std.vm.Process.
+struct Link[T] { step: () -> T }.
+wrap[T](x: T): Link[T] -> Link {step: () -> x}.
+pause[T](x: T): T -> let _p = Process.yield_now(); x.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = {binding};
+    Domains.scalar{i}(answer) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn callable_field_chain_preserves_nested_receiver_types() {
+    callable_field_chain("wrap(wrap(wrap(chosen))).step().step().step()");
+}
+
+#[test]
+fn callable_field_chain_preserves_receiver_after_suspension() {
+    callable_field_chain("pause(wrap(wrap(chosen))).step().step()");
+}
+
+#[test]
+fn callable_field_chain_keeps_branch_selection() {
+    callable_field_chain("(if {flag -> wrap(wrap(a)); _ -> wrap(wrap(b))}).step().step()");
+}
+
+#[test]
+fn receiver_chain_keeps_pure_method_and_argument_bindings() {
+    super::run_domains(
+        r#"struct Step[T] { item: T }.
+@pure
+(value: Step[T]) forward[T](flag: Bool, other: Step[T]): Step[T] -> if {flag -> value; _ -> other}.
+@pure
+(value: Step[T]) read[T](): T -> value.item.
+@pure
+follow[T](base: Step[T], other: Step[T], flag: Bool): T ->
+    base.forward(flag, other).forward(true, base).read().
+"#,
+        |i| {
+            format!("let chosen = if {{flag -> a; _ -> b}}; let result = follow(Step {{item: a}}, Step {{item: b}}, flag); Domains.scalar{i}(result) and result == chosen")
+        },
+    );
+}
+
+#[test]
+fn receiver_chain_rejects_an_unproven_inner_callback() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+import std.vm.{Bytes, BitString}.
+struct Step[T] { next: () -> T }.
+struct Value[T] { item: T }.
+@pure
+(value: Value[T]) read[T](): T -> value.item.
+"#,
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = super::caller_type(i);
+        invalid.push_str(&format!(
+            "@pure\nreject{i}(item: Step[Value[{ty}]]): {ty} -> item.next().read().\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors.matches("annotated @pure must be pure").count(),
+        DOMAINS.len(),
+        "{errors}"
+    );
+}

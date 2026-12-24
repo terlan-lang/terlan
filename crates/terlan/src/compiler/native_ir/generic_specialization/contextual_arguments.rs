@@ -1,4 +1,6 @@
+use super::{contains_generic_parameter, infer_type, substitute, CallableTemplates};
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
+use std::collections::HashMap;
 
 use super::super::expression::needs_contextual_type;
 
@@ -274,4 +276,74 @@ pub(in crate::compiler::native_ir) fn named_callback(
             args: parameters.into_iter().map(CoreExpr::Var).collect(),
         }),
     }
+}
+
+/// A solved input may carry a more precise storage type than its source
+/// annotation. Share it across callback ordering and contextual inference.
+pub(in crate::compiler::native_ir) fn ready_callback<'a>(
+    indices: impl Iterator<Item = usize>,
+    parameter: impl Fn(usize) -> Option<&'a CoreType>,
+    generics: &[String],
+    bindings: &HashMap<String, CoreType>,
+) -> Option<(usize, CoreType)> {
+    indices.enumerate().find_map(|(slot, i)| {
+        let arrow = super::super::standard_abi::invocation(parameter(i)?);
+        let ty = substitute(&arrow, generics, bindings);
+        let CoreType::Arrow { params, .. } = &ty else {
+            return None;
+        };
+        params
+            .iter()
+            .all(|domain| {
+                !domain.contains_deferred() && !contains_generic_parameter(domain, generics)
+            })
+            .then_some((slot, ty))
+    })
+}
+
+pub(super) fn contextual_lambda_type(
+    argument: &CoreExpr,
+    expected: &CoreType,
+    generic_params: &[String],
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) -> Option<CoreType> {
+    let CoreExpr::Lam { params, body, .. } = argument else {
+        return None;
+    };
+    let CoreType::Arrow {
+        params: parameter_types,
+        return_type,
+    } = expected
+    else {
+        return None;
+    };
+    if params.len() != parameter_types.len()
+        || parameter_types
+            .iter()
+            .any(|ty| contains_generic_parameter(ty, generic_params))
+    {
+        return None;
+    }
+    let mut locals = variables.clone();
+    for (pattern, ty) in params.iter().zip(parameter_types) {
+        super::pattern_types::bind_pattern_types_with_templates(
+            pattern,
+            ty,
+            &mut locals,
+            templates,
+            module,
+        );
+    }
+    let result = contextual_literal_type(body, return_type)
+        .or_else(|| infer_type(body, &locals, templates, module))
+        .or_else(|| {
+            (!contains_generic_parameter(return_type, generic_params))
+                .then(|| return_type.as_ref().clone())
+        })?;
+    Some(CoreType::Arrow {
+        params: parameter_types.clone(),
+        return_type: Box::new(result),
+    })
 }

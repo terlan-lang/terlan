@@ -712,13 +712,7 @@ pub(super) fn lower_record_construct(
                 field.key
             ));
         }
-        let expected_core = layout
-            .descriptor
-            .fields()
-            .iter()
-            .position(|expected| expected.name() == Some(field.key.as_str()))
-            .and_then(|index| layout.parameter_core_types.get(index))
-            .and_then(Option::as_ref);
+        let expected_core = layout.field_type(&field.key);
         let (value, ty) = lower_field(&field.value, expected_core)?;
         let value = rebase_callee_locals(&value, local_base, lowered.len());
         lowered.push((field, (value, ty)));
@@ -904,8 +898,19 @@ fn record_update_layout<'a>(
     Ok(candidate)
 }
 
+impl NativeConstructorLayout {
+    pub(super) fn field_type(&self, name: &str) -> Option<&CoreType> {
+        let index = self
+            .descriptor
+            .fields()
+            .iter()
+            .position(|field| field.name() == Some(name))?;
+        self.parameter_core_types.get(index)?.as_ref()
+    }
+}
+
 /// Resolves one unique local or qualified record constructor layout.
-fn record_layout<'a>(
+pub(super) fn record_layout<'a>(
     name: &str,
     arity: usize,
     layouts: &'a NativeConstructorLayouts,

@@ -45,11 +45,20 @@ pub(in crate::compiler::native_ir) fn qualified_trait_callable(
         return None;
     }
     let owner = checked_trait_owner.unwrap_or(owner);
+    let accepts_arguments = |candidate: &&CoreFunction| {
+        infer_generic_argument_types(
+            candidate,
+            Arguments::Inspect(args),
+            type_args,
+            variables,
+            templates,
+            module,
+            None,
+        )
+        .is_ok()
+    };
     let mut checked_trait_matches = trait_candidates(templates, owner, method, args.len())
-        .filter(|candidate| {
-            infer_generic_argument_types(candidate, args, type_args, variables, templates, module)
-                .is_ok()
-        })
+        .filter(accepts_arguments)
         .map(|candidate| candidate.name.clone());
     if let Some(candidate) = checked_trait_matches.next() {
         if checked_trait_matches.next().is_none() {
@@ -67,10 +76,7 @@ pub(in crate::compiler::native_ir) fn qualified_trait_callable(
         .iter()
         .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
         .flat_map(|(_, candidates)| candidates)
-        .filter(|candidate| {
-            infer_generic_argument_types(candidate, args, type_args, variables, templates, module)
-                .is_ok()
-        })
+        .filter(accepts_arguments)
         .map(|candidate| candidate.name.clone());
     let candidate = matched.next()?;
     matched.next().is_none().then_some(candidate)

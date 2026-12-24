@@ -784,3 +784,32 @@ fn explicit_phantom_slot_does_not_make_another_argument_optional() {
         "wrong type-argument arity for retain: expected 2 type args, found 3",
     );
 }
+
+// The result supplies B while A is known only through the input. Preserve
+// both across the provider interface and the call site's specialization.
+const PARTIAL: &str = r#"module provider.Higher.
+pub struct Envelope[A, B] { first: A, rest: List[B] }.
+pack[A, B](item: A): Envelope[A, B] -> Envelope {first: item, rest: []}.
+pub unboxed[T](x: T): Envelope[T, String] -> pack(x).
+apply[A, B, C](x: A, f: (A) -> B): Envelope[B, C] ->
+    Envelope {first: f(x), rest: []}.
+pub mapped[T](x: T): Envelope[T, String] -> apply(true, (item: Bool) -> x).
+"#;
+
+#[test]
+fn call_evidence_retains_empty_collection_result() {
+    check(
+        PARTIAL,
+        "unboxed",
+        "let box = unboxed(chosen); assert(box.rest == []); let answer = box.first",
+    );
+}
+
+#[test]
+fn call_evidence_retains_input_only_callback_parameter() {
+    check(
+        PARTIAL,
+        "mapped",
+        "let box = mapped(chosen); assert(box.rest == []); let answer = box.first",
+    );
+}

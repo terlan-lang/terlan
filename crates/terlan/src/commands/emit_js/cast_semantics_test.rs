@@ -607,3 +607,20 @@ pub create(value: Bool): Bool -> accept(Some(value)).
 
     assert!(js.contains("accept([\"some\", value])"), "{js}");
 }
+
+#[test]
+fn open_result_widening_cannot_justify_a_narrower_target() {
+    for target_type in [CoreType::Dynamic, CoreType::Term] {
+        let value = CoreExpr::Var("payload".into());
+        assert!(cast_can_lower_as_js_identity(&value, &target_type));
+        let widened = CoreExpr::Cast {
+            expr: Box::new(value),
+            target_type,
+        };
+        assert!(!cast_can_lower_as_js_identity(&widened, &CoreType::Int));
+        assert!(!cast_can_lower_as_js_identity(
+            &widened,
+            &CoreType::List(Box::new(CoreType::Int))
+        ));
+    }
+}

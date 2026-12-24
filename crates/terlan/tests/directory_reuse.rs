@@ -361,19 +361,7 @@ fn check_attributes_instantiations_to_each_source_module() {
             .unwrap();
         let log = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{log}");
-        let count = |module: &str, field: &str| {
-            let prefix = format!("terlc timing: typecheck.instantiations: {module} ");
-            let mut rows = log.lines().filter_map(|line| line.strip_prefix(&prefix));
-            let row = rows
-                .next()
-                .unwrap_or_else(|| panic!("missing {prefix}: {log}"));
-            assert!(rows.next().is_none(), "{log}");
-            row.split_whitespace()
-                .find_map(|value| value.strip_prefix(field))
-                .unwrap()
-                .parse::<usize>()
-                .unwrap()
-        };
+        let count = |module: &str, field: &str| instantiation_count(&log, module, field);
         assert!(count("app.Box", "generic_bodies=") > 0, "{log}");
         assert_eq!(count("app.User", "generic_bodies="), 0, "{log}");
         assert!(count("app.User", "generic_functions=") > 0, "{log}");
@@ -446,4 +434,56 @@ fn shared_interfaces_keep_selected_aliases_local_and_refresh_replaced_providers(
             }
         }
     }
+}
+
+/// A generic producer at the root of a callable-field chain must not
+/// be instantiated again for every combination of enclosing field calls.
+#[test]
+fn callable_fields_do_not_recheck_their_receiver_tree() {
+    let count = |depth: usize| {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let src = root.join("src/app");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(root.join("terlan.toml"), "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n").unwrap();
+        let owner = format!("{}T{}", "Link[".repeat(depth), "]".repeat(depth));
+        fs::write(src.join("Link.terl"), format!(
+            "module app.Link.\npub struct Link[T] {{ step: () -> T }}.\nkeep[T](v: T): T -> v.\npub chain[T](base: {owner}): T -> keep(base){}.\n",
+            ".step()".repeat(depth)
+        )).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args([
+                "--cache-dir",
+                "cache",
+                "check",
+                "src/app/Link.terl",
+                "--timings",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        instantiation_count(&log, "app.Link", "generic_functions=")
+    };
+    let shallow = count(2);
+    let nested = count(9);
+    assert!(
+        shallow > 0 && nested == shallow,
+        "2 links: {shallow}, 9 links: {nested}"
+    );
+}
+
+fn instantiation_count(log: &str, module: &str, field: &str) -> usize {
+    let prefix = format!("terlc timing: typecheck.instantiations: {module} ");
+    let mut rows = log.lines().filter_map(|line| line.strip_prefix(&prefix));
+    let row = rows
+        .next()
+        .unwrap_or_else(|| panic!("missing {prefix}: {log}"));
+    assert!(rows.next().is_none(), "{log}");
+    row.split_whitespace()
+        .find_map(|value| value.strip_prefix(field))
+        .unwrap()
+        .parse::<usize>()
+        .unwrap()
 }

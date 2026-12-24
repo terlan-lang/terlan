@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::terlan_purity::{local_syntax_call_identity, syntax_expression_defers_body};
 
+mod receivers;
 mod scopes;
+use receivers::ReceiverTrial;
 
 use super::calls::{imported_call_is_pure, local_direct_receiver_is_pure, receiver_call_is_pure};
 use super::{
@@ -37,6 +39,7 @@ pub(crate) struct EffectfulCallFacts<'a> {
     pub(crate) trait_qualified: Option<&'a HashSet<(String, String, usize)>>,
     pub(crate) trait_receiver: Option<&'a HashSet<(String, usize)>>,
     pub(crate) module_aliases: Option<&'a HashSet<String>>,
+    pub(in crate::compiler::typeck) receiver_trial: Option<&'a ReceiverTrial<'a>>,
     pub(crate) call_resolutions: Option<&'a HashMap<usize, CallResolution>>,
 }
 
@@ -101,42 +104,11 @@ fn collect_pure_calls(
     {
         calls.insert(call_site_id(expr), CallResolution::EffectfulConversion);
     }
-    collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
-    if let Some((receiver, method)) = receiver_method_call_parts(expr) {
-        let mut trial_subst = subst.clone();
-        let mut trial_errors = Vec::new();
-        let receiver_type = apply_subst(
-            &infer_syntax_expr(receiver, locals, ctx, &mut trial_subst, &mut trial_errors),
-            &trial_subst,
-        );
-        let primitive = is_primitive_dispatch_receiver(&receiver_type)
-            && primitive_receiver_method_scheme(&receiver_type, method, expr.arity).is_some();
-        let shadowed = receiver
-            .text
-            .as_deref()
-            .is_some_and(|name| locals.contains_key(name) && ctx.module_aliases.contains_key(name));
-        if shadowed {
-            calls.insert(call_site_id(expr), CallResolution::Receiver);
-        }
-        if primitive
-            || (trial_errors.is_empty()
-                && receiver_call_is_pure(method, expr, &receiver_type, locals, ctx, &trial_subst))
-        {
-            calls.insert(call_site_id(expr), CallResolution::Pure);
-        } else if trial_errors.is_empty()
-            && super::construction::public_record_field(receiver_type, method, ctx).is_some_and(
-                |ty| {
-                    matches!(
-                        expand_type_aliases(&ty, ctx.aliases),
-                        Type::Function { .. } | Type::Callable { .. }
-                    )
-                },
-            )
-        {
-            calls.insert(call_site_id(expr), CallResolution::UnprovenCallback);
-        }
+    if receiver_method_call_parts(expr).is_some() {
+        receivers::collect(expr, locals, ctx, subst, calls);
+        return;
     }
-
+    collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
     expr.children
         .iter()
         .for_each(|child| collect_pure_calls(child, locals, ctx, subst, calls));

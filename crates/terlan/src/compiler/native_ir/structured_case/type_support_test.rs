@@ -810,3 +810,44 @@ fn list_alternatives_require_a_proof_for_every_possible_input() {
         assert!(!type_excludes_pattern(&pattern, None));
     }
 }
+
+#[test]
+fn keyed_alternatives_preserve_open_fields_and_runtime_keys() {
+    use crate::terlan_typeck::{CoreMapPatternField, CoreMapTypeField};
+    let pattern = CorePattern::Map(vec![CoreMapPatternField {
+        key: "items".into(),
+        required: true,
+        value: CorePattern::List(vec![]),
+    }]);
+    let record = |name: &str, value| {
+        CoreType::Map(vec![CoreMapTypeField {
+            key: name.into(),
+            operator: ":".into(),
+            readonly: false,
+            value,
+        }])
+    };
+    let list = CoreType::List(Box::new(CoreType::String));
+    for input in [
+        CoreType::Bool,
+        CoreType::IntLiteral(7),
+        list.clone(),
+        record("other", list.clone()),
+        record("items", CoreType::Int),
+    ] {
+        assert!(type_excludes_pattern(&pattern, Some(&input)), "{input:?}");
+    }
+    for input in [
+        record("items", list.clone()),
+        record("items", CoreType::Term),
+        record("items", CoreType::Dynamic),
+        CoreType::Union(vec![CoreType::Bool, record("items", list.clone())]),
+        CoreType::Apply {
+            constructor: "std.collections.Map.Map".into(),
+            args: vec![CoreType::String, list],
+        },
+        CoreType::Deferred,
+    ] {
+        assert!(!type_excludes_pattern(&pattern, Some(&input)), "{input:?}");
+    }
+}

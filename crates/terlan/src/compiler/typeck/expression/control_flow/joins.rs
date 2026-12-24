@@ -9,7 +9,25 @@ pub(super) fn join(
     ctx: &ExprInferContext<'_>,
     errors: &mut Vec<String>,
 ) -> Type {
+    // Record a conversion only when the join has an actual open producer
+    // and another value-producing arm. An unknown by itself supplies no ABI.
+    let mixed = branches
+        .iter()
+        .any(|ty| matches!(ty, Type::Term | Type::Dynamic))
+        && branches.iter().any(|ty| match ty {
+            Type::Term | Type::Dynamic | Type::Never | Type::Placeholder => false,
+            // A declared parameter is an independent producer. Its concrete
+            // layout will be supplied by specialization.
+            Type::Var(id) => ctx.current_type_parameters.contains_key(id),
+            _ => true,
+        });
     let result = normalize_union(branches);
+    let target = match result {
+        Type::Term if mixed => Some(crate::terlan_typeck::CoreType::Term),
+        Type::Dynamic if mixed => Some(crate::terlan_typeck::CoreType::Dynamic),
+        _ => None,
+    };
+    crate::terlan_typeck::checked_receiver_calls::record_control(expr, target);
     let Type::Union(alternatives) = &result else {
         return result;
     };

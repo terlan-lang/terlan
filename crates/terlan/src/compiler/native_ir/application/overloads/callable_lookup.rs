@@ -65,6 +65,19 @@ impl CallableSignature {
         })
     }
 
+    /// A callback input can depend on the same trait projection as the
+    /// return type. Resolve both with the provider's declaration and bounds.
+    pub(super) fn refine_bounds(&self, values: &mut HashMap<String, CoreType>) {
+        if let Some(bound) = &self.bound {
+            bound.templates.refine_bound_arguments(
+                &bound.name,
+                &self.generic_params,
+                &bound.bounds,
+                values,
+            );
+        }
+    }
+
     /// A bound can link an input to a result even when the two positions
     /// share no declaration binder. A failed or ambiguous projection gives
     /// no evidence to the consuming overload.
@@ -73,7 +86,6 @@ impl CallableSignature {
         arguments: &[Option<CoreType>],
         aliases: &AliasBodies,
     ) -> Option<CoreType> {
-        let bound = self.bound.as_ref()?;
         let params = &self.generic_params;
         let mut values = HashMap::new();
         for (parameter, actual) in self.parameters.iter().zip(arguments) {
@@ -82,9 +94,7 @@ impl CallableSignature {
                     .ok()?;
             }
         }
-        bound
-            .templates
-            .refine_bound_arguments(&bound.name, params, &bound.bounds, &mut values);
+        self.refine_bounds(&mut values);
         let result = generic_specialization::substitute(&self.result, params, &values);
         (!generic_specialization::contains_generic_parameter(&result, params)).then_some(result)
     }

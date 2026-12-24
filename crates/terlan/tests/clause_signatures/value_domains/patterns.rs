@@ -285,3 +285,450 @@ fn open_projection_keeps_the_cons_payload_in_term() {
 fn open_projection_keeps_the_cons_payload_in_dynamic() {
     open_pattern("Dynamic", "[value | _]", "[chosen, chosen]");
 }
+
+#[test]
+fn open_keyed_structural_payload_in_term() {
+    open_pattern("Term", "{field: value}", "{field: chosen}");
+}
+
+#[test]
+fn open_keyed_structural_payload_in_dynamic() {
+    open_pattern("Dynamic", "{field: value}", "{field: chosen}");
+}
+
+#[test]
+fn open_keyed_rejects_unproven_payloads() {
+    reject_unproven_projection("{field: value}");
+}
+
+fn keyed_input(ty: &str, pattern: &str, stored: &str, other: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+import std.collections.Map.
+struct Packet {{ field: Term }}.
+struct Other {{ field: Term }}.
+matches(item: {ty}, expected: Term): Bool ->
+    let _yielded = Process.yield_now();
+    case item {{ {pattern} -> value == expected; _ -> false }}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let packed = {stored};
+    let other = {other};
+    Domains.scalar{i}(chosen) and matches(packed, chosen) and not matches(other, chosen)"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_keyed_nominal_record_and_scalar() {
+    keyed_input(
+        "Term",
+        "Packet {field: value}",
+        "Packet {field: chosen}",
+        "false",
+    );
+}
+
+#[test]
+fn open_keyed_two_nominal_record_owners() {
+    keyed_input(
+        "Dynamic",
+        "Packet {field: value}",
+        "Packet {field: chosen}",
+        "Other {field: chosen}",
+    );
+}
+
+#[test]
+fn open_keyed_disjoint_structural_keys() {
+    keyed_input(
+        "Term",
+        "{field: value}",
+        "{field: chosen}",
+        "{other: chosen}",
+    );
+}
+
+#[test]
+fn open_keyed_map_and_scalar() {
+    keyed_input(
+        "Dynamic",
+        "{field: value}",
+        "Map[String, Term]({\"field\", chosen})",
+        "false",
+    );
+}
+
+#[test]
+fn open_keyed_map_with_a_missing_key() {
+    keyed_input(
+        "Term",
+        "{field: value}",
+        "Map[String, Term]({\"field\", chosen})",
+        "Map[String, Term]({\"other\", chosen})",
+    );
+}
+
+#[test]
+fn open_keyed_rejects_an_unresolved_nominal_type_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    super::fs::write(
+        root.join("Invalid.terls"),
+        r#"import std.core.Unit.
+struct Packet[T] { field: T }.
+unpack(input: Term): Term -> case input { Packet {field: value} -> value; _ -> input }.
+Unit.
+"#,
+    )
+    .unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert!(
+        errors.contains("requires a concrete type argument"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn open_keyed_closed_map_and_scalar() {
+    keyed_input(
+        "Term",
+        "{field: value}",
+        "Map({\"field\", chosen})",
+        "false",
+    );
+}
+
+#[test]
+fn open_keyed_closed_map_missing_key() {
+    keyed_input(
+        "Term",
+        "{field: value}",
+        "Map({\"field\", chosen})",
+        "Map({\"other\", chosen})",
+    );
+}
+
+fn explicit_open(domain: &str, expression: &str) {
+    super::run_domains(
+        r#"import std.vm.Process.
+import std.collections.Map.
+import std.core.Option.{Some, None}.
+pass[T](v: T): T -> let _p = Process.yield_now(); v.
+pair[T](v: {String, T}): T -> let {_, value} = v; pass(value).
+"#,
+        |i| {
+            let code = expression.replace('$', domain);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = {code};
+    Domains.scalar{i}(chosen) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn explicit_open_direct_term() {
+    explicit_open("Term", "pass[$](chosen)");
+}
+
+#[test]
+fn explicit_open_pair_dynamic() {
+    explicit_open("Dynamic", "pair[$]({\"key\", chosen})");
+}
+
+#[test]
+fn explicit_open_list_term() {
+    explicit_open(
+        "Term",
+        "case List[$](chosen) {[value] -> value; _ -> false}",
+    );
+}
+
+#[test]
+fn explicit_open_map_dynamic() {
+    explicit_open(
+        "Dynamic",
+        "case Map[String, $]({\"key\", chosen}).get(\"key\") {Some(value) -> value; None -> false}",
+    );
+}
+
+#[test]
+fn explicit_open_map_with_an_explicit_cast() {
+    explicit_open("Term", "case Map[String, $]({\"key\", chosen as $}).get(\"key\") {Some(value) -> value; None -> false}");
+}
+
+#[test]
+fn explicit_open_map_checks_present_and_absent_values() {
+    super::run_domains(
+        r#"import std.collections.Map.
+import std.core.Option.{Some, None}.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let entries = Map[String, Term]({{"key", chosen}});
+    let present = case entries.get("key") {{Some(value) -> value == chosen; None -> false}};
+    let missing = case entries.get("missing") {{Some(_) -> false; None -> true}};
+    Domains.scalar{i}(chosen) and present and missing"#
+            )
+        },
+    );
+}
+
+fn open_join(domain: &str, expression: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+import std.core.Option.{{Some, None}}.
+struct Parcel {{ payload: {domain} }}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let parcel = Parcel {{payload: chosen}};
+    let _yielded = Process.yield_now();
+    let answer = {expression};
+    Domains.scalar{i}(chosen) and (if {{flag -> answer == chosen; _ -> answer == false}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_join_field_and_scalar_in_if() {
+    open_join("Term", "if {flag -> parcel.payload; _ -> false}");
+}
+
+#[test]
+fn open_join_scalar_and_field_in_if() {
+    open_join("Dynamic", "if {not flag -> false; _ -> parcel.payload}");
+}
+
+#[test]
+fn open_join_projected_field_and_scalar_in_case() {
+    open_join(
+        "Term",
+        "case (if {flag -> Some(parcel); _ -> None}) {Some(p) -> p.payload; None -> false}",
+    );
+}
+
+#[test]
+fn open_join_scalar_and_projected_field_in_case() {
+    open_join(
+        "Dynamic",
+        "case (if {flag -> Some(parcel); _ -> None}) {None -> false; Some(p) -> p.payload}",
+    );
+}
+
+#[test]
+fn open_join_protected_result_and_handler() {
+    open_join(
+        "Term",
+        "try (1 div (if {flag -> 1; _ -> 0})) { _ -> parcel.payload catch _ -> false }",
+    );
+}
+
+#[test]
+fn open_join_uses_the_same_domain_after_a_generic_call() {
+    explicit_open(
+        "Dynamic",
+        "case List[$](chosen) {[value] -> value; _ -> false}",
+    );
+}
+
+#[test]
+fn open_join_preserves_a_when_continuation() {
+    open_join(
+        "Term",
+        "(when {true <- flag} else {_ -> false}; parcel.payload)",
+    );
+}
+
+#[test]
+fn open_join_keeps_nested_branches_and_evaluation_order() {
+    open_join(
+        "Dynamic",
+        "if {not flag -> false; flag -> parcel.payload; _ -> 17}",
+    );
+}
+
+#[test]
+fn open_join_preserves_a_suspending_guard_and_handler() {
+    open_join("Term", "try (1 div (if {flag -> 1; _ -> 0})) { _ -> parcel.payload catch _ -> false after 0 -> Process.yield_now() }");
+}
+
+#[test]
+fn open_join_preserves_a_nested_source_record() {
+    open_join(
+        "Term",
+        "case Some(parcel) { Some(p) -> if {flag -> p.payload; _ -> false}; None -> false }",
+    );
+}
+
+fn join_source(domain: &str, expression: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+import std.core.Option.{{Some, None}}.
+struct Parcel {{ payload: {domain} }}.
+park[T](v: T): T -> let _p = Process.yield_now(); v.
+choose[T](flag: Bool, p: Parcel, fallback: T): {domain} ->
+    {expression}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = choose(flag, Parcel {{payload: chosen}}, b);
+    Domains.scalar{i}(chosen) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn control_evidence_spans_a_generic_fallback() {
+    join_source("Term", "if {flag -> p.payload; _ -> fallback}");
+}
+
+#[test]
+fn control_evidence_spans_a_generic_suspending_call() {
+    join_source("Dynamic", "if {flag -> p.payload; _ -> park(fallback)}");
+}
+
+#[test]
+fn control_evidence_spans_record_projection_after_resume() {
+    join_source("Term", "case park(if {flag -> Some(p); _ -> None}) {Some(found) -> found.payload; None -> fallback}");
+}
+
+#[test]
+fn control_evidence_spans_the_protected_and_recovered_results() {
+    join_source(
+        "Dynamic",
+        "try 1 div (if {flag -> 1; _ -> 0}) { _ -> p.payload catch _ -> park(fallback) }",
+    );
+}
+
+fn joined_domains(expression: &str) {
+    super::run_domains(
+        r#"import std.vm.Process.
+struct Parcel { payload: Term, fallback: Dynamic }.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let parcel = Parcel {{payload: a, fallback: b}};
+    let _yielded = Process.yield_now();
+    let answer = {expression};
+    Domains.scalar{i}(chosen) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn call_evidence_joins_term_and_dynamic() {
+    joined_domains("if {flag -> parcel.payload; _ -> parcel.fallback}");
+}
+
+#[test]
+fn call_evidence_joins_dynamic_and_term() {
+    joined_domains("if {not flag -> parcel.fallback; _ -> parcel.payload}");
+}
+
+fn open_forward(domain: &str, expression: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+keep[T](v: T): T -> v.
+later[T](v: T): T -> let _p = Process.yield_now(); v.
+relay(value: {domain}): {domain} -> {expression}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = relay(chosen);
+    Domains.scalar{i}(chosen) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_forward_dynamic_does_not_bind_the_producer() {
+    open_forward("Dynamic", "keep(value)");
+}
+
+#[test]
+fn open_forward_term_does_not_bind_the_producer() {
+    open_forward("Term", "keep(value)");
+}
+
+#[test]
+fn open_forward_nested_calls_survive_suspension() {
+    open_forward("Dynamic", "later(keep(value))");
+}
+
+#[test]
+fn open_forward_preserves_an_explicit_open_producer() {
+    open_forward("Term", "later[Term](keep(value))");
+}
+
+#[test]
+fn open_forward_tuple_payload_keeps_its_source_type() {
+    super::run_domains(
+        r#"wrap[T](v: T): {Bool, T} -> {true, v}.
+relay(value: Dynamic): {Bool, Dynamic} -> wrap(value).
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let {{present, answer}} = relay(chosen);
+    present and Domains.scalar{i}(chosen) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_forward_keeps_independent_result_binders() {
+    super::run_domains(
+        r#"import std.core.Result.{Result, Ok, Err}.
+wrap[T, E](v: T): Result[T, E] -> Ok(v).
+relay(value: Dynamic): Result[Dynamic, String] -> wrap(value).
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    case relay(chosen) {{ Ok(answer) -> Domains.scalar{i}(chosen) and answer == chosen; Err(_) -> false }}"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_forward_keeps_independent_product_binders() {
+    super::run_domains(
+        r#"import std.core.Option.{Option, Some, None}.
+wrap[T, E](v: T): {T, Option[E]} -> {v, None}.
+relay(value: Term): {Term, Option[String]} -> wrap(value).
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let {{answer, extra}} = relay(chosen);
+    Domains.scalar{i}(chosen) and answer == chosen and extra == None"#
+            )
+        },
+    );
+}

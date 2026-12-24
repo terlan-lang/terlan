@@ -295,6 +295,7 @@ fn rewrite_expr(
             let mut argument_types = if callback_inputs::has_callback(args, environment) {
                 let signature = callback_inputs::unique_signature(
                     local_overload_candidates(current_module, function, args.len(), groups),
+                    returns,
                     || lookup_signature(current_module, function, args.len(), returns),
                 );
                 callback_inputs::rewrite(
@@ -409,6 +410,7 @@ fn rewrite_expr(
                     groups
                         .get(&(module.clone(), function.clone(), args.len()))
                         .map(Vec::as_slice),
+                    returns,
                     || returns.get(&(module.clone(), function.clone(), args.len())),
                 );
                 callback_inputs::rewrite(

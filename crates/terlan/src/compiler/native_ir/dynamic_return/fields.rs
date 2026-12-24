@@ -138,10 +138,11 @@ fn tagged_application(constructor: &str, arity: usize) -> bool {
     )
 }
 
-/// Match the layout of a specialized sum before and after alias expansion.
+/// Match the layout of a specialized product or sum across alias expansion.
 /// A direct open field has no producer-specific scalar guarantee.
-pub(in crate::compiler::native_ir) fn prepare_tagged_result(result: &mut CoreType) {
+pub(in crate::compiler::native_ir) fn prepare_aggregate_result(result: &mut CoreType) {
     match result {
+        CoreType::Tuple(fields) => prepare_product_fields(fields),
         CoreType::Union(variants) => prepare_variant_fields(variants),
         CoreType::Apply { constructor, args } if tagged_application(constructor, args.len()) => {
             for arg in args {
@@ -218,12 +219,18 @@ pub(in crate::compiler::native_ir) fn prepare_variant_fields(variants: &mut [Cor
     }
     for variant in variants {
         if let CoreType::Tuple(fields) = variant {
-            for field in fields.iter_mut().skip(1) {
-                let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
-                if matches!(ty, CoreType::Term | CoreType::Dynamic) {
-                    *ty = field_storage(ty);
-                }
+            if let Some((_, payload)) = fields.split_first_mut() {
+                prepare_product_fields(payload);
             }
+        }
+    }
+}
+
+fn prepare_product_fields(fields: &mut [CoreTupleTypeElem]) {
+    for field in fields {
+        let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
+        if matches!(ty, CoreType::Term | CoreType::Dynamic) {
+            *ty = field_storage(ty);
         }
     }
 }

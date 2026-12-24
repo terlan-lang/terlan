@@ -384,7 +384,11 @@ fn contextual_instantiated_parameters<'a>(
 ) -> Option<Vec<Type>> {
     for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
         let Some(actual) = actual else { continue };
-        if actual != &Type::Dynamic && !defer_call_argument(scheme, index, ctx) {
+        // An open input cannot choose between overloaded function values.
+        // Its domain is still available when checking a lambda body.
+        if !matches!(actual, Type::Placeholder | Type::Dynamic)
+            && !defer_call_argument(scheme, index, ctx)
+        {
             check_argument(expected, actual, ctx, &mut trial).ok()?;
         }
     }

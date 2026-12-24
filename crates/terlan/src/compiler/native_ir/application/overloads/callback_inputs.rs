@@ -3,7 +3,11 @@ use super::callable_lookup::CallableSignature;
 use super::*;
 use crate::compiler::native_ir::generic_specialization::{contains_generic_parameter, substitute};
 
-type Signature<'a> = (&'a [CoreType], &'a [String]);
+pub(super) struct Signature<'a> {
+    params: &'a [CoreType],
+    generics: &'a [String],
+    declaration: Option<&'a CallableSignature>,
+}
 
 pub(super) fn has_callback(args: &[CoreExpr], environment: &HashMap<String, CoreType>) -> bool {
     args.iter().any(|arg| match arg {
@@ -16,14 +20,27 @@ pub(super) fn has_callback(args: &[CoreExpr], environment: &HashMap<String, Core
 /// An ambiguous group must not supply a contextual parameter type.
 pub(super) fn unique_signature<'a>(
     candidates: Option<&'a [OverloadCandidate]>,
+    returns: &'a CallableSignatures,
     single: impl FnOnce() -> Option<&'a CallableSignature>,
 ) -> Option<Signature<'a>> {
     match candidates {
-        Some([candidate]) => Some((&candidate.parameters, &candidate.generic_params)),
+        Some([candidate]) => Some(Signature {
+            params: &candidate.parameters,
+            generics: &candidate.generic_params,
+            declaration: returns.get(&(
+                candidate.module.clone(),
+                candidate.internal_name.clone(),
+                candidate.arity,
+            )),
+        }),
         Some(_) => None,
         None => {
             let signature = single()?;
-            Some((&signature.parameters, &signature.generic_params))
+            Some(Signature {
+                params: &signature.parameters,
+                generics: &signature.generic_params,
+                declaration: Some(signature),
+            })
         }
     }
 }
@@ -38,14 +55,14 @@ pub(super) fn rewrite(
     aliases: &AliasBodies,
     rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
 ) -> Result<Vec<Option<CoreType>>, String> {
-    let Some((params, generics)) =
-        signature.filter(|(p, g)| p.len() == args.len() && !g.is_empty())
+    let Some(signature) =
+        signature.filter(|s| s.params.len() == args.len() && !s.generics.is_empty())
     else {
         return args.iter_mut().map(rewrite).collect();
     };
     rewrite_arguments(
         args.iter_mut().collect(),
-        (params, generics),
+        signature,
         module,
         returns,
         aliases,
@@ -90,7 +107,11 @@ pub(super) fn rewrite_record(
     };
     rewrite_arguments(
         fields.iter_mut().map(|f| &mut f.value).collect(),
-        (&params, &decl.params),
+        Signature {
+            params: &params,
+            generics: &decl.params,
+            declaration: None,
+        },
         module,
         returns,
         aliases,
@@ -100,7 +121,11 @@ pub(super) fn rewrite_record(
 
 fn rewrite_arguments(
     mut args: Vec<&mut CoreExpr>,
-    (params, generics): Signature<'_>,
+    Signature {
+        params,
+        generics,
+        declaration,
+    }: Signature<'_>,
     module: &str,
     returns: &CallableSignatures,
     aliases: &AliasBodies,
@@ -127,53 +152,60 @@ fn rewrite_arguments(
             }
         }
     }
-    for i in callbacks {
-        let arg = &mut *args[i];
-        let domains = evidence.as_ref().and_then(|values| {
-            let arrow = invocation(&params[i]);
-            let CoreType::Arrow {
-                params,
-                return_type,
-            } = arrow.as_ref()
-            else {
-                return None;
+    // A callback can supply another callback's input through its result.
+    // Prefer proven inputs over speculative output probes. Consume each
+    // slot once and leave the emitted operands in source order.
+    while !callbacks.is_empty() {
+        if let (Some(declaration), Some(values)) = (declaration, &mut evidence) {
+            declaration.refine_bounds(values);
+        }
+        let ready = evidence.as_ref().and_then(|values| {
+            use crate::compiler::native_ir::generic_specialization::ready_callback;
+            let resolved = |slots: &[usize], bindings: &HashMap<String, CoreType>| {
+                let (slot, CoreType::Arrow { params, .. }) =
+                    ready_callback(slots.iter().copied(), |i| params.get(i), generics, bindings)?
+                else {
+                    return None;
+                };
+                Some((slot, params))
             };
-            let mut inferred;
-            let values = if params
-                .iter()
-                .any(|p| contains_generic_parameter(&substitute(p, generics, values), generics))
-            {
-                inferred = values.clone();
-                let result = crate::compiler::native_ir::generic_specialization::callback_output(
-                    arg,
-                    params,
-                    return_type,
-                    Option::is_none,
-                    |probe| rewrite(probe).ok().flatten(),
-                )?;
-                type_scoring::infer_argument(
-                    return_type,
-                    &result,
-                    generics,
-                    &mut inferred,
-                    aliases,
-                )
-                .ok()?;
-                &inferred
-            } else {
-                values
-            };
-            let domains = params
-                .iter()
-                .map(|p| substitute(p, generics, values))
-                .collect::<Vec<_>>();
-            domains
-                .iter()
-                .all(|domain| {
-                    !domain.contains_deferred() && !contains_generic_parameter(domain, generics)
+            resolved(&callbacks, values).or_else(|| {
+                callbacks.iter().copied().enumerate().find_map(|(slot, i)| {
+                    let arrow = invocation(&params[i]);
+                    let CoreType::Arrow {
+                        params,
+                        return_type,
+                    } = arrow.as_ref()
+                    else {
+                        return None;
+                    };
+                    if !contains_generic_parameter(return_type, generics) {
+                        return None;
+                    }
+                    let result =
+                        crate::compiler::native_ir::generic_specialization::callback_output(
+                            args[i],
+                            params,
+                            return_type,
+                            Option::is_none,
+                            |probe| rewrite(probe).ok().flatten(),
+                        )?;
+                    let mut inferred = values.clone();
+                    type_scoring::infer_argument(
+                        return_type,
+                        &result,
+                        generics,
+                        &mut inferred,
+                        aliases,
+                    )
+                    .ok()?;
+                    resolved(&[i], &inferred).map(|(_, inputs)| (slot, inputs))
                 })
-                .then_some(domains)
+            })
         });
+        let (slot, domains) = ready.map_or((0, None), |(i, inputs)| (i, Some(inputs)));
+        let i = callbacks.remove(slot);
+        let arg = &mut *args[i];
         if let (
             Some(domains),
             CoreExpr::Lam {
@@ -195,39 +227,63 @@ fn rewrite_arguments(
             }
         }
         types[i] = rewrite(arg)?;
-        if types[i].is_some() {
-            continue;
+        if types[i].is_none() {
+            if let Some(domains) = domains {
+                if resolve_named(arg, i, &domains, module, returns, aliases) {
+                    types[i] = rewrite(arg)?;
+                }
+            }
         }
-        let Some(domains) = domains else { continue };
-        let function = match arg {
-            CoreExpr::Var(name) => name.clone(),
-            CoreExpr::RemoteFunRef {
-                module,
-                function,
-                arity,
-            } if *arity == domains.len() => format!("{module}.{function}"),
-            _ => continue,
-        };
-        let Some(sig) = lookup_signature(module, &function, domains.len(), returns) else {
-            continue;
-        };
-        if sig.generic_params.is_empty() || sig.parameters.len() != domains.len() {
-            continue;
-        }
-        let mut bindings = HashMap::new();
-        if sig.parameters.iter().zip(&domains).all(|(p, ty)| {
-            type_scoring::infer_argument(p, ty, &sig.generic_params, &mut bindings, aliases).is_ok()
-        }) {
-            let result = substitute(&sig.result, &sig.generic_params, &bindings);
-            if !contains_generic_parameter(&result, &sig.generic_params) {
-                *arg = crate::compiler::native_ir::generic_specialization::named_callback(
-                    function, i, &domains,
-                );
-                types[i] = rewrite(arg)?;
+        if !callbacks.is_empty() {
+            if let (Some(values), Some(actual)) = (&mut evidence, &types[i]) {
+                let expected = invocation(&params[i]);
+                if type_scoring::infer_argument(&expected, actual, generics, values, aliases)
+                    .is_err()
+                {
+                    evidence = None;
+                }
             }
         }
     }
     Ok(types)
+}
+
+fn resolve_named(
+    arg: &mut CoreExpr,
+    i: usize,
+    domains: &[CoreType],
+    module: &str,
+    returns: &CallableSignatures,
+    aliases: &AliasBodies,
+) -> bool {
+    let function = match arg {
+        CoreExpr::Var(name) => name.clone(),
+        CoreExpr::RemoteFunRef {
+            module,
+            function,
+            arity,
+        } if *arity == domains.len() => format!("{module}.{function}"),
+        _ => return false,
+    };
+    let Some(sig) = lookup_signature(module, &function, domains.len(), returns) else {
+        return false;
+    };
+    if sig.generic_params.is_empty() || sig.parameters.len() != domains.len() {
+        return false;
+    }
+    let mut bindings = HashMap::new();
+    if sig.parameters.iter().zip(domains).all(|(p, ty)| {
+        type_scoring::infer_argument(p, ty, &sig.generic_params, &mut bindings, aliases).is_ok()
+    }) {
+        let result = substitute(&sig.result, &sig.generic_params, &bindings);
+        if !contains_generic_parameter(&result, &sig.generic_params) {
+            *arg = crate::compiler::native_ir::generic_specialization::named_callback(
+                function, i, domains,
+            );
+            return true;
+        }
+    }
+    false
 }
 
 /// Compare the checked callback against a concrete input without rewriting

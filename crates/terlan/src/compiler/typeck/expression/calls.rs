@@ -122,8 +122,17 @@ fn infer_call_inputs(
             return (Some(receiver.clone()), false);
         }
         let before = errors.len();
-        let ty = syntax_call_receiver(expr)
-            .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors));
+        let ty = syntax_call_receiver(expr).map(|receiver| {
+            let trial = ctx
+                .effectful_calls
+                .receiver_trial
+                .filter(|trial| trial.enter(expr, receiver, subst));
+            let ty = infer_syntax_expr(receiver, locals, ctx, subst, errors);
+            if let Some(trial) = trial.filter(|_| errors.len() == before) {
+                trial.record(expr, &ty, subst);
+            }
+            ty
+        });
         (ty, errors.len() > before)
     };
     let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
@@ -150,36 +159,46 @@ fn infer_call_inputs(
         // Sibling callbacks share one instantiation. The final call check
         // still owns acceptance and diagnostics, including overload choice.
         let mut evidence = HashMap::new();
-        for (index, arg) in expr.children.iter().skip(1).enumerate() {
+        // Keep open inputs separate from the substitutions used to resolve
+        // a function reference. An anonymous function must be safe for
+        // every value admitted by its declared input domain.
+        let open_inputs = parameters
+            .iter()
+            .flatten()
+            .zip(&arg_types)
+            .filter_map(|(param, actual)| match (param, actual) {
+                (Type::Var(id), Type::Dynamic) if !ctx.current_type_parameters.contains_key(id) => {
+                    Some((*id, Type::Dynamic))
+                }
+                _ => None,
+            })
+            .collect::<HashMap<_, _>>();
+        for index in callback_arguments::dependency_order(&deferred, parameters.as_deref()) {
+            let arg = &expr.children[index + 1];
             let expected = parameters
                 .as_ref()
                 .and_then(|all| all.get(index))
-                .map(|ty| apply_subst(ty, &evidence));
-            if deferred[index] {
-                let before = errors.len();
-                let actual = infer_syntax_expr_in_context(
-                    arg,
-                    expected.as_ref(),
-                    locals,
-                    ctx,
-                    subst,
-                    errors,
-                );
-                if errors.len() > before && matches!(actual, Type::Dynamic) {
-                    return None;
-                }
-                if let Some(contract) =
-                    expected.filter(|ty| errors.len() == before && max_type_var(ty).is_some())
-                {
-                    let mut trial = evidence.clone();
-                    if function_inference::check_argument(&contract, &actual, ctx, &mut trial)
-                        .is_ok()
-                    {
-                        evidence = trial;
+                .map(|ty| {
+                    let ty = apply_subst(ty, &evidence);
+                    if !open_inputs.is_empty() && callback_arguments::needs_context(arg) {
+                        apply_subst(&ty, &open_inputs)
+                    } else {
+                        ty
                     }
-                }
-                arg_types[index] = actual;
+                });
+            let before = errors.len();
+            let actual =
+                infer_syntax_expr_in_context(arg, expected.as_ref(), locals, ctx, subst, errors);
+            if errors.len() > before && matches!(actual, Type::Dynamic) {
+                return None;
             }
+            if let Some(contract) =
+                expected.filter(|ty| errors.len() == before && max_type_var(ty).is_some())
+            {
+                // check_argument commits substitutions only on success.
+                let _ = function_inference::check_argument(&contract, &actual, ctx, &mut evidence);
+            }
+            arg_types[index] = actual;
         }
     }
     Some((arg_types, receiver_type))
@@ -250,7 +269,9 @@ fn infer_syntax_call_arg_types(
         .enumerate()
         .map(|(index, arg)| {
             if deferred[index] {
-                return Type::Dynamic;
+                // This slot awaits a callback. Only checked arguments can
+                // bind a generic parameter, including a declared Dynamic.
+                return Type::Placeholder;
             }
             let before = errors.len();
             let expected = expected_arg_types
@@ -439,9 +460,15 @@ fn infer_syntax_call_with_arg_types(
                 ));
                 return Type::Dynamic;
             }
-            let site = Some(expr.span.into());
             let before = errors.len();
-            let ty = infer_syntax_field_access(callee, locals, ctx, subst, errors, site);
+            let ty = infer_syntax_field_access(
+                callee,
+                locals,
+                ctx,
+                subst,
+                errors,
+                Some((expr.span.into(), receiver_type)),
+            );
             let callee_type = apply_subst(&ty, subst);
             let Some((params, ret)) = function_value::signature(expr, &callee_type, before, errors)
             else {

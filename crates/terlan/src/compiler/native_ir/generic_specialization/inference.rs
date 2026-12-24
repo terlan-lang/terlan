@@ -397,9 +397,7 @@ fn infer_call_type(
     // Inference only reads signatures. Borrow candidates so a fallback
     // lookup never copies the bodies of unrelated functions of equal arity.
     let candidates = direct.into_iter().flatten().chain(fallback.iter().copied());
-    // Checked calls whose candidates share one concrete result need no
-    // argument inference to determine that result. Performing it first walks
-    // nested fluent receiver chains once per ancestor and grows exponentially.
+    // A common concrete result avoids exponentially revisiting each nested receiver.
     if let Some(result) = common_concrete_return_type(candidates.clone()) {
         return Some(result);
     }
@@ -407,38 +405,25 @@ fn infer_call_type(
     for candidate in candidates {
         let instantiated = templates.instantiate_constructors(candidate, type_args, module);
         let template = instantiated.as_ref();
-        let Ok(mut values) = explicit_type_bindings(template, type_args, args, templates, module)
-        else {
+        let Ok(evidence) = infer_generic_argument_types(
+            template,
+            Arguments::Inspect(args),
+            type_args,
+            variables,
+            templates,
+            module,
+            receiver,
+        ) else {
             continue;
         };
-        let Ok(argument_types) =
-            infer_generic_argument_types(template, args, type_args, variables, templates, module)
-        else {
-            continue;
-        };
-        if template
-            .params
-            .iter()
-            .zip(&argument_types)
-            .any(|(parameter, argument)| {
-                parameter.core_ty.as_ref().is_none_or(|expected| {
-                    unify(expected, argument, &template.generic_params, &mut values).is_err()
-                })
-            })
-        {
-            continue;
-        }
-        // Output-only parameters can be fixed by declaration-site trait
-        // conformance even though no value argument carries their types.
-        templates.refine_generic_bounds(template, &mut values);
         let mut result = substitute(
             template.core_return_type.as_ref()?,
             &template.generic_params,
-            &values,
+            &evidence.substitution,
         );
-        // Pattern bindings need the emitted variant layout even if no
+        // Pattern bindings need the emitted aggregate layout even if no
         // input argument carries the payload (for example a receive).
-        super::super::dynamic_return::prepare_tagged_result(&mut result);
+        super::super::dynamic_return::prepare_aggregate_result(&mut result);
         if matched_return
             .as_ref()
             .is_some_and(|prior| prior != &result)
@@ -516,53 +501,6 @@ pub(in crate::compiler::native_ir) fn concrete_callable_signature(
     .then(|| CoreType::Arrow {
         params,
         return_type: Box::new(return_type),
-    })
-}
-
-fn contextual_lambda_type(
-    argument: &CoreExpr,
-    expected: &CoreType,
-    generic_params: &[String],
-    variables: &HashMap<String, CoreType>,
-    templates: &CallableTemplates,
-    module: &str,
-) -> Option<CoreType> {
-    let CoreExpr::Lam { params, body, .. } = argument else {
-        return None;
-    };
-    let CoreType::Arrow {
-        params: parameter_types,
-        return_type,
-    } = expected
-    else {
-        return None;
-    };
-    if params.len() != parameter_types.len()
-        || parameter_types
-            .iter()
-            .any(|ty| contains_generic_parameter(ty, generic_params))
-    {
-        return None;
-    }
-    let mut locals = variables.clone();
-    for (pattern, ty) in params.iter().zip(parameter_types) {
-        super::pattern_types::bind_pattern_types_with_templates(
-            pattern,
-            ty,
-            &mut locals,
-            templates,
-            module,
-        );
-    }
-    let result = contextual_literal_type(body, return_type)
-        .or_else(|| infer_type(body, &locals, templates, module))
-        .or_else(|| {
-            (!contains_generic_parameter(return_type, generic_params))
-                .then(|| return_type.as_ref().clone())
-        })?;
-    Some(CoreType::Arrow {
-        params: parameter_types.clone(),
-        return_type: Box::new(result),
     })
 }
 
@@ -650,21 +588,24 @@ mod const_arguments;
 pub(super) use const_arguments::const_method_widened_fields;
 use const_arguments::{infer_const_argument_type, is_conditional_field_parameter};
 
-pub(super) fn infer_generic_argument_types(
+fn infer_prepared_argument_types(
     template: &CoreFunction,
     arguments: &[CoreExpr],
-    type_args: &[CoreType],
+    inputs: explicit::CallInputs<'_>,
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
-) -> Result<Vec<CoreType>, String> {
-    let mut substitution =
-        explicit_type_bindings(template, type_args, arguments, templates, module)?;
+) -> Result<ArgumentEvidence, String> {
+    let mut substitution = inputs.substitution;
+    let with_receiver = |index, ty| {
+        explicit::select_argument_type(index, ty, inputs.receiver, &template.generic_params)
+    };
     let mut concrete = vec![None; arguments.len()];
     // Union discovery visits each operand before contextual binding. Reuse
     // that observation within this call, including an unknown result. Walking
     // a generic receiver twice at every level doubles the work per link.
     let mut observed = vec![None; arguments.len()];
+    let mut lambda_count = 0;
     // Function values and declared unions carry more type information than
     // constructor literals. Apply their checked signatures first so inference
     // does not depend on source argument order or narrow a union to the one
@@ -705,6 +646,11 @@ pub(super) fn infer_generic_argument_types(
                 }
             }
         }
+        // A lambda cannot be a union. Infer its body once its inputs are known.
+        if matches!(argument, CoreExpr::Lam { .. }) {
+            lambda_count += 1;
+            continue;
+        }
         let Some(inferred) = named_callable_type(argument, expected, variables, templates, module)
             .or_else(|| {
                 let ty = infer_type(argument, variables, templates, module);
@@ -736,6 +682,7 @@ pub(super) fn infer_generic_argument_types(
         } else {
             inferred
         };
+        let inferred = with_receiver(index, inferred);
         unify(
             expected,
             &inferred,
@@ -745,25 +692,60 @@ pub(super) fn infer_generic_argument_types(
         concrete[index] = Some(inferred);
     }
     let mut pending: Vec<_> = (0..arguments.len()).collect();
+    // Bound owners supply storage as well as a source type. Solve them
+    // before lambdas, even when a callback is the first source operand.
+    if lambda_count > 1 || (lambda_count == 1 && !template.generic_bounds.is_empty()) {
+        pending.sort_by_key(|&i| matches!(arguments[i], CoreExpr::Lam { .. }));
+    }
     while !pending.is_empty() {
         // Retry deferred arguments with the previous pass's owner witnesses.
         templates.refine_generic_bounds(template, &mut substitution);
         let mut deferred = Vec::new();
         let mut progressed = false;
-        for index in pending {
-            let parameter = &template.params[index];
-            let argument = &arguments[index];
-            let expected = parameter.core_ty.as_ref().ok_or_else(|| {
+        for slot in 0..pending.len() {
+            let first = pending[slot];
+            let lambda = matches!(arguments[first], CoreExpr::Lam { .. });
+            let expected = template.params[first].core_ty.as_ref().ok_or_else(|| {
                 "error[native_ir.generic_signature]: generic parameter type is absent".to_string()
             })?;
             let conditional_field = is_conditional_field_parameter(template, expected);
-            // Earlier arguments in this pass can establish the owner of a
-            // trait. Resolve its outputs before inferring a lambda against
-            // a still-generic signature.
-            if conditional_field || matches!(argument, CoreExpr::Lam { .. }) {
+            if conditional_field || lambda {
                 templates.refine_generic_bounds(template, &mut substitution);
             }
-            let contextual_expected = substitute(expected, &template.generic_params, &substitution);
+            // An annotated lambda can still lack the storage witness which
+            // another callback supplies. Use the same dependency order as
+            // overload selection before falling back to literal inference.
+            let ready =
+                (lambda && lambda_count > 1 && slot + 1 < pending.len() && !conditional_field)
+                    .then(|| {
+                        super::ready_callback(
+                            pending[slot..].iter().copied(),
+                            |index| {
+                                template.params[index]
+                                    .core_ty
+                                    .as_ref()
+                                    .filter(|ty| !is_conditional_field_parameter(template, ty))
+                            },
+                            &template.generic_params,
+                            &substitution,
+                        )
+                    })
+                    .flatten();
+            let (expected, contextual_expected) = if let Some((offset, ty)) = ready {
+                pending.swap(slot, slot + offset);
+                let solved = template.params[pending[slot]]
+                    .core_ty
+                    .as_ref()
+                    .expect("checked callback signature");
+                (solved, ty)
+            } else {
+                (
+                    expected,
+                    substitute(expected, &template.generic_params, &substitution),
+                )
+            };
+            let index = pending[slot];
+            let argument = &arguments[index];
             let conditional_unknown = template.native_operation.is_some()
                 && conditional_field
                 && matches!(&contextual_expected, CoreType::Named(name)
@@ -772,7 +754,7 @@ pub(super) fn infer_generic_argument_types(
                 .then(|| contextual_expected.clone())
                 .or_else(|| concrete[index].clone())
                 .or_else(|| {
-                    if !type_args.is_empty() {
+                    if inputs.explicit {
                         return None;
                     }
                     let widened_fields = const_method_widened_fields(template, expected)?;
@@ -787,7 +769,7 @@ pub(super) fn infer_generic_argument_types(
                     .flatten()
                 })
                 .or_else(|| {
-                    contextual_lambda_type(
+                    super::contextual_arguments::contextual_lambda_type(
                         argument,
                         &contextual_expected,
                         &template.generic_params,
@@ -837,7 +819,7 @@ pub(super) fn infer_generic_argument_types(
             };
             let inferred = templates.nominal_inferred_type(inferred, module);
             let inferred =
-                if !type_args.is_empty() && matches!(argument, CoreExpr::RecordConstruct { .. }) {
+                if inputs.explicit && matches!(argument, CoreExpr::RecordConstruct { .. }) {
                     templates
                         .contextual_record_storage(&contextual_expected, &inferred, module)
                         .unwrap_or(inferred)
@@ -846,6 +828,7 @@ pub(super) fn infer_generic_argument_types(
                 };
             let inferred =
                 contextual_union_argument(contextual_expected, inferred, &template.generic_params);
+            let inferred = with_receiver(index, inferred);
             let mut refined = substitution.clone();
             let direct = unify(expected, &inferred, &template.generic_params, &mut refined);
             let incomplete = template.generic_params.iter().any(|parameter| {
@@ -901,6 +884,7 @@ pub(super) fn infer_generic_argument_types(
         }
         pending = deferred;
     }
+    templates.refine_generic_bounds(template, &mut substitution);
     templates.prepare_message_binding(
         template.core_return_type.as_ref(),
         &mut substitution,
@@ -925,15 +909,19 @@ pub(super) fn infer_generic_argument_types(
             }
         }
     }
-    concrete
+    let types = concrete
         .into_iter()
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| "error[native_ir.generic_argument]: incomplete inference".to_string())
+        .ok_or_else(|| "error[native_ir.generic_argument]: incomplete inference".to_string())?;
+    Ok(ArgumentEvidence {
+        types,
+        substitution,
+    })
 }
 
 #[path = "inference/explicit.rs"]
 mod explicit;
-pub(super) use explicit::explicit_type_bindings;
+pub(super) use explicit::{infer_generic_argument_types, ArgumentEvidence, Arguments};
 
 pub(super) fn common_concrete_return_type<'a>(
     candidates: impl IntoIterator<Item = &'a CoreFunction>,

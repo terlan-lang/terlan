@@ -35,6 +35,17 @@ mod lambda;
 ///   and child expressions, without backend lowering or rendered summary text.
 pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     let value = core_expr_value(expr)?;
+    if matches!(
+        expr.kind,
+        SyntaxExprKind::Case | SyntaxExprKind::If | SyntaxExprKind::Try | SyntaxExprKind::Let
+    ) {
+        if let Some(target_type) = super::checked_receiver_calls::control_result(expr) {
+            return Some(CoreExpr::Cast {
+                expr: Box::new(value),
+                target_type,
+            });
+        }
+    }
     // Constant substitution retains the checked arm even after folding its
     // payload. Keep the owner available for qualification and specialization.
     if let Some(owner) = crate::value_lifecycle::folded_union_owner(expr) {

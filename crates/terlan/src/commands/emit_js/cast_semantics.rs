@@ -9,12 +9,12 @@ use crate::terlan_typeck::{
 ///
 /// Inputs:
 /// - `expr`: CoreIR source expression being cast.
-/// - `target_type`: CoreIR target type preserved from Terlan `as` syntax.
+/// - `target_type`: Checked result type from a cast or a control-flow join.
 ///
 /// Output:
 /// - `true` when the JS backend can prove the source already has the target
 ///   shape and no runtime conversion call is required.
-/// - `false` when the source type is unknown to this backend layer or the cast
+/// - `false` when a concrete target lacks source type evidence or the cast
 ///   would require an explicit conversion implementation.
 ///
 /// Transformation:
@@ -23,6 +23,13 @@ use crate::terlan_typeck::{
 ///   emission may erase safely. This deliberately refuses trait-backed
 ///   conversions until they lower as explicit conversion calls.
 pub(super) fn cast_can_lower_as_js_identity(expr: &CoreExpr, target_type: &CoreType) -> bool {
+    // Checked joins can widen to an open value even when their arms have
+    // different representations. JavaScript already stores the value as is.
+    // This applies only to the whole result. It cannot prove a narrower
+    // target, a container element type or a function parameter contract.
+    if matches!(target_type, CoreType::Dynamic | CoreType::Term) {
+        return true;
+    }
     if let (CoreExpr::Binary(raw), Some(expected)) = (expr, target_type.js_string_literal()) {
         return serde_json::from_str::<String>(raw).is_ok_and(|value| value == expected);
     }

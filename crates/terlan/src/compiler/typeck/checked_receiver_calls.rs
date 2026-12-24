@@ -135,6 +135,7 @@ pub(super) mod inline_html;
 
 #[derive(Eq, Hash, PartialEq)]
 enum ResultSite {
+    Control(usize, usize, std::mem::Discriminant<SyntaxExprKind>),
     Bound(usize, usize, String, String),
     Lift(usize, usize),
     Iterator(usize, usize),
@@ -496,6 +497,32 @@ pub(super) fn representation(span: Span, name: &str) -> Option<CoreType> {
             ))?
             .clone()
     })
+}
+
+/// Sibling controls may inherit the same enclosing clause range. The
+/// parser gives each explicit result arm its own source range, including
+/// catch-only `try` and the fallback of a refutable binding.
+fn control_site(expr: &SyntaxExprOutput) -> Option<ResultSite> {
+    let arm = expr
+        .clauses
+        .first()
+        .or_else(|| expr.catch_clauses.first())?;
+    let span = &arm.body.span;
+    (span.start < span.end)
+        .then(|| ResultSite::Control(span.start, span.end, std::mem::discriminant(&expr.kind)))
+}
+
+/// Scope the join like checked calls, excluding speculative effect checks.
+pub(super) fn record_control(expr: &SyntaxExprOutput, result: Option<CoreType>) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let (Some(calls), Some(site)) = (active, control_site(expr)) {
+            calls.merge_result(site, result);
+        }
+    });
+}
+
+pub(super) fn control_result(expr: &SyntaxExprOutput) -> Option<CoreType> {
+    ACTIVE.with_borrow(|active| active.as_ref()?.results.get(&control_site(expr)?)?.clone())
 }
 
 impl ReceiverCalls {

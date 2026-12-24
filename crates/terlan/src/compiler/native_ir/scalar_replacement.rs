@@ -377,6 +377,17 @@ fn replace_local_fixed_destructuring(
     bindings.splice(producer..=producer, producer_bindings);
 }
 
+// A projected local crosses the same storage boundary as the field it
+// replaces. Preserve its checked domain before dropping the constructor.
+fn projection_argument(
+    value: &CoreExpr,
+    expected: Option<&crate::terlan_typeck::CoreType>,
+) -> CoreExpr {
+    expected
+        .and_then(|ty| super::dynamic_return::boxed_field(value, ty))
+        .unwrap_or_else(|| value.clone())
+}
+
 /// Fixed aggregate arguments and the projections its representation supports.
 struct ProjectionLayout {
     /// Source expressions evaluated once in representation order.
@@ -408,7 +419,19 @@ fn projection_layout(
                 .map(|field| field.name().map(str::to_owned))
                 .collect::<Vec<_>>();
             (fields.len() == args.len()).then(|| ProjectionLayout {
-                arguments: args.clone(),
+                arguments: args
+                    .iter()
+                    .enumerate()
+                    .map(|(index, arg)| {
+                        projection_argument(
+                            arg,
+                            layout
+                                .parameter_core_types
+                                .get(index)
+                                .and_then(Option::as_ref),
+                        )
+                    })
+                    .collect(),
                 field_names: fields,
                 indexed: false,
             })
@@ -418,11 +441,22 @@ fn projection_layout(
             field_names: vec![None; items.len()],
             indexed: true,
         }),
-        CoreExpr::RecordConstruct { fields, .. } => Some(ProjectionLayout {
-            arguments: fields.iter().map(|field| field.value.clone()).collect(),
-            field_names: fields.iter().map(|field| Some(field.key.clone())).collect(),
-            indexed: false,
-        }),
+        CoreExpr::RecordConstruct { name, fields } => {
+            let layout = super::constructors::record_layout(name, fields.len(), layouts).ok();
+            Some(ProjectionLayout {
+                arguments: fields
+                    .iter()
+                    .map(|field| {
+                        projection_argument(
+                            &field.value,
+                            layout.and_then(|layout| layout.field_type(&field.key)),
+                        )
+                    })
+                    .collect(),
+                field_names: fields.iter().map(|field| Some(field.key.clone())).collect(),
+                indexed: false,
+            })
+        }
         CoreExpr::Cast { expr, .. } => projection_layout(expr, layouts),
         _ => None,
     }

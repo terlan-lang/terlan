@@ -20,7 +20,7 @@ mod constructor_signatures;
 pub(super) use constructor_signatures::infer_record_application;
 #[path = "generic_specialization/contextual_arguments.rs"]
 mod contextual_arguments;
-pub(super) use contextual_arguments::named_callback;
+pub(super) use contextual_arguments::{named_callback, ready_callback};
 mod contextual_result;
 mod control_flow;
 #[cfg(test)]
@@ -304,23 +304,21 @@ fn rewrite_expr(
             let selected = generic_template(templates, module, function, args.len())
                 .map(|template| templates.instantiate_constructors(template, type_args, module));
             let template = selected.as_deref();
-            let mut argument_types = template
+            let evidence = template
                 .map(|template| {
                     infer_generic_argument_types(
-                        template, args, type_args, variables, templates, module,
+                        template,
+                        inference::Arguments::Rewrite(args),
+                        type_args,
+                        variables,
+                        templates,
+                        module,
+                        receiver_type_evidence.as_ref(),
                     )
                 })
                 .transpose()?;
-            if let (Some(receiver), Some(argument_types), Some(template)) =
-                (receiver_type_evidence, argument_types.as_mut(), template)
-            {
-                if let Some(receiver_type) = argument_types.first_mut() {
-                    if !refines_receiver(&receiver, receiver_type, &template.generic_params) {
-                        *receiver_type = receiver;
-                    }
-                }
-            }
-            if let (Some(template), Some(argument_types)) = (template, &argument_types) {
+            let argument_types = evidence.as_ref().map(|plan| &plan.types);
+            if let (Some(template), Some(argument_types)) = (template, argument_types) {
                 for ((argument, expected), parameter) in
                     args.iter_mut().zip(argument_types).zip(&template.params)
                 {
@@ -338,7 +336,6 @@ fn rewrite_expr(
             }
             for (index, arg) in args.iter_mut().enumerate() {
                 let expected = argument_types
-                    .as_ref()
                     .or(contextual_parameters.as_ref())
                     .and_then(|types| types.get(index));
                 if let Some(CoreType::Arrow { params, .. }) = expected {
@@ -383,25 +380,10 @@ fn rewrite_expr(
                 }
                 return Ok(());
             };
-            let argument_types = argument_types.expect("generic template has argument types");
-            let mut substitution =
-                inference::explicit_type_bindings(template, type_args, args, templates, module)?;
-            for (parameter, argument) in template.params.iter().zip(&argument_types) {
-                unify(
-                    parameter.core_ty.as_ref().ok_or_else(|| {
-                        "error[native_ir.generic_signature]: generic parameter type is absent"
-                            .to_string()
-                    })?,
-                    argument,
-                    &template.generic_params,
-                    &mut substitution,
-                )?;
-            }
-            // Some declaration parameters occur only in a trait bound and the
-            // result type. Recover those witnesses again in the substitution
-            // used to build the specialization; argument inference maintains
-            // its own temporary substitution and cannot transfer them here.
-            templates.refine_generic_bounds(template, &mut substitution);
+            let inference::ArgumentEvidence {
+                types: argument_types,
+                mut substitution,
+            } = evidence.expect("generic template has argument evidence");
             // An empty list supplies no value for a nested parameter. Resolve
             // explicit arguments, other inputs and trait evidence first.
             for (parameter, actual) in template.params.iter().zip(&argument_types) {

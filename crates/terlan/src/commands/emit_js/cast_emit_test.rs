@@ -209,3 +209,28 @@ pub wrap(value: AppMap): JsMap ->
         );
     }
 }
+
+#[test]
+fn checked_open_joins_keep_their_values_in_both_emitters() {
+    let source = r#"module js_open_joins.
+pub choose(flag: Bool, value: Term): Term -> if {flag -> value; _ -> false}.
+pub reverse(flag: Bool, value: Dynamic): Dynamic -> if {flag -> false; _ -> value}.
+"#;
+    let artifacts = compile_syntax_module_through_phases_with_profile(
+        "js_open_joins.terl",
+        source,
+        DiagnosticFormat::default(),
+        None,
+        NativePolicy::default(),
+        TargetProfile::JsShared,
+    )
+    .expect("check mixed branch results");
+    for js in [
+        oxc_backend::emit_core_module_with_direct_oxc_ast(&artifacts.core).expect("direct codegen"),
+        oxc_backend::emit_core_module_with_oxc_codegen(&artifacts.core).expect("facade codegen"),
+    ] {
+        assert!(js.contains("export function choose("), "{js}");
+        assert!(js.contains("export function reverse("), "{js}");
+        assert!(!js.contains("Terlan JS backend stub"), "{js}");
+    }
+}

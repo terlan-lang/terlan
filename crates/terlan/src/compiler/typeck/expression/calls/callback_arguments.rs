@@ -64,6 +64,61 @@ pub(in super::super) fn defer_argument(
     }
 }
 
+/// Order checks, never operands. A result-position variable shared with
+/// another input makes the first callback a producer for the second.
+/// Unrelated or cyclic contracts retain source order. The ordinary call
+/// check still validates the entire argument vector.
+pub(super) fn dependency_order(deferred: &[bool], parameters: Option<&[Type]>) -> Vec<usize> {
+    let mut pending = deferred
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &defer)| defer.then_some(i))
+        .collect::<Vec<_>>();
+    let Some(parameters) = parameters.filter(|_| pending.len() > 1) else {
+        return pending;
+    };
+    let mut producers = HashMap::new();
+    let mut contracts = pending
+        .iter()
+        .map(|&i| {
+            let mut inputs = Vec::new();
+            let mut outputs = Vec::new();
+            if let Some(Type::Function { params, ret } | Type::Callable { params, ret, .. }) =
+                parameters.get(i)
+            {
+                for input in params {
+                    collect_type_vars_in_order(input, &mut inputs);
+                }
+                collect_type_vars_in_order(ret, &mut outputs);
+                // Returning an input unchanged is not independent evidence for
+                // that input. Wait for a sibling which can actually bind it.
+                outputs.retain(|id| !inputs.contains(id));
+                for id in &outputs {
+                    *producers.entry(*id).or_insert(0usize) += 1;
+                }
+            }
+            (inputs, outputs)
+        })
+        .collect::<Vec<_>>();
+    for start in 0..pending.len() - 1 {
+        let offset = contracts[start..]
+            .iter()
+            .position(|(inputs, _)| inputs.iter().all(|id| !producers.contains_key(id)))
+            .unwrap_or(0);
+        pending[start..=start + offset].rotate_right(1);
+        contracts[start..=start + offset].rotate_right(1);
+        for id in &contracts[start].1 {
+            if let std::collections::hash_map::Entry::Occupied(mut count) = producers.entry(*id) {
+                *count.get_mut() -= 1;
+                if *count.get() == 0 {
+                    count.remove();
+                }
+            }
+        }
+    }
+    pending
+}
+
 pub(super) fn parameters(
     expr: &SyntaxExprOutput,
     arguments: &[Type],

@@ -267,24 +267,32 @@ pub(super) fn infer_syntax_field_access(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
-    call: Option<Span>,
+    call: Option<(Span, &Type)>,
 ) -> Type {
     if let Some(module_member) = infer_imported_module_member_value(expr, locals, ctx, errors) {
         return module_member;
     }
 
-    let before = errors.len();
-    let receiver = expr
-        .children
-        .first()
-        .map(|value| apply_subst(&infer_syntax_expr(value, locals, ctx, subst, errors), subst))
-        .unwrap_or(Type::Dynamic);
+    // Method lookup has already checked the complete receiver. Walking it
+    // again for each callable field doubles the work at every chain link.
+    let (receiver, call) = if let Some((site, checked)) = call {
+        (apply_subst(checked, subst), Some(site))
+    } else {
+        let Some(value) = expr.children.first() else {
+            errors.push(spanned_expression_error(
+                expr.span.into(),
+                "field access is missing its receiver",
+            ));
+            return Type::Dynamic;
+        };
+        let before = errors.len();
+        let receiver = apply_subst(&infer_syntax_expr(value, locals, ctx, subst, errors), subst);
+        if errors.len() > before && matches!(receiver, Type::Dynamic) {
+            return Type::Dynamic;
+        }
+        (receiver, None)
+    };
     let field = expr.text.as_deref().unwrap_or_default();
-    // A failed call has already diagnosed the receiver. Its recovery value
-    // provides no evidence for a second field lookup.
-    if errors.len() > before && matches!(receiver, Type::Dynamic) {
-        return Type::Dynamic;
-    }
     if let Some(evidence) = structural_implication_field_type(&receiver, field, ctx, subst) {
         return evidence.unwrap_or_else(|message| {
             errors.push(message);

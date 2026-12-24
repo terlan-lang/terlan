@@ -292,6 +292,7 @@ crates/terlan/src/compiler/native_ir/generic_specialization.rs	3	internal-helper
 crates/terlan/src/compiler/native_ir/generic_specialization/control_flow.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/generic_unification.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/inference.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/generic_specialization/inference/explicit.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/module.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/reuse.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/higher_order_specialization.rs	7	internal-helper	compiler-errors	0.0.9

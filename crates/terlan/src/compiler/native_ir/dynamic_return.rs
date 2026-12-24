@@ -85,9 +85,9 @@ const SCALARS: [CoreType; 5] = [
 mod application;
 mod fields;
 pub(super) use fields::{
-    boxed_field, carries_values, is_open_field, prepare_field_storage, prepare_mailbox_payload,
-    prepare_mailbox_storage, prepare_nested_record_storage, prepare_open_payload,
-    prepare_record_storage, prepare_tagged_result, prepare_variant_fields, shared_scalar_storage,
+    boxed_field, carries_values, is_open_field, prepare_aggregate_result, prepare_field_storage,
+    prepare_mailbox_payload, prepare_mailbox_storage, prepare_nested_record_storage,
+    prepare_open_payload, prepare_record_storage, prepare_variant_fields, shared_scalar_storage,
 };
 mod numbers;
 pub(super) use application::{
@@ -120,8 +120,11 @@ pub(super) fn close_specialized_return(function: &mut CoreFunction) {
     let Some(result) = &mut function.core_return_type else {
         return;
     };
-    if matches!(result, CoreType::Union(_) | CoreType::Apply { .. }) {
-        prepare_tagged_result(result);
+    if matches!(
+        result,
+        CoreType::Tuple(_) | CoreType::Union(_) | CoreType::Apply { .. }
+    ) {
+        prepare_aggregate_result(result);
         function.return_type = result.contract_text();
         return;
     }
@@ -278,5 +281,28 @@ fn infer_binary_type(operator: &str, left: CoreType, right: CoreType) -> Option<
         "<" | "<=" | ">" | ">=" if numeric => Some(CoreType::Bool),
         "and" | "or" if left == CoreType::Bool && right == CoreType::Bool => Some(CoreType::Bool),
         _ => None,
+    }
+}
+
+/// Materialize the checked result at value-producing exits before projection
+/// and control simplification. Guards, inputs and cleanup keep their types.
+pub(super) fn prepare_control_result(expr: &mut CoreExpr) {
+    if let CoreExpr::Cast {
+        expr: inner,
+        target_type,
+    } = expr
+    {
+        if matches!(target_type, CoreType::Term | CoreType::Dynamic)
+            && matches!(
+                inner.as_ref(),
+                CoreExpr::If { .. }
+                    | CoreExpr::Case { .. }
+                    | CoreExpr::Try { .. }
+                    | CoreExpr::Let { .. }
+            )
+        {
+            let value = std::mem::replace(inner.as_mut(), CoreExpr::Int(0));
+            *expr = super::case_lowering::contextualize_control_result(value, target_type);
+        }
     }
 }

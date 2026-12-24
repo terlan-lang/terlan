@@ -12,6 +12,13 @@ pub(super) fn seed(
     templates: &CallableTemplates,
     module: &str,
 ) {
+    // Erasure describes the consumer. It cannot bind an input of the
+    // producer. Specialize that call from its own arguments before boxing.
+    if matches!(expected, CoreType::Dynamic | CoreType::Term)
+        || super::super::dynamic_return::is_open_field(expected)
+    {
+        return;
+    }
     // A named function can be returned from a generic factory just as
     // it can be passed as an argument. Instantiate it before the generic
     // declaration is pruned, using the same lexical lookup in both places.
@@ -319,24 +326,27 @@ fn infer(
             .iter()
             .map(|name| bindings.get(name).cloned())
             .collect::<Option<Vec<_>>>();
-        let argument_types = infer_generic_argument_types(
+        let evidence = infer_generic_argument_types(
             template,
-            arguments,
+            inference::Arguments::Inspect(arguments),
             contextual_type_args.as_deref().unwrap_or_default(),
             variables,
             templates,
             module,
+            None,
         )
         .ok()?;
-        for (parameter, actual) in template.params.iter().zip(argument_types) {
-            unify(
-                parameter.core_ty.as_ref()?,
-                &actual,
-                &template.generic_params,
-                &mut bindings,
-            )
-            .ok()?;
-        }
+        // A consumer can supply only some of the return parameters. Check
+        // its requirement against the solved call without re-inferring any
+        // argument or discarding witnesses obtained through trait bounds.
+        let mut bindings = evidence.substitution;
+        unify(
+            template.core_return_type.as_ref()?,
+            expected,
+            &template.generic_params,
+            &mut bindings,
+        )
+        .ok()?;
         declared
             .iter()
             .map(|name| {

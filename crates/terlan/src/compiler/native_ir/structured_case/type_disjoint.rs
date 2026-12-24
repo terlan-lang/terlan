@@ -15,6 +15,16 @@ pub(in crate::compiler::native_ir) fn type_excludes_pattern(
         return type_excludes_pattern(pattern, core_type);
     }
     match (pattern, core_type) {
+        // A record at a union boundary selects a declared variant. Keep
+        // the selection for record_variant to validate its qualified name
+        // and reject missing or ambiguous identities before projection.
+        (CorePattern::Record { .. }, Some(CoreType::Union(variants)))
+            if variants
+                .iter()
+                .any(|ty| matches!(ty, CoreType::Struct { .. } | CoreType::Apply { .. })) =>
+        {
+            false
+        }
         (_, Some(CoreType::Union(variants))) => variants
             .iter()
             .all(|ty| type_excludes_pattern(pattern, Some(ty))),
@@ -55,28 +65,47 @@ pub(in crate::compiler::native_ir) fn type_excludes_pattern(
                     type_excludes_pattern(pattern, Some(tuple_element_type(element)))
                 })
         }
-        // An open input can be specialized to either a product or a
-        // scalar. Do not request projections for a proven impossible arm.
-        (CorePattern::Tuple(_), Some(CoreType::List(_)))
-        | (CorePattern::List(_) | CorePattern::ListCons { .. }, Some(CoreType::Tuple(_))) => true,
+        // A structural record has a fixed set of fields. Collection
+        // maps check their keys at runtime.
+        (CorePattern::Map(patterns), Some(CoreType::Map(fields))) => {
+            patterns.iter().any(|pattern| {
+                fields
+                    .iter()
+                    .find(|field| field.key == pattern.key)
+                    .map_or(pattern.required, |field| {
+                        type_excludes_pattern(&pattern.value, Some(&field.value))
+                    })
+            })
+        }
+        // Specializing an open input can expose a scalar or a different
+        // aggregate. Only discard projections disproved by a known layout.
         (
-            CorePattern::Tuple(_) | CorePattern::List(_) | CorePattern::ListCons { .. },
-            Some(
-                CoreType::Bool
-                | CoreType::Int
-                | CoreType::IntLiteral(_)
-                | CoreType::Float
-                | CoreType::Number
-                | CoreType::String
-                | CoreType::Binary
-                | CoreType::Atom
-                | CoreType::AtomLiteral(_)
-                | CoreType::Struct { .. }
-                | CoreType::Map(_)
-                | CoreType::Arrow { .. }
-                | CoreType::Never,
-            ),
-        ) => true,
+            CorePattern::Tuple(_)
+            | CorePattern::List(_)
+            | CorePattern::ListCons { .. }
+            | CorePattern::Map(_)
+            | CorePattern::Record { .. },
+            Some(ty),
+        ) => match ty {
+            CoreType::Tuple(_) => !matches!(pattern, CorePattern::Tuple(_)),
+            CoreType::List(_) => {
+                !matches!(pattern, CorePattern::List(_) | CorePattern::ListCons { .. })
+            }
+            CoreType::Map(_) => !matches!(pattern, CorePattern::Map(_)),
+            CoreType::Struct { .. } => !matches!(pattern, CorePattern::Record { .. }),
+            CoreType::Bool
+            | CoreType::Int
+            | CoreType::IntLiteral(_)
+            | CoreType::Float
+            | CoreType::Number
+            | CoreType::String
+            | CoreType::Binary
+            | CoreType::Atom
+            | CoreType::AtomLiteral(_)
+            | CoreType::Arrow { .. }
+            | CoreType::Never => true,
+            _ => false,
+        },
         _ => false,
     }
 }

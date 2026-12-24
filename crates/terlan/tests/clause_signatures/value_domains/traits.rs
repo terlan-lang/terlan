@@ -23,9 +23,13 @@ pub impl Pair for Int {
 "#;
 
 fn check_calls(declarations: &str, expression: &str, valid: bool) {
+    verify_calls(declarations, expression, valid, true);
+}
+
+fn verify_calls(declarations: &str, expression: &str, valid: bool, overloaded: bool) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write_provider(root);
+    super::write_domains(root, overloaded);
     fs::write(root.join("src/provider/Access.terl"), ACCESS).unwrap();
     let mut source = format!(
         r#"import provider.Domains.
@@ -46,13 +50,18 @@ import provider.Access.{{Parcel, Project, Read, Pair}}.
         } else {
             format!("let answer = {expression}")
         };
+        let check = if overloaded {
+            format!("Domains.scalar{i}(answer) and ")
+        } else {
+            String::new()
+        };
         source.push_str(&format!(
             r#"verify{i}(flag: Bool): Bool ->
     let a = Domains.left{i}();
     let b = Domains.right{i}();
     let selected = if {{flag -> a; _ -> b}};
     {call};
-    Domains.scalar{i}(answer) and answer == selected.
+    {check}answer == selected.
 "#
         ));
         checks.push_str(&format!(
@@ -260,4 +269,132 @@ fn higher_kinded_methods_keep_private_traits_local() {
         "{error}"
     );
     assert!(!error.contains("in signature"), "{error}");
+}
+
+#[test]
+fn call_evidence_binds_a_trait_output_before_the_callback() {
+    check_calls(
+        "map[P: Read[V], V, R](p: P, f: (V) -> R): R -> f(p.read()).",
+        "map(Parcel(selected), (v) -> v)",
+        true,
+    );
+}
+
+#[test]
+fn call_evidence_binds_a_trait_output_after_the_callback() {
+    check_calls(
+        "map[P: Read[V], V, R](f: (V) -> R, p: P): R -> f(p.read()).",
+        "map((v) -> v, Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn call_evidence_passes_the_bound_output_to_a_named_function() {
+    check_calls(
+        "retain[T](v: T): T -> v.\nmap[P: Read[V], V, R](p: P, f: (V) -> R): R -> f(p.read()).",
+        "map(Parcel(selected), retain)",
+        true,
+    );
+}
+
+#[test]
+fn call_evidence_reaches_a_second_callback_through_the_first() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](p: P, f: (V) -> S, g: (S) -> R): R -> g(f(p.read())).",
+        "chain(Parcel(selected), (v) -> v, (next) -> next)",
+        true,
+    );
+}
+
+#[test]
+fn call_evidence_reaches_the_dependent_callback_in_reverse_order() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P): R -> g(f(p.read())).",
+        "chain((next) -> next, (v) -> v, Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn direct_chain_needs_no_overload_pass() {
+    verify_calls(
+        "chain[P: Read[V], V, S, R](p: P, f: (V) -> S, g: (S) -> R): R -> g(f(p.read())).",
+        "chain(Parcel(selected), (v) -> v, (next) -> next)",
+        true,
+        false,
+    );
+}
+
+#[test]
+fn direct_chain_needs_no_overload_pass_in_reverse_order() {
+    verify_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P): R -> g(f(p.read())).",
+        "chain((next) -> next, (v) -> v, Parcel(selected))",
+        true,
+        false,
+    );
+}
+
+#[test]
+fn callback_dependency_projects_a_new_record() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](p: P, f: (V) -> S, g: (S) -> R): R -> g(f(p.read())).",
+        "chain(Parcel(selected), (v) -> Parcel(v), (next) -> next.item)",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_projects_a_new_record_in_reverse_order() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P): R -> g(f(p.read())).",
+        "chain((next) -> next.item, (v) -> Parcel(v), Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_invokes_another_method_in_reverse_order() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P): R -> g(f(p.read())).",
+        "chain((next) -> next.read(), (v) -> Parcel(v), Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_projects_a_tuple_in_reverse_order() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P): R -> g(f(p.read())).",
+        "chain((next) -> (let {_, v} = next; v), (v) -> {true, v}, Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_distinguishes_declared_dynamic_from_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_provider(root);
+    let mut source = String::from(
+        "import provider.Domains.\nimport std.core.Unit.\nopen_value[T](v: T): Dynamic -> v.\napply[T, R](v: T, f: (T) -> R): R -> f(v).\n",
+    );
+    for i in 0..DOMAINS.len() {
+        source.push_str(&format!(
+            "invalid{i}(): Dynamic -> apply(open_value(Domains.left{i}()), (v) -> v.missing()).\n"
+        ));
+    }
+    fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+    let error = run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        error
+            .matches(
+                "cannot select receiver method `missing`: found Dynamic, narrow the receiver first"
+            )
+            .count(),
+        DOMAINS.len(),
+        "{error}"
+    );
+    assert!(!error.contains("native_ir."), "{error}");
 }
