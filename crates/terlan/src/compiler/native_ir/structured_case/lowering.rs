@@ -18,7 +18,6 @@ use crate::compiler::native_ir::{
 #[path = "lowering_analysis.rs"]
 mod analysis;
 pub(crate) use analysis::contains_case;
-use analysis::contains_indirect_call;
 pub(in crate::compiler::native_ir) use analysis::structured_result_type;
 
 const MAX_STRUCTURED_CASE_CLAUSES: usize = 256;
@@ -392,7 +391,9 @@ fn lower_case(
     let inferred_scrutinee_type = || {
         infer_native_type_with_constructors(scrutinee, param_types, function_types, constructors)
     };
-    let scrutinee_type = if contains_case(scrutinee) {
+    // Contextualization changes result casts, which are transparent to contains_case.
+    let structured_scrutinee = contains_case(scrutinee);
+    let scrutinee_type = if structured_scrutinee {
         checked_scrutinee_type().or_else(inferred_scrutinee_type)
     } else {
         inferred_scrutinee_type().or_else(checked_scrutinee_type)
@@ -408,7 +409,7 @@ fn lower_case(
         scrutinee_core.as_ref(),
         constructors,
     );
-    let scrutinee = if contains_case(&contextual_scrutinee) {
+    let scrutinee = if structured_scrutinee {
         lower_containing_case(
             &contextual_scrutinee,
             params,
@@ -681,10 +682,7 @@ fn lower_child(
     core_types: &HashMap<String, CoreType>,
     environment: StructuredCaseEnvironment<'_>,
 ) -> Result<NativeExpr, String> {
-    if matches!(expr, CoreExpr::FunctionCall { .. }) {
-        return lower_plain(expr, params, param_types, core_types, environment);
-    }
-    if contains_case(expr) || contains_indirect_call(expr) {
+    if analysis::structured_child(expr) {
         lower_containing_case(expr, params, param_types, core_types, environment)
     } else {
         lower_plain(expr, params, param_types, core_types, environment)

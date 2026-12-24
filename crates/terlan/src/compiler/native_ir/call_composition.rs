@@ -1,5 +1,7 @@
 //! Admission and evaluation-context extraction for bounded suspending calls.
 
+use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -285,42 +287,98 @@ impl ComposedCallProfile {
         continuations: &[NativeContinuation],
         terminal_profiles: &HashMap<usize, ComposedCallProfile>,
     ) -> Option<Self> {
-        Self::build(function_body, continuations, terminal_profiles, None).ok()
+        ContinuationAnalysis::single(continuations, terminal_profiles, &HashMap::new())
+            .build(function_body)
+            .ok()
     }
+}
 
-    /// Includes admitted closure-owned outward entries without copying their bodies.
-    pub(super) fn with_dynamic_targets(
-        function_body: &NativeExpr,
-        continuations: &[NativeContinuation],
-        terminal_profiles: &HashMap<usize, ComposedCallProfile>,
-        dynamic: &DynamicCallProfiles,
-    ) -> Option<Self> {
-        Self::build(
-            function_body,
+/// A function and its lifted closures share an immutable continuation pool
+/// and the same view of external profiles during one convergence attempt.
+/// Only direct edges are reusable. Tail resolution and reachability belong
+/// to each root, including roots that fail validation.
+pub(super) struct ContinuationAnalysis<'a> {
+    continuations: &'a [NativeContinuation],
+    pub(super) terminal: &'a HashMap<usize, ComposedCallProfile>,
+    pub(super) dynamic: &'a DynamicCallProfiles,
+    signatures: Option<Vec<DynamicCallSignature>>,
+    shared_edges: Option<OnceCell<Vec<ProfileEdges>>>,
+    available: OnceCell<HashMap<u64, &'a ComposedContinuationProfile>>,
+}
+
+impl<'a> ContinuationAnalysis<'a> {
+    pub(super) fn single(
+        continuations: &'a [NativeContinuation],
+        terminal: &'a HashMap<usize, ComposedCallProfile>,
+        dynamic: &'a DynamicCallProfiles,
+    ) -> Self {
+        Self {
             continuations,
-            terminal_profiles,
-            Some(dynamic),
-        )
-        .ok()
+            terminal,
+            dynamic,
+            signatures: None,
+            shared_edges: None,
+            available: OnceCell::new(),
+        }
     }
 
-    /// Builds one profile while retaining the exact failed graph invariant for
-    /// fixed-point diagnostics.
-    fn build(
+    pub(super) fn track_dependencies(mut self, has_lifted_functions: bool) -> Self {
+        self.signatures = Some(Vec::new());
+        self.shared_edges = has_lifted_functions.then(OnceCell::new);
+        self
+    }
+
+    pub(super) fn into_signatures(self) -> Vec<DynamicCallSignature> {
+        self.signatures.unwrap_or_default()
+    }
+
+    fn available_by_id(&self) -> &HashMap<u64, &'a ComposedContinuationProfile> {
+        self.available.get_or_init(|| {
+            self.terminal
+                .values()
+                .flat_map(|profile| profile.continuations.iter())
+                .chain(
+                    self.dynamic
+                        .values()
+                        .flatten()
+                        .flat_map(|target| target.profile.continuations.iter()),
+                )
+                .map(|continuation| (continuation.id, continuation))
+                .collect()
+        })
+    }
+
+    /// Keep the exact failed graph invariant for fixed-point diagnostics.
+    pub(super) fn build(
+        &mut self,
         function_body: &NativeExpr,
-        continuations: &[NativeContinuation],
-        terminal_profiles: &HashMap<usize, ComposedCallProfile>,
-        dynamic: Option<&DynamicCallProfiles>,
-    ) -> super::NativeIrResult<Self> {
-        let mut root = ProfileEdges::collect(function_body);
-        let mut continuation_pool = continuations
+    ) -> super::NativeIrResult<ComposedCallProfile> {
+        let mut signatures = self.signatures.as_mut();
+        let mut root = ProfileEdges::scan(function_body, signatures.as_deref_mut());
+        let shared = self.shared_edges.as_ref().map(|cache| {
+            cache.get_or_init(|| {
+                self.continuations
+                    .iter()
+                    .map(|item| ProfileEdges::scan(&item.body, signatures.as_deref_mut()))
+                    .collect()
+            })
+        });
+        let mut continuation_pool = self
+            .continuations
             .iter()
-            .map(|continuation| ProfileNode {
+            .enumerate()
+            .map(|(index, continuation)| ProfileNode {
                 id: continuation.id,
                 source_span: continuation.source_span,
                 params: &continuation.params,
                 body: &continuation.body,
-                edges: ProfileEdges::collect(&continuation.body),
+                edges: match shared {
+                    Some(edges) => Cow::Borrowed(&edges[index]),
+                    None => Cow::Owned(ProfileEdges::scan(
+                        &continuation.body,
+                        signatures.as_deref_mut(),
+                    )),
+                },
             })
             .collect::<Vec<_>>();
         let mut positions = continuation_pool
@@ -334,7 +392,7 @@ impl ComposedCallProfile {
             .chain(continuation_pool.iter().flat_map(|node| &node.edges.tails))
             .copied()
             .collect::<Vec<_>>();
-        let tail_entries = TailEntries::resolve(targets, terminal_profiles, |entry| {
+        let tail_entries = TailEntries::resolve(targets, self.terminal, |entry| {
             // A tail callee owns the executable body. Keep only its outward
             // identities and capture shapes in the caller.
             if let std::collections::hash_map::Entry::Vacant(position) = positions.entry(entry.id) {
@@ -357,26 +415,10 @@ impl ComposedCallProfile {
             .into_iter()
             .filter(|id| !positions.contains_key(id))
             .collect::<Vec<_>>();
-        let available_by_id = (!missing_ids.is_empty()).then(|| {
-            terminal_profiles
-                .values()
-                .flat_map(|profile| profile.continuations.iter())
-                .chain(dynamic.into_iter().flat_map(|profiles| {
-                    profiles
-                        .values()
-                        .flatten()
-                        .flat_map(|target| target.profile.continuations.iter())
-                }))
-                .map(|continuation| (continuation.id, continuation))
-                .collect::<HashMap<_, _>>()
-        });
         for id in missing_ids {
-            let source = available_by_id
-                .as_ref()
-                .and_then(|available| available.get(&id).copied())
-                .ok_or_else(|| {
-                    format!("outward continuation {id} has no available suspension profile")
-                })?;
+            let source = self.available_by_id().get(&id).copied().ok_or_else(|| {
+                format!("outward continuation {id} has no available suspension profile")
+            })?;
             positions.insert(id, continuation_pool.len());
             continuation_pool.push(ProfileNode::opaque(source));
         }
@@ -394,10 +436,15 @@ impl ComposedCallProfile {
         }
         let mut completion_ids = HashSet::new();
         let mut yield_ids = HashSet::new();
-        for edges in std::iter::once(&mut root)
-            .chain(continuation_pool.iter_mut().map(|node| &mut node.edges))
+        root.resolve_tails(&tail_entries);
+        for node in &mut continuation_pool {
+            if !node.edges.tails.is_empty() {
+                node.edges.to_mut().resolve_tails(&tail_entries);
+            }
+        }
+        for edges in
+            std::iter::once(&root).chain(continuation_pool.iter().map(|node| node.edges.as_ref()))
         {
-            edges.resolve_tails(&tail_entries);
             completion_ids.extend(edges.completions.iter().copied());
             yield_ids.extend(edges.outward.iter().copied());
         }
@@ -482,7 +529,7 @@ impl ComposedCallProfile {
             .collect::<Vec<_>>();
         entries.sort_unstable();
         entries.dedup();
-        Ok(Self {
+        Ok(ComposedCallProfile {
             continuations: Arc::new(ordered),
             entries: Arc::new(entries),
             tail_entries: Arc::new(tail_entries),
@@ -497,7 +544,7 @@ struct ProfileNode<'a> {
     source_span: Option<Span>,
     params: &'a [NativeType],
     body: &'a NativeExpr,
-    edges: ProfileEdges,
+    edges: Cow<'a, ProfileEdges>,
 }
 
 impl<'a> ProfileNode<'a> {
@@ -507,7 +554,7 @@ impl<'a> ProfileNode<'a> {
             source_span: entry.source_span,
             params: &entry.params,
             body: &NativeExpr::Unit,
-            edges: ProfileEdges::default(),
+            edges: Cow::Owned(ProfileEdges::default()),
         }
     }
 

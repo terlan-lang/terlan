@@ -644,12 +644,7 @@ fn branch_scope(
     scrutinee: Option<&CoreType>,
 ) -> VariableTypes {
     let mut scope = variables.clone();
-    for name in super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-        scope.remove(&name);
-    }
-    if let Some(ty) = scrutinee {
-        bind_pattern_variables(pattern, ty, &mut scope);
-    }
+    super::generic_specialization::replace_binding_type(pattern, scrutinee, &mut scope);
     scope
 }
 

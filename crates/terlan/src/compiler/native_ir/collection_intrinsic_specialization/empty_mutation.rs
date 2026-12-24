@@ -171,14 +171,10 @@ impl UseInference<'_> {
         // harmless here; the lexical checks below still decide binding identity.
         // Keep the whole suffix available when following a record via a list.
         let mentions = |expr: &CoreExpr| {
-            let mut found = false;
-            super::super::super::application::dynamic_targets::walk_expressions(
+            super::super::super::application_calls::any_expression(
                 expr,
-                &mut |node| {
-                    found |= matches!(node, CoreExpr::Var(name) if name == self.name);
-                },
-            );
-            found
+                &mut |node| matches!(node, CoreExpr::Var(name) if name == self.name),
+            )
         };
         let last = if mentions(body) {
             bindings.len()
@@ -219,11 +215,7 @@ impl UseInference<'_> {
             if index == last {
                 return None;
             }
-            let names =
-                super::super::super::expression::free_variable_analysis::pattern_bound_names(
-                    &binding.pattern,
-                );
-            if names.iter().any(|name| name == self.name) {
+            if binding.pattern.binds_name(self.name) {
                 return None;
             }
             let ty = specialize_expr(
@@ -232,12 +224,7 @@ impl UseInference<'_> {
                 self.functions,
                 self.module,
             );
-            for name in names {
-                variables.remove(&name);
-            }
-            if let Some(ty) = ty {
-                bind_pattern(&binding.pattern, &ty, &mut variables);
-            }
+            replace_binding_type(&binding.pattern, ty.as_ref(), &mut variables);
         }
         self.expression(body, &variables)
     }
@@ -321,14 +308,15 @@ impl UseInference<'_> {
                     self.module,
                 );
                 return clauses.iter().find_map(|clause| {
-                    let names = super::super::super::expression::free_variable_analysis::pattern_bound_names(&clause.pattern);
-                    if names.iter().any(|name| name == self.name) {
+                    if clause.pattern.binds_name(self.name) {
                         return None;
                     }
                     let mut locals = variables.clone();
-                    for name in names { locals.remove(&name); }
-                    if let Some(ty) = ty.as_ref() { bind_pattern(&clause.pattern, ty, &mut locals); }
-                    clause.guard.as_ref().and_then(|guard| self.expression(guard, &locals))
+                    replace_binding_type(&clause.pattern, ty.as_ref(), &mut locals);
+                    clause
+                        .guard
+                        .as_ref()
+                        .and_then(|guard| self.expression(guard, &locals))
                         .or_else(|| self.expression(&clause.body, &locals))
                 });
             }
@@ -337,13 +325,7 @@ impl UseInference<'_> {
                 parameter_types,
                 body,
             } => {
-                if params.iter().any(|pattern| {
-                    super::super::super::expression::free_variable_analysis::pattern_bound_names(
-                        pattern,
-                    )
-                    .iter()
-                    .any(|name| name == self.name)
-                }) {
+                if params.iter().any(|pattern| pattern.binds_name(self.name)) {
                     return None;
                 }
                 let locals = super::super::super::generic_specialization::lambda_type_scope(

@@ -450,7 +450,7 @@ pub(in crate::compiler::native_ir) fn rebase_callee_locals(
 
 /// Direct control edges, kept separate until tail callees have supplied
 /// their outward entries and completion roles have been checked.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct ProfileEdges {
     pub(super) outward: Vec<u64>,
     pub(super) completions: Vec<u64>,
@@ -460,38 +460,72 @@ pub(super) struct ProfileEdges {
 
 impl ProfileEdges {
     pub(super) fn collect(body: &NativeExpr) -> Self {
+        Self::scan(body, None)
+    }
+
+    /// A closure invocation can contribute both a signature dependency and
+    /// control edges. Record both on the same visit, including nested calls.
+    pub(super) fn scan(
+        body: &NativeExpr,
+        mut signatures: Option<&mut Vec<DynamicCallSignature>>,
+    ) -> Self {
         let mut edges = Self::default();
-        walk_native_expr(body, &mut |expr| match expr {
-            NativeExpr::Suspend {
-                continuation_id, ..
-            } => edges.outward.push(*continuation_id),
-            NativeExpr::TailCall { function, .. } => edges.tails.push(*function),
-            NativeExpr::ContinuationTailCall {
-                continuation_id, ..
-            } => edges.jumps.push(*continuation_id),
-            NativeExpr::CallThen {
-                resumes,
-                completion_continuation_id,
-                failure,
-                ..
-            } => {
-                edges
-                    .outward
-                    .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
-                edges.completions.push(*completion_continuation_id);
-                edges.completions.extend(failure.iter().map(|exit| exit.id));
+        walk_native_expr(body, &mut |expr| {
+            if let Some(seen) = signatures.as_deref_mut() {
+                if let NativeExpr::InvokeClosure {
+                    parameter_types,
+                    result_type,
+                    ..
+                }
+                | NativeExpr::InvokeClosureThen {
+                    parameter_types,
+                    result_type,
+                    ..
+                } = expr
+                {
+                    if !seen
+                        .iter()
+                        .any(|s| s.result == *result_type && s.parameters == *parameter_types)
+                    {
+                        seen.push(DynamicCallSignature {
+                            parameters: parameter_types.clone(),
+                            result: *result_type,
+                        });
+                    }
+                }
             }
-            NativeExpr::InvokeClosureThen {
-                resumes,
-                completion_continuation_id,
-                ..
-            } => {
-                edges
-                    .outward
-                    .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
-                edges.completions.push(*completion_continuation_id);
+            match expr {
+                NativeExpr::Suspend {
+                    continuation_id, ..
+                } => edges.outward.push(*continuation_id),
+                NativeExpr::TailCall { function, .. } => edges.tails.push(*function),
+                NativeExpr::ContinuationTailCall {
+                    continuation_id, ..
+                } => edges.jumps.push(*continuation_id),
+                NativeExpr::CallThen {
+                    resumes,
+                    completion_continuation_id,
+                    failure,
+                    ..
+                } => {
+                    edges
+                        .outward
+                        .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
+                    edges.completions.push(*completion_continuation_id);
+                    edges.completions.extend(failure.iter().map(|exit| exit.id));
+                }
+                NativeExpr::InvokeClosureThen {
+                    resumes,
+                    completion_continuation_id,
+                    ..
+                } => {
+                    edges
+                        .outward
+                        .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
+                    edges.completions.push(*completion_continuation_id);
+                }
+                _ => {}
             }
-            _ => {}
         });
         edges
     }
@@ -654,5 +688,139 @@ mod tests {
         let target = &mut dynamic.get_mut(&signature).unwrap()[1];
         std::sync::Arc::make_mut(&mut target.profile.entries).push(7);
         assert!(!proven(&dynamic));
+    }
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::*;
+
+    fn record(id: u64, body: NativeExpr) -> NativeContinuation {
+        NativeContinuation {
+            id,
+            source_module: "app.Siblings".into(),
+            source_function: "choose".into(),
+            source_arity: 0,
+            source_span: None,
+            capture_names: vec![],
+            params: vec![NativeType::Bool],
+            return_type: NativeType::Bool,
+            body,
+        }
+    }
+
+    fn jump(continuation_id: u64) -> NativeExpr {
+        NativeExpr::ContinuationTailCall {
+            continuation_id,
+            args: vec![],
+        }
+    }
+
+    fn invoke(result_type: NativeType) -> NativeExpr {
+        NativeExpr::InvokeClosure {
+            callee: Box::new(NativeExpr::Param(0)),
+            args: vec![NativeExpr::Bool(false)],
+            parameter_types: vec![NativeType::Bool],
+            result_type,
+        }
+    }
+
+    #[test]
+    fn shared_edges_reject_missing_roots_and_preserve_signature_order() {
+        let records = [record(1, invoke(NativeType::Float)), record(2, jump(1))];
+        let profiles = HashMap::new();
+        let dynamic = HashMap::new();
+        let mut analysis =
+            ContinuationAnalysis::single(&records, &profiles, &dynamic).track_dependencies(true);
+        let first = NativeExpr::Let {
+            bindings: vec![invoke(NativeType::Bool)],
+            body: Box::new(jump(2)),
+        };
+        let profile = analysis.build(&first).unwrap();
+        assert_eq!(
+            profile
+                .continuations
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+        let missing = NativeExpr::Let {
+            bindings: vec![invoke(NativeType::Bool), invoke(NativeType::Int)],
+            body: Box::new(jump(99)),
+        };
+        let error = analysis.build(&missing).err().unwrap().to_string();
+        assert!(error.contains("absent continuation 99"), "{error}");
+        let reversed = analysis.build(&jump(1)).unwrap();
+        assert_eq!(
+            reversed
+                .continuations
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert!(analysis.build(&first).unwrap() == profile);
+        assert!(analysis.available.get().is_none());
+        assert_eq!(
+            analysis
+                .into_signatures()
+                .iter()
+                .map(|s| s.result)
+                .collect::<Vec<_>>(),
+            [NativeType::Bool, NativeType::Float, NativeType::Int]
+        );
+    }
+
+    #[test]
+    fn shared_edges_keep_tail_resolution_and_external_entries_local_to_each_root() {
+        use crate::compiler::native_ir::NativeTransitionOperation;
+        let suspend = |continuation_id| NativeExpr::Suspend {
+            operation: NativeTransitionOperation::Yield,
+            arguments: vec![],
+            continuation_id,
+            values: vec![],
+        };
+        let leaf = |id| {
+            ComposedCallProfile::new(
+                &suspend(id),
+                &[record(id, NativeExpr::Unit)],
+                &HashMap::new(),
+            )
+            .unwrap()
+        };
+        let tail = |function| NativeExpr::TailCall {
+            function,
+            args: vec![],
+            yield_continuation_id: None,
+        };
+        let records = [record(1, tail(7))];
+        let profiles = HashMap::from([(7, leaf(70)), (8, leaf(80))]);
+        let dynamic = HashMap::from([(
+            DynamicCallSignature {
+                parameters: vec![],
+                result: NativeType::Bool,
+            },
+            vec![DynamicTargetProfile {
+                export_id: 9,
+                source: "other".into(),
+                profile: leaf(90),
+            }],
+        )]);
+        let mut analysis =
+            ContinuationAnalysis::single(&records, &profiles, &dynamic).track_dependencies(true);
+        for root in [jump(1), tail(8), suspend(90), suspend(80), jump(1)] {
+            let expected = ContinuationAnalysis::single(&records, &profiles, &dynamic)
+                .build(&root)
+                .unwrap();
+            assert!(analysis.build(&root).unwrap() == expected);
+        }
+        assert_eq!(
+            analysis.shared_edges.as_ref().unwrap().get().unwrap()[0].tails,
+            [7]
+        );
+        assert_eq!(analysis.available.get().unwrap().len(), 3);
+        assert!(analysis.build(&suspend(100)).is_err());
+        assert_eq!(analysis.build(&jump(1)).unwrap().entries.as_slice(), &[70]);
     }
 }

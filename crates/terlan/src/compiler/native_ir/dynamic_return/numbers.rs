@@ -8,7 +8,7 @@ use crate::terlan_typeck::{
     CoreIntrinsicId, CoreLetBinding, CoreModule, CorePattern, CoreType,
 };
 
-use super::super::structured_case::rebind_pattern as bind;
+use super::super::generic_specialization::replace_binding_type;
 use super::super::{
     expression, structured_case, LocalFunctionIdentity, NativeFunctionCoreTypes, VariableTypes,
 };
@@ -52,7 +52,7 @@ impl Signatures {
                 let mut scope = vars.clone();
                 for binding in bindings {
                     let ty = self.rewrite(&mut binding.value, &scope);
-                    bind(&mut scope, &binding.pattern, ty);
+                    replace_binding_type(&binding.pattern, ty.as_ref(), &mut scope);
                 }
                 self.rewrite(body, &scope)
             }
@@ -104,7 +104,11 @@ impl Signatures {
             } => {
                 let mut scope = vars.clone();
                 for (i, param) in params.iter().enumerate() {
-                    bind(&mut scope, param, parameter_types.get(i).cloned().flatten());
+                    replace_binding_type(
+                        param,
+                        parameter_types.get(i).and_then(Option::as_ref),
+                        &mut scope,
+                    );
                 }
                 self.rewrite(body, &scope);
                 None
@@ -207,7 +211,7 @@ impl Signatures {
     ) {
         for clause in clauses {
             let mut scope = vars.clone();
-            bind(&mut scope, &clause.pattern, scrutinee.clone());
+            replace_binding_type(&clause.pattern, scrutinee.as_ref(), &mut scope);
             if let Some(guard) = &mut clause.guard {
                 self.rewrite(guard, &scope);
             }

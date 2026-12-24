@@ -297,10 +297,12 @@ fn join_clauses(
     for clause in clauses {
         result.include(&clause.body, || {
             let mut lexical = types.clone();
-            let bound = list_coverage
-                .residual(&clause.pattern, scrutinee_type.as_ref())
-                .or_else(|| scrutinee_type.clone());
-            super::rebind_pattern(&mut lexical, &clause.pattern, bound);
+            let bound = list_coverage.residual(&clause.pattern, scrutinee_type.as_ref());
+            super::super::generic_specialization::replace_binding_type(
+                &clause.pattern,
+                bound.as_ref().or(scrutinee_type.as_ref()),
+                &mut lexical,
+            );
             let clause_type = core_expr_type_impl(&clause.body, &lexical, functions, constructors);
             if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
                 eprintln!(
@@ -316,9 +318,6 @@ fn join_clauses(
     }
     Some(())
 }
-
-/// Bind structural variables using the checked scrutinee type.
-pub(in crate::compiler::native_ir) use super::super::generic_specialization::bind_pattern_types;
 
 /// Retain constructor tags both before closure lifting and after lowering
 /// has exposed the positional tuple. Payloads use the caller's lexical scope.

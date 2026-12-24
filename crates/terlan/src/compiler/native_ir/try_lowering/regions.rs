@@ -34,7 +34,7 @@ pub(in crate::compiler::native_ir) fn prepare(core: &mut CoreModule) -> Result<(
         };
         // Literal and arithmetic regions remain entirely local. A direct
         // call can transitively park even if its own body has no yield.
-        if !super::super::contains_process_yield(value) && !has_call(value) {
+        if !needs_region(value) {
             continue;
         }
         if catch_clauses.is_empty()
@@ -78,12 +78,16 @@ pub(in crate::compiler::native_ir) fn prepare(core: &mut CoreModule) -> Result<(
     Ok(())
 }
 
-fn has_call(value: &CoreExpr) -> bool {
-    let mut called = false;
-    super::super::application::dynamic_targets::walk_expressions(value, &mut |expr| {
-        called |= matches!(expr, CoreExpr::Call { .. } | CoreExpr::FunctionCall { .. });
-    });
-    called
+/// A deferred call still needs a region for composition. Process transitions
+/// by themselves require one only in the immediately evaluated scope.
+fn needs_region(value: &CoreExpr) -> bool {
+    use super::super::application_calls::{any_evaluated, any_expression};
+    let mut call =
+        |expr: &CoreExpr| matches!(expr, CoreExpr::Call { .. } | CoreExpr::FunctionCall { .. });
+    any_evaluated(value, &mut |expr| match expr {
+        CoreExpr::Lam { body, .. } => any_expression(body, &mut call),
+        _ => call(expr) || super::super::is_process_transition(expr),
+    })
 }
 
 fn selected(scrutinee: CoreExpr, clauses: &[CoreCaseClause]) -> CoreExpr {
@@ -139,4 +143,36 @@ fn helper(
     let call = helper.call();
     output.push(helper.build(body));
     Ok(call)
+}
+
+#[test]
+fn protected_regions_distinguish_deferred_yields_from_calls() {
+    use crate::terlan_typeck::{
+        CoreEffectSet, CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic,
+    };
+    let pause = CoreExpr::Intrinsic(CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessYield),
+        args: Vec::new(),
+        return_type: CoreType::Named("Unit".to_owned()),
+        effects: CoreEffectSet {
+            effects: vec!["vm.process".to_owned()],
+        },
+        span: crate::terlan_syntax::span::Span::new(0, 0),
+    });
+    let defer = |body| CoreExpr::Lam {
+        params: vec![],
+        parameter_types: vec![],
+        body: Box::new(body),
+    };
+    let invoke = CoreExpr::FunctionCall {
+        callee: Box::new(CoreExpr::Var("action".into())),
+        args: vec![],
+    };
+    assert!(needs_region(&pause));
+    assert!(!needs_region(&defer(pause.clone())));
+    assert!(needs_region(&defer(defer(invoke))));
+    assert!(needs_region(&CoreExpr::Tuple(vec![
+        defer(pause.clone()),
+        pause
+    ])));
 }

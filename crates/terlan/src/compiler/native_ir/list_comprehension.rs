@@ -9,7 +9,9 @@ use crate::terlan_typeck::{
 };
 
 use super::collection_intrinsic_specialization::map_elements;
-use super::generic_specialization::{bind_pattern_types, infer_type, CallableTemplates};
+use super::generic_specialization::{
+    bind_pattern_types, infer_type, replace_binding_type, CallableTemplates,
+};
 use super::NativeIrResult;
 
 mod completed;
@@ -340,7 +342,7 @@ fn visit_children(
                     helpers,
                     count,
                 )?;
-                bind_local_pattern(&binding.pattern, ty.as_ref(), &mut locals);
+                replace_binding_type(&binding.pattern, ty.as_ref(), &mut locals);
             }
             lower_expr(body, module, owner, templates, &locals, helpers, count)?;
         }
@@ -371,7 +373,7 @@ fn visit_children(
         } => {
             let mut locals = variables.clone();
             for (index, pattern) in params.iter().enumerate() {
-                bind_local_pattern(
+                replace_binding_type(
                     pattern,
                     parameter_types.get(index).and_then(Option::as_ref),
                     &mut locals,
@@ -413,7 +415,7 @@ fn visit_children(
             visit(scrutinee)?;
             for clause in clauses {
                 let mut locals = variables.clone();
-                bind_local_pattern(&clause.pattern, ty.as_ref(), &mut locals);
+                replace_binding_type(&clause.pattern, ty.as_ref(), &mut locals);
                 if let Some(guard) = clause.guard.as_mut() {
                     lower_expr(guard, module, owner, templates, &locals, helpers, count)?;
                 }
@@ -460,19 +462,6 @@ fn visit_children(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
-}
-
-fn bind_local_pattern(
-    pattern: &CorePattern,
-    ty: Option<&CoreType>,
-    variables: &mut HashMap<String, CoreType>,
-) {
-    for name in super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-        variables.remove(&name);
-    }
-    if let Some(ty) = ty {
-        bind_pattern_types(pattern, ty, variables);
-    }
 }
 
 fn build_collector_helper(

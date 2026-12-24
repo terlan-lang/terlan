@@ -1,47 +1,45 @@
 //! Branch result inference preserves lexical pattern scope and existing layouts.
-use super::super::pattern_types::bind_pattern_types_with_templates;
-use super::{
-    contains_implicit_generic_type, infer_type, CallableTemplates, CoreExpr, CoreType, HashMap,
+use super::super::rebind_pattern;
+use super::{contains_implicit_generic_type, CallableTemplates, CoreExpr, CoreType, HashMap};
+use crate::compiler::native_ir::structured_case::{
+    compatible_tagged_branches, control_type_covers, merge_control_types,
 };
-use crate::compiler::native_ir::{
-    expression::free_variable_analysis::pattern_bound_names,
-    structured_case::{compatible_tagged_branches, control_type_covers, merge_control_types},
-};
-use crate::terlan_typeck::CoreCaseClause;
 
-pub(super) fn infer_match_type(
-    scrutinee: &CoreExpr,
-    clauses: &[CoreCaseClause],
-    catches: &[CoreCaseClause],
+/// Evaluate each arm in its lexical scope. Generic inference may join
+/// compatible layouts, while storage recovery requires identical origins.
+pub(in crate::compiler::native_ir) fn infer_match_results(
+    expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
-) -> Option<CoreType> {
-    let scrutinee_type = infer_type(scrutinee, variables, templates, module);
-    let mut inferred = Vec::new();
+    infer: impl Fn(&CoreExpr, &HashMap<String, CoreType>) -> Option<CoreType>,
+) -> Option<Vec<CoreType>> {
+    let (scrutinee, clauses, catches) = match expr {
+        CoreExpr::Case { scrutinee, clauses } if !clauses.is_empty() => {
+            (scrutinee, clauses.as_slice(), &[][..])
+        }
+        CoreExpr::Try {
+            body,
+            of_clauses,
+            catch_clauses,
+            ..
+        } => (body, of_clauses.as_slice(), catch_clauses.as_slice()),
+        _ => return None,
+    };
+    let scrutinee_type = infer(scrutinee, variables);
+    let mut inferred = Vec::with_capacity(clauses.len().max(1) + catches.len());
+    // A protected expression without success arms returns its own value.
     if clauses.is_empty() {
-        // A protected expression without success arms returns its own value.
         inferred.push(scrutinee_type.clone()?);
     }
     for (arms, subject) in CoreType::try_subjects(clauses, catches, scrutinee_type.as_ref()) {
         for clause in arms {
             let mut locals = variables.clone();
-            for name in pattern_bound_names(&clause.pattern) {
-                locals.remove(&name);
-            }
-            if let Some(ty) = subject {
-                bind_pattern_types_with_templates(
-                    &clause.pattern,
-                    ty,
-                    &mut locals,
-                    templates,
-                    module,
-                );
-            }
-            inferred.push(infer_type(&clause.body, &locals, templates, module)?);
+            rebind_pattern(&clause.pattern, subject, &mut locals, templates, module);
+            inferred.push(infer(&clause.body, &locals)?);
         }
     }
-    common_branch_type(inferred)
+    Some(inferred)
 }
 
 /// Prefer a declared layout covering every arm. When each arm only contributes

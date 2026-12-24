@@ -505,3 +505,29 @@ pub check(): Bool ->
         ]);
     }
 }
+
+#[test]
+fn contextual_parameters_require_concrete_agreement_for_every_owner() {
+    let core = crate::compiler::native_ir::source_constructor_test::checked_provider(
+        "module app.Payloads.
+         pub struct Payload { id: String }.
+         pub echo(items: List[Payload]): List[Payload] -> items.",
+    );
+    let echo = core.functions.iter().find(|f| f.name == "echo").unwrap();
+    let mut candidates = [echo.clone(), echo.clone()];
+    let payload = CoreType::Named("Payload".into());
+    for candidate in &mut candidates {
+        candidate.params[0].core_ty = Some(CoreType::List(Box::new(payload.clone())));
+    }
+    let parameters = common_concrete_parameters(&candidates).unwrap();
+    assert!(std::ptr::eq(parameters, candidates[0].params.as_slice()));
+    candidates[1].generic_params.push("Payload".into());
+    assert!(common_concrete_parameters(&candidates).is_none());
+    candidates[1].generic_params.clear();
+    candidates[1].params[0].core_ty = Some(CoreType::List(Box::new(CoreType::String)));
+    assert!(common_concrete_parameters(&candidates).is_none());
+    candidates[1].params[0].core_ty = None;
+    assert!(common_concrete_parameters(&candidates).is_none());
+    candidates[1].params.clear();
+    assert!(common_concrete_parameters(&candidates).is_none());
+}

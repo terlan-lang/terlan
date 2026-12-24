@@ -2,20 +2,22 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use super::super::super::{
-    call_composition::{DynamicCallProfiles, DynamicCallSignature},
-    ComposedCallProfile, NativeContinuation, NativeExpr,
+    call_composition::{ContinuationAnalysis, DynamicCallProfiles, DynamicCallSignature},
+    ComposedCallProfile, NativeExpr,
 };
 
 /// Uses one profile rule for ordinary functions and lifted closure targets.
 /// An empty profile requires positive evidence, including through lexical scopes.
 pub(super) fn callable_profile(
     body: &NativeExpr,
-    continuations: &[NativeContinuation],
-    profiles: &HashMap<usize, ComposedCallProfile>,
-    dynamic: &DynamicCallProfiles,
+    analysis: &mut ContinuationAnalysis<'_>,
     suspending: &std::collections::HashSet<usize>,
 ) -> Option<ComposedCallProfile> {
-    ComposedCallProfile::with_dynamic_targets(body, continuations, profiles, dynamic)
+    let profiles = analysis.terminal;
+    let dynamic = analysis.dynamic;
+    analysis
+        .build(body)
+        .ok()
         .or_else(|| forwarded_dynamic_profile(body, dynamic))
         .or_else(|| forwarded_named_profile(body, profiles, dynamic, suspending))
         .or_else(|| {

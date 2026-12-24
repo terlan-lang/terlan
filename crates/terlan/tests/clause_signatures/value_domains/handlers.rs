@@ -955,3 +955,26 @@ pub choose[T](flag: Bool, a: T, b: T): T ->
         },
     );
 }
+
+#[test]
+fn nested_invocation_in_a_case_with_conditional_callbacks() {
+    capture_argument(
+        "(item) -> apply(item)",
+        "",
+        "",
+        "case input {value -> if {flag -> callback(value); _ -> case callback(value) {answer -> answer}}}",
+    );
+}
+
+#[test]
+fn nested_invocation_across_suspending_case_inputs() {
+    capture_argument(
+        "(item) -> apply(item)",
+        "",
+        "",
+        "let picked = case flag {true -> callback(input); false -> input};
+         case (case flag {true -> picked; false -> callback(picked)}) {
+             value -> if {flag or Forward.suspend(true) -> value; _ -> a}
+         }",
+    );
+}

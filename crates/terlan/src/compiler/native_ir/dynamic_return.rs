@@ -1,5 +1,6 @@
 //! Concrete boundary-type recovery for compiler-generated `Dynamic` wrappers.
 
+use super::generic_specialization::{infer_match_results, rebind_pattern, CallableTemplates};
 use std::collections::HashMap;
 
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreTupleTypeElem, CoreType};
@@ -163,7 +164,24 @@ pub(super) fn infer_expression_type(
     expression: &CoreExpr,
     variables: &HashMap<String, CoreType>,
 ) -> Option<CoreType> {
+    infer_with_fields(expression, variables, None)
+}
+
+// Keep a projected storage parameter through locals and control flow. Only
+// the declaration-aware pass may select fields of a nominal application.
+fn infer_with_fields(
+    expression: &CoreExpr,
+    variables: &HashMap<String, CoreType>,
+    declarations: Option<(&CallableTemplates, &str)>,
+) -> Option<CoreType> {
+    let infer = |expr: &CoreExpr, scope: &HashMap<String, CoreType>| {
+        infer_with_fields(expr, scope, declarations)
+    };
     match expression {
+        CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
+            let (templates, module) = declarations?;
+            templates.field_type(&infer(base, variables)?, field, module)
+        }
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
@@ -174,10 +192,13 @@ pub(super) fn infer_expression_type(
             .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Tuple(items) => items
             .iter()
-            .map(|item| infer_expression_type(item, variables).map(CoreTupleTypeElem::Type))
+            .map(|item| infer(item, variables).map(CoreTupleTypeElem::Type))
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
-        CoreExpr::List(items) => infer_homogeneous_list(items, variables),
+        CoreExpr::List(items) => {
+            let item = common_type(items.iter().map(|item| infer(item, variables)))?;
+            Some(CoreType::List(Box::new(item)))
+        }
         CoreExpr::Intrinsic(call) => {
             use super::task_values;
             let [value] = call.args.as_slice() else {
@@ -188,37 +209,45 @@ pub(super) fn infer_expression_type(
             // same phase so a returned payload can retain its input binder.
             task_values::intrinsic_result(
                 &call.id,
-                &[infer_expression_type(value, variables)],
+                &[infer(value, variables)],
                 task_values::storage,
             )
         }
         CoreExpr::Let { bindings, body } => {
             let mut scoped = variables.clone();
             for binding in bindings {
-                let CorePattern::Var(name) = &binding.pattern else {
-                    return None;
-                };
-                let inferred = infer_expression_type(&binding.value, &scoped);
-                // Core sequencing is represented as generated let bindings.
-                // An effectful intermediate expression need not have a
-                // structurally recoverable result type when the final value
-                // does not depend on it. Remove any shadowed value first so a
-                // later reference still fails closed instead of inheriting a
-                // stale outer type.
-                scoped.remove(name);
-                if let Some(ty) = inferred {
-                    scoped.insert(name.clone(), ty);
+                let inferred = infer(&binding.value, &scoped);
+                if let CorePattern::Var(name) = &binding.pattern {
+                    // Effectful intermediates may have no recoverable type.
+                    // Their names still shadow any outer value.
+                    if let Some(ty) = inferred {
+                        scoped.insert(name.clone(), ty);
+                    } else {
+                        scoped.remove(name);
+                    }
+                } else {
+                    let (templates, module) = declarations?;
+                    rebind_pattern(
+                        &binding.pattern,
+                        inferred.as_ref(),
+                        &mut scoped,
+                        templates,
+                        module,
+                    );
                 }
             }
-            infer_expression_type(body, &scoped)
+            infer(body, &scoped)
         }
-        CoreExpr::If { clauses } => common_type(
-            clauses
-                .iter()
-                .map(|clause| infer_expression_type(&clause.body, variables)),
-        ),
+        CoreExpr::Case { .. } | CoreExpr::Try { .. } => {
+            let (templates, module) = declarations?;
+            let results = infer_match_results(expression, variables, templates, module, infer)?;
+            common_type(results.into_iter().map(Some))
+        }
+        CoreExpr::If { clauses } => {
+            common_type(clauses.iter().map(|clause| infer(&clause.body, variables)))
+        }
         CoreExpr::UnaryOp { operator, operand } => {
-            let operand = infer_expression_type(operand, variables)?;
+            let operand = infer(operand, variables)?;
             match operator.as_str() {
                 "-" if matches!(operand, CoreType::Int | CoreType::Float) => Some(operand),
                 "not" | "!" if operand == CoreType::Bool => Some(CoreType::Bool),
@@ -229,33 +258,16 @@ pub(super) fn infer_expression_type(
             operator,
             left,
             right,
-        } => infer_binary_type(
-            operator,
-            infer_expression_type(left, variables)?,
-            infer_expression_type(right, variables)?,
-        ),
+        } => infer_binary_type(operator, infer(left, variables)?, infer(right, variables)?),
         CoreExpr::Cast { expr, target_type }
             if matches!(target_type, CoreType::Dynamic)
                 || matches!(target_type, CoreType::Named(name) if name == "Dynamic") =>
         {
-            infer_expression_type(expr, variables)
+            infer(expr, variables)
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
         _ => None,
     }
-}
-
-/// Infers a nonempty list only when every item has one identical type.
-fn infer_homogeneous_list(
-    items: &[CoreExpr],
-    variables: &HashMap<String, CoreType>,
-) -> Option<CoreType> {
-    let item = common_type(
-        items
-            .iter()
-            .map(|item| infer_expression_type(item, variables)),
-    )?;
-    Some(CoreType::List(Box::new(item)))
 }
 
 /// Returns the one type shared by a nonempty sequence.

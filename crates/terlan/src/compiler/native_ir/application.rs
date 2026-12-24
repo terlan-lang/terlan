@@ -58,7 +58,7 @@ use native_packages::{
     native_package_aliases, native_transparent_record_layouts,
 };
 use normalization::normalize_dynamic_callable_aliases;
-use remote_calls::{normalize_remote_calls, RemoteCallPhase};
+use remote_calls::{normalize_application_calls, RemoteCallPhase};
 
 #[derive(Clone, Copy)]
 struct Candidate<'a> {
@@ -163,56 +163,6 @@ pub(super) fn normalize_application_remote_calls(
     );
 }
 
-fn normalize_application_calls(cores: &mut [CoreModule], phase: RemoteCallPhase) {
-    let mut public_by_import = HashMap::<String, Vec<(String, String, usize, String)>>::new();
-    for core in cores.iter() {
-        for function in &core.functions {
-            let qualified = format!("{}.{}", core.module, function.name);
-            if function.public {
-                let candidate = (
-                    core.module.clone(),
-                    function.name.clone(),
-                    function.arity,
-                    qualified,
-                );
-                public_by_import
-                    .entry(core.module.clone())
-                    .or_default()
-                    .push(candidate.clone());
-                public_by_import
-                    .entry(format!("{}.{}", core.module, function.name))
-                    .or_default()
-                    .push(candidate);
-            }
-        }
-    }
-    for core in cores.iter_mut() {
-        let mut imported = HashMap::<(String, usize), Option<String>>::new();
-        let mut seen = HashSet::<(String, String, usize)>::new();
-        for import in core
-            .imports
-            .iter()
-            .filter(|import| import.kind == CoreImportKind::Module)
-        {
-            for (provider, name, arity, qualified) in
-                public_by_import.get(&import.module).into_iter().flatten()
-            {
-                if provider == &core.module
-                    || !seen.insert((provider.clone(), name.clone(), *arity))
-                {
-                    continue;
-                }
-                let identity = (name.clone(), *arity);
-                imported
-                    .entry(identity)
-                    .and_modify(|target| *target = None)
-                    .or_insert_with(|| Some(qualified.clone()));
-            }
-        }
-        normalize_remote_calls(core, phase, &imported);
-    }
-}
-
 impl NativeModule {
     pub(crate) fn validate_restored_application(modules: &[Self]) -> Result<(), String> {
         super::application_admission::validate_continuation_graph(modules)
@@ -312,13 +262,17 @@ impl NativeModule {
         // Collection contextualization must see storage binders before it
         // annotates literals. Otherwise an open parameter such as List[Dynamic]
         // overwrites the element type supplied by the caller.
-        super::dynamic_return::specialize_open_inputs(&mut normalized_cores);
+        let declarations =
+            super::generic_specialization::CallableTemplates::declarations(&normalized_cores);
+        super::dynamic_return::specialize_open_inputs(&mut normalized_cores, &declarations);
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
         )?;
         timings.mark("early-collection-specialization");
-        let comprehension_templates =
-            super::generic_specialization::application_callable_templates(&normalized_cores);
+        let comprehension_templates = super::generic_specialization::collect_callable_templates(
+            &normalized_cores,
+            declarations,
+        );
         let template_types = super::template_values::application_types(&normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
             super::generic_specialization::binding_chains::prepare(core, &comprehension_templates);

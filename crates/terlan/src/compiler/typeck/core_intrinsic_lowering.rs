@@ -95,7 +95,9 @@ fn core_local_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option
     Some(core_primitive_expr(intrinsic, args, expr.span.into()))
 }
 
-pub(super) fn core_primitive_expr(
+/// Construct a primitive call using the registry identity already resolved
+/// by the caller, preserving checked result evidence and declared effects.
+pub(crate) fn core_primitive_expr(
     intrinsic: CorePrimitiveIntrinsic,
     args: Vec<CoreExpr>,
     span: Span,

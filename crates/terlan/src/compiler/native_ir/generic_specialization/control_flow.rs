@@ -3,9 +3,9 @@
 use crate::terlan_typeck::{CoreCaseClause, CoreIfClause, CoreLetBinding, CorePattern};
 
 use super::{
-    apply_contextual_argument_type, bind_pattern_types_with_templates,
-    contains_implicit_generic_type, infer_type, lambda_type_scope, module, rewrite_expr,
-    CallableTemplates, CoreExpr, CoreFunction, CoreType, HashMap,
+    apply_contextual_argument_type, contains_implicit_generic_type, infer_type, lambda_type_scope,
+    module, rebind_pattern, rewrite_expr, CallableTemplates, CoreExpr, CoreFunction, CoreType,
+    HashMap,
 };
 
 /// A bound method can carry provisional result evidence before a
@@ -248,16 +248,16 @@ pub(super) fn rewrite(
                     .cloned()
                     .or_else(|| infer_type(&binding.value, &locals, templates, module))
                     .or(binding_type_before);
-                if let Some(ty) = binding_type {
+                if let Some(ty) = binding_type.as_ref() {
                     // Native aggregate lowering needs the checked record layout
                     // before a let-bound key reaches its collection or receiver.
-                    let needs_layout = match (&binding.value, &ty) {
+                    let needs_layout = match (&binding.value, ty) {
                         (CoreExpr::RecordConstruct { .. }, CoreType::Apply { .. }) => true,
                         // A local tagged product needs storage even when only an
                         // equality expression supplies its enclosing union later.
                         (CoreExpr::Tuple(items), CoreType::Tuple(_)) => {
                             matches!(items.first(), Some(CoreExpr::Atom(_)))
-                                && !contains_implicit_generic_type(&ty)
+                                && !contains_implicit_generic_type(ty)
                         }
                         (CoreExpr::List(_), CoreType::List(element)) => {
                             matches!(element.as_ref(), CoreType::Map(_))
@@ -266,21 +266,21 @@ pub(super) fn rewrite(
                     };
                     if matches!(ty, CoreType::Map(_))
                         || matches!(&ty, CoreType::Union(arms)
-                            if !contains_implicit_generic_type(&ty)
+                            if !contains_implicit_generic_type(ty)
                             && arms.iter().all(super::super::structured_case::is_tagged_variant))
                     {
-                        retain_literal_layout(&mut binding.value, &ty);
+                        retain_literal_layout(&mut binding.value, ty);
                     } else if needs_layout {
-                        apply_contextual_argument_type(&mut binding.value, &ty);
+                        apply_contextual_argument_type(&mut binding.value, ty);
                     }
-                    bind_pattern_types_with_templates(
-                        &binding.pattern,
-                        &ty,
-                        &mut locals,
-                        templates,
-                        module,
-                    );
                 }
+                rebind_pattern(
+                    &binding.pattern,
+                    binding_type.as_ref(),
+                    &mut locals,
+                    templates,
+                    module,
+                );
             }
             rewrite_expr(body, &locals, templates, cache, generated, module, budget)?;
         }
@@ -374,18 +374,13 @@ pub(super) fn rewrite(
                         return Reach::Possible;
                     };
                     let mut scope = variables.clone();
-                    clause.pattern.visit_bindings(|name, _| {
-                        scope.remove(name);
-                    });
-                    if let Some(ty) = &scrutinee_type {
-                        bind_pattern_types_with_templates(
-                            &clause.pattern,
-                            ty,
-                            &mut scope,
-                            templates,
-                            module,
-                        );
-                    }
+                    rebind_pattern(
+                        &clause.pattern,
+                        scrutinee_type.as_ref(),
+                        &mut scope,
+                        templates,
+                        module,
+                    );
                     Guards {
                         scope: &scope,
                         templates,
@@ -397,15 +392,13 @@ pub(super) fn rewrite(
             );
             for clause in clauses.iter_mut() {
                 let mut locals = variables.clone();
-                if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-                    bind_pattern_types_with_templates(
-                        &clause.pattern,
-                        scrutinee_type,
-                        &mut locals,
-                        templates,
-                        module,
-                    );
-                }
+                rebind_pattern(
+                    &clause.pattern,
+                    scrutinee_type.as_ref(),
+                    &mut locals,
+                    templates,
+                    module,
+                );
                 if let Some(guard) = &mut clause.guard {
                     rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
                 }
@@ -435,18 +428,7 @@ pub(super) fn rewrite(
             {
                 for clause in clauses {
                     let mut locals = variables.clone();
-                    clause.pattern.visit_bindings(|name, _| {
-                        locals.remove(name);
-                    });
-                    if let Some(ty) = subject {
-                        bind_pattern_types_with_templates(
-                            &clause.pattern,
-                            ty,
-                            &mut locals,
-                            templates,
-                            module,
-                        );
-                    }
+                    rebind_pattern(&clause.pattern, subject, &mut locals, templates, module);
                     if let Some(guard) = &mut clause.guard {
                         rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
                     }

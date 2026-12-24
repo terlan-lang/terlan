@@ -92,12 +92,11 @@ pub(in crate::compiler::native_ir) fn lambda_type_scope(
 ) -> HashMap<String, CoreType> {
     let mut locals = variables.clone();
     for (index, pattern) in params.iter().enumerate() {
-        for name in super::super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-            locals.remove(&name);
-        }
-        if let Some(Some(ty)) = parameter_types.get(index) {
-            bind_pattern_types(pattern, ty, &mut locals);
-        }
+        replace_binding_type(
+            pattern,
+            parameter_types.get(index).and_then(Option::as_ref),
+            &mut locals,
+        );
     }
     locals
 }
@@ -407,6 +406,48 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
             }
         }
         _ => {}
+    }
+}
+
+/// Reset a lexical binding before applying a partial projection. A typed
+/// variable always replaces the previous entry in a single insertion.
+fn prepare_binding(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+) {
+    if ty.is_none() || !matches!(pattern, CorePattern::Var(_)) {
+        pattern.visit_bindings(|name, _| {
+            variables.remove(name);
+        });
+    }
+}
+
+/// Replace the witnesses supplied by one structural pattern, including
+/// shadowed names whose new types cannot be inferred yet.
+pub(in crate::compiler::native_ir) fn replace_binding_type(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+) {
+    prepare_binding(pattern, ty, variables);
+    if let Some(ty) = ty {
+        bind_pattern_types(pattern, ty, variables);
+    }
+}
+
+/// Destructuring may recover only some fields. Hide every outer binding
+/// before projection, even when the subject type is unknown.
+pub(in crate::compiler::native_ir) fn rebind_pattern(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+    templates: &super::CallableTemplates,
+    module: &str,
+) {
+    prepare_binding(pattern, ty, variables);
+    if let Some(ty) = ty {
+        bind_pattern_types_with_templates(pattern, ty, variables, templates, module);
     }
 }
 

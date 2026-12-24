@@ -356,6 +356,9 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
     ty: &CoreType,
     parameters: &[String],
 ) -> bool {
+    if parameters.is_empty() {
+        return false;
+    }
     ty.any_type(|ty| match ty {
         CoreType::Named(name)
         | CoreType::Apply {

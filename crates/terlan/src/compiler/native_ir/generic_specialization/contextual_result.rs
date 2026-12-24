@@ -134,16 +134,13 @@ pub(super) fn seed(
             let mut locals = variables.clone();
             for binding in bindings {
                 let ty = infer_type(&binding.value, &locals, templates, module);
-                clear_bindings(&binding.pattern, &mut locals);
-                if let Some(ty) = ty {
-                    pattern_types::bind_pattern_types_with_templates(
-                        &binding.pattern,
-                        &ty,
-                        &mut locals,
-                        templates,
-                        module,
-                    );
-                }
+                rebind_pattern(
+                    &binding.pattern,
+                    ty.as_ref(),
+                    &mut locals,
+                    templates,
+                    module,
+                );
             }
             seed(body, expected, &locals, templates, module);
         }
@@ -161,16 +158,13 @@ pub(super) fn seed(
             }
             for clause in clauses {
                 let mut locals = variables.clone();
-                clear_bindings(&clause.pattern, &mut locals);
-                if let Some(ty) = &scrutinee_type {
-                    pattern_types::bind_pattern_types_with_templates(
-                        &clause.pattern,
-                        ty,
-                        &mut locals,
-                        templates,
-                        module,
-                    );
-                }
+                rebind_pattern(
+                    &clause.pattern,
+                    scrutinee_type.as_ref(),
+                    &mut locals,
+                    templates,
+                    module,
+                );
                 seed(&mut clause.body, expected, &locals, templates, module);
             }
         }
@@ -277,36 +271,30 @@ fn seed_call(
     templates: &CallableTemplates,
     module: &str,
 ) {
-    let symbolic =
-        callable_templates(templates, module, function, args.len()).is_some_and(|candidates| {
-            candidates.iter().any(|candidate| {
-                type_args
-                    .iter()
-                    .any(|ty| contains_generic_parameter(ty, &candidate.generic_params))
-            })
-        });
-    if type_args.is_empty() || symbolic {
-        if let Some(inferred) = infer(function, args, expected, variables, templates, module) {
+    let Some(candidates) = callable_templates(templates, module, function, args.len()) else {
+        return;
+    };
+    if type_args.is_empty()
+        || candidates.iter().any(|candidate| {
+            type_args
+                .iter()
+                .any(|ty| contains_generic_parameter(ty, &candidate.generic_params))
+        })
+    {
+        if let Some(inferred) = infer(candidates, args, expected, variables, templates, module) {
             *type_args = inferred;
         }
     }
 }
 
-fn clear_bindings(pattern: &CorePattern, variables: &mut HashMap<String, CoreType>) {
-    for name in super::super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-        variables.remove(&name);
-    }
-}
-
 fn infer(
-    function: &str,
+    candidates: &[CoreFunction],
     arguments: &[CoreExpr],
     expected: &CoreType,
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<Vec<CoreType>> {
-    let candidates = callable_templates(templates, module, function, arguments.len())?;
     let mut matching = candidates.iter().filter_map(|template| {
         // Context can supply missing source arguments. Native storage slots
         // must always come from the actual values at specialization time.

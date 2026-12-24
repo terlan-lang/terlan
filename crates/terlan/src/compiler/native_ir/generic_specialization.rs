@@ -50,9 +50,9 @@ pub(super) use generic_unification::substitute;
 pub(super) use generic_unification::{unify, unify_with_aliases};
 pub(super) use inference::contains_implicit_generic_type;
 use inference::{
-    common_concrete_parameter_types, const_method_widened_fields, infer_generic_argument_types,
+    common_concrete_parameters, const_method_widened_fields, infer_generic_argument_types,
 };
-pub(super) use inference::{concrete_callable_signature, infer_type};
+pub(super) use inference::{concrete_callable_signature, infer_match_results, infer_type};
 use nominal_parameters::collect_conformances;
 pub(super) use nominal_parameters::{
     collect_implicit_generic_params, contains_generic_parameter, generic_parameters,
@@ -63,7 +63,8 @@ use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
     bind_pattern_types, bind_pattern_types_with_projection, callback_output,
     constructor_argument_types, constructor_payload_type, infer_returned_callback,
-    lambda_signature, lambda_type_scope, list_variant, resolve_returned_callback,
+    lambda_signature, lambda_type_scope, list_variant, rebind_pattern, replace_binding_type,
+    resolve_returned_callback,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
@@ -129,7 +130,16 @@ pub(super) fn specialize_application_generics(
 /// Builds the checked application-wide callable catalog used by contextual
 /// Core expression inference before and during generic specialization.
 pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTemplates {
-    let mut templates = CallableTemplates::new(cores);
+    collect_callable_templates(cores, CallableTemplates::declarations(cores))
+}
+
+/// Reuse the same nominal declarations after open inputs and literals have
+/// been specialized. Only now are receiver and callable signatures stable.
+pub(super) fn collect_callable_templates(
+    cores: &[CoreModule],
+    declarations: CallableTemplates,
+) -> CallableTemplates {
+    let mut templates = declarations.with_dispatch(cores);
     constructor_signatures::collect(cores, &mut templates);
     for core in cores {
         let mut local = call_qualification::LocalCalls::new(&core.functions);
@@ -283,10 +293,14 @@ fn rewrite_expr(
                 };
                 return Ok(());
             }
-            let contextual_parameters = callable_templates(templates, module, function, args.len())
-                .and_then(common_concrete_parameter_types);
-            if let Some(parameter_types) = &contextual_parameters {
-                for (argument, expected) in args.iter_mut().zip(parameter_types) {
+            let candidates = callable_templates(templates, module, function, args.len());
+            let contextual_parameters = candidates.and_then(common_concrete_parameters);
+            if let Some(parameters) = contextual_parameters {
+                for (argument, parameter) in args.iter_mut().zip(parameters) {
+                    let expected = parameter
+                        .core_ty
+                        .as_ref()
+                        .expect("checked common parameter");
                     if matches!(expected, CoreType::List(_)) {
                         if let Some(actual) = infer_type(argument, variables, templates, module) {
                             super::empty_list_values::coerce(argument, &actual, expected);
@@ -297,7 +311,8 @@ fn rewrite_expr(
                     });
                 }
             }
-            let selected = generic_template(templates, module, function, args.len())
+            let selected = candidates
+                .and_then(first_generic)
                 .map(|template| templates.instantiate_constructors(template, type_args, module));
             let template = selected.as_deref();
             let evidence = template
@@ -331,9 +346,12 @@ fn rewrite_expr(
                 }
             }
             for (index, arg) in args.iter_mut().enumerate() {
-                let expected = argument_types
-                    .or(contextual_parameters.as_ref())
-                    .and_then(|types| types.get(index));
+                let expected = match argument_types {
+                    Some(types) => types.get(index),
+                    None => {
+                        contextual_parameters.and_then(|params| params.get(index)?.core_ty.as_ref())
+                    }
+                };
                 if let Some(CoreType::Arrow { params, .. }) = expected {
                     contextual_arguments::resolve_named_callback(
                         arg,
@@ -863,7 +881,11 @@ fn generic_template<'a>(
     function: &str,
     arity: usize,
 ) -> Option<&'a CoreFunction> {
-    callable_templates(templates, module, function, arity)?
+    first_generic(callable_templates(templates, module, function, arity)?)
+}
+
+fn first_generic(candidates: &[CoreFunction]) -> Option<&CoreFunction> {
+    candidates
         .iter()
         .find(|function| function_is_generic(function))
 }

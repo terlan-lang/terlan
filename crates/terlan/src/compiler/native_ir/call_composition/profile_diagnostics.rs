@@ -52,7 +52,8 @@ pub(in crate::compiler::native_ir) fn profile_gap_reason(
     if let Some(entry) = entries.into_iter().find(|entry| !known.contains(entry)) {
         return format!("suspension entry continuation {entry} is absent from the lowered pool");
     }
-    ComposedCallProfile::build(function_body, continuations, terminal_profiles, None)
+    ContinuationAnalysis::single(continuations, terminal_profiles, &HashMap::new())
+        .build(function_body)
         .err()
         .map(|error| error.to_string())
         .unwrap_or_else(|| {

@@ -271,7 +271,10 @@ fn collect_case_clauses(
     }
 }
 
-fn bind_pattern(pattern: &CorePattern, bound: &mut HashSet<String>) {
+pub(in crate::compiler::native_ir) fn bind_pattern(
+    pattern: &CorePattern,
+    bound: &mut HashSet<String>,
+) {
     pattern.visit_bindings(|name, _| {
         bound.insert(name.to_owned());
     });
@@ -303,7 +306,7 @@ pub(in crate::compiler::native_ir) fn result_binding(
                         _ => return outer.then_some(index),
                     }
                 }
-            } else if pattern_bound_names(&binding.pattern).contains(name) {
+            } else if binding.pattern.binds_name(name) {
                 return None;
             }
         }

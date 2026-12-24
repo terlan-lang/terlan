@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use super::super::{
-    application::dynamic_targets::walk_expressions,
+    application_calls::any_expression,
     dynamic_return::{callable_results, visible_results},
     expression::free_variable_analysis::lexical_captures,
     generated_function::{parameter, Helper},
-    structured_case::{core_expr_type, rebind_pattern},
+    generic_specialization::replace_binding_type,
+    structured_case::core_expr_type,
     NativeFunctionCoreTypes, VariableTypes,
 };
 use crate::terlan_typeck::{
@@ -64,11 +65,9 @@ fn needs_wrapper(function: &CoreFunction) -> bool {
     let Some(body) = &clause.body.core_expr else {
         return false;
     };
-    let mut nested = false;
-    walk_expressions(body, &mut |value| {
-        nested |= matches!(value, CoreExpr::Try { .. }) && !std::ptr::eq(body, value);
-    });
-    nested
+    any_expression(body, &mut |value| {
+        matches!(value, CoreExpr::Try { .. }) && !std::ptr::eq(body, value)
+    })
 }
 
 struct Outline<'a> {
@@ -87,7 +86,7 @@ impl Outline<'_> {
                 for binding in bindings {
                     self.walk(&mut binding.value, &local, false);
                     let ty = core_expr_type(&binding.value, &local, self.visible);
-                    rebind_pattern(&mut local, &binding.pattern, ty);
+                    replace_binding_type(&binding.pattern, ty.as_ref(), &mut local);
                 }
                 self.walk(body, &local, false);
             }
@@ -106,10 +105,10 @@ impl Outline<'_> {
             } => {
                 let mut local = scope.clone();
                 for (i, pattern) in params.iter().enumerate() {
-                    rebind_pattern(
-                        &mut local,
+                    replace_binding_type(
                         pattern,
-                        parameter_types.get(i).cloned().flatten(),
+                        parameter_types.get(i).and_then(Option::as_ref),
+                        &mut local,
                     );
                 }
                 self.walk(body, &local, false);
@@ -143,7 +142,7 @@ impl Outline<'_> {
     ) {
         for clause in clauses {
             let mut local = scope.clone();
-            rebind_pattern(&mut local, &clause.pattern, ty.clone());
+            replace_binding_type(&clause.pattern, ty.as_ref(), &mut local);
             if let Some(guard) = &mut clause.guard {
                 self.walk(guard, &local, false);
             }

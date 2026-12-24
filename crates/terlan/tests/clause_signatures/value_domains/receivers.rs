@@ -511,3 +511,129 @@ fn sending_a_named_record_preserves_the_producers_list_layout() {
         )
     });
 }
+
+/// Provider selection must survive the final call rewrite inside a lambda,
+/// including its suspension and its use of a generic constructor.
+#[test]
+fn selected_receiver_under_a_suspended_guard_keeps_the_imported_owner() {
+    run_with_modules(
+        &[
+            ("Operands", OPERANDS),
+            (
+                "Decoy",
+                r#"module provider.Decoy.
+pub combine[T](left: T, right: T): T -> right.
+"#,
+            ),
+        ],
+        r#"import provider.Operands.{Operand, pack}.
+import provider.Decoy.
+import std.vm.Process.
+choose[T](left: Operand[T], right: T, flag: Bool): T ->
+    let pick = ((item: T) ->
+        let _pause = Process.yield_now();
+        if { flag -> left.combine(item); _ -> Decoy.combine(left.combine(item), item) });
+    pick(right).
+"#,
+        |i| {
+            format!(
+                r#"let result = choose(pack(a), b, flag);
+    Domains.scalar{i}(result) and result == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn selected_receiver_under_local_and_qualified_results() {
+    run_with_modules(
+        &[("Operands", OPERANDS)],
+        r#"import provider.Operands.
+pack[T](first: T, second: T): Operands.Operand[T] -> Operands.pack(second).
+"#,
+        |i| {
+            format!(
+                r#"let first = Operands.pack(a).combine(b);
+    let second = pack(a, b).combine(a);
+    Domains.scalar{i}(first) and Domains.scalar{i}(second)
+        and first == a and second == b"#
+            )
+        },
+    );
+}
+
+fn projected_lists(body: &str) {
+    let mut source = String::from("import std.vm.{Bytes, BitString}.\nimport std.core.Option.{Option, Some, None}.\nimport std.core.Result.{Result, Ok, Err}.\nstruct Batch[T] { items: List[T] }.\n");
+    for i in 0..DOMAINS.len() {
+        let ty = super::caller_type(i);
+        source.push_str(&format!(
+            "read{i}(flag: Bool, batch: Batch[{ty}]): List[{ty}] -> {body}.\n"
+        ));
+    }
+    run_domains(&source, |i| {
+        format!(
+            r#"let values = if {{flag -> [a, b]; _ -> [b, a]}};
+    let batch = Batch {{items: values}};
+    let items = read{i}(flag, batch);
+    Domains.items{i}(items) and items == values"#
+        )
+    });
+}
+
+#[test]
+fn generic_list_fields_through_private_projections() {
+    projected_lists("batch.items");
+}
+
+#[test]
+fn generic_list_fields_in_case_arm_bindings() {
+    projected_lists(
+        "case {flag, batch} {{true, item} -> item.items; {false, batch} -> batch.items}",
+    );
+}
+
+#[test]
+fn generic_list_fields_in_destructured_locals() {
+    projected_lists("let {_, item} = {flag, batch}; item.items");
+}
+
+#[test]
+fn generic_list_fields_in_record_patterns() {
+    projected_lists("case batch {Batch {items: values} -> values}");
+}
+
+#[test]
+fn generic_list_fields_after_protected_evaluation() {
+    projected_lists("try batch {batch -> batch.items catch _ -> batch.items}");
+}
+
+#[test]
+fn selected_receiver_under_a_protected_pattern_uses_the_payload() {
+    run_with_modules(
+        &[("Operands", OPERANDS)],
+        "import provider.Operands.{Operand, pack}.\n",
+        |i| {
+            format!(
+                r#"let value = if {{flag -> a; _ -> b}};
+    let result = try pack(value) {{value -> value.combine(b) catch _ -> a}};
+    Domains.scalar{i}(result) and result == value"#
+            )
+        },
+    );
+}
+
+#[test]
+fn selected_receiver_under_generators_uses_each_local_owner() {
+    run_with_modules(
+        &[("Operands", OPERANDS)],
+        "import provider.Operands.{Operand, pack}.\n",
+        |i| {
+            format!(
+                r#"let values = if {{flag -> [a, b]; _ -> [b, a]}};
+    let inputs = [pack(item) | item <- values];
+    let results = [entry.combine(a) | entry <- inputs];
+    Domains.items{i}(results) and results == values"#
+            )
+        },
+    );
+}

@@ -1,5 +1,6 @@
 //! Close abstract return types using already resolved callable results.
 
+use super::super::generic_specialization::CallableTemplates;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -198,7 +199,10 @@ fn close_empty_list_result(function: &mut CoreFunction) {
 /// Generic functions and trait methods already specialize at checked calls.
 /// Keep their source binders and dispatch identity intact when adding storage
 /// parameters. Concrete exports and native bindings keep their declared ABI.
-pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
+pub(in crate::compiler::native_ir) fn specialize_open_inputs(
+    cores: &mut [CoreModule],
+    declarations: &CallableTemplates,
+) {
     let targets = open_alias_targets(cores);
     super::super::static_callable::resolve_open_aliases(cores, &targets);
     let called = called_open_functions(cores);
@@ -284,7 +288,7 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
                 parameter.core_ty = Some(pattern);
             }
             if !domains.is_empty() {
-                retain_return_bindings(function, &domains);
+                retain_return_bindings(function, &domains, declarations, &core.module);
             }
         }
     }
@@ -294,7 +298,12 @@ pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreMo
 /// Only the body can establish which input supplies each position. Replacing
 /// every synthetic parameter with its original domain must reproduce the
 /// complete declared result, including owners, labels and type arguments.
-fn retain_return_bindings(function: &mut CoreFunction, domains: &HashMap<String, CoreType>) {
+fn retain_return_bindings(
+    function: &mut CoreFunction,
+    domains: &HashMap<String, CoreType>,
+    declarations: &CallableTemplates,
+    module: &str,
+) {
     let Some(declared) = function.core_return_type.as_ref() else {
         return;
     };
@@ -312,7 +321,8 @@ fn retain_return_bindings(function: &mut CoreFunction, domains: &HashMap<String,
         .iter()
         .filter_map(|p| Some((p.name.clone(), p.core_ty.clone()?)))
         .collect();
-    let Some(inferred) = super::infer_expression_type(body, &locals) else {
+    let Some(inferred) = super::infer_with_fields(body, &locals, Some((declarations, module)))
+    else {
         return;
     };
     if inferred != *declared && restore_domains(&inferred, domains) == *declared {

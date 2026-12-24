@@ -7,7 +7,7 @@ use crate::terlan_typeck::{
 };
 
 use super::{
-    bind_pattern, list_element, map_elements, set_element, specialize_expr, FunctionTypes,
+    list_element, map_elements, replace_binding_type, set_element, specialize_expr, FunctionTypes,
 };
 
 pub(super) fn specialize_comprehension(
@@ -81,12 +81,9 @@ pub(in crate::compiler::native_ir) fn bind_generator(
     source: Option<&CoreType>,
     locals: &mut HashMap<String, CoreType>,
 ) -> Option<()> {
-    for name in super::super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-        locals.remove(&name);
-    }
-    let element = comprehension_element_type(source?)?;
-    bind_pattern(pattern, &element, locals);
-    Some(())
+    let element = source.and_then(comprehension_element_type);
+    replace_binding_type(pattern, element.as_ref(), locals);
+    element.map(|_| ())
 }
 
 fn comprehension_element_type(source: &CoreType) -> Option<CoreType> {

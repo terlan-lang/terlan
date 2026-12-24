@@ -59,12 +59,7 @@ fn final_normalization_never_guesses_a_receiver_provider_by_name() {
         type_args: Vec::new(),
         args: vec![CoreExpr::Var("portfolio".to_string())],
     };
-    normalize_remote_expr(
-        &mut expression,
-        RemoteCallPhase::Final,
-        &HashSet::new(),
-        &HashMap::new(),
-    );
+    normalize_remote_expr(&mut expression, RemoteCallPhase::Final, &|_, _| None);
 
     assert!(matches!(
         expression,
@@ -85,12 +80,99 @@ fn final_normalization_never_guesses_a_mutable_receiver_provider_by_name() {
             effects: Vec::new(),
         },
     };
-    normalize_remote_expr(
-        &mut expression,
-        RemoteCallPhase::Final,
-        &HashSet::new(),
-        &HashMap::new(),
-    );
+    normalize_remote_expr(&mut expression, RemoteCallPhase::Final, &|_, _| None);
 
     assert!(matches!(expression, CoreExpr::MutableReceiverCall { .. }));
+}
+
+#[test]
+fn receiver_visibility_requires_one_public_import_of_matching_arity() {
+    let mut exports = ReceiverExports::default();
+    exports.public.extend([
+        ("Owner", "choose", 1),
+        ("A", "choose", 1),
+        ("A", "choose", 1),
+        ("B", "choose", 1),
+        ("B", "choose", 2),
+        ("Other", "unused", 1),
+    ]);
+    let visible = |paths: &[&str], arity| {
+        let imports = paths
+            .iter()
+            .map(|path| CoreImport {
+                module: (*path).to_string(),
+                kind: CoreImportKind::Module,
+            })
+            .collect::<Vec<_>>();
+        exports.resolve("Owner", &module_imports(&imports), "choose", arity)
+    };
+    assert_eq!(visible(&[], 1), None);
+    assert!(exports.providers.get().is_none());
+    assert_eq!(visible(&["Owner"], 1), None);
+    assert_eq!(
+        visible(&["A", "A.choose", "Owner"], 1).as_deref(),
+        Some("A.choose")
+    );
+    assert_eq!(visible(&["B.choose", "A"], 1), None);
+    assert_eq!(visible(&["A", "B.choose"], 2).as_deref(), Some("B.choose"));
+    assert_eq!(visible(&["B.unused"], 1), None);
+    let type_only = [CoreImport {
+        module: "B".into(),
+        kind: CoreImportKind::TypeModule,
+    }];
+    assert!(module_imports(&type_only).is_empty());
+}
+
+#[test]
+fn deferred_receivers_do_not_request_imports_until_final_dispatch() {
+    let mut expr = CoreExpr::RemoteCall {
+        module: "__receiver__".into(),
+        function: "keep".into(),
+        type_args: vec![CoreType::Bool],
+        args: vec![CoreExpr::Atom("true".into())],
+    };
+    let initial = expr.clone();
+    for phase in [
+        RemoteCallPhase::Early,
+        RemoteCallPhase::BeforeSpecialization,
+    ] {
+        normalize_remote_expr(&mut expr, phase, &|_, _| panic!("premature dispatch"));
+        assert_eq!(expr, initial);
+    }
+    normalize_remote_expr(&mut expr, RemoteCallPhase::Final, &|name, arity| {
+        assert_eq!((name, arity), ("keep", 1));
+        Some("app.Values.keep".into())
+    });
+    assert!(
+        matches!(expr,CoreExpr::Call {function,type_args,args} if function=="app.Values.keep" && type_args==[CoreType::Bool] && args.len()==1)
+    );
+}
+
+#[test]
+fn late_primitive_keeps_checked_effects_inside_a_test_assertion() {
+    let args = vec![
+        CoreExpr::Var("recipient".into()),
+        CoreExpr::Var("payload".into()),
+    ];
+    let expected = crate::terlan_typeck::core_intrinsic_lowering::core_intrinsic_expr_from_parts(
+        "std.vm.Process",
+        "send_string",
+        args.clone(),
+        crate::terlan_syntax::span::Span::new(0, 0),
+    )
+    .unwrap();
+    let mut expr = CoreExpr::RemoteCall {
+        module: "std.test.Test".into(),
+        function: "assert".into(),
+        type_args: vec![],
+        args: vec![CoreExpr::Call {
+            function: "std.vm.Process.send_string".into(),
+            args,
+            type_args: vec![],
+        }],
+    };
+    normalize_remote_expr(&mut expr, RemoteCallPhase::Final, &|_, _| {
+        panic!("unnecessary receiver lookup")
+    });
+    assert_eq!(expr, expected);
 }

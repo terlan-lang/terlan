@@ -4,7 +4,7 @@
 
 use super::{bind_pattern_types_with_templates, infer_type, lambda_type_scope, CallableTemplates};
 use crate::compiler::native_ir::expression::free_variable_analysis::{
-    lexical_captures, pattern_bound_names,
+    bind_pattern, lexical_captures,
 };
 use crate::terlan_typeck::{
     visit_core_expr_children_mut, CoreExpr, CoreExprSummary, CoreFunction, CoreFunctionClause,
@@ -87,10 +87,10 @@ struct Context<'a> {
 
 impl Context<'_> {
     fn bind(&self, pattern: &CorePattern, ty: Option<&CoreType>, scope: &mut Scope) {
-        for name in pattern_bound_names(pattern) {
-            scope.types.remove(&name);
-            scope.bindings.insert(name);
-        }
+        pattern.visit_bindings(|name, _| {
+            scope.types.remove(name);
+            scope.bindings.insert(name.to_owned());
+        });
         if let Some(ty) = ty {
             bind_pattern_types_with_templates(
                 pattern,
@@ -139,7 +139,9 @@ impl Context<'_> {
                 body,
             } => {
                 let mut bindings = scope.bindings.clone();
-                bindings.extend(params.iter().flat_map(pattern_bound_names));
+                for pattern in params.iter() {
+                    bind_pattern(pattern, &mut bindings);
+                }
                 let types = lambda_type_scope(params, parameter_types, &scope.types);
                 self.walk(body, &Scope { bindings, types }, depth);
             }
@@ -158,9 +160,7 @@ impl Context<'_> {
                         self.module,
                     );
                     self.walk(&mut generator.source, &locals, depth);
-                    locals
-                        .bindings
-                        .extend(pattern_bound_names(&generator.pattern));
+                    bind_pattern(&generator.pattern, &mut locals.bindings);
                     super::super::collection_intrinsic_specialization::bind_generator(
                         &generator.pattern,
                         source.as_ref(),

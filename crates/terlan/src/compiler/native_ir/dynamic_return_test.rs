@@ -366,3 +366,27 @@ accepted(value).
     );
     super::emit_native_application_object("script_grouped_call", &modules).unwrap();
 }
+
+/// Erasure gives both inputs the same declared type, but callers can
+/// supply different layouts. Neither branch may dictate the other's ABI.
+#[test]
+fn dynamic_return_requires_one_storage_origin_across_arms() {
+    let mut cores = [checked_core(
+        "module app.Selection.
+         choose(flag: Bool, left: List[Term], right: List[Term]): List[Term] ->
+             case flag {true -> left; false -> right}.
+         pub main(): List[Term] -> choose(true, [1], [2]).",
+    )];
+    let templates = super::generic_specialization::CallableTemplates::declarations(&cores);
+    super::dynamic_return::specialize_open_inputs(&mut cores, &templates);
+    let choose = cores[0]
+        .functions
+        .iter()
+        .find(|f| f.name == "choose")
+        .unwrap();
+    assert_ne!(choose.params[1].core_ty, choose.params[2].core_ty);
+    assert_eq!(
+        choose.core_return_type,
+        Some(CoreType::List(Box::new(CoreType::Term)))
+    );
+}

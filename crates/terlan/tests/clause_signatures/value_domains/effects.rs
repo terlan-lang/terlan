@@ -779,3 +779,28 @@ use{i}(): Unit ->
         }
     }
 }
+
+/// Sibling closures can resume from different points in the same function.
+#[test]
+fn sibling_continuations_keep_distinct_signatures_and_captures() {
+    run_domains(
+        r#"import std.vm.Process.
+park[T](value: T): T -> let _p = Process.yield_now(); value.
+choose[T](flag: Bool, a: T, b: T): {T, T} ->
+    let pick = ((use_left: Bool) -> park(if {use_left -> a; _ -> b}));
+    let pair = ((value: T) -> {park(value), park(b)});
+    let first = pick(flag);
+    let {saved, right} = pair(first);
+    let last = pick(not flag);
+    if {flag -> {saved, right}; _ -> {saved, last}}.
+"#,
+        |i| {
+            format!(
+                r#"let {{first, other}} = choose(flag, a, b);
+    Domains.scalar{i}(first) and Domains.scalar{i}(other)
+        and first == (if {{flag -> a; _ -> b}})
+        and other == (if {{flag -> b; _ -> a}})"#
+            )
+        },
+    );
+}

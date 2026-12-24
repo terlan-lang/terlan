@@ -55,7 +55,7 @@ use tagged_union::{
     TaggedUnionPattern,
 };
 pub(super) use type_support::{
-    bind_pattern_types, canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
+    canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
     canonical_control_type, canonical_scrutinee_type, compatible_tagged_branches,
     control_type_covers, control_types_equivalent, is_tagged_variant, merge_control_types,
     product_type, ControlResult,
@@ -64,20 +64,6 @@ use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
     option_element_type, struct_field_type, tuple_element_type,
 };
-
-/// Shadow every bound name, including when its new type is unavailable.
-pub(super) fn rebind_pattern(
-    scope: &mut HashMap<String, CoreType>,
-    pattern: &CorePattern,
-    ty: Option<CoreType>,
-) {
-    for name in super::expression::pattern_bound_names(pattern) {
-        scope.remove(&name);
-    }
-    if let Some(ty) = ty {
-        bind_pattern_types(pattern, &ty, scope);
-    }
-}
 
 const MAX_STRUCTURED_PATTERN_DEPTH: usize = 64;
 const MAX_STRUCTURED_PATTERN_BINDINGS: usize = 128;
@@ -114,11 +100,12 @@ pub(super) fn control_binding_type(
     Some((core, native))
 }
 
-fn contextualize_managed_control_result(
-    expr: &CoreExpr,
+fn contextualize_managed_control_result<'a>(
+    expr: &'a CoreExpr,
     core_type: Option<&CoreType>,
     constructors: &NativeConstructorLayouts,
-) -> CoreExpr {
+) -> std::borrow::Cow<'a, CoreExpr> {
+    use std::borrow::Cow;
     core_type
         .filter(|core_type| {
             // Scalar case patterns become a Let around an If. Even when
@@ -134,10 +121,12 @@ fn contextualize_managed_control_result(
                     Some(NativeType::ManagedRef(_))
                 )
         })
-        .map_or_else(
-            || expr.clone(),
-            |core_type| super::case_lowering::contextualize_control_result(expr.clone(), core_type),
-        )
+        .map_or(Cow::Borrowed(expr), |core_type| {
+            Cow::Owned(super::case_lowering::contextualize_control_result(
+                expr.clone(),
+                core_type,
+            ))
+        })
 }
 
 #[derive(Clone)]

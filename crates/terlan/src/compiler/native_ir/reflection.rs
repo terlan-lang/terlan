@@ -2,7 +2,7 @@
 //! A Type is a private pair of words, never a user Atom or a physical ABI tag.
 use std::{collections::HashMap, sync::Arc};
 
-use super::structured_case::rebind_pattern as bind;
+use super::generic_specialization::replace_binding_type;
 use super::{
     constructors::ApplicationLayouts, expression, structured_case, NativeConstructorLayouts,
     NativeFunctionCoreTypes, VariableTypes,
@@ -248,7 +248,7 @@ impl Scope<'_> {
                 for b in bindings {
                     self.rewrite(&mut b.value, &scope)?;
                     let ty = self.ty(&b.value, &scope);
-                    bind(&mut scope, &b.pattern, ty);
+                    replace_binding_type(&b.pattern, ty.as_ref(), &mut scope);
                 }
                 return self.rewrite(body, &scope);
             }
@@ -257,7 +257,7 @@ impl Scope<'_> {
                 let ty = self.ty(scrutinee, vars);
                 for clause in clauses {
                     let mut scope = vars.clone();
-                    bind(&mut scope, &clause.pattern, ty.clone());
+                    replace_binding_type(&clause.pattern, ty.as_ref(), &mut scope);
                     if let Some(guard) = &mut clause.guard {
                         self.rewrite(guard, &scope)?;
                     }
@@ -272,10 +272,10 @@ impl Scope<'_> {
             } => {
                 let mut scope = vars.clone();
                 for (i, pattern) in params.iter().enumerate() {
-                    bind(
-                        &mut scope,
+                    replace_binding_type(
                         pattern,
-                        parameter_types.get(i).cloned().flatten(),
+                        parameter_types.get(i).and_then(Option::as_ref),
+                        &mut scope,
                     );
                 }
                 return self.rewrite(body, &scope);
@@ -402,7 +402,7 @@ pub(in crate::compiler::native_ir) fn lower(
                     if let Some(ty) = &param.core_ty {
                         vars.insert(param.name.clone(), ty.clone());
                         if let Some(Some(pattern)) = clause.core_patterns.get(i) {
-                            bind(&mut vars, pattern, Some(ty.clone()));
+                            replace_binding_type(pattern, Some(ty), &mut vars);
                         }
                     }
                 }

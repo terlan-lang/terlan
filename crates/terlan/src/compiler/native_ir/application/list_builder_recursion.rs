@@ -215,11 +215,10 @@ fn rewrite_result(
 
 /// Reports whether an expression reaches the function being normalized.
 fn contains_call(expression: &CoreExpr, function: &str, arity: usize) -> bool {
-    let mut found = false;
-    super::dynamic_targets::walk_calls(expression, &mut |target, args| {
-        found |= call_matches(target, function) && args.len() == arity;
-    });
-    found
+    super::super::application_calls::any_expression(expression, &mut |expr| {
+        matches!(expr, CoreExpr::Call { function: target, args, .. }
+            if args.len() == arity && call_matches(target, function))
+    })
 }
 
 /// Matches local and already-qualified spellings of one call target.

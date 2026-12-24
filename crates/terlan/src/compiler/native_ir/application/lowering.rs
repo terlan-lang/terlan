@@ -6,7 +6,7 @@ mod profile_inputs;
 #[path = "lowering/profile_validation.rs"]
 mod profile_validation;
 
-use super::super::call_composition::{walk_native_expr, CallContracts};
+use super::super::call_composition::{walk_native_expr, CallContracts, ContinuationAnalysis};
 use super::super::model::NativeExpr;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -390,56 +390,19 @@ pub(super) fn lower_selected_application(
                     }
                     (native, continuations)
                 };
-                let mut candidate_dynamic_signatures = Vec::new();
-                let mut collect_dynamic_signature = |expr: &NativeExpr| {
-                    let (parameters, result) = match expr {
-                        NativeExpr::InvokeClosure {
-                            parameter_types,
-                            result_type,
-                            ..
-                        }
-                        | NativeExpr::InvokeClosureThen {
-                            parameter_types,
-                            result_type,
-                            ..
-                        } => (parameter_types, *result_type),
-                        _ => return,
-                    };
-                    let signature = super::super::call_composition::DynamicCallSignature {
-                        parameters: parameters.clone(),
-                        result,
-                    };
-                    if !candidate_dynamic_signatures.contains(&signature) {
-                        candidate_dynamic_signatures.push(signature);
-                    }
-                };
-                walk_native_expr(&native.body, &mut collect_dynamic_signature);
-                for continuation in &continuations {
-                    walk_native_expr(&continuation.body, &mut collect_dynamic_signature);
-                }
-                for lifted in &profile_lifted {
-                    walk_native_expr(&lifted.body, &mut collect_dynamic_signature);
-                }
-                profile_dynamic_signatures.insert(native_index, candidate_dynamic_signatures);
-                let lifted_profiles = profile_lifted
-                    .iter()
-                    .map(|lifted| {
-                        callable_profile(
-                            &lifted.body,
-                            &continuations,
-                            profile_inputs,
-                            &candidate_dynamic_profiles,
-                            &suspending_native,
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                let native_profile = callable_profile(
-                    &native.body,
+                let mut analysis = ContinuationAnalysis::single(
                     &continuations,
                     profile_inputs,
                     &candidate_dynamic_profiles,
-                    &suspending_native,
-                );
+                )
+                .track_dependencies(!profile_lifted.is_empty());
+                let native_profile =
+                    callable_profile(&native.body, &mut analysis, &suspending_native);
+                let lifted_profiles = profile_lifted
+                    .iter()
+                    .map(|lifted| callable_profile(&lifted.body, &mut analysis, &suspending_native))
+                    .collect::<Vec<_>>();
+                profile_dynamic_signatures.insert(native_index, analysis.into_signatures());
                 drop(candidate_dynamic_profiles);
                 let mut dynamic_progress = false;
                 for (lifted, profile) in profile_lifted.iter().zip(lifted_profiles) {
@@ -934,9 +897,7 @@ pub(super) fn lower_selected_application(
                 if let Some(expected) = call_profiles.get(&native_index) {
                     let emitted = callable_profile(
                         &function.body,
-                        &function_continuations,
-                        &call_profiles,
-                        &candidate_dynamic_profiles,
+                        &mut ContinuationAnalysis::single(&function_continuations, &call_profiles, &candidate_dynamic_profiles),
                         &suspending_native,
                     )
                     .ok_or_else(|| {

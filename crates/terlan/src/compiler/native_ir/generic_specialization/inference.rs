@@ -22,6 +22,7 @@ mod scope_tests;
 
 #[path = "inference/branches.rs"]
 mod branches;
+pub(in crate::compiler::native_ir) use branches::infer_match_results;
 
 #[path = "inference/trait_callables.rs"]
 mod trait_callables;
@@ -69,18 +70,7 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 .collect::<Option<Vec<_>>>()?;
             let mut locals = variables.clone();
             for (pattern, ty) in params.iter().zip(&types) {
-                for name in
-                    super::super::expression::free_variable_analysis::pattern_bound_names(pattern)
-                {
-                    locals.remove(&name);
-                }
-                super::pattern_types::bind_pattern_types_with_templates(
-                    pattern,
-                    ty,
-                    &mut locals,
-                    templates,
-                    module,
-                );
+                super::rebind_pattern(pattern, Some(ty), &mut locals, templates, module);
             }
             Some(CoreType::Arrow {
                 params: types,
@@ -103,20 +93,13 @@ pub(in crate::compiler::native_ir) fn infer_type(
             let mut locals = variables.clone();
             for binding in bindings {
                 let ty = infer_type(&binding.value, &locals, templates, module);
-                for name in super::super::expression::free_variable_analysis::pattern_bound_names(
+                super::rebind_pattern(
                     &binding.pattern,
-                ) {
-                    locals.remove(&name);
-                }
-                if let Some(ty) = ty {
-                    super::pattern_types::bind_pattern_types_with_templates(
-                        &binding.pattern,
-                        &ty,
-                        &mut locals,
-                        templates,
-                        module,
-                    );
-                }
+                    ty.as_ref(),
+                    &mut locals,
+                    templates,
+                    module,
+                );
             }
             infer_type(body, &locals, templates, module)
         }
@@ -261,22 +244,13 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 .collect::<Option<Vec<_>>>()?;
             branches::common_branch_type(inferred)
         }
-        CoreExpr::Case { scrutinee, clauses } if !clauses.is_empty() => {
-            branches::infer_match_type(scrutinee, clauses, &[], variables, templates, module)
+        CoreExpr::Case { .. } | CoreExpr::Try { .. } => {
+            let inferred =
+                infer_match_results(expr, variables, templates, module, |expr, locals| {
+                    infer_type(expr, locals, templates, module)
+                })?;
+            branches::common_branch_type(inferred)
         }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            ..
-        } => branches::infer_match_type(
-            body,
-            of_clauses,
-            catch_clauses,
-            variables,
-            templates,
-            module,
-        ),
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base_type = infer_type(base, variables, templates, module)?;
             templates.field_type(&base_type, field, module)
@@ -940,39 +914,31 @@ pub(super) fn common_concrete_return_type<'a>(
     Some(result.clone())
 }
 
-pub(super) fn common_concrete_parameter_types(
+/// Borrow the checked parameter list only when every candidate agrees.
+/// Each overload owns its generic names, even for identical type syntax.
+pub(super) fn common_concrete_parameters(
     candidates: &[CoreFunction],
-) -> Option<Vec<CoreType>> {
-    let first = candidates.first()?;
-    let parameters = first
-        .params
-        .iter()
-        .map(|parameter| parameter.core_ty.clone())
-        .collect::<Option<Vec<_>>>()?;
-    if parameters
-        .iter()
-        .any(|ty| contains_generic_parameter(ty, &first.generic_params))
-        || candidates.iter().skip(1).any(|candidate| {
-            candidate.params.len() != parameters.len()
-                || candidate
-                    .params
-                    .iter()
-                    .zip(&parameters)
-                    .any(|(parameter, expected)| {
-                        parameter.core_ty.as_ref() != Some(expected)
-                            || contains_generic_parameter(
-                                parameter
-                                    .core_ty
-                                    .as_ref()
-                                    .expect("parameter equality checked first"),
-                                &candidate.generic_params,
-                            )
-                    })
-        })
-    {
-        return None;
+) -> Option<&[crate::terlan_typeck::CoreParam]> {
+    let (first, rest) = candidates.split_first()?;
+    for parameter in &first.params {
+        if contains_generic_parameter(parameter.core_ty.as_ref()?, &first.generic_params) {
+            return None;
+        }
     }
-    Some(parameters)
+    for candidate in rest {
+        if candidate.params.len() != first.params.len() {
+            return None;
+        }
+        for (parameter, expected) in candidate.params.iter().zip(&first.params) {
+            let ty = parameter.core_ty.as_ref()?;
+            if Some(ty) != expected.core_ty.as_ref()
+                || contains_generic_parameter(ty, &candidate.generic_params)
+            {
+                return None;
+            }
+        }
+    }
+    Some(&first.params)
 }
 
 pub(in crate::compiler::native_ir) fn contains_implicit_generic_type(ty: &CoreType) -> bool {

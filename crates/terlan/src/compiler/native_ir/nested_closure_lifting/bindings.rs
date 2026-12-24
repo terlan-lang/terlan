@@ -104,14 +104,11 @@ pub(super) fn lift(
             }
         }
         let ty = binding_type.or_else(|| infer_projected(&binding.value, &variables, environment));
-        for name in
-            super::super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
-        {
-            variables.remove(&name);
-        }
-        if let Some(ty) = ty {
-            bind_pattern_variables(&binding.pattern, &ty, &mut variables);
-        }
+        super::super::generic_specialization::replace_binding_type(
+            &binding.pattern,
+            ty.as_ref(),
+            &mut variables,
+        );
     }
     Ok(variables)
 }

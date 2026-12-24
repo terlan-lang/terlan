@@ -446,7 +446,7 @@ impl CallableTemplates {
     }
 
     /// Projects one checked field through a nominal generic application.
-    pub(in crate::compiler::native_ir::generic_specialization) fn field_type(
+    pub(in crate::compiler::native_ir) fn field_type(
         &self,
         ty: &CoreType,
         field: &str,

@@ -83,11 +83,21 @@ pub(super) fn walk_call_scope(expr: &CoreExpr, visit: &mut impl FnMut(&CoreExpr)
 /// Short-circuit over one evaluation scope. Locality, closure admission and
 /// continuation counts must agree on the expressions that can run here.
 pub(super) fn any_evaluated(expr: &CoreExpr, test: &mut impl FnMut(&CoreExpr) -> bool) -> bool {
-    if test(expr) {
-        return true;
-    }
-    // The lambda body executes in a new suspension scope.
-    !matches!(expr, CoreExpr::Lam { .. }) && any_child(expr, |child| any_evaluated(child, test))
+    search::<false>(expr, test)
+}
+
+/// Search across lexical scopes, including deferred lambda bodies.
+pub(super) fn any_expression(expr: &CoreExpr, test: &mut impl FnMut(&CoreExpr) -> bool) -> bool {
+    search::<true>(expr, test)
+}
+
+fn search<const ENTER_LAMBDAS: bool>(
+    expr: &CoreExpr,
+    test: &mut impl FnMut(&CoreExpr) -> bool,
+) -> bool {
+    test(expr)
+        || ((ENTER_LAMBDAS || !matches!(expr, CoreExpr::Lam { .. }))
+            && any_child(expr, |child| search::<ENTER_LAMBDAS>(child, test)))
 }
 
 /// Exhaustive child order for both dependency discovery and eager execution.
@@ -211,4 +221,36 @@ pub(super) fn calls_are_local_and_synchronous(
         suspending_call(node, suspending)
             || matches!(node, CoreExpr::Call {function,args,..} if !identities.contains(&(function.as_str(), args.len())))
     })
+}
+
+#[test]
+fn full_expression_search_stops_inside_deferred_guards() {
+    use crate::terlan_typeck::CoreCaseClause;
+    let expr = CoreExpr::Tuple(vec![
+        CoreExpr::Lam {
+            params: vec![],
+            parameter_types: vec![],
+            body: Box::new(CoreExpr::Case {
+                scrutinee: Box::new(CoreExpr::Var("input".into())),
+                clauses: vec![CoreCaseClause {
+                    binding_success: false,
+                    pattern: CorePattern::Var("value".into()),
+                    guard: Some(CoreExpr::Var("hit".into())),
+                    body: CoreExpr::Var("body".into()),
+                }],
+            }),
+        },
+        CoreExpr::Var("sibling".into()),
+    ]);
+    let mut visited = Vec::new();
+    let mut search = |node: &CoreExpr| match node {
+        CoreExpr::Var(name) => {
+            visited.push(name.clone());
+            name == "hit"
+        }
+        _ => false,
+    };
+    assert!(!any_evaluated(&expr, &mut search));
+    assert!(any_expression(&expr, &mut search));
+    assert_eq!(visited, ["sibling", "input", "hit"]);
 }

@@ -87,16 +87,9 @@ fn live_after_joins(
                 break;
             }
         }
-        match &binding.pattern {
-            CorePattern::Var(name) => {
-                live.remove(name);
-            }
-            pattern => {
-                for name in super::super::expression::pattern_bound_names(pattern) {
-                    live.remove(&name);
-                }
-            }
-        }
+        binding.pattern.visit_bindings(|name, _| {
+            live.remove(name);
+        });
         live.extend(free_variables(&binding.value));
     }
     captures

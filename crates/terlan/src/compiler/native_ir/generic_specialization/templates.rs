@@ -37,13 +37,21 @@ struct NominalTypeTemplate {
 impl CallableTemplates {
     /// Starts a callable catalog with the application's shared receiver index.
     pub(in crate::compiler::native_ir) fn new(cores: &[CoreModule]) -> Self {
+        Self::declarations(cores).with_dispatch(cores)
+    }
+
+    /// Open inputs need field declarations before callable signatures settle.
+    pub(in crate::compiler::native_ir) fn declarations(cores: &[CoreModule]) -> Self {
         Self {
-            preserve_calls: false,
-            functions: BTreeMap::new(),
-            receivers: super::super::application::mutable_receivers::receiver_targets(cores),
-            conformances: collect_conformances(cores),
             nominal_types: nominal_types::nominal_type_templates(cores),
+            ..Self::default()
         }
+    }
+
+    pub(super) fn with_dispatch(mut self, cores: &[CoreModule]) -> Self {
+        self.receivers = super::super::application::mutable_receivers::receiver_targets(cores);
+        self.conformances = collect_conformances(cores);
+        self
     }
 
     pub(super) fn receiver_callable(

@@ -1,14 +1,13 @@
 //! Contextual type inference used while resolving mutable receiver calls.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 use crate::support::js_binding_registry::{IndexedReceiverLookup, RecordFieldBound, RecordKeys};
 use crate::support::record_property_projection::{
     has_named_property, overlapping_property_types, ProjectionField,
 };
 use crate::terlan_typeck::{
-    core_type_from_text, CoreEffectSet, CoreExpr, CoreFunction, CoreIntrinsicCall, CoreIntrinsicId,
-    CoreModule, CoreType,
+    core_type_from_text, CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreType,
 };
 
 use super::super::super::generic_specialization::{
@@ -21,57 +20,84 @@ use super::{
     ReceiverTarget, ReceiverTargets,
 };
 
-/// Keep callable identity even when its result still depends on the callee's
-/// parameters. Only a concrete result can supply receiver evidence before
-/// specialization. Otherwise the next resolution pass sees the instantiated call.
-type Results = HashMap<(String, usize), Option<CoreType>>;
-
-pub(super) fn function_result(function: &CoreFunction) -> Option<CoreType> {
-    function
-        .core_return_type
-        .clone()
-        .or_else(|| core_type_from_text(&function.return_type))
-        .filter(|ty| !contains_generic_parameter(ty, &function.generic_params))
+/// Both spellings of a declaration refer to one checked result in this pass.
+/// Unresolved generic results still reserve their callable identity.
+pub(super) struct Signature<'a> {
+    pub(super) module: &'a str,
+    pub(super) name: &'a str,
+    pub(super) arity: usize,
+    pub(super) checked: Option<&'a CoreType>,
+    pub(super) spelling: &'a str,
+    pub(super) parameters: &'a [String],
+    pub(super) concrete: OnceLock<bool>,
+    pub(super) parsed: OnceLock<Option<Box<CoreType>>>,
 }
 
-pub(super) fn function_results(cores: &[CoreModule]) -> Results {
-    cores
-        .iter()
-        .flat_map(|core| {
-            core.functions.iter().map(move |function| {
-                (
-                    (format!("{}.{}", core.module, function.name), function.arity),
-                    function_result(function),
-                )
-            })
-        })
-        .collect()
+impl Signature<'_> {
+    fn result(&self) -> Option<&CoreType> {
+        let ty = self.checked.or_else(|| {
+            self.parsed
+                .get_or_init(|| core_type_from_text(self.spelling).map(Box::new))
+                .as_deref()
+        })?;
+        let concrete = self.parameters.is_empty()
+            || *self
+                .concrete
+                .get_or_init(|| !contains_generic_parameter(ty, self.parameters));
+        concrete.then_some(ty)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ResultIndex<'a> {
+    pub(super) declarations: Vec<Signature<'a>>,
+    qualified: OnceLock<HashMap<usize, HashMap<String, usize>>>,
 }
 
 pub(super) struct FunctionResults<'a> {
-    pub(super) qualified: &'a Results,
-    pub(super) local: Results,
+    pub(super) index: &'a ResultIndex<'a>,
+    pub(super) local: HashMap<(&'a str, usize), usize>,
 }
 
 impl FunctionResults<'_> {
-    pub(super) fn get(&self, key: &(String, usize)) -> Option<&CoreType> {
-        self.local
-            .get(key)
-            .or_else(|| self.qualified.get(key))?
-            .as_ref()
+    fn position(&self, name: &str, arity: usize) -> Option<usize> {
+        if let Some(position) = self.local.get(&(name, arity)) {
+            return Some(*position);
+        }
+        // An unqualified miss cannot be a qualified declaration. Most
+        // post-specialization scans never need to materialize this index.
+        if !name.contains('.') {
+            return None;
+        }
+        let qualified = self.index.qualified.get_or_init(|| {
+            let mut names = HashMap::<usize, HashMap<String, usize>>::new();
+            for (position, decl) in self.index.declarations.iter().enumerate() {
+                names
+                    .entry(decl.arity)
+                    .or_default()
+                    .insert(format!("{}.{}", decl.module, decl.name), position);
+            }
+            names
+        });
+        qualified.get(&arity)?.get(name).copied()
     }
 
-    pub(super) fn contains_key(&self, key: &(String, usize)) -> bool {
-        self.local.contains_key(key) || self.qualified.contains_key(key)
+    pub(super) fn get(&self, name: &str, arity: usize) -> Option<&CoreType> {
+        self.index.declarations[self.position(name, arity)?].result()
+    }
+
+    pub(super) fn contains(&self, name: &str, arity: usize) -> bool {
+        self.position(name, arity).is_some()
     }
 }
 
 #[cfg(test)]
 impl FunctionResults<'static> {
     pub(super) fn empty() -> Self {
-        static EMPTY: std::sync::LazyLock<Results> = std::sync::LazyLock::new(HashMap::new);
+        static EMPTY: std::sync::LazyLock<ResultIndex> =
+            std::sync::LazyLock::new(ResultIndex::default);
         Self {
-            qualified: &EMPTY,
+            index: &EMPTY,
             local: HashMap::new(),
         }
     }
@@ -139,7 +165,7 @@ pub(super) fn infer_core_type(
                 module,
             };
             specialized_call_result(function, args, type_args, &context)
-                .or_else(|| functions.get(&(function.clone(), args.len())).cloned())
+                .or_else(|| functions.get(function, args.len()).cloned())
         }
         CoreExpr::FunctionCall { callee, args } => {
             let callable = infer_core_type(callee, variables, functions, targets, types, module)?;
@@ -160,7 +186,7 @@ pub(super) fn infer_core_type(
                 module,
             };
             specialized_call_result(&qualified, args, type_args, &context)
-                .or_else(|| functions.get(&(qualified, args.len())).cloned())
+                .or_else(|| functions.get(&qualified, args.len()).cloned())
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
         CoreExpr::List(items) => {
@@ -194,20 +220,7 @@ pub(super) fn infer_core_type(
             for binding in bindings {
                 let binding_type =
                     infer_core_type(&binding.value, &locals, functions, targets, types, module);
-                for name in
-                    super::super::super::expression::free_variable_analysis::pattern_bound_names(
-                        &binding.pattern,
-                    )
-                {
-                    locals.remove(&name);
-                }
-                if let Some(binding_type) = binding_type {
-                    super::super::super::generic_specialization::bind_pattern_types(
-                        &binding.pattern,
-                        &binding_type,
-                        &mut locals,
-                    );
-                }
+                super::replace_binding_type(&binding.pattern, binding_type.as_ref(), &mut locals);
             }
             infer_core_type(body, &locals, functions, targets, types, module)
         }
@@ -220,13 +233,7 @@ pub(super) fn infer_core_type(
                     .map(|ty| super::case_pattern_type(&ty, types));
             common_branch_type(clauses.iter().map(|clause| {
                 let mut locals = variables.clone();
-                if let Some(ty) = &pattern_type {
-                    super::super::super::generic_specialization::bind_pattern_types(
-                        &clause.pattern,
-                        ty,
-                        &mut locals,
-                    );
-                }
+                super::replace_binding_type(&clause.pattern, pattern_type.as_ref(), &mut locals);
                 infer_core_type(&clause.body, &locals, functions, targets, types, module)
             }))
         }
@@ -798,4 +805,77 @@ fn common_branch_type(types: impl Iterator<Item = Option<CoreType>>) -> Option<C
         return None;
     }
     Some(common)
+}
+
+#[test]
+fn receiver_results_share_checked_and_parsed_types_per_pass() {
+    let checked = CoreType::List(Box::new(CoreType::String));
+    let generic = CoreType::Named("T".into());
+    let params = ["T".to_string()];
+    let index = ResultIndex {
+        declarations: vec![
+            Signature {
+                module: "app.Api",
+                name: "read",
+                arity: 1,
+                checked: Some(&checked),
+                spelling: "Bool",
+                parameters: &[],
+                concrete: Default::default(),
+                parsed: Default::default(),
+            },
+            Signature {
+                module: "app.Api",
+                name: "read",
+                arity: 2,
+                checked: None,
+                spelling: "Bool",
+                parameters: &[],
+                concrete: Default::default(),
+                parsed: Default::default(),
+            },
+            Signature {
+                module: "app.Other",
+                name: "read",
+                arity: 1,
+                checked: Some(&generic),
+                spelling: "String",
+                parameters: &params,
+                concrete: Default::default(),
+                parsed: Default::default(),
+            },
+        ],
+        ..Default::default()
+    };
+    let results = FunctionResults {
+        index: &index,
+        local: HashMap::from([(("read", 1), 0), (("read", 2), 1)]),
+    };
+    assert!(results.contains("read", 1));
+    assert!(!results.contains("missing", 1));
+    assert!(index.qualified.get().is_none());
+    assert!(index
+        .declarations
+        .iter()
+        .all(|entry| entry.concrete.get().is_none() && entry.parsed.get().is_none()));
+    assert!(std::ptr::eq(results.get("read", 1).unwrap(), &checked));
+    assert!(index.qualified.get().is_none());
+    assert!(std::ptr::eq(
+        results.get("app.Api.read", 1).unwrap(),
+        &checked
+    ));
+    let parsed = results.get("read", 2).unwrap();
+    assert_eq!(parsed, &CoreType::Bool);
+    assert!(std::ptr::eq(
+        results.get("app.Api.read", 2).unwrap(),
+        parsed
+    ));
+    assert!(!results.contains("app.Api.read", 3));
+    let shadow = FunctionResults {
+        index: &index,
+        local: HashMap::from([(("app.Api.read", 1), 2)]),
+    };
+    assert!(shadow.contains("app.Api.read", 1));
+    assert!(shadow.get("app.Api.read", 1).is_none());
+    assert!(matches!(index.declarations[2].concrete.get(), Some(false)));
 }

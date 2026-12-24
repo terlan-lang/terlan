@@ -502,9 +502,18 @@ pub(super) fn contains_process_yield(expr: &CoreExpr) -> bool {
 }
 
 pub(super) fn expr_is_native_control(expr: &CoreExpr) -> bool {
-    if expr_is_scalar(expr) {
-        return true;
-    }
+    expr_is_scalar(expr) || non_scalar_control(expr)
+}
+
+/// Bindings and scrutinees share the same admission rule. A case may also
+/// suspend, so decide eligibility before recursing into the operand once.
+fn control_operand(expr: &CoreExpr) -> bool {
+    expr_is_scalar(expr)
+        || ((structured_case::contains_case(expr) || contains_process_yield(expr))
+            && non_scalar_control(expr))
+}
+
+fn non_scalar_control(expr: &CoreExpr) -> bool {
     if process_transition(expr)
         .is_some_and(|(_, arguments, _)| arguments.iter().all(expr_is_scalar))
     {
@@ -523,27 +532,20 @@ pub(super) fn expr_is_native_control(expr: &CoreExpr) -> bool {
             !bindings.is_empty()
                 && bindings.iter().all(|binding| {
                     matches!(binding.pattern, CorePattern::Var(_))
-                        && (expr_is_scalar(&binding.value)
-                            || (contains_process_yield(&binding.value)
-                                && expr_is_native_control(&binding.value))
-                            || (structured_case::contains_case(&binding.value)
-                                && expr_is_native_control(&binding.value)))
+                        && control_operand(&binding.value)
                 })
                 && expr_is_native_control(body)
         }
         CoreExpr::If { clauses } => {
             !clauses.is_empty()
                 && clauses.iter().all(|clause| {
-                    expr_is_native_clause_condition(&clause.condition, &clause.body)
+                    expr_is_native_clause_condition(&clause.condition)
                         && expr_is_native_control(&clause.body)
                 })
         }
         CoreExpr::Case { scrutinee, clauses } => {
             !clauses.is_empty()
-                && (expr_is_scalar(scrutinee)
-                    || (contains_process_yield(scrutinee) && expr_is_native_control(scrutinee))
-                    || (structured_case::contains_case(scrutinee)
-                        && expr_is_native_control(scrutinee)))
+                && control_operand(scrutinee)
                 && clauses.iter().all(|clause| {
                     clause.guard.as_ref().is_none_or(expr_is_native_condition)
                         && expr_is_native_control(&clause.body)
@@ -642,18 +644,19 @@ fn expr_is_native_condition(expr: &CoreExpr) -> bool {
 }
 
 fn expr_is_native_condition_at_depth(expr: &CoreExpr, depth: usize) -> bool {
-    if expr_is_scalar(expr) {
-        return true;
-    }
+    expr_is_scalar(expr) || non_scalar_condition(expr, depth)
+}
+
+fn non_scalar_condition(expr: &CoreExpr, depth: usize) -> bool {
     // Case normalization hoists eager operands into lets and preserves Boolean
     // short-circuiting with if expressions. All three shapes use the structured
     // lowerer's lexical matcher; a normalized condition remains executable.
     if matches!(
         expr,
         CoreExpr::Case { .. } | CoreExpr::Let { .. } | CoreExpr::If { .. }
-    ) && structured_case::contains_case(expr)
-        && depth < MAX_NATIVE_CONDITION_COMPOSITION_DEPTH
-        && expr_is_native_control(expr)
+    ) && depth < MAX_NATIVE_CONDITION_COMPOSITION_DEPTH
+        && structured_case::contains_case(expr)
+        && non_scalar_control(expr)
     {
         return true;
     }
@@ -674,7 +677,7 @@ fn expr_is_native_condition_at_depth(expr: &CoreExpr, depth: usize) -> bool {
     )
 }
 
-fn expr_is_native_clause_condition(condition: &CoreExpr, body: &CoreExpr) -> bool {
+fn expr_is_native_clause_condition(condition: &CoreExpr) -> bool {
     if expr_is_scalar(condition) {
         return true;
     }
@@ -685,10 +688,11 @@ fn expr_is_native_clause_condition(condition: &CoreExpr, body: &CoreExpr) -> boo
     } = condition
     {
         if operator == "or" && expr_is_scalar(left) && expr_is_native_condition(right) {
-            return expr_is_native_control(body);
+            // The enclosing clause checks its body for every accepted condition.
+            return true;
         }
     }
-    expr_is_native_condition(condition)
+    non_scalar_condition(condition, 0)
 }
 
 #[cfg(test)]

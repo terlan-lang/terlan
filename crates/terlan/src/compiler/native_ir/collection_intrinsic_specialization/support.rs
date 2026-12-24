@@ -169,19 +169,7 @@ pub(super) fn refine_mutating_receiver(
     }
 }
 
-/// Unknown rebinding types invalidate earlier witnesses until instantiation.
-pub(super) fn replace_binding_type(
-    pattern: &CorePattern,
-    ty: Option<&CoreType>,
-    variables: &mut HashMap<String, CoreType>,
-) {
-    for name in super::super::expression::free_variable_analysis::pattern_bound_names(pattern) {
-        variables.remove(&name);
-    }
-    if let Some(ty) = ty {
-        bind_pattern(pattern, ty, variables);
-    }
-}
+pub(super) use super::super::generic_specialization::replace_binding_type;
 
 /// A checked List[Never] can contain no values. Materialize its empty value at
 /// each read so independent consumers can supply independent concrete schemas.
@@ -386,78 +374,6 @@ pub(super) fn preserve_list_operands(
                 specialize_expected_collection_new(argument, ty, functions, module);
             }
         }
-    }
-}
-
-pub(super) fn visit_children(
-    expr: &mut CoreExpr,
-    variables: &HashMap<String, CoreType>,
-    functions: &FunctionTypes,
-    module: &str,
-) {
-    let mut visit = |expr: &mut CoreExpr| {
-        specialize_expr(expr, variables, functions, module);
-    };
-    match expr {
-        CoreExpr::Tuple(items) | CoreExpr::Array(items) => items.iter_mut().for_each(&mut visit),
-        CoreExpr::Index { base, index } => {
-            visit(base);
-            visit(index);
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            visit(expr);
-            generators
-                .iter_mut()
-                .for_each(|generator| visit(&mut generator.source));
-            guards.iter_mut().for_each(&mut visit);
-        }
-        CoreExpr::Map(fields) => fields.iter_mut().for_each(|field| visit(&mut field.value)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields.iter_mut().for_each(|field| visit(&mut field.value));
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            visit(base);
-            fields.iter_mut().for_each(|field| visit(&mut field.value));
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => visit(base),
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter_mut().for_each(&mut visit);
-            visit(record);
-        }
-        CoreExpr::ConstructorCall { args, .. } => args.iter_mut().for_each(&mut visit),
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            visit(receiver);
-            args.iter_mut().for_each(&mut visit);
-        }
-        CoreExpr::FunctionCall { callee, args } => {
-            visit(callee);
-            args.iter_mut().for_each(&mut visit);
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters.iter_mut().for_each(&mut visit),
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            visit(body);
-            for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                if let Some(guard) = clause.guard.as_mut() {
-                    visit(guard);
-                }
-                visit(&mut clause.body);
-            }
-            if let Some(after) = after_clause {
-                visit(&mut after.trigger);
-                visit(&mut after.body);
-            }
-        }
-        _ => {}
     }
 }
 

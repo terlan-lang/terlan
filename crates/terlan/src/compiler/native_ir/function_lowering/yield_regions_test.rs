@@ -553,3 +553,52 @@ fn record_fields_keep_order_and_identity_across_a_transition() {
         assert_eq!(second.source_span, Some(Span::new(20, 22)));
     }
 }
+
+#[test]
+fn nested_rejected_scrutinees_with_yields_stay_rejected() {
+    let clause = |body| CoreCaseClause {
+        binding_success: false,
+        pattern: CorePattern::Wildcard,
+        guard: None,
+        body,
+    };
+    let wrap = |value| CoreExpr::Case {
+        scrutinee: Box::new(value),
+        clauses: vec![clause(CoreExpr::Int(1))],
+    };
+    // Direct calls with scalar arguments pass shape admission. Resolution
+    // must have eliminated ordinary remote calls before this point.
+    let unsupported = CoreExpr::RemoteCall {
+        module: "provider.Remote".into(),
+        function: "unresolved".into(),
+        type_args: vec![],
+        args: vec![],
+    };
+    let direct = CoreExpr::Call {
+        function: "resolved".into(),
+        type_args: vec![],
+        args: vec![],
+    };
+    for (body, expected) in [
+        (unsupported, false),
+        (direct, true),
+        (CoreExpr::Atom("Unit".into()), true),
+    ] {
+        let mut expression = CoreExpr::Case {
+            scrutinee: Box::new(CoreExpr::Var("flag".into())),
+            clauses: vec![
+                CoreCaseClause {
+                    pattern: CorePattern::Atom("true".into()),
+                    ..clause(native_operation(Span::new(8, 12)))
+                },
+                clause(body),
+            ],
+        };
+        assert!(super::contains_process_yield(&expression));
+        assert!(super::structured_case::contains_case(&expression));
+        for _ in 0..18 {
+            expression = wrap(expression);
+        }
+        assert_eq!(super::expr_is_native_control(&expression), expected);
+    }
+}

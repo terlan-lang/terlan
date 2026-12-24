@@ -153,8 +153,7 @@ pub(super) fn specialize_higher_order_helpers_with_budget(
 impl HigherOrderSpecializer<'_> {
     /// Extends the current lexical scope with every name in a pattern.
     fn bind_pattern(&mut self, pattern: &CorePattern) {
-        self.locals
-            .extend(super::expression::free_variable_analysis::pattern_bound_names(pattern));
+        super::expression::free_variable_analysis::bind_pattern(pattern, &mut self.locals);
     }
 
     /// Rewrites one expression and recursively specializes helper calls.
@@ -536,24 +535,28 @@ fn helper_shape_error(function: &CoreFunction) -> String {
 /// specializer. The generated clone can call itself with the same closure ABI.
 fn forwards_recursive_callbacks(helper: &CoreFunction) -> bool {
     let mut recursive = false;
-    let mut forwarded = true;
     for clause in &helper.clauses {
         let Some(body) = &clause.body.core_expr else {
             continue;
         };
-        super::application::dynamic_targets::walk_expressions(body, &mut |expr| {
-            if let CoreExpr::Call { function, args, .. } = expr {
-                if *function == helper.name && args.len() == helper.arity {
-                    recursive = true;
-                    forwarded &= helper.params.iter().zip(args).all(|(param, argument)| {
-                        !function_parameter_arity_is_some(param)
-                            || matches!(argument, CoreExpr::Var(name) if *name == param.name)
-                    });
-                }
+        let changed = super::application_calls::any_expression(body, &mut |expr| {
+            let CoreExpr::Call { function, args, .. } = expr else {
+                return false;
+            };
+            if *function != helper.name || args.len() != helper.arity {
+                return false;
             }
+            recursive = true;
+            helper.params.iter().zip(args).any(|(param, argument)| {
+                function_parameter_arity_is_some(param)
+                    && !matches!(argument, CoreExpr::Var(name) if *name == param.name)
+            })
         });
+        if changed {
+            return false;
+        }
     }
-    recursive && forwarded
+    recursive
 }
 
 /// Reports whether one function accepts at least one function value.

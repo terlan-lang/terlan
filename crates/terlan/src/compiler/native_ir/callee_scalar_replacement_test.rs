@@ -262,3 +262,31 @@ fn a_local_projection_rewrite_keeps_external_specializations_linked() {
         .iter()
         .any(|f| f.name == "sum_pair" && !f.public));
 }
+
+#[test]
+fn projection_rewrites_refresh_callers_in_either_declaration_order() {
+    let helper = "through(pair: Pair): Int -> sum_pair(Pair(pair.left, pair.right)).\n";
+    let entry = "pub via(): Int -> through(Pair(20, 22)).\n";
+    for before in [true, false] {
+        let source = if before {
+            projection_source().replace("sum_pair(pair:", &format!("{helper}sum_pair(pair:"))
+        } else {
+            format!("{}{helper}", projection_source())
+        };
+        let mut core = checked_core(&(source + entry));
+        specialize_projection_callees(std::slice::from_mut(&mut core)).unwrap();
+        assert!(!core
+            .functions
+            .iter()
+            .any(|f| matches!(f.name.as_str(), "through" | "sum_pair")));
+        let via = core.functions.iter().find(|f| f.name == "via").unwrap();
+        let body = via.clauses[0].body.core_expr.as_ref().unwrap();
+        assert!(!super::application_calls::any_expression(
+            body,
+            &mut |expr| {
+                matches!(expr, crate::terlan_typeck::CoreExpr::Call { function, .. }
+                if matches!(function.as_str(), "through" | "sum_pair"))
+            }
+        ));
+    }
+}

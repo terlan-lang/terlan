@@ -5,7 +5,10 @@ use std::{
     sync::Arc,
 };
 
-use crate::terlan_typeck::{core_type_from_text, CoreExpr, CoreModule, CorePattern, CoreType};
+use super::super::generic_specialization::replace_binding_type;
+use crate::terlan_typeck::{
+    core_type_from_text, CoreCaseClause, CoreExpr, CoreModule, CorePattern, CoreType,
+};
 
 #[path = "mutable_receivers/type_match.rs"]
 mod type_match;
@@ -13,8 +16,8 @@ pub(in crate::compiler::native_ir::application) use type_match::receiver_types_m
 #[path = "mutable_receivers/type_inference.rs"]
 mod type_inference;
 use type_inference::{
-    constrained_receiver_intrinsic, function_results, indexed_receiver_type_arguments,
-    infer_core_type, literal_result_receiver_intrinsic, FunctionResults,
+    constrained_receiver_intrinsic, indexed_receiver_type_arguments, infer_core_type,
+    literal_result_receiver_intrinsic, FunctionResults, ResultIndex, Signature,
 };
 #[path = "mutable_receivers/target_selection.rs"]
 mod target_selection;
@@ -71,28 +74,53 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
         .filter(|(_, candidates)| candidates.iter().any(|target| target.mutable))
         .map(|((name, arity), _)| (name.as_str(), *arity))
         .collect::<HashSet<_>>();
-    let qualified_results = function_results(cores);
+    // Split immutable signatures from mutable bodies. Later specialization
+    // may change either, so the index lives for exactly one resolution pass.
+    let mut index = ResultIndex::default();
+    index
+        .declarations
+        .reserve(cores.iter().map(|core| core.functions.len()).sum());
+    let mut modules = Vec::with_capacity(cores.len());
+    for core in cores {
+        let module = core.module.as_str();
+        let mut local = HashMap::with_capacity(core.functions.len());
+        let mut bodies = Vec::with_capacity(core.functions.len());
+        for function in &mut core.functions {
+            local.insert(
+                (function.name.as_str(), function.arity),
+                index.declarations.len(),
+            );
+            index.declarations.push(Signature {
+                module,
+                name: &function.name,
+                arity: function.arity,
+                checked: function.core_return_type.as_ref(),
+                spelling: &function.return_type,
+                parameters: &function.generic_params,
+                concrete: Default::default(),
+                parsed: Default::default(),
+            });
+            bodies.push((
+                &function.params,
+                function.receiver_command,
+                &mut function.clauses,
+            ));
+        }
+        modules.push((module, local, bodies));
+    }
     let mut visited = 0;
     let mut resolved = 0;
-    for core in cores {
-        let mut local_results = HashMap::new();
-        for function in &core.functions {
-            local_results.insert(
-                (function.name.clone(), function.arity),
-                type_inference::function_result(function),
-            );
-        }
+    for (module, local, bodies) in modules {
         let results = FunctionResults {
-            qualified: &qualified_results,
-            local: local_results,
+            index: &index,
+            local,
         };
-        let module = core.module.clone();
-        for function in &mut core.functions {
+        for (params, command, clauses) in bodies {
             let variables = std::cell::OnceCell::new();
-            for clause in &mut function.clauses {
+            for clause in clauses {
                 // A command implementation returns the next receiver internally,
                 // including when it delegates its final update to another method.
-                let body_use = if function.receiver_command {
+                let body_use = if command {
                     ResultUse::WriteBack
                 } else {
                     ResultUse::Value
@@ -112,15 +140,14 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
                     }
                     resolved += 1;
                     let variables = variables.get_or_init(|| {
-                        function
-                            .params
+                        params
                             .iter()
                             .filter_map(|parameter| {
                                 Some((parameter.name.clone(), parameter.core_ty.clone()?))
                             })
                             .collect::<HashMap<_, _>>()
                     });
-                    resolve_result(expr, &module, variables, &results, &targets, &types, usage)?;
+                    resolve_result(expr, module, variables, &results, &targets, &types, usage)?;
                 }
             }
         }
@@ -141,32 +168,27 @@ fn needs_resolution(
     functions: &FunctionResults<'_>,
     mutable: &HashSet<(&str, usize)>,
 ) -> bool {
-    let mut needed = false;
-    super::dynamic_targets::walk_expressions(expr, &mut |item| {
-        needed = needed
-            || match item {
-                CoreExpr::MutableReceiverCall { .. } => true,
-                CoreExpr::RemoteCall {
-                    module,
-                    function,
-                    args,
-                    ..
-                } => module == "__receiver__" || mutable.contains(&(function.as_str(), args.len())),
-                CoreExpr::Call { function, args, .. } if !args.is_empty() => {
-                    match function.rsplit_once('.') {
-                        Some((owner, method)) => {
-                            owner == "__receiver__" || mutable.contains(&(method, args.len()))
-                        }
-                        None => {
-                            mutable.contains(&(function.as_str(), args.len()))
-                                || !functions.contains_key(&(function.clone(), args.len()))
-                        }
-                    }
+    super::super::application_calls::any_expression(expr, &mut |item| match item {
+        CoreExpr::MutableReceiverCall { .. } => true,
+        CoreExpr::RemoteCall {
+            module,
+            function,
+            args,
+            ..
+        } => module == "__receiver__" || mutable.contains(&(function.as_str(), args.len())),
+        CoreExpr::Call { function, args, .. } if !args.is_empty() => {
+            match function.rsplit_once('.') {
+                Some((owner, method)) => {
+                    owner == "__receiver__" || mutable.contains(&(method, args.len()))
                 }
-                _ => false,
-            };
-    });
-    needed
+                None => {
+                    mutable.contains(&(function.as_str(), args.len()))
+                        || !functions.contains(function, args.len())
+                }
+            }
+        }
+        _ => false,
+    })
 }
 
 fn nominal_types(cores: &[CoreModule]) -> NominalTypes {
@@ -263,6 +285,19 @@ fn resolve_result(
 ) -> super::super::NativeIrResult<()> {
     let tail = |expr: &mut CoreExpr, locals: &HashMap<String, CoreType>| {
         resolve_result(expr, module, locals, functions, targets, types, result_use)
+    };
+    let resolve_arms = |clauses: &mut [CoreCaseClause],
+                        subject: Option<&CoreType>|
+     -> super::super::NativeIrResult<()> {
+        for clause in clauses {
+            let mut locals = variables.clone();
+            replace_binding_type(&clause.pattern, subject, &mut locals);
+            if let Some(guard) = &mut clause.guard {
+                resolve_expr(guard, module, &locals, functions, targets, types)?;
+            }
+            tail(&mut clause.body, &locals)?;
+        }
+        Ok(())
     };
     match expr {
         CoreExpr::MutableReceiverCall {
@@ -556,18 +591,7 @@ fn resolve_result(
                 }
                 let binding_type =
                     infer_core_type(&binding.value, &locals, functions, targets, types, module);
-                for name in super::super::expression::free_variable_analysis::pattern_bound_names(
-                    &binding.pattern,
-                ) {
-                    locals.remove(&name);
-                }
-                if let Some(binding_type) = binding_type {
-                    super::super::generic_specialization::bind_pattern_types(
-                        &binding.pattern,
-                        &binding_type,
-                        &mut locals,
-                    );
-                }
+                replace_binding_type(&binding.pattern, binding_type.as_ref(), &mut locals);
                 rewritten.push(binding);
             }
             *bindings = rewritten;
@@ -585,7 +609,7 @@ fn resolve_result(
             // Inferring its first argument can traverse an entire producer tree.
             if function.contains('.')
                 || local_callback(variables, function, args.len())
-                || functions.contains_key(&(function.clone(), args.len()))
+                || functions.contains(function, args.len())
             {
                 result_use.project_qualified(expr, targets);
                 return Ok(());
@@ -706,23 +730,9 @@ fn resolve_result(
         }
         CoreExpr::Case { scrutinee, clauses } => {
             resolve_expr(scrutinee, module, variables, functions, targets, types)?;
-            let scrutinee_type =
-                infer_core_type(scrutinee, variables, functions, targets, types, module);
-            for clause in clauses {
-                let mut locals = variables.clone();
-                if let Some(scrutinee_type) = &scrutinee_type {
-                    let pattern_type = case_pattern_type(scrutinee_type, types);
-                    super::super::generic_specialization::bind_pattern_types(
-                        &clause.pattern,
-                        &pattern_type,
-                        &mut locals,
-                    );
-                }
-                if let Some(guard) = &mut clause.guard {
-                    resolve_expr(guard, module, &locals, functions, targets, types)?;
-                }
-                tail(&mut clause.body, &locals)?;
-            }
+            let ty = infer_core_type(scrutinee, variables, functions, targets, types, module)
+                .map(|ty| case_pattern_type(&ty, types));
+            resolve_arms(clauses, ty.as_ref())?;
         }
         CoreExpr::Try {
             body,
@@ -730,16 +740,18 @@ fn resolve_result(
             catch_clauses,
             after_clause,
         } => {
-            if of_clauses.is_empty() {
+            let protected = if of_clauses.is_empty() {
                 tail(body, variables)?;
+                None
             } else {
                 resolve_expr(body, module, variables, functions, targets, types)?;
-            }
-            for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                if let Some(guard) = &mut clause.guard {
-                    resolve_expr(guard, module, variables, functions, targets, types)?;
-                }
-                tail(&mut clause.body, variables)?;
+                infer_core_type(body, variables, functions, targets, types, module)
+                    .map(|ty| case_pattern_type(&ty, types))
+            };
+            for (clauses, subject) in
+                CoreType::try_subjects(of_clauses, catch_clauses, protected.as_ref())
+            {
+                resolve_arms(clauses, subject)?;
             }
             if let Some(after) = after_clause {
                 resolve_expr(
@@ -765,20 +777,34 @@ fn resolve_result(
             guards,
             ..
         } => {
-            resolve_expr(expr, module, variables, functions, targets, types)?;
+            let mut locals = variables.clone();
             for generator in generators {
                 resolve_expr(
                     &mut generator.source,
                     module,
-                    variables,
+                    &locals,
                     functions,
                     targets,
                     types,
                 )?;
+                let source = infer_core_type(
+                    &generator.source,
+                    &locals,
+                    functions,
+                    targets,
+                    types,
+                    module,
+                );
+                super::super::collection_intrinsic_specialization::bind_generator(
+                    &generator.pattern,
+                    source.as_ref(),
+                    &mut locals,
+                );
             }
             for guard in guards {
-                resolve_expr(guard, module, variables, functions, targets, types)?;
+                resolve_expr(guard, module, &locals, functions, targets, types)?;
             }
+            resolve_expr(expr, module, &locals, functions, targets, types)?;
         }
         CoreExpr::SqlQuery { parameters, .. } => {
             for parameter in parameters {

@@ -1,6 +1,10 @@
 //! Interprocedural scalar replacement for private projection-only helpers.
 
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreLetBinding, CoreModule, CorePattern};
+use std::collections::HashSet;
+
+use crate::terlan_typeck::{
+    visit_core_expr_children_mut, CoreExpr, CoreFunction, CoreLetBinding, CoreModule, CorePattern,
+};
 
 use super::native_type;
 
@@ -20,34 +24,26 @@ pub(super) fn specialize_projection_callees_with_budget(
     // Later helpers can themselves contain previously expanded calls.
     let mut ordinal = 0_u64;
     for core in cores {
+        let mut candidates = core
+            .functions
+            .iter()
+            .map(|function| projection_callee(function, &core.module).map(Box::new))
+            .collect::<Vec<_>>();
+        if candidates.iter().all(Option::is_none) {
+            continue;
+        }
+        // Only rewritten callers can change eligibility or introduce new uses.
+        // Keep the original declaration order for budgeting and fresh locals.
+        let mut uses = core
+            .functions
+            .iter()
+            .map(ProjectionUses::collect)
+            .collect::<Vec<_>>();
         loop {
-            let candidates = core
-                .functions
-                .iter()
-                .filter_map(|function| projection_callee(function, &core.module))
-                .collect::<Vec<_>>();
-            if candidates.is_empty() {
-                break;
-            }
-            // Rewriting direct calls cannot replace a function stored as a
-            // value. Count only free reads so a shadowing variable does not
-            // keep an otherwise removable helper alive.
-            let mut referenced = std::collections::HashSet::new();
-            for function in &core.functions {
-                for clause in &function.clauses {
-                    let guard = clause.guard.as_ref().and_then(|g| g.core_expr.as_ref());
-                    for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
-                        referenced.extend(super::expression::free_clause_variables(
-                            function, clause, expr,
-                        ));
-                    }
-                }
-            }
             let mut applied = false;
-            for candidate in candidates {
-                if external.contains(&candidate.qualified_function, 1)
-                    || referenced.contains(&candidate.function)
-                    || referenced.contains(&candidate.qualified_function)
+            for candidate in candidates.iter().flatten() {
+                if external.contains(&candidate.qualified_function, candidate.arity)
+                    || uses.iter().any(|usage| usage.escapes(candidate))
                 {
                     continue;
                 }
@@ -57,7 +53,7 @@ pub(super) fn specialize_projection_callees_with_budget(
                 let mut call_count = 0_usize;
                 let mut valid = true;
                 for (index, original) in core.functions.iter().enumerate() {
-                    if !function_uses_callee(original, &candidate) {
+                    if !uses[index].calls(candidate) {
                         continue;
                     }
                     let mut function = original.clone();
@@ -66,11 +62,11 @@ pub(super) fn specialize_projection_callees_with_budget(
                         if let Some(guard) = &mut clause.guard {
                             if let Some(expr) = &mut guard.core_expr {
                                 valid &=
-                                    rewrite_calls(expr, &candidate, &mut ordinal, &mut call_count);
+                                    rewrite_calls(expr, candidate, &mut ordinal, &mut call_count);
                             }
                         }
                         if let Some(expr) = &mut clause.body.core_expr {
-                            valid &= rewrite_calls(expr, &candidate, &mut ordinal, &mut call_count);
+                            valid &= rewrite_calls(expr, candidate, &mut ordinal, &mut call_count);
                         }
                     }
                     // A cloned receiver can call a private helper in its source
@@ -88,11 +84,15 @@ pub(super) fn specialize_projection_callees_with_budget(
                         valid = false;
                         break;
                     }
-                    if !valid || function_uses_callee(&function, &candidate) {
+                    if !valid {
+                        break;
+                    }
+                    let updated = ProjectionUses::collect(&function);
+                    if updated.calls(candidate) {
                         valid = false;
                         break;
                     }
-                    rewritten.push((index, function));
+                    rewritten.push((index, function, updated));
                 }
                 if !valid || call_count == 0 {
                     continue;
@@ -102,12 +102,20 @@ pub(super) fn specialize_projection_callees_with_budget(
                     &core.module,
                     call_count,
                 )?;
-                for (index, function) in rewritten {
+                let removed = (candidate.function.clone(), candidate.arity);
+                for (index, function, updated) in rewritten {
+                    candidates[index] = projection_callee(&function, &core.module).map(Box::new);
+                    uses[index] = updated;
                     core.functions[index] = function;
                 }
-                core.functions.retain(|function| {
-                    function.name != candidate.function || function.arity != candidate.arity
-                });
+                for index in (0..core.functions.len()).rev() {
+                    let function = &core.functions[index];
+                    if function.name == removed.0 && function.arity == removed.1 {
+                        core.functions.remove(index);
+                        candidates.remove(index);
+                        uses.remove(index);
+                    }
+                }
                 applied = true;
                 break;
             }
@@ -174,16 +182,11 @@ fn projection_callee(function: &CoreFunction, module: &str) -> Option<Projection
         .source
         .as_ref()
         .map_or(module, |s| s.module.as_str());
-    let mut calls_origin = false;
-    if origin != module {
-        super::application::dynamic_targets::walk_expressions(body, &mut |expr| {
-            if let CoreExpr::Call { function, .. } = expr {
-                calls_origin |= function
-                    .rsplit_once('.')
-                    .is_some_and(|(provider, _)| provider == origin);
-            }
+    let calls_origin = origin != module
+        && super::application_calls::any_expression(body, &mut |expr| {
+            matches!(expr, CoreExpr::Call { function, .. }
+            if function.rsplit_once('.').is_some_and(|(provider, _)| provider == origin))
         });
-    }
     Some(ProjectionCallee {
         call_origin: calls_origin.then(|| origin.to_owned()),
         function: function.name.clone(),
@@ -241,133 +244,16 @@ fn rewrite_calls(
             };
             true
         }
-        CoreExpr::Call { args, .. }
-        | CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. } => args
-            .iter_mut()
-            .all(|arg| rewrite_calls(arg, candidate, ordinal, call_count)),
-        CoreExpr::Intrinsic(call) => call
-            .args
-            .iter_mut()
-            .all(|arg| rewrite_calls(arg, candidate, ordinal, call_count)),
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter_mut()
-            .all(|item| rewrite_calls(item, candidate, ordinal, call_count)),
-        CoreExpr::Map(fields) => fields
-            .iter_mut()
-            .all(|field| rewrite_calls(&mut field.value, candidate, ordinal, call_count)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter_mut()
-                .all(|field| rewrite_calls(&mut field.value, candidate, ordinal, call_count))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            rewrite_calls(base, candidate, ordinal, call_count)
-                && fields
-                    .iter_mut()
-                    .all(|field| rewrite_calls(&mut field.value, candidate, ordinal, call_count))
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
-        } => {
-            rewrite_calls(head, candidate, ordinal, call_count)
-                && rewrite_calls(tail, candidate, ordinal, call_count)
-        }
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. }
-        | CoreExpr::Lam { body: base, .. } => rewrite_calls(base, candidate, ordinal, call_count),
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            rewrite_calls(expr, candidate, ordinal, call_count)
-                && generators.iter_mut().all(|generator| {
-                    rewrite_calls(&mut generator.source, candidate, ordinal, call_count)
-                })
-                && guards
-                    .iter_mut()
-                    .all(|guard| rewrite_calls(guard, candidate, ordinal, call_count))
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter_mut()
-                .all(|binding| rewrite_calls(&mut binding.value, candidate, ordinal, call_count))
-                && rewrite_calls(body, candidate, ordinal, call_count)
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter_mut()
-                .all(|arg| rewrite_calls(arg, candidate, ordinal, call_count))
-                && rewrite_calls(record, candidate, ordinal, call_count)
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            rewrite_calls(receiver, candidate, ordinal, call_count)
-                && args
-                    .iter_mut()
-                    .all(|arg| rewrite_calls(arg, candidate, ordinal, call_count))
-        }
-        CoreExpr::FunctionCall { callee, args } => {
-            rewrite_calls(callee, candidate, ordinal, call_count)
-                && args
-                    .iter_mut()
-                    .all(|arg| rewrite_calls(arg, candidate, ordinal, call_count))
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter_mut()
-            .all(|parameter| rewrite_calls(parameter, candidate, ordinal, call_count)),
-        CoreExpr::Case { scrutinee, clauses } => {
-            rewrite_calls(scrutinee, candidate, ordinal, call_count)
-                && clauses.iter_mut().all(|clause| {
-                    clause
-                        .guard
-                        .as_mut()
-                        .is_none_or(|guard| rewrite_calls(guard, candidate, ordinal, call_count))
-                        && rewrite_calls(&mut clause.body, candidate, ordinal, call_count)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            rewrite_calls(body, candidate, ordinal, call_count)
-                && of_clauses
-                    .iter_mut()
-                    .chain(catch_clauses.iter_mut())
-                    .all(|clause| {
-                        clause.guard.as_mut().is_none_or(|guard| {
-                            rewrite_calls(guard, candidate, ordinal, call_count)
-                        }) && rewrite_calls(&mut clause.body, candidate, ordinal, call_count)
-                    })
-                && after_clause.as_mut().is_none_or(|after| {
-                    rewrite_calls(&mut after.trigger, candidate, ordinal, call_count)
-                        && rewrite_calls(&mut after.body, candidate, ordinal, call_count)
-                })
-        }
-        CoreExpr::If { clauses } => clauses.iter_mut().all(|clause| {
-            rewrite_calls(&mut clause.condition, candidate, ordinal, call_count)
-                && rewrite_calls(&mut clause.body, candidate, ordinal, call_count)
-        }),
         CoreExpr::RemoteFunRef {
             function, arity, ..
         } if addresses_candidate(function, candidate) && *arity == candidate.arity => false,
-        CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_)
-        | CoreExpr::RemoteFunRef { .. } => true,
+        _ => {
+            let mut valid = true;
+            visit_core_expr_children_mut(expr, &mut |child| {
+                valid = valid && rewrite_calls(child, candidate, ordinal, call_count);
+            });
+            valid
+        }
     }
 }
 
@@ -383,141 +269,46 @@ fn is_fixed_aggregate_argument(expr: &CoreExpr) -> bool {
     }
 }
 
-/// Checks each caller before staging it and again after rewriting.
-fn function_uses_callee(function: &CoreFunction, candidate: &ProjectionCallee) -> bool {
-    function.clauses.iter().any(|clause| {
-        clause
-            .guard
-            .as_ref()
-            .and_then(|guard| guard.core_expr.as_ref())
-            .is_some_and(|expr| expr_uses_callee(expr, candidate))
-            || clause
-                .body
-                .core_expr
-                .as_ref()
-                .is_some_and(|expr| expr_uses_callee(expr, candidate))
-    })
+/// A helper used as a value must keep its ABI. Calls can be rewritten, but
+/// only for unary helpers and only if no self-reference survives substitution.
+#[derive(Default)]
+struct ProjectionUses {
+    values: HashSet<String>,
+    unary: HashSet<String>,
 }
 
-/// Reports whether an expression contains a direct call or reference to a helper.
-fn expr_uses_callee(expr: &CoreExpr, candidate: &ProjectionCallee) -> bool {
-    match expr {
-        CoreExpr::Call { function, args, .. } => {
-            (addresses_candidate(function, candidate) && args.len() == candidate.arity)
-                || args.iter().any(|arg| expr_uses_callee(arg, candidate))
+impl ProjectionUses {
+    fn collect(function: &CoreFunction) -> Self {
+        let mut uses = Self::default();
+        for clause in &function.clauses {
+            let guard = clause.guard.as_ref().and_then(|g| g.core_expr.as_ref());
+            for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+                uses.values.extend(super::expression::free_clause_variables(
+                    function, clause, expr,
+                ));
+                super::application::dynamic_targets::walk_expressions(expr, &mut |node| {
+                    let name = match node {
+                        CoreExpr::Call { function, args, .. } if args.len() == 1 => function,
+                        CoreExpr::RemoteFunRef {
+                            function, arity: 1, ..
+                        } => function,
+                        _ => return,
+                    };
+                    uses.unary.insert(name.clone());
+                });
+            }
         }
-        CoreExpr::RemoteFunRef {
-            function, arity, ..
-        } => addresses_candidate(function, candidate) && *arity == candidate.arity,
-        CoreExpr::RemoteCall { args, .. } | CoreExpr::ConstructorCall { args, .. } => {
-            args.iter().any(|arg| expr_uses_callee(arg, candidate))
-        }
-        CoreExpr::Intrinsic(call) => call.args.iter().any(|arg| expr_uses_callee(arg, candidate)),
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            items.iter().any(|item| expr_uses_callee(item, candidate))
-        }
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .any(|field| expr_uses_callee(&field.value, candidate)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .any(|field| expr_uses_callee(&field.value, candidate))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            expr_uses_callee(base, candidate)
-                || fields
-                    .iter()
-                    .any(|field| expr_uses_callee(&field.value, candidate))
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
-        } => expr_uses_callee(head, candidate) || expr_uses_callee(tail, candidate),
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. }
-        | CoreExpr::Lam { body: base, .. } => expr_uses_callee(base, candidate),
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            expr_uses_callee(expr, candidate)
-                || generators
-                    .iter()
-                    .any(|generator| expr_uses_callee(&generator.source, candidate))
-                || guards
-                    .iter()
-                    .any(|guard| expr_uses_callee(guard, candidate))
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| expr_uses_callee(&binding.value, candidate))
-                || expr_uses_callee(body, candidate)
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter().any(|arg| expr_uses_callee(arg, candidate))
-                || expr_uses_callee(record, candidate)
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            expr_uses_callee(receiver, candidate)
-                || args.iter().any(|arg| expr_uses_callee(arg, candidate))
-        }
-        CoreExpr::FunctionCall { callee, args } => {
-            expr_uses_callee(callee, candidate)
-                || args.iter().any(|arg| expr_uses_callee(arg, candidate))
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .any(|parameter| expr_uses_callee(parameter, candidate)),
-        CoreExpr::Case { scrutinee, clauses } => {
-            expr_uses_callee(scrutinee, candidate)
-                || clauses.iter().any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_uses_callee(guard, candidate))
-                        || expr_uses_callee(&clause.body, candidate)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            expr_uses_callee(body, candidate)
-                || of_clauses.iter().chain(catch_clauses.iter()).any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_uses_callee(guard, candidate))
-                        || expr_uses_callee(&clause.body, candidate)
-                })
-                || after_clause.as_ref().is_some_and(|after| {
-                    expr_uses_callee(&after.trigger, candidate)
-                        || expr_uses_callee(&after.body, candidate)
-                })
-        }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            expr_uses_callee(&clause.condition, candidate)
-                || expr_uses_callee(&clause.body, candidate)
-        }),
-        CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_) => false,
+        uses
+    }
+
+    fn escapes(&self, candidate: &ProjectionCallee) -> bool {
+        self.values.contains(&candidate.function)
+            || self.values.contains(&candidate.qualified_function)
+    }
+
+    fn calls(&self, candidate: &ProjectionCallee) -> bool {
+        self.unary.contains(&candidate.function)
+            || self.unary.contains(&candidate.qualified_function)
     }
 }
 
@@ -570,10 +361,19 @@ impl ProjectionSubstitution<'_> {
                     *name = fresh.to_owned();
                 }
             }
-            CoreExpr::FieldAccess { base, .. } if matches!(base.as_ref(), CoreExpr::Var(name) if name == self.target) =>
-            {
-                self.projected = true;
-                **base = self.replacement.clone();
+            CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
+                let CoreExpr::Var(name) = base.as_mut() else {
+                    return None;
+                };
+                if name == self.target {
+                    self.projected = true;
+                    **base = self.replacement.clone();
+                } else {
+                    // An earlier helper expansion may bind an aggregate once.
+                    // Its projections follow the renamed local, and cannot
+                    // serve as evidence that the outer argument was projected.
+                    *name = self.local(name)?.to_owned();
+                }
             }
             CoreExpr::Call { function, .. }
                 if function == self.target || self.local(function).is_some() =>

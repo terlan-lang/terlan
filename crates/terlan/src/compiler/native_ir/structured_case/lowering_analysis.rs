@@ -10,32 +10,6 @@ use super::{
     StructuredCaseEnvironment,
 };
 
-pub(super) fn contains_indirect_call(expr: &CoreExpr) -> bool {
-    match expr {
-        CoreExpr::FunctionCall { .. } => true,
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| contains_indirect_call(&binding.value))
-                || contains_indirect_call(body)
-        }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            contains_indirect_call(&clause.condition) || contains_indirect_call(&clause.body)
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            contains_indirect_call(scrutinee)
-                || clauses.iter().any(|clause| {
-                    clause.guard.as_ref().is_some_and(contains_indirect_call)
-                        || contains_indirect_call(&clause.body)
-                })
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            contains_indirect_call(left) || contains_indirect_call(right)
-        }
-        _ => false,
-    }
-}
-
 impl StructuredCaseEnvironment<'_> {
     /// Carry lexical evidence and its native representation together. Native
     /// operands alone cannot resolve fields of a retained generic record.
@@ -218,16 +192,55 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
 }
 
 pub(crate) fn contains_case(expr: &CoreExpr) -> bool {
+    needs_control(expr, false)
+}
+
+/// An indirect call itself lowers plainly. Only its enclosing control flow
+/// needs the structured route to preserve lexical type information.
+pub(super) fn structured_child(expr: &CoreExpr) -> bool {
+    !matches!(expr, CoreExpr::FunctionCall { .. }) && needs_control(expr, true)
+}
+
+fn needs_control(expr: &CoreExpr, indirect: bool) -> bool {
     match expr {
         CoreExpr::Case { .. } => true,
-        CoreExpr::Let { bindings, body } => {
-            bindings.iter().any(|binding| contains_case(&binding.value)) || contains_case(body)
-        }
-        CoreExpr::If { clauses } => clauses
-            .iter()
-            .any(|clause| contains_case(&clause.condition) || contains_case(&clause.body)),
+        CoreExpr::FunctionCall { .. } => indirect,
+        // Casts pass through cases but own their callback invocation.
         CoreExpr::Cast { expr, .. } => contains_case(expr),
-        CoreExpr::BinaryOp { left, right, .. } => contains_case(left) || contains_case(right),
+        CoreExpr::Let { .. } | CoreExpr::If { .. } | CoreExpr::BinaryOp { .. } => {
+            crate::compiler::native_ir::application_calls::any_child(expr, |child| {
+                needs_control(child, indirect)
+            })
+        }
         _ => false,
     }
+}
+
+#[test]
+fn structured_routes_keep_callback_cast_boundaries() {
+    let invoke = CoreExpr::FunctionCall {
+        callee: Box::new(CoreExpr::Var("callback".into())),
+        args: vec![],
+    };
+    let cast = |expr| CoreExpr::Cast {
+        expr: Box::new(expr),
+        target_type: CoreType::Bool,
+    };
+    let branch = |body| CoreExpr::If {
+        clauses: vec![crate::terlan_typeck::CoreIfClause {
+            condition: CoreExpr::Var("flag".into()),
+            body,
+        }],
+    };
+    assert!(!structured_child(&invoke));
+    assert!(!contains_case(&branch(invoke.clone())));
+    assert!(structured_child(&branch(invoke.clone())));
+    assert!(!structured_child(&branch(cast(invoke.clone()))));
+    let case = cast(CoreExpr::Case {
+        scrutinee: Box::new(invoke),
+        clauses: vec![],
+    });
+    assert!(contains_case(&case));
+    assert!(structured_child(&branch(case.clone())));
+    assert!(!structured_child(&CoreExpr::Tuple(vec![case])));
 }

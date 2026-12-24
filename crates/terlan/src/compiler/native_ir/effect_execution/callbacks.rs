@@ -69,7 +69,7 @@ fn scan(
     templates: &Templates,
     callbacks: &mut Callbacks,
 ) -> NativeIrResult<()> {
-    use super::super::generic_specialization::{bind_pattern_types, infer_type};
+    use super::super::generic_specialization::{infer_type, replace_binding_type};
     match expr {
         CoreExpr::Let { bindings, body } => {
             let mut local = variables.clone();
@@ -83,14 +83,7 @@ fn scan(
                     callbacks,
                 )?;
                 let ty = infer_type(&binding.value, &local, templates, module);
-                for name in super::super::expression::free_variable_analysis::pattern_bound_names(
-                    &binding.pattern,
-                ) {
-                    local.remove(&name);
-                }
-                if let Some(ty) = ty {
-                    bind_pattern_types(&binding.pattern, &ty, &mut local);
-                }
+                replace_binding_type(&binding.pattern, ty.as_ref(), &mut local);
             }
             scan(body, &local, module, schema, templates, callbacks)?;
         }
@@ -101,14 +94,7 @@ fn scan(
         } => {
             let mut local = variables.clone();
             for (pattern, ty) in params.iter().zip(parameter_types) {
-                for name in
-                    super::super::expression::free_variable_analysis::pattern_bound_names(pattern)
-                {
-                    local.remove(&name);
-                }
-                if let Some(ty) = ty {
-                    bind_pattern_types(pattern, ty, &mut local);
-                }
+                replace_binding_type(pattern, ty.as_ref(), &mut local);
             }
             scan(body, &local, module, schema, templates, callbacks)?;
         }
@@ -252,18 +238,11 @@ fn scan_clauses(
 ) -> NativeIrResult<()> {
     for clause in clauses {
         let mut local = variables.clone();
-        for name in
-            super::super::expression::free_variable_analysis::pattern_bound_names(&clause.pattern)
-        {
-            local.remove(&name);
-        }
-        if let Some(ty) = matched {
-            super::super::generic_specialization::bind_pattern_types(
-                &clause.pattern,
-                ty,
-                &mut local,
-            );
-        }
+        super::super::generic_specialization::replace_binding_type(
+            &clause.pattern,
+            matched,
+            &mut local,
+        );
         if let Some(guard) = &mut clause.guard {
             scan(guard, &local, module, schema, templates, callbacks)?;
         }

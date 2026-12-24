@@ -855,8 +855,16 @@ pub(super) fn specialize_expr(
                 left_type.or(right_type)
             }
         }
-        _ => {
-            visit_children(expr, variables, functions, module);
+        CoreExpr::Try { .. } => cases::specialize_protected(expr, variables, functions, module),
+        CoreExpr::RecordUpdate { .. }
+        | CoreExpr::TemplateInstantiate { .. }
+        | CoreExpr::ConstructorChain { .. }
+        | CoreExpr::ConstructorCall { .. }
+        | CoreExpr::FunctionCall { .. }
+        | CoreExpr::SqlQuery { .. } => {
+            crate::terlan_typeck::visit_core_expr_children_mut(expr, &mut |child| {
+                specialize_expr(child, variables, functions, module);
+            });
             None
         }
     }
