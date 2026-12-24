@@ -367,6 +367,7 @@ fn rewrite_expr(
                     &selected.generic_params,
                     type_args,
                     &argument_types,
+                    aliases,
                 ));
                 if crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
                     &selected.module,
@@ -458,6 +459,7 @@ fn rewrite_expr(
                     &selected.generic_params,
                     type_args,
                     &argument_types,
+                    aliases,
                 ))
             } else {
                 let signature = returns.get(&(module.clone(), function.clone(), args.len()));

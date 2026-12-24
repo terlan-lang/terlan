@@ -390,6 +390,34 @@ pub(super) fn tagged_constructor(
     })
 }
 
+/// A branch join carries the union of the constructors actually returned.
+/// Expose the declared union and its immediate tags on both sides before
+/// inferring type arguments. Leave nested payloads and nominal owners intact.
+pub(super) fn joined_argument(
+    parameter: &CoreType,
+    argument: &CoreType,
+    aliases: &AliasBodies,
+) -> Option<(CoreType, CoreType)> {
+    let (CoreType::Apply { .. }, CoreType::Union(actual)) = (parameter, argument) else {
+        return None;
+    };
+    let CoreType::Union(expected) = expand_alias(parameter, aliases)? else {
+        return None;
+    };
+    let expose = |variants: &[CoreType]| {
+        CoreType::Union(
+            variants
+                .iter()
+                .map(|variant| match expand_alias(variant, aliases) {
+                    Some(tag @ (CoreType::Tuple(_) | CoreType::AtomLiteral(_))) => tag,
+                    _ => variant.clone(),
+                })
+                .collect(),
+        )
+    };
+    Some((expose(&expected), expose(actual)))
+}
+
 /// Expands one transparent alias application with its concrete arguments.
 pub(super) fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreType> {
     instantiate_body(ty, aliases, false)

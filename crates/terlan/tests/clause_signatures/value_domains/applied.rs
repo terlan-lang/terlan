@@ -688,3 +688,42 @@ pub unpack[T](wrapped: Map[T]): T -> wrapped.payload.
         "let answer = unpack(pack(chosen))",
     );
 }
+
+#[test]
+fn user_array_keeps_record_fields() {
+    check(
+        r#"module provider.Higher.
+pub struct Array[T] { payload: T }.
+pub pack[T](value: T): Array[T] -> Array {payload: value}.
+pub unpack[T](wrapped: Array[T]): T -> wrapped.payload.
+"#,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}
+
+#[test]
+fn user_set_keeps_record_fields() {
+    check(
+        r#"module provider.Higher.
+pub struct Set[T] { payload: T }.
+pub pack[T](value: T): Set[T] -> Set {payload: value}.
+pub unpack[T](wrapped: Set[T]): T -> wrapped.payload.
+"#,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}
+
+#[test]
+fn user_iterator_keeps_record_fields() {
+    check(
+        r#"module provider.Higher.
+pub struct Iterator[T] { payload: T }.
+pub pack[T](value: T): Iterator[T] -> Iterator {payload: value}.
+pub unpack[T](wrapped: Iterator[T]): T -> wrapped.payload.
+"#,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}

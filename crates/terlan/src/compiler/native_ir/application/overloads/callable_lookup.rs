@@ -97,6 +97,7 @@ pub(super) fn specialize_callable_result(
     generic_params: &[String],
     type_args: &[CoreType],
     arguments: &[Option<CoreType>],
+    aliases: &AliasBodies,
 ) -> CoreType {
     if generic_params.is_empty() {
         return result.clone();
@@ -132,13 +133,12 @@ pub(super) fn specialize_callable_result(
         }) {
             continue;
         }
-        if super::super::super::generic_specialization::unify(
-            parameter,
-            argument,
-            generic_params,
-            &mut substitution,
-        )
-        .is_err()
+        let joined = type_scoring::joined_argument(parameter, argument, aliases);
+        let (expected, actual) = joined
+            .as_ref()
+            .map_or((parameter, argument), |(left, right)| (left, right));
+        if generic_specialization::unify(expected, actual, generic_params, &mut substitution)
+            .is_err()
         {
             return result.clone();
         }
@@ -309,6 +309,7 @@ pub(super) fn resolve_call_result(
             &signature.generic_params,
             type_args,
             types,
+            aliases,
         );
         let CoreType::Arrow { params, .. } = invocation(&specialized).into_owned() else {
             continue;
@@ -358,6 +359,7 @@ pub(super) fn resolve_call_result(
         &signature.generic_params,
         type_args,
         types,
+        aliases,
     )))
 }
 
