@@ -44,21 +44,13 @@ pub(in crate::compiler::native_ir) fn unify(
     }
     // State-first inference can see the standard Unit representation before
     // it sees a value argument. Bind the same witness in either order.
-    if matches!(concrete, CoreType::AtomLiteral(atom) if atom == "unit") {
-        return unify(
-            template,
-            &CoreType::Named("Unit".into()),
-            generic_params,
-            substitution,
-        );
+    if matches!(concrete, CoreType::AtomLiteral(atom) if atom == "unit")
+        || matches!(concrete, CoreType::Named(name) if matches!(name.as_str(), "Unit" | "std.core.Unit"))
+    {
+        return unify(template, &CoreType::unit(), generic_params, substitution);
     }
     if matches!(template, CoreType::AtomLiteral(atom) if atom == "unit") {
-        return unify(
-            &CoreType::Named("Unit".into()),
-            concrete,
-            generic_params,
-            substitution,
-        );
+        return unify(&CoreType::unit(), concrete, generic_params, substitution);
     }
     if matches!(template, CoreType::String | CoreType::Binary)
         && (concrete.js_string_literal().is_some()
@@ -240,7 +232,7 @@ pub(in crate::compiler::native_ir) fn unify(
     }
     match (template, concrete) {
         (_, CoreType::Never) => Ok(()),
-        (CoreType::Atom, CoreType::AtomLiteral(_)) => Ok(()),
+        _ if super::accepts_literal(template, concrete) => Ok(()),
         (CoreType::Atom | CoreType::String | CoreType::Binary, CoreType::Union(arms)) => {
             for arm in arms {
                 unify(template, arm, generic_params, substitution)?;
@@ -457,7 +449,7 @@ pub(in crate::compiler::native_ir) fn unify(
         }
         (CoreType::Named(left), CoreType::Named(right))
             if canonical_nominal_name(left) == canonical_nominal_name(right)
-                || (is_core_unit(left) && is_core_unit(right)) =>
+                || (CoreType::is_unit_name(left) && CoreType::is_unit_name(right)) =>
         {
             Ok(())
         }
@@ -623,10 +615,6 @@ fn accepts_js_callable(expected: &CoreType, actual: &CoreType) -> bool {
     }
     js_variadic_result(expected)
         .is_some_and(|result| unify(result, return_type, &[], &mut HashMap::new()).is_ok())
-}
-
-fn is_core_unit(name: &str) -> bool {
-    matches!(name, "Unit" | "std.core.Unit" | "std.core.Unit.Unit")
 }
 
 /// Normalizes a default nominal whose internal Core spelling repeats the

@@ -297,7 +297,7 @@ pub(super) fn specialize_expr(
             args,
         } if is_std_set_constructor(constructor, constructor_identity.as_deref()) => {
             let element = specialize_elements(args, variables, functions, module)
-                .unwrap_or_else(|| CoreType::Named("Unit".to_string()));
+                .unwrap_or_else(CoreType::unit);
             let set_type = CoreType::Apply {
                 constructor: "Set".to_string(),
                 args: vec![element],
@@ -729,7 +729,7 @@ pub(super) fn specialize_expr(
                     // mutation has already retargeted SetNew above.
                     call.return_type = CoreType::Apply {
                         constructor: "Set".to_string(),
-                        args: vec![CoreType::Named("Unit".to_string())],
+                        args: vec![CoreType::unit()],
                     };
                 }
                 let result = specialized_result(intrinsic, &call.return_type, || {
@@ -785,6 +785,14 @@ pub(super) fn specialize_expr(
                 functions,
                 module,
             );
+            // The receiver's specialized layout can carry explicit Term or
+            // Dynamic fields. Adopt it only if every source position agrees.
+            if let Some(storage) = inferred
+                .as_ref()
+                .filter(|ty| super::dynamic_return::matches_scalar_storage(target_type, ty))
+            {
+                *target_type = storage.clone();
+            }
             // Constructor adapters may leave a symbolic collection witness
             // around a mutation whose receiver has since become concrete.
             if (map_elements(target_type).is_some() || set_element(target_type).is_some())

@@ -11,7 +11,7 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
         return NativeType::from_core(core);
     }
     match text {
-        "Unit" => Some(NativeType::Unit),
+        name if CoreType::is_unit_name(name) => Some(NativeType::Unit),
         "Int" => Some(NativeType::Int),
         "Float" => Some(NativeType::Float),
         "Bool" => Some(NativeType::Bool),
@@ -38,7 +38,7 @@ impl NativeType {
             CoreType::Named(name) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
                 erased_reference()
             }
-            CoreType::Named(name) if name == "Unit" => Some(NativeType::Unit),
+            CoreType::Named(name) if CoreType::is_unit_name(name) => Some(NativeType::Unit),
             CoreType::AtomLiteral(name) if matches!(name.as_str(), "Unit" | "unit") => {
                 Some(NativeType::Unit)
             }

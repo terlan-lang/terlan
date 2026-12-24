@@ -66,3 +66,40 @@ Unit.
         run(dir.path(), &[mode, "Numeric.terls"], true);
     }
 }
+
+const OBSERVE_ORDER: &str = r#"import std.vm.{Message, Process}.
+mark[T](step: Int, value: T): T ->
+    let owner = Process.current[Int]();
+    let _sent = owner.send(Message.wrap[Int](step));
+    value.
+read(): Int -> Process.receive[Int]().unwrap().
+"#;
+
+#[test]
+fn eager_case_operands_keep_source_order_across_value_domains() {
+    let source = format!("{OBSERVE_ORDER}middle[T](one: T, two: T, three: T): T -> two.\n");
+    run_domains(&source, |i| {
+        format!(
+            r#"let answer = middle(mark(1, a),
+        case {{flag, a, b}} {{ {{true, x, _}} -> mark(2, x); {{false, _, y}} -> mark(2, y) }},
+        mark(3, b));
+    let _sentinel = mark(4, Unit);
+    read() == 1 and read() == 2 and read() == 3 and read() == 4
+        and Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+        )
+    });
+}
+
+#[test]
+fn structured_conditions_short_circuit_across_value_domains() {
+    run_domains(OBSERVE_ORDER, |i| {
+        format!(
+            r#"let pair = {{a, b}};
+    let left = flag and (case pair {{ {{x, _}} -> Domains.scalar{i}(mark(1, x)) }});
+    let right = flag or (case pair {{ {{_, y}} -> Domains.scalar{i}(mark(2, y)) }});
+    let _sentinel = mark(3, Unit);
+    let expected = if {{flag -> 1; _ -> 2}};
+    left == flag and right and read() == expected and read() == 3"#
+        )
+    });
+}

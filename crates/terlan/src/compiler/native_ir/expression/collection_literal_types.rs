@@ -52,7 +52,7 @@ fn infer_collection(
             return infer_collection(item, infer, infer_managed);
         }
         infer(item).and_then(|ty| match ty {
-            NativeType::Unit => Some(CoreType::Named("Unit".into())),
+            NativeType::Unit => Some(CoreType::unit()),
             NativeType::Int => Some(CoreType::Int),
             NativeType::Float => Some(CoreType::Float),
             NativeType::Bool => Some(CoreType::Bool),

@@ -210,7 +210,7 @@ fn var(name: &str) -> CoreExpr {
 }
 
 fn unit() -> CoreType {
-    CoreType::Named("Unit".into())
+    CoreType::unit()
 }
 
 fn cast(expr: CoreExpr, target_type: CoreType) -> CoreExpr {

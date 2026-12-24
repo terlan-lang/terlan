@@ -68,7 +68,8 @@ pub(super) use templates::{
     projection_field, projection_type, record_index_key_with, record_key_literal,
     record_key_parameter, refine_record_field_bound, CallableTemplates,
 };
-use type_relation::contextual_type_specializes;
+pub(super) use type_relation::accepts_literal;
+use type_relation::{contextual_type_specializes, refines_receiver};
 use type_substitution::substitute_function_types;
 
 #[path = "generic_specialization/module.rs"]
@@ -709,7 +710,14 @@ fn rewrite_expr(
             if let Some(target) = concrete_target {
                 *target_type = target;
             }
-            control_flow::refine_cast_target(base, target_type, cache);
+            control_flow::refine_cast_target(
+                base,
+                target_type,
+                cache,
+                variables,
+                templates,
+                module,
+            );
         }
         CoreExpr::FieldAccess { base, .. }
         | CoreExpr::RecordAccess { base, .. }
@@ -821,29 +829,6 @@ fn specialized_typed_intrinsic(
         args.to_vec(),
         crate::terlan_syntax::span::Span::new(0, 0),
     )
-}
-
-/// A checked receiver can still name the implementation's type parameters
-/// inside a generic caller. Keep the captured value's application only when
-/// substituting those parameters reproduces it, including repeated arguments.
-fn refines_receiver(witness: &CoreType, inferred: &CoreType, params: &[String]) -> bool {
-    let CoreType::Apply { constructor, .. } = inferred else {
-        return false;
-    };
-    match witness {
-        CoreType::Named(owner) => owner == constructor,
-        CoreType::Apply {
-            constructor: owner, ..
-        } if owner == constructor
-            && contains_generic_parameter(witness, params)
-            && !contains_generic_parameter(inferred, params) =>
-        {
-            let mut bindings = HashMap::new();
-            unify(witness, inferred, params, &mut bindings).is_ok()
-                && substitute(witness, params, &bindings) == *inferred
-        }
-        _ => false,
-    }
 }
 
 fn function_is_generic(function: &CoreFunction) -> bool {

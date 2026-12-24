@@ -13,49 +13,12 @@ pub(super) fn functionalize_collection_receiver_binding(
     binding: &mut CoreLetBinding,
     variables: &HashMap<String, CoreType>,
 ) -> Option<CorePattern> {
-    let CoreExpr::MutableReceiverCall {
-        receiver,
-        method,
-        args,
-        ..
-    } = &binding.value
-    else {
-        return None;
-    };
-    let CoreExpr::Var(receiver_name) = receiver.as_ref() else {
-        return None;
-    };
-    let receiver_type = variables.get(receiver_name)?;
-    let arity = args.len() + 1;
-    let is_persistent_mutator = if map_elements(receiver_type).is_some() {
-        matches!(
-            map_receiver_intrinsic(method, arity),
-            Some(
-                CorePrimitiveIntrinsic::MapPut
-                    | CorePrimitiveIntrinsic::MapRemove
-                    | CorePrimitiveIntrinsic::MapClear
-            )
-        )
-    } else if set_element(receiver_type).is_some() {
-        matches!(
-            set_receiver_intrinsic(method, arity),
-            Some(
-                CorePrimitiveIntrinsic::SetAdd
-                    | CorePrimitiveIntrinsic::SetRemove
-                    | CorePrimitiveIntrinsic::SetClear
-            )
-        )
-    } else if list_element(receiver_type).is_some() {
-        matches!(
-            list_receiver_intrinsic(method, arity),
-            Some(CorePrimitiveIntrinsic::ListPush | CorePrimitiveIntrinsic::ListClear)
-        )
-    } else {
-        false
-    };
-    if !is_persistent_mutator {
-        return None;
-    }
+    // A constructor or generic specialization may only now have supplied
+    // the receiver layout. Capture the same branch exits as early linking.
+    super::super::application::mutable_receivers::thread_owners(binding, variables, |value| {
+        collection_owner(value, variables).cloned()
+    });
+    let receiver_name = collection_owner(&binding.value, variables)?;
     if matches!(&binding.pattern, CorePattern::Var(name) if name == receiver_name) {
         return None;
     }
@@ -63,6 +26,26 @@ pub(super) fn functionalize_collection_receiver_binding(
         &mut binding.pattern,
         CorePattern::Var(receiver_name.clone()),
     ))
+}
+
+fn collection_owner<'a>(
+    value: &'a CoreExpr,
+    variables: &HashMap<String, CoreType>,
+) -> Option<&'a String> {
+    let CoreExpr::MutableReceiverCall {
+        receiver,
+        method,
+        args,
+        ..
+    } = value
+    else {
+        return None;
+    };
+    let CoreExpr::Var(name) = receiver.as_ref() else {
+        return None;
+    };
+    let (intrinsic, _) = typed_receiver_intrinsic(variables.get(name)?, method, args.len() + 1)?;
+    intrinsic.requires_receiver_writeback().then_some(name)
 }
 
 /// A receiver remains a lexical place until mutation is functionalized. Folding
@@ -128,7 +111,44 @@ pub(super) fn specialize_intrinsic_arguments(
             }
         }
     }
+    if let Some(Some(receiver)) = types.first() {
+        retain_operand_domains(call, receiver);
+    }
     Some(types)
+}
+
+/// Element operations consume the same representation as collection literals.
+/// Use the checked receiver before lowering discards its element types. Casts
+/// keep a scalar's concrete tag and leave already boxed operands unchanged.
+fn retain_operand_domains(call: &mut CoreIntrinsicCall, receiver: &CoreType) {
+    use CorePrimitiveIntrinsic as P;
+    let CoreIntrinsicId::Primitive(id) = &call.id else {
+        return;
+    };
+    let (key, value) = match id {
+        P::ListPush => (list_element(receiver), None),
+        P::SetAdd | P::SetRemove | P::SetContains => (set_element(receiver), None),
+        P::MapGet | P::MapTake | P::MapPut | P::MapRemove | P::MapContainsKey => {
+            let Some((key, value)) = map_elements(receiver) else {
+                return;
+            };
+            (Some(key), Some(value))
+        }
+        _ => return,
+    };
+    for (argument, expected) in call.args.iter_mut().skip(1).zip([key, value]) {
+        let Some(expected) = expected else { continue };
+        if (*expected == CoreType::Number
+            || super::super::dynamic_return::is_scalar_storage(expected))
+            && !matches!(argument, CoreExpr::Cast {target_type,..} if target_type == expected)
+        {
+            let value = std::mem::replace(argument, CoreExpr::Atom("Unit".into()));
+            *argument = CoreExpr::Cast {
+                expr: Box::new(value),
+                target_type: expected.clone(),
+            };
+        }
+    }
 }
 
 /// A push changes the new collection value, never the earlier binding's type.

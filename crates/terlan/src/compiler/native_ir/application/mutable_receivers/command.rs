@@ -84,8 +84,19 @@ pub(super) fn binding_receiver(
     targets: &ReceiverTargets,
     types: &NominalTypes,
 ) -> Option<(String, bool)> {
-    // Sequence temporaries cannot collide with source identifiers.
-    let (owner, function, receiver, arity) = match &binding.value {
+    let statement = matches!(&binding.pattern, CorePattern::Var(name) if name.starts_with("$seq"));
+    receiver(&binding.value, statement, locals, module, targets, types)
+}
+
+pub(super) fn receiver(
+    value: &CoreExpr,
+    statement: bool,
+    locals: &HashMap<String, CoreType>,
+    module: &str,
+    targets: &ReceiverTargets,
+    types: &NominalTypes,
+) -> Option<(String, bool)> {
+    let (owner, function, receiver, arity) = match value {
         CoreExpr::RemoteCall {
             module: owner,
             function,
@@ -132,8 +143,6 @@ pub(super) fn binding_receiver(
         })
     };
     if let Some(target) = selected {
-        let statement =
-            matches!(&binding.pattern, CorePattern::Var(name) if name.starts_with("$seq"));
         return (target.mutable && (statement || target.command))
             .then(|| (name.clone(), target.command));
     }

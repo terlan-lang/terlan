@@ -2,7 +2,7 @@
 
 use super::{core_type_contract_text, AliasBodies, CoreTupleTypeElem, CoreType};
 use crate::compiler::native_ir::collection_intrinsic_specialization::named_field_type;
-use crate::compiler::native_ir::generic_specialization::unify;
+use crate::compiler::native_ir::generic_specialization::{accepts_literal, unify};
 
 /// Dispatch can identify a receiver before its declaration parameters have
 /// been solved. Keep a more precise result from this expression only when
@@ -163,12 +163,11 @@ fn type_match_score_at(
         // argument satisfy a concrete parameter would allow unrelated exact
         // arguments to overturn the only overload accepted by type checking.
         (CoreType::Dynamic | CoreType::Term, _) => Some(1),
-        (CoreType::Int, CoreType::IntLiteral(_)) => Some(4),
+        _ if accepts_literal(expected, actual) => Some(4),
         (
             CoreType::Number,
             CoreType::Int | CoreType::IntLiteral(_) | CoreType::Float | CoreType::Number,
         ) => Some(2),
-        (CoreType::Atom, CoreType::AtomLiteral(_)) => Some(4),
         // A single candidate must accept every possible argument. Neither
         // union length nor branch count is a measure of specificity.
         (_, CoreType::Union(variants)) if !variants.is_empty() => {

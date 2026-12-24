@@ -196,7 +196,7 @@ fn unit_expression_alias_and_call_results_share_one_control_join_type() {
         };
         assert_eq!(
             core_expr_type(&joined, &HashMap::new(), &functions),
-            Some(CoreType::Named("Unit".into()))
+            Some(CoreType::Named("std.core.Unit.Unit".into()))
         );
     }
     assert_eq!(

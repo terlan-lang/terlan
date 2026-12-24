@@ -275,7 +275,9 @@ impl Join {
 
 /// Specialization and execution must agree about a mixed numeric result.
 /// Do not infer this layout when any arm lacks type evidence.
-pub(in crate::compiler::native_ir) fn mixed_number_result(types: &[CoreType]) -> bool {
+pub(in crate::compiler::native_ir) fn mixed_number_result<'a>(
+    types: impl IntoIterator<Item = &'a CoreType>,
+) -> bool {
     let mut join = Join::default();
     for ty in types {
         match ty {

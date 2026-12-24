@@ -38,14 +38,21 @@ pub(super) fn refine_cast_target(
     base: &CoreExpr,
     target: &mut CoreType,
     cache: &module::Specializations,
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
 ) {
     if !target.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
         return;
     }
-    if let Some(result) = cache.result(base) {
-        if super::super::dynamic_return::matches_scalar_storage(target, result) {
-            *target = result.clone();
-        }
+    let result = cache
+        .result(base)
+        .cloned()
+        .or_else(|| infer_type(base, variables, templates, module));
+    if let Some(storage) =
+        result.filter(|ty| super::super::dynamic_return::matches_scalar_storage(target, ty))
+    {
+        *target = storage;
     }
 }
 
@@ -537,7 +544,7 @@ impl Guards<'_> {
             | CoreType::List(_)
             | CoreType::Map(_)
             | CoreType::Arrow { .. } => true,
-            CoreType::Named(name) if name == "Unit" => true,
+            CoreType::Named(name) if CoreType::is_unit_name(name) => true,
             CoreType::Struct { name, .. } => name != "Type",
             CoreType::Named(_) | CoreType::Apply { .. } => {
                 matches!(self.templates.pattern_type(ty, self.module), CoreType::Struct { name, .. } if name != "Type")

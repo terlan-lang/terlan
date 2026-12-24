@@ -849,3 +849,6 @@ mod effects;
 
 #[path = "value_domains/projections.rs"]
 mod projections;
+
+#[path = "value_domains/providers.rs"]
+mod providers;

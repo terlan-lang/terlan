@@ -9,7 +9,7 @@ pub(super) fn lower_core_type(ty: &CoreType) -> Result<AcceleratorIrType, Accele
         CoreType::Int => Ok(scalar(AcceleratorScalarType::I64)),
         CoreType::Float | CoreType::Number => Ok(scalar(AcceleratorScalarType::F64)),
         CoreType::Bool => Ok(AcceleratorIrType::Bool),
-        CoreType::Named(name) if name == "Unit" => Ok(AcceleratorIrType::Unit),
+        CoreType::Named(name) if CoreType::is_unit_name(name) => Ok(AcceleratorIrType::Unit),
         _ => Err(AcceleratorIrError::UnsupportedType(format!("{ty:?}"))),
     }
 }

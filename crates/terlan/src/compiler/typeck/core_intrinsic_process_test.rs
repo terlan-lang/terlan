@@ -58,7 +58,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "send_string",
             CorePrimitiveIntrinsic::VmProcessSendString,
             2,
-            CoreType::Named("Unit".to_owned()),
+            CoreType::Named("std.core.Unit.Unit".to_owned()),
         ),
         (
             "receive_string",
@@ -70,7 +70,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "send_bytes",
             CorePrimitiveIntrinsic::VmProcessSendBytes,
             2,
-            CoreType::Named("Unit".to_owned()),
+            CoreType::Named("std.core.Unit.Unit".to_owned()),
         ),
         (
             "receive_bytes",
@@ -82,7 +82,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "send_binary",
             CorePrimitiveIntrinsic::VmProcessSendBinary,
             2,
-            CoreType::Named("Unit".to_owned()),
+            CoreType::Named("std.core.Unit.Unit".to_owned()),
         ),
         (
             "receive_binary",
@@ -94,7 +94,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "send_atom",
             CorePrimitiveIntrinsic::VmProcessSendAtom,
             2,
-            CoreType::Named("Unit".to_owned()),
+            CoreType::Named("std.core.Unit.Unit".to_owned()),
         ),
         (
             "receive_atom",
@@ -130,7 +130,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
             "send_pair",
             CoreIntrinsicId::VmProcessSendMessage(CoreType::Named("Pair".to_owned())),
             2,
-            CoreType::Named("Unit".to_owned()),
+            CoreType::Named("std.core.Unit.Unit".to_owned()),
         ),
         (
             "receive_pair",
@@ -215,7 +215,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
         (
             "link",
             CoreIntrinsicId::VmProcessLink(typed.clone()),
-            CoreType::Named("Unit".to_string()),
+            CoreType::Named("std.core.Unit.Unit".to_string()),
         ),
         (
             "unlink",
@@ -251,7 +251,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
         (
             "cancel",
             CoreIntrinsicId::VmProcessCancel(typed),
-            CoreType::Named("Unit".to_string()),
+            CoreType::Named("std.core.Unit.Unit".to_string()),
         ),
     ];
     for (name, expected_id, expected_return) in cases {
@@ -290,7 +290,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
                 return_type: CoreType::Named(unit),
                 effects,
                 ..
-            }) if id == &expected_id && args.len() == 1 && unit == "Unit"
+            }) if id == &expected_id && args.len() == 1 && unit == "std.core.Unit.Unit"
                 && effects.effects == ["vm_effect_execution"]
         ));
     }

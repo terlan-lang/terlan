@@ -533,7 +533,9 @@ fn mailbox_contract(value: &CoreType) -> Option<String> {
         | CoreType::Binary
         | CoreType::Atom => return None,
         CoreType::Named(name)
-            if standard_abi::bytes(name) || standard_abi::binary(name) || name == "Unit" =>
+            if standard_abi::bytes(name)
+                || standard_abi::binary(name)
+                || CoreType::is_unit_name(name) =>
         {
             return None
         }

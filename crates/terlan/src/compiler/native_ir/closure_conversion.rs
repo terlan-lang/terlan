@@ -630,7 +630,7 @@ fn lower_escaping_lambda_at(
                             crate::terlan_typeck::CorePrimitiveIntrinsic::VmProcessYield,
                         ),
                         args: Vec::new(),
-                        return_type: CoreType::Named("Unit".to_string()),
+                        return_type: CoreType::unit(),
                         effects: crate::terlan_typeck::CoreEffectSet {
                             effects: vec!["vm_effect_execution".to_string()],
                         },

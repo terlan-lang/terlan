@@ -63,12 +63,22 @@ impl CoreType {
         }
     }
 
+    /// Generated values have no lexical type lookup. Preserve their standard
+    /// owner when a later alias pass runs inside a module declaring its own Unit.
+    pub(crate) fn unit() -> Self {
+        Self::Named("std.core.Unit.Unit".into())
+    }
+
+    pub(crate) fn is_unit_name(name: &str) -> bool {
+        matches!(name, "Unit" | "std.core.Unit" | "std.core.Unit.Unit")
+    }
+
     /// Only reserved runtime values have non-atom types. Type witnesses
     /// are resolved in variable position and never reinterpret literal atoms.
     pub(crate) fn builtin_atom(name: &str) -> Option<Self> {
         match name {
             "true" | "false" => Some(Self::Bool),
-            "Unit" => Some(Self::Named("Unit".into())),
+            "Unit" => Some(Self::unit()),
             _ => None,
         }
     }

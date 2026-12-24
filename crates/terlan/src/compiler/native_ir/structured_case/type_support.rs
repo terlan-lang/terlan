@@ -725,7 +725,7 @@ pub(in crate::compiler::native_ir) fn canonical_alias_union(
 }
 
 fn is_unit(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Named(name) if name == "Unit")
+    matches!(ty, CoreType::Named(name) if CoreType::is_unit_name(name))
 }
 
 fn singleton(ty: &CoreType) -> bool {
@@ -821,9 +821,7 @@ fn normalize_inferred_type(ty: CoreType) -> CoreType {
     // transparent aliases and intrinsic signatures carry the lowercase atom.
     // Both denote one zero-width result, never two variants of an atom union.
     match ty {
-        CoreType::AtomLiteral(name) if matches!(name.as_str(), "Unit" | "unit") => {
-            CoreType::Named("Unit".into())
-        }
+        CoreType::AtomLiteral(name) if matches!(name.as_str(), "Unit" | "unit") => CoreType::unit(),
         other => other,
     }
 }

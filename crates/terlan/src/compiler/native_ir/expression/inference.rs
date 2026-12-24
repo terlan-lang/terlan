@@ -429,7 +429,7 @@ fn core_type_from_native(
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
     match ty {
-        NativeType::Unit => Some(CoreType::Named("Unit".into())),
+        NativeType::Unit => Some(CoreType::unit()),
         NativeType::Int => Some(CoreType::Int),
         NativeType::Float => Some(CoreType::Float),
         NativeType::Bool => Some(CoreType::Bool),

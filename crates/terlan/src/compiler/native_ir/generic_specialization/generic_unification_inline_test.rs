@@ -342,7 +342,7 @@ fn unit_setup_has_one_generic_witness_in_both_argument_orders() {
         for input in inputs {
             unify(&parameter, input, &parameters, &mut substitution).unwrap();
         }
-        assert_eq!(substitution["Setup"], unit);
+        assert_eq!(substitution["Setup"], CoreType::unit());
         for other in [
             CoreType::Named("app.Unit".into()),
             CoreType::AtomLiteral("other".into()),

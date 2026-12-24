@@ -179,10 +179,7 @@ pub(crate) fn resolve_constructor_identities_in_function_clauses(
     clauses: &mut HashMap<CoreCallableSignature, Vec<CoreFunctionClause>>,
     constructor_identities: &HashMap<String, String>,
 ) {
-    if constructor_identities.is_empty() {
-        return;
-    }
-
+    // A module with no declared constructors can still match prelude values.
     for function_clauses in clauses.values_mut() {
         for clause in function_clauses {
             for pattern in clause.core_patterns.iter_mut().flatten() {
@@ -791,6 +788,15 @@ fn resolve_constructor_identities_in_core_pattern(
             args,
         } => {
             retain_constructor_identity(name, constructor_identity, constructor_identities);
+            // Resolve lexical declarations first. A nullary prelude value
+            // has the same atom representation in patterns and expressions.
+            if constructor_identity.is_none()
+                && args.is_empty()
+                && CoreType::builtin_atom(name).is_some()
+            {
+                *pattern = CorePattern::Atom(name.clone());
+                return;
+            }
             for arg in args {
                 resolve_constructor_identities_in_core_pattern(arg, constructor_identities);
             }

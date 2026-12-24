@@ -64,7 +64,7 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
         }
         ("send", 2) => (
             CoreIntrinsicId::VmProcessSendMessage(value_type),
-            CoreType::Named("Unit".to_string()),
+            CoreType::unit(),
         ),
         ("next_message_id" | "inspect_message" | "accept_message", 2) => {
             let result = if function == "next_message_id" {
@@ -99,10 +99,7 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
                 args: vec![value_type],
             },
         ),
-        ("link", 1) => (
-            CoreIntrinsicId::VmProcessLink(value_type),
-            CoreType::Named("Unit".to_string()),
-        ),
+        ("link", 1) => (CoreIntrinsicId::VmProcessLink(value_type), CoreType::unit()),
         ("unlink", 1) => (CoreIntrinsicId::VmProcessUnlink(value_type), CoreType::Bool),
         ("monitor", 1) => (
             CoreIntrinsicId::VmProcessMonitor(value_type.clone()),
@@ -128,7 +125,7 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
         ),
         ("cancel", 1) => (
             CoreIntrinsicId::VmProcessCancel(value_type),
-            CoreType::Named("Unit".to_string()),
+            CoreType::unit(),
         ),
         _ => return None,
     };

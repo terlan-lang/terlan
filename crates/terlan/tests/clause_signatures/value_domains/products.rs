@@ -231,3 +231,21 @@ pub choose[T](flag: Bool, first: T, second: T): T ->
         run(root, &[mode, "Caller.terls"], true);
     }
 }
+
+#[test]
+fn literal_siblings_preserve_generic_product_domains_in_both_orders() {
+    run_domains(
+        r#"take_right[T](pair: {Int, T}): T -> let {_, value} = pair; value.
+take_left[T](pair: {T, Int}): T -> let {value, _} = pair; value.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let right = take_right({{0, chosen}});
+    let left = take_left({{chosen, 1}});
+    Domains.scalar{i}(right) and Domains.scalar{i}(left)
+        and right == chosen and left == chosen"#
+            )
+        },
+    );
+}

@@ -32,11 +32,11 @@ fn file_result(success: CoreType) -> CoreType {
 fn runtime_capability_return_type_maps_simple_capabilities() {
     assert_eq!(
         core_runtime_capability_return_type(&CoreRuntimeCapability::ConsolePrintln),
-        CoreType::Named("Unit".to_owned())
+        CoreType::Named("std.core.Unit.Unit".to_owned())
     );
     assert_eq!(
         core_runtime_capability_return_type(&CoreRuntimeCapability::ConsoleEprintln),
-        CoreType::Named("Unit".to_owned())
+        CoreType::Named("std.core.Unit.Unit".to_owned())
     );
     assert_eq!(
         core_runtime_capability_return_type(&CoreRuntimeCapability::FileExists),
@@ -150,7 +150,7 @@ fn runtime_capability_return_type_maps_file_mutations() {
     ] {
         assert_eq!(
             core_runtime_capability_return_type(&capability),
-            file_result(CoreType::Named("Unit".to_owned()))
+            file_result(CoreType::Named("std.core.Unit.Unit".to_owned()))
         );
     }
 }

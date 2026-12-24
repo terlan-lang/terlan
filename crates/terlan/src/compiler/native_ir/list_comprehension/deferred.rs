@@ -4,7 +4,7 @@ use super::*;
 
 /// Wraps the collector in a standard, typed Effect descriptor without running it.
 pub(super) fn plan(body: CoreExpr, result: CoreType) -> CoreExpr {
-    let unit = CoreType::Named("Unit".to_string());
+    let unit = CoreType::unit();
     let input = CoreExpr::Cast {
         expr: Box::new(CoreExpr::Tuple(vec![
             CoreExpr::Atom("pure".to_string()),

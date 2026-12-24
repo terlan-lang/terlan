@@ -871,3 +871,6 @@ Unit.
 
 #[path = "clause_signatures/value_domains.rs"]
 mod value_domains;
+
+#[path = "clause_signatures/script_patterns.rs"]
+mod script_patterns;

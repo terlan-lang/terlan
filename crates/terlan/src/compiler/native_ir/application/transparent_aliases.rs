@@ -317,7 +317,8 @@ fn resolve_bound(
         CoreType::IntLiteral(_) => CoreType::Int,
         // Unit's public alias and source sentinel share one native storage type,
         // including inside callback signatures and generic aggregate arguments.
-        CoreType::AtomLiteral(value) if value == "unit" => CoreType::Named("Unit".into()),
+        CoreType::AtomLiteral(value) if value == "unit" => CoreType::unit(),
+        CoreType::Named(name) if name != "Unit" && CoreType::is_unit_name(name) => CoreType::unit(),
         CoreType::Apply { constructor, args } => {
             let args = args.iter().map(&mut child).collect::<Vec<_>>();
             if let Some(projected) = native_application(constructor, &args) {
@@ -397,6 +398,9 @@ fn resolve_bound(
                     visiting.remove(&key);
                     return resolved;
                 }
+            }
+            if name == "Unit" && !aliases.parameters.contains(name) {
+                return CoreType::unit();
             }
             ty.clone()
         }

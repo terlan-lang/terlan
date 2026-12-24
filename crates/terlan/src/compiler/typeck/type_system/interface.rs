@@ -436,6 +436,16 @@ fn expand_interface_global_aliases_inner(
             name,
             args,
         } => {
+            // The provider's declarations were qualified before expansion.
+            // A remaining prelude Unit names the singleton, even if the
+            // consumer declares its own Unit with a different payload.
+            if matches!(global_aliases.source, AliasSource::Interface)
+                && name == "Unit"
+                && args.is_empty()
+                && global_aliases.local_key_value(name).is_none()
+            {
+                return Type::LiteralAtom("unit".into());
+            }
             if let Some((qualified_name, alias)) =
                 global_aliases
                     .local_key_value(name)

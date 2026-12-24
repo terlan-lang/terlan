@@ -143,6 +143,13 @@ pub(super) fn check_syntax_constructor_pattern(
         return Some(Err(message));
     }
     let Some(schemes) = constructor_pattern_schemes(name, ctx) else {
+        // A declared constructor always wins. The implicit singleton must
+        // still be checked against the scrutinee before Core pattern lowering.
+        if pattern.children.is_empty() {
+            if let Some(unit) = super::super::primitive_surface::infer_implicit_unit_value(name) {
+                return Some(unify(&unit, expected, subst));
+            }
+        }
         return Some(Err(format!("unknown constructor pattern {}", name)));
     };
     let expanded = expand_resolved_aliases(&expand_type_aliases(expected, aliases), aliases);

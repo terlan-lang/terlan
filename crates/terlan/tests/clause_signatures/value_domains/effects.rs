@@ -123,3 +123,24 @@ matches[T](input: T, expected: T): Effect[Bool] ->
         },
     );
 }
+
+#[test]
+fn deep_plans_preserve_every_step_and_payload_across_value_domains() {
+    run_domains(
+        r#"import std.core.Effect.
+build[T](depth: Int, plan: Effect[{Int, T}]): Effect[{Int, T}] ->
+    case depth {
+        0 -> plan;
+        _ -> build(depth - 1, plan.map((pair) ->
+            let {count, item} = pair; {count + 1, item}))
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let {{count, item}} = build(512, Effect.succeed({{0, chosen}})).run();
+    count == 512 and Domains.scalar{i}(item) and item == chosen"#
+            )
+        },
+    );
+}

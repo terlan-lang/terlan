@@ -489,7 +489,7 @@ pub(super) fn syntax_output_lowering_canonicalizes_process_send_int_transition()
             effects,
             ..
         }) if args.len() == 2
-            && return_type == "Unit"
+            && return_type == "std.core.Unit.Unit"
             && effects
                 .effects
                 .iter()
@@ -566,11 +566,14 @@ pub demo(): Unit ->\n\
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::ConsolePrintln)
     );
     assert_eq!(call.args, vec![CoreExpr::Binary("\"hello\"".to_string())]);
-    assert_eq!(call.return_type, CoreType::Named("Unit".to_string()));
+    assert_eq!(
+        call.return_type,
+        CoreType::Named("std.core.Unit.Unit".to_string())
+    );
     assert_eq!(call.effects, core_io_effect_set());
     assert!(
             core.contract_text().contains(
-                "Intrinsic(runtime.console.println;args=Binary(\"hello\");return=Named(Unit);effects=Effects(io);span="
+                "Intrinsic(runtime.console.println;args=Binary(\"hello\");return=Named(std.core.Unit.Unit);effects=Effects(io);span="
             ),
             "contract text: {}",
             core.contract_text()
@@ -609,7 +612,10 @@ pub demo(): Unit ->\n\
         call.args,
         vec![CoreExpr::Binary("\"diagnostic\"".to_string())]
     );
-    assert_eq!(call.return_type, CoreType::Named("Unit".to_string()));
+    assert_eq!(
+        call.return_type,
+        CoreType::Named("std.core.Unit.Unit".to_string())
+    );
     assert_eq!(call.effects, core_io_effect_set());
 }
 

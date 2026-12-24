@@ -261,6 +261,10 @@ impl NativeModule {
                 &duplicate[0].module,
             ));
         }
+        // A selected overload can compare a provider's local return type
+        // with another provider's imported parameter. Resolve both owners
+        // before any dispatch, while keeping transparent aliases intact.
+        super::nominal_identity::qualify_application_nominal_types(&mut normalized_cores);
         overloads::resolve_selected_imports(&mut normalized_cores)?;
         super::application_admission::reject_ambiguous_source_import_calls(&normalized_cores)?;
         timings.mark("selected-imports-and-admission");
@@ -279,7 +283,6 @@ impl NativeModule {
             Ok(())
         })?;
         timings.mark("source-constructors");
-        super::nominal_identity::qualify_application_nominal_types(&mut normalized_cores);
         super::atom_alias_values::lower_atom_alias_values(&mut normalized_cores);
         super::generic_specialization::materialize_nominal_parameters(&mut normalized_cores);
         timings.mark("nominal-and-atom-identities");

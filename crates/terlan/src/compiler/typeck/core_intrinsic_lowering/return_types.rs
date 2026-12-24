@@ -15,7 +15,7 @@ use super::{CoreRuntimeCapability, CoreType};
 pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapability) -> CoreType {
     match capability {
         CoreRuntimeCapability::ConsolePrintln | CoreRuntimeCapability::ConsoleEprintln => {
-            CoreType::Named("Unit".to_string())
+            CoreType::unit()
         }
         CoreRuntimeCapability::FileExists => CoreType::Bool,
         CoreRuntimeCapability::ConsoleReadLine => CoreType::Apply {
@@ -84,7 +84,7 @@ pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapabi
         | CoreRuntimeCapability::FileCopyMany => CoreType::Apply {
             constructor: "Result".to_string(),
             args: vec![
-                CoreType::Named("Unit".to_string()),
+                CoreType::unit(),
                 CoreType::Named("std.io.File.FileError".to_string()),
             ],
         },
@@ -168,7 +168,7 @@ pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapabi
         | CoreRuntimeCapability::DirectoryRemoveAll => CoreType::Apply {
             constructor: "Result".to_string(),
             args: vec![
-                CoreType::Named("Unit".to_string()),
+                CoreType::unit(),
                 CoreType::Named("std.io.Directory.DirectoryError".to_string()),
             ],
         },
@@ -183,7 +183,7 @@ pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapabi
             CoreType::Apply {
                 constructor: "Result".to_string(),
                 args: vec![
-                    CoreType::Named("Unit".to_string()),
+                    CoreType::unit(),
                     CoreType::Named("std.io.Archive.ArchiveError".to_string()),
                 ],
             }

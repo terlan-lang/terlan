@@ -37,7 +37,7 @@ pub(in crate::compiler::native_ir) fn infer_type(
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
-        CoreExpr::Atom(value) if value == "unit" => Some(CoreType::Named("Unit".into())),
+        CoreExpr::Atom(value) if value == "unit" => Some(CoreType::unit()),
         CoreExpr::Atom(value) => Some(CoreType::atom_value(value)),
         CoreExpr::Var(name) => variables
             .get(name)

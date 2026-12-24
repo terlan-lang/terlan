@@ -122,7 +122,7 @@ fn helper(
             "handler"
         }
         Region::Cleanup => {
-            function.core_return_type = Some(CoreType::Named("Unit".into()));
+            function.core_return_type = Some(CoreType::unit());
             function.return_type = "Unit".into();
             "cleanup"
         }

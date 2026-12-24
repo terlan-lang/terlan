@@ -714,7 +714,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         | CorePrimitiveIntrinsic::VmProcessSendAtom
         | CorePrimitiveIntrinsic::VmProcessSleep
         | CorePrimitiveIntrinsic::VmProcessFail
-        | CorePrimitiveIntrinsic::VmProcessSchedule => CoreType::Named("Unit".to_string()),
+        | CorePrimitiveIntrinsic::VmProcessSchedule => CoreType::unit(),
         CorePrimitiveIntrinsic::VmProcessReceiveInt => CoreType::Int,
         CorePrimitiveIntrinsic::VmProcessReceiveString => CoreType::String,
         CorePrimitiveIntrinsic::VmProcessReceiveBytes => CoreType::Named("Bytes".to_string()),
@@ -786,10 +786,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         }
         CorePrimitiveIntrinsic::VmTcpSend => CoreType::Apply {
             constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Unit".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
+            args: vec![CoreType::unit(), CoreType::Named("Error".to_string())],
         },
         CorePrimitiveIntrinsic::VmTcpReceive => CoreType::Apply {
             constructor: "Result".to_string(),
@@ -799,7 +796,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
             ],
         },
         CorePrimitiveIntrinsic::VmTcpClose | CorePrimitiveIntrinsic::VmTcpCloseListener => {
-            CoreType::Named("Unit".to_string())
+            CoreType::unit()
         }
         CorePrimitiveIntrinsic::VmPortOpen => CoreType::Apply {
             constructor: "Result".to_string(),
@@ -810,10 +807,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         },
         CorePrimitiveIntrinsic::VmPortWrite => CoreType::Apply {
             constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Unit".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
+            args: vec![CoreType::unit(), CoreType::Named("Error".to_string())],
         },
         CorePrimitiveIntrinsic::VmPortRead => CoreType::Apply {
             constructor: "Result".to_string(),
@@ -822,6 +816,6 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
                 CoreType::Named("Error".to_string()),
             ],
         },
-        CorePrimitiveIntrinsic::VmPortClose => CoreType::Named("Unit".to_string()),
+        CorePrimitiveIntrinsic::VmPortClose => CoreType::unit(),
     }
 }

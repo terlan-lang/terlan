@@ -227,6 +227,8 @@ fn local_callback(locals: &HashMap<String, CoreType>, name: &str, arity: usize) 
     matches!(locals.get(name), Some(CoreType::Arrow { params, .. }) if params.len() == arity)
 }
 
+mod branch;
+pub(in crate::compiler::native_ir) use branch::thread_owners;
 #[path = "mutable_receivers/command.rs"]
 mod command;
 use command::{binding_receiver, ResultUse};
@@ -515,6 +517,10 @@ fn resolve_result(
             let mut locals = variables.clone();
             let mut rewritten = Vec::with_capacity(bindings.len());
             for mut binding in std::mem::take(bindings) {
+                thread_owners(&mut binding, &locals, |value| {
+                    command::receiver(value, false, &locals, module, targets, types)
+                        .map(|(name, _)| name)
+                });
                 let receiver = binding_receiver(&binding, &locals, module, targets, types);
                 let usage = ResultUse::binding(&binding, &locals, receiver.is_some());
                 resolve_result(

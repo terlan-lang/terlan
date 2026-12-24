@@ -122,13 +122,23 @@ pub(super) fn join_tuple_fields(left: &[CoreTupleTypeElem], right: &[CoreTupleTy
     }
 }
 
+/// A product is built at the join, so numeric fields can use the same
+/// tagged storage as standalone mixed numeric exits. This does not change
+/// the layout of an existing collection containing concrete scalars.
+fn join_field(left: CoreType, right: CoreType) -> Option<CoreType> {
+    if crate::compiler::native_ir::dynamic_return::mixed_number_result([&left, &right]) {
+        return Some(CoreType::Number);
+    }
+    merge_control_types(left, right)
+}
+
 pub(super) fn merge_control_tuple_elements(
     expected: CoreTupleTypeElem,
     found: CoreTupleTypeElem,
 ) -> Option<CoreTupleTypeElem> {
     match (expected, found) {
         (CoreTupleTypeElem::Type(expected), CoreTupleTypeElem::Type(found)) => {
-            merge_control_types(expected, found).map(CoreTupleTypeElem::Type)
+            join_field(expected, found).map(CoreTupleTypeElem::Type)
         }
         (
             CoreTupleTypeElem::Field {
@@ -140,14 +150,14 @@ pub(super) fn merge_control_tuple_elements(
                 ty: found,
             },
         ) if expected_name == found_name => {
-            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field {
+            join_field(expected, found).map(|ty| CoreTupleTypeElem::Field {
                 name: expected_name,
                 ty,
             })
         }
         (CoreTupleTypeElem::Field { name, ty: expected }, CoreTupleTypeElem::Type(found))
         | (CoreTupleTypeElem::Type(found), CoreTupleTypeElem::Field { name, ty: expected }) => {
-            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field { name, ty })
+            join_field(expected, found).map(|ty| CoreTupleTypeElem::Field { name, ty })
         }
         _ => None,
     }

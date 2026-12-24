@@ -101,3 +101,19 @@ fn set_portable_contracts_execute_through_linked_native_object() {
     .collect::<Vec<_>>();
     assert_managed_native_object_invocations("set-suite-native", &modules, &object, &invocations);
 }
+
+#[test]
+fn conditional_set_updates_cross_native_joins_without_changing_snapshots() {
+    super::source_constructor_test::check_sources(&[
+        r#"module conditional_set.
+import std.collections.Set.
+added(keys: Set[String], enabled: Bool): Bool ->
+    let prior = keys;
+    let done = if { enabled -> keys.add("a"); _ -> Unit };
+    done == Unit and prior.size() == 0
+        and keys.size() == (if { enabled -> 1; _ -> 0 }).
+pub check(): Bool -> added(Set(), true) and added(Set(), false).
+"#,
+        include_str!("../../../../../std/collections/Set.terl"),
+    ]);
+}
