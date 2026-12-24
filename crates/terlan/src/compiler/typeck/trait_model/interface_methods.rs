@@ -142,7 +142,9 @@ pub(super) fn collect_imported_interface_trait_method_calls(
     // Receiver syntax can use a public conformance without importing the trait.
     for interface in resolved.interface_map.values() {
         for (name, signature) in &interface.traits {
-            if signature.methods.values().any(|method| method.has_receiver) {
+            if !signature.super_traits.is_empty()
+                || signature.methods.values().any(|method| method.has_receiver)
+            {
                 register(&interface.module, name, None);
             }
         }

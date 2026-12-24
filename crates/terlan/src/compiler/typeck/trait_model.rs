@@ -61,6 +61,9 @@ pub(super) struct ResolvedTraitMethod {
     /// Binder names belong to this impl declaration, independently of call-site IDs.
     pub(super) impl_binders: std::sync::Arc<HashMap<usize, String>>,
     pub(super) has_receiver: bool,
+    /// Keep the inherited receiver contract alongside its specialized scheme.
+    pub(super) mutable_receiver: bool,
+    pub(super) inherited_from: Option<String>,
     /// Canonical trait identity used by NativeIR overload selection.
     pub(super) dispatch_trait_name: String,
     /// Module that owns the executable implementation selected by checking.
@@ -86,6 +89,8 @@ struct TraitMethodProvider<'a> {
 ///   format used for conformance checks.
 #[derive(Debug, Clone)]
 pub(super) struct TraitMethodSignature {
+    /// Canonical declaration retained when a child specializes this method.
+    pub(super) declared_by: String,
     pub(super) has_receiver: bool,
     pub(super) generic_params: Vec<String>,
     pub(super) params: Vec<TraitMethodParamSignature>,
@@ -96,6 +101,10 @@ pub(super) struct TraitMethodSignature {
 }
 
 impl TraitMethodSignature {
+    pub(super) fn mutable_receiver(&self) -> bool {
+        self.has_receiver && self.params.first().is_some_and(|p| p.is_mutable)
+    }
+
     pub(super) fn receiver_annotation(&self) -> Option<&str> {
         self.params
             .first()
@@ -206,6 +215,7 @@ pub(super) fn collect_syntax_trait_signatures(
             method_signatures.insert(
                 method.name.clone(),
                 TraitMethodSignature {
+                    declared_by: crate::terlan_hir::public_type_path(&resolved.name, name),
                     has_receiver: method.has_receiver,
                     generic_params: method.generic_params.clone(),
                     params: method
@@ -725,6 +735,9 @@ fn collect_trait_method_candidates(
                 receiver_position,
                 impl_binders: impl_binders.clone(),
                 has_receiver: method_sig.has_receiver,
+                mutable_receiver: method_sig.mutable_receiver(),
+                inherited_from: (method_sig.declared_by != provider.trait_name)
+                    .then(|| method_sig.declared_by.clone()),
                 dispatch_trait_name: provider.trait_name.to_string(),
                 provider_module: provider.module.to_string(),
             });

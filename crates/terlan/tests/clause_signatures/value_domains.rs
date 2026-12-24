@@ -848,6 +848,9 @@ walk[T](a: T, b: T, n: Int): T ->
 #[path = "value_domains/traits.rs"]
 mod traits;
 
+#[path = "value_domains/inherited.rs"]
+mod inherited;
+
 #[path = "value_domains/commands.rs"]
 mod commands;
 

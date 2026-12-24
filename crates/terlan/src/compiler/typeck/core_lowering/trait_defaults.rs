@@ -16,8 +16,16 @@ use crate::terlan_syntax::{
 };
 use std::collections::HashMap;
 
-pub(crate) fn default_provider_symbol(owner: &str, method: &str) -> String {
-    format!("$trait_default${owner}${method}")
+const DEFAULT_PROVIDER: &str = "$trait_default$";
+
+fn default_provider_symbol(owner: &str, method: &str) -> String {
+    format!("{DEFAULT_PROVIDER}{owner}${method}")
+}
+
+/// Only compiler-generated forwarding calls use this reserved namespace.
+pub(crate) fn default_provider_trait<'a>(symbol: &'a str, method: &str) -> Option<&'a str> {
+    let (owner, name) = symbol.strip_prefix(DEFAULT_PROVIDER)?.split_once('$')?;
+    (name == method).then_some(owner)
 }
 
 fn clause(params: &[SyntaxParamOutput], body: SyntaxExprOutput) -> SyntaxFunctionClauseOutput {
@@ -198,8 +206,11 @@ fn inherit(
         span,
     };
     for (method_name, method) in inherited {
+        let mut generic_params = method.generic_params.clone();
+        let mut method_bindings = bindings.clone();
+        crate::terlan_hir::avoid_trait_capture(&[], &mut generic_params, &mut method_bindings);
         let bind = |text: &str| {
-            qualify_syntax_type_text_with_binders(text, &bindings, &method.generic_params)
+            qualify_syntax_type_text_with_binders(text, &method_bindings, &generic_params)
         };
         let mut call = expression(SyntaxExprKind::Call, None);
         call.span = span;
@@ -211,7 +222,7 @@ fn inherit(
         call.type_args = args
             .iter()
             .map(|arg| ty(arg.to_string()))
-            .chain(method.generic_params.iter().cloned().map(ty))
+            .chain(generic_params.iter().cloned().map(ty))
             .collect();
         let params = method
             .params
@@ -239,7 +250,7 @@ fn inherit(
             docs: Vec::new(),
             name: method_name.clone(),
             has_receiver: true,
-            generic_params: method.generic_params.clone(),
+            generic_params: generic_params.clone(),
             generic_bounds: method
                 .generic_bounds
                 .iter()

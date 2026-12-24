@@ -119,7 +119,7 @@ pub(crate) fn infer_trait_method_call_from_current_bounds(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Type> {
-    infer_bound_method(trait_name, method_name, arg_types, &[], ctx, subst)
+    infer_bound_method(trait_name, method_name, arg_types, &[], ctx, subst).map(|(ty, _)| ty)
 }
 
 pub(in crate::compiler::typeck) fn infer_bound_method(
@@ -129,8 +129,8 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<Type> {
-    let (result, inferred) = with_bound_method(
+) -> Option<(Type, bool)> {
+    let ((result, inferred), mutable) = with_bound_method(
         trait_name,
         method_name,
         arg_types,
@@ -151,7 +151,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
         },
     )?;
     *subst = inferred;
-    Some(result)
+    Some((result, mutable))
 }
 
 pub(in crate::compiler::typeck) fn bound_method_parameters(
@@ -182,6 +182,7 @@ pub(in crate::compiler::typeck) fn bound_method_parameters(
             )
         },
     )
+    .map(|(params, _)| params)
 }
 
 /// Instantiate inherited and direct methods once using the caller's bound.
@@ -194,7 +195,7 @@ fn with_bound_method<R>(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
     mut resolve: impl FnMut(&FunctionScheme, HashMap<TypeVarId, Type>, TypeVarId) -> Option<R>,
-) -> Option<R> {
+) -> Option<(R, bool)> {
     let trait_signature = ctx.trait_signatures.get(trait_name)?;
     let inherited_methods = collect_trait_methods_with_inheritance(
         ctx.trait_signatures,
@@ -248,7 +249,7 @@ fn with_bound_method<R>(
             .ok()?;
         }
         if let Some(result) = resolve(&scheme, trial_subst, first) {
-            return Some(result);
+            return Some((result, method_sig.mutable_receiver()));
         }
     }
     None

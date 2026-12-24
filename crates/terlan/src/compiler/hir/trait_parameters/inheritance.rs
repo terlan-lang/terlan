@@ -139,16 +139,26 @@ pub(crate) fn avoid_capture(
     if generics.is_empty() {
         return;
     }
-    // The parent's method binder and the child's trait binder may
-    // share a spelling. Rename the method binder before substitution.
-    let mut occupied = child
+    // An applied implementation target can introduce free names even
+    // without an explicit binder list, e.g. Parcel[T] inheriting keep[T].
+    // Reserve all names in substitutions before choosing fresh binders.
+    let mut outer = child
         .iter()
-        .chain(generics.iter())
         .map(|p| head(p).to_owned())
         .collect::<HashSet<_>>();
+    for text in bindings.values() {
+        outer.extend(
+            text.split(|c: char| !c.is_alphanumeric() && c != '_')
+                .filter(|part| !part.is_empty())
+                .map(str::to_owned),
+        );
+    }
+    let mut occupied = outer.clone();
+    occupied.extend(generics.iter().map(|p| head(p).to_owned()));
+    occupied.extend(bindings.keys().cloned());
     for param in generics {
         let name = head(param);
-        if child.iter().any(|p| head(p) == name) {
+        if outer.contains(name) {
             let mut fresh = format!("Method{name}");
             while !occupied.insert(fresh.clone()) {
                 fresh.push('_');

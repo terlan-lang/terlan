@@ -547,3 +547,72 @@ fn reachability_keeps_free_callbacks_but_not_lexically_shadowed_values() {
         );
     }
 }
+
+#[test]
+fn inherited_defaults_keep_only_called_methods_of_the_selected_implementation() {
+    let sources = [
+        r#"module choices.Contract.
+pub trait Pick[P] {
+    (value: P) select(other: P): P.
+    (value: P) choose(other: P): P -> value.select(other).
+    (value: P) unrelated(): P.
+}."#,
+        r#"import choices.Contract.{Pick}.
+module choices.Derived.
+pub trait Last[Item] extends Pick[Item] {}."#,
+        r#"import choices.Derived.{Last}.
+module choices.Models.
+pub struct Parcel[T] { item: T }.
+pub impl Last for Parcel[T] {
+    (_value: Parcel[T]) select(other: Parcel[T]): Parcel[T] -> other.
+    (value: Parcel[T]) unrelated(): Parcel[T] -> value.
+}.
+pub struct Spare { flag: Bool }.
+pub impl Last for Spare {
+    (value: Spare) select(_other: Spare): Spare -> value.
+    (value: Spare) unrelated(): Spare -> value.
+}."#,
+    ];
+    let mut cores = super::super::source_constructor_test::checked_source_cores(&sources);
+    let models = &cores[2];
+    let method = |name: &str| {
+        models
+            .functions
+            .iter()
+            .find(|f| {
+                f.trait_method
+                    .as_ref()
+                    .is_some_and(|id| id.method == name && id.dispatch_owner().contains("Parcel"))
+            })
+            .expect("applied receiver method")
+            .name
+            .clone()
+    };
+    let choose = method("choose");
+    let select = method("select");
+    let roots = [function("choices.Models", &choose, 2)];
+    for _ in 0..2 {
+        let mut graph = super::ApplicationReachabilityGraph::default();
+        for module in &cores {
+            graph.add_module_surface(module);
+        }
+        for module in &cores {
+            graph.add_module_calls(module);
+        }
+        graph.resolve_roots(&roots).unwrap();
+        let mut rooted = cores
+            .iter()
+            .find(|core| core.module == "choices.Models")
+            .unwrap()
+            .clone();
+        graph.prune_module(&mut rooted);
+        let retained = rooted
+            .functions
+            .iter()
+            .filter(|f| f.trait_method.is_some())
+            .map(|f| f.name.as_str())
+            .collect::<HashSet<_>>();
+        assert_eq!(retained, HashSet::from([choose.as_str(), select.as_str()]));
+        cores.reverse();
+    }
+}

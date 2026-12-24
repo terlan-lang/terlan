@@ -60,8 +60,8 @@ pub(super) use nominal_parameters::{
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
-    bind_pattern_types, bind_pattern_types_with_projection, constructor_payload_type,
-    lambda_signature, lambda_type_scope, list_variant,
+    bind_pattern_types, bind_pattern_types_with_projection, constructor_argument_types,
+    constructor_payload_type, lambda_signature, lambda_type_scope, list_variant,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,

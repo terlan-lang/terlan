@@ -97,6 +97,10 @@ fn imported_trait_signature(
         methods.insert(
             method_name.clone(),
             TraitMethodSignature {
+                declared_by: crate::terlan_hir::public_type_path(
+                    &interface.module,
+                    &imported_signature.name,
+                ),
                 has_receiver: method_signature.has_receiver,
                 generic_params: method_signature.generic_params.clone(),
                 params: method_signature

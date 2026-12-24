@@ -108,3 +108,61 @@ pub(super) fn add_edges(
         edges.entry(dispatch).or_default().insert(implementation);
     }
 }
+
+/// A default body is checked against its defining trait. Specialization
+/// dispatches its bound calls through the concrete implementation that
+/// forwarded to that body. Record these edges before dropping any methods,
+/// even when the provider arrives in a later low-memory linking pass.
+#[derive(Default)]
+pub(super) struct DefaultCalls(Vec<Forwarder>);
+
+struct Forwarder {
+    caller: FunctionKey,
+    provider: FunctionKey,
+    contract: String,
+    implementation: String,
+}
+
+impl DefaultCalls {
+    pub(super) fn record(
+        &mut self,
+        function: &crate::terlan_typeck::CoreFunction,
+        caller: &FunctionKey,
+        calls: &HashSet<FunctionKey>,
+    ) {
+        let Some(identity) = &function.trait_method else {
+            return;
+        };
+        for provider in calls {
+            let Some(name) =
+                crate::terlan_typeck::default_provider_trait(&provider.1, &identity.method)
+            else {
+                continue;
+            };
+            let owner = crate::terlan_hir::public_type_path(&provider.0, name);
+            self.0.push(Forwarder {
+                caller: caller.clone(),
+                provider: provider.clone(),
+                contract: crate::terlan_typeck::bound_trait_dispatch_owner(&owner),
+                implementation: identity.dispatch_owner(),
+            });
+        }
+    }
+
+    pub(super) fn connect(&self, edges: &mut HashMap<FunctionKey, HashSet<FunctionKey>>) {
+        for entry in &self.0 {
+            let Some(calls) = edges.get(&entry.provider) else {
+                continue;
+            };
+            let methods = calls
+                .iter()
+                .filter(|(owner, _, _)| *owner == entry.contract)
+                .map(|(_, method, arity)| (entry.implementation.clone(), method.clone(), *arity))
+                .collect::<Vec<_>>();
+            edges
+                .entry(entry.caller.clone())
+                .or_default()
+                .extend(methods);
+        }
+    }
+}

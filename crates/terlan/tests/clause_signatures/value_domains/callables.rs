@@ -382,3 +382,37 @@ make[T](box: Boxed[T], enabled: Bool): ((T) -> T) ->
         "let answer = relay(b, make(Boxed {value: a}, flag))",
     );
 }
+
+#[test]
+fn constructor_payload_retains_captured_success_callback() {
+    check(
+        &[],
+        r#"import std.core.Result.{Result, Ok, Err}.
+wrap[T](chosen: T): Result[(T) -> T, Bool] -> Ok((_other: T) -> chosen).
+"#,
+        "let answer = case wrap(selected) { Ok(f) -> f(a); Err(_) -> b }",
+    );
+}
+
+#[test]
+fn constructor_payload_retains_captured_failure_callback() {
+    check(
+        &[],
+        r#"import std.core.Result.{Result, Ok, Err}.
+wrap[T](chosen: T): Result[Bool, (T) -> T] -> Err((_other: T) -> chosen).
+"#,
+        "let answer = case wrap(selected) { Err(f) -> f(b); Ok(_) -> a }",
+    );
+}
+
+#[test]
+fn constructor_payload_propagates_through_nested_variants() {
+    check(
+        &[],
+        r#"import std.core.Result.{Result, Ok, Err}.
+import std.core.Option.{Option, Some, None}.
+wrap[T](chosen: T): Result[Option[(T) -> T], Bool] -> Ok(Some((_other: T) -> chosen)).
+"#,
+        "let answer = case wrap(selected) { Ok(Some(f)) -> f(a); _ -> b }",
+    );
+}

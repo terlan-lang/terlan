@@ -136,13 +136,12 @@ pub(super) fn parameters(
             .iter()
             .map(|ty| qualify_imported_named_heads(ty, ctx))
             .collect::<Vec<_>>();
-        let mut matching = trait_receiver_candidates(method, &inputs, ctx, subst).filter_map(
-            |(_, candidate, _)| {
+        let mut matching =
+            trait_receiver_candidates(method, &inputs, ctx, subst).filter_map(|(_, candidate)| {
                 let mut scheme = candidate.scheme.clone();
                 scheme.qualify_method_types(ctx);
                 contextual_argument_types(&scheme, &inputs, &expr.type_args, ctx, subst)
-            },
-        );
+            });
         let parameters = matching.next()?;
         return matching
             .next()

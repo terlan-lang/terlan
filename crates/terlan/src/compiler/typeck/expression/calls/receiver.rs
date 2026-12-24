@@ -584,7 +584,7 @@ fn infer_trait_receiver_method_call(
         }
     }
 
-    for (trait_name, impl_candidate, signature) in
+    for (trait_name, impl_candidate) in
         trait_receiver_candidates(method, &dispatch_arg_types, ctx, subst)
     {
         let mut trial_subst = subst.clone();
@@ -604,14 +604,14 @@ fn infer_trait_receiver_method_call(
         };
         matches += 1;
         if success.is_none() {
-            success = Some((ty, trial_subst, impl_candidate, signature));
+            success = Some((ty, trial_subst, impl_candidate));
         } else {
             break;
         }
     }
 
     if matches == 1 {
-        if let Some((ty, inferred_subst, selected, signature)) = success {
+        if let Some((ty, inferred_subst, selected)) = success {
             let provider_module = selected.provider_module.as_str();
             if let Some(expr) = expr {
                 crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
@@ -666,8 +666,12 @@ fn infer_trait_receiver_method_call(
             }
             *subst = inferred_subst;
             if let Some(expr) = expr {
-                let mutable = signature.params.first().is_some_and(|p| p.is_mutable);
-                return Some(ctx.command_result(expr, mutable, receiver_type, ty));
+                return Some(ctx.command_result(
+                    expr,
+                    selected.mutable_receiver,
+                    receiver_type,
+                    ty,
+                ));
             }
             return Some(ty);
         }

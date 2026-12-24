@@ -18,8 +18,10 @@ impl CallableTemplates {
             return None;
         };
         let name = constructor.rsplit('.').next()?;
-        let symbol = crate::terlan_typeck::default_provider_symbol(name, &implementation.method);
-        let module = provider.name.strip_suffix(&symbol)?.strip_suffix('.')?;
+        let (module, symbol) = provider.name.rsplit_once('.')?;
+        if crate::terlan_typeck::default_provider_trait(symbol, &implementation.method)? != name {
+            return None;
+        }
         let owner = crate::terlan_hir::public_type_path(module, name);
         Some((owner, implementation.dispatch_owner()))
     }

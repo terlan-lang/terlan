@@ -23,10 +23,22 @@ use crate::terlan_typeck::{
 pub(crate) struct ApplicationReachabilityGraph {
     providers: ProviderIndex,
     edges: HashMap<FunctionKey, HashSet<FunctionKey>>,
+    defaults: trait_methods::DefaultCalls,
     reachable: Option<HashSet<FunctionKey>>,
 }
 
 impl ApplicationReachabilityGraph {
+    fn from_cores(cores: &[&CoreModule]) -> Self {
+        let mut graph = Self::default();
+        for core in cores {
+            graph.add_module_surface(core);
+        }
+        for core in cores {
+            graph.add_module_calls(core);
+        }
+        graph
+    }
+
     /// Adds callable, constructor, receiver, and trait-dispatch surfaces.
     pub(crate) fn add_module_surface(&mut self, core: &CoreModule) {
         let cores = [core];
@@ -38,10 +50,9 @@ impl ApplicationReachabilityGraph {
     pub(crate) fn add_module_calls(&mut self, core: &CoreModule) {
         for function in &core.functions {
             let caller = (core.module.clone(), function.name.clone(), function.arity);
-            self.edges
-                .entry(caller)
-                .or_default()
-                .extend(collect_function_calls(function, core, &self.providers));
+            let calls = collect_function_calls(function, core, &self.providers);
+            self.defaults.record(function, &caller, &calls);
+            self.edges.entry(caller).or_default().extend(calls);
         }
     }
 
@@ -59,6 +70,7 @@ impl ApplicationReachabilityGraph {
                 .into());
             }
         }
+        self.defaults.connect(&mut self.edges);
         let mut reachable = roots.iter().cloned().collect::<HashSet<_>>();
         let mut queue = roots.iter().cloned().collect::<VecDeque<_>>();
         while let Some(caller) = queue.pop_front() {
@@ -98,14 +110,7 @@ mod open_std_pruning_test;
 #[cfg(test)]
 pub(crate) fn prune_module_to_function_roots(core: &mut CoreModule, roots: &[&str]) {
     let core_refs = [&*core];
-    let providers = providers(&core_refs);
-    let mut edges = HashMap::<FunctionKey, HashSet<FunctionKey>>::new();
-    add_constructor_edges(&core_refs, &mut edges);
-    for function in &core.functions {
-        let caller = (core.module.clone(), function.name.clone(), function.arity);
-        let calls = collect_function_calls(function, core, &providers);
-        edges.entry(caller).or_default().extend(calls);
-    }
+    let edges = application_edges(&core_refs);
     let root_names = roots.iter().copied().collect::<HashSet<_>>();
     let mut reachable = edges
         .keys()
@@ -237,13 +242,7 @@ fn application_reachable_function_roots(
     cores: &[&CoreModule],
     roots: &[(String, String, usize)],
 ) -> super::NativeIrResult<HashSet<FunctionKey>> {
-    let mut graph = ApplicationReachabilityGraph::default();
-    for core in cores {
-        graph.add_module_surface(core);
-    }
-    for core in cores {
-        graph.add_module_calls(core);
-    }
+    let mut graph = ApplicationReachabilityGraph::from_cores(cores);
     graph.resolve_roots(roots)?;
     Ok(graph
         .reachable
@@ -277,16 +276,7 @@ fn retain_module_function_roots(core: &mut CoreModule, reachable: &HashSet<Funct
 /// therefore be closed on both sides of every edge.
 pub(super) fn prune_unreachable_open_std_functions(cores: &mut [CoreModule]) {
     let core_refs = cores.iter().collect::<Vec<_>>();
-    let providers = providers(&core_refs);
-    let mut edges = HashMap::<FunctionKey, HashSet<FunctionKey>>::new();
-    add_constructor_edges(&core_refs, &mut edges);
-    for core in cores.iter() {
-        for function in &core.functions {
-            let caller = (core.module.clone(), function.name.clone(), function.arity);
-            let calls = collect_function_calls(function, core, &providers);
-            edges.entry(caller).or_default().extend(calls);
-        }
-    }
+    let edges = application_edges(&core_refs);
 
     let executable_root_modules = cores
         .iter()
@@ -383,10 +373,10 @@ fn provider_keys(cores: &[&CoreModule]) -> Vec<FunctionKey> {
         .collect()
 }
 
-fn providers(cores: &[&CoreModule]) -> ProviderIndex {
-    let mut providers = ProviderIndex::default();
-    providers.extend(provider_keys(cores));
-    providers
+fn application_edges(cores: &[&CoreModule]) -> HashMap<FunctionKey, HashSet<FunctionKey>> {
+    let mut graph = ApplicationReachabilityGraph::from_cores(cores);
+    graph.defaults.connect(&mut graph.edges);
+    graph.edges
 }
 
 /// Constructor invocation is a graph node, not a physical-layout dependency.
@@ -548,7 +538,11 @@ fn collect_calls(
                 }
                 Some((module.clone(), function.clone(), args.len()))
             } else {
-                resolve_remote(module, function, args.len(), providers)
+                resolve_remote(module, function, args.len(), providers).or_else(|| {
+                    // A parent need not have an independent implementation.
+                    crate::terlan_typeck::bound_trait_dispatch_name(module)
+                        .map(|_| (module.clone(), function.clone(), args.len()))
+                })
             };
             if let Some(target) = target {
                 calls.insert(target);

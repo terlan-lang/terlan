@@ -76,7 +76,9 @@ fn instantiate(
     bindings: &HashMap<String, String>,
 ) -> SyntaxImplMethodOutput {
     let mut method = method.clone();
-    specialize(&mut method, bindings);
+    let mut bindings = bindings.clone();
+    inheritance::avoid_capture(&[], &mut method.generic_params, &mut bindings);
+    specialize(&mut method, &bindings);
     let params = method.params;
     let return_type = method.return_type;
     let body = method.default_body.expect("selected default body");

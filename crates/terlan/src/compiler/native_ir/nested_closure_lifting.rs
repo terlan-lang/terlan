@@ -364,19 +364,25 @@ fn rewrite(
             // including constructors nested in another argument.
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
             let declared = constructor_record(identity, type_args, environment.types, module);
-            let fields = match declared.as_ref().or(expected) {
+            let parameters = match declared.as_ref().or(expected) {
                 Some(CoreType::Struct { name, fields })
                     if fields.len() == args.len()
                         && (name == identity || name == &format!("{module}.{identity}")) =>
                 {
-                    Some(fields)
+                    Some(fields.iter().map(|field| &field.ty).collect::<Vec<_>>())
+                }
+                // A variant stores the same fields that its pattern binds.
+                // Keep the checked payload types through nested constructors.
+                Some(ty) if !args.is_empty() => {
+                    super::generic_specialization::constructor_argument_types(ty, identity)
+                        .filter(|types| types.len() == args.len())
                 }
                 _ => None,
             };
             for (index, arg) in args.iter_mut().enumerate() {
                 rewrite(
                     arg,
-                    fields.map(|fields| &fields[index].ty),
+                    parameters.as_ref().map(|types| types[index]),
                     variables,
                     environment,
                     generated,

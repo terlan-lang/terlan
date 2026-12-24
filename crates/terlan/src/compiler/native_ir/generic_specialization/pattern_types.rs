@@ -406,7 +406,7 @@ pub(in crate::compiler::native_ir) fn constructor_payload_type<'a>(
 }
 
 /// Resolves all payload fields carried by one tagged constructor pattern.
-pub(super) fn constructor_argument_types<'a>(
+pub(in crate::compiler::native_ir) fn constructor_argument_types<'a>(
     ty: &'a CoreType,
     name: &str,
 ) -> Option<Vec<&'a CoreType>> {
