@@ -75,6 +75,15 @@ pub(super) struct TestCompiledModule {
 ///   compiler path, discovers `@test` declarations, and executes them against
 ///   the selected test target without starting another compiler process.
 pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
+    let timing = crate::compiler_timings::test::TestTiming::start(state.timings);
+    timing.measure("command", || run_command(cmd, state, timing))
+}
+
+fn run_command(
+    cmd: CliCommand,
+    state: CliState,
+    timing: crate::compiler_timings::test::TestTiming,
+) -> ExitCode {
     let mut args = match parse_test_args(&cmd.args) {
         Ok(args) => args,
         Err(message) => {
@@ -84,6 +93,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         }
     };
 
+    args.timing = timing;
     // Resolve every explicit root before either path can start services,
     // publish interfaces, build executables or run user code.
     if let Err(message) = super::coverage::resolve_explicit_roots(&mut args.coverage_sources) {
@@ -305,7 +315,9 @@ pub(super) fn run_terlan_vm_test_file(
 
     // A focused file owns only its import closure. Publish source signatures so
     // imports resolve, then let closure compilation typecheck reachable modules.
-    let mut project_context = match discover_test_project_context(Path::new(path), &state) {
+    let mut project_context = match args.timing.measure("dependency-discovery", || {
+        discover_test_project_context(Path::new(path), &state)
+    }) {
         Ok(context) => context,
         Err(message) => {
             eprintln!("{message}");
@@ -350,7 +362,10 @@ pub(super) fn run_terlan_vm_test_file(
 
     // Dependency compilation still performs its own incremental checks.
     state.incremental = true;
-    let tests = match discover_tests(&compiled.syntax_output) {
+    let tests = match args
+        .timing
+        .measure("discovery", || discover_tests(&compiled.syntax_output))
+    {
         Ok(tests) => tests,
         Err(messages) => {
             for message in messages {
@@ -440,7 +455,7 @@ pub(super) fn run_terlan_vm_test_file(
         .clone()
         .unwrap_or_else(|| state.out_dir.join(".terlan"))
         .join("native-aot");
-    let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
+    let native_image = match args.timing.measure("native-image", || {
         compile_test_native_image_owned(
             &test_aot_workspace,
             &native_cache_root,
@@ -482,7 +497,7 @@ pub(super) fn run_terlan_vm_test_file(
     }
 
     crate::commands::build::vm_artifact::release_unused_memory();
-    let report = match super::planning_facts::timed(state.timings, "execution", || {
+    let report = match args.timing.measure("execution", || {
         run_discovered_terlan_vm_tests(
             module_name.as_str(),
             &tests,
@@ -494,6 +509,7 @@ pub(super) fn run_terlan_vm_test_file(
                 None
             },
             args.emit_test_result_manifest.is_some(),
+            args.timing.origin_ms(),
         )
     }) {
         Ok(report) => report,
@@ -508,7 +524,7 @@ pub(super) fn run_terlan_vm_test_file(
             return ExitCode::from(1);
         };
         let coverage_source_roots = args.coverage_roots(project_context.as_ref());
-        if let Err(message) = super::planning_facts::timed(state.timings, "coverage", || {
+        if let Err(message) = args.timing.measure("coverage", || {
             coverage.record_image(
                 native_image,
                 &coverage_source_roots,

@@ -16,6 +16,7 @@ use super::interface_graph::evidence;
 use super::EMBEDDED_STD_INTERFACES;
 #[path = "interface_loading/linked.rs"]
 mod linked;
+use linked::ProviderScan;
 pub(crate) use linked::{FrontierInputs, LinkInterfaces};
 
 /// Loads the complete inventory for release-interface regression fixtures.
@@ -42,7 +43,7 @@ pub(super) fn load_module_interfaces(
     path: &str,
     cache_dir: Option<&Path>,
     module: &SyntaxModuleOutput,
-    linked: Option<&mut LinkInterfaces>,
+    mut linked: Option<&mut LinkInterfaces>,
 ) -> HashMap<String, ModuleInterface> {
     let mut timing = super::phase_timings::FormalPipelineTimings::new(path);
     let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir, linked.as_deref());
@@ -54,7 +55,18 @@ pub(super) fn load_module_interfaces(
             .filter(|entry| entry.module == "std.core" || entry.module.starts_with("std.core."))
             .map(|entry| entry.module.to_string()),
     );
-    load_reachable_interfaces(path, required, &mut interfaces, None, linked, None);
+    let store = cache_dir.and_then(|dir| match linked.as_deref_mut() {
+        Some(session) => session.provider_store(dir),
+        None => super::source_artifacts::open(dir).map(std::sync::Arc::new),
+    });
+    load_reachable_interfaces(
+        path,
+        required,
+        &mut interfaces,
+        store.as_deref(),
+        linked,
+        None,
+    );
     timing.mark("interface-providers");
     interfaces
 }
@@ -111,10 +123,11 @@ pub(super) fn load_reachable_sources(
     mut visited: BTreeSet<String>,
     mut inputs: Option<&mut evidence::Inputs>,
 ) -> BTreeMap<String, SyntaxModuleOutput> {
+    let mut scan = ProviderScan::new(cache);
     if let Some(session) = linked.as_deref_mut() {
-        required.extend(session.capabilities().iter().cloned());
+        required.extend(session.capabilities(&mut scan).iter().cloned());
     } else {
-        required.extend(receiver_capability_modules(cache));
+        required.extend(receiver_capability_modules(&mut scan));
     }
     let mut lookup = crate::commands::source_libraries::SourceLookup::new(Path::new(path));
     let mut source_modules = BTreeMap::new();
@@ -150,12 +163,14 @@ pub(super) fn load_reachable_sources(
                 }
                 return Some(provider.interface.clone());
             }
-            let syntax = super::source_artifacts::parse(cache, path, source).ok()?;
-            if syntax.module_name != module_name {
+            let linked::RawProvider {
+                interface,
+                includes,
+            } = scan.load(path, source)?;
+            if interface.module != module_name {
                 return None;
             }
-            let interface = syntax_module_output_to_interface(&syntax);
-            if has_includes(&syntax) {
+            if let Some(syntax) = includes {
                 // Expansion depends on the current graph, even if this file is unchanged.
                 source_modules.insert(module_name.clone(), syntax);
             } else if let Some(session) = linked.as_deref_mut() {
@@ -190,6 +205,7 @@ pub(super) fn load_reachable_sources(
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
+    scan.finish(path);
     // A shared bundle is a lookup index. Only the current source inventory
     // and its provider closure may participate in type and trait resolution.
     interfaces.retain(|name, _| {
@@ -204,12 +220,12 @@ pub(super) fn load_reachable_sources(
 /// Finds shipped modules that export public trait conformances. Receiver
 /// methods are type capabilities, so their provider interfaces must be
 /// available even when source does not import the trait name.
-fn receiver_capability_modules(cache: Option<&DiskSourceCache>) -> BTreeSet<String> {
+fn receiver_capability_modules(scan: &mut ProviderScan<'_>) -> BTreeSet<String> {
     EMBEDDED_STD_INTERFACES
         .iter()
         .filter(|entry| !entry.namespace && entry.source.contains("pub impl "))
         .filter_map(|entry| {
-            let (module, interface) = cached_embedded_std_interface(entry, cache)?;
+            let (module, interface) = cached_embedded_std_interface(entry, scan)?;
             interface
                 .trait_conformances
                 .iter()
@@ -325,13 +341,12 @@ pub(super) fn expand_source_interface_includes(
 /// Uses the same content-keyed, synchronized parsing as file-backed interfaces.
 fn cached_embedded_std_interface(
     entry: &'static super::embedded_interfaces::EmbeddedStdInterface,
-    cache: Option<&DiskSourceCache>,
+    scan: &mut ProviderScan<'_>,
 ) -> Option<(String, ModuleInterface)> {
-    let syntax =
-        super::source_artifacts::parse(cache, &format!("{}.terl", entry.module), entry.source)
-            .ok()?;
-    let module = syntax.module_name.clone();
-    Some((module, syntax_module_output_to_interface(&syntax)))
+    let interface = scan
+        .load(&format!("{}.terl", entry.module), entry.source)?
+        .interface;
+    Some((interface.module.clone(), interface))
 }
 
 #[cfg(test)]

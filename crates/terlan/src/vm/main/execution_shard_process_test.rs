@@ -53,6 +53,7 @@ fn request_codec_round_trips_all_production_operations() {
             ],
             benchmark: Some((3, 11)),
             capture_case_entries: true,
+            timing_origin_ms: Some(1_750_000_000_123),
         }),
         Request::MemoryFaultProbe,
         Request::AbortProbe,
@@ -154,11 +155,16 @@ fn application_output_policy_separates_runs_tests_and_protocol_operations() {
         helper_environment: Vec::new(),
         benchmark: None,
         capture_case_entries: false,
+        timing_origin_ms: None,
     });
 
     assert_eq!(
         application_output_policy(&run),
         ApplicationOutputPolicy::Return
+    );
+    assert_eq!(
+        decode_request(&encode_request(&suite).unwrap()).unwrap(),
+        suite
     );
     assert_eq!(
         application_output_policy(&suite),

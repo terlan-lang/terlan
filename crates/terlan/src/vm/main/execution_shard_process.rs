@@ -64,6 +64,9 @@ const OPERATION_RUN: u8 = 1;
 const OPERATION_LOAD: u8 = 2;
 const OPERATION_SUPPORT_BUNDLE: u8 = 3;
 const OPERATION_TEST_SUITE: u8 = 4;
+// Leave ordinary requests byte-identical. An older child must reject
+// a timed request before reading its additional command timestamp.
+const OPERATION_TIMED_TEST_SUITE: u8 = 5;
 const OPERATION_MEMORY_FAULT_PROBE: u8 = 254;
 const OPERATION_ABORT_PROBE: u8 = 255;
 
@@ -609,6 +612,8 @@ fn exchange_with_output(
             ..
         }
     );
+    let timed_suite =
+        matches!(&request, Request::TestSuite(suite) if suite.timing_origin_ms.is_some());
     let application_output_policy = application_output_policy(&request);
     let allows_application_output = application_output_policy != ApplicationOutputPolicy::Reject;
     let request = encode_request(&request)?;
@@ -636,12 +641,23 @@ fn exchange_with_output(
     // A run owns its diagnostic stream. Only stdout shares the response frame.
     let forward_stderr = match application_output_policy {
         ApplicationOutputPolicy::Return => true,
-        ApplicationOutputPolicy::Discard => std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some(),
+        ApplicationOutputPolicy::Discard => {
+            timed_suite || std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some()
+        }
         ApplicationOutputPolicy::Reject => false,
     };
     let mut stderr_reader = Some(thread::spawn(move || {
         if forward_stderr {
-            forward_diagnostics(stderr, std::io::stderr())?;
+            if timed_suite {
+                // Keep the test capture bound even while streaming live progress.
+                let mut bounded = stderr.take(MAX_FRAME_BYTES as u64 + 1);
+                forward_diagnostics(&mut bounded, std::io::stderr())?;
+                if bounded.limit() == 0 {
+                    return Err(format!("error[execution_shard.capture]: child output exceeded {MAX_FRAME_BYTES} bytes").into());
+                }
+            } else {
+                forward_diagnostics(stderr, std::io::stderr())?;
+            }
             Ok(Vec::new())
         } else {
             read_bounded(stderr, MAX_FRAME_BYTES)

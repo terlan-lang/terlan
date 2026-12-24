@@ -8,6 +8,7 @@ pub(crate) struct CompiledTestImage {
 
 /// Keep declaration coverage images separate from ordinary test and build caches.
 pub(crate) struct TestImageOptions {
+    pub(crate) timing: crate::compiler_timings::test::TestTiming,
     pub(crate) incremental: bool,
     pub(crate) declaration_coverage: bool,
     pub(crate) instrument_assertions: bool,
@@ -33,7 +34,11 @@ pub(crate) fn compile_test_native_image_owned(
     // Root the actual assertion adapters before pruning. Using the original
     // names here can silently drop a failed assertion in a sequence.
     let roots = if options.instrument_assertions {
-        crate::compiler::native_ir::instrument_test_assertions(&mut cores, &roots)
+        options
+            .timing
+            .measure("instrumentation", || {
+                crate::compiler::native_ir::instrument_test_assertions(&mut cores, &roots)
+            })
             .map_err(|error| diagnostic(error.to_string()))?
     } else {
         roots

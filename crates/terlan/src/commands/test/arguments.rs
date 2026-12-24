@@ -15,6 +15,7 @@ pub(super) const TEST_SOURCE_PATTERN_DESCRIPTION: &str = "*Test.terl or *_test.t
 /// Parsed command-local arguments for `terlc test`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TestArgs {
+    pub(super) timing: crate::compiler_timings::test::TestTiming,
     pub(super) path: String,
     pub(super) additional_paths: Vec<String>,
     pub(super) target: TestTarget,
@@ -60,6 +61,7 @@ impl TestArgs {
     /// must keep the actual callable entries visible to the VM.
     pub(super) fn image_options(&self, incremental: bool) -> TestImageOptions {
         TestImageOptions {
+            timing: self.timing,
             incremental,
             declaration_coverage: self.coverage,
             instrument_assertions: !self.benchmark,
@@ -258,6 +260,7 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
     };
 
     Ok(TestArgs {
+        timing: Default::default(),
         path,
         additional_paths: paths,
         target,

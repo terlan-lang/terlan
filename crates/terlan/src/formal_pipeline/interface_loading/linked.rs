@@ -74,14 +74,12 @@ impl RawProvider {
 // Keep imports and the exact, unexpanded source interface together. Both
 // depend solely on source bytes, path and the source cache's frontend revision.
 // Expanded macros, inherited fields and provider choices remain graph-local.
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 #[derive(serde::Serialize, serde::Deserialize, PartialEq)]
 struct ProviderEntry {
     imports: Vec<String>,
     provider: RawProvider,
 }
 
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn provider_entry(
     scan: &mut terlan_source_cache::DiskSourceScan<'_>,
     path: &Path,
@@ -99,6 +97,49 @@ fn provider_entry(
             provider: RawProvider::from_syntax(syntax),
         })
     })
+}
+
+/// One traversal publishes a bounded batch of raw providers. The calling
+/// graph still selects the provider path and expands inherited declarations.
+pub(super) struct ProviderScan<'a> {
+    scan: Option<terlan_source_cache::DiskSourceScan<'a>>,
+    hits: usize,
+    misses: usize,
+}
+
+impl<'a> ProviderScan<'a> {
+    pub(super) fn new(cache: Option<&'a DiskSourceCache>) -> Self {
+        Self {
+            scan: cache.map(DiskSourceCache::scan),
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    pub(super) fn load(&mut self, path: &str, source: &str) -> Option<RawProvider> {
+        let Some(scan) = &mut self.scan else {
+            let syntax = super::super::parse_source_as_syntax_output(path, source).ok()?;
+            return Some(RawProvider::from_syntax(syntax));
+        };
+        let (entry, status) = provider_entry(scan, Path::new(path), source).ok()?;
+        match status {
+            terlan_source_cache::CacheStatus::Hit => self.hits += 1,
+            terlan_source_cache::CacheStatus::Miss => self.misses += 1,
+        }
+        Some(entry.provider)
+    }
+
+    pub(super) fn finish(self, path: &str) {
+        if let Some(scan) = self.scan {
+            scan.finish();
+            if crate::compiler_timings::frontend_enabled() {
+                eprintln!(
+                    "terlc timing: frontend.provider-cache: {path}: hits={} misses={}",
+                    self.hits, self.misses
+                );
+            }
+        }
+    }
 }
 
 impl FrontierInputs {
@@ -215,6 +256,7 @@ pub(crate) struct LinkInterfaces {
     local_modules: BTreeSet<String>,
     entries: HashMap<String, Entry>,
     capabilities: Option<BTreeSet<String>>,
+    store: Option<(PathBuf, Arc<DiskSourceCache>)>,
     source_bytes: usize,
     hits: usize,
     inherited_hits: usize,
@@ -252,6 +294,7 @@ impl LinkInterfaces {
             .map(|_| Self {
                 inherited: Some(Arc::clone(&inherited)),
                 capabilities: self.capabilities.clone(),
+                store: self.store.clone(),
                 local_modules: self.local_modules.clone(),
                 ..Self::default()
             })
@@ -301,10 +344,21 @@ impl LinkInterfaces {
         Some(copy)
     }
 
-    pub(super) fn capabilities(&mut self) -> &BTreeSet<String> {
+    pub(super) fn provider_store(&mut self, dir: &Path) -> Option<Arc<DiskSourceCache>> {
+        if let Some((path, store)) = &self.store {
+            if path == dir {
+                return Some(Arc::clone(store));
+            }
+        }
+        let store = Arc::new(super::super::source_artifacts::open(dir)?);
+        self.store = Some((dir.to_owned(), Arc::clone(&store)));
+        Some(store)
+    }
+
+    pub(super) fn capabilities(&mut self, scan: &mut ProviderScan<'_>) -> &BTreeSet<String> {
         // Only the immutable embedded catalog determines these names.
         self.capabilities
-            .get_or_insert_with(|| receiver_capability_modules(None))
+            .get_or_insert_with(|| receiver_capability_modules(scan))
     }
 
     pub(super) fn lookup(

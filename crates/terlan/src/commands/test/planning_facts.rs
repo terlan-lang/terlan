@@ -1,7 +1,6 @@
 //! Stable native test-planning facts for bounded performance diagnostics.
 
 use std::path::PathBuf;
-use std::time::Instant;
 
 use crate::terlan_typeck::CoreModule;
 
@@ -10,28 +9,6 @@ pub(super) fn emit(enabled: bool, declarations: usize, providers: &[(String, Pat
         return;
     };
     eprintln!("{line}");
-}
-
-pub(super) fn timed<R>(enabled: bool, phase: &str, operation: impl FnOnce() -> R) -> R {
-    crate::compiler_timings::phase_completed(format!("test.{phase}"));
-    let started = Instant::now();
-    let result = operation();
-    crate::compiler_timings::phase_completed(format!("test.after.{phase}"));
-    if let Some(line) = phase_line(
-        enabled,
-        phase,
-        started.elapsed().as_millis(),
-        &crate::compiler_timings::memory_fields(),
-    ) {
-        eprintln!("{line}");
-    }
-    result
-}
-
-fn phase_line(enabled: bool, phase: &str, elapsed_ms: u128, memory: &str) -> Option<String> {
-    enabled.then(|| {
-        format!("terlc timing: test.{phase}: +{elapsed_ms}ms total={elapsed_ms}ms {memory}")
-    })
 }
 
 pub(super) fn reachable_declarations(cores: &[CoreModule]) -> usize {
@@ -105,12 +82,11 @@ mod tests {
                 "terlc native-aot: planning.graph: reachable-declarations=0 native-providers=none"
             )
         );
-        assert_eq!(phase_line(false, "execution", 7, "rss=1MiB"), None);
-        assert_eq!(
-            phase_line(true, "execution", 7, "rss=1MiB peak-rss=2MiB").as_deref(),
-            Some("terlc timing: test.execution: +7ms total=7ms rss=1MiB peak-rss=2MiB")
-        );
-        assert_eq!(timed(false, "probe", || 11), 11);
-        assert_eq!(timed(true, "probe", || 13), 13);
+        let silent = crate::compiler_timings::test::TestTiming::default();
+        assert_eq!(silent.origin_ms(), None);
+        assert_eq!(silent.measure("probe", || 11), 11);
+        let timed = crate::compiler_timings::test::TestTiming::start(true);
+        assert!(timed.origin_ms().is_some());
+        assert_eq!(timed.measure("probe", || 13), 13);
     }
 }

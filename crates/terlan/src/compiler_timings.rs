@@ -4,6 +4,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) mod test;
+
 const FRONTEND_TIMINGS_ENVIRONMENT: &str = "TERLAN_COMPILER_PHASE_TIMINGS";
 const NATIVE_TIMINGS_ENVIRONMENT: &str = "TERLAN_NATIVE_AOT_TIMINGS";
 const HARD_TIMEOUT_ENVIRONMENT: &str = "TERLAN_COMPILER_HARD_TIMEOUT_SECONDS";
@@ -116,7 +119,13 @@ impl Drop for TimingScope {
 
 /// Activates timing and optional hard resource budgets for one CLI command.
 pub(crate) fn scope(active: bool) -> Result<TimingScope, BudgetError> {
-    let budget = ResourceBudget::environment()?;
+    let budget = ResourceBudget::environment()?.or_else(|| {
+        active.then_some(ResourceBudget {
+            hard_timeout_seconds: None,
+            max_rss_mib: None,
+            progress_interval_seconds: DEFAULT_PROGRESS_INTERVAL_SECONDS,
+        })
+    });
     if active {
         ACTIVE_SCOPES.fetch_add(1, Ordering::Relaxed);
     }

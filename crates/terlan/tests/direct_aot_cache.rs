@@ -652,3 +652,195 @@ fn rewrite_manifest_file_record(path: &Path, file_name: &str, bytes: &[u8]) {
         + "\n";
     fs::write(path, rewritten).expect("rewrite cache manifest record");
 }
+
+#[test]
+fn test_timings_reach_the_parent_before_a_case_can_finish() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("ProgressTest.terl"),
+        r#"import std.io.File.{exists}.
+import std.time.Clock.{sleep_ms}.
+module tests.ProgressTest.
+acknowledged(left: Int): Bool ->
+    if {
+        exists("received") -> true;
+        left <= 0 -> false;
+        _ -> let _wait = sleep_ms(25); acknowledged(left - 1)
+    }.
+@test
+pub waits_for_parent(): Bool -> acknowledged(400).
+"#,
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(root)
+        .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+        .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+        .args(["--timings", "test", "ProgressTest.terl", "--coverage"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut events = Vec::new();
+    for line in BufReader::new(child.stderr.take().unwrap()).lines() {
+        let line = line.unwrap();
+        if line.contains("phase=test.case ") && line.contains("tests.ProgressTest.waits_for_parent")
+        {
+            fs::write(root.join("received"), []).unwrap();
+        }
+        if line.starts_with("terlc timing: test.") {
+            events.push(line);
+        }
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{events:?} {output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed; 0 failed"));
+    for phase in [
+        "dependency-discovery",
+        "discovery",
+        "instrumentation",
+        "native-image",
+        "shard.first-case",
+        "case",
+        "execution",
+        "coverage",
+        "command",
+    ] {
+        assert!(
+            events
+                .iter()
+                .any(|line| line.starts_with(&format!("terlc timing: test.{phase}:"))),
+            "{phase} missing in {events:?}"
+        );
+    }
+    assert!(events
+        .iter()
+        .any(|line| line.contains("status=passed elapsed-ns=")));
+    assert!(events
+        .iter()
+        .any(|line| line.contains("since-command-start-ms=") && line.contains("prepare-ms=")));
+}
+
+#[test]
+fn test_timings_distinguish_cached_groups_from_executed_and_failing_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for name in ["First", "Second"] {
+        fs::write(
+            root.join(format!("{name}Test.terl")),
+            format!("module tests.{name}Test.\n@test\npub works(): Bool -> true.\n"),
+        )
+        .unwrap();
+    }
+    let run = |timings: bool, success: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_terlc"));
+        if timings {
+            command.arg("--timings");
+        }
+        let output = command
+            .current_dir(root)
+            .env_remove("TERLAN_TEST_FORCE_RERUN")
+            .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+            .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+            .args(["test", "FirstTest.terl", "SecondTest.terl"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.success(), success, "{log}");
+        log
+    };
+    let cold = run(true, true);
+    assert!(
+        cold.contains("test.result-cache: hits=0 misses=2 bypassed=0"),
+        "{cold}"
+    );
+    assert_eq!(cold.matches("phase=test.case ").count(), 2, "{cold}");
+    let warm = run(true, true);
+    assert!(
+        warm.contains("test.result-cache: hits=2 misses=0 bypassed=0"),
+        "{warm}"
+    );
+    assert!(!warm.contains("phase=test.case "), "{warm}");
+    fs::write(
+        root.join("SecondTest.terl"),
+        "module tests.SecondTest.\n@test\npub works(): Bool -> false.\n",
+    )
+    .unwrap();
+    let failure = run(true, false);
+    assert!(failure.contains("status=failed elapsed-ns="), "{failure}");
+    let quiet = run(false, false);
+    assert!(
+        !quiet.contains("test.case") && !quiet.contains("terlc timing:"),
+        "{quiet}"
+    );
+}
+
+/// Fresh compiler processes must reuse the raw providers, and still check
+/// the current bytes of each dependency before accepting a warm image.
+#[test]
+fn test_timings_reuse_providers_until_their_source_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("std/fixture")).unwrap();
+    let provider = root.join("std/fixture/Toggle.terl");
+    fs::write(
+        &provider,
+        "module std.fixture.Toggle. pub enabled(): Bool -> true.",
+    )
+    .unwrap();
+    fs::write(root.join("std/ProbeTest.terl"), "import std.fixture.Toggle.{enabled}.\nmodule tests.ProbeTest.\n@test\npub works(): Bool -> enabled().\n").unwrap();
+    let run = |success: bool| {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args([
+                "--timings",
+                "--cache-dir",
+                "cache",
+                "test",
+                "std/ProbeTest.terl",
+                "--coverage",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), success, "{log}");
+        if success {
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("1 passed; 0 failed"),
+                "{log}"
+            );
+        } else {
+            assert!(
+                log.contains("expected: Bool") && !log.contains("test.shard.first-case"),
+                "{log}"
+            );
+        }
+        let line = log
+            .lines()
+            .find(|line| line.contains("frontend.provider-cache: std/ProbeTest.terl:"))
+            .unwrap_or_else(|| panic!("{log}"));
+        let count = |prefix| {
+            line.split_whitespace()
+                .find_map(|part| part.strip_prefix(prefix))
+                .unwrap()
+                .parse::<usize>()
+                .unwrap()
+        };
+        (count("hits="), count("misses="))
+    };
+    let (_, cold) = run(true);
+    assert!(cold > 1);
+    let (hits, misses) = run(true);
+    assert!(hits > 1);
+    assert_eq!(misses, 0);
+    fs::write(
+        provider,
+        "module std.fixture.Toggle. pub enabled(): Int -> 1.",
+    )
+    .unwrap();
+    assert_eq!(run(false), (hits - 1, 1));
+}

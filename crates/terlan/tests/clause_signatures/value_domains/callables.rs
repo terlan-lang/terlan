@@ -234,3 +234,70 @@ fn explicit_open_lambdas_keep_widened_operands() {
             .into()
     });
 }
+
+/// Changing a sibling must allow the suspended closures to be restored.
+/// Changing their factory must invalidate those same closures, including
+/// domains where both inputs have the same representation and value.
+#[test]
+fn suspending_factory_edits_preserve_and_invalidate_each_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.io.Console.{println}.
+import std.vm.Process.
+pause[T](value: T): T ->
+    let _parked = Process.yield_now();
+    value.
+keep[T](v: T): ((T) -> {Bool, T}) -> (item: T) -> {true, pause(v)}.
+relay[T](v: T, f: (T) -> {Bool, T}): {Bool, T} -> f(v).
+sibling(): String -> "first".
+"#,
+    );
+    let mut calls = String::new();
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            r#"check{i}(): Unit ->
+    let a = Domains.left{i}();
+    let b = Domains.right{i}();
+    let {{captured, answer}} = relay(b, keep(a));
+    assert(Domains.scalar{i}(answer));
+    assert(answer == (if {{captured -> a; _ -> b}}));
+    println(if {{captured -> "capture"; _ -> "argument"}}).
+"#
+        ));
+        calls.push_str(&format!("check{i}();\n"));
+    }
+    source.push_str(&calls);
+    source.push_str("println(sibling()).\n");
+    let execute = |text: &str, kind: &str, sibling: &str| {
+        super::fs::write(root.join("Reuse.terls"), text).unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args(["--timings", "--cache-dir", "cache", "run", "Reuse.terls"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        let actual = String::from_utf8(output.stdout).unwrap();
+        let mut lines = vec![kind; super::DOMAINS.len()];
+        lines.push(sibling);
+        assert_eq!(actual.lines().collect::<Vec<_>>(), lines);
+        log.lines()
+            .find(|line| line.contains("ir-reuse:"))
+            .and_then(|line| {
+                line.split_whitespace()
+                    .find_map(|part| part.strip_prefix("reused="))
+            })
+            .unwrap_or_else(|| panic!("{log}"))
+            .parse::<usize>()
+            .unwrap()
+    };
+    assert_eq!(execute(&source, "capture", "first"), 0);
+    let edited = source.replace("\"first\"", "\"second\"");
+    assert!(execute(&edited, "capture", "second") > 0);
+    let changed = edited.replace("{true, pause(v)}", "{false, pause(item)}");
+    execute(&changed, "argument", "second");
+}

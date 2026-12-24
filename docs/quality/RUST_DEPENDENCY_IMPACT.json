@@ -662,6 +662,11 @@
     },
     {
       "from": "commands",
+      "reference_sites": 16,
+      "to": "compiler_timings"
+    },
+    {
+      "from": "commands",
       "reference_sites": 132,
       "to": "formal_pipeline"
     },
@@ -707,6 +712,11 @@
     },
     {
       "from": "compiler",
+      "reference_sites": 16,
+      "to": "compiler_timings"
+    },
+    {
+      "from": "compiler",
       "reference_sites": 7,
       "to": "formal_pipeline"
     },
@@ -737,6 +747,11 @@
     },
     {
       "from": "formal_pipeline",
+      "reference_sites": 5,
+      "to": "compiler_timings"
+    },
+    {
+      "from": "formal_pipeline",
       "reference_sites": 1,
       "to": "support"
     },
@@ -754,6 +769,11 @@
       "from": "native_worker",
       "reference_sites": 4,
       "to": "runtime"
+    },
+    {
+      "from": "root:cli_dispatch",
+      "reference_sites": 1,
+      "to": "compiler_timings"
     },
     {
       "from": "root:cli_usage",
@@ -839,7 +859,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174796,
+      "physical_lines": 174821,
       "rust_files": 503
     },
     {
@@ -849,7 +869,7 @@
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 2531,
+      "physical_lines": 2600,
       "rust_files": 14
     },
     {
@@ -884,7 +904,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 157196,
+      "physical_lines": 157455,
       "rust_files": 735
     },
     {
@@ -909,7 +929,7 @@
     },
     {
       "name": "root:compiler_timings",
-      "physical_lines": 268,
+      "physical_lines": 277,
       "rust_files": 1
     },
     {
@@ -1014,7 +1034,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 4798,
+      "physical_lines": 4853,
       "rust_files": 17
     }
   ],
@@ -1370,8 +1390,13 @@
       "rust_files": 269
     },
     {
+      "name": "compiler_timings",
+      "physical_lines": 41,
+      "rust_files": 1
+    },
+    {
       "name": "formal_pipeline",
-      "physical_lines": 1034,
+      "physical_lines": 1043,
       "rust_files": 6
     },
     {
@@ -1466,7 +1491,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 2042,
+      "physical_lines": 2048,
       "rust_files": 9
     }
   ],

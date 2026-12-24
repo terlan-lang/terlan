@@ -48,7 +48,12 @@ pub(super) fn encode_request(request: &Request) -> VmRuntimeResult<Vec<u8>> {
             output.path(image)?;
         }
         Request::TestSuite(request) => {
-            output.u8(OPERATION_TEST_SUITE);
+            if let Some(origin) = request.timing_origin_ms {
+                output.u8(OPERATION_TIMED_TEST_SUITE);
+                output.u64(origin);
+            } else {
+                output.u8(OPERATION_TEST_SUITE);
+            }
             output.path(&request.image)?;
             output.count(request.entries.len())?;
             for entry in &request.entries {
@@ -130,7 +135,10 @@ pub(super) fn decode_request(bytes: &[u8]) -> VmRuntimeResult<Request> {
         OPERATION_SUPPORT_BUNDLE => Request::SupportBundle {
             image: input.path()?,
         },
-        OPERATION_TEST_SUITE => {
+        operation @ (OPERATION_TEST_SUITE | OPERATION_TIMED_TEST_SUITE) => {
+            let timing_origin_ms = (operation == OPERATION_TIMED_TEST_SUITE)
+                .then(|| input.u64())
+                .transpose()?;
             let image = input.path()?;
             let entry_count = input.count()?;
             let mut entries = Vec::with_capacity(entry_count);
@@ -171,6 +179,7 @@ pub(super) fn decode_request(bytes: &[u8]) -> VmRuntimeResult<Request> {
                 helper_environment,
                 benchmark,
                 capture_case_entries,
+                timing_origin_ms,
             })
         }
         OPERATION_MEMORY_FAULT_PROBE => Request::MemoryFaultProbe,

@@ -1,3 +1,4 @@
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use std::path::Path;
 
 /// Collects every possible project-source provider for module imports.
@@ -53,6 +54,7 @@ pub(crate) fn syntax_module_source_provider_identities(
 /// - Removes the source root prefix, drops the `.terl` extension from the final
 ///   path segment, validates UTF-8 path segments, and joins all relative
 ///   segments with dots.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) fn expected_module_name_for_source_path(
     root: &Path,
     file: &Path,
@@ -107,6 +109,7 @@ pub(crate) fn expected_module_name_for_source_path(
 /// Transformation:
 /// - Derives one canonical module identity from the source path and applies the
 ///   same policy to check and build commands without backend-specific bypasses.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) fn validate_module_layout(
     root: &Path,
     file: &Path,

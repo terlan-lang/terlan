@@ -29,6 +29,7 @@ pub(crate) struct ShardTestSuiteRequest {
     pub(crate) helper_environment: Vec<(String, PathBuf)>,
     pub(crate) benchmark: Option<(usize, usize)>,
     pub(crate) capture_case_entries: bool,
+    pub(crate) timing_origin_ms: Option<u64>,
 }
 
 /// One ordered test result returned by the isolated shard.
@@ -70,6 +71,7 @@ struct WireCaseReport {
 pub(super) fn execute(
     request: ShardTestSuiteRequest,
 ) -> VmRuntimeResult<(VmSealedShardImage, ShardTestSuiteReport)> {
+    let preparation = request.timing_origin_ms.map(|_| Instant::now());
     let sessions = SessionService::new(SessionStore::new(
         VmActorStateStore::default(),
         terlan_http_native::session_registry::RecoveryPolicy::CreateLocalReplacement,
@@ -93,10 +95,27 @@ pub(super) fn execute(
     if !request.capture_case_entries {
         native.start_callable_coverage();
     }
-    for entry in entries {
+    let case_count = entries.len();
+    for (index, entry) in entries.into_iter().enumerate() {
         if request.capture_case_entries {
             native.start_callable_coverage();
         }
+        let name = &request.entries[index].fallback_entry;
+        if let (Some(origin), Some(started)) = (request.timing_origin_ms, preparation) {
+            if index == 0 {
+                let elapsed = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .and_then(|now| now.as_millis().checked_sub(u128::from(origin)))
+                    .map_or_else(|| "unknown".to_owned(), |ms| ms.to_string());
+                eprintln!("terlc timing: test.shard.first-case: since-command-start-ms={elapsed} prepare-ms={} cases={case_count}", started.elapsed().as_millis());
+            }
+            eprintln!(
+                "terlc progress: phase=test.case index={}/{case_count} name={name:?}",
+                index + 1
+            );
+        }
+        let case_started = preparation.map(|_| Instant::now());
         let report = match request.benchmark {
             Some((warmup, samples)) => {
                 run_benchmark_case(&mut native, &mut helpers, &entry, warmup, samples)
@@ -111,6 +130,17 @@ pub(super) fn execute(
             benchmark_p95_nanoseconds: None,
             entered_native_callables: BTreeSet::new(),
         });
+        if let Some(started) = case_started {
+            let status = if report.message.is_some() {
+                "failed"
+            } else {
+                "passed"
+            };
+            eprintln!(
+                "terlc timing: test.case: name={name:?} status={status} elapsed-ns={}",
+                started.elapsed().as_nanos()
+            );
+        }
         if request.capture_case_entries {
             report.entered_native_callables = native.finish_callable_coverage();
             covered_callables.extend(report.entered_native_callables.iter().copied());

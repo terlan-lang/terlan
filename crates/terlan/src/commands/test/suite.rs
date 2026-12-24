@@ -493,14 +493,15 @@ fn run_terlan_vm_test_file_group(
     let Some(first_file) = files.first() else {
         return ExitCode::SUCCESS;
     };
-    let discovered_context =
-        match discover_test_project_context_with_support(first_file, support_files, &state) {
-            Ok(context) => context,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+    let discovered_context = match args.timing.measure("dependency-discovery", || {
+        discover_test_project_context_with_support(first_file, support_files, &state)
+    }) {
+        Ok(context) => context,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    };
     let cache_enabled = !args.coverage
         && !args.benchmark
         && !args.no_run
@@ -547,6 +548,17 @@ fn run_terlan_vm_test_file_group(
             };
             pending.push((path, source, fingerprint));
         }
+    }
+    if state.timings {
+        let hits = files.len() - pending.len();
+        let (misses, bypassed) = if cache_enabled {
+            (pending.len(), 0)
+        } else {
+            (0, pending.len())
+        };
+        eprintln!(
+            "terlc timing: test.result-cache: hits={hits} misses={misses} bypassed={bypassed}"
+        );
     }
     if pending.is_empty() {
         println!("test result: ok. {} modules cached", files.len());
@@ -609,7 +621,9 @@ fn run_terlan_vm_test_file_group(
             Ok(compiled) => compiled,
             Err(exit_code) => return exit_code,
         };
-        let tests = match discover_tests(&compiled.syntax_output)
+        let tests = match args
+            .timing
+            .measure("discovery", || discover_tests(&compiled.syntax_output))
             .map_err(|messages| messages.join("\n"))
             .and_then(|tests| select_tests(tests, &args.test_names, &path, kind))
         {
@@ -732,7 +746,7 @@ fn run_terlan_vm_test_file_group(
             })
             .collect::<Vec<_>>();
         let image_stem = format!("{module_stem}_{}_{}", batch[0].0, batch[0].1);
-        let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
+        let native_image = match args.timing.measure("native-image", || {
             compile_test_native_image_owned(
                 &test_aot_workspace,
                 &native_cache_root,
@@ -786,7 +800,7 @@ fn run_terlan_vm_test_file_group(
                 .into_iter()
                 .map(|test_index| module.tests[test_index].clone())
                 .collect::<Vec<_>>();
-            let report = match super::planning_facts::timed(state.timings, "execution", || {
+            let report = match args.timing.measure("execution", || {
                 run_discovered_terlan_vm_tests(
                     &module.module_name,
                     &selected_tests,
@@ -795,6 +809,7 @@ fn run_terlan_vm_test_file_group(
                     args.benchmark
                         .then_some((args.benchmark_warmup, args.benchmark_samples)),
                     false,
+                    args.timing.origin_ms(),
                 )
             }) {
                 Ok(report) => report,
@@ -822,7 +837,7 @@ fn run_terlan_vm_test_file_group(
                 return ExitCode::from(1);
             };
             let coverage_source_roots = args.coverage_roots(project_context.as_ref());
-            if let Err(message) = super::planning_facts::timed(state.timings, "coverage", || {
+            if let Err(message) = args.timing.measure("coverage", || {
                 coverage.record_image(native_image, &coverage_source_roots, &covered_callables)
             }) {
                 eprintln!("{message}");

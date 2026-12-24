@@ -12,6 +12,7 @@ pub(super) fn run_discovered_terlan_vm_tests(
     native_helper_environment: &[(String, std::path::PathBuf)],
     benchmark: Option<(usize, usize)>,
     capture_case_entries: bool,
+    timing_origin_ms: Option<u64>,
 ) -> Result<TestRunReport, String> {
     let native_image = native_image.ok_or_else(|| {
         format!(
@@ -34,6 +35,7 @@ pub(super) fn run_discovered_terlan_vm_tests(
         helper_environment: native_helper_environment.to_vec(),
         benchmark,
         capture_case_entries,
+        timing_origin_ms,
     })?;
     if report.cases.len() != tests.len() {
         return Err(format!(

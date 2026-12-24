@@ -186,7 +186,7 @@ fn embedded_catalog_has_valid_complete_dependency_closure() {
         if entry.namespace {
             continue;
         }
-        let (name, interface) = cached_embedded_std_interface(entry, None)
+        let (name, interface) = cached_embedded_std_interface(entry, &mut ProviderScan::new(None))
             .unwrap_or_else(|| panic!("invalid embedded interface {}", entry.module));
         assert_eq!(name, entry.module);
         // Bare names in constructor bodies are source-local aliases, not
@@ -378,21 +378,30 @@ fn linked_struct_includes_expand_against_each_graph() {
     std::fs::create_dir_all(&directory).unwrap();
     let active = root.path().join("std/caller.terl");
     std::fs::write(directory.join("Child.terl"),"module std.fixture.Child.\nimport std.fixture.Base.{Base}.\npub struct Child includes Base { tail: Int }.\n").unwrap();
+    let caller = crate::terlan_syntax::parse_module_as_syntax_output(
+        "module std.Caller. import std.fixture.Child.{Child}.",
+    )
+    .unwrap();
+    let cache = root.path().join("cache");
     let mut linked = LinkInterfaces::default();
-    for field in ["left", "right"] {
+    for field in ["left", "right", "fresh", "fallback"] {
+        if field == "fresh" {
+            linked = LinkInterfaces::default();
+        }
+        if field == "fallback" {
+            linked = LinkInterfaces::default();
+            std::fs::write(cache.join("source-artifacts.sqlite3"), b"broken store").unwrap();
+        }
         std::fs::write(
             directory.join("Base.terl"),
             format!("module std.fixture.Base.\npub struct Base {{ {field}: Int }}.\n"),
         )
         .unwrap();
-        let mut interfaces = HashMap::new();
-        load_reachable_interfaces(
+        let interfaces = load_module_interfaces(
             &active.to_string_lossy(),
-            BTreeSet::from(["std.fixture.Child".into()]),
-            &mut interfaces,
-            None,
+            Some(&cache),
+            &caller,
             Some(&mut linked),
-            None,
         );
         let fields = &interfaces["std.fixture.Child"].struct_fields["Child"];
         assert_eq!(
