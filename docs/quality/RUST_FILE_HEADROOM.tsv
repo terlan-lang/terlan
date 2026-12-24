@@ -34,11 +34,11 @@ crates/terlan/src/compiler/accelerator/ir.rs	implementation	925	900	1000	compile
 crates/terlan/src/compiler/hir/interface_conversion.rs	implementation	920	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/application/lowering.rs	implementation	996	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads.rs	implementation	924	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	implementation	971	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	implementation	976	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/constructors.rs	implementation	976	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/control.rs	implementation	977	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/function.rs	implementation	917	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	984	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	995	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/inference.rs	implementation	986	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/list_comprehension.rs	implementation	916	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/self_host_adapter.rs	implementation	961	900	1000	compiler-structure	0.0.9
@@ -47,7 +47,7 @@ crates/terlan/src/compiler/native_ir/structured_case/type_support.rs	implementat
 crates/terlan/src/compiler/syntax/lalrpop_lowering/module/data.rs	implementation	917	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/annotations.rs	implementation	910	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	960	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	955	900	1000	compiler-structure	0.0.9
+crates/terlan/src/compiler/typeck/core_expr_lowering.rs	implementation	957	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/declarations.rs	implementation	929	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/expression/control_flow.rs	implementation	906	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/syntax.rs	implementation	902	900	1000	compiler-structure	0.0.9

@@ -492,6 +492,11 @@ fn resolve_expr(
     match expr {
         CoreExpr::Cast { expr, target_type } => {
             resolve_type(target_type);
+            // An explicit open cast commits to a shared representation.
+            // Make it visible before generic calls collect input witnesses.
+            if matches!(target_type, CoreType::Term | CoreType::Dynamic) {
+                super::super::dynamic_return::prepare_open_payload(target_type);
+            }
             if constructors::resolve_cast_constructor(
                 expr,
                 target_type,

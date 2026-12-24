@@ -719,9 +719,20 @@ fn rewrite_expr(
                 module,
             );
         }
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. } => {
+        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
+            // Inline projections need the same concrete nominal layout as
+            // let-bound literals. The bare constructor name can be shared by
+            // many instantiations with different field types in this image.
+            if matches!(base.as_ref(), CoreExpr::RecordConstruct { .. }) {
+                if let Some(ty @ CoreType::Apply { .. }) =
+                    infer_type(base, variables, templates, module)
+                {
+                    apply_contextual_argument_type(base, &ty);
+                }
+            }
+            rewrite_expr(base, variables, templates, cache, generated, module, budget)?;
+        }
+        CoreExpr::UnaryOp { operand: base, .. } => {
             rewrite_expr(base, variables, templates, cache, generated, module, budget)?;
         }
         CoreExpr::BinaryOp { .. }

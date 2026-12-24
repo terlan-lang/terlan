@@ -1,20 +1,7 @@
 use super::*;
 
-/// Infers the type for a syntax-output cast expression.
-///
-/// Inputs:
-/// - `expr`: syntax-output cast node with one child and target type text.
-/// - `locals`, `ctx`, and `subst`: the active expression inference context.
-/// - `errors`: mutable diagnostic text sink for unsupported conversion claims.
-///
-/// Output:
-/// - Parsed target type when available, otherwise `Dynamic`.
-///
-/// Transformation:
-/// - Type-checks the cast source child, parses the preserved target type text,
-///   accepts casts that are already compatible after substitutions and aliases,
-///   and rejects conversions that still require explicit conversion-trait
-///   resolution.
+/// A widening cast keeps the operand. A conversion must have an executable
+/// witness, selected while the lexical types and provider identities are known.
 pub(super) fn infer_syntax_cast_expr(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
@@ -22,80 +9,143 @@ pub(super) fn infer_syntax_cast_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let ([source], Some(target_text)) = (expr.children.as_slice(), expr.text.as_deref()) else {
-        errors.push("cast requires a source and target type".to_string());
+    let Some((source, target)) = cast_types(expr, locals, ctx, subst, errors) else {
         return Type::Dynamic;
     };
-    let source_type = infer_syntax_expr(source, locals, ctx, subst, errors);
-    let mut vars = HashMap::new();
-    let mut next_var = 0;
-    let target_type = parse_type_expr(target_text, ctx.alias_names, &mut vars, &mut next_var)
-        .unwrap_or_else(|| {
-            errors.push(format!("invalid cast target type `{}`", target_text));
-            Type::Dynamic
-        });
-
-    if !cast_source_is_assignable_to_target(&source_type, &target_type, ctx, subst)
-        && !cast_source_has_conversion_to_target(&source_type, &target_type, ctx, subst)
+    if !is_subtype_with_aliases(&source, &target, ctx.aliases)
+        && convert(expr, &source, &target, ctx, subst).is_none()
     {
         errors.push(format!(
             "cast from {} to {} requires trait-backed conversion resolution before backend emission",
-            pretty_type(&apply_subst(&source_type, subst)),
-            pretty_type(&target_type)
+            pretty_type(&source),
+            pretty_type(&target)
         ));
     }
-    target_type
+    target
 }
 
-/// Returns whether a cast source can already be viewed as the target type.
-///
-/// Inputs:
-/// - `source_type`: inferred source expression type.
-/// - `target_type`: parsed cast target type.
-/// - `ctx` and `subst`: active expression inference context and substitutions.
-///
-/// Output:
-/// - `true` when no runtime or trait-backed conversion is required.
-///
-/// Transformation:
-/// - Applies current substitutions, expands visible type aliases on both sides,
-///   then delegates to the existing subtype relation so literal widening,
-///   `Number`, `Term`, and Unit equivalence stay consistent with the rest of
-///   typechecking.
-fn cast_source_is_assignable_to_target(
-    source_type: &Type,
-    target_type: &Type,
-    ctx: &ExprInferContext,
-    subst: &HashMap<TypeVarId, Type>,
-) -> bool {
-    let source = apply_subst(source_type, subst);
-    let target = apply_subst(target_type, subst);
-    is_subtype_with_aliases(&source, &target, ctx.aliases)
+fn cast_types(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Option<(Type, Type)> {
+    let ([source], Some(text)) = (expr.children.as_slice(), expr.text.as_deref()) else {
+        errors.push("cast requires a source and target type".to_string());
+        return None;
+    };
+    let inferred = infer_syntax_expr(source, locals, ctx, subst, errors);
+    let Some(target) = parse_explicit_type(text, ctx) else {
+        errors.push(format!("invalid cast target type `{text}`"));
+        return None;
+    };
+    let source = qualify_imported_named_heads(&apply_subst(&inferred, subst), ctx);
+    let target = qualify_imported_named_heads(&apply_subst(&target, subst), ctx);
+    Some((source, target))
 }
 
-/// Returns whether a cast has an explicit conversion trait conformance.
-///
-/// Inputs:
-/// - `source_type`: inferred source expression type.
-/// - `target_type`: parsed cast target type.
-/// - `ctx` and `subst`: active expression inference context and substitutions.
-///
-/// Output:
-/// - `true` when a visible `Convertable[Source, Target]` implementation or
-///   active generic bound proves the conversion is explicit.
-///
-/// Transformation:
-/// - Applies substitutions, expands local aliases, preserves the two trait
-///   arguments, and reuses the normal trait-bound lookup cache so cast
-///   conversion proof follows the same conformance visibility rules as generic
-///   function bounds.
-fn cast_source_has_conversion_to_target(
-    source_type: &Type,
-    target_type: &Type,
-    ctx: &ExprInferContext,
+/// A representation-preserving cast has no effects of its own. A conversion
+/// has the same purity requirement as calling the trait method explicitly.
+pub(super) fn effectful_conversion(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
-    let source = expand_type_aliases(&apply_subst(source_type, subst), ctx.aliases);
-    let target = expand_type_aliases(&apply_subst(target_type, subst), ctx.aliases);
-    trait_has_bound_implementation("Convertable", &[source, target], ctx)
+    if !ctx.trait_signatures.iter().any(|(name, signature)| {
+        conversion_contract(name, ctx) && !signature.methods["convert"].pure
+    }) {
+        return false;
+    }
+    cast_types(expr, locals, ctx, &mut subst.clone(), &mut Vec::new())
+        .is_some_and(|(source, target)| !is_subtype_with_aliases(&source, &target, ctx.aliases))
+}
+
+/// Only the two-parameter conversion contract can authorize a cast. The
+/// source-visible name may be an alias, and a method named convert alone
+/// carries no evidence about the destination.
+fn conversion_contract(name: &str, ctx: &ExprInferContext<'_>) -> bool {
+    let Some(signature) = ctx.trait_signatures.get(name) else {
+        return false;
+    };
+    let [from, to] = signature.type_params.as_slice() else {
+        return false;
+    };
+    let Some(method) = signature.methods.get("convert") else {
+        return false;
+    };
+    let [param] = method.params.as_slice() else {
+        return false;
+    };
+    !param.is_mutable
+        && param.ty == *from
+        && method.return_type == *to
+        && (method.declared_by == "std.core.String.Convertable"
+            || method.declared_by
+                == crate::terlan_hir::public_type_path(ctx.current_module, "Convertable"))
+}
+
+fn convert(
+    expr: &SyntaxExprOutput,
+    source: &Type,
+    target: &Type,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Option<()> {
+    let args = std::slice::from_ref(source);
+    let normalize =
+        |ty: &Type| qualify_imported_named_heads(&expand_type_aliases(ty, ctx.aliases), ctx);
+    let destination = normalize(target);
+    for bound in ctx.current_bounds {
+        let [from, to] = bound.trait_args.as_slice() else {
+            continue;
+        };
+        if conversion_contract(&bound.trait_name, ctx)
+            && normalize(&apply_subst(from, subst)) == normalize(source)
+            && normalize(&apply_subst(to, subst)) == destination
+        {
+            let result = calls::infer_current_bound_receiver_call(
+                expr,
+                &bound.trait_name,
+                "convert",
+                args,
+                ctx,
+                subst,
+            )?;
+            return (normalize(&result) == destination).then_some(());
+        }
+    }
+
+    let mut matched: Option<(&ResolvedTraitMethod, _)> = None;
+    for ((name, method), candidates) in ctx.trait_method_calls {
+        if method != "convert" || !conversion_contract(name, ctx) {
+            continue;
+        }
+        for candidate in candidates {
+            let mut trial = subst.clone();
+            let Ok(result) = candidate.infer_call(name, Some((method, &[])), args, ctx, &mut trial)
+            else {
+                continue;
+            };
+            if normalize(&apply_subst(&result, &trial)) != destination {
+                continue;
+            }
+            if let Some((previous, _)) = matched.as_ref() {
+                // Both the canonical and the aliased import can denote one instance.
+                if previous.provider_module == candidate.provider_module
+                    && previous.dispatch_trait_name == candidate.dispatch_trait_name
+                    && previous.impl_type_args == candidate.impl_type_args
+                {
+                    continue;
+                }
+                return None;
+            }
+            matched = Some((candidate, trial));
+        }
+    }
+    let (selected, trial) = matched?;
+    calls::record_trait_dispatch(expr, selected, "convert", &[], &trial)?;
+    *subst = trial;
+    Some(())
 }

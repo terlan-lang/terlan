@@ -173,7 +173,18 @@ fn clause_has_effects(
     local_expr_ctx.effectful_calls = facts;
     let mut call_resolutions = HashMap::new();
     if let Some(scheme) = scheme {
-        let instantiated = instantiate_function_scheme(scheme);
+        // The effect walk must resolve explicit type arguments in the same
+        // lexical scope as the body, even through a forwarding function.
+        let binders = scheme
+            .generic_params
+            .iter()
+            .enumerate()
+            .map(|(id, name)| (name.clone(), id))
+            .collect();
+        let (instantiated, parameters, first_free) = instantiate_function_body(scheme, &binders);
+        let mut local_expr_ctx = local_expr_ctx.with_type_var_floor(first_free);
+        local_expr_ctx.current_bounds = &instantiated.bounds;
+        local_expr_ctx.current_type_parameters = &parameters;
         let mut locals = HashMap::new();
         let mut subst = HashMap::new();
         for (pattern, parameter) in clause.patterns.iter().zip(instantiated.params.iter()) {

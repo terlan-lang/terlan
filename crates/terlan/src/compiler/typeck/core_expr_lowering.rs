@@ -74,9 +74,9 @@ fn core_expr_value(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
         SyntaxExprKind::TemplateInstantiate => core_template_instantiate_expr_from_syntax(expr),
         SyntaxExprKind::ConstructorChain => core_constructor_chain_expr_from_syntax(expr),
         SyntaxExprKind::RemoteFunRef => core_remote_fun_ref_expr_from_syntax(expr),
-        SyntaxExprKind::Cast => {
-            core_host_array_argument(expr).or_else(|| core_cast_expr_from_syntax(expr))
-        }
+        SyntaxExprKind::Cast => core_host_array_argument(expr)
+            .or_else(|| core_checked_receiver_call(expr))
+            .or_else(|| core_cast_expr_from_syntax(expr)),
         SyntaxExprKind::UnaryOp => core_unary_op_expr_from_syntax(expr),
         SyntaxExprKind::Call if expr.remote.is_some() => {
             core_checked_receiver_call(expr).or_else(|| core_remote_call_expr_from_syntax(expr))
@@ -362,7 +362,9 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             return Some(CoreExpr::Intrinsic(call));
         }
     };
-    let (receiver, arguments) = if callee.kind == SyntaxExprKind::FieldAccess {
+    let (receiver, arguments) = if expr.kind == SyntaxExprKind::Cast {
+        (callee, arguments)
+    } else if callee.kind == SyntaxExprKind::FieldAccess {
         (callee.children.first()?, arguments)
     } else {
         arguments.split_first()?

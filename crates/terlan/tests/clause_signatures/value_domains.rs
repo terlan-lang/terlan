@@ -892,3 +892,6 @@ mod recursive;
 
 #[path = "value_domains/services.rs"]
 mod services;
+
+#[path = "value_domains/conversions.rs"]
+mod conversions;

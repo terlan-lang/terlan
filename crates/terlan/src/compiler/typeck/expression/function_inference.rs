@@ -7,12 +7,12 @@ mod trait_bounds;
 
 pub(super) use alias_bounds::check_type_alias_implication_bounds;
 pub(crate) use explicit_type_args::bind_explicit_call_type_args;
-pub(super) use explicit_type_args::parse_explicit_call_type_arg;
+pub(super) use explicit_type_args::{parse_explicit_call_type_arg, parse_explicit_type};
 pub(crate) use trait_bounds::{
     alias_name_for_type, canonicalize_trait_lookup_types, check_function_bounds,
     check_function_call_bounds, collect_trait_bound_impl_type_args,
     infer_trait_method_call_from_current_bounds, is_key_argument, refine_call_local_trait_bounds,
-    structural_implication_field_type, trait_has_bound_implementation, TraitLookupCache,
+    structural_implication_field_type, TraitLookupCache,
 };
 pub(super) use trait_bounds::{
     bound_method_parameters, check_owner_evidence, infer_bound_method, TraitMethodLookupKey,

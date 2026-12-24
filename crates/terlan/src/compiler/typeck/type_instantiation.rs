@@ -31,21 +31,6 @@ pub(super) fn enclosing_type_var_floor(
         .map_or(0, |id| id + 1)
 }
 
-/// Instantiates a function scheme starting from type variable `0`.
-///
-/// Inputs:
-/// - `scheme`: generic function scheme to copy.
-///
-/// Output:
-/// - Function scheme with deterministically remapped type variables.
-///
-/// Transformation:
-/// - Delegates to `instantiate_function_scheme_from` using the default first
-///   fresh variable ID.
-pub(super) fn instantiate_function_scheme(scheme: &FunctionScheme) -> FunctionScheme {
-    instantiate_function_scheme_from(scheme, 0)
-}
-
 /// Instantiates a function scheme with fresh type variable IDs.
 ///
 /// Inputs:

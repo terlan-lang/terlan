@@ -19,6 +19,7 @@ pub(crate) enum CallResolution {
     Receiver,
     BoundCallback,
     UnprovenCallback,
+    EffectfulConversion,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -94,6 +95,11 @@ fn collect_pure_calls(
 ) {
     if syntax_expression_defers_body(expr) || scopes::collect(expr, locals, ctx, subst, calls) {
         return;
+    }
+    if expr.kind == SyntaxExprKind::Cast
+        && super::casts::effectful_conversion(expr, locals, ctx, subst)
+    {
+        calls.insert(call_site_id(expr), CallResolution::EffectfulConversion);
     }
     collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
     if let Some((receiver, method)) = receiver_method_call_parts(expr) {
@@ -473,6 +479,9 @@ fn first_impure_expr(
         .call_resolutions
         .and_then(|calls| calls.get(&call_site_id(expr)))
         .copied();
+    if resolution == Some(CallResolution::EffectfulConversion) {
+        return Some(ImpureGuardExpr::EffectfulTraitReceiverCall);
+    }
     if resolution == Some(CallResolution::UnprovenCallback) {
         return Some(ImpureGuardExpr::UnprovenFunctionValueCall);
     }

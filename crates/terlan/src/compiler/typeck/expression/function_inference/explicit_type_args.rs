@@ -289,19 +289,27 @@ pub(in crate::compiler::typeck::expression) fn parse_explicit_call_type_arg(
     type_arg: &SyntaxTypeOutput,
     ctx: &ExprInferContext<'_>,
 ) -> Result<Type, String> {
+    parse_explicit_type(&type_arg.text, ctx)
+        .ok_or_else(|| format!("cannot parse call type argument `{}`", type_arg.text))
+}
+
+/// Cast targets and explicit call arguments share the enclosing binders and imports.
+pub(in crate::compiler::typeck::expression) fn parse_explicit_type(
+    text: &str,
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
     let mut vars = ctx
         .current_type_parameters
         .iter()
         .map(|(&id, &name)| (name.to_owned(), id))
         .collect::<HashMap<_, _>>();
     let mut next_var = ctx.fresh_type_var_floor;
-    let parsed = parse_type_expr(&type_arg.text, ctx.alias_names, &mut vars, &mut next_var)
-        .ok_or_else(|| format!("cannot parse call type argument `{}`", type_arg.text))?;
+    let parsed = parse_type_expr(text, ctx.alias_names, &mut vars, &mut next_var)?;
     if is_bare_generic_alias_constructor(&parsed, ctx.aliases) {
-        return Ok(qualify_type_names(&parsed, ctx.imported_type_names));
+        return Some(qualify_type_names(&parsed, ctx.imported_type_names));
     }
     let parsed = expand_type_aliases(&parsed, ctx.aliases);
-    Ok(qualify_type_names(&parsed, ctx.imported_type_names))
+    Some(qualify_type_names(&parsed, ctx.imported_type_names))
 }
 
 /// Returns whether an explicit type argument names a generic alias constructor.

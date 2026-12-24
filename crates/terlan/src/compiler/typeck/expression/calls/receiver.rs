@@ -9,7 +9,7 @@ pub(super) use defaults::{
     validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
-use bound_dispatch::infer_current_bound_receiver_call;
+pub(in crate::compiler::typeck::expression) use bound_dispatch::infer_current_bound_receiver_call;
 pub(super) use bound_dispatch::{trait_receiver_candidates, visible_receiver_trait_names};
 pub(crate) use keyed::qualified_constrained_methods;
 use keyed::{
@@ -612,57 +612,8 @@ fn infer_trait_receiver_method_call(
 
     if matches == 1 {
         if let Some((ty, inferred_subst, selected)) = success {
-            let provider_module = selected.provider_module.as_str();
             if let Some(expr) = expr {
-                crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
-                crate::terlan_typeck::checked_receiver_calls::record_trait_provider(
-                    expr,
-                    provider_module,
-                );
-                if !expr.arg_names.iter().any(Option::is_some) {
-                    // Name the selected declaration before instantiating the caller.
-                    // An impl binder may have the same ID as an unrelated caller type.
-                    let binders = selected
-                        .impl_binders
-                        .iter()
-                        .map(|(id, name)| (*id, name.as_str()))
-                        .collect();
-                    let dispatch_args = selected
-                        .impl_type_args
-                        .iter()
-                        .map(|ty| checked_dispatch_parameter_type(ty, provider_module, &binders))
-                        .collect::<Option<Vec<_>>>();
-                    let type_arguments = expr
-                        .type_args
-                        .iter()
-                        .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
-                        .collect::<Option<Vec<_>>>();
-                    if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
-                    {
-                        let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
-                            receiver_domain: None,
-                            has_receiver: true,
-                            trait_name: selected.dispatch_trait_name.clone(),
-                            type_args: dispatch_args,
-                            method: method.to_string(),
-                        }
-                        .dispatch_owner();
-                        let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
-                            &dispatch_owner,
-                            method,
-                            None,
-                            type_arguments,
-                            arg_types
-                                .iter()
-                                .map(|arg| apply_subst(arg, &inferred_subst))
-                                .enumerate(),
-                        );
-                        crate::terlan_typeck::checked_receiver_calls::record_overload(
-                            expr,
-                            Some((call, Vec::new())),
-                        );
-                    }
-                }
+                record_trait_dispatch(expr, selected, method, arg_types, &inferred_subst);
             }
             *subst = inferred_subst;
             if let Some(expr) = expr {
@@ -713,6 +664,67 @@ fn infer_trait_receiver_method_call(
     }
 
     None
+}
+
+/// Retain the selected implementation before specializing the caller.
+/// Casts and explicit calls must reach the same executable declaration.
+pub(in crate::compiler::typeck::expression) fn record_trait_dispatch(
+    expr: &SyntaxExprOutput,
+    selected: &ResolvedTraitMethod,
+    method: &str,
+    arg_types: &[Type],
+    inferred_subst: &HashMap<TypeVarId, Type>,
+) -> Option<()> {
+    let provider_module = selected.provider_module.as_str();
+
+    crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
+    crate::terlan_typeck::checked_receiver_calls::record_trait_provider(expr, provider_module);
+    if !expr.arg_names.iter().any(Option::is_some) {
+        // Name the selected declaration before instantiating the caller.
+        // An impl binder may have the same ID as an unrelated caller type.
+        let binders = selected
+            .impl_binders
+            .iter()
+            .map(|(id, name)| (*id, name.as_str()))
+            .collect();
+        let dispatch_args = selected
+            .impl_type_args
+            .iter()
+            .map(|ty| checked_dispatch_parameter_type(ty, provider_module, &binders))
+            .collect::<Option<Vec<_>>>();
+        let type_arguments = expr
+            .type_args
+            .iter()
+            .map(|ty| crate::terlan_typeck::core_type_argument_from_text(&ty.text))
+            .collect::<Option<Vec<_>>>();
+        let (dispatch_args, type_arguments) = dispatch_args.zip(type_arguments)?;
+        let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
+            receiver_domain: None,
+            has_receiver: selected.has_receiver,
+            trait_name: selected.dispatch_trait_name.clone(),
+            type_args: dispatch_args,
+            method: method.to_string(),
+        }
+        .dispatch_owner();
+        let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+            &dispatch_owner,
+            method,
+            None,
+            type_arguments,
+            arg_types
+                .iter()
+                .map(|arg| apply_subst(arg, inferred_subst))
+                .enumerate(),
+        );
+        crate::terlan_typeck::checked_receiver_calls::record_overload(
+            expr,
+            Some((call, Vec::new())),
+        );
+
+        Some(())
+    } else {
+        None
+    }
 }
 
 fn checked_dispatch_parameter_type(

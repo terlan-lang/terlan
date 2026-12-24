@@ -18,6 +18,16 @@ struct CallSite {
 impl CallSite {
     fn new(expr: &SyntaxExprOutput) -> Option<Self> {
         let callee = expr.children.first()?;
+        if expr.kind == SyntaxExprKind::Cast && expr.span.start < expr.span.end {
+            return Some(Self {
+                start: expr.span.start,
+                end: expr.span.end,
+                method: "convert".to_owned(),
+                arity: 0,
+                qualifier: expr.text.clone(),
+                receiver_syntax: true,
+            });
+        }
         let receiver_syntax = expr.remote.is_none() && callee.kind == SyntaxExprKind::FieldAccess;
         if expr.kind != SyntaxExprKind::Call
             || expr.span.start >= expr.span.end

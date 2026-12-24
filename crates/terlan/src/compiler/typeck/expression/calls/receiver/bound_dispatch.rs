@@ -7,7 +7,7 @@ use super::*;
 /// A bounded receiver call is parametric even when the receiver later becomes
 /// concrete. Lowering it as `__receiver__` would allow an unrelated ordinary
 /// receiver method to replace the checked trait implementation.
-pub(super) fn infer_current_bound_receiver_call(
+pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call(
     expr: &SyntaxExprOutput,
     trait_name: &str,
     method: &str,

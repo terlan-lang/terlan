@@ -56,6 +56,7 @@ use local::*;
 pub(super) use macro_call::*;
 pub(crate) use receiver::qualified_constrained_methods;
 use receiver::*;
+pub(super) use receiver::{infer_current_bound_receiver_call, record_trait_dispatch};
 pub(super) use remote::*;
 use template::infer_syntax_template_call;
 pub(in crate::compiler::typeck) use template::materialize_template_call;
