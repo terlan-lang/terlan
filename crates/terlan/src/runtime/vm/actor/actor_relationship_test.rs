@@ -320,3 +320,60 @@ fn actor_trap_exit_setting_controls_linked_failure_delivery() {
         "cannot inspect trap exits for missing process 99"
     );
 }
+
+#[test]
+fn monitored_selection_authenticates_the_sender_and_retires_only_its_completion() {
+    use crate::runtime::native_image::{MailboxType, TvmBoundaryType};
+    use crate::runtime::vm::process::receive::ReceiveAction;
+
+    let mut actors = VmActorRuntime::default();
+    let owner = actors.spawn_root(source("client"));
+    let peer = actors.spawn_root(source("service"));
+    let stranger = actors.spawn_root(source("other"));
+    let monitor = actors.monitor_actor(owner, peer).unwrap().as_u64();
+    let another = actors.monitor_actor(owner, stranger).unwrap().as_u64();
+    let ty = MailboxType::from(TvmBoundaryType::Int);
+    let select = |actors: &mut VmActorRuntime, observer: VmProcessId, monitor, cursor| {
+        actors
+            .park_native_continuation(observer.as_u64(), 7, 9)
+            .unwrap();
+        actors.service_native_receive_typed_message(
+            observer.as_u64(),
+            7,
+            9,
+            &ty,
+            ReceiveAction::Monitored { monitor, cursor },
+            |_| panic!("selection must not materialize the candidate"),
+        )
+    };
+    assert!(select(&mut actors, stranger, monitor, 0).is_err());
+    assert_eq!(actors.pending_native_continuation_count(), 1);
+    actors
+        .resume_native_continuation(stranger.as_u64(), 7, 9)
+        .unwrap();
+    actors
+        .send_typed(stranger, owner, ReplValue::Int(42), ty.clone())
+        .unwrap();
+    assert_eq!(select(&mut actors, owner, monitor, 0).unwrap(), Some(0));
+    let reply = actors
+        .send_typed(peer, owner, ReplValue::Int(42), ty.clone())
+        .unwrap();
+    actors.exit_actor(peer, VmExitReason::Normal).unwrap();
+    actors.exit_actor(stranger, VmExitReason::Killed).unwrap();
+    assert_eq!(
+        select(&mut actors, owner, monitor, 0).unwrap(),
+        Some(reply as i64)
+    );
+    assert_eq!(
+        select(&mut actors, owner, monitor, reply).unwrap(),
+        Some(-1)
+    );
+    let length = |runtime: &VmActorRuntime| runtime.processes().get(owner).unwrap().mailbox_len();
+    assert_eq!(length(&actors), 4);
+    assert!(!actors.demonitor_actor_by_id(owner, monitor).unwrap());
+    assert!(!actors.demonitor_actor_by_id(owner, monitor).unwrap());
+    assert_eq!(length(&actors), 3);
+    assert!(!actors.demonitor_actor_by_id(owner, another).unwrap());
+    assert_eq!(length(&actors), 2);
+    assert_eq!(actors.pending_native_continuation_count(), 0);
+}

@@ -350,7 +350,13 @@ fn resolve_bound(
         CoreType::Named(name) if name != "Unit" && CoreType::is_unit_name(name) => CoreType::unit(),
         CoreType::Apply { constructor, args } => {
             let mut args = args.iter().map(&mut child).collect::<Vec<_>>();
-            if super::super::standard_abi::message(constructor) {
+            // Both ends of a mailbox use the same protocol layout even when
+            // only the sender has evidence of scalar storage. Handles remain
+            // opaque identifiers and never store a copy of the message.
+            if super::super::standard_abi::message(constructor)
+                || (aliases.inventory.storage
+                    && super::super::standard_abi::mailbox_handle(constructor))
+            {
                 if let [payload] = args.as_mut_slice() {
                     // A wrapper cast may survive specialization inside a send.
                     // Give its literal the receiver's full storage contract

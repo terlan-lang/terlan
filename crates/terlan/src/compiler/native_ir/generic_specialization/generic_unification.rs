@@ -118,6 +118,12 @@ fn unify_inner(
             if concrete == template {
                 return Ok(());
             }
+            if let Some(shared) = substitution.get(name).and_then(|previous| {
+                super::super::dynamic_return::shared_open_join(previous, concrete)
+            }) {
+                substitution.insert(name.clone(), shared);
+                return Ok(());
+            }
             return match substitution.get(name) {
                 // An explicit open source argument and its proven storage
                 // representation identify the same specialization.

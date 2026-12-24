@@ -1,5 +1,7 @@
+import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
-import std.vm.Process.{ActorMessage}.
+import std.vm.Process.{ActorMessage, Process, ReplyTimeout}.
+import std.vm.{Message, Process}.
 
 module std.vm.ProcessTest.
 
@@ -9,3 +11,44 @@ identity_message[T](value: ActorMessage[T]): T ->
 @test
 pub process_actor_message_trait_is_available_by_default(): Bool ->
     assert_equal("payload", identity_message("payload")) and assert_equal(42, identity_message(42)).
+
+pub spawn_42(): Unit ->
+    let recipient = Process.receive[Process[Int]]().unwrap();
+    let _first = recipient.send(Message.wrap[Int](11));
+    recipient.send(Message.wrap[Int](23)).
+
+@test
+pub monitored_reply_consumes_only_the_selected_message(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let watch = peer.monitor();
+    let _sent = peer.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    case watch.receive_reply[Int](32, (value: Int) -> value == 23) {
+        Ok(reply) ->
+            let skipped = Process.receive_where[Int]((value: Int) -> value == 11);
+            assert_equal(23, reply.unwrap()) and assert_equal(11, skipped.unwrap());
+        Err(_) -> false
+    }.
+
+@test
+pub zero_attempts_release_the_monitor_without_receiving(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let watch = peer.monitor();
+    let result = watch.receive_reply[Int](0, (_value: Int) -> true);
+    let removed = watch.demonitor();
+    let _stopped = peer.cancel();
+    case result {
+        Err(ReplyTimeout) -> not removed;
+        _ -> false
+    }.
+
+@test
+pub silent_peer_exhausts_the_monitor_budget(): Bool ->
+    let peer = Process.entry[Process[Int]](42).spawn();
+    let watch = peer.monitor();
+    let result = watch.receive_reply[Int](2, (_value: Int) -> true);
+    let removed = watch.demonitor();
+    let _stopped = peer.cancel();
+    case result {
+        Err(ReplyTimeout) -> not removed;
+        _ -> false
+    }.

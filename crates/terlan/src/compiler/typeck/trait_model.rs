@@ -710,7 +710,7 @@ fn collect_trait_method_candidates(
             }),
     );
     for (method_name, method_sig) in &inherited_methods {
-        let Some((mut specialized, _)) = specialize_trait_method(
+        let Some(mut method) = specialize_trait_method(
             trait_signature,
             method_sig,
             &impl_type_args,
@@ -724,7 +724,11 @@ fn collect_trait_method_candidates(
         else {
             continue;
         };
-        specialized.bounds.extend(structural_bounds);
+        method.scheme.bounds.extend(structural_bounds);
+        let Some(specialized) = method.provider_scheme(&impl_binders, method_sig.has_receiver)
+        else {
+            continue;
+        };
 
         methods
             .entry((trait_name.to_string(), method_name.clone()))
@@ -744,6 +748,49 @@ fn collect_trait_method_candidates(
     }
 }
 
+pub(super) struct SpecializedMethod {
+    pub(super) scheme: FunctionScheme,
+    pub(super) variables: std::ops::Range<usize>,
+    names: HashMap<String, usize>,
+}
+
+impl SpecializedMethod {
+    /// A concrete provider is instantiated again at every call. Trait
+    /// substitution has already consumed the owner's slots. Rebuild the
+    /// declaration prefix from implicit receiver variables and the method's
+    /// own binders, including ones absent from the exposed signature.
+    fn provider_scheme(
+        self,
+        implementation: &HashMap<usize, String>,
+        receiver: bool,
+    ) -> Option<FunctionScheme> {
+        let mut implicit = Vec::new();
+        if let Some(owner) = self.scheme.params.first().filter(|_| receiver) {
+            super::collect_type_vars_in_order(owner, &mut implicit);
+            implicit.retain(|id| !self.variables.contains(id));
+        }
+        let mut names = Vec::new();
+        for id in &implicit {
+            let name = implementation.get(id).or_else(|| {
+                self.names
+                    .iter()
+                    .find_map(|(name, var)| (var == id).then_some(name))
+            })?;
+            names.push(name.clone());
+        }
+        let mut slots = implicit
+            .into_iter()
+            .chain(self.variables)
+            .enumerate()
+            .map(|(slot, id)| (id, slot))
+            .collect::<HashMap<_, _>>();
+        let mut scheme = super::remap_function_slots(&self.scheme, slots.len(), &mut slots);
+        names.append(&mut scheme.generic_params);
+        scheme.generic_params = names;
+        Some(scheme)
+    }
+}
+
 /// Provider declarations and active bounds use the same method scheme.
 /// Allocate the signature outside its caller, then substitute only the trait
 /// parameters. Each method retains its own independent generic arguments.
@@ -753,7 +800,7 @@ pub(super) fn specialize_trait_method(
     arguments: &[Type],
     aliases: &HashSet<String>,
     mut next: usize,
-) -> Option<(FunctionScheme, std::ops::Range<usize>)> {
+) -> Option<SpecializedMethod> {
     if signature.type_params.len() != arguments.len() {
         return None;
     }
@@ -784,14 +831,15 @@ pub(super) fn specialize_trait_method(
     for arg in bounds.iter_mut().flat_map(|bound| &mut bound.trait_args) {
         *arg = substitute_type_vars(arg, &substitution);
     }
-    Some((
-        FunctionScheme {
+    Some(SpecializedMethod {
+        scheme: FunctionScheme {
             skip_inference: Vec::new(),
             params,
             ret,
             generic_params: method.generic_params.clone(),
             bounds,
         },
-        method_variables,
-    ))
+        variables: method_variables,
+        names: vars,
+    })
 }

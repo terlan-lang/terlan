@@ -66,8 +66,9 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
             CoreIntrinsicId::VmProcessSendMessage(value_type),
             CoreType::unit(),
         ),
-        ("next_message_id" | "inspect_message" | "accept_message", 2) => {
-            let result = if function == "next_message_id" {
+        ("request_id", 1) => return Some(process_descriptor(args.pop()?, CoreType::Int)),
+        ("next_message_id" | "next_monitored_id" | "inspect_message" | "accept_message", 2) => {
+            let result = if matches!(function, "next_message_id" | "next_monitored_id") {
                 CoreType::Int
             } else {
                 CoreType::Apply {

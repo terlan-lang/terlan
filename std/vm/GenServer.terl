@@ -1,6 +1,8 @@
 import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
-import std.vm.Process.{ActorMessage}.
+import std.vm.Process.{ActorMessage, Entry, PeerDown, ReplyTimeout}.
+import std.vm.Supervisor.{ChildSpec, Supervisor}.
 import std.vm.{Message, Process}.
 
 /**
@@ -198,4 +200,56 @@ pub await_reply[Value](request_id: Int, witness: Value): Value ->
         );
     case message.unwrap() {
         GenServerReply(_id, value) -> value
+    }.
+
+/**
+ * One logical server owned by this supervisor. Resolve its current process
+ * for each call so callers can retain the declaration across restarts.
+ */
+pub type Supervised[Value] =
+      {
+          Atom["supervised_server"],
+          supervisor: Supervisor,
+          child: ChildSpec[Entry[GenServerCommand[Value]]]
+      }.
+
+pub type ServiceUnavailable.
+
+pub type CallFailure = ServiceUnavailable | PeerDown | ReplyTimeout.
+
+/**
+ * Sends at most once to the current child. A failed request is never
+ * replayed on a replacement. A nonpositive budget sends nothing.
+ */
+@target.vm {process_mailbox: true}
+pub (server: Supervised[Value]) call_within(request: Value, attempts: Int): Result[Value, CallFailure] ->
+    if {
+        attempts <= 0 -> Err(ReplyTimeout);
+        _ -> let {_, root, spec} = server;
+        case root.current_child(spec) {
+            Err(_) -> Err(ServiceUnavailable);
+            Ok(child) ->
+                let watch = child.monitor();
+                let id = watch.request_id();
+                let reply_to = Process.current[GenServerReply[Value]]();
+                let command = GenServerCommand(GenServerCall, id, reply_to, request);
+                let _sent = send_value(SendRequest {process: child, value: command});
+                let result =
+                    watch
+                        .receive_reply[GenServerReply[Value]](
+                            attempts,
+                            (reply: GenServerReply[Value]) ->
+                                case reply {
+                                    GenServerReply(received, _) -> received == id
+                                },
+                        );
+                case result {
+                    Ok(message) ->
+                        case message.unwrap() {
+                            GenServerReply(_, value) -> Ok(value)
+                        };
+                    Err(PeerDown) -> Err(PeerDown);
+                    Err(ReplyTimeout) -> Err(ReplyTimeout)
+                }
+        }
     }.

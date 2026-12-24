@@ -727,3 +727,60 @@ pub unpack[T](wrapped: Iterator[T]): T -> wrapped.payload.
         "let answer = unpack(pack(chosen))",
     );
 }
+
+#[test]
+fn explicit_phantom_slots_keep_their_declared_positions() {
+    super::run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+first[Marker, Value](item: Value): Value -> item.
+middle[Flag, Marker, Value](flag: Flag, item: Value): {Flag, Value} -> {flag, item}.
+last[Value, Marker](item: Value): Value -> item.
+only[Marker](flag: Bool): Bool -> flag.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let one = first[Bool, {ty}](chosen);
+    let {{mark, two}} = middle[Bool, String, {ty}](flag, one);
+    let three = last[{ty}, Bool](two);
+    only[{ty}](mark) == flag and Domains.scalar{i}(one) and Domains.scalar{i}(two)
+        and Domains.scalar{i}(three) and three == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn explicit_phantom_slots_survive_provider_interfaces_and_receivers() {
+    check(
+        r#"module provider.Higher.
+pub struct Parcel[T] { item: T }.
+pub parcel[T](item: T): Parcel[T] -> Parcel {item: item}.
+pub (parcel: Parcel[T]) choose[Marker, Value](other: Value): Value -> other.
+pub keep[First, Value, Last](item: Value): Value -> item.
+"#,
+        "parcel, choose, keep",
+        "let holder = parcel(flag); let value = holder.choose[String, $](chosen); let answer = keep[Bool, $, String](value)",
+    );
+}
+
+#[test]
+fn explicit_phantom_slots_cannot_be_omitted_from_a_partial_argument_list() {
+    reject(
+        "retain[Marker, Value](item: Value): Value -> item.",
+        "retain[$](x)",
+        "wrong type-argument arity for retain: expected 2 type args, found 1",
+    );
+}
+
+#[test]
+fn explicit_phantom_slot_does_not_make_another_argument_optional() {
+    reject(
+        "retain[Marker, Value](item: Value): Value -> item.",
+        "retain[Bool, $, String](x)",
+        "wrong type-argument arity for retain: expected 2 type args, found 3",
+    );
+}

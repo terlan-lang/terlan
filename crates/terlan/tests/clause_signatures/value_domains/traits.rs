@@ -192,3 +192,72 @@ fn named_default_method_callbacks_preserve_value_domains() {
         true,
     );
 }
+
+// Substituting a higher-kinded owner removes a declaration slot. Implicit
+// receiver binders precede method arguments, even if an impl renames them.
+const HIGHER_KINDED: &str = r#"
+struct Bag[V] { value: V }.
+trait Fold[C[_]] {
+    (values: C[Item]) reduce[Acc](initial: Acc, combine: (Acc, Item) -> Acc): Acc.
+}.
+impl Fold for Bag {
+    (values: Bag[Element]) reduce[Accumulator](
+        initial: Accumulator, combine: (Accumulator, Element) -> Accumulator
+    ): Accumulator -> combine(initial, values.value).
+}.
+struct Path[Start, End] { start: Start, end: End }.
+trait Join[C[_, _]] {
+    (values: C[Left, Right]) join[Output](f: (Left, Right) -> Output): Output.
+}.
+impl Join for Path {
+    (path: Path[Right, Left]) join[Target](f: (Right, Left) -> Target): Target ->
+        f(path.start, path.end).
+}.
+"#;
+
+#[test]
+fn higher_kinded_methods_bind_only_independent_arguments() {
+    check_calls(
+        HIGHER_KINDED,
+        "let bag = Bag {value: selected}; let answer = bag.reduce[$](b, (_previous: $, item: $) -> item)",
+        true,
+    );
+}
+
+#[test]
+fn higher_kinded_methods_preserve_full_and_receiver_relative_order() {
+    check_calls(
+        HIGHER_KINDED,
+        "let path = Path {start: flag, end: selected}; let one = path.join[$]((_key: Bool, item: $) -> item); let answer = path.join[Bool, $, $]((_key: Bool, _item: $) -> one)",
+        true,
+    );
+}
+
+#[test]
+fn higher_kinded_methods_keep_private_traits_local() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_provider(root);
+    fs::write(
+        root.join("src/provider/Hidden.terl"),
+        format!("module provider.Hidden.\n{HIGHER_KINDED}"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("Hidden.terls"),
+        "import provider.Hidden.{Fold, Join}.\ntrue.\n",
+    )
+    .unwrap();
+    let error = run(root, &["check", "Hidden.terls"], false);
+    for name in ["Fold", "Join"] {
+        assert!(
+            error.contains(&format!("provider.Hidden.{name}")),
+            "{error}"
+        );
+    }
+    assert!(
+        error.contains("not exported") || error.contains("private"),
+        "{error}"
+    );
+    assert!(!error.contains("in signature"), "{error}");
+}

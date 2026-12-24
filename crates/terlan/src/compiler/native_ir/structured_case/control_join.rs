@@ -129,15 +129,10 @@ fn join_field(left: CoreType, right: CoreType) -> Option<CoreType> {
     if crate::compiler::native_ir::dynamic_return::mixed_number_result([&left, &right]) {
         return Some(CoreType::Number);
     }
-    // A local scalar and a field read from shared storage can supply
-    // the same open domain. Build the product using its shared field.
-    // Keep distinct Term and Dynamic witnesses separate.
-    use crate::compiler::native_ir::dynamic_return::shared_scalar_storage;
-    if shared_scalar_storage(&left).as_ref() == Some(&right) {
-        return Some(right);
-    }
-    if shared_scalar_storage(&right).as_ref() == Some(&left) {
-        return Some(left);
+    if let Some(shared) =
+        crate::compiler::native_ir::dynamic_return::shared_open_join(&left, &right)
+    {
+        return Some(shared);
     }
     merge_control_types(left, right)
 }

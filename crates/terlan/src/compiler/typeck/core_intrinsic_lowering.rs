@@ -43,7 +43,11 @@ pub(crate) fn core_intrinsic_is_pure(module: &str, function: &str, arity: usize)
         ("std.core.Memory", "layout_of", 0)
         | ("std.core.Memory", "shallow_size" | "retained_size", 1)
         | ("std.vm.Message", "wrap" | "unwrap", 1)
-        | ("std.vm.Process", "entry" | "timer" | "resource_kind" | "exit_reason", 1)
+        | (
+            "std.vm.Process",
+            "entry" | "timer" | "resource_kind" | "exit_reason" | "request_id",
+            1,
+        )
         | ("std.vm.Process", "priority" | "normal" | "background", 0) => true,
         _ => core_primitive_intrinsic(module, function, arity)
             .is_some_and(|op| effects::primitive_effect(&op) == effects::PrimitiveEffect::Pure),
@@ -472,6 +476,16 @@ pub(crate) fn core_intrinsic_expr_from_parts(
     args: Vec<CoreExpr>,
     span: Span,
 ) -> Option<CoreExpr> {
+    // Module-local calls and callable references use the declaration
+    // body. Give process descriptors the same typed construction used
+    // by direct qualified calls, including nullary scheduling classes.
+    if module == "std.vm.Process" {
+        if let Some(descriptor) =
+            core_typed_process_intrinsic_expr_from_parts(module, function, &[], args.clone(), span)
+        {
+            return Some(descriptor);
+        }
+    }
     intrinsic_or_args(module, function, args, span).ok()
 }
 

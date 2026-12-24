@@ -164,6 +164,25 @@ pub(super) fn apply_call_argument_type(
     expected: &CoreType,
     infer: impl FnOnce(&CoreExpr) -> Option<CoreType>,
 ) {
+    // An earlier or later argument can require shared storage for a
+    // generic slot. Box the local scalar once at the value boundary.
+    if super::super::dynamic_return::is_open_field(expected) {
+        if infer(argument)
+            .as_ref()
+            .and_then(super::super::dynamic_return::shared_scalar_storage)
+            .as_ref()
+            == Some(expected)
+        {
+            let expr = Box::new(std::mem::replace(argument, CoreExpr::Atom("Unit".into())));
+            *argument = CoreExpr::Cast {
+                expr,
+                target_type: expected.clone(),
+            };
+        } else {
+            apply_contextual_argument_type(argument, expected);
+        }
+        return;
+    }
     if matches!(argument, CoreExpr::Call { .. } | CoreExpr::Var(_))
         && matches!(expected, CoreType::Union(arms) if arms.iter().any(|arm| matches!(arm, CoreType::Tuple(_))))
     {

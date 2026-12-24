@@ -20,6 +20,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
     let mut functions = Vec::new();
     let type_refs = trait_type_refs(resolved);
     let mut names = None;
+    let traits = crate::terlan_hir::local_trait_signatures(module, &resolved.interface);
     for (index, declaration) in module.declarations.iter().enumerate() {
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
@@ -45,7 +46,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
             // The implementation can omit binders supplied by the trait,
             // including callback outputs absent from the receiver itself.
             let parameters = if let Some(signature) =
-                implementation_trait_method(head, &method.name, &resolved.interface, resolved)
+                implementation_trait_method(head, &method.name, &traits, resolved)
                     .filter(|signature| !signature.generic_params.is_empty())
             {
                 let names = names.get_or_insert_with(|| signature_type_names(module, resolved));

@@ -1,3 +1,4 @@
+import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
 import std.vm.{Bytes, Message}.
 
@@ -424,7 +425,7 @@ pub (peer: Process[T]) unlink(): Bool.
 pub (peer: Process[T]) monitor(): Monitor[T].
 
 /**
- * Removes one monitor owned by the current process.
+ * Removes one owned monitor and flushes its pending DOWN message.
  *
  * Input: an opaque monitor returned by `monitor`.
  * Output: `true` when the active monitor was removed, otherwise `false`.
@@ -553,3 +554,65 @@ pub trait ProcessLike[P, T] extends ActorMessage[T] {
     (process: P) send(message: Message[T]): Unit.
     (process: P) stop(): Unit.
 }.
+
+/**
+ * The monitored process exited before a matching reply arrived.
+ */
+pub type PeerDown.
+
+/**
+ * All permitted mailbox checks have been used.
+ */
+pub type ReplyTimeout.
+
+pub type ReplyFailure = PeerDown | ReplyTimeout.
+
+/**
+ * Returns the fresh local correlation number of this monitor.
+ * The number alone grants no authority over the monitored process.
+ */
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+pub (watch: Monitor[T]) request_id(): Int.
+
+/**
+ * Waits for a matching reply from the monitored process only.
+ * Each skipped candidate or empty check consumes one attempt. Empty checks
+ * sleep for one VM tick before retrying. This consumes the monitor even
+ * when the budget is zero. Unmatched messages stay in their original order.
+ */
+@target.vm {process_mailbox: true}
+pub (watch: Monitor[Command]) receive_reply[Reply](
+    attempts: Int,
+    predicate: (Reply) -> Bool,
+): Result[Message[Reply], ReplyFailure] ->
+    let result = select_reply[Reply](current[Reply](), watch.request_id(), attempts, predicate, 0);
+    let _removed = watch.demonitor();
+    result.
+
+select_reply[T](
+    actor: Process[T],
+    reference: Int,
+    remaining: Int,
+    predicate: (T) -> Bool,
+    cursor: Int,
+): Result[Message[T], ReplyFailure] ->
+    if {
+        remaining <= 0 -> Err(ReplyTimeout);
+        _ -> let id = next_monitored_id[T](reference, cursor);
+        if {
+            id < 0 -> Err(PeerDown);
+            id == 0 and remaining == 1 -> Err(ReplyTimeout);
+            id == 0 -> let _slept = timer(1).sleep();
+            select_reply[T](actor, reference, remaining - 1, predicate, cursor);
+            _ -> let candidate = inspect_message[T](actor, id);
+            if {
+                predicate(candidate.unwrap()) -> Ok(accept_message[T](actor, id));
+                _ -> select_reply[T](actor, reference, remaining - 1, predicate, id)
+            }
+        }
+    }.
+
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+next_monitored_id[T](reference: Int, cursor: Int): Int.

@@ -9,6 +9,7 @@ pub(super) use crate::terlan_syntax::{
 mod imported_type_refs;
 mod imports;
 mod interface_conversion;
+pub(crate) use interface_conversion::local_trait_signatures;
 mod interface_loading;
 mod interface_parse_cache;
 mod interface_render;

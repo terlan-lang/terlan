@@ -27,7 +27,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
     let mut expression_macros = HashMap::new();
     let mut valued_unions = HashMap::new();
     let mut associated_constants = HashMap::new();
-    let traits = collect_syntax_trait_signatures(module, &imported_type_refs);
+    let traits = collect_syntax_trait_signatures(module, &imported_type_refs, TraitScope::Exported);
     let trait_conformances = collect_syntax_trait_conformances(module);
     let constructors = collect_syntax_constructor_signatures(module, &imported_type_refs);
     for declaration in &module.declarations {
@@ -349,14 +349,40 @@ pub(super) fn interface_fingerprint(text: &str) -> String {
     format!("fnv1a64:{hash:016x}")
 }
 
-/// Collects public trait signatures from syntax output.
-///
-/// Inputs: syntax-output module. Output: map from trait name to signature.
-/// Transformation: ignores private traits and converts public trait methods to
-/// span-free interface signatures.
-pub(super) fn collect_syntax_trait_signatures(
+enum TraitScope {
+    Exported,
+    Local,
+}
+
+/// Checking and lowering implementations need the module's private
+/// contracts too. Only the exported view is serialized or imported.
+pub(crate) fn local_trait_signatures<'a>(
+    module: &SyntaxModuleOutput,
+    interface: &'a ModuleInterface,
+) -> std::borrow::Cow<'a, HashMap<String, TraitSignature>> {
+    if !module.declarations.iter().any(|decl| {
+        matches!(
+            decl.payload,
+            SyntaxDeclarationPayload::Trait {
+                is_public: false,
+                ..
+            }
+        )
+    }) {
+        return std::borrow::Cow::Borrowed(&interface.traits);
+    }
+    let imports = collect_syntax_callable_type_refs(module);
+    std::borrow::Cow::Owned(collect_syntax_trait_signatures(
+        module,
+        &imports,
+        TraitScope::Local,
+    ))
+}
+
+fn collect_syntax_trait_signatures(
     module: &SyntaxModuleOutput,
     imported_type_refs: &HashMap<String, String>,
+    scope: TraitScope,
 ) -> HashMap<String, TraitSignature> {
     let mut traits = HashMap::new();
 
@@ -373,7 +399,7 @@ pub(super) fn collect_syntax_trait_signatures(
             continue;
         };
 
-        if !*is_public {
+        if !*is_public && matches!(scope, TraitScope::Exported) {
             continue;
         }
 

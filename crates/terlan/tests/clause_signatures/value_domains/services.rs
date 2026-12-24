@@ -556,3 +556,156 @@ import std.core.Result.{Result, Ok, Err}.
         },
     );
 }
+
+fn bounded_service(handler: &str, check: &str) {
+    for start in (0..DOMAINS.len()).step_by(10) {
+        let domains = start..(start + 10).min(DOMAINS.len());
+        let mut source = String::from(
+            r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString, GenServer}.
+import std.vm.GenServer.{GenServerCall, GenServerCommand, GenServerReply, Supervised, ServiceUnavailable}.
+import std.vm.Process.{Entry, Process, PeerDown, ReplyTimeout}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Permanent}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        );
+        for i in domains.clone() {
+            let ty = caller_type(i);
+            let tag = 1510 + i;
+            let body = handler.replace("$T", ty).replace("$i", &i.to_string());
+            source.push_str(&format!(
+                r#"pub spawn_{tag}(): Unit ->
+    let command = Process.receive[GenServerCommand[{ty}]]().unwrap();
+    case command {{
+        GenServerCommand(_, id, address, value) -> {body}
+    }}.
+"#
+            ));
+        }
+        run_domain_range(domains, &[], &source, |i| {
+            let ty = caller_type(i);
+            let tag = 1510 + i;
+            let body = check.replace("$T", ty).replace("$i", &i.to_string());
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let other = if {{flag -> b; _ -> a}};
+    let name = if {{flag -> {tag}; _ -> {tag} + 100}};
+    let root = Supervisor(name, OneForOne, 4, 100);
+    let entry = Process.entry[GenServerCommand[{ty}]]({tag});
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    when {{ Ok(child) <- root.start_child(spec) }} else {{ _ -> false }};
+    let server = Supervised(root, spec);
+    {body}"#
+            )
+        });
+    }
+}
+
+#[test]
+fn bounded_calls_follow_replacements_and_preserve_unmatched_replies() {
+    bounded_service(
+        r#"let _noise = GenServer.send_reply(address, 0, Domains.left$i());
+            GenServer.send_reply(address, id, value)"#,
+        r#"when {
+        Err(ReplyTimeout) <- server.call_within(other, 0);
+        Ok(one) <- server.call_within(chosen, 4);
+        Ok(next) <- root.current_child(spec);
+        Ok(two) <- server.call_within(other, 4);
+        Ok(_) <- root.stop_child(spec);
+        Err(ServiceUnavailable) <- server.call_within(chosen, 4)
+    } else { _ -> false };
+    let noise = Process.receive[GenServerReply[$T]]().unwrap();
+    let another = Process.receive[GenServerReply[$T]]().unwrap();
+    case {noise, another} {
+        {GenServerReply(0, left), GenServerReply(0, right)} ->
+            child != next and Domains.scalar$i(one) and Domains.scalar$i(two)
+                and one == chosen and two == other and left == a and right == a;
+        _ -> false
+    }"#,
+    );
+}
+
+#[test]
+fn bounded_calls_report_exit_without_replaying_on_the_replacement() {
+    bounded_service(
+        "Process.exit_reason(7).fail()",
+        r#"when {
+        Err(PeerDown) <- server.call_within(chosen, 4);
+        Ok(replacement) <- root.current_child(spec);
+        Ok(snapshot) <- root.snapshot();
+        [event] <- snapshot.restart_history;
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    child != replacement and event.restart_count == 1"#,
+    );
+}
+
+#[test]
+fn bounded_calls_time_out_without_accepting_a_stale_reply() {
+    bounded_service(
+        r#"let another = Process.receive[GenServerCommand[$T]]().unwrap();
+            let _late = GenServer.send_reply(address, id, value);
+            case another {
+                GenServerCommand(_, next, owner, answer) -> GenServer.send_reply(owner, next, answer)
+            }"#,
+        r#"when {
+        Err(ReplyTimeout) <- server.call_within(chosen, 2);
+        Ok(answer) <- server.call_within(other, 4);
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    let late = Process.receive[GenServerReply[$T]]().unwrap();
+    case late {
+        GenServerReply(id, body) -> id > 0 and Domains.scalar$i(answer) and answer == other and body == chosen
+    }"#,
+    );
+}
+
+#[test]
+fn shared_and_local_generic_arguments_join_in_both_orders() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+choose[T](first: T, second: T, left: Bool): T -> if {left -> first; _ -> second}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let me = Process.current[{ty}]();
+    let _sent = me.send(Message.wrap[{ty}](a));
+    let incoming = Process.receive[{ty}]().unwrap();
+    let one = choose(incoming, b, flag);
+    let two = choose(b, incoming, not flag);
+    let _pause = Process.yield_now();
+    Domains.scalar{i}(one) and Domains.scalar{i}(two)
+        and one == two and one == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn monitored_replies_require_both_sender_and_request_identity() {
+    bounded_service(
+        "GenServer.send_reply(address, id, value)",
+        r#"let watch = child.monitor();
+    let id = watch.request_id();
+    let address = Process.current[GenServerReply[$T]]();
+    let _decoy = GenServer.send_reply(address, id, other);
+    let command = GenServerCommand(GenServerCall, id, address, chosen);
+    let _sent = child.send(Message.wrap[GenServerCommand[$T]](command));
+    let result = watch.receive_reply[GenServerReply[$T]](
+        4, (reply: GenServerReply[$T]) -> case reply { GenServerReply(key, _) -> key == id }
+    );
+    when {
+        Ok(message) <- result;
+        GenServerReply(key, answer) <- message.unwrap();
+        Ok(_) <- root.stop_child(spec)
+    } else { _ -> false };
+    let leftover = Process.receive[GenServerReply[$T]]().unwrap();
+    case leftover {
+        GenServerReply(decoy_id, body) ->
+            decoy_id == id and key == id and Domains.scalar$i(answer) and answer == chosen and body == other
+    }"#,
+    );
+}

@@ -324,6 +324,21 @@ impl VmActorRuntime {
     ) -> Result<Option<i64>, String> {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
+        if let ReceiveAction::Monitored { monitor, cursor } = action {
+            let peer = self
+                .failures
+                .monitored_peer(owner, monitor)?
+                .map(|(_, pid)| pid);
+            let mut scanned = 0;
+            let candidate = self
+                .processes
+                .with_process_control_mutator(owner, |process| {
+                    process.monitored_candidate(peer, monitor, cursor, mailbox_type, &mut scanned)
+                })??;
+            self.charge_receive_reductions(owner, scanned.max(ACTOR_OPERATION_REDUCTIONS));
+            self.consume_native_continuation(owner, (request_id, continuation_id))?;
+            return Ok(Some(candidate));
+        }
         if matches!(action, ReceiveAction::Next(_) | ReceiveAction::Inspect(_)) {
             let mut scanned = 0u64;
             let result =

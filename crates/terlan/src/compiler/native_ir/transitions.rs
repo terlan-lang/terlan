@@ -589,10 +589,11 @@ fn typed_receive_transition(
 ) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
     if let [CoreExpr::Atom(action), actor, cursor] = call.args.as_slice() {
         use crate::runtime::native_image::control::{
-            RECEIVE_ACCEPT, RECEIVE_INSPECT, RECEIVE_NEXT_ID,
+            RECEIVE_ACCEPT, RECEIVE_FROM_MONITOR, RECEIVE_INSPECT, RECEIVE_NEXT_ID,
         };
         let (mode, result) = match action.as_str() {
             "next_message_id" => (RECEIVE_NEXT_ID, NativeType::Int),
+            "next_monitored_id" => (RECEIVE_FROM_MONITOR, NativeType::Int),
             "inspect_message" => (RECEIVE_INSPECT, native_type),
             "accept_message" => (RECEIVE_ACCEPT, native_type),
             _ => return None,

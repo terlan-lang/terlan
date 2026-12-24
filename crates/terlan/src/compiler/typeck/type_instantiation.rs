@@ -80,8 +80,16 @@ fn remap_function_scheme(
     for declared in 0..scheme.generic_params.len() {
         map.entry(declared).or_insert(first_var + declared);
     }
-    let mut next_var = first_var + scheme.generic_params.len();
+    remap_function_slots(scheme, first_var + scheme.generic_params.len(), map)
+}
 
+/// Rebuild a signature from its declaration slots. Inferred variables
+/// follow the declared prefix in deterministic first-use order.
+pub(super) fn remap_function_slots(
+    scheme: &FunctionScheme,
+    mut next_var: TypeVarId,
+    map: &mut HashMap<TypeVarId, TypeVarId>,
+) -> FunctionScheme {
     let mut remap = |id: &TypeVarId| -> TypeVarId {
         if let Some(remapped) = map.get(id) {
             *remapped

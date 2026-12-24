@@ -152,6 +152,13 @@ impl ExprInferContext<'_> {
             .set(self.next_inference_var.get().max(next));
     }
 
+    /// Slots absent from the exposed type still participate in explicit
+    /// substitutions. Never reuse their IDs in a subsequent call.
+    pub(super) fn reserve_declared_slots(&self, first: TypeVarId, count: usize) {
+        self.next_inference_var
+            .set(self.next_inference_var.get().max(first + count));
+    }
+
     /// Instantiates a callee outside both live enclosing and prior callee IDs.
     pub(super) fn instantiate_function(
         &self,
@@ -160,6 +167,7 @@ impl ExprInferContext<'_> {
     ) -> FunctionScheme {
         let first = self.fresh_start(first);
         let instantiated = instantiate_function_scheme_from(scheme, first);
+        self.reserve_declared_slots(first, scheme.generic_params.len());
         self.reserve_fresh_types(
             instantiated
                 .params

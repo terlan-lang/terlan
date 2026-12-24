@@ -1,24 +1,10 @@
 use super::*;
 
-/// Binds explicit call type arguments to instantiated function type variables.
-///
-/// Inputs:
-/// - `scheme`: already instantiated function scheme.
-/// - `function_name`: optional diagnostic context.
-/// - `type_args`: explicit call-site type arguments.
-/// - `ctx` and `subst`: active inference context and substitutions.
-///
-/// Output:
-/// - `Ok(())` when explicit arguments match generic arity and parse.
-/// - `Err(message)` when a call supplies the wrong number of type args or an
-///   unparseable type argument.
-///
-/// Transformation:
-/// - Collects type variables from parameters, return type, and bounds in first
-///   occurrence order, parses explicit source type arguments with the current
-///   module type context, and unifies each variable with its supplied type.
+/// Bind explicit arguments against the fresh declaration slots, including
+/// parameters used only inside a callable body or an intrinsic descriptor.
 pub(crate) fn bind_explicit_call_type_args(
     scheme: &FunctionScheme,
+    first: TypeVarId,
     function_name: Option<&str>,
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,
@@ -34,7 +20,7 @@ pub(crate) fn bind_explicit_call_type_args(
         type_args,
         ctx,
         subst,
-        ordered_function_scheme_type_vars(scheme),
+        ordered_function_scheme_type_vars(scheme, first),
         false,
     )
 }
@@ -347,20 +333,13 @@ fn is_bare_generic_alias_constructor(ty: &Type, aliases: &HashMap<String, TypeAl
     }
 }
 
-/// Collects function-scheme type variables in deterministic first-use order.
-///
-/// Inputs:
-/// - `scheme`: instantiated function scheme.
-///
-/// Output:
-/// - Type variable identifiers in the order explicit call type arguments bind
-///   to them.
-///
-/// Transformation:
-/// - Collects every observed variable, then restores the contiguous declared
-///   generic prefix reserved by scheme instantiation. Structural expansion of
-///   a result or bound therefore cannot reorder explicit type arguments.
-pub(super) fn ordered_function_scheme_type_vars(scheme: &FunctionScheme) -> Vec<TypeVarId> {
+/// Instantiation reserves a contiguous declaration prefix even for phantom
+/// parameters. The smallest observed variable need not be the first slot.
+/// Keep inferred binders after that prefix in their original order.
+pub(super) fn ordered_function_scheme_type_vars(
+    scheme: &FunctionScheme,
+    first: TypeVarId,
+) -> Vec<TypeVarId> {
     let mut observed = Vec::new();
     for param in &scheme.params {
         collect_type_vars_in_order(param, &mut observed);
@@ -374,18 +353,9 @@ pub(super) fn ordered_function_scheme_type_vars(scheme: &FunctionScheme) -> Vec<
     if scheme.generic_params.is_empty() {
         return observed;
     }
-    let Some(first) = observed.iter().copied().min() else {
-        return observed;
-    };
-    let mut ordered = (first..first + scheme.generic_params.len())
-        .filter(|id| observed.contains(id))
-        .collect::<Vec<_>>();
-    let remaining = observed
-        .into_iter()
-        .filter(|id| !ordered.contains(id))
-        .collect::<Vec<_>>();
-    ordered.extend(remaining);
-    ordered
+    let declared = first..first + scheme.generic_params.len();
+    observed.retain(|id| !declared.contains(id));
+    declared.chain(observed).collect()
 }
 
 #[cfg(test)]
@@ -408,7 +378,7 @@ mod declared_order_test {
         let instantiated = instantiate_function_scheme_from(&scheme, 11);
 
         assert_eq!(
-            ordered_function_scheme_type_vars(&instantiated),
+            ordered_function_scheme_type_vars(&instantiated, 11),
             [11, 12, 13]
         );
         assert_eq!(instantiated.params, [Type::Var(11)]);

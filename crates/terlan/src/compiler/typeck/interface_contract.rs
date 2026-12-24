@@ -257,6 +257,7 @@ pub(super) fn check_interface_annotations(
     arities.insert("Html".to_string(), 1);
     arities.insert("Ast".to_string(), 1);
     let own = syntax_module_output_to_interface(module);
+    let traits = crate::terlan_hir::local_trait_signatures(module, &own);
     for interface in resolved.interface_map.values().chain(std::iter::once(&own)) {
         for name in &interface.public_types {
             for path in [
@@ -440,7 +441,7 @@ pub(super) fn check_interface_annotations(
                 for method in methods {
                     let mut method_generics = generics.clone();
                     if let Some(signature) =
-                        implementation_trait_method(root, &method.name, &own, resolved)
+                        implementation_trait_method(root, &method.name, &traits, resolved)
                     {
                         method_generics.extend(syntax_method_parameters(
                             &signature.generic_params,
@@ -490,10 +491,10 @@ pub(super) fn check_interface_annotations(
 pub(super) fn implementation_trait_method<'a>(
     root: &str,
     method: &str,
-    own: &'a ModuleInterface,
+    own: &'a HashMap<String, crate::terlan_hir::TraitSignature>,
     resolved: &'a ResolvedModule,
 ) -> Option<&'a crate::terlan_hir::TraitMethodSignature> {
-    let signature = own.traits.get(root).or_else(|| {
+    let signature = own.get(root).or_else(|| {
         let imported = resolved.imported_traits.get(root)?;
         resolved
             .interface_map
@@ -507,7 +508,7 @@ pub(super) fn implementation_trait_method<'a>(
 fn find_trait_method<'a>(
     signature: &'a crate::terlan_hir::TraitSignature,
     method: &str,
-    own: &'a ModuleInterface,
+    own: &'a HashMap<String, crate::terlan_hir::TraitSignature>,
     resolved: &'a ResolvedModule,
     visited: &mut HashSet<String>,
 ) -> Option<&'a crate::terlan_hir::TraitMethodSignature> {
@@ -520,7 +521,6 @@ fn find_trait_method<'a>(
     for parent in &signature.super_traits {
         let root = split_named_type(parent).map_or(parent.as_str(), |(name, _)| name);
         let parent = own
-            .traits
             .get(root)
             .or_else(|| {
                 let imported = resolved.imported_traits.get(root)?;

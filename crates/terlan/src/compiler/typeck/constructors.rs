@@ -148,6 +148,7 @@ pub(super) fn infer_constructor_schemes(
     for scheme in schemes {
         let first_var = ctx.fresh_start(next_constructor_type_var(args, subst));
         let instantiated = instantiate_constructor_scheme(scheme, first_var, ctx);
+        ctx.reserve_declared_slots(first_var, scheme.generic_params.len());
         ctx.reserve_fresh_types(
             instantiated
                 .fixed_params
@@ -176,6 +177,7 @@ pub(super) fn infer_constructor_schemes(
         };
         if let Err(message) = super::expression::bind_explicit_call_type_args(
             explicit_scheme,
+            first_var,
             Some(name),
             &call.type_args,
             ctx,

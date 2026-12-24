@@ -15,6 +15,9 @@ pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 pub(crate) const RECEIVE_NEXT_ID: i64 = 0;
 pub(crate) const RECEIVE_INSPECT: i64 = 1;
 pub(crate) const RECEIVE_ACCEPT: i64 = 2;
+// The owner is implicit in the continuation. This selector supplies an
+// observer-owned monitor identity in place of the ordinary actor operand.
+pub(crate) const RECEIVE_FROM_MONITOR: i64 = 3;
 
 /// Stable generated-capability tag for compiler-known SQL forms.
 pub const TVM_SQL_CAPABILITY_TAG: i64 = 42;

@@ -318,22 +318,18 @@ impl VmFailureRuntime {
         Ok(self.monitors.remove(&monitor_ref).is_some())
     }
 
-    /// Removes a monitor using the local identity carried by source code.
-    pub(crate) fn demonitor_for_id(
-        &mut self,
+    /// Authorize local operations using both the monitor and its owner.
+    pub(crate) fn monitored_peer(
+        &self,
         watcher: VmProcessId,
         monitor_id: u64,
-    ) -> Result<bool, String> {
-        let monitor_ref = self
+    ) -> Result<Option<(VmMonitorRef, VmProcessId)>, String> {
+        let Some((reference, (owner, target, _))) = self
             .monitors
-            .keys()
-            .find(|monitor_ref| monitor_ref.as_u64() == monitor_id)
-            .cloned();
-        let Some(monitor_ref) = monitor_ref else {
-            return Ok(false);
-        };
-        let Some((owner, _, _)) = self.monitors.get(&monitor_ref) else {
-            return Ok(false);
+            .iter()
+            .find(|(reference, _)| reference.as_u64() == monitor_id)
+        else {
+            return Ok(None);
         };
         if *owner != watcher {
             return Err(format!(
@@ -342,7 +338,19 @@ impl VmFailureRuntime {
                 watcher.as_u64()
             ));
         }
-        Ok(self.monitors.remove(&monitor_ref).is_some())
+        Ok(Some((reference.clone(), *target)))
+    }
+
+    /// Removes a monitor using the local identity carried by source code.
+    pub(crate) fn demonitor_for_id(
+        &mut self,
+        watcher: VmProcessId,
+        monitor_id: u64,
+    ) -> Result<bool, String> {
+        let Some((reference, _)) = self.monitored_peer(watcher, monitor_id)? else {
+            return Ok(false);
+        };
+        Ok(self.monitors.remove(&reference).is_some())
     }
 
     /// Returns the number of active monitor references.
@@ -627,19 +635,24 @@ fn send_down_payload(
     .is_ok()
 }
 
-/// Returns whether one mailbox value is the completion for a monitor.
+/// Decode the target of an exact monitor completion.
+pub(crate) fn monitor_down_target(payload: &ReplValue, monitor: u64) -> Option<u64> {
+    let ReplValue::Tuple(fields) = payload else {
+        return None;
+    };
+    match fields.as_slice() {
+        [ReplValue::Atom(kind), ReplValue::Int(reference), ReplValue::Int(target), _]
+            if kind == "down" && *reference == monitor as i64 =>
+        {
+            u64::try_from(*target).ok()
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn is_monitor_down_message(payload: &ReplValue, monitor_ref: &VmMonitorRef) -> bool {
-    matches!(
-        payload,
-        ReplValue::Tuple(fields)
-            if matches!(fields.as_slice(), [
-                ReplValue::Atom(kind),
-                ReplValue::Int(reference),
-                ReplValue::Int(_),
-                _,
-            ] if kind == "down" && *reference == monitor_ref.as_u64() as i64)
-    )
+    monitor_down_target(payload, monitor_ref.as_u64()).is_some()
 }
 
 pub(crate) fn exit_signal_message(from: VmProcessId, reason: &VmExitReason) -> ReplValue {

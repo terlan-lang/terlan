@@ -13,7 +13,31 @@ impl CallableTemplates {
         module: &str,
     ) {
         use crate::compiler::native_ir::{dynamic_return, standard_abi};
-        let Some(CoreType::Apply { constructor, args }) = result else {
+        let Some(result) = result else {
+            return;
+        };
+        // A fallible receive can expose Message[T] in a value-bearing
+        // alternative. Do not follow callback or phantom arguments.
+        if dynamic_return::carries_values(result) {
+            let mut visit = |ty| self.prepare_message_binding(Some(ty), bindings, module);
+            match result {
+                CoreType::Apply { args, .. } | CoreType::Union(args) => args.iter().for_each(visit),
+                CoreType::List(item) => visit(item),
+                CoreType::Tuple(items) => {
+                    for item in items {
+                        match item {
+                            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                                visit(ty)
+                            }
+                        }
+                    }
+                }
+                CoreType::Map(fields) => fields.iter().for_each(|field| visit(&field.value)),
+                _ => {}
+            }
+            return;
+        }
+        let CoreType::Apply { constructor, args } = result else {
             return;
         };
         let [CoreType::Named(parameter)] = args.as_slice() else {

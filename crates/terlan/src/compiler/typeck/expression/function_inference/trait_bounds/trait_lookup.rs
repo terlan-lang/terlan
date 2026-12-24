@@ -211,13 +211,16 @@ fn with_bound_method<R>(
         .filter(|bound| bound.trait_name == trait_name)
     {
         let first = call_type_var_floor(arg_types, type_args, ctx, subst);
-        let (mut scheme, variables) = specialize_trait_method(
+        let method = specialize_trait_method(
             trait_signature,
             method_sig,
             &bound.trait_args,
             ctx.alias_names,
             first,
         )?;
+        let mut scheme = method.scheme;
+        let variables = method.variables;
+        ctx.reserve_declared_slots(variables.start, variables.len());
         scheme.qualify_method_types(ctx);
         ctx.reserve_fresh_types(
             scheme

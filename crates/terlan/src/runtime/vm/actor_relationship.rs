@@ -1,6 +1,6 @@
 use super::super::failure::VmMonitorRef;
 #[cfg(test)]
-use super::super::failure::{is_monitor_down_message, VmTrapExitUpdate};
+use super::super::failure::VmTrapExitUpdate;
 use super::super::process::VmProcessId;
 use super::{VmActorRuntime, ACTOR_OPERATION_REDUCTIONS};
 
@@ -82,8 +82,27 @@ impl VmActorRuntime {
     ) -> Result<bool, String> {
         self.ensure_live_process(observer, "demonitor from")?;
         let removed = self.failures.demonitor_for_id(observer, monitor_id)?;
+        if !removed {
+            self.flush_monitor_completion(observer, monitor_id)?;
+        }
         self.charge_actor_reductions(observer, ACTOR_OPERATION_REDUCTIONS);
         Ok(removed)
+    }
+
+    /// A reply may be followed by DOWN before its consumer resumes.
+    /// Retire that completion alone and account for the entire scan.
+    fn flush_monitor_completion(
+        &mut self,
+        observer: VmProcessId,
+        monitor_id: u64,
+    ) -> Result<bool, String> {
+        let outcome = self.memory.selective_receive_message_with_scan(
+            &mut self.processes,
+            observer,
+            |message| message.completes_monitor(monitor_id),
+        )?;
+        self.charge_receive_reductions(observer, outcome.inspected_messages as u64);
+        Ok(outcome.message.is_some())
     }
 
     /// Creates a stable monitor from one live actor to another.
@@ -135,23 +154,13 @@ impl VmActorRuntime {
     ) -> Result<VmActorDemonitorResult, String> {
         self.ensure_live_process(observer, "demonitor from")?;
         let removed = self.failures.demonitor_for(observer, monitor_ref.clone())?;
-        let flushed = if options.flush_down {
-            self.memory
-                .selective_receive_message(&mut self.processes, observer, |message| {
-                    is_monitor_down_message(&message.payload, &monitor_ref)
-                })?
-        } else {
-            None
-        };
-        if let Some(message) = &flushed {
-            self.scheduler
-                .charge_memory_reductions(&mut self.processes, observer, message.accounted_bytes)
-                .expect("demonitor observer remains live while charging flush reductions");
-        }
+        let flushed_down = options.flush_down
+            && !removed
+            && self.flush_monitor_completion(observer, monitor_ref.as_u64())?;
         self.charge_actor_reductions(observer, ACTOR_OPERATION_REDUCTIONS);
         Ok(VmActorDemonitorResult {
             removed,
-            flushed_down: flushed.is_some(),
+            flushed_down,
         })
     }
 

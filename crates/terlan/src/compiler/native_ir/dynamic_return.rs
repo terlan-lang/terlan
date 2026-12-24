@@ -57,6 +57,15 @@ fn source_type(ty: &CoreType, allow_fields: bool) -> CoreType {
         .unwrap_or_else(|| ty.map_children(|child| source_type(child, allow_fields)))
 }
 
+/// Only the same source domain may join a proven local scalar with a
+/// shared field. The latter is the storage that can hold both producers.
+pub(super) fn shared_open_join(left: &CoreType, right: &CoreType) -> Option<CoreType> {
+    if shared_scalar_storage(left).as_ref() == Some(right) {
+        return Some(right.clone());
+    }
+    (shared_scalar_storage(right).as_ref() == Some(left)).then(|| left.clone())
+}
+
 pub(super) fn scalar_tags(ty: &CoreType) -> Option<&'static [CoreType]> {
     match ty {
         CoreType::Number => Some(&[CoreType::Int, CoreType::Float]),

@@ -140,21 +140,25 @@ pub(super) fn primitive_name(name: &str) -> &str {
     }
 }
 
-pub(super) fn process_handle(name: &str) -> bool {
+pub(super) fn mailbox_handle(name: &str) -> bool {
     matches!(
         name,
         "Process"
             | "Entry"
             | "Monitor"
-            | "ResourceKind"
-            | "Resource"
             | "std.vm.Process"
             | "std.vm.Process.Process"
             | "std.vm.Process.Entry"
             | "std.vm.Process.Monitor"
-            | "std.vm.Process.ResourceKind"
-            | "std.vm.Process.Resource"
     )
+}
+
+pub(super) fn process_handle(name: &str) -> bool {
+    mailbox_handle(name)
+        || matches!(
+            name,
+            "ResourceKind" | "Resource" | "std.vm.Process.ResourceKind" | "std.vm.Process.Resource"
+        )
 }
 
 /// A process handle stores a VM identifier. Its protocol participates in

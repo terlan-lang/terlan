@@ -128,7 +128,7 @@ fn recovery_result(
     let mut trial = HashMap::new();
     let first = call_type_var_floor(prefix, type_args, ctx, &trial);
     let fresh = instantiate_function_scheme_from(scheme, first);
-    bind_explicit_call_type_args(&fresh, None, type_args, ctx, &mut trial).ok()?;
+    bind_explicit_call_type_args(&fresh, first, None, type_args, ctx, &mut trial).ok()?;
     for (index, (param, actual)) in fresh.params.iter().zip(prefix).enumerate() {
         if !defer_call_argument(&fresh, index, ctx) {
             check_argument(param, actual, ctx, &mut trial).ok()?;
@@ -175,6 +175,7 @@ pub(super) fn check_type_argument_arity(
 /// explicit arguments past the variables supplied by the receiver.
 fn bind_receiver_arguments(
     scheme: &FunctionScheme,
+    first: TypeVarId,
     function_name: Option<&str>,
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,
@@ -189,7 +190,7 @@ fn bind_receiver_arguments(
         type_args,
         ctx,
         subst,
-        explicit_type_args::ordered_function_scheme_type_vars(scheme),
+        explicit_type_args::ordered_function_scheme_type_vars(scheme, first),
         true,
     )
 }
@@ -209,7 +210,7 @@ pub(super) fn infer_receiver_call(
     }
     let first = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first);
-    bind_receiver_arguments(&instantiated, function_name, type_args, ctx, subst)?;
+    bind_receiver_arguments(&instantiated, first, function_name, type_args, ctx, subst)?;
     infer_instantiated_function_with_bounds_from(
         &instantiated,
         function_name,
@@ -230,7 +231,14 @@ pub(super) fn infer_function_call(
 ) -> Result<Type, CallFailure<usize>> {
     let first_var = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first_var);
-    bind_explicit_call_type_args(&instantiated, function_name, type_args, ctx, subst)?;
+    bind_explicit_call_type_args(
+        &instantiated,
+        first_var,
+        function_name,
+        type_args,
+        ctx,
+        subst,
+    )?;
     let infer = |trial: &mut HashMap<TypeVarId, Type>| {
         infer_instantiated_function_with_bounds_from(
             &instantiated,
@@ -359,9 +367,9 @@ pub(super) fn contextual_parameters<'a>(
     let scheme = ctx.instantiate_function(scheme, floor);
     let mut trial = subst.clone();
     if receiver {
-        bind_receiver_arguments(&scheme, None, type_args, ctx, &mut trial).ok()?;
+        bind_receiver_arguments(&scheme, floor, None, type_args, ctx, &mut trial).ok()?;
     } else {
-        bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
+        bind_explicit_call_type_args(&scheme, floor, None, type_args, ctx, &mut trial).ok()?;
     }
     contextual_instantiated_parameters(&scheme, args, ctx, trial, floor)
 }
