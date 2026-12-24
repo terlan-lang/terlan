@@ -7,12 +7,13 @@ use super::super::{
     application::dynamic_targets::walk_expressions,
     dynamic_return::{callable_results, visible_results},
     expression::free_variable_analysis::lexical_captures,
+    generated_function::{parameter, Helper},
     structured_case::{core_expr_type, rebind_pattern},
     NativeFunctionCoreTypes, VariableTypes,
 };
 use crate::terlan_typeck::{
-    visit_core_expr_children_mut, CoreCaseClause, CoreExpr, CoreFunction, CoreModule, CoreParam,
-    CoreType,
+    visit_core_expr_children_mut, CoreCaseClause, CoreExpr, CoreFunction, CoreFunctionSource,
+    CoreModule, CoreType,
 };
 
 pub(in crate::compiler::native_ir) fn outline_nested(cores: &mut [CoreModule]) {
@@ -36,14 +37,15 @@ pub(in crate::compiler::native_ir) fn outline_nested(cores: &mut [CoreModule]) {
         let mut generated = Vec::new();
         for index in indices {
             let function = &mut core.functions[index];
-            let owner = function.clone();
-            let locals = owner
+            let locals = function
                 .params
                 .iter()
                 .filter_map(|p| Some((p.name.clone(), p.core_ty.clone()?)))
                 .collect();
             let mut pass = Outline {
-                owner: &owner,
+                owner: &function.name,
+                arity: function.arity,
+                source: function.source.as_ref(),
                 visible: &mut visible,
                 generated: &mut generated,
             };
@@ -70,7 +72,9 @@ fn needs_wrapper(function: &CoreFunction) -> bool {
 }
 
 struct Outline<'a> {
-    owner: &'a CoreFunction,
+    owner: &'a str,
+    arity: usize,
+    source: Option<&'a CoreFunctionSource>,
     visible: &'a mut NativeFunctionCoreTypes,
     generated: &'a mut Vec<CoreFunction>,
 }
@@ -118,7 +122,7 @@ impl Outline<'_> {
             } => {
                 self.walk(body, scope, false);
                 self.arms(of_clauses, core_expr_type(body, scope, self.visible), scope);
-                self.arms(catch_clauses, Some(CoreType::Int), scope);
+                self.arms(catch_clauses, Some(CoreType::FAILURE_STATUS.clone()), scope);
                 if let Some(cleanup) = after_clause {
                     self.walk(&mut cleanup.trigger, scope, false);
                     self.walk(&mut cleanup.body, scope, false);
@@ -154,35 +158,28 @@ impl Outline<'_> {
             return;
         };
         let captures = lexical_captures(value, &scope.keys().cloned().collect());
-        let mut function = self.owner.clone();
-        function.name = format!(
+        let name = format!(
             "$try_nested_{}_{}_{}",
             self.generated.len(),
-            self.owner.name,
-            self.owner.arity
+            self.owner,
+            self.arity
         );
-        function.params = captures
+        let params: Vec<_> = captures
             .into_iter()
             .map(|name| {
                 let ty = scope[&name].clone();
-                CoreParam {
-                    name,
-                    ty: ty.contract_text(),
-                    core_ty: Some(ty),
-                }
+                parameter(name, ty)
             })
             .collect();
-        function.return_type = result.contract_text();
-        function.core_return_type = Some(result.clone());
-        self.visible.insert(
-            (function.name.clone(), function.params.len()),
-            Arc::new(result),
-        );
-        *value = super::regions::emit(
-            function,
-            value.clone(),
-            "native-try-wrapper",
-            self.generated,
-        );
+        self.visible
+            .insert((name.clone(), params.len()), Arc::new(result.clone()));
+        let wrapper = Helper {
+            source: self.source,
+            name,
+            params,
+            result,
+            kind: "native-try-wrapper",
+        };
+        self.generated.push(wrapper.extract(value));
     }
 }

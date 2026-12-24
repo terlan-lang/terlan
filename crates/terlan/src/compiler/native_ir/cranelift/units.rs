@@ -35,6 +35,7 @@ fn embedded_components<'a>(
 pub(crate) struct NativeUnitPlan<'a> {
     natives: &'a [NativeModule],
     inventory: ManagedInventory,
+    embedded: Vec<Option<&'a super::NativeExpr>>,
     functions: Vec<(&'a NativeModule, &'a NativeFunction)>,
     externally_resumable: HashSet<u64>,
     tail_components: Vec<Vec<usize>>,
@@ -49,7 +50,7 @@ pub(crate) struct NativeUnitPlan<'a> {
 /// owns its own IDs, with exports predeclared and imports filled at call sites.
 #[derive(Clone, Copy)]
 pub(super) enum FunctionIds<'a> {
-    Whole(&'a [FuncId]),
+    Whole(&'a [Option<FuncId>]),
     Unit {
         plan: &'a NativeUnitPlan<'a>,
         ids: &'a [Cell<Option<FuncId>>],
@@ -65,9 +66,12 @@ impl FunctionIds<'_> {
         index: usize,
     ) -> Result<Option<FuncId>, String> {
         let (plan, ids) = match self {
-            Self::Whole(ids) => return Ok(ids.get(index).copied()),
+            Self::Whole(ids) => return Ok(ids.get(index).copied().flatten()),
             Self::Unit { plan, ids } => (plan, ids),
         };
+        if plan.embedded.get(index).is_some_and(Option::is_some) {
+            return Ok(None);
+        }
         let Some(slot) = ids.get(index) else {
             return Ok(None);
         };
@@ -142,7 +146,14 @@ impl<'a> NativeUnitPlan<'a> {
             })
             .collect::<Vec<_>>();
 
+        let embedded = super::completions::embedded_completions(
+            &functions,
+            &function_suspending,
+            &tail_components,
+            &externally_resumable,
+        );
         Ok(Self {
+            embedded,
             natives,
             inventory: ManagedInventory::new(natives)?,
             functions,
@@ -199,11 +210,22 @@ impl<'a> NativeUnitPlan<'a> {
             shared.update(entry.as_ref());
         }
         let shared = shared.finalize();
+        let mut offset = 0;
         natives
             .iter()
             .map(|native| {
                 let mut key = Sha256::new();
                 key.update(shared);
+                // A caller in another unit can require a previously local
+                // completion to regain a symbol without changing its body.
+                let end = offset + native.functions.len();
+                for (index, entry) in self.embedded[offset..end].iter().enumerate() {
+                    if entry.is_some() {
+                        key.update(b"inline");
+                        key.update((index as u64).to_le_bytes());
+                    }
+                }
+                offset = end;
                 for component in embedded_components(native, functions, tail_components) {
                     key.update((component.len() as u64).to_le_bytes());
                     for &member in component {
@@ -243,6 +265,7 @@ impl<'a> NativeUnitPlan<'a> {
         let Self {
             natives,
             inventory,
+            embedded,
             functions,
             externally_resumable,
             tail_components,
@@ -278,7 +301,7 @@ impl<'a> NativeUnitPlan<'a> {
         let ids = vec![Cell::new(None); functions.len()];
         let mut exports = Vec::with_capacity(selected.functions.len());
         for (index, (native, function)) in functions.iter().enumerate() {
-            if !std::ptr::eq(*native, selected) {
+            if !std::ptr::eq(*native, selected) || embedded[index].is_some() {
                 continue;
             }
             let signature = native_signature(
@@ -336,6 +359,7 @@ impl<'a> NativeUnitPlan<'a> {
                 },
                 NativeFunctionCatalog {
                     ids: function_ids,
+                    embedded,
                     coverage_ids: function_coverage_ids,
                     parameter_types: function_parameter_types,
                     suspending: function_suspending,
@@ -393,6 +417,7 @@ impl<'a> NativeUnitPlan<'a> {
                 },
                 NativeFunctionCatalog {
                     ids: function_ids,
+                    embedded,
                     coverage_ids: function_coverage_ids,
                     parameter_types: function_parameter_types,
                     suspending: function_suspending,

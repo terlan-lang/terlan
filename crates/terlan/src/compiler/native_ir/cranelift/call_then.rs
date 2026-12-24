@@ -16,6 +16,32 @@ pub(super) struct SynchronousCompletion<'a> {
     pub(super) call_value: Value,
 }
 
+impl SynchronousCompletion<'_> {
+    /// Captures precede the result for both out-of-line and local completions.
+    pub(super) fn arguments(
+        &self,
+        builder: &mut FunctionBuilder<'_>,
+        module: &mut ObjectModule,
+        params: &[Value],
+        catalog: NativeFunctionCatalog<'_>,
+        error_block: Block,
+    ) -> Result<Vec<Value>, String> {
+        let mut args = Vec::with_capacity(super::RUNTIME_ARGUMENT_COUNT + self.values.len() + 1);
+        for value in self.values {
+            args.push(super::emit_expr(
+                builder,
+                module,
+                value,
+                params,
+                &mut super::ExpressionScope::new(catalog.ids, catalog.managed_layouts),
+                error_block,
+            )?);
+        }
+        args.push(self.call_value);
+        Ok(args)
+    }
+}
+
 /// Caller control-flow destinations shared by synchronous completion paths.
 pub(super) struct SynchronousControl<'a> {
     pub(super) tail: NativeTailFrame<'a>,
@@ -33,11 +59,6 @@ pub(super) fn return_from_synchronous_completion(
     control: SynchronousControl<'_>,
 ) -> Result<(), String> {
     let SynchronousControl { tail, error_block } = control;
-    let SynchronousCompletion {
-        function: completion_function,
-        values,
-        call_value,
-    } = completion;
     let NativeTransitionFrame {
         pointer: transition_pointer,
         len_pointer: transition_len_pointer,
@@ -47,10 +68,9 @@ pub(super) fn return_from_synchronous_completion(
         parameter_types,
         suspending: function_suspending,
         transition_counts: function_transition_counts,
-        managed_layouts,
         ..
     } = catalog;
-    let completion_function = completion_function.ok_or_else(|| {
+    let completion_function = completion.function.ok_or_else(|| {
         "error[cranelift.call_then]: synchronous completion target is unresolved".to_string()
     })?;
     let component_target = tail
@@ -61,20 +81,8 @@ pub(super) fn return_from_synchronous_completion(
                 .find(|(candidate, _)| *candidate == completion_function)
         })
         .copied();
-    let mut completion_args = values
-        .iter()
-        .map(|value| {
-            super::emit_expr(
-                builder,
-                module,
-                value,
-                params,
-                &mut super::ExpressionScope::new(function_ids, managed_layouts),
-                error_block,
-            )
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    completion_args.push(call_value);
+    let mut completion_args =
+        completion.arguments(builder, module, params, catalog, error_block)?;
     if let Some((_, target_arity)) = component_target {
         if completion_args.len() != target_arity {
             return Err(format!(

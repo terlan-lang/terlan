@@ -1,8 +1,3 @@
-/**
- * Conservatively checks known projected expression results against signatures.
- */
-module self_host.ProjectedExpressionTypecheck.
-
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedBindingSyntax.{BindingDiagnostic}.
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
@@ -20,6 +15,11 @@ import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Float, Int, String}.
+
+/**
+ * Conservatively checks known projected expression results against signatures.
+ */
+module self_host.ProjectedExpressionTypecheck.
 
 struct FactIndex {
     offsets: Map[Int, String],
@@ -232,22 +232,30 @@ infer_list(value: ProjectedExpressionNode): InferredProjectedType ->
     }.
 
 @pure
+try_outcome(
+    values: List[ProjectedExpressionNode],
+    name: String,
+    subject: InferredProjectedType,
+): InferredProjectedType ->
+    case values {
+        [] -> unknown();
+        [value] ->
+            if {
+                name != ""
+                    and name == value.text
+                    and (value.kind == "identifier" or value.kind == "primary" or value.kind == "atom") -> subject;
+                _ -> infer(value)
+            };
+        [_ | rest] -> try_outcome(rest, name, subject)
+    }.
+
+@pure
 try_clause_result(
     value: ProjectedExpressionNode,
     source_type: InferredProjectedType,
 ): InferredProjectedType ->
     case value.children {
-        [pattern | rest] ->
-            if {
-                pattern.kind == "binding-pattern"
-                    or pattern.kind == "identifier"
-                    or pattern.kind == "typed-pattern" -> let result = last_inferred(rest);
-                if {
-                    result.known -> result;
-                    _ -> source_type
-                };
-                _ -> last_inferred(rest)
-            };
+        [pattern | rest] -> try_outcome(rest, pattern_name(pattern), source_type);
         [] -> unknown()
     }.
 
@@ -275,7 +283,7 @@ try_result(
 ): InferredProjectedType ->
     let source_type = infer(body);
     let succeeded = try_section_result(success.children, source_type, unknown());
-    let handled = try_section_result(catches.children, source_type, succeeded);
+    let handled = try_section_result(catches.children, known("Int"), succeeded);
     if {
         handled.known -> handled;
         _ -> source_type
@@ -534,7 +542,7 @@ resolved_try_result(
 ): InferredProjectedType ->
     let source_type = resolved_infer_at(body, facts, parameters, bindings);
     let succeeded = resolved_try_section(success.children, source_type, facts, parameters, bindings, unknown());
-    let handled = resolved_try_section(catches.children, source_type, facts, parameters, bindings, succeeded);
+    let handled = resolved_try_section(catches.children, known("Int"), facts, parameters, bindings, succeeded);
     if {
         handled.known -> handled;
         _ -> source_type

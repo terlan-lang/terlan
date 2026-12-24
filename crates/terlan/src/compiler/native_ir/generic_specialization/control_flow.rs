@@ -430,7 +430,9 @@ pub(super) fn rewrite(
             let before = infer_type(body, variables, templates, module);
             rewrite_expr(body, variables, templates, cache, generated, module, budget)?;
             let protected = subject_type(body, before, variables, templates, cache, module);
-            for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
+            for (clauses, subject) in
+                CoreType::try_subjects(of_clauses, catch_clauses, protected.as_ref())
+            {
                 for clause in clauses {
                     let mut locals = variables.clone();
                     clause.pattern.visit_bindings(|name, _| {

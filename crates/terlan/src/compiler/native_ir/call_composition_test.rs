@@ -6,7 +6,7 @@ use crate::terlan_typeck::{
     CoreRecordExprField, CoreRuntimeCapability, CoreType,
 };
 
-use super::call_composition::{CallTarget, ComposedContinuationProfile};
+use super::call_composition::{CallContracts, CallTarget, ComposedContinuationProfile};
 use super::{
     composed_call_region, rebase_callee_locals, ComposedCallProfile, NativeCallResume,
     NativeContinuation, NativeExpr, NativeTransitionOperation, NativeType,
@@ -572,7 +572,7 @@ fn profile_finds_outward_identity_without_copying_terminal_graph() {
             completion_result: false,
         }]),
         entries: std::sync::Arc::new(vec![20]),
-        tail_entries: std::sync::Arc::new(HashMap::new()),
+        tail_entries: std::sync::Arc::default(),
     };
 
     let profile = ComposedCallProfile::new(&suspend(20), &[], &HashMap::from([(7, terminal)]))
@@ -634,7 +634,7 @@ fn recursive_component_contract_includes_every_members_outward_yields() {
             completion_result: true,
         }]),
         entries: std::sync::Arc::new(vec![10]),
-        tail_entries: std::sync::Arc::new(HashMap::new()),
+        tail_entries: std::sync::Arc::default(),
     };
     let mut outward = profile.continuations[0].clone();
     outward.completion_result = false;
@@ -650,15 +650,15 @@ fn recursive_component_contract_includes_every_members_outward_yields() {
             },
         ]),
         entries: std::sync::Arc::new(vec![20]),
-        tail_entries: std::sync::Arc::new(HashMap::new()),
+        tail_entries: std::sync::Arc::default(),
     };
 
     profile.merge_recursive_component_profile(&sibling);
     let entries = profile.refresh_recursive_component_contract(&[1, 2]);
 
     assert_eq!(entries, [(10, 1), (20, 2)]);
-    assert_eq!(profile.tail_entries[&1], entries);
-    assert_eq!(profile.tail_entries[&2], entries);
+    assert_eq!(profile.tail_entries.entries()[&1], entries);
+    assert_eq!(profile.tail_entries.entries()[&2], entries);
     assert!(!profile.continuations[0].completion_result);
     let NativeExpr::CallThen { resumes, .. } = &profile.continuations[0].body else {
         panic!("recursive continuation must retain its call-then body");
@@ -688,17 +688,10 @@ fn recursive_reduction_identity_forwarding_preserves_wide_capture_shape() {
     );
     let profiles = HashMap::from([(7, profile.clone())]);
     let labels = HashMap::from([(7, "app.Work.reduce/3".to_string())]);
-    let destinations = profile
-        .continuations
-        .iter()
-        .map(|continuation| (continuation.id, continuation.params.len()))
-        .collect::<HashMap<_, _>>();
-
     super::call_composition::validate_call_then_contracts_with_destinations(
         &profile.continuations[0].body,
-        &profiles,
+        &CallContracts::new(&profiles, &HashMap::new()),
         &labels,
-        &destinations,
     )
     .expect("tail reduction forwards its three captured parameters");
 }
@@ -850,7 +843,7 @@ fn root_owned_wrapper_is_valid_without_a_reusable_caller_profile() {
             completion_result: false,
         }]),
         entries: std::sync::Arc::new(vec![10]),
-        tail_entries: std::sync::Arc::new(HashMap::new()),
+        tail_entries: std::sync::Arc::default(),
     };
     let profiles = HashMap::from([(4, callee)]);
     let labels = HashMap::from([(4, "fixture.callee/0".to_string())]);
@@ -874,11 +867,10 @@ fn root_owned_wrapper_is_valid_without_a_reusable_caller_profile() {
             .expect_err("root-owned wrapper is not part of a reusable caller profile");
     assert!(profile_only.contains("absent continuation 20"));
 
+    let mut contracts = CallContracts::new(&profiles, &HashMap::new());
+    contracts.destinations = HashMap::from([(20, 1)]);
     super::call_composition::validate_call_then_contracts_with_destinations(
-        &body,
-        &profiles,
-        &labels,
-        &HashMap::from([(20, 1)]),
+        &body, &contracts, &labels,
     )
     .expect("emitted application owns the root wrapper");
 }
@@ -934,4 +926,67 @@ fn gated_call_factors_the_surrounding_suffix_into_one_join() {
         region.join.expect("outer suffix must be shared").resume,
         CoreExpr::Let { .. }
     ));
+}
+
+#[test]
+fn profile_distinguishes_yields_completions_failures_and_tail_jumps() {
+    let node = |id, body| NativeContinuation {
+        id,
+        source_module: "app.Test".into(),
+        source_function: "main".into(),
+        source_arity: 0,
+        source_span: None,
+        capture_names: vec![],
+        params: vec![NativeType::Int],
+        return_type: NativeType::Int,
+        body,
+    };
+    let body = NativeExpr::CallThen {
+        failure: Some(super::model::NativeFailureExit {
+            id: 3,
+            function: None,
+        }),
+        function: 7,
+        args: vec![],
+        resumes: vec![NativeCallResume {
+            callee_continuation_id: 1,
+            callee_capture_count: 0,
+            continuation_id: 1,
+            caller_value_start: 0,
+        }],
+        completion_continuation_id: 2,
+        completion_function: None,
+        values: vec![],
+    };
+    let mut nodes = vec![
+        node(1, NativeExpr::Unit),
+        node(
+            2,
+            NativeExpr::ContinuationTailCall {
+                continuation_id: 4,
+                args: vec![],
+            },
+        ),
+        node(3, NativeExpr::Unit),
+        node(4, suspend(1)),
+    ];
+    let build =
+        |records: &[NativeContinuation]| ComposedCallProfile::new(&body, records, &HashMap::new());
+    let profile = build(&nodes).expect("all edge roles are closed");
+    assert_eq!(profile.entries.as_slice(), &[1]);
+    assert_eq!(
+        profile
+            .continuations
+            .iter()
+            .map(|entry| (entry.id, entry.completion_result))
+            .collect::<Vec<_>>(),
+        [(3, true), (2, true), (4, false), (1, false)]
+    );
+    nodes[3].body = suspend(3);
+    assert!(build(&nodes).is_none(), "failure also advertised as yield");
+    nodes.pop();
+    assert!(build(&nodes).is_none(), "missing tail destination");
+    nodes.push(node(4, NativeExpr::Unit));
+    nodes.push(node(4, NativeExpr::Unit));
+    assert!(build(&nodes).is_none(), "duplicate continuation");
 }

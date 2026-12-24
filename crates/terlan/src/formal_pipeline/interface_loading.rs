@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use terlan_source_cache::DiskSourceCache;
 
@@ -25,7 +25,7 @@ pub(crate) fn load_external_interfaces(
     path: &str,
     cache_dir: Option<&Path>,
 ) -> HashMap<String, ModuleInterface> {
-    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir, None);
+    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
     load_embedded_std_interfaces(&mut interfaces, None);
     interfaces
 }
@@ -46,7 +46,9 @@ pub(super) fn load_module_interfaces(
     mut linked: Option<&mut LinkInterfaces>,
 ) -> HashMap<String, ModuleInterface> {
     let mut timing = super::phase_timings::FormalPipelineTimings::new(path);
-    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir, linked.as_deref());
+    let bundle = cache_dir.and_then(|dir| linked.as_deref()?.bundle(dir));
+    let mut interfaces =
+        load_adjacent_and_cached_interfaces(path, cache_dir.filter(|_| bundle.is_none()));
     timing.mark("interface-bundles");
     let mut required = source_dependency_modules(module);
     required.extend(
@@ -65,7 +67,7 @@ pub(super) fn load_module_interfaces(
         &mut interfaces,
         store.as_deref(),
         linked,
-        None,
+        bundle,
     );
     timing.mark("interface-providers");
     interfaces
@@ -89,7 +91,7 @@ pub(super) fn load_reachable_interfaces(
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
     linked: Option<&mut LinkInterfaces>,
-    inputs: Option<&mut evidence::Inputs>,
+    bundle: Option<Arc<FrontierInputs>>,
 ) {
     let started = crate::compiler_timings::frontend_enabled().then(std::time::Instant::now);
     let sources = load_reachable_sources(
@@ -97,9 +99,9 @@ pub(super) fn load_reachable_interfaces(
         required,
         interfaces,
         cache,
-        linked,
+        linked.map(|session| LinkedProviders { session, bundle }),
         BTreeSet::new(),
-        inputs,
+        None,
     );
     let traversal = started.map(|start| start.elapsed());
     expand_source_interface_includes(&sources, interfaces);
@@ -111,6 +113,11 @@ pub(super) fn load_reachable_interfaces(
     }
 }
 
+pub(super) struct LinkedProviders<'a> {
+    session: &'a mut LinkInterfaces,
+    bundle: Option<Arc<FrontierInputs>>,
+}
+
 /// Load providers outside the supplied inventory. The caller seeds `visited`
 /// only with declarations whose direct dependencies are already in `required`.
 /// Return inherited declarations for expansion with the caller's complete graph.
@@ -119,10 +126,14 @@ pub(super) fn load_reachable_sources(
     mut required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
-    mut linked: Option<&mut LinkInterfaces>,
+    providers: Option<LinkedProviders<'_>>,
     mut visited: BTreeSet<String>,
     mut inputs: Option<&mut evidence::Inputs>,
 ) -> BTreeMap<String, SyntaxModuleOutput> {
+    let (mut linked, bundle) = match providers {
+        Some(LinkedProviders { session, bundle }) => (Some(session), bundle),
+        None => (None, None),
+    };
     let mut scan = ProviderScan::new(cache);
     if let Some(session) = linked.as_deref_mut() {
         required.extend(session.capabilities(&mut scan).iter().cloned());
@@ -207,13 +218,28 @@ pub(super) fn load_reachable_sources(
         if let Some(interface) = parsed {
             required.extend(interface.dependency_modules.iter().cloned());
             interfaces.insert(module_name, interface);
-        } else if let Some(interface) = interfaces.get(&module_name) {
+            continue;
+        }
+        // Prefer a source declaration, including its graph-local expansion.
+        // Copy a cached row only if the consumer actually reaches it.
+        if let Some(snapshot) = &bundle {
+            snapshot.supply(&module_name, interfaces);
+        }
+        if let Some(interface) = interfaces.get(&module_name) {
             // A reachable cached project provider can reference shipped atom
             // aliases even when the importing source never imports their owner.
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
     scan.finish(path);
+    if let (Some(snapshot), Some(session)) = (&bundle, &linked) {
+        for name in session
+            .local_names()
+            .filter(|name| !visited.contains(*name))
+        {
+            snapshot.supply(name, interfaces);
+        }
+    }
     // A shared bundle is a lookup index. Only the current source inventory
     // and its provider closure may participate in type and trait resolution.
     interfaces.retain(|name, _| {
@@ -252,19 +278,12 @@ pub(crate) fn source_dependency_modules(module: &SyntaxModuleOutput) -> BTreeSet
 fn load_adjacent_and_cached_interfaces(
     path: &str,
     cache_dir: Option<&Path>,
-    linked: Option<&LinkInterfaces>,
 ) -> HashMap<String, ModuleInterface> {
     let current = Path::new(path);
-    let mut interfaces = match cache_dir {
-        Some(dir) => linked
-            .and_then(|session| session.bundle(dir))
-            .unwrap_or_else(|| {
-                let mut interfaces = HashMap::new();
-                load_interfaces_from_dir(dir, &mut interfaces);
-                interfaces
-            }),
-        None => HashMap::new(),
-    };
+    let mut interfaces = HashMap::new();
+    if let Some(dir) = cache_dir {
+        load_interfaces_from_dir(dir, &mut interfaces);
+    }
     load_interfaces_from_dir(
         current
             .parent()

@@ -2,9 +2,7 @@
 
 use super::support::{profile_widths, widest_profile_labels};
 use super::*;
-use crate::compiler::native_ir::{
-    call_composition::DynamicCallProfiles, ComposedCallProfile, NativeFunction, NativeIrError,
-};
+use crate::compiler::native_ir::{ComposedCallProfile, NativeFunction, NativeIrError};
 
 type ModuleOutput = (Option<NativeModule>, Vec<NativeFunction>, Vec<u64>);
 
@@ -90,31 +88,19 @@ pub(super) fn record_attempts(attempts: Vec<AtomicUsize>, reuse: Option<&Functio
 
 pub(super) fn close_profiles(
     call_profiles: &mut HashMap<usize, ComposedCallProfile>,
-    dynamic_call_profiles: &DynamicCallProfiles,
+    contracts: &CallContracts,
     profile_lowerings: &mut HashMap<usize, CachedProfileLowering>,
 ) {
-    let final_profiles = call_profiles.clone();
+    use crate::compiler::native_ir::call_composition::close_call_contracts;
     for profile in call_profiles.values_mut() {
         for continuation in std::sync::Arc::make_mut(&mut profile.continuations) {
-            crate::compiler::native_ir::call_composition::close_call_contracts(
-                &mut continuation.body,
-                &final_profiles,
-                dynamic_call_profiles,
-            );
+            close_call_contracts(&mut continuation.body, contracts);
         }
     }
     for (native, continuations, _, _) in profile_lowerings.values_mut() {
-        crate::compiler::native_ir::call_composition::close_call_contracts(
-            &mut native.body,
-            &final_profiles,
-            dynamic_call_profiles,
-        );
+        close_call_contracts(&mut native.body, contracts);
         for continuation in continuations {
-            crate::compiler::native_ir::call_composition::close_call_contracts(
-                &mut continuation.body,
-                &final_profiles,
-                dynamic_call_profiles,
-            );
+            close_call_contracts(&mut continuation.body, contracts);
         }
     }
 }

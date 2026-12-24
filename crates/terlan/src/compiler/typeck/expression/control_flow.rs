@@ -674,18 +674,9 @@ fn case_patterns_accept_type(
     })
 }
 
-/// Infers a try expression.
-///
-/// Inputs:
-/// - `expr`: syntax-output try expression.
-/// - `locals`, `ctx`, `subst`, and `errors`: active inference state.
-///
-/// Output:
-/// - Union of try body, catch body, and after body types.
-///
-/// Transformation:
-/// - Infers the body and each catch/after clause in scoped environments while
-///   preserving recoverable diagnostics.
+/// Success patterns see the protected result, while the VM supplies a signed
+/// integer status to catch patterns. Cleanup is checked outside both scopes
+/// and contributes no result to the join.
 pub(super) fn infer_syntax_try_expr(
     expr: &SyntaxExprOutput,
     expected: Option<&Type>,
@@ -694,32 +685,33 @@ pub(super) fn infer_syntax_try_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let protected_type = expr
-        .children
-        .first()
-        .map(|body| {
-            infer_syntax_expr_in_context(
-                body,
-                expected.filter(|_| expr.clauses.is_empty()),
-                locals,
-                ctx,
-                subst,
-                errors,
-            )
-        })
-        .unwrap_or(Type::Dynamic);
+    let Some(body) = expr.children.first() else {
+        errors.push("try requires a protected expression".to_string());
+        return Type::Dynamic;
+    };
+    let protected_type = infer_syntax_expr_in_context(
+        body,
+        expected.filter(|_| expr.clauses.is_empty()),
+        locals,
+        ctx,
+        subst,
+        errors,
+    );
     let mut branches = Vec::new();
-
     if expr.clauses.is_empty() {
         branches.push(protected_type.clone());
-    } else {
-        branches.extend(expr.clauses.iter().map(|clause| {
+    }
+    for (clauses, subject, role) in [
+        (&expr.clauses, &protected_type, "try guard"),
+        (&expr.catch_clauses, &Type::Int, "catch guard"),
+    ] {
+        branches.extend(clauses.iter().map(|clause| {
             let mut clause_locals = locals.clone();
             let mut clause_subst = subst.clone();
             if let Some(pattern) = clause.patterns.first() {
                 if let Err(message) = check_binding_pattern(
                     pattern,
-                    &protected_type,
+                    subject,
                     ctx,
                     &mut clause_locals,
                     &mut clause_subst,
@@ -731,7 +723,7 @@ pub(super) fn infer_syntax_try_expr(
             if let Some(guard) = clause.guard.as_ref() {
                 check_clause_guard_type(
                     guard,
-                    "try guard",
+                    role,
                     &mut clause_locals,
                     ctx,
                     &mut clause_subst,
@@ -755,48 +747,6 @@ pub(super) fn infer_syntax_try_expr(
             apply_subst(&branch_type, &clause_subst)
         }));
     }
-
-    branches.extend(expr.catch_clauses.iter().map(|clause| {
-        let mut clause_locals = locals.clone();
-        let mut clause_subst = subst.clone();
-        if let Some(pattern) = clause.patterns.first() {
-            if let Err(message) = check_binding_pattern(
-                pattern,
-                &Type::Dynamic,
-                ctx,
-                &mut clause_locals,
-                &mut clause_subst,
-            ) {
-                errors.push(message);
-            }
-        }
-
-        if let Some(guard) = clause.guard.as_ref() {
-            check_clause_guard_type(
-                guard,
-                "catch guard",
-                &mut clause_locals,
-                ctx,
-                &mut clause_subst,
-                errors,
-            );
-        }
-
-        let branch_type = infer_syntax_expr_in_context(
-            &clause.body,
-            expected,
-            &clause_locals,
-            ctx,
-            &mut clause_subst,
-            errors,
-        );
-        super::super::binding_type_observations::record(
-            &clause.patterns,
-            &clause_locals,
-            &clause_subst,
-        );
-        apply_subst(&branch_type, &clause_subst)
-    }));
 
     if let Some(after) = expr.try_after.as_ref() {
         let _ = infer_syntax_expr(&after.trigger, locals, ctx, subst, errors);

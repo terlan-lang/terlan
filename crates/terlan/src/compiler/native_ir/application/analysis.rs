@@ -34,6 +34,7 @@ pub(super) fn application_composable_candidates(
     selected: &[bool],
     resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
     suspending: &HashSet<usize>,
+    order: &[usize],
 ) -> HashSet<usize> {
     let suspending_names_by_module = resolvers
         .iter()
@@ -55,10 +56,13 @@ pub(super) fn application_composable_candidates(
     let mut registered_names = HashSet::new();
     loop {
         let before = composable_candidates.len();
-        for (candidate_index, candidate) in candidates.iter().enumerate() {
-            if !selected[candidate_index] || composable_candidates.contains(&candidate_index) {
+        // Dependencies usually settle in one pass. The fixed point remains
+        // authoritative when a recursive group unlocks additional callers.
+        for &candidate_index in order {
+            if composable_candidates.contains(&candidate_index) {
                 continue;
             }
+            let candidate = &candidates[candidate_index];
             let suspending_names = &suspending_names_by_module[candidate.core.module.as_str()];
             let composable_names = &composable_names_by_module[candidate.core.module.as_str()];
             let Some(body) = candidate
@@ -473,225 +477,93 @@ pub(super) fn application_suspending(
     selected: &[bool],
     resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
 ) -> HashSet<usize> {
-    let call_graph = candidates
-        .iter()
-        .enumerate()
-        .map(|(index, candidate)| {
-            if !selected[index] {
-                return Vec::new();
-            }
-            let mut calls = Vec::new();
-            if let Some(body) = candidate
-                .function
-                .clauses
-                .first()
-                .and_then(|clause| clause.body.core_expr.as_ref())
-            {
-                let resolver = &resolvers[&candidate.core.module];
-                super::dynamic_targets::walk_immediate_calls(body, &mut |function, args| {
-                    if let Some(target) = resolver.get(&(function.to_string(), args.len())) {
-                        calls.push(*target);
+    let mut graph = vec![Vec::new(); candidates.len()];
+    let mut suspends = vec![false; candidates.len()];
+    for (index, candidate) in candidates.iter().enumerate() {
+        if !selected[index] {
+            continue;
+        }
+        let function = candidate.function;
+        suspends[index] = function.native_operation.is_some()
+            || candidate
+                .core
+                .termination
+                .function(&function.name, function.arity)
+                .is_some_and(|evidence| {
+                    evidence
+                        .recursive_calls
+                        .iter()
+                        .any(|edge| edge.tail_position)
+                });
+        if let Some(body) = function
+            .clauses
+            .first()
+            .and_then(|clause| clause.body.core_expr.as_ref())
+        {
+            let resolver = &resolvers[&candidate.core.module];
+            let calls = &mut graph[index];
+            suspends[index] |=
+                super::dynamic_targets::walk_immediate_calls(body, &mut |name, args| {
+                    if let Some(&target) = resolver.get(&(name.to_owned(), args.len())) {
+                        calls.push(target);
                     }
                 });
-            }
             calls.sort_unstable();
             calls.dedup();
-            calls
-        })
-        .collect::<Vec<_>>();
-    let components = super::super::tail_position::strongly_connected_components(&call_graph);
-    let mut component_sizes = vec![0_usize; components.len()];
-    for component in &components {
-        component_sizes[*component] = component_sizes[*component].saturating_add(1);
-    }
-    let recursive = call_graph
-        .iter()
-        .enumerate()
-        .map(|(index, calls)| {
-            component_sizes[components[index]] > 1 || calls.binary_search(&index).is_ok()
-        })
-        .collect::<Vec<_>>();
-    let mut suspending = candidates
-        .iter()
-        .enumerate()
-        .filter(|(index, candidate)| {
-            selected[*index]
-                && (recursive[*index]
-                    || candidate.function.native_operation.is_some()
-                    || candidate
-                        .function
-                        .clauses
-                        .first()
-                        .and_then(|clause| clause.body.core_expr.as_ref())
-                        .is_some_and(contains_process_yield)
-                    || candidate
-                        .core
-                        .termination
-                        .function(&candidate.function.name, candidate.function.arity)
-                        .is_some_and(|evidence| {
-                            evidence
-                                .recursive_calls
-                                .iter()
-                                .any(|edge| edge.tail_position)
-                        }))
-        })
-        .map(|(index, _)| index)
-        .collect::<HashSet<_>>();
-    loop {
-        let before = suspending.len();
-        for (index, candidate) in candidates.iter().enumerate() {
-            if !selected[index] || suspending.contains(&index) {
-                continue;
-            }
-            let resolver = &resolvers[&candidate.core.module];
-            if candidate
-                .function
-                .clauses
-                .first()
-                .and_then(|clause| clause.body.core_expr.as_ref())
-                .is_some_and(|body| expr_calls_selected(body, resolver, &suspending))
-            {
-                suspending.insert(index);
-            }
-        }
-        if suspending.len() == before {
-            return suspending;
         }
     }
+    propagate_suspensions(&graph, suspends)
 }
 
-pub(super) fn expr_calls_selected(
-    expr: &CoreExpr,
-    resolver: &HashMap<CallIdentity, usize>,
-    selected: &HashSet<usize>,
-) -> bool {
-    match expr {
-        CoreExpr::Call { function, args, .. } => {
-            resolver
-                .get(&(function.clone(), args.len()))
-                .is_some_and(|index| selected.contains(index))
-                || args
-                    .iter()
-                    .any(|arg| expr_calls_selected(arg, resolver, selected))
+fn propagate_suspensions(graph: &[Vec<usize>], mut suspends: Vec<bool>) -> HashSet<usize> {
+    let components = super::super::tail_position::strongly_connected_components(graph);
+    // All members of a nontrivial component are recursive. Only singleton
+    // components need to inspect their callees, including self calls.
+    let mut representative = vec![None; graph.len()];
+    for (index, component) in components.into_iter().enumerate() {
+        if let Some(first) = representative[component].replace(index) {
+            suspends[first] = true;
+            suspends[index] = true;
         }
-        // An owned closure can resolve to any admitted callable. Treat its
-        // enclosing function as suspending so generated callers always carry
-        // a transition buffer and can forward the selected target's result.
-        CoreExpr::FunctionCall { .. } => true,
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter()
-            .any(|item| expr_calls_selected(item, resolver, selected)),
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        } => {
-            expr_calls_selected(head, resolver, selected)
-                || expr_calls_selected(tail, resolver, selected)
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            expr_calls_selected(expr, resolver, selected)
-                || generators
-                    .iter()
-                    .any(|generator| expr_calls_selected(&generator.source, resolver, selected))
-                || guards
-                    .iter()
-                    .any(|guard| expr_calls_selected(guard, resolver, selected))
-        }
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .any(|field| expr_calls_selected(&field.value, resolver, selected)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .any(|field| expr_calls_selected(&field.value, resolver, selected))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            expr_calls_selected(base, resolver, selected)
-                || fields
-                    .iter()
-                    .any(|field| expr_calls_selected(&field.value, resolver, selected))
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            expr_calls_selected(base, resolver, selected)
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter()
-                .any(|arg| expr_calls_selected(arg, resolver, selected))
-                || expr_calls_selected(record, resolver, selected)
-        }
-        CoreExpr::RemoteCall { args, .. } => args
-            .iter()
-            .any(|arg| expr_calls_selected(arg, resolver, selected)),
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            expr_calls_selected(receiver, resolver, selected)
-                || args
-                    .iter()
-                    .any(|arg| expr_calls_selected(arg, resolver, selected))
-        }
-        CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => args
-            .iter()
-            .any(|arg| expr_calls_selected(arg, resolver, selected)),
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            expr_calls_selected(operand, resolver, selected)
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            expr_calls_selected(left, resolver, selected)
-                || expr_calls_selected(right, resolver, selected)
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| expr_calls_selected(&binding.value, resolver, selected))
-                || expr_calls_selected(body, resolver, selected)
-        }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            expr_calls_selected(&clause.condition, resolver, selected)
-                || expr_calls_selected(&clause.body, resolver, selected)
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            expr_calls_selected(scrutinee, resolver, selected)
-                || clauses.iter().any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_calls_selected(guard, resolver, selected))
-                        || expr_calls_selected(&clause.body, resolver, selected)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            expr_calls_selected(body, resolver, selected)
-                || of_clauses.iter().chain(catch_clauses).any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_calls_selected(guard, resolver, selected))
-                        || expr_calls_selected(&clause.body, resolver, selected)
-                })
-                || after_clause.as_ref().is_some_and(|after| {
-                    expr_calls_selected(&after.trigger, resolver, selected)
-                        || expr_calls_selected(&after.body, resolver, selected)
-                })
-        }
-        // Creating a closure does not execute its body. The lifted callable is
-        // classified independently when closure conversion lowers it.
-        CoreExpr::Lam { .. } => false,
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .any(|parameter| expr_calls_selected(parameter, resolver, selected)),
-        _ => false,
     }
+    // Component IDs are topological, so each callee is settled before its caller.
+    for index in representative.into_iter().rev().flatten() {
+        if !suspends[index]
+            && graph[index]
+                .iter()
+                .any(|&target| target == index || suspends[target])
+        {
+            suspends[index] = true;
+        }
+    }
+    suspends
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, yes)| yes.then_some(index))
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn suspension_reaches_callers_in_either_order_and_stops_at_disconnected_components() {
+    let graph = [
+        vec![1],
+        vec![2],
+        vec![3],
+        vec![],
+        vec![3],
+        vec![4],
+        vec![6],
+        vec![8],
+        vec![9],
+        vec![7],
+        vec![8],
+        vec![12],
+        vec![],
+    ];
+    let mut seeds = vec![false; graph.len()];
+    seeds[3] = true;
+    assert_eq!(propagate_suspensions(&graph, seeds), (0..=10).collect());
 }
 
 pub(super) fn resolved_names(

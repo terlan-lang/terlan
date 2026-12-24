@@ -681,59 +681,88 @@ fn match_context_type(
     }
 }
 
-pub(super) fn specialize_collection_new_bindings(
+/// Index possible reads once instead of searching the entire remaining block
+/// for every discarded result. A hit is only a filter. Use inference still
+/// checks shadowing and the actual consumer's parameter.
+fn used_later(bindings: &[CoreLetBinding], body: &CoreExpr) -> Vec<bool> {
+    fn reads<'a>(expr: &'a CoreExpr, names: &mut HashSet<&'a str>) {
+        super::super::application::dynamic_targets::walk_while(expr, &mut |node| {
+            if let CoreExpr::Var(name) = node {
+                names.insert(name);
+            }
+            true
+        });
+    }
+    let mut used = vec![false; bindings.len()];
+    let mut names = HashSet::new();
+    reads(body, &mut names);
+    for (index, binding) in bindings.iter().enumerate().rev() {
+        if let CorePattern::Var(name) = &binding.pattern {
+            used[index] = names.contains(name.as_str());
+        }
+        if index != 0 {
+            reads(&binding.value, &mut names);
+        }
+    }
+    used
+}
+
+fn contextualize_binding(
     bindings: &mut [CoreLetBinding],
     body: &CoreExpr,
     variables: &HashMap<String, CoreType>,
     functions: &FunctionTypes,
     module: &str,
 ) {
-    // This speculative scope is consumed only by later variable bindings.
-    // The main pass will specialize each initializer in its real scope.
-    let Some(last) = bindings
-        .iter()
-        .rposition(|binding| matches!(binding.pattern, CorePattern::Var(_)))
+    let Some((binding, later)) = bindings.split_first_mut() else {
+        return;
+    };
+    let Some(inferred) =
+        empty_mutation::infer_binding_use(binding, later, body, variables, functions, module)
     else {
         return;
     };
+    let value = &mut binding.value;
+    // Anonymous fields need their contextual layout. A named
+    // producer owns its instantiation. A later consumer may
+    // require a different transfer layout for the same record.
+    if matches!(value, CoreExpr::Map(_)) {
+        super::super::aggregate_types::retain_record_layout(value, &inferred);
+    }
+    specialize_expected_collection_new(value, &inferred, functions, module);
+    annotate_expected_structural_constructors(value, &inferred);
+}
+
+/// Infer contextual inputs and specialize each initializer in a single
+/// lexical pass. The next binding sees the real persistent receiver update.
+pub(super) fn specialize_collection_new_bindings(
+    bindings: &mut Vec<CoreLetBinding>,
+    body: &CoreExpr,
+    variables: &HashMap<String, CoreType>,
+    functions: &FunctionTypes,
+    module: &str,
+) -> HashMap<String, CoreType> {
+    let used = used_later(bindings, body);
     let mut variables = variables.clone();
-    for index in 0..=last {
-        let inferred = empty_mutation::infer_binding_use(
-            &bindings[index],
-            &bindings[index + 1..],
-            body,
-            &variables,
-            functions,
-            module,
-        );
+    let mut index = 0;
+    for needs_context in used {
+        if needs_context {
+            contextualize_binding(&mut bindings[index..], body, &variables, functions, module);
+        }
         let binding = &mut bindings[index];
-        if let Some(inferred) = inferred {
-            if matches!(
-                (&binding.value, &inferred),
-                (CoreExpr::Map(_), CoreType::Map(_))
-            ) {
-                let value = std::mem::replace(&mut binding.value, CoreExpr::Map(Vec::new()));
-                binding.value = CoreExpr::Cast {
-                    expr: Box::new(value),
-                    target_type: inferred.clone(),
-                };
-            }
-            specialize_expected_collection_new(&mut binding.value, &inferred, functions, module);
-            annotate_expected_structural_constructors(&mut binding.value, &inferred);
-        }
-        if index == last {
-            break;
-        }
-        let ty = specialize_expr(&mut binding.value.clone(), &variables, functions, module);
-        for name in
-            super::super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
-        {
-            variables.remove(&name);
-        }
-        if let Some(ty) = ty {
-            bind_pattern(&binding.pattern, &ty, &mut variables);
+        let unit_result_pattern = functionalize_collection_receiver_binding(binding, &variables);
+        let ty = specialize_expr(&mut binding.value, &variables, functions, module);
+        replace_binding_type(&binding.pattern, ty.as_ref(), &mut variables);
+        index += 1;
+        if let Some(pattern) = unit_result_pattern {
+            let mut value = CoreExpr::Atom("Unit".into());
+            let ty = specialize_expr(&mut value, &variables, functions, module);
+            replace_binding_type(&pattern, ty.as_ref(), &mut variables);
+            bindings.insert(index, CoreLetBinding { pattern, value });
+            index += 1;
         }
     }
+    variables
 }
 
 fn list_contains_local(value: &CoreExpr, name: &str) -> bool {

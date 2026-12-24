@@ -50,10 +50,17 @@ pub(super) fn specialize(
     // Missing or phantom arguments require the checked application from
     // monomorphization. A bare struct would permanently erase that identity.
     let values = inferred?;
-    let args = params
+    let mut args = params
         .iter()
         .map(|param| values.get(param).cloned())
         .collect::<Option<Vec<_>>>()?;
+    if let CoreType::Struct { fields, .. } = &signature.result {
+        super::super::dynamic_return::prepare_stored_arguments(
+            fields.iter().map(|field| &field.ty),
+            params,
+            &mut args,
+        );
+    }
     Some(CoreType::Apply {
         constructor: format!("{owner}.{local}"),
         args,

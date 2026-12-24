@@ -159,42 +159,59 @@ pub(super) fn restrict_profiles<'a>(
     )
 }
 
-pub(super) fn validate_profiles(
-    profiles: &super::super::call_composition::DynamicCallProfiles,
-    allowed: Option<&HashSet<u64>>,
-    owner: &str,
-    gaps: &HashMap<u64, String>,
-) -> Result<(), super::super::NativeIrError> {
-    let Some(allowed) = allowed.filter(|allowed| !allowed.is_empty()) else {
-        return Ok(());
-    };
-    let available_profiles = profiles
-        .values()
-        .flatten()
-        .map(|target| (target.export_id, target.source.clone()))
-        .collect::<Vec<_>>();
-    let available = available_profiles
-        .iter()
-        .map(|(export_id, _)| *export_id)
-        .collect::<HashSet<_>>();
-    let mut missing = allowed.difference(&available).copied().collect::<Vec<_>>();
-    if missing.is_empty() {
-        return Ok(());
+/// Frozen after profile convergence and shared across emission workers.
+/// Only an error needs to enumerate and format the available sources.
+pub(super) struct AvailableProfiles<'a> {
+    profiles: &'a super::super::call_composition::DynamicCallProfiles,
+    exports: HashSet<u64>,
+}
+
+impl<'a> AvailableProfiles<'a> {
+    pub(super) fn new(profiles: &'a super::super::call_composition::DynamicCallProfiles) -> Self {
+        let exports = profiles
+            .values()
+            .flatten()
+            .map(|target| target.export_id)
+            .collect();
+        Self { profiles, exports }
     }
-    missing.sort_unstable();
-    let mut available_profiles = available_profiles;
-    available_profiles.sort_by_key(|(export_id, _)| *export_id);
-    let missing_reasons = missing
-        .iter()
-        .filter_map(|export_id| {
-            gaps.get(export_id)
-                .map(|reason| (*export_id, reason.as_str()))
-        })
-        .collect::<Vec<_>>();
-    Err(format!(
+
+    pub(super) fn validate(
+        &self,
+        allowed: Option<&HashSet<u64>>,
+        owner: &str,
+        gaps: &HashMap<u64, String>,
+    ) -> Result<(), super::super::NativeIrError> {
+        let Some(allowed) = allowed.filter(|allowed| !allowed.is_empty()) else {
+            return Ok(());
+        };
+        let mut missing = allowed
+            .difference(&self.exports)
+            .copied()
+            .collect::<Vec<_>>();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        missing.sort_unstable();
+        let mut available_profiles = self
+            .profiles
+            .values()
+            .flatten()
+            .map(|target| (target.export_id, target.source.as_str()))
+            .collect::<Vec<_>>();
+        available_profiles.sort_by_key(|(export_id, _)| *export_id);
+        let missing_reasons = missing
+            .iter()
+            .filter_map(|export_id| {
+                gaps.get(export_id)
+                    .map(|reason| (*export_id, reason.as_str()))
+            })
+            .collect::<Vec<_>>();
+        Err(format!(
         "error[native_ir.dynamic_target_profile]: `{owner}` requires closure targets {missing:?} without suspension profiles; gaps {missing_reasons:?}; available targets {available_profiles:?}"
     )
     .into())
+    }
 }
 
 pub(super) struct CallbackTargets {
@@ -590,18 +607,26 @@ pub(in crate::compiler::native_ir) fn walk_calls(
     });
 }
 
-/// Recursion during evaluation stops at lambda creation. Calls in its body
+/// Collect immediate call edges and report direct suspension.
+/// Evaluation stops at lambda creation. Calls in its body
 /// are dependencies of the lifted callable and remain visible to walk_calls.
 pub(in crate::compiler::native_ir) fn walk_immediate_calls(
     expr: &CoreExpr,
     visit: &mut impl FnMut(&str, &[CoreExpr]),
-) {
-    walk_while(expr, &mut |expression| {
-        if let CoreExpr::Call { function, args, .. } = expression {
+) -> bool {
+    let mut suspends = false;
+    super::super::application_calls::any_evaluated(expr, &mut |node| {
+        if let CoreExpr::Call { function, args, .. } = node {
             visit(function, args);
         }
-        !matches!(expression, CoreExpr::Lam { .. })
+        // An owned callable may select a suspending target at runtime.
+        // Even after finding a transition, collect every edge for recursion.
+        suspends = suspends
+            || matches!(node, CoreExpr::FunctionCall { .. })
+            || super::super::is_process_transition(node);
+        false
     });
+    suspends
 }
 
 /// Visits every expression, including guards, casts, and callable references.
@@ -623,117 +648,8 @@ pub(in crate::compiler::native_ir) fn walk_while<'a>(
     if !visit(expr) {
         return;
     }
-    match expr {
-        CoreExpr::Call { args, .. }
-        | CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
-            args.iter().for_each(|argument| walk_while(argument, visit));
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. }
-        | CoreExpr::FunctionCall {
-            callee: receiver,
-            args,
-        } => {
-            walk_while(receiver, visit);
-            args.iter().for_each(|argument| walk_while(argument, visit));
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            items.iter().for_each(|item| walk_while(item, visit));
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
-        } => {
-            walk_while(head, visit);
-            walk_while(tail, visit);
-        }
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .for_each(|field| walk_while(&field.value, visit)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .for_each(|field| walk_while(&field.value, visit))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            walk_while(base, visit);
-            fields
-                .iter()
-                .for_each(|field| walk_while(&field.value, visit));
-        }
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. } => walk_while(base, visit),
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .for_each(|binding| walk_while(&binding.value, visit));
-            walk_while(body, visit);
-        }
-        CoreExpr::If { clauses } => clauses.iter().for_each(|clause| {
-            walk_while(&clause.condition, visit);
-            walk_while(&clause.body, visit);
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            walk_while(scrutinee, visit);
-            clauses.iter().for_each(|clause| {
-                if let Some(guard) = &clause.guard {
-                    walk_while(guard, visit);
-                }
-                walk_while(&clause.body, visit);
-            });
-        }
-        CoreExpr::Lam { body, .. } => walk_while(body, visit),
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter().for_each(|argument| walk_while(argument, visit));
-            walk_while(record, visit);
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            walk_while(expr, visit);
-            generators
-                .iter()
-                .for_each(|generator| walk_while(&generator.source, visit));
-            guards.iter().for_each(|guard| walk_while(guard, visit));
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            walk_while(body, visit);
-            of_clauses.iter().chain(catch_clauses).for_each(|clause| {
-                if let Some(guard) = &clause.guard {
-                    walk_while(guard, visit);
-                }
-                walk_while(&clause.body, visit);
-            });
-            if let Some(after) = after_clause {
-                walk_while(&after.trigger, visit);
-                walk_while(&after.body, visit);
-            }
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .for_each(|parameter| walk_while(parameter, visit)),
-        CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_)
-        | CoreExpr::RemoteFunRef { .. } => {}
-    }
+    super::super::application_calls::any_child(expr, |child| {
+        walk_while(child, visit);
+        false
+    });
 }

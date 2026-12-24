@@ -1,5 +1,6 @@
 mod call_then;
 mod callables;
+mod completions;
 mod dispatch;
 #[cfg(all(test, unix))]
 #[path = "cranelift/dispatch_test.rs"]
@@ -80,6 +81,7 @@ pub(super) fn application_suspending_functions(
 #[derive(Clone, Copy)]
 struct NativeFunctionCatalog<'a> {
     ids: FunctionIds<'a>,
+    embedded: &'a [Option<&'a NativeExpr>],
     coverage_ids: &'a [u64],
     parameter_types: &'a [Vec<super::NativeType>],
     suspending: &'a [bool],
@@ -172,6 +174,12 @@ fn emit_native_application_object_with_policy_untyped(
         &mut function_transition_counts,
         &tail_components,
     )?;
+    let embedded = completions::embedded_completions(
+        &application_functions,
+        &function_suspending,
+        &tail_components,
+        &externally_resumable,
+    );
     let signatures = application_functions
         .iter()
         .enumerate()
@@ -188,12 +196,16 @@ fn emit_native_application_object_with_policy_untyped(
         .iter()
         .enumerate()
         .map(|(index, (native, function))| {
+            if embedded[index].is_some() {
+                return Ok(None);
+            }
             module
                 .declare_function(
                     &native_symbol(&native.name, &function.name, function.arity),
                     Linkage::Local,
                     &signatures[index],
                 )
+                .map(Some)
                 .map_err(|error| format!("error[cranelift.declare]: {error}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -209,6 +221,9 @@ fn emit_native_application_object_with_policy_untyped(
         .collect::<Vec<_>>();
     let mut dispatch_functions = Vec::new();
     for (index, (_, function)) in application_functions.iter().enumerate() {
+        let Some(id) = function_ids[index] else {
+            continue;
+        };
         let tail_component = tail_components
             .iter()
             .find(|component| component.binary_search(&index).is_ok());
@@ -232,7 +247,7 @@ fn emit_native_application_object_with_policy_untyped(
         define_native_function(
             &mut module,
             NativeFunctionDefinition {
-                id: function_ids[index],
+                id,
                 coverage_id: function_coverage_ids[index],
                 self_function: Some(index),
                 tail_component_bodies: tail_component_bodies.as_deref(),
@@ -242,6 +257,7 @@ fn emit_native_application_object_with_policy_untyped(
             },
             NativeFunctionCatalog {
                 ids: FunctionIds::Whole(&function_ids),
+                embedded: &embedded,
                 coverage_ids: &function_coverage_ids,
                 parameter_types: &function_parameter_types,
                 suspending: &function_suspending,
@@ -260,7 +276,7 @@ fn emit_native_application_object_with_policy_untyped(
             dispatch_functions.push((
                 function.export_id,
                 function.arity,
-                function_ids[index],
+                id,
                 function_transition_counts[index],
                 function_suspending[index],
             ));
@@ -309,6 +325,7 @@ fn emit_native_application_object_with_policy_untyped(
                 },
                 NativeFunctionCatalog {
                     ids: FunctionIds::Whole(&function_ids),
+                    embedded: &embedded,
                     coverage_ids: &function_coverage_ids,
                     parameter_types: &function_parameter_types,
                     suspending: &function_suspending,

@@ -57,23 +57,6 @@ pub(super) fn lower_prepared_call(
             },
         );
     }
-    // The composed region may introduce a closure alias before invoking it
-    // (`let saved = callback; saved(value)`). Recover that checked lexical
-    // type before classifying the dynamic call target.
-    let mut call_core_types = param_core_types.clone();
-    for binding in &region.prefix {
-        let crate::terlan_typeck::CorePattern::Var(name) = &binding.pattern else {
-            continue;
-        };
-        if let Some(core_type) = super::super::structured_case::core_expr_type_with_constructors(
-            &binding.value,
-            &call_core_types,
-            function_core_types,
-            constructors,
-        ) {
-            call_core_types.insert(name.clone(), core_type);
-        }
-    }
     let (function_index, dynamic_call, profiles, result_type, result_core_type, call_label) =
         match &region.target {
             CallTarget::Direct(target) => {
@@ -108,6 +91,25 @@ pub(super) fn lower_prepared_call(
                 )
             }
             CallTarget::Dynamic(callee) => {
+                // The composed region may introduce a closure alias before invoking it
+                // (`let saved = callback; saved(value)`). Recover that checked lexical
+                // type before classifying the dynamic call target.
+                let mut call_core_types = std::borrow::Cow::Borrowed(param_core_types);
+                for binding in &region.prefix {
+                    let crate::terlan_typeck::CorePattern::Var(name) = &binding.pattern else {
+                        continue;
+                    };
+                    if let Some(core_type) =
+                        super::super::structured_case::core_expr_type_with_constructors(
+                            &binding.value,
+                            &call_core_types,
+                            function_core_types,
+                            constructors,
+                        )
+                    {
+                        call_core_types.to_mut().insert(name.clone(), core_type);
+                    }
+                }
                 let core_type = super::super::structured_case::core_expr_type_with_constructors(
                     callee,
                     &call_core_types,

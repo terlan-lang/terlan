@@ -86,26 +86,29 @@ fn snapshot_changes_only_in_component(
     if previous.1 != current.1 || previous.0.len() != current.0.len() {
         return false;
     }
-    let previous = previous
+    // Both snapshots are built from the same sorted dependency list.
+    // A component may refresh its generations, never exchange identities.
+    previous
         .0
         .iter()
-        .map(|entry| (entry.0, (entry.1, entry.2)))
-        .collect::<HashMap<_, _>>();
-    current.0.iter().all(|entry| {
-        component.contains(&entry.0) || previous.get(&entry.0).copied() == Some((entry.1, entry.2))
-    })
+        .zip(&current.0)
+        .all(|(old, new)| old == new || (old.0 == new.0 && component.contains(&new.0)))
 }
 
-fn relevant_profiles(
+pub(super) fn relevant_profiles<'a>(
     candidate: usize,
     component: &[usize],
-    dependencies: &[Vec<usize>],
-) -> Vec<usize> {
-    let mut relevant = dependencies[candidate].clone();
-    relevant.extend(component.iter().copied());
+    dependencies: &'a [Vec<usize>],
+) -> std::borrow::Cow<'a, [usize]> {
+    let direct = &dependencies[candidate];
+    if component.is_empty() {
+        return std::borrow::Cow::Borrowed(direct);
+    }
+    let mut relevant = direct.clone();
+    relevant.extend_from_slice(component);
     relevant.sort_unstable();
     relevant.dedup();
-    relevant
+    std::borrow::Cow::Owned(relevant)
 }
 
 pub(super) struct RecursiveComponentRefresh<'a, 'candidate> {
@@ -238,5 +241,38 @@ impl RecursiveComponentRefresh<'_, '_> {
             self.refined_recursive_profiles.insert(native);
         }
         Some(changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_refresh_keeps_external_dependencies_and_dynamic_signatures_exact() {
+        let dependencies = [vec![1, 4]];
+        let direct = relevant_profiles(0, &[], &dependencies);
+        assert!(matches!(direct, std::borrow::Cow::Borrowed(_)));
+        let relevant = relevant_profiles(0, &[1, 2], &dependencies);
+        assert_eq!(&*relevant, &[1, 2, 4]);
+        let snapshot = |changes: &[(usize, u64)], generation| {
+            profile_input_snapshot(
+                &relevant,
+                None,
+                &HashMap::new(),
+                &changes.iter().copied().collect(),
+                generation,
+                &HashMap::new(),
+            )
+        };
+        let previous = snapshot(&[], 0);
+        let component = HashSet::from([1, 2]);
+        let accepts = |current| snapshot_changes_only_in_component(&previous, &current, &component);
+        assert!(accepts(snapshot(&[(1, 1), (2, 2)], 0)));
+        assert!(!accepts(snapshot(&[(4, 1)], 0)));
+        assert!(!accepts(snapshot(&[], 1)));
+        let mut replaced = previous.clone();
+        replaced.0[1].0 = 1;
+        assert!(!accepts(replaced));
     }
 }

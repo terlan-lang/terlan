@@ -290,7 +290,7 @@ fn push_specialization_refines_empty_values_without_retyping_initializers() {
             effects: vec!["receiver_mutation".to_string()],
         },
     };
-    specialize_collection_new_bindings(
+    contextualize_binding(
         &mut bindings,
         &body,
         &HashMap::new(),
@@ -299,7 +299,7 @@ fn push_specialization_refines_empty_values_without_retyping_initializers() {
     );
     assert_eq!(bindings[0].value, custom);
     bindings[0].value = CoreExpr::List(vec![]);
-    specialize_collection_new_bindings(
+    contextualize_binding(
         &mut bindings,
         &body,
         &HashMap::new(),

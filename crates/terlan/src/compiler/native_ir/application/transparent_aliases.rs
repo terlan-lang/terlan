@@ -306,20 +306,6 @@ fn resolve(
     )
 }
 
-fn prepare_mailbox_record(
-    owner: &str,
-    args: &mut [CoreType],
-    module: &str,
-    imports: &[String],
-    aliases: &AliasScope<'_>,
-) {
-    if let Some((_, alias)) = find_alias(owner, module, imports, aliases) {
-        if let CoreType::Struct { fields, .. } = &alias.body {
-            super::super::dynamic_return::prepare_record_storage(fields, &alias.params, args);
-        }
-    }
-}
-
 fn resolve_bound(
     ty: &CoreType,
     module: &str,
@@ -359,10 +345,12 @@ fn resolve_bound(
             {
                 if let [payload] = args.as_mut_slice() {
                     if aliases.inventory.storage {
-                        super::super::dynamic_return::prepare_mailbox_payload(
+                        super::super::dynamic_return::prepare_shared_payload(
                             payload,
                             |owner, args| {
-                                prepare_mailbox_record(owner, args, module, imports, aliases);
+                                constructors::prepare_shared_record(
+                                    owner, args, module, imports, aliases,
+                                );
                             },
                         );
                     } else {
@@ -521,6 +509,10 @@ fn resolve_expr(
             expand_recursive,
         );
     };
+    let resolve_field = |value: &mut CoreExpr| {
+        resolve_expr(value, module, imports, aliases, expand_recursive);
+        constructors::prepare_stored_callback(value, module, imports, aliases);
+    };
     super::super::dynamic_return::prepare_control_result(expr);
     match expr {
         CoreExpr::Cast { expr, target_type } => {
@@ -572,7 +564,7 @@ fn resolve_expr(
                 | CoreIntrinsicId::VmEffectFail => {}
             }
             super::super::dynamic_return::prepare_mailbox_storage(call, |owner, args| {
-                prepare_mailbox_record(owner, args, module, imports, aliases);
+                constructors::prepare_shared_record(owner, args, module, imports, aliases);
             });
         }
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
@@ -637,13 +629,13 @@ fn resolve_expr(
         }
         CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
             for field in fields {
-                resolve_expr(&mut field.value, module, imports, aliases, expand_recursive);
+                resolve_field(&mut field.value);
             }
         }
         CoreExpr::RecordUpdate { base, fields, .. } => {
             resolve_expr(base, module, imports, aliases, expand_recursive);
             for field in fields {
-                resolve_expr(&mut field.value, module, imports, aliases, expand_recursive);
+                resolve_field(&mut field.value);
             }
         }
         CoreExpr::ConstructorCall {
@@ -653,9 +645,7 @@ fn resolve_expr(
             args,
         } => {
             type_args.iter_mut().for_each(&mut resolve_type);
-            for arg in args.iter_mut() {
-                resolve_expr(arg, module, imports, aliases, expand_recursive);
-            }
+            args.iter_mut().for_each(resolve_field);
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
             // The first alias pass runs before application-wide generic
             // specialization. Expanding an inferred generic constructor here

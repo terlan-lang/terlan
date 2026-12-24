@@ -23,7 +23,7 @@ pub(super) fn infer_match_type(
         // A protected expression without success arms returns its own value.
         inferred.push(scrutinee_type.clone()?);
     }
-    for (arms, subject) in [(clauses, scrutinee_type.as_ref()), (catches, None)] {
+    for (arms, subject) in CoreType::try_subjects(clauses, catches, scrutinee_type.as_ref()) {
         for clause in arms {
             let mut locals = variables.clone();
             for name in pattern_bound_names(&clause.pattern) {

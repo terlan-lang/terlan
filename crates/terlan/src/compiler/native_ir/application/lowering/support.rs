@@ -61,7 +61,6 @@ pub(super) fn trace_native_aot(started: Instant, phase: &str, detail: impl std::
     let summary = matches!(
         phase,
         "analysis"
-            | "profile-order"
             | "module-environments"
             | "environment-keys"
             | "recursive-profile-seeds"

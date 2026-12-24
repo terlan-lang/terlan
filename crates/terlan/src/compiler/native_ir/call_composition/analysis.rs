@@ -112,7 +112,7 @@ pub(in crate::compiler::native_ir) fn is_definitely_non_suspending(
 fn empty_profile(profile: &ComposedCallProfile) -> bool {
     profile.continuations.is_empty()
         && profile.entries.is_empty()
-        && profile.tail_entries.values().all(Vec::is_empty)
+        && profile.tail_entries.entries().values().all(Vec::is_empty)
 }
 
 /// Only a closed set of synchronous targets proves that a nested invocation
@@ -444,54 +444,70 @@ pub(in crate::compiler::native_ir) fn rebase_callee_locals(
     }
 }
 
-pub(in crate::compiler::native_ir) fn direct_suspend_ids(body: &NativeExpr) -> Vec<u64> {
-    let mut ids = Vec::new();
-    walk_native_expr(body, &mut |expr| match expr {
-        NativeExpr::Suspend {
-            continuation_id, ..
-        } => ids.push(*continuation_id),
-        NativeExpr::CallThen { resumes, .. } => {
-            ids.extend(resumes.iter().map(|resume| resume.callee_continuation_id));
-        }
-        NativeExpr::InvokeClosureThen { resumes, .. } => {
-            ids.extend(resumes.iter().map(|resume| resume.callee_continuation_id));
-        }
-        _ => {}
-    });
-    ids
+/// Direct control edges, kept separate until tail callees have supplied
+/// their outward entries and completion roles have been checked.
+#[derive(Default)]
+pub(super) struct ProfileEdges {
+    pub(super) outward: Vec<u64>,
+    pub(super) completions: Vec<u64>,
+    pub(super) tails: Vec<usize>,
+    jumps: Vec<u64>,
 }
 
-pub(in crate::compiler::native_ir) fn direct_tail_continuation_ids(body: &NativeExpr) -> Vec<u64> {
-    let mut ids = Vec::new();
-    walk_native_expr(body, &mut |expr| {
-        if let NativeExpr::ContinuationTailCall {
-            continuation_id, ..
-        } = expr
-        {
-            ids.push(*continuation_id);
-        }
-    });
-    ids
-}
+impl ProfileEdges {
+    pub(super) fn collect(body: &NativeExpr) -> Self {
+        let mut edges = Self::default();
+        walk_native_expr(body, &mut |expr| match expr {
+            NativeExpr::Suspend {
+                continuation_id, ..
+            } => edges.outward.push(*continuation_id),
+            NativeExpr::TailCall { function, .. } => edges.tails.push(*function),
+            NativeExpr::ContinuationTailCall {
+                continuation_id, ..
+            } => edges.jumps.push(*continuation_id),
+            NativeExpr::CallThen {
+                resumes,
+                completion_continuation_id,
+                failure,
+                ..
+            } => {
+                edges
+                    .outward
+                    .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
+                edges.completions.push(*completion_continuation_id);
+                edges.completions.extend(failure.iter().map(|exit| exit.id));
+            }
+            NativeExpr::InvokeClosureThen {
+                resumes,
+                completion_continuation_id,
+                ..
+            } => {
+                edges
+                    .outward
+                    .extend(resumes.iter().map(|resume| resume.callee_continuation_id));
+                edges.completions.push(*completion_continuation_id);
+            }
+            _ => {}
+        });
+        edges
+    }
 
-pub(in crate::compiler::native_ir) fn direct_completion_ids(body: &NativeExpr) -> Vec<u64> {
-    let mut ids = Vec::new();
-    walk_native_expr(body, &mut |expr| match expr {
-        NativeExpr::CallThen {
-            completion_continuation_id,
-            failure,
-            ..
-        } => {
-            ids.push(*completion_continuation_id);
-            ids.extend(failure.iter().map(|exit| exit.id));
+    pub(super) fn resolve_tails(&mut self, entries: &HashMap<usize, Vec<(u64, usize)>>) {
+        for target in self.tails.drain(..) {
+            if let Some(resumes) = entries.get(&target) {
+                self.outward.extend(resumes.iter().map(|(id, _)| *id));
+            }
         }
-        NativeExpr::InvokeClosureThen {
-            completion_continuation_id,
-            ..
-        } => ids.push(*completion_continuation_id),
-        _ => {}
-    });
-    ids
+    }
+
+    pub(super) fn successors(&self) -> Vec<u64> {
+        let mut ids = self.outward.clone();
+        ids.extend_from_slice(&self.completions);
+        ids.extend_from_slice(&self.jumps);
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
 }
 
 pub(in crate::compiler::native_ir) fn walk_native_expr(

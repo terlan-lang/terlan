@@ -2,10 +2,13 @@
 
 use std::collections::HashMap;
 
-use super::VariableTypes;
+use super::{
+    generated_function::{parameter, Helper},
+    VariableTypes,
+};
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreModule, CoreParam, CorePattern, CoreProofCoverage, CoreType,
+    CoreExpr, CoreFunction, CoreFunctionSource, CoreModule, CorePattern, CoreType,
 };
 
 mod bindings;
@@ -24,7 +27,8 @@ struct ClosureLiftEnvironment<'a> {
     arities: &'a HashMap<String, Option<usize>>,
     types: &'a DeclaredTypes,
     module: &'a str,
-    owner: &'a CoreFunction,
+    owner: &'a str,
+    source: Option<&'a CoreFunctionSource>,
 }
 
 pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<(), String> {
@@ -82,28 +86,22 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
         let mut cursor = 0;
         let mut ordinal = 0_u64;
         while cursor < core.functions.len() {
-            let owner = core.functions[cursor].clone();
+            let owner = &mut core.functions[cursor];
             let mut generated = Vec::new();
-            let mut variables = owner
+            let variables = owner
                 .params
                 .iter()
                 .filter_map(|param| param.core_ty.clone().map(|ty| (param.name.clone(), ty)))
                 .collect::<HashMap<_, _>>();
-            for clause in &owner.clauses {
-                for pattern in clause.core_patterns.iter().flatten() {
-                    if let CorePattern::Var(name) = pattern {
-                        if let Some(ty) = owner
-                            .params
-                            .iter()
-                            .find(|param| param.name == *name)
-                            .and_then(|param| param.core_ty.clone())
-                        {
-                            variables.insert(name.clone(), ty);
-                        }
-                    }
-                }
-            }
-            for clause in &mut core.functions[cursor].clauses {
+            let environment = ClosureLiftEnvironment {
+                signatures: &signatures,
+                arities: &arities,
+                types: &types,
+                module: &module,
+                owner: &owner.name,
+                source: owner.source.as_ref(),
+            };
+            for clause in &mut owner.clauses {
                 if let Some(body) = clause.body.core_expr.as_mut() {
                     // Whole-result references already use the ordinary closure
                     // lowerer; lifting a generated factory's result again would
@@ -127,31 +125,12 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                                 lambda_variables.insert(name.clone(), ty.clone());
                             }
                         }
-                        // An escaping lambda has no separate function-result
-                        // annotation pass. Preserve its checked record layout
-                        // when it constructs the result directly.
-                        if matches!(
-                            (&**body, &**return_type),
-                            (CoreExpr::Map(_), CoreType::Map(_))
-                        ) {
-                            let record =
-                                std::mem::replace(body.as_mut(), CoreExpr::Map(Vec::new()));
-                            **body = CoreExpr::Cast {
-                                expr: Box::new(record),
-                                target_type: (**return_type).clone(),
-                            };
-                        }
+                        super::aggregate_types::retain_record_result(body, return_type);
                         rewrite(
                             body,
                             Some(return_type),
                             &lambda_variables,
-                            ClosureLiftEnvironment {
-                                signatures: &signatures,
-                                arities: &arities,
-                                types: &types,
-                                module: &module,
-                                owner: &owner,
-                            },
+                            environment,
                             &mut generated,
                             &mut ordinal,
                         )?;
@@ -160,13 +139,7 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                             body,
                             owner.core_return_type.as_ref(),
                             &variables,
-                            ClosureLiftEnvironment {
-                                signatures: &signatures,
-                                arities: &arities,
-                                types: &types,
-                                module: &module,
-                                owner: &owner,
-                            },
+                            environment,
                             &mut generated,
                             &mut ordinal,
                         )?;
@@ -179,6 +152,27 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
     }
     Ok(())
 }
+fn rewrite_arm(
+    clause: &mut crate::terlan_typeck::CoreCaseClause,
+    expected: Option<&CoreType>,
+    variables: &VariableTypes,
+    environment: ClosureLiftEnvironment<'_>,
+    generated: &mut Vec<CoreFunction>,
+    ordinal: &mut u64,
+) -> Result<(), String> {
+    if let Some(guard) = &mut clause.guard {
+        rewrite(guard, None, variables, environment, generated, ordinal)?;
+    }
+    rewrite(
+        &mut clause.body,
+        expected,
+        variables,
+        environment,
+        generated,
+        ordinal,
+    )
+}
+
 fn rewrite(
     expr: &mut CoreExpr,
     expected: Option<&CoreType>,
@@ -205,36 +199,36 @@ fn rewrite(
     if (matches!(expr, CoreExpr::Lam { .. }) || named_function_reference(expr, variables))
         && matches!(expected, Some(CoreType::Arrow { .. }))
     {
-        let lambda = expr.clone();
-        let mut captures = super::free_variables(&lambda)
+        let mut captures = super::free_variables(expr)
             .into_iter()
             .filter(|name| variables.contains_key(name))
             .collect::<Vec<_>>();
         captures.sort();
         captures.dedup();
-        let name = format!("$aot_closure_factory_{}_{}", owner.name, *ordinal);
+        let name = format!("$aot_closure_factory_{owner}_{}", *ordinal);
         *ordinal = ordinal.saturating_add(1);
-        let factory = closure_factory(
-            owner,
-            name.clone(),
-            &captures,
-            variables,
-            expected.expect("callable expected type"),
-            lambda,
-        )?;
-        generated.push(factory);
-        *expr = CoreExpr::Call {
-            type_args: Vec::new(),
-            function: name,
-            args: captures.into_iter().map(CoreExpr::Var).collect(),
+        let params = captures
+            .into_iter()
+            .map(|name| {
+                let ty = variables[&name].clone();
+                parameter(name, ty)
+            })
+            .collect();
+        let factory = Helper {
+            source: environment.source,
+            name,
+            params,
+            result: expected.expect("callable expected type").clone(),
+            kind: "native-closure-factory",
         };
+        generated.push(factory.extract(expr));
         return Ok(());
     }
 
     match expr {
         CoreExpr::Call { function, args, .. } => {
-            let expected = signature(signatures, module, function, args.len())
-                .map(|signature| signature.0.clone());
+            let expected =
+                signature(signatures, module, function, args.len()).map(|signature| &signature.0);
             if args
                 .iter()
                 .any(|argument| matches!(argument, CoreExpr::Lam { .. }))
@@ -248,7 +242,7 @@ fn rewrite(
             for (index, arg) in args.iter_mut().enumerate() {
                 if matches!(arg, CoreExpr::Lam { .. })
                     && !matches!(
-                        expected.as_ref().and_then(|types| types.get(index)),
+                        expected.and_then(|types| types.get(index)),
                         Some(CoreType::Arrow { .. })
                     )
                 {
@@ -260,7 +254,7 @@ fn rewrite(
                 }
                 rewrite(
                     arg,
-                    expected.as_ref().and_then(|types| types.get(index)),
+                    expected.and_then(|types| types.get(index)),
                     variables,
                     environment,
                     generated,
@@ -499,25 +493,43 @@ fn rewrite(
             ordinal,
         )?,
         CoreExpr::Case { scrutinee, clauses } => {
-            let scrutinee_type = infer_projected(scrutinee, variables, environment);
+            let subject = infer_projected(scrutinee, variables, environment);
             rewrite(scrutinee, None, variables, environment, generated, ordinal)?;
             for clause in clauses {
-                let clause_variables =
-                    branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
-                if let Some(guard) = &mut clause.guard {
-                    rewrite(
-                        guard,
-                        None,
-                        &clause_variables,
-                        environment,
-                        generated,
-                        ordinal,
-                    )?;
+                let local = branch_scope(variables, &clause.pattern, subject.as_ref());
+                rewrite_arm(clause, expected, &local, environment, generated, ordinal)?;
+            }
+        }
+        CoreExpr::Try {
+            body,
+            of_clauses,
+            catch_clauses,
+            after_clause,
+        } => {
+            let protected = infer_projected(body, variables, environment);
+            let direct = expected.filter(|_| of_clauses.is_empty());
+            rewrite(body, direct, variables, environment, generated, ordinal)?;
+            for (clauses, subject) in
+                CoreType::try_subjects(of_clauses, catch_clauses, protected.as_ref())
+            {
+                for clause in clauses {
+                    let local = branch_scope(variables, &clause.pattern, subject);
+                    rewrite_arm(clause, expected, &local, environment, generated, ordinal)?;
                 }
+            }
+            if let Some(after) = after_clause {
                 rewrite(
-                    &mut clause.body,
-                    expected,
-                    &clause_variables,
+                    &mut after.trigger,
+                    None,
+                    variables,
+                    environment,
+                    generated,
+                    ordinal,
+                )?;
+                rewrite(
+                    &mut after.body,
+                    None,
+                    variables,
                     environment,
                     generated,
                     ordinal,
@@ -571,7 +583,11 @@ fn rewrite(
                 rewrite(guard, None, variables, environment, generated, ordinal)?;
             }
         }
-        CoreExpr::Try { .. } | CoreExpr::SqlQuery { .. } => {}
+        CoreExpr::SqlQuery { parameters, .. } => {
+            for arg in parameters {
+                rewrite(arg, None, variables, environment, generated, ordinal)?;
+            }
+        }
         CoreExpr::Int(_)
         | CoreExpr::Float(_)
         | CoreExpr::Binary(_)
@@ -647,57 +663,6 @@ fn named_function_reference(expr: &CoreExpr, variables: &VariableTypes) -> bool 
 
 fn bind_pattern_variables(pattern: &CorePattern, ty: &CoreType, variables: &mut VariableTypes) {
     super::generic_specialization::bind_pattern_types(pattern, ty, variables);
-}
-
-fn closure_factory(
-    owner: &CoreFunction,
-    name: String,
-    captures: &[String],
-    variables: &VariableTypes,
-    return_type: &CoreType,
-    lambda: CoreExpr,
-) -> Result<CoreFunction, String> {
-    let mut factory = owner.clone();
-    factory.name = name;
-    factory.public = false;
-    factory.generic_params.clear();
-    factory.native_operation = None;
-    factory.clear_method_dispatch();
-    factory.params = captures
-        .iter()
-        .map(|name| {
-            let ty = variables.get(name).cloned().ok_or_else(|| {
-                format!("error[native_ir.closure_capture_type]: `{name}` has no concrete type")
-            })?;
-            Ok(CoreParam {
-                name: name.clone(),
-                ty: ty.contract_text(),
-                core_ty: Some(ty),
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    factory.arity = factory.params.len();
-    factory.return_type = return_type.contract_text();
-    factory.core_return_type = Some(return_type.clone());
-    factory.clauses.truncate(1);
-    let clause = factory
-        .clauses
-        .first_mut()
-        .ok_or_else(|| "error[native_ir.closure_factory]: owner has no clause".to_string())?;
-    clause.patterns = captures.to_vec();
-    clause.core_patterns = captures
-        .iter()
-        .cloned()
-        .map(CorePattern::Var)
-        .map(Some)
-        .collect();
-    clause.pattern_proof_coverage = vec![CoreProofCoverage::RuntimeBoundary; captures.len()];
-    clause.pattern_checked_preservation_evidence = vec![None; captures.len()];
-    clause.guard = None;
-    clause.body.core_expr = Some(lambda);
-    clause.body.proof_coverage = CoreProofCoverage::RuntimeBoundary;
-    clause.body.checked_preservation_evidence = None;
-    Ok(factory)
 }
 
 fn signature<'a>(
@@ -842,14 +807,29 @@ fn infer(
                 infer(body, &locals, signatures, declarations, module),
             )
         }
-        CoreExpr::Case { scrutinee, clauses } => {
-            let scrutinee_type = infer(scrutinee, variables, signatures, declarations, module);
+        CoreExpr::Case { scrutinee, clauses }
+        | CoreExpr::Try {
+            body: scrutinee,
+            of_clauses: clauses,
+            ..
+        } => {
+            let catches = match expr {
+                CoreExpr::Try { catch_clauses, .. } => catch_clauses.as_slice(),
+                _ => &[],
+            };
+            let subject = infer(scrutinee, variables, signatures, declarations, module);
             let mut result = ControlResult::default();
-            for clause in clauses {
-                result.include(&clause.body, || {
-                    let scope = branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
-                    infer(&clause.body, &scope, signatures, declarations, module)
-                })?;
+            if clauses.is_empty() && matches!(expr, CoreExpr::Try { .. }) {
+                result.include(scrutinee, || subject.clone())?;
+            }
+            for (arms, ty) in CoreType::try_subjects(clauses.as_slice(), catches, subject.as_ref())
+            {
+                for clause in arms {
+                    result.include(&clause.body, || {
+                        let scope = branch_scope(variables, &clause.pattern, ty);
+                        infer(&clause.body, &scope, signatures, declarations, module)
+                    })?;
+                }
             }
             result.finish()
         }

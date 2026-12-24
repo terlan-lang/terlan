@@ -168,11 +168,7 @@ pub decide(ready: Bool, fallback: Bool, value: Int): Bool ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies that syntax-output boolean operators reject non-Bool operands.
@@ -231,11 +227,7 @@ pub decide(): Bool ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies unresolved qualified calls fail during typechecking.
@@ -272,18 +264,6 @@ pub main(): Unit ->\n\
 }
 
 /// Verifies local private struct fields can be accessed with `#`.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local function reading `user.#email`.
-///
-/// Output:
-/// - Test passes when typechecking accepts the private field access inside the
-///   defining module.
-///
-/// Transformation:
-/// - Exercises visibility metadata collected from the local struct declaration
-///   during dot field-access inference.
 #[test]
 fn syntax_output_accepts_local_private_struct_field_access() {
     let diagnostics = check_syntax_output(
@@ -299,26 +279,10 @@ pub email(user: User): String ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies private struct fields require private access spelling.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local function attempting `user.email`.
-///
-/// Output:
-/// - Test passes when typechecking reports that the field must be accessed as
-///   `#email`.
-///
-/// Transformation:
-/// - Confirms the typechecker does not treat private fields as ordinary public
-///   fields even inside the defining module.
 #[test]
 fn syntax_output_rejects_bare_access_to_private_struct_field() {
     let diagnostics = check_syntax_output(
@@ -344,18 +308,6 @@ pub email(user: User): String ->\n\
 }
 
 /// Verifies local private struct fields can be updated with `#`.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local function updating `User { #email: ... }`.
-///
-/// Output:
-/// - Test passes when typechecking accepts the private field update inside the
-///   defining module.
-///
-/// Transformation:
-/// - Exercises construction visibility metadata using the inferred receiver
-///   type.
 #[test]
 fn syntax_output_accepts_local_private_struct_field_update() {
     let diagnostics = check_syntax_output(
@@ -371,25 +323,10 @@ pub update(user: User): User ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies private struct field updates require private spelling.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local function updating `User { email: ... }`.
-///
-/// Output:
-/// - Test passes when typechecking reports that the field must be written as
-///   `#email`.
-///
-/// Transformation:
-/// - Confirms nominal values apply the same visibility rule as field access.
 #[test]
 fn syntax_output_rejects_bare_update_to_private_struct_field() {
     let diagnostics = check_syntax_output(
@@ -415,17 +352,6 @@ pub update(user: User): User ->\n\
 }
 
 /// Verifies local private struct fields can be pattern matched with `#`.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local case expression matching `User { #email: email }`.
-///
-/// Output:
-/// - Test passes when typechecking accepts the private field pattern inside the
-///   defining module.
-///
-/// Transformation:
-/// - Exercises record-pattern visibility metadata during case pattern checking.
 #[test]
 fn syntax_output_accepts_local_private_struct_field_pattern() {
     let diagnostics = check_syntax_output(
@@ -443,25 +369,10 @@ pub read(user: User): String ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies private struct field patterns require private spelling.
-///
-/// Inputs:
-/// - A module declaring `User.#email`.
-/// - A local case expression matching `User { email: email }`.
-///
-/// Output:
-/// - Test passes when typechecking reports that the field must be written as
-///   `#email`.
-///
-/// Transformation:
-/// - Confirms record patterns apply the same visibility rule as field access.
 #[test]
 fn syntax_output_rejects_bare_pattern_for_private_struct_field() {
     let diagnostics = check_syntax_output(
@@ -511,11 +422,7 @@ pub make(): Dynamic ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies local type-alias constructor calls reject unknown field labels.
@@ -578,11 +485,7 @@ pub type Ok[T] = {Atom[\"ok\"], value: T}.\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -597,11 +500,7 @@ pub negate(value: Int): Int ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies assignment-compatible casts typecheck without conversion errors.
@@ -632,11 +531,7 @@ pub alias(id: UserId): Int ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies unsupported casts still require explicit conversion semantics.
@@ -706,11 +601,7 @@ pub value(text: String): Int ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies lambda callback values satisfy function-typed parameters.
@@ -743,11 +634,7 @@ pub demo(): Unit ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -825,11 +712,7 @@ pub demo(): Number ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies callback parameter types are contravariant.
@@ -862,11 +745,7 @@ pub demo(): Number ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 /// Verifies callback parameter covariance is rejected.
@@ -973,11 +852,7 @@ pub choose(flag: Bool): Int ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -996,26 +871,33 @@ pub wait(): Int ->\n\
     assert!(parse_result.is_err(), "receive syntax should be rejected");
 }
 
+fn protected_tuple(handler: &str) -> String {
+    format!(
+        r#"module syntax_try_expr.
+pub wait(): Int ->
+    try risky() {{
+        {{Atom["ok"], value}} -> value
+    catch
+        {handler}
+    }}.
+risky(): {{Atom["ok"], Int}} ->
+    {{Atom["ok"], 1}}."#
+    )
+}
+
 #[test]
 fn syntax_output_checks_try_expr_on_formal_path() {
-    let diagnostics = check_syntax_output(
-        "\
-module syntax_try_expr.\n\
-pub wait(): Int ->\n\
-    try risky() {\n\
-        {Atom[\"ok\"], value} -> value\n\
-    catch\n\
-        Atom[\"error\"] -> 0\n\
-    }.\n\
-risky(): {Atom[\"ok\"], Int} ->\n\
-    {Atom[\"ok\"], 1}.\n\
-",
-    );
+    let diagnostics = check_syntax_output(&protected_tuple("status -> status"));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
 
+#[test]
+fn syntax_output_rejects_atom_patterns_for_integer_failure_status() {
+    let diagnostics = check_syntax_output(&protected_tuple(r#"Atom["error"] -> 0"#));
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
+        diagnostics[0].message.contains("expected Int found error"),
+        "{diagnostics:?}"
     );
 }
 
@@ -1047,11 +929,7 @@ pub inc_all(values: List[Int]): List[Int] ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -1064,11 +942,7 @@ pub values(items: List[Int]): List[Int] ->\n\
 ",
     );
 
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
-        diagnostics
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

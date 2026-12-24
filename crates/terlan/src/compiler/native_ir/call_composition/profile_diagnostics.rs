@@ -9,11 +9,12 @@ pub(in crate::compiler::native_ir) fn profile_gap_reason(
     function_labels: &HashMap<usize, String>,
     unavailable_profiles: &HashMap<usize, String>,
 ) -> String {
-    let mut tails = direct_tail_targets(function_body);
+    let root = ProfileEdges::collect(function_body);
+    let mut tails = root.tails;
     tails.extend(
         continuations
             .iter()
-            .flat_map(|continuation| direct_tail_targets(&continuation.body)),
+            .flat_map(|continuation| ProfileEdges::collect(&continuation.body).tails),
     );
     tails.sort_unstable();
     tails.dedup();
@@ -42,7 +43,7 @@ pub(in crate::compiler::native_ir) fn profile_gap_reason(
         .iter()
         .map(|continuation| continuation.id)
         .collect::<HashSet<_>>();
-    let mut entries = direct_suspend_ids(function_body);
+    let mut entries = root.outward;
     entries.sort_unstable();
     entries.dedup();
     if entries.is_empty() {

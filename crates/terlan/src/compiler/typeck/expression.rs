@@ -25,9 +25,8 @@ use calls::{
 };
 use casts::infer_syntax_cast_expr;
 use construction::{
-    infer_contextual_function_value, infer_generic_struct_construction,
-    infer_syntax_constructor_chain, infer_syntax_field_access, infer_syntax_record_construct,
-    infer_syntax_template_instantiation, public_record_field,
+    infer_contextual_function_value, infer_syntax_constructor_chain, infer_syntax_field_access,
+    infer_syntax_record_construct, infer_syntax_template_instantiation, public_record_field,
 };
 use control_flow::{
     infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_if_expr, infer_syntax_let_expr,

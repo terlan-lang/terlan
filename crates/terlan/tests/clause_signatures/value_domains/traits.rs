@@ -374,16 +374,30 @@ fn callback_dependency_projects_a_tuple_in_reverse_order() {
 
 #[test]
 fn callback_dependency_distinguishes_declared_dynamic_from_pending() {
+    reject_open_inputs(
+        "apply[T, R](v: T, f: (T) -> R): R -> f(v).",
+        "apply(open_value(Domains.left#()), (v) -> v.missing())",
+    );
+}
+
+#[test]
+fn field_dependency_rejects_an_unnarrowed_dynamic_input() {
+    reject_open_inputs(
+        "struct Link[T, R] { base: T, project_field: (T) -> R }.",
+        "Link {project_field: (v) -> v.missing(), base: open_value(Domains.left#())}",
+    );
+}
+
+fn reject_open_inputs(declaration: &str, expression: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write_provider(root);
-    let mut source = String::from(
-        "import provider.Domains.\nimport std.core.Unit.\nopen_value[T](v: T): Dynamic -> v.\napply[T, R](v: T, f: (T) -> R): R -> f(v).\n",
+    let mut source = format!(
+        "import provider.Domains.\nimport std.core.Unit.\nopen_value[T](v: T): Dynamic -> v.\n{declaration}\n",
     );
     for i in 0..DOMAINS.len() {
-        source.push_str(&format!(
-            "invalid{i}(): Dynamic -> apply(open_value(Domains.left{i}()), (v) -> v.missing()).\n"
-        ));
+        let call = expression.replace('#', &i.to_string());
+        source.push_str(&format!("invalid{i}(): Dynamic -> {call}.\n"));
     }
     fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
     let error = run(root, &["check", "Invalid.terls"], false);
@@ -422,6 +436,131 @@ fn callback_dependency_uses_a_dot_receiver_with_an_omitted_default() {
     check_calls(
         "struct Link[T] { item: T }.\n(p: Link[V]) chain[V, S, R](g: (S) -> R, f: (V) -> S, enabled: Bool = true): R -> g(f(p.item)).",
         "Link {item: selected}.chain((next) -> next.item, (v) -> Parcel(v))",
+        true,
+    );
+}
+
+const FIELD_CHAIN: &str = r#"
+struct Link[V, S, R] { base: V, make: (V) -> S, project_field: (S) -> R }.
+evaluate[V, S, R](link: Link[V, S, R]): R -> link.project_field(link.make(link.base)).
+"#;
+
+#[test]
+fn field_dependency_reaches_a_later_record_field() {
+    check_calls(
+        FIELD_CHAIN,
+        "evaluate(Link {base: selected, make: (v) -> Parcel(v), project_field: (next) -> next.item})",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_reaches_an_earlier_record_field() {
+    check_calls(
+        FIELD_CHAIN,
+        "evaluate(Link {project_field: (next) -> next.item, make: (v) -> Parcel(v), base: selected})",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_reaches_an_earlier_named_argument() {
+    check_calls(
+        FIELD_CHAIN,
+        "evaluate(Link(project_field = (next) -> next.item, make = (v) -> Parcel(v), base = selected))",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_uses_an_imported_receiver_method() {
+    verify_calls(
+        FIELD_CHAIN,
+        "evaluate(Link {project_field: (next) -> next.read(), make: (v) -> Parcel(v), base: selected})",
+        true,
+        false,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_callable_fields_with_unrelated_method_names() {
+    check_calls(
+        "struct Accessor[T] { take: (T) -> T }.\nuse_field[T](x: Accessor[T], item: T): T -> x.take(item).",
+        "use_field(Accessor {take: (v: $) -> v}, selected)",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_grouped_field_distinct_from_method() {
+    check_calls(
+        r#"
+struct Accessor[T] { fetch_item: (T) -> T }.
+(value: Accessor[T]) fetch_item[T](_item: T): Bool -> true.
+use_field[T](x: Accessor[T], item: T): T ->
+    assert(x.fetch_item(item));
+    (x.fetch_item)(item).
+"#,
+        "use_field(Accessor {fetch_item: (v: $) -> v}, selected)",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_provides_call_context_for_a_nested_lambda() {
+    check_calls(
+        r#"
+struct Accessor[T] { base: T, transform_item: ((Parcel[T]) -> T) -> T }.
+apply_to[T](x: Accessor[T]): T -> x.transform_item((p) -> p.item).
+"#,
+        "apply_to(Accessor {base: selected, transform_item: (project) -> project(Parcel(selected))})",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_named_inputs_without_an_overload_pass() {
+    verify_calls(
+        FIELD_CHAIN,
+        "evaluate(Link(make = (v) -> Parcel(v), project_field = (next) -> next.item, base = selected))",
+        true,
+        false,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_raw_inputs_without_an_overload_pass() {
+    verify_calls(
+        FIELD_CHAIN,
+        "evaluate(Link {project_field: (next) -> next.item, base: selected, make: (v) -> Parcel(v)})",
+        true,
+        false,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_the_layout_of_an_escaping_record_result() {
+    check_calls(
+        &format!("{FIELD_CHAIN}\nstruct Packet[T] {{ item: T }}."),
+        "evaluate(Link {project_field: (next) -> next.item, make: (v) -> Packet {item: v}, base: selected})",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_the_layout_of_a_named_record_result() {
+    check_calls(
+        &format!("{FIELD_CHAIN}\nstruct Packet[T] {{ item: T }}."),
+        "evaluate(Link(project_field = (next) -> next.item, make = (v) -> Packet(item = v), base = selected))",
+        true,
+    );
+}
+
+#[test]
+fn field_dependency_keeps_the_layout_of_branch_results() {
+    check_calls(
+        &format!("{FIELD_CHAIN}\nstruct Packet[T] {{ item: T }}."),
+        "evaluate(Link {base: selected, make: (v) -> if {flag -> Packet {item: v}; _ -> Packet {item: selected}}, project_field: (next) -> next.item})",
         true,
     );
 }

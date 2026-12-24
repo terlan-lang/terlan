@@ -172,6 +172,7 @@ mod float_suite_native_parity_test;
 #[cfg(test)]
 mod fun_suite_native_parity_test;
 mod function_lowering;
+mod generated_function;
 mod generic_specialization;
 #[cfg(test)]
 #[path = "native_ir/generic_specialization_test.rs"]
@@ -414,7 +415,7 @@ pub(crate) use aggregate_projection::native_aggregate_projections;
 pub(crate) use application::{
     resolve_selected_imports, resolve_typed_mutable_receiver_calls, resolve_typed_source_calls,
 };
-use application_calls::expr_calls_suspending;
+use application_calls::may_suspend;
 #[cfg(test)]
 use call_composition::rebase_callee_locals;
 use call_composition::{

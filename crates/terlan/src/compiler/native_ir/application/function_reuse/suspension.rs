@@ -63,7 +63,11 @@ impl ProfileDigests {
 }
 
 fn profile_digest(profile: &ComposedCallProfile) -> Option<String> {
-    let tails = profile.tail_entries.iter().collect::<BTreeMap<_, _>>();
+    let tails = profile
+        .tail_entries
+        .entries()
+        .iter()
+        .collect::<BTreeMap<_, _>>();
     digest(&(
         profile.continuations.as_ref(),
         profile.entries.as_ref(),
@@ -176,7 +180,7 @@ fn profile_keys_follow_replaced_inputs_and_recursive_seeds() {
     let mut keys = ProfileDigests::default();
     let seed = ComposedCallProfile {
         entries: Arc::new(vec![7]),
-        tail_entries: Arc::new(HashMap::from([(4, vec![(7, 1)]), (3, vec![(7, 2)])])),
+        tail_entries: Arc::new(HashMap::from([(4, vec![(7, 1)]), (3, vec![(7, 2)])]).into()),
         continuations: Arc::new(vec![ComposedContinuationProfile {
             id: 7,
             source_span: None,
@@ -188,9 +192,11 @@ fn profile_keys_follow_replaced_inputs_and_recursive_seeds() {
     let original = keys.fingerprint(2, &seed).unwrap();
     assert_eq!(original, keys.fingerprint(2, &seed.clone()).unwrap());
     let mut refined = seed.clone();
-    refined.tail_entries = Arc::new(HashMap::from([(3, vec![(7, 2)]), (4, vec![(7, 1)])]));
+    refined.tail_entries = Arc::new(HashMap::from([(3, vec![(7, 2)]), (4, vec![(7, 1)])]).into());
     assert_eq!(original, keys.fingerprint(2, &refined).unwrap());
-    Arc::make_mut(&mut refined.tail_entries).remove(&4);
+    Arc::make_mut(&mut refined.tail_entries)
+        .entries_mut()
+        .remove(&4);
     let tails = keys.fingerprint(2, &refined).unwrap();
     assert_ne!(original, tails);
     Arc::make_mut(&mut refined.entries).push(9);

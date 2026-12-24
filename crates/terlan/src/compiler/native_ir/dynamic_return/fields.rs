@@ -40,7 +40,7 @@ pub(in crate::compiler::native_ir) fn prepare_mailbox_storage(
     else {
         return;
     };
-    prepare_mailbox_payload(payload, prepare_record);
+    prepare_shared_payload(payload, prepare_record);
     if let CoreType::Apply { constructor, args } = &mut call.return_type {
         if super::super::standard_abi::message(constructor) && args.len() == 1 {
             args[0] = payload.clone();
@@ -48,9 +48,9 @@ pub(in crate::compiler::native_ir) fn prepare_mailbox_storage(
     }
 }
 
-/// A receiver can be specialized before it sees any sender. Project its
-/// record fields with the exact same witnesses as final layout selection.
-pub(in crate::compiler::native_ir) fn prepare_mailbox_payload(
+/// Shared values must agree on storage before specialization. This includes
+/// messages, stored callbacks and records whose producers are not yet known.
+pub(in crate::compiler::native_ir) fn prepare_shared_payload(
     payload: &mut CoreType,
     prepare_record: impl Fn(&str, &mut [CoreType]),
 ) {
@@ -159,6 +159,12 @@ fn stores_parameter(ty: &CoreType, parameter: &str) -> bool {
     let stores = |ty: &CoreType| stores_parameter(ty, parameter);
     match ty {
         CoreType::Named(name) => name == parameter,
+        // A stored closure has a fixed invocation layout even when a type
+        // parameter appears only in its input or result.
+        CoreType::Arrow {
+            params,
+            return_type,
+        } => params.iter().any(stores) || stores(return_type),
         CoreType::List(item) => stores(item),
         CoreType::Tuple(elements) => elements.iter().any(|element| match element {
             CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => stores(ty),
@@ -178,12 +184,34 @@ pub(in crate::compiler::native_ir) fn prepare_record_storage(
     parameters: &[String],
     args: &mut [CoreType],
 ) {
+    prepare_arguments(fields.iter().map(|field| &field.ty), parameters, args);
+}
+
+/// An inferred literal and a declared application must give each stored
+/// parameter the same layout before branch joins. Only a declaration can
+/// distinguish stored parameters from phantom ones.
+pub(in crate::compiler::native_ir) fn prepare_stored_arguments<'a>(
+    fields: impl Iterator<Item = &'a CoreType> + Clone,
+    parameters: &[String],
+    args: &mut [CoreType],
+) {
+    // Before specialization only a stored callable fixes a new invocation
+    // layout. Preserve the checked types of existing collection producers.
+    prepare_arguments(
+        fields.filter(|ty| matches!(ty, CoreType::Arrow { .. })),
+        parameters,
+        args,
+    );
+}
+
+fn prepare_arguments<'a>(
+    fields: impl Iterator<Item = &'a CoreType> + Clone,
+    parameters: &[String],
+    args: &mut [CoreType],
+) {
     for (param, arg) in parameters.iter().zip(args) {
-        if fields
-            .iter()
-            .any(|field| stores_parameter(&field.ty, param))
-        {
-            prepare_mailbox_payload(arg, |_, _| {});
+        if fields.clone().any(|ty| stores_parameter(ty, param)) {
+            prepare_shared_payload(arg, |_, _| {});
         }
     }
 }

@@ -256,7 +256,7 @@ crates/terlan/src/compiler/native_ir/control/prepared_call.rs	1	internal-helper	
 crates/terlan/src/compiler/native_ir/control/yield_lowering.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/control_completion.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/cranelift/call_then.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/cranelift/call_then.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/callables.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/expression.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/float.rs	1	internal-helper	compiler-errors	0.0.9

@@ -1,7 +1,8 @@
 use super::*;
 mod arguments;
 mod callback_arguments;
-pub(super) use callback_arguments::defer_argument;
+mod inputs;
+pub(super) use inputs::Inputs;
 mod default_struct_constructor;
 mod direct;
 mod function_value;
@@ -110,13 +111,13 @@ fn infer_call_inputs(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<(Vec<Type>, Option<Type>)> {
-    let deferred = expr
-        .children
-        .iter()
-        .skip(1)
-        .map(|arg| callback_arguments::defer_argument(arg, locals, ctx))
-        .collect::<Vec<_>>();
-    let needs_context = deferred.contains(&true);
+    let inputs = Inputs::new(
+        expr.children.len().saturating_sub(1),
+        |i| &expr.children[i + 1],
+        locals,
+        ctx,
+    );
+    let needs_context = inputs.needs_context();
     let infer_receiver = |subst: &mut HashMap<TypeVarId, Type>, errors: &mut Vec<String>| {
         if let Some(receiver) = known_receiver {
             return (Some(receiver.clone()), false);
@@ -136,7 +137,13 @@ fn infer_call_inputs(
         (ty, errors.len() > before)
     };
     let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
-    let mut arg_types = infer_syntax_call_arg_types(expr, &deferred, locals, ctx, subst, errors)?;
+    let mut arg_types = inputs.infer(
+        local_call_expected_arg_types(expr, ctx, subst).as_deref(),
+        locals,
+        ctx,
+        subst,
+        errors,
+    )?;
     let (receiver_type, diagnosed) =
         contextual_receiver.unwrap_or_else(|| infer_receiver(subst, errors));
     // Recovery from a failed receiver must not select a second provider.
@@ -156,50 +163,14 @@ fn infer_call_inputs(
             ctx,
             subst,
         );
-        // Sibling callbacks share one instantiation. The final call check
-        // still owns acceptance and diagnostics, including overload choice.
-        let mut evidence = HashMap::new();
-        // Keep open inputs separate from the substitutions used to resolve
-        // a function reference. An anonymous function must be safe for
-        // every value admitted by its declared input domain.
-        let open_inputs = parameters
-            .iter()
-            .flatten()
-            .zip(&arg_types)
-            .filter_map(|(param, actual)| match (param, actual) {
-                (Type::Var(id), Type::Dynamic) if !ctx.current_type_parameters.contains_key(id) => {
-                    Some((*id, Type::Dynamic))
-                }
-                _ => None,
-            })
-            .collect::<HashMap<_, _>>();
-        for index in callback_arguments::dependency_order(&deferred, parameters.as_deref()) {
-            let arg = &expr.children[index + 1];
-            let expected = parameters
-                .as_ref()
-                .and_then(|all| all.get(index))
-                .map(|ty| {
-                    let ty = apply_subst(ty, &evidence);
-                    if !open_inputs.is_empty() && callback_arguments::needs_context(arg) {
-                        apply_subst(&ty, &open_inputs)
-                    } else {
-                        ty
-                    }
-                });
-            let before = errors.len();
-            let actual =
-                infer_syntax_expr_in_context(arg, expected.as_ref(), locals, ctx, subst, errors);
-            if errors.len() > before && matches!(actual, Type::Dynamic) {
-                return None;
-            }
-            if let Some(contract) =
-                expected.filter(|ty| errors.len() == before && max_type_var(ty).is_some())
-            {
-                // check_argument commits substitutions only on success.
-                let _ = function_inference::check_argument(&contract, &actual, ctx, &mut evidence);
-            }
-            arg_types[index] = actual;
-        }
+        inputs.finish(
+            &mut arg_types,
+            parameters.as_deref(),
+            locals,
+            ctx,
+            subst,
+            errors,
+        )?;
     }
     Some((arg_types, receiver_type))
 }
@@ -236,55 +207,6 @@ fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
         .filter(|callee| callee.kind == SyntaxExprKind::FieldAccess)?
         .children
         .first()
-}
-
-/// Infers call argument types with available local-call context.
-///
-/// Inputs:
-/// - `expr`: syntax-output call expression.
-/// - `locals`, `ctx`, `subst`, and `errors`: active expression inference state.
-///
-/// Output:
-/// - Argument types in source order, or no inputs after a failed inference.
-///
-/// Transformation:
-/// - For local calls with one known signature, supplies each
-///   argument's expected parameter type to contextual expressions such as
-///   `Module.member` function values. All other calls use ordinary expression
-///   inference.
-fn infer_syntax_call_arg_types(
-    expr: &SyntaxExprOutput,
-    deferred: &[bool],
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-    errors: &mut Vec<String>,
-) -> Option<Vec<Type>> {
-    let expected_arg_types = local_call_expected_arg_types(expr, ctx, subst);
-    let mut failed = false;
-    let inputs = expr
-        .children
-        .iter()
-        .skip(1)
-        .enumerate()
-        .map(|(index, arg)| {
-            if deferred[index] {
-                // This slot awaits a callback. Only checked arguments can
-                // bind a generic parameter, including a declared Dynamic.
-                return Type::Placeholder;
-            }
-            let before = errors.len();
-            let expected = expected_arg_types
-                .as_ref()
-                .and_then(|all| all.get(index))
-                .and_then(Option::as_ref);
-            let actual = infer_syntax_expr_in_context(arg, expected, locals, ctx, subst, errors);
-            // Visit independent siblings, but never dispatch on diagnostic recovery.
-            failed |= errors.len() > before && matches!(actual, Type::Dynamic);
-            actual
-        })
-        .collect();
-    (!failed).then_some(inputs)
 }
 
 /// Map declaration slots back to written arguments, skipping omitted defaults.

@@ -54,7 +54,7 @@ pub(super) fn lower(
     budget: &mut SpecializationBudget,
 ) -> NativeIrResult<()> {
     let mut results = BTreeMap::new();
-    let mut owner = None;
+    let mut owner_source = None;
     for core in cores.iter_mut() {
         for function in &mut core.functions {
             let mut contains_run = false;
@@ -66,12 +66,14 @@ pub(super) fn lower(
                     }
                 }
             });
-            if contains_run && owner.is_none() {
-                owner = Some(function.clone());
+            if contains_run && owner_source.is_none() {
+                owner_source = Some(function.source.clone());
             }
         }
     }
-    let Some(owner) = owner else { return Ok(()) };
+    let Some(source) = owner_source else {
+        return Ok(());
+    };
     let module_index = cores.iter().position(|core| core.module == MODULE).ok_or(
         "error[native_ir.effect_schema]: Effect.run requires the canonical standard declaration",
     )?;
@@ -122,7 +124,13 @@ pub(super) fn lower(
                 "error[native_ir.effect_identity]: generated runner identity collision".into(),
             );
         }
-        helpers.push(runner::build(&owner, &schema, result, &callbacks, name)?);
+        helpers.push(runner::build(
+            source.as_ref(),
+            &schema,
+            result,
+            &callbacks,
+            name,
+        ));
     }
     let mut malformed = false;
     for core in cores.iter_mut() {

@@ -12,9 +12,8 @@ pub(super) fn arguments_are_non_suspending(
     args: &[CoreExpr],
     suspending: &HashSet<(String, usize)>,
 ) -> bool {
-    args.iter().all(|argument| {
-        !expr_calls_suspending(argument, suspending) && !super::contains_process_yield(argument)
-    })
+    args.iter()
+        .all(|argument| !may_suspend(argument, suspending))
 }
 
 /// Extracts the first suspending argument while preserving eager prefix order.
@@ -29,12 +28,14 @@ pub(super) fn eager_argument_yield<'a>(
             }
             continue;
         };
-        let mut resumed = args.clone().into_iter().cloned().collect::<Vec<_>>();
+        let mut resumed = Vec::new();
         let mut prefix = Vec::with_capacity(yield_index + region.prefix.len());
-        for (index, earlier) in args.into_iter().take(yield_index).enumerate() {
+        let mut remaining = args.into_iter();
+        for (index, earlier) in remaining.by_ref().take(yield_index).enumerate() {
             // In particular, preserve tagged-tuple discriminants across a
             // direct runtime transition; a literal needs no capture slot.
             if matches!(earlier, CoreExpr::Atom(_)) {
+                resumed.push(earlier.clone());
                 continue;
             }
             let name = format!("$native_eager_arg_{depth}_{index}");
@@ -42,68 +43,62 @@ pub(super) fn eager_argument_yield<'a>(
                 pattern: CorePattern::Var(name.clone()),
                 value: earlier.clone(),
             });
-            resumed[index] = CoreExpr::Var(name);
+            resumed.push(CoreExpr::Var(name));
         }
         prefix.append(&mut region.prefix);
-        resumed[yield_index] = region.resume.clone();
+        resumed.push(region.resume.clone());
+        resumed.extend(remaining.skip(1).cloned());
         region.prefix = prefix;
         return Some((region, resumed));
     }
     None
 }
 
-pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &[(&str, usize)]) -> bool {
+/// Short-circuit over one evaluation scope. Locality, closure admission and
+/// continuation counts must agree on the expressions that can run here.
+pub(super) fn any_evaluated(expr: &CoreExpr, test: &mut impl FnMut(&CoreExpr) -> bool) -> bool {
+    if test(expr) {
+        return true;
+    }
+    // The lambda body executes in a new suspension scope.
+    !matches!(expr, CoreExpr::Lam { .. }) && any_child(expr, |child| any_evaluated(child, test))
+}
+
+/// Exhaustive child order for both dependency discovery and eager execution.
+/// The caller decides which lexical scopes to enter and can stop at a match.
+pub(super) fn any_child<'a>(
+    expr: &'a CoreExpr,
+    mut walk: impl FnMut(&'a CoreExpr) -> bool,
+) -> bool {
     match expr {
-        CoreExpr::Call { function, args, .. } => {
-            identities
-                .iter()
-                .any(|(name, arity)| *name == function && *arity == args.len())
-                && args.iter().all(|arg| expr_calls_are_local(arg, identities))
-        }
-        CoreExpr::RemoteCall { args, .. }
+        CoreExpr::Call { args, .. }
+        | CoreExpr::RemoteCall { args, .. }
         | CoreExpr::ConstructorCall { args, .. }
         | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
-            args.iter().all(|arg| expr_calls_are_local(arg, identities))
+            args.iter().any(&mut walk)
         }
-        CoreExpr::FunctionCall { callee, args } => {
-            expr_calls_are_local(callee, identities)
-                && args.iter().all(|arg| expr_calls_are_local(arg, identities))
+        CoreExpr::FunctionCall { callee, args } => walk(callee) || args.iter().any(&mut walk),
+        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
+            items.iter().any(&mut walk)
         }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter()
-            .all(|item| expr_calls_are_local(item, identities)),
         CoreExpr::ListCons { head, tail }
         | CoreExpr::Index {
             base: head,
             index: tail,
-        } => expr_calls_are_local(head, identities) && expr_calls_are_local(tail, identities),
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .all(|field| expr_calls_are_local(&field.value, identities)),
+        } => walk(head) || walk(tail),
+        CoreExpr::Map(fields) => fields.iter().any(|field| walk(&field.value)),
         CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .all(|field| expr_calls_are_local(&field.value, identities))
+            fields.iter().any(|field| walk(&field.value))
         }
         CoreExpr::RecordUpdate { base, fields, .. } => {
-            expr_calls_are_local(base, identities)
-                && fields
-                    .iter()
-                    .all(|field| expr_calls_are_local(&field.value, identities))
+            walk(base) || fields.iter().any(|field| walk(&field.value))
         }
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            expr_calls_are_local(operand, identities)
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            expr_calls_are_local(base, identities)
-        }
+        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => walk(base),
         CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter().all(|arg| expr_calls_are_local(arg, identities))
-                && expr_calls_are_local(record, identities)
+            args.iter().any(&mut walk) || walk(record)
         }
         CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            expr_calls_are_local(receiver, identities)
-                && args.iter().all(|arg| expr_calls_are_local(arg, identities))
+            walk(receiver) || args.iter().any(&mut walk)
         }
         CoreExpr::ListComprehension {
             expr,
@@ -111,35 +106,22 @@ pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &[(&str, usize)]
             guards,
             ..
         } => {
-            expr_calls_are_local(expr, identities)
-                && generators
-                    .iter()
-                    .all(|generator| expr_calls_are_local(&generator.source, identities))
-                && guards
-                    .iter()
-                    .all(|guard| expr_calls_are_local(guard, identities))
+            walk(expr)
+                || generators.iter().any(|generator| walk(&generator.source))
+                || guards.iter().any(&mut walk)
         }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            expr_calls_are_local(left, identities) && expr_calls_are_local(right, identities)
-        }
+        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => walk(operand),
+        CoreExpr::BinaryOp { left, right, .. } => walk(left) || walk(right),
         CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .all(|binding| expr_calls_are_local(&binding.value, identities))
-                && expr_calls_are_local(body, identities)
+            bindings.iter().any(|binding| walk(&binding.value)) || walk(body)
         }
-        CoreExpr::If { clauses } => clauses.iter().all(|clause| {
-            expr_calls_are_local(&clause.condition, identities)
-                && expr_calls_are_local(&clause.body, identities)
-        }),
+        CoreExpr::If { clauses } => clauses
+            .iter()
+            .any(|clause| walk(&clause.condition) || walk(&clause.body)),
         CoreExpr::Case { scrutinee, clauses } => {
-            expr_calls_are_local(scrutinee, identities)
-                && clauses.iter().all(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_none_or(|guard| expr_calls_are_local(guard, identities))
-                        && expr_calls_are_local(&clause.body, identities)
+            walk(scrutinee)
+                || clauses.iter().any(|clause| {
+                    clause.guard.as_ref().is_some_and(&mut walk) || walk(&clause.body)
                 })
         }
         CoreExpr::Try {
@@ -148,142 +130,59 @@ pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &[(&str, usize)]
             catch_clauses,
             after_clause,
         } => {
-            expr_calls_are_local(body, identities)
-                && of_clauses.iter().chain(catch_clauses).all(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_none_or(|guard| expr_calls_are_local(guard, identities))
-                        && expr_calls_are_local(&clause.body, identities)
+            walk(body)
+                || of_clauses.iter().chain(catch_clauses).any(|clause| {
+                    clause.guard.as_ref().is_some_and(&mut walk) || walk(&clause.body)
                 })
-                && after_clause.as_ref().is_none_or(|after| {
-                    expr_calls_are_local(&after.trigger, identities)
-                        && expr_calls_are_local(&after.body, identities)
-                })
+                || after_clause
+                    .as_ref()
+                    .is_some_and(|after| walk(&after.trigger) || walk(&after.body))
         }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .all(|parameter| expr_calls_are_local(parameter, identities)),
-        _ => true,
+        CoreExpr::SqlQuery { parameters, .. } => parameters.iter().any(&mut walk),
+        CoreExpr::Lam { body, .. } => walk(body),
+        CoreExpr::Int(_)
+        | CoreExpr::Float(_)
+        | CoreExpr::Binary(_)
+        | CoreExpr::Atom(_)
+        | CoreExpr::Var(_)
+        | CoreExpr::RemoteFunRef { .. } => false,
     }
 }
 
-/// Reports whether one expression reaches a known suspending function.
-pub(super) fn expr_calls_suspending(
-    expr: &CoreExpr,
-    suspending: &HashSet<(String, usize)>,
-) -> bool {
-    match expr {
+pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &[(&str, usize)]) -> bool {
+    !any_evaluated(expr, &mut |node| match node {
         CoreExpr::Call { function, args, .. } => {
-            suspending.contains(&(function.clone(), args.len()))
-                || args
-                    .iter()
-                    .any(|arg| expr_calls_suspending(arg, suspending))
+            !identities.contains(&(function.as_str(), args.len()))
         }
+        _ => false,
+    })
+}
+
+/// A scheduling primitive and a suspension-capable call both prevent eager
+/// evaluation. Call-only admission checks targets independently.
+pub(super) fn may_suspend(expr: &CoreExpr, suspending: &HashSet<(String, usize)>) -> bool {
+    any_evaluated(expr, &mut |node| {
+        super::is_process_transition(node) || suspending_call(node, suspending)
+    })
+}
+
+pub(super) fn suspending_call(node: &CoreExpr, suspending: &HashSet<(String, usize)>) -> bool {
+    match node {
         CoreExpr::FunctionCall { .. } => true,
-        CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => args
-            .iter()
-            .any(|arg| expr_calls_suspending(arg, suspending)),
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter()
-            .any(|item| expr_calls_suspending(item, suspending)),
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        } => expr_calls_suspending(head, suspending) || expr_calls_suspending(tail, suspending),
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .any(|field| expr_calls_suspending(&field.value, suspending)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .any(|field| expr_calls_suspending(&field.value, suspending))
+        CoreExpr::Call { function, args, .. } => {
+            !suspending.is_empty() && suspending.contains(&(function.clone(), args.len()))
         }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            expr_calls_suspending(base, suspending)
-                || fields
-                    .iter()
-                    .any(|field| expr_calls_suspending(&field.value, suspending))
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            expr_calls_suspending(base, suspending)
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter()
-                .any(|arg| expr_calls_suspending(arg, suspending))
-                || expr_calls_suspending(record, suspending)
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            expr_calls_suspending(receiver, suspending)
-                || args
-                    .iter()
-                    .any(|arg| expr_calls_suspending(arg, suspending))
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            expr_calls_suspending(expr, suspending)
-                || generators
-                    .iter()
-                    .any(|generator| expr_calls_suspending(&generator.source, suspending))
-                || guards
-                    .iter()
-                    .any(|guard| expr_calls_suspending(guard, suspending))
-        }
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            expr_calls_suspending(operand, suspending)
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            expr_calls_suspending(left, suspending) || expr_calls_suspending(right, suspending)
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| expr_calls_suspending(&binding.value, suspending))
-                || expr_calls_suspending(body, suspending)
-        }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            expr_calls_suspending(&clause.condition, suspending)
-                || expr_calls_suspending(&clause.body, suspending)
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            expr_calls_suspending(scrutinee, suspending)
-                || clauses.iter().any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_calls_suspending(guard, suspending))
-                        || expr_calls_suspending(&clause.body, suspending)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            expr_calls_suspending(body, suspending)
-                || of_clauses.iter().chain(catch_clauses).any(|clause| {
-                    clause
-                        .guard
-                        .as_ref()
-                        .is_some_and(|guard| expr_calls_suspending(guard, suspending))
-                        || expr_calls_suspending(&clause.body, suspending)
-                })
-                || after_clause.as_ref().is_some_and(|after| {
-                    expr_calls_suspending(&after.trigger, suspending)
-                        || expr_calls_suspending(&after.body, suspending)
-                })
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .any(|parameter| expr_calls_suspending(parameter, suspending)),
         _ => false,
     }
+}
+
+pub(super) fn calls_are_local_and_synchronous(
+    expr: &CoreExpr,
+    identities: &[(&str, usize)],
+    suspending: &HashSet<(String, usize)>,
+) -> bool {
+    !any_evaluated(expr, &mut |node| {
+        suspending_call(node, suspending)
+            || matches!(node, CoreExpr::Call {function,args,..} if !identities.contains(&(function.as_str(), args.len())))
+    })
 }

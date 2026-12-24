@@ -133,10 +133,13 @@ pub(super) fn has_function_values() -> bool {
 
 pub(super) mod inline_html;
 
+pub(super) mod lambda;
+
 #[derive(Eq, Hash, PartialEq)]
 enum ResultSite {
     Control(usize, usize, std::mem::Discriminant<SyntaxExprKind>),
     Bound(usize, usize, String, String),
+    Lambda(usize, usize, usize),
     Lift(usize, usize),
     Iterator(usize, usize),
     Primitive(usize, usize, CorePrimitiveIntrinsic),

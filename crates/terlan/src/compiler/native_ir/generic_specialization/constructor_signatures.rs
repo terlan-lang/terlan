@@ -46,13 +46,13 @@ pub(super) fn infer_record(
 pub(in crate::compiler::native_ir) fn infer_record_application<'a>(
     name: &str,
     params: &[String],
-    declared: impl Iterator<Item = (&'a str, Option<&'a CoreType>)>,
+    declared: impl Iterator<Item = (&'a str, Option<&'a CoreType>)> + Clone,
     fields: &[CoreRecordExprField],
     mut infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
 ) -> Option<CoreType> {
     let mut values = HashMap::new();
     let mut callbacks = Vec::new();
-    for (key, ty) in declared {
+    for (key, ty) in declared.clone() {
         let mut matches = fields.iter().filter(|field| field.key == key);
         let field = matches.next()?;
         if matches.next().is_some() {
@@ -84,12 +84,18 @@ pub(in crate::compiler::native_ir) fn infer_record_application<'a>(
             unify(result, &output, params, &mut values).ok()?;
         }
     }
+    let mut args = params
+        .iter()
+        .map(|p| values.remove(p))
+        .collect::<Option<Vec<_>>>()?;
+    super::super::dynamic_return::prepare_stored_arguments(
+        declared.filter_map(|(_, ty)| ty),
+        params,
+        &mut args,
+    );
     Some(CoreType::Apply {
         constructor: name.into(),
-        args: params
-            .iter()
-            .map(|parameter| values.get(parameter).cloned())
-            .collect::<Option<Vec<_>>>()?,
+        args,
     })
 }
 

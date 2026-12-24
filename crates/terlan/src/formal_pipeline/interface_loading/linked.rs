@@ -47,6 +47,7 @@ pub(crate) struct FrontierInputs {
     bundle_hits: AtomicUsize,
     bundle_load: std::time::Duration,
     clone_micros: AtomicUsize,
+    bundle_copies: AtomicUsize,
 }
 
 struct CapturedSource {
@@ -226,6 +227,31 @@ impl FrontierInputs {
         Ok(())
     }
 
+    /// A bundle is the lowest-priority source of a reachable interface.
+    /// Adjacent rows are installed later in disk order and win on ties.
+    pub(super) fn supply(&self, name: &str, interfaces: &mut HashMap<String, ModuleInterface>) {
+        let Some(cached) = self.bundle.as_ref().and_then(|(_, rows)| rows.get(name)) else {
+            return;
+        };
+        use crate::terlan_hir::interface_payload_score;
+        if interfaces
+            .get(name)
+            .is_some_and(|local| interface_payload_score(local) >= interface_payload_score(cached))
+        {
+            return;
+        }
+        let started = std::time::Instant::now();
+        interfaces.insert(name.to_owned(), cached.clone());
+        self.bundle_copies.fetch_add(1, Ordering::Relaxed);
+        self.clone_micros
+            .fetch_add(started.elapsed().as_micros() as usize, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(super) fn bundle_copies(&self) -> usize {
+        self.bundle_copies.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn report(&self) {
         eprintln!(
             "terlc timing: frontend.provider-snapshot: requests={} parses={} source_cache_hits={}",
@@ -234,10 +260,10 @@ impl FrontierInputs {
             self.provider_hits.load(Ordering::Relaxed)
         );
         eprintln!(
-            "terlc timing: test.frontier-inputs: sources={} bytes={} source_hits={} bundle_load_us={} bundle_hits={} worker_clone_us={}",
+            "terlc timing: test.frontier-inputs: sources={} bytes={} source_hits={} bundle_load_us={} bundle_hits={} worker_clone_us={} bundle_copies={}",
             self.sources.len(), self.bytes, self.source_hits.load(Ordering::Relaxed),
             self.bundle_load.as_micros(), self.bundle_hits.load(Ordering::Relaxed),
-            self.clone_micros.load(Ordering::Relaxed)
+            self.clone_micros.load(Ordering::Relaxed), self.bundle_copies.load(Ordering::Relaxed)
         );
     }
 }
@@ -331,19 +357,18 @@ impl LinkInterfaces {
             .as_deref()
     }
 
-    pub(super) fn bundle(&self, dir: &Path) -> Option<HashMap<String, ModuleInterface>> {
+    pub(super) fn bundle(&self, dir: &Path) -> Option<Arc<FrontierInputs>> {
         let inputs = self.frontier.as_ref()?;
-        let (root, interfaces) = inputs.bundle.as_ref()?;
+        let (root, _) = inputs.bundle.as_ref()?;
         if root != dir {
             return None;
         }
-        let started = std::time::Instant::now();
-        let copy = interfaces.clone();
         inputs.bundle_hits.fetch_add(1, Ordering::Relaxed);
-        inputs
-            .clone_micros
-            .fetch_add(started.elapsed().as_micros() as usize, Ordering::Relaxed);
-        Some(copy)
+        Some(Arc::clone(inputs))
+    }
+
+    pub(super) fn local_names(&self) -> impl Iterator<Item = &String> {
+        self.local_modules.iter()
     }
 
     pub(super) fn provider_store(&mut self, dir: &Path) -> Option<Arc<DiskSourceCache>> {

@@ -104,11 +104,18 @@ pub(crate) fn infer_syntax_fun_expr(
                 &clause_locals,
                 &clause_subst,
             );
+            let params: Vec<_> = parameters
+                .iter()
+                .map(|parameter| apply_subst(parameter, &clause_subst))
+                .collect();
+            if !expected_parameters.is_empty()
+                && expected_parameters.len() == params.len()
+                && clause.parameter_types.iter().flatten().count() < params.len()
+            {
+                checked_receiver_calls::lambda::record(expr, &params, ctx);
+            }
             Type::Function {
-                params: parameters
-                    .iter()
-                    .map(|parameter| apply_subst(parameter, &clause_subst))
-                    .collect(),
+                params,
                 ret: Box::new(apply_subst(&inferred, &clause_subst)),
             }
         })

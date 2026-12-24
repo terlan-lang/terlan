@@ -1,48 +1,27 @@
 //! Builds checked plan dispatch and ordinary native callback invocations.
 
 use crate::terlan_typeck::{
-    CoreCaseClause, CoreEffectSet, CoreIfClause, CoreIntrinsicCall, CoreLetBinding, CoreParam,
-    CorePattern, CoreProofCoverage,
+    CoreCaseClause, CoreEffectSet, CoreFunctionSource, CoreIfClause, CoreIntrinsicCall,
+    CoreLetBinding, CorePattern,
 };
 
+use super::super::generated_function::{parameter, Helper};
 use super::*;
 
 pub(super) fn build(
-    owner: &CoreFunction,
+    source: Option<&CoreFunctionSource>,
     schema: &Schema,
     result: &CoreType,
     callbacks: &[Callback],
     name: String,
-) -> NativeIrResult<CoreFunction> {
-    let mut helper = owner.clone();
-    helper.name = name;
-    // Retain the real source call owner for debug metadata. A generated runner
-    // has no source declaration of its own, just like other lowering helpers.
-    helper.clear_method_dispatch();
-    // Link-visible to checked callers in other modules, but not added to the
-    // source module's export declarations. The generated name is not source syntax.
-    helper.public = true;
-    helper.native_operation = None;
-    helper.generic_params.clear();
-    helper.arity = 1;
-    let plan = schema.plan(result);
-    helper.params = vec![CoreParam {
-        name: "$plan".into(),
-        ty: plan.contract_text(),
-        core_ty: Some(plan),
-    }];
-    helper.return_type = result.contract_text();
-    helper.core_return_type = Some(result.clone());
-    helper.clauses.truncate(1);
-    let clause = helper
-        .clauses
-        .first_mut()
-        .ok_or("error[native_ir.effect_runner]: Effect.run owner has no checked clause")?;
-    clause.patterns = vec!["$plan".into()];
-    clause.core_patterns = vec![Some(CorePattern::Var("$plan".into()))];
-    clause.pattern_proof_coverage = vec![CoreProofCoverage::RuntimeBoundary];
-    clause.pattern_checked_preservation_evidence = vec![None];
-    clause.guard = None;
+) -> CoreFunction {
+    let runner = Helper {
+        source,
+        name,
+        params: vec![parameter("$plan".into(), schema.plan(result))],
+        result: result.clone(),
+        kind: "case",
+    };
     let failure = intrinsic(CoreIntrinsicId::VmEffectFail, vec![var("$error")], unit());
     let actor = intrinsic(
         CoreIntrinsicId::VmProcessCurrent(unit()),
@@ -58,15 +37,7 @@ pub(super) fn build(
         bindings: vec![binding("$actor", actor)],
         body: Box::new(terminal(cancel)),
     };
-    clause.body.kind = "case".into();
-    clause.body.checked_preservation_evidence = None;
-    clause.body.proof_coverage = CoreProofCoverage::RuntimeBoundary;
-    clause.body.text = None;
-    clause.body.remote = None;
-    clause.body.operator = None;
-    clause.body.arity = 0;
-    clause.body.children.clear();
-    clause.body.core_expr = Some(CoreExpr::Case {
+    let mut helper = runner.build(CoreExpr::Case {
         scrutinee: Box::new(var("$plan")),
         clauses: vec![
             variant("Pure", &["$value"], var("$value")),
@@ -84,6 +55,8 @@ pub(super) fn build(
             variant("Cancelled", &["$marker"], cancel),
         ],
     });
+    // Checked callers in other modules need linkage without a source export.
+    helper.public = true;
     super::visit_function(&mut helper, &mut |expr| {
         if let CoreExpr::Call { function, .. } = expr {
             if let Some(local) = function.strip_prefix("std.core.Effect.") {
@@ -91,7 +64,7 @@ pub(super) fn build(
             }
         }
     });
-    Ok(helper)
+    helper
 }
 
 fn dispatch(schema: &Schema, result: &CoreType, callbacks: &[Callback], flat: bool) -> CoreExpr {

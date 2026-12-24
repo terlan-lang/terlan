@@ -283,3 +283,55 @@ fn materialization_classifies_only_vm_resumable_continuation_adapters() {
         "one public function and one VM-resumable continuation must be dispatchable"
     );
 }
+
+#[test]
+fn sibling_callbacks_share_one_native_entry_per_synchronous_chain() {
+    let source = r#"
+module sample.Siblings.
+struct Endpoint { handle: () -> String }.
+consume(endpoint: Endpoint): String -> endpoint.handle().
+collect(a: String, b: String): List[String] ->
+    [consume(Endpoint {handle: (() -> a)}), consume(Endpoint {handle: (() -> b)}),
+     consume(Endpoint {handle: (() -> a)}), consume(Endpoint {handle: (() -> b)})].
+pub check(): Bool -> collect("one", "two") == ["one", "two", "one", "two"].
+"#;
+    let modules = super::source_constructor_test::check_sources(&[source]);
+    let (index, shard) = modules
+        .iter()
+        .enumerate()
+        .find(|(_, module)| {
+            super::is_materialized_continuation_module(module)
+                && module
+                    .functions
+                    .iter()
+                    .any(|f| f.source_function == "collect")
+        })
+        .expect("materialized callback chain");
+    let names = shard
+        .functions
+        .iter()
+        .filter(|f| f.source_function == "collect")
+        .map(|f| super::symbol::native_symbol(&shard.name, &f.name, f.arity))
+        .collect::<Vec<_>>();
+    assert!(names.len() >= 4);
+    let whole = emit_native_application_object("siblings", &modules).unwrap();
+    let plan = super::NativeUnitPlan::new(&modules).unwrap();
+    let unit = plan
+        .emit_module("siblings", index, super::NativeCodegenPolicy::Development)
+        .unwrap();
+    for bytes in [&whole, &unit] {
+        let object = object::File::parse(&bytes[..]).unwrap();
+        let definitions = object
+            .symbols()
+            .filter(|s| {
+                s.is_definition()
+                    && s.name()
+                        .is_ok_and(|name| names.iter().any(|n| name.trim_start_matches('_') == n))
+            })
+            .count();
+        assert_eq!(
+            definitions, 1,
+            "private synchronous suffixes must stay local"
+        );
+    }
+}

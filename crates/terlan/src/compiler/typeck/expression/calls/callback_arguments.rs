@@ -209,7 +209,13 @@ pub(super) fn parameters(
                 scheme.qualify_method_types(ctx);
                 contextual_argument_types(&scheme, &inputs, &expr.type_args, ctx, subst)
             });
-        let parameters = matching.next()?;
+        let Some(parameters) = matching.next() else {
+            return construction::callable_field_parameters(
+                apply_subst(receiver, subst),
+                method,
+                ctx,
+            );
+        };
         return matching
             .next()
             .is_none()

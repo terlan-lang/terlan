@@ -281,7 +281,7 @@ fn insert_interface_if_not_poorer(
 /// - Sums exported type, opaque/private type, type body, trait, constructor,
 ///   and function counts so duplicate resolution prefers the interface with
 ///   more usable compiler metadata.
-fn interface_payload_score(interface: &ModuleInterface) -> usize {
+pub(crate) fn interface_payload_score(interface: &ModuleInterface) -> usize {
     interface.public_types.len()
         + interface.private_types.len()
         + interface.opaque_types.len()

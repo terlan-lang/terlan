@@ -117,11 +117,10 @@ pub(super) fn apply_contextual_argument_type(argument: &mut CoreExpr, expected: 
         return;
     }
     contextualize_nested_exact_strings(argument, expected);
-    if needs_contextual_type(argument)
-        || contextual_literal_type(argument, expected).is_some()
-        || (matches!(argument, CoreExpr::RecordConstruct { .. })
-            && matches!(expected, CoreType::Apply { .. }))
-    {
+    if super::super::aggregate_types::retain_record_layout(argument, expected) {
+        return;
+    }
+    if needs_contextual_type(argument) || contextual_literal_type(argument, expected).is_some() {
         let expression = std::mem::replace(argument, CoreExpr::Atom("Unit".to_string()));
         *argument = CoreExpr::Cast {
             expr: Box::new(expression),

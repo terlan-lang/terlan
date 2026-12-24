@@ -494,3 +494,20 @@ fn explicit_open_record_literals_box_the_checked_fields() {
 
 #[path = "receivers/nested.rs"]
 mod nested;
+
+#[test]
+fn sending_a_named_record_preserves_the_producers_list_layout() {
+    let source = format!("{MAILBOX}struct Batch[T] {{ items: List[T] }}.\n");
+    run_domains(&source, |i| {
+        let ty = super::caller_type(i);
+        format!(
+            r#"let values = if {{flag -> [a, b]; _ -> [b, a]}};
+    let batch = Batch {{items: values}};
+    let _sent = queue[Batch[{ty}]](batch);
+    let result = Process.receive[Batch[{ty}]]().unwrap();
+    let _parked = Process.yield_now();
+    Domains.items{i}(result.items) and result.items == values
+        and batch.items == (if {{flag -> [a, b]; _ -> [b, a]}})"#
+        )
+    });
+}

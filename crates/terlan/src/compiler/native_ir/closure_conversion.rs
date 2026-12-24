@@ -8,9 +8,9 @@ use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreType};
 
 use super::call_composition::DynamicCallSignature;
 use super::{
-    contains_process_yield, expr_calls_suspending, free_variables,
-    infer_native_type_with_constructors, lower_expr_with_constructors, stable_export_id,
-    NativeConstructorLayouts, NativeExpr, NativeFunction, NativeType,
+    contains_process_yield, free_variables, infer_native_type_with_constructors,
+    lower_expr_with_constructors, may_suspend, stable_export_id, NativeConstructorLayouts,
+    NativeExpr, NativeFunction, NativeType,
 };
 
 mod suspension_entry;
@@ -119,8 +119,7 @@ fn lower_escaping_closure_at(
     if let Some(expected_native) =
         expected.and_then(|ty| NativeType::from_core_with_constructors(ty, constructors))
     {
-        if !contains_process_yield(body)
-            && !expr_calls_suspending(body, suspending)
+        if !may_suspend(body, suspending)
             && !super::structured_case::contains_case(body)
             && infer_native_type_with_constructors(
                 body,
@@ -161,9 +160,7 @@ fn lower_escaping_closure_at(
             let mut lowered_clauses = Vec::with_capacity(clauses.len());
             let mut lifted = Vec::new();
             for clause in clauses {
-                if contains_process_yield(&clause.condition)
-                    || expr_calls_suspending(&clause.condition, suspending)
-                {
+                if may_suspend(&clause.condition, suspending) {
                     return Err(
                         "error[native_ir.closure_branch_suspension]: escaping closure branch condition cannot suspend"
                             .to_string(),
@@ -261,7 +258,7 @@ fn lower_escaping_closure_at(
                     .to_string(),
             );
         };
-        if contains_process_yield(value) || expr_calls_suspending(value, suspending) {
+        if may_suspend(value, suspending) {
             return Err(
                 "error[native_ir.closure_prefix_suspension]: escaping closure prefix cannot suspend"
                     .to_string(),
@@ -484,8 +481,11 @@ fn lower_escaping_lambda_at(
         suspending.contains(&(function.clone(), args.len()))
             && super::application_calls::arguments_are_non_suspending(args, suspending)
     });
-    let needs_control = contains_process_yield(lambda_body)
-        || (expr_calls_suspending(lambda_body, suspending) && !suspending_tail);
+    let needs_control = if suspending_tail {
+        contains_process_yield(lambda_body)
+    } else {
+        may_suspend(lambda_body, suspending)
+    };
     let scheduler_entry = yields.environment.is_some() && (needs_control || suspending_tail);
     let needs_control = needs_control || scheduler_entry;
     if needs_control && yields.environment.is_none() {

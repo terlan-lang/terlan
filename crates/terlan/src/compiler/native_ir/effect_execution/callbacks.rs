@@ -133,24 +133,12 @@ fn scan(
         } => {
             scan(body, variables, module, schema, templates, callbacks)?;
             let ty = infer_type(body, variables, templates, module);
-            scan_clauses(
-                of_clauses,
-                ty.as_ref(),
-                variables,
-                module,
-                schema,
-                templates,
-                callbacks,
-            )?;
-            scan_clauses(
-                catch_clauses,
-                None,
-                variables,
-                module,
-                schema,
-                templates,
-                callbacks,
-            )?;
+            for (clauses, subject) in CoreType::try_subjects(of_clauses, catch_clauses, ty.as_ref())
+            {
+                scan_clauses(
+                    clauses, subject, variables, module, schema, templates, callbacks,
+                )?;
+            }
             if let Some(after) = after_clause {
                 scan(
                     &mut after.trigger,

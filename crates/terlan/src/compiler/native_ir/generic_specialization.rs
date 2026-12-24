@@ -132,11 +132,7 @@ pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTe
     let mut templates = CallableTemplates::new(cores);
     constructor_signatures::collect(cores, &mut templates);
     for core in cores {
-        let local = core
-            .functions
-            .iter()
-            .map(|function| (function.name.clone(), function.arity))
-            .collect::<HashSet<_>>();
+        let mut local = call_qualification::LocalCalls::new(&core.functions);
         let constructors = core
             .constructors
             .iter()
@@ -150,7 +146,7 @@ pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTe
             .collect::<HashSet<_>>();
         for function in &core.functions {
             let mut template = function.clone();
-            qualify_local_calls(&mut template, &core.module, &local, &constructors);
+            local.qualify(&mut template, &core.module, &constructors);
             template.name = format!("{}.{}", core.module, function.name);
             templates
                 .functions
@@ -906,8 +902,6 @@ fn callable_templates<'a>(
 }
 
 mod call_qualification;
-
-use call_qualification::qualify_local_calls;
 
 /// Use a nominal anchor for an exact non-generic declaration in the cache
 /// key. Keep the original checked types in the body and at the call site.

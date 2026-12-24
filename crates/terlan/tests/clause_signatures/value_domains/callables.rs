@@ -887,3 +887,76 @@ Unit.
 fn qualified_callable_uses_the_declared_domain_for_scalar_overloads() {
     qualified_parameter(true);
 }
+
+#[test]
+fn sibling_callbacks_keep_separate_captures_in_one_owner() {
+    run_domains(
+        r#"struct Endpoint[T] { handle: () -> T }.
+consume[T](endpoint: Endpoint[T]): T -> endpoint.handle().
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let values = [consume(Endpoint {{handle: (() -> selected)}}),
+                  consume(Endpoint {{handle: (() -> b)}}),
+                  consume(Endpoint {{handle: (() -> selected)}})];
+    Domains.items{i}(values) and values == [selected, b, selected]"#
+            )
+        },
+    );
+}
+
+#[test]
+fn suspended_sibling_operands_preserve_position_and_capture_types() {
+    run_domains(
+        r#"import std.vm.Process.
+struct Reads[T] { first: T, second: T, third: T }.
+park[T](v: T): T -> let _wait = Process.yield_now(); v.
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let reads = Reads {{first: park(a), second: park(selected), third: park(b)}};
+    let values = [reads.first, park(reads.second), park(reads.third), park(a)];
+    Domains.items{i}(values) and values == [a, selected, b, a]"#
+            )
+        },
+    );
+}
+
+#[test]
+fn plain_handler_joins_stored_and_inline_callbacks_in_either_order() {
+    plain_handler(
+        "if {not flag -> Handler {invoke: closure}; _ -> Handler {invoke: ((v) -> if {flag -> a; _ -> v})}}",
+        "let handle = enabled.invoke; handle(if {flag -> b; _ -> a})",
+    );
+}
+
+#[test]
+fn plain_handler_joins_stored_and_inline_callbacks_after_a_match() {
+    plain_handler(
+        "case flag {true -> Handler {invoke: ((v) -> if {flag -> a; _ -> v})}; _ -> Handler {invoke: closure}}",
+        "let handle = enabled.invoke; handle(if {flag -> b; _ -> a})",
+    );
+}
+
+#[test]
+fn sibling_callbacks_resume_in_order_when_one_target_can_park() {
+    run_domains(
+        r#"import std.vm.Process.
+struct Endpoint[T] { handle: () -> T }.
+consume[T](endpoint: Endpoint[T]): T -> endpoint.handle().
+park[T](v: T): T -> let _wait = Process.yield_now(); v.
+"#,
+        |i| {
+            format!(
+                r#"let selected = if {{flag -> a; _ -> b}};
+    let values = [consume(Endpoint {{handle: (() -> a)}}),
+                  consume(Endpoint {{handle: (() -> park(selected))}}),
+                  consume(Endpoint {{handle: (() -> b)}}),
+                  consume(Endpoint {{handle: (() -> park(a))}})];
+    Domains.items{i}(values) and values == [a, selected, b, a]"#
+            )
+        },
+    );
+}

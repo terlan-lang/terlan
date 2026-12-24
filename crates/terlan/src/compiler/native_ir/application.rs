@@ -12,10 +12,9 @@ use super::{
     aggregate_types::{managed_aggregate_layouts, managed_expression_layouts},
     atom_inventory::application_atom_identities,
     collections::CollectionInventory,
-    contains_process_yield, expr_calls_are_supported, is_composable_suspending_body,
-    is_scalar_candidate, native_return_type_with_constructors, native_type_with_constructors,
-    ComposedCallProfile, NativeCallableShape, NativeContinuation, NativeModule, NativeType,
-    RecursiveReductionMember,
+    expr_calls_are_supported, is_composable_suspending_body, is_scalar_candidate,
+    native_return_type_with_constructors, native_type_with_constructors, ComposedCallProfile,
+    NativeCallableShape, NativeContinuation, NativeModule, NativeType, RecursiveReductionMember,
 };
 
 use super::LocalFunctionIdentity as CallIdentity;
@@ -573,8 +572,16 @@ impl NativeModule {
         timings.mark("candidate-resolution");
         let suspending = application_suspending(&candidates, &selected, &resolvers);
         timings.mark("candidate-suspension");
-        let composable_candidates =
-            application_composable_candidates(&candidates, &selected, &resolvers, &suspending);
+        let dependencies =
+            lowering::ProfileDependencies::collect(&candidates, &selected, &resolvers);
+        timings.mark("profile-order");
+        let composable_candidates = application_composable_candidates(
+            &candidates,
+            &selected,
+            &resolvers,
+            &suspending,
+            &dependencies.order,
+        );
         timings.mark("candidate-composition");
         let admission_environments =
             candidate_admission_environments(&resolvers, &suspending, &composable_candidates);
@@ -696,7 +703,8 @@ impl NativeModule {
             &resolvers,
             lowering::ProfileContext {
                 suspending: &suspending,
-                composable: &composable_candidates,
+                composable: composable_candidates,
+                dependencies,
             },
             reuse,
         )?;

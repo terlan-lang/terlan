@@ -38,8 +38,8 @@ impl ComposedCallProfile {
                 continuations.push(continuation.clone());
             }
         }
-        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries);
-        for (target, entries) in other.tail_entries.iter() {
+        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries).entries_mut();
+        for (target, entries) in other.tail_entries.entries() {
             let merged = tail_entries.entry(*target).or_default();
             merged.extend(entries.iter().copied());
             merged.sort_unstable();
@@ -65,7 +65,7 @@ impl ComposedCallProfile {
         if entries.is_empty() {
             return entries;
         }
-        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries);
+        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries).entries_mut();
         for function in functions {
             tail_entries.insert(*function, entries.clone());
         }
@@ -398,6 +398,58 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contracts(
     }
 }
 
+type DirectEntries = Vec<(u64, Option<usize>)>;
+type DynamicEntries = Vec<(u64, u64, usize)>;
+
+/// Closure only changes resume tables. The converged entry shapes remain
+/// valid through emission, so keep those facts without retaining a second
+/// owner of every continuation body.
+#[derive(Default)]
+pub(in crate::compiler::native_ir) struct CallContracts {
+    direct: HashMap<usize, DirectEntries>,
+    dynamic: HashMap<DynamicCallSignature, DynamicEntries>,
+    pub(in crate::compiler::native_ir) destinations: HashMap<u64, usize>,
+}
+
+impl CallContracts {
+    pub(in crate::compiler::native_ir) fn new(
+        profiles: &HashMap<usize, ComposedCallProfile>,
+        dynamic: &DynamicCallProfiles,
+    ) -> Self {
+        let mut contracts = Self::default();
+        for (&function, profile) in profiles {
+            // Missing entries are diagnosed at the call site. A destination
+            // in another profile cannot supply a missing callee body.
+            let mut counts = HashMap::with_capacity(profile.continuations.len());
+            for node in profile.continuations.iter() {
+                counts.insert(node.id, node.params.len());
+                contracts.destinations.insert(node.id, node.params.len());
+            }
+            let entries = profile
+                .entries
+                .iter()
+                .map(|&id| (id, counts.get(&id).copied()))
+                .collect();
+            contracts.direct.insert(function, entries);
+        }
+        for (signature, targets) in dynamic {
+            let entries = contracts.dynamic.entry(signature.clone()).or_default();
+            for target in targets {
+                let mut counts = HashMap::with_capacity(target.profile.continuations.len());
+                for node in target.profile.continuations.iter() {
+                    counts.entry(node.id).or_insert(node.params.len());
+                }
+                for &id in target.profile.entries.iter() {
+                    if let Some(&count) = counts.get(&id) {
+                        entries.push((target.export_id, id, count));
+                    }
+                }
+            }
+        }
+        contracts
+    }
+}
+
 /// Closes ordinary direct and indirect call resume tables over final fixed-point profiles.
 ///
 /// Every outward yield of an ordinary call resumes the same caller-owned
@@ -406,8 +458,7 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contracts(
 /// rebuilding the already interned caller continuation.
 pub(in crate::compiler::native_ir) fn close_call_contracts(
     expr: &mut NativeExpr,
-    profiles: &HashMap<usize, ComposedCallProfile>,
-    dynamic: &DynamicCallProfiles,
+    contracts: &CallContracts,
 ) {
     if let NativeExpr::CallThen {
         function,
@@ -417,12 +468,7 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
         ..
     } = expr
     {
-        if let Some(profile) = profiles.get(function) {
-            let capture_counts = profile
-                .continuations
-                .iter()
-                .map(|continuation| (continuation.id, continuation.params.len()))
-                .collect::<HashMap<_, _>>();
+        if let Some(entries) = contracts.direct.get(function) {
             let uniform_route = resumes.first().and_then(|first| {
                 resumes
                     .iter()
@@ -434,17 +480,16 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
             });
             let route = uniform_route.unwrap_or((*completion_continuation_id, 0));
             if resumes.is_empty() || uniform_route.is_some() {
-                for entry in profile.entries.iter() {
-                    if resumes
-                        .iter()
-                        .any(|resume| resume.callee_continuation_id == *entry)
-                    {
-                        continue;
-                    }
-                    if let Some(capture_count) = capture_counts.get(entry) {
+                let mut known = resumes
+                    .iter()
+                    .map(|resume| resume.callee_continuation_id)
+                    .collect::<HashSet<_>>();
+                for &(entry, count) in entries {
+                    let Some(capture_count) = count else { continue };
+                    if known.insert(entry) {
                         resumes.push(crate::compiler::native_ir::NativeCallResume {
-                            callee_continuation_id: *entry,
-                            callee_capture_count: *capture_count,
+                            callee_continuation_id: entry,
+                            callee_capture_count: capture_count,
                             continuation_id: route.0,
                             caller_value_start: route.1.min(values.len()),
                         });
@@ -465,29 +510,20 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
             parameters: parameter_types.clone(),
             result: *result_type,
         };
-        if let Some(targets) = dynamic.get(&signature) {
-            for target in targets {
-                for entry in target.profile.entries.iter() {
-                    if resumes.iter().any(|resume| {
-                        resume.callee_export_id == target.export_id
-                            && resume.callee_continuation_id == *entry
-                    }) {
-                        continue;
-                    }
-                    if let Some(continuation) = target
-                        .profile
-                        .continuations
-                        .iter()
-                        .find(|continuation| continuation.id == *entry)
-                    {
-                        resumes.push(super::super::NativeDynamicCallResume {
-                            callee_export_id: target.export_id,
-                            callee_continuation_id: *entry,
-                            callee_capture_count: continuation.params.len(),
-                            continuation_id: *completion_continuation_id,
-                            caller_value_start: 0,
-                        });
-                    }
+        if let Some(entries) = contracts.dynamic.get(&signature) {
+            let mut known = resumes
+                .iter()
+                .map(|resume| (resume.callee_export_id, resume.callee_continuation_id))
+                .collect::<HashSet<_>>();
+            for &(export, entry, count) in entries {
+                if known.insert((export, entry)) {
+                    resumes.push(super::super::NativeDynamicCallResume {
+                        callee_export_id: export,
+                        callee_continuation_id: entry,
+                        callee_capture_count: count,
+                        continuation_id: *completion_continuation_id,
+                        caller_value_start: 0,
+                    });
                 }
             }
             resumes.sort_by_key(|resume| (resume.callee_export_id, resume.callee_continuation_id));
@@ -499,23 +535,23 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
         | NativeExpr::TailCall { args, .. }
         | NativeExpr::ContinuationTailCall { args, .. } => {
             for arg in args {
-                close_call_contracts(arg, profiles, dynamic);
+                close_call_contracts(arg, contracts);
             }
         }
         NativeExpr::MakeClosure { captures, .. } => {
             for capture in captures {
-                close_call_contracts(capture, profiles, dynamic);
+                close_call_contracts(capture, contracts);
             }
         }
         NativeExpr::Construct { fields, .. } => {
             for field in fields {
-                close_call_contracts(field, profiles, dynamic);
+                close_call_contracts(field, contracts);
             }
         }
         NativeExpr::InvokeClosure { callee, args, .. } => {
-            close_call_contracts(callee, profiles, dynamic);
+            close_call_contracts(callee, contracts);
             for arg in args {
-                close_call_contracts(arg, profiles, dynamic);
+                close_call_contracts(arg, contracts);
             }
         }
         NativeExpr::InvokeClosureThen {
@@ -524,9 +560,9 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
             values,
             ..
         } => {
-            close_call_contracts(callee, profiles, dynamic);
+            close_call_contracts(callee, contracts);
             for value in args.iter_mut().chain(values) {
-                close_call_contracts(value, profiles, dynamic);
+                close_call_contracts(value, contracts);
             }
         }
         NativeExpr::CallThen { args, values, .. }
@@ -536,7 +572,7 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
             ..
         } => {
             for value in args.iter_mut().chain(values) {
-                close_call_contracts(value, profiles, dynamic);
+                close_call_contracts(value, contracts);
             }
         }
         NativeExpr::Neg(value)
@@ -545,21 +581,21 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
         | NativeExpr::FloatCeil(value)
         | NativeExpr::Reraise(value)
         | NativeExpr::IntToFloat(value)
-        | NativeExpr::Not(value) => close_call_contracts(value, profiles, dynamic),
+        | NativeExpr::Not(value) => close_call_contracts(value, contracts),
         NativeExpr::Binary { left, right, .. } => {
-            close_call_contracts(left, profiles, dynamic);
-            close_call_contracts(right, profiles, dynamic);
+            close_call_contracts(left, contracts);
+            close_call_contracts(right, contracts);
         }
         NativeExpr::Let { bindings, body } => {
             for binding in bindings {
-                close_call_contracts(binding, profiles, dynamic);
+                close_call_contracts(binding, contracts);
             }
-            close_call_contracts(body, profiles, dynamic);
+            close_call_contracts(body, contracts);
         }
         NativeExpr::If { clauses } => {
             for (condition, body) in clauses {
-                close_call_contracts(condition, profiles, dynamic);
-                close_call_contracts(body, profiles, dynamic);
+                close_call_contracts(condition, contracts);
+                close_call_contracts(body, contracts);
             }
         }
         NativeExpr::Try {
@@ -568,11 +604,11 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
             failure,
             cleanup,
         } => {
-            close_call_contracts(protected, profiles, dynamic);
-            close_call_contracts(success, profiles, dynamic);
-            close_call_contracts(failure, profiles, dynamic);
+            close_call_contracts(protected, contracts);
+            close_call_contracts(success, contracts);
+            close_call_contracts(failure, contracts);
             for value in cleanup {
-                close_call_contracts(value, profiles, dynamic);
+                close_call_contracts(value, contracts);
             }
         }
         NativeExpr::Unit
@@ -592,21 +628,8 @@ pub(in crate::compiler::native_ir) fn validate_call_then_contracts(
     profiles: &HashMap<usize, ComposedCallProfile>,
     function_labels: &HashMap<usize, String>,
 ) -> super::super::NativeIrResult<()> {
-    let destination_capture_counts = profiles
-        .values()
-        .flat_map(|profile| {
-            profile
-                .continuations
-                .iter()
-                .map(|continuation| (continuation.id, continuation.params.len()))
-        })
-        .collect::<HashMap<_, _>>();
-    validate_call_then_contracts_with_destinations(
-        body,
-        profiles,
-        function_labels,
-        &destination_capture_counts,
-    )
+    let contracts = CallContracts::new(profiles, &HashMap::new());
+    validate_call_then_contracts_with_destinations(body, &contracts, function_labels)
 }
 
 /// Validates one emitted body against the complete application continuation
@@ -619,9 +642,8 @@ pub(in crate::compiler::native_ir) fn validate_call_then_contracts(
 /// still using profiles to validate every callee entry contract.
 pub(in crate::compiler::native_ir) fn validate_call_then_contracts_with_destinations(
     body: &NativeExpr,
-    profiles: &HashMap<usize, ComposedCallProfile>,
+    contracts: &CallContracts,
     function_labels: &HashMap<usize, String>,
-    destination_capture_counts: &HashMap<u64, usize>,
 ) -> super::super::NativeIrResult<()> {
     let mut failure = None;
     walk_native_expr(body, &mut |expr| {
@@ -638,28 +660,28 @@ pub(in crate::compiler::native_ir) fn validate_call_then_contracts_with_destinat
             return;
         };
         let label = function_labels.get(function).map_or("", String::as_str);
-        let Some(profile) = profiles.get(function) else {
+        let Some(entries) = contracts.direct.get(function) else {
             failure = Some(format!(
                 "call-then target {function} ({label}) has no converged suspension profile"
             ));
             return;
         };
-        let capture_counts = profile
-            .continuations
-            .iter()
-            .map(|continuation| (continuation.id, continuation.params.len()))
-            .collect::<HashMap<_, _>>();
-        for entry in profile.entries.iter() {
-            let Some(expected_capture_count) = capture_counts.get(entry) else {
+        // Keep the first route for each entry, as in source-order lookup.
+        // Validate every destination below, including additional routes.
+        let mut by_entry = HashMap::with_capacity(resumes.len());
+        for resume in resumes {
+            by_entry
+                .entry(resume.callee_continuation_id)
+                .or_insert(resume);
+        }
+        for (entry, count) in entries {
+            let Some(expected_capture_count) = count else {
                 failure = Some(format!(
                     "callee {function} ({label}) advertises continuation {entry} without a body"
                 ));
                 return;
             };
-            match resumes
-                .iter()
-                .find(|resume| resume.callee_continuation_id == *entry)
-            {
+            match by_entry.get(entry) {
                 Some(resume) if resume.callee_capture_count == *expected_capture_count => {}
                 Some(resume) => {
                     failure = Some(format!(
@@ -682,7 +704,7 @@ pub(in crate::compiler::native_ir) fn validate_call_then_contracts_with_destinat
             // caller completion frame and therefore retains the callee's
             // capture shape verbatim.
             if resume.continuation_id == resume.callee_continuation_id {
-                match destination_capture_counts.get(&resume.continuation_id) {
+                match contracts.destinations.get(&resume.continuation_id) {
                     Some(actual) if *actual == resume.callee_capture_count => continue,
                     Some(actual) => {
                         failure = Some(format!(
@@ -714,7 +736,7 @@ pub(in crate::compiler::native_ir) fn validate_call_then_contracts_with_destinat
             // owned by the original continuation and are not flattened into
             // the destination signature.
             let expected_destination_count = appended_value_count.saturating_add(1);
-            match destination_capture_counts.get(&resume.continuation_id) {
+            match contracts.destinations.get(&resume.continuation_id) {
                 Some(actual) if *actual == expected_destination_count => {}
                 Some(actual) => {
                     failure = Some(format!(

@@ -43,32 +43,31 @@ pub(super) fn refine_receiver(
     *first = Some(witness);
 }
 
-/// Infer a nominal application in declaration order from named fields.
-/// Missing or conflicting evidence cannot select a concrete overload.
-pub(super) fn record_application(
-    name: &str,
-    declaration: &super::AliasBody,
-    actuals: &[(&str, Option<CoreType>)],
+/// Compare contextual inputs using only transparent alias expansions.
+/// Never expose an opaque representation or unfold a recursive alias
+/// without a bound. Walk only the side carrying the declared spelling.
+pub(super) fn same_checked_input(
+    checked: &CoreType,
+    declared: &CoreType,
     aliases: &AliasBodies,
-) -> Option<CoreType> {
-    let CoreType::Struct { fields, .. } = &declaration.body else {
-        return None;
-    };
-    let mut bindings = std::collections::HashMap::new();
-    for (key, actual) in actuals {
-        let field = fields.iter().find(|field| field.name == *key)?;
-        if let Some(ty) = actual {
-            infer_argument(&field.ty, ty, &declaration.params, &mut bindings, aliases).ok()?;
+) -> bool {
+    use super::callback_inputs::checked_shape;
+    fn expand(ty: &CoreType, aliases: &AliasBodies, budget: &mut usize) -> CoreType {
+        if *budget > 0 {
+            if let Some(body) = expand_alias(ty, aliases) {
+                *budget -= 1;
+                return expand(&body, aliases, budget);
+            }
         }
+        ty.map_children(|child| expand(child, aliases, budget))
     }
-    Some(CoreType::Apply {
-        constructor: name.to_owned(),
-        args: declaration
-            .params
-            .iter()
-            .map(|param| bindings.remove(param))
-            .collect::<Option<_>>()?,
-    })
+    let expected = checked_shape(checked);
+    if expected == checked_shape(declared) {
+        return true;
+    }
+    let mut budget = MAX_ALIAS_DEPTH;
+    let expanded = expand(declared, aliases, &mut budget);
+    budget < MAX_ALIAS_DEPTH && expected == checked_shape(&expanded)
 }
 
 /// Match the checker's sequence inference. Only direct integer elements

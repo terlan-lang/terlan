@@ -6,7 +6,8 @@ mod profile_inputs;
 #[path = "lowering/profile_validation.rs"]
 mod profile_validation;
 
-use super::super::{call_composition::walk_native_expr, model::NativeExpr};
+use super::super::call_composition::{walk_native_expr, CallContracts};
+use super::super::model::NativeExpr;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -27,11 +28,12 @@ mod emission;
 
 #[path = "lowering/profile_order.rs"]
 mod profile_order;
-use profile_order::profile_dependency_order;
+pub(super) use profile_order::ProfileDependencies;
 
 pub(super) struct ProfileContext<'a> {
     pub(super) suspending: &'a HashSet<usize>,
-    pub(super) composable: &'a HashSet<usize>,
+    pub(super) composable: HashSet<usize>,
+    pub(super) dependencies: ProfileDependencies,
 }
 
 pub(super) fn lower_selected_application(
@@ -45,13 +47,15 @@ pub(super) fn lower_selected_application(
 ) -> Result<Vec<NativeModule>, super::super::NativeIrError> {
     let started = Instant::now();
     let atoms = application_atom_identities(cores);
+    let profile_order = profiles.dependencies.order;
+    let calls = profiles.dependencies.calls;
     let candidate_analysis::CandidateAnalysis {
         candidate_to_native,
         native_function_labels,
         closure_factories,
         opaque_dynamic_boundaries,
         profile_dependencies,
-    } = candidate_analysis::analyze_candidates(candidates, selected, candidate_resolvers);
+    } = candidate_analysis::analyze_candidates(candidates, selected, calls);
     let candidate_core_types = candidate_core_types(candidates);
     let callbacks = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
     let suspending = emission::active_suspensions(
@@ -67,9 +71,15 @@ pub(super) fn lower_selected_application(
     let suspending_targets =
         candidate_analysis::suspending_targets(&suspending, &candidate_to_native, candidates);
     let composable_candidates = if suspending.len() == profiles.suspending.len() {
-        profiles.composable.clone()
+        profiles.composable
     } else {
-        application_composable_candidates(candidates, selected, candidate_resolvers, &suspending)
+        application_composable_candidates(
+            candidates,
+            selected,
+            candidate_resolvers,
+            &suspending,
+            &profile_order,
+        )
     };
     trace_native_aot(
         started,
@@ -80,12 +90,6 @@ pub(super) fn lower_selected_application(
             suspending.len(),
             composable_candidates.len()
         ),
-    );
-    let profile_order = profile_dependency_order(candidates, selected, candidate_resolvers);
-    trace_native_aot(
-        started,
-        "profile-order",
-        format_args!("candidates={}", profile_order.len()),
     );
     let module_lowering_environments = module_lowering_environments(
         cores,
@@ -191,15 +195,11 @@ pub(super) fn lower_selected_application(
                         ),
                     );
                 }
-                if !selected[candidate_index] {
-                    continue;
-                }
                 // Ordinary pure candidates have no continuation profile to
                 // converge. A pure factory still produces lifted callbacks;
                 // their profiles must exist before validating their callers.
-                let pure_factory = !suspending.contains(&candidate_index)
-                    && closure_factories.contains(&candidate_index);
-                if !suspending.contains(&candidate_index) && !pure_factory {
+                let pure_factory = !suspending.contains(&candidate_index);
+                if pure_factory && !closure_factories.contains(&candidate_index) {
                     continue;
                 }
                 let candidate = &candidates[candidate_index];
@@ -236,16 +236,11 @@ pub(super) fn lower_selected_application(
                     callable_shapes,
                     suspending_names,
                 ) = &module_lowering_environments[candidate.core.module.as_str()];
-                let mut profile_ids = HashSet::new();
-                let mut profile_lifted = Vec::new();
-                let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
-                    &dynamic_call_profiles,
-                    callbacks.restriction(candidate_index),
+                let relevant_profiles = profile_inputs::relevant_profiles(
+                    candidate_index,
+                    &recursive_component_natives,
+                    &profile_dependencies,
                 );
-                let mut relevant_profiles = profile_dependencies[candidate_index].clone();
-                relevant_profiles.extend(recursive_component_natives.iter().copied());
-                relevant_profiles.sort_unstable();
-                relevant_profiles.dedup();
                 let input_snapshot = profile_input_snapshot(
                     &relevant_profiles,
                     profile_dynamic_signatures
@@ -290,6 +285,12 @@ pub(super) fn lower_selected_application(
                     progress |= component_changed;
                     continue;
                 }
+                let mut profile_ids = HashSet::new();
+                let mut profile_lifted = Vec::new();
+                let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
+                    &dynamic_call_profiles,
+                    callbacks.restriction(candidate_index),
+                );
                 let recursive_profile_inputs = profile_inputs::recursive_profile_inputs(
                     recursive_seed,
                     &recursive_component_natives,
@@ -797,15 +798,18 @@ pub(super) fn lower_selected_application(
         &mut call_profiles,
         &call_profile_gaps,
     )?;
-    emission::close_profiles(
-        &mut call_profiles,
-        &dynamic_call_profiles,
-        &mut profile_lowerings,
-    );
-    profile_validation::validate_profiles(started, &call_profiles, &native_function_labels)?;
+    let contracts = CallContracts::new(&call_profiles, &dynamic_call_profiles);
+    emission::close_profiles(&mut call_profiles, &contracts, &mut profile_lowerings);
+    profile_validation::validate_profiles(
+        started,
+        &call_profiles,
+        &native_function_labels,
+        &contracts,
+    )?;
     // Move each cached lowering into its single owner during final emission,
     // avoiding a second retained copy of every suspending closure.
     let profile_lowerings = Mutex::new(profile_lowerings);
+    let targets = dynamic_targets::AvailableProfiles::new(&dynamic_call_profiles);
     let module_candidate_indices = selected_module_candidate_indices(cores, candidates, selected);
     let lower_core = |core_index: usize| {
         if module_candidate_indices[core_index].is_empty() {
@@ -825,19 +829,11 @@ pub(super) fn lower_selected_application(
         for candidate_index in module_candidate_indices[core_index].iter().copied() {
             let candidate = &candidates[candidate_index];
             let native_index = candidate_to_native[&candidate_index];
-            dynamic_targets::validate_profiles(
-                &dynamic_call_profiles,
+            targets.validate(
                 callbacks.by_candidate.get(&candidate_index),
-                &format!(
-                    "{}.{}/{}",
-                    candidate.core.module, candidate.function.name, candidate.function.arity
-                ),
+                &native_function_labels[&native_index],
                 &dynamic_profile_gaps,
             )?;
-            let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
-                &dynamic_call_profiles,
-                callbacks.restriction(candidate_index),
-            );
             // Reuse the converged suspending lowering and its interned
             // continuations. Direct synchronous functions may also have a
             // verified prior lowering from an independent branch.
@@ -873,6 +869,14 @@ pub(super) fn lower_selected_application(
                 continue;
             }
             let lifted_start = lifted_functions.len();
+            // A cache hit still requires validation of known targets, but
+            // only fresh lowering consumes a filtered copy of their profiles.
+            let candidate_dynamic_profiles = std::cell::LazyCell::new(|| {
+                dynamic_targets::restrict_profiles(
+                    &dynamic_call_profiles,
+                    callbacks.restriction(candidate_index),
+                )
+            });
             let reused_converged_lowering = cached_lowering.is_some();
             let (mut function, mut function_continuations) = if let Some((
                 function,
@@ -982,7 +986,7 @@ pub(super) fn lower_selected_application(
         ApplicationFinalizationContext {
             started,
             atoms: &atoms,
-            call_profiles: &call_profiles,
+            contracts,
             function_labels: &native_function_labels,
             suspending_native: &suspending_native,
             suspending_targets: &suspending_targets,

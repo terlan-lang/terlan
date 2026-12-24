@@ -2,9 +2,9 @@
 //! The protected expression and its success clauses share one failure exit.
 //! The handler runs outside that exit, and cleanup is outside both.
 
+use super::super::generated_function::{parameter, Helper};
 use crate::terlan_typeck::{
-    CoreCaseClause, CoreExpr, CoreFunction, CoreLetBinding, CoreModule, CoreParam, CorePattern,
-    CoreProofCoverage, CoreType,
+    CoreCaseClause, CoreExpr, CoreFunction, CoreLetBinding, CoreModule, CorePattern, CoreType,
 };
 
 const REGION: &str = "native-try-region";
@@ -110,59 +110,33 @@ fn helper(
     output: &mut Vec<CoreFunction>,
 ) -> Result<CoreExpr, String> {
     super::super::case_lowering::lower_generated_cases(&mut body)?;
-    let mut function = owner.clone();
+    let mut params = owner.params.clone();
     let role = match region {
         Region::Protected => "body",
         Region::Handler => {
-            function.params.push(CoreParam {
-                name: STATUS.into(),
-                ty: "Int".into(),
-                core_ty: Some(CoreType::Int),
-            });
+            params.push(parameter(STATUS.into(), CoreType::FAILURE_STATUS.clone()));
             "handler"
         }
-        Region::Cleanup => {
-            function.core_return_type = Some(CoreType::unit());
-            function.return_type = "Unit".into();
-            "cleanup"
-        }
+        Region::Cleanup => "cleanup",
     };
-    function.name = format!("$try_{role}_{}_{}", owner.name, owner.arity);
-    Ok(emit(function, body, REGION, output))
-}
-
-pub(super) fn emit(
-    mut function: CoreFunction,
-    body: CoreExpr,
-    kind: &str,
-    output: &mut Vec<CoreFunction>,
-) -> CoreExpr {
-    function.public = false;
-    function.clear_receiver_dispatch();
-    function.trait_method = None;
-    function.native_operation = None;
-    function.arity = function.params.len();
-    let clause = &mut function.clauses[0];
-    clause.patterns = function.params.iter().map(|arg| arg.name.clone()).collect();
-    clause.core_patterns = clause
-        .patterns
-        .iter()
-        .map(|n| Some(CorePattern::Var(n.clone())))
-        .collect();
-    clause.pattern_proof_coverage = vec![CoreProofCoverage::RuntimeBoundary; function.arity];
-    clause.pattern_checked_preservation_evidence = vec![None; function.arity];
-    clause.body.checked_preservation_evidence = None;
-    clause.body.proof_coverage = CoreProofCoverage::RuntimeBoundary;
-    clause.body.kind = kind.into();
-    clause.body.text = None;
-    clause.body.children.clear();
-    clause.body.arity = function.arity;
-    clause.body.core_expr = Some(body);
-    let call = CoreExpr::Call {
-        function: function.name.clone(),
-        type_args: vec![],
-        args: clause.patterns.iter().cloned().map(CoreExpr::Var).collect(),
+    let result = if matches!(region, Region::Cleanup) {
+        CoreType::unit()
+    } else {
+        owner.core_return_type.clone().ok_or_else(|| {
+            format!(
+                "error[native_ir.try_region]: missing checked result for `{}/{}`",
+                owner.name, owner.arity
+            )
+        })?
     };
-    output.push(function);
-    call
+    let helper = Helper {
+        name: format!("$try_{role}_{}_{}", owner.name, owner.arity),
+        source: owner.source.as_ref(),
+        params,
+        result,
+        kind: REGION,
+    };
+    let call = helper.call();
+    output.push(helper.build(body));
+    Ok(call)
 }

@@ -1,6 +1,7 @@
 //! Composed call-region construction and resume rewriting.
 
 use super::*;
+use crate::terlan_typeck::{CoreIntrinsicCall, CoreMapExprField, CoreRecordExprField};
 
 #[cfg(test)]
 #[path = "dynamic_arguments_test.rs"]
@@ -36,9 +37,7 @@ where
             type_args,
         } if type_args.is_empty()
             && is_composable(function, args.len())
-            && args.iter().all(|arg| {
-                !expr_calls_suspending(arg, suspending) && !contains_process_yield(arg)
-            }) =>
+            && args.iter().all(|arg| !may_suspend(arg, suspending)) =>
         {
             Some(CallRegion {
                 prefix: Vec::new(),
@@ -51,11 +50,8 @@ where
             })
         }
         CoreExpr::FunctionCall { callee, args }
-            if !expr_calls_suspending(callee, suspending)
-                && !contains_process_yield(callee)
-                && args.iter().all(|arg| {
-                    !expr_calls_suspending(arg, suspending) && !contains_process_yield(arg)
-                }) =>
+            if !may_suspend(callee, suspending)
+                && args.iter().all(|arg| !may_suspend(arg, suspending)) =>
         {
             Some(CallRegion {
                 prefix: Vec::new(),
@@ -67,23 +63,18 @@ where
                 join: None,
             })
         }
-        CoreExpr::FunctionCall { callee, args } => {
-            let values = std::iter::once(callee.as_ref().clone())
-                .chain(args.iter().cloned())
-                .collect::<Vec<_>>();
-            composed_argument_region(
-                &values,
-                suspending,
-                is_composable,
-                result_name,
-                reserved,
-                "$native_dynamic_arg",
-                |mut values| CoreExpr::FunctionCall {
-                    callee: Box::new(values.remove(0)),
-                    args: values,
-                },
-            )
-        }
+        CoreExpr::FunctionCall { callee, args } => composed_argument_region(
+            std::iter::once(callee.as_ref()).chain(args),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Dynamic,
+            |mut values| CoreExpr::FunctionCall {
+                callee: Box::new(values.remove(0)),
+                args: values,
+            },
+        ),
         CoreExpr::Call {
             function,
             args,
@@ -93,12 +84,12 @@ where
             && !args.is_empty() =>
         {
             composed_argument_region(
-                args,
+                args.iter(),
                 suspending,
                 is_composable,
                 result_name,
                 reserved,
-                "$native_call_arg",
+                OperandKind::Direct,
                 |args| CoreExpr::Call {
                     type_args: type_args.clone(),
                     function: function.clone(),
@@ -111,249 +102,113 @@ where
             function,
             args,
             type_args,
-        } if !args.is_empty() => {
-            for (call_index, arg) in args.iter().enumerate() {
-                let Some(mut region) =
-                    composed_call_region_at(arg, suspending, is_composable, result_name, reserved)
-                else {
-                    if expr_calls_suspending(arg, suspending) || contains_process_yield(arg) {
-                        return None;
-                    }
-                    continue;
-                };
-                let mut resumed_args = args.clone();
-                let mut evaluated_prefix = Vec::with_capacity(call_index + region.prefix.len());
-                for (index, earlier) in args[..call_index].iter().enumerate() {
-                    let name = unique_prefix_name(
-                        &format!("$native_remote_arg_{index}"),
-                        &region,
-                        &evaluated_prefix,
-                        reserved,
-                    );
-                    evaluated_prefix.push(CoreLetBinding {
-                        pattern: CorePattern::Var(name.clone()),
-                        value: earlier.clone(),
-                    });
-                    resumed_args[index] = CoreExpr::Var(name);
-                }
-                resumed_args[call_index] = region.resume.clone();
-                evaluated_prefix.append(&mut region.prefix);
-                region.prefix = evaluated_prefix;
-                return Some(map_region_resumes(region, |resume| {
-                    let mut args = resumed_args.clone();
-                    args[call_index] = resume;
-                    CoreExpr::RemoteCall {
-                        type_args: type_args.clone(),
-                        module: module.clone(),
-                        function: function.clone(),
-                        args,
-                    }
-                }));
-            }
-            None
-        }
-        // Evaluate nested suspension-capable arguments before both ordinary
-        // intrinsics and process transitions. The transition itself remains in
-        // the resume expression and is lowered only after the argument call
-        // completes, preserving left-to-right argument evaluation.
-        CoreExpr::Intrinsic(call) if !call.args.is_empty() => {
-            for (call_index, arg) in call.args.iter().enumerate() {
-                let Some(mut region) =
-                    composed_call_region_at(arg, suspending, is_composable, result_name, reserved)
-                else {
-                    if expr_calls_suspending(arg, suspending) || contains_process_yield(arg) {
-                        return None;
-                    }
-                    continue;
-                };
-                let mut resumed_args = call.args.clone();
-                let mut evaluated_prefix = Vec::with_capacity(call_index + region.prefix.len());
-                for (index, earlier) in call.args[..call_index].iter().enumerate() {
-                    let name = unique_prefix_name(
-                        &format!("$native_intrinsic_arg_{index}"),
-                        &region,
-                        &evaluated_prefix,
-                        reserved,
-                    );
-                    evaluated_prefix.push(CoreLetBinding {
-                        pattern: CorePattern::Var(name.clone()),
-                        value: earlier.clone(),
-                    });
-                    resumed_args[index] = CoreExpr::Var(name);
-                }
-                resumed_args[call_index] = region.resume.clone();
-                evaluated_prefix.append(&mut region.prefix);
-                region.prefix = evaluated_prefix;
-                return Some(map_region_resumes(region, |resume| {
-                    let mut resumed = call.clone();
-                    let mut args = resumed_args.clone();
-                    args[call_index] = resume;
-                    resumed.args = args;
-                    CoreExpr::Intrinsic(resumed)
-                }));
-            }
-            None
-        }
+        } => composed_argument_region(
+            args.iter(),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Remote,
+            |args| CoreExpr::RemoteCall {
+                type_args: type_args.clone(),
+                module: module.clone(),
+                function: function.clone(),
+                args,
+            },
+        ),
+        // A process transition belongs after its arguments have resumed.
+        CoreExpr::Intrinsic(call) => composed_argument_region(
+            call.args.iter(),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Intrinsic,
+            |args| {
+                CoreExpr::Intrinsic(CoreIntrinsicCall {
+                    id: call.id.clone(),
+                    args,
+                    effects: call.effects.clone(),
+                    return_type: call.return_type.clone(),
+                    span: call.span,
+                })
+            },
+        ),
         CoreExpr::ConstructorCall {
             type_args,
             constructor,
             constructor_identity,
             args,
-        } if !args.is_empty() => {
-            for (call_index, arg) in args.iter().enumerate() {
-                let Some(mut region) =
-                    composed_call_region_at(arg, suspending, is_composable, result_name, reserved)
-                else {
-                    if expr_calls_suspending(arg, suspending) || contains_process_yield(arg) {
-                        return None;
-                    }
-                    continue;
-                };
-                let mut resumed_args = args.clone();
-                let mut evaluated_prefix = Vec::with_capacity(call_index + region.prefix.len());
-                for (index, earlier) in args[..call_index].iter().enumerate() {
-                    let name = unique_prefix_name(
-                        &format!("$native_constructor_arg_{index}"),
-                        &region,
-                        &evaluated_prefix,
-                        reserved,
-                    );
-                    evaluated_prefix.push(CoreLetBinding {
-                        pattern: CorePattern::Var(name.clone()),
-                        value: earlier.clone(),
-                    });
-                    resumed_args[index] = CoreExpr::Var(name);
+        } => composed_argument_region(
+            args.iter(),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Constructor,
+            |args| CoreExpr::ConstructorCall {
+                type_args: type_args.clone(),
+                constructor: constructor.clone(),
+                constructor_identity: constructor_identity.clone(),
+                args,
+            },
+        ),
+        CoreExpr::Tuple(items) | CoreExpr::List(items) => composed_argument_region(
+            items.iter(),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Sequence,
+            |items| {
+                if matches!(expr, CoreExpr::Tuple(_)) {
+                    CoreExpr::Tuple(items)
+                } else {
+                    CoreExpr::List(items)
                 }
-                resumed_args[call_index] = region.resume.clone();
-                evaluated_prefix.append(&mut region.prefix);
-                region.prefix = evaluated_prefix;
-                return Some(map_region_resumes(region, |resume| {
-                    let mut args = resumed_args.clone();
-                    args[call_index] = resume;
-                    CoreExpr::ConstructorCall {
-                        type_args: type_args.clone(),
-                        constructor: constructor.clone(),
-                        constructor_identity: constructor_identity.clone(),
-                        args,
-                    }
-                }));
-            }
-            None
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) if !items.is_empty() => {
-            for (call_index, item) in items.iter().enumerate() {
-                let Some(mut region) =
-                    composed_call_region_at(item, suspending, is_composable, result_name, reserved)
-                else {
-                    if expr_calls_suspending(item, suspending) || contains_process_yield(item) {
-                        return None;
-                    }
-                    continue;
-                };
-                let mut resumed_items = items.clone();
-                let mut evaluated_prefix = Vec::with_capacity(call_index + region.prefix.len());
-                for (index, earlier) in items[..call_index].iter().enumerate() {
-                    // A checked valued-union discriminant is compile-time
-                    // metadata, not an effectful value. Keeping it literal
-                    // lets type-directed union lowering select the variant
-                    // after a later tuple item resumes.
-                    if is_checked_atom_literal(earlier) {
-                        continue;
-                    }
-                    let name = unique_prefix_name(
-                        &format!("$native_sequence_item_{index}"),
-                        &region,
-                        &evaluated_prefix,
-                        reserved,
-                    );
-                    evaluated_prefix.push(CoreLetBinding {
-                        pattern: CorePattern::Var(name.clone()),
-                        value: earlier.clone(),
-                    });
-                    resumed_items[index] = CoreExpr::Var(name);
-                }
-                resumed_items[call_index] = region.resume.clone();
-                evaluated_prefix.append(&mut region.prefix);
-                region.prefix = evaluated_prefix;
-                let tuple = matches!(expr, CoreExpr::Tuple(_));
-                return Some(map_region_resumes(region, |resume| {
-                    let mut items = resumed_items.clone();
-                    items[call_index] = resume;
-                    if tuple {
-                        CoreExpr::Tuple(items)
-                    } else {
-                        CoreExpr::List(items)
-                    }
-                }));
-            }
-            None
-        }
-        CoreExpr::Map(fields) => {
-            let values = fields
-                .iter()
-                .map(|field| field.value.clone())
-                .collect::<Vec<_>>();
-            composed_argument_region(
-                &values,
-                suspending,
-                is_composable,
-                result_name,
-                reserved,
-                "$native_map_field",
-                |values| {
-                    let mut fields = fields.clone();
-                    for (field, value) in fields.iter_mut().zip(values) {
-                        field.value = value;
-                    }
-                    CoreExpr::Map(fields)
-                },
-            )
-        }
-        CoreExpr::RecordConstruct { name, fields } if !fields.is_empty() => {
-            for (field_index, field) in fields.iter().enumerate() {
-                let Some(mut region) = composed_call_region_at(
-                    &field.value,
-                    suspending,
-                    is_composable,
-                    result_name,
-                    reserved,
-                ) else {
-                    if expr_calls_suspending(&field.value, suspending)
-                        || contains_process_yield(&field.value)
-                    {
-                        return None;
-                    }
-                    continue;
-                };
-                let mut resumed_fields = fields.clone();
-                let mut evaluated_prefix = Vec::with_capacity(field_index + region.prefix.len());
-                for (index, earlier) in fields[..field_index].iter().enumerate() {
-                    let local = unique_prefix_name(
-                        &format!("$native_record_field_{index}"),
-                        &region,
-                        &evaluated_prefix,
-                        reserved,
-                    );
-                    evaluated_prefix.push(CoreLetBinding {
-                        pattern: CorePattern::Var(local.clone()),
-                        value: earlier.value.clone(),
-                    });
-                    resumed_fields[index].value = CoreExpr::Var(local);
-                }
-                resumed_fields[field_index].value = region.resume.clone();
-                evaluated_prefix.append(&mut region.prefix);
-                region.prefix = evaluated_prefix;
-                return Some(map_region_resumes(region, |resume| {
-                    let mut fields = resumed_fields.clone();
-                    fields[field_index].value = resume;
-                    CoreExpr::RecordConstruct {
-                        name: name.clone(),
-                        fields,
-                    }
-                }));
-            }
-            None
-        }
+            },
+        ),
+        CoreExpr::Map(fields) => composed_argument_region(
+            fields.iter().map(|f| &f.value),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Map,
+            |values| {
+                CoreExpr::Map(
+                    fields
+                        .iter()
+                        .zip(values)
+                        .map(|(field, value)| CoreMapExprField {
+                            key: field.key.clone(),
+                            required: field.required,
+                            value,
+                        })
+                        .collect(),
+                )
+            },
+        ),
+        CoreExpr::RecordConstruct { name, fields } => composed_argument_region(
+            fields.iter().map(|f| &f.value),
+            suspending,
+            is_composable,
+            result_name,
+            reserved,
+            OperandKind::Record,
+            |values| CoreExpr::RecordConstruct {
+                name: name.clone(),
+                fields: fields
+                    .iter()
+                    .zip(values)
+                    .map(|(field, value)| CoreRecordExprField {
+                        key: field.key.clone(),
+                        required: field.required,
+                        value,
+                    })
+                    .collect(),
+            },
+        ),
         CoreExpr::UnaryOp { operator, operand } => {
             let region =
                 composed_call_region_at(operand, suspending, is_composable, result_name, reserved)?;
@@ -398,12 +253,13 @@ where
                     tail: tail.clone(),
                 }));
             }
-            if expr_calls_suspending(head, suspending) || contains_process_yield(head) {
+            if may_suspend(head, suspending) {
                 return None;
             }
             let mut region =
                 composed_call_region_at(tail, suspending, is_composable, result_name, reserved)?;
-            let head_name = unique_prefix_name("$native_list_head", &region, &[], reserved);
+            let head_name =
+                unique_prefix_name("$native_list_head", &occupied_names(&region), reserved);
             region.prefix.insert(
                 0,
                 CoreLetBinding {
@@ -430,7 +286,7 @@ where
                     right: right.clone(),
                 }));
             }
-            if expr_calls_suspending(left, suspending) || contains_process_yield(left) {
+            if may_suspend(left, suspending) {
                 return None;
             }
             let mut region =
@@ -478,7 +334,8 @@ where
                 );
                 return Some(region);
             }
-            let left_name = unique_prefix_name("$native_call_left", &region, &[], reserved);
+            let left_name =
+                unique_prefix_name("$native_call_left", &occupied_names(&region), reserved);
             let left_binding = CoreLetBinding {
                 pattern: CorePattern::Var(left_name.clone()),
                 value: left.as_ref().clone(),
@@ -507,9 +364,7 @@ where
                     CoreExpr::If { clauses }
                 }));
             }
-            if expr_calls_suspending(&first.condition, suspending)
-                || contains_process_yield(&first.condition)
-            {
+            if may_suspend(&first.condition, suspending) {
                 return None;
             }
             if let Some(mut region) = composed_call_region_at(
@@ -545,8 +400,7 @@ where
                 );
                 return Some(region);
             }
-            if expr_calls_suspending(&first.body, suspending) || contains_process_yield(&first.body)
-            {
+            if may_suspend(&first.body, suspending) {
                 return None;
             }
             if remaining.is_empty() {
@@ -585,20 +439,16 @@ where
                     result_name,
                     reserved,
                 ) else {
-                    if expr_calls_suspending(&binding.value, suspending)
-                        || contains_process_yield(&binding.value)
-                    {
+                    if may_suspend(&binding.value, suspending) {
                         return None;
                     }
                     continue;
                 };
                 let mut evaluated_prefix = bindings[..binding_index].to_vec();
                 evaluated_prefix.append(&mut region.prefix);
-                let mut resumed_bindings = bindings[binding_index..].to_vec();
-                resumed_bindings[0].value = region.resume.clone();
                 region.prefix = evaluated_prefix;
                 return Some(map_region_resumes(region, |resume| {
-                    let mut bindings = resumed_bindings.clone();
+                    let mut bindings = bindings[binding_index..].to_vec();
                     bindings[0].value = resume;
                     CoreExpr::Let {
                         bindings,
@@ -638,49 +488,104 @@ fn is_checked_atom_literal(value: &CoreExpr) -> bool {
     }
 }
 
-/// Evaluate the callable/earlier operands once, before parking on a later operand.
-fn composed_argument_region<F>(
-    args: &[CoreExpr],
+enum OperandKind {
+    Dynamic,
+    Direct,
+    Remote,
+    Intrinsic,
+    Constructor,
+    Sequence,
+    Map,
+    Record,
+}
+
+impl OperandKind {
+    fn prefix(&self) -> &'static str {
+        match self {
+            Self::Dynamic => "$native_dynamic_arg",
+            Self::Direct => "$native_call_arg",
+            Self::Remote => "$native_remote_arg",
+            Self::Intrinsic => "$native_intrinsic_arg",
+            Self::Constructor => "$native_constructor_arg",
+            Self::Sequence => "$native_sequence_item",
+            Self::Map => "$native_map_field",
+            Self::Record => "$native_record_field",
+        }
+    }
+}
+
+/// Reserve lexical names once per suspension. The operand index already
+/// disambiguates siblings, so no earlier generated bindings need rescanning.
+fn occupied_names(region: &CallRegion) -> HashSet<String> {
+    let mut used = free_variables(&region.resume);
+    for gate in &region.gates {
+        used.extend(free_variables(&gate.condition));
+        used.extend(free_variables(&gate.bypass_resume));
+    }
+    for binding in &region.prefix {
+        if let CorePattern::Var(name) = &binding.pattern {
+            used.insert(name.clone());
+        }
+    }
+    used
+}
+
+fn unique_prefix_name(base: &str, used: &HashSet<String>, reserved: &HashSet<String>) -> String {
+    (0usize..)
+        .map(|index| format!("{base}_{index}"))
+        .find(|name| !used.contains(name) && !reserved.contains(name))
+        .expect("generated prefix name space is unbounded")
+}
+
+/// Borrow operands until the first suspension. Evaluate the preceding
+/// values once in source order and copy only the untouched suffix into
+/// the continuation. A short-circuit gate and a direct resume are exclusive.
+fn composed_argument_region<'a, F>(
+    args: impl Iterator<Item = &'a CoreExpr> + Clone,
     suspending: &HashSet<(String, usize)>,
     is_composable: &F,
     result_name: &str,
     reserved: &HashSet<String>,
-    prefix_name: &str,
-    rebuild: impl Fn(Vec<CoreExpr>) -> CoreExpr,
+    kind: OperandKind,
+    rebuild: impl FnOnce(Vec<CoreExpr>) -> CoreExpr,
 ) -> Option<CallRegion>
 where
     F: Fn(&str, usize) -> bool,
 {
-    for (call_index, arg) in args.iter().enumerate() {
+    let mut remaining = args.clone();
+    for (index, arg) in remaining.by_ref().enumerate() {
         let Some(mut region) =
             composed_call_region_at(arg, suspending, is_composable, result_name, reserved)
         else {
-            if expr_calls_suspending(arg, suspending) || contains_process_yield(arg) {
+            if may_suspend(arg, suspending) {
                 return None;
             }
             continue;
         };
-        let mut resumed_args = args.to_vec();
-        let mut evaluated_prefix = Vec::with_capacity(call_index + region.prefix.len());
-        for (index, earlier) in args[..call_index].iter().enumerate() {
-            let name = unique_prefix_name(
-                &format!("{prefix_name}_{index}"),
-                &region,
-                &evaluated_prefix,
-                reserved,
-            );
-            evaluated_prefix.push(CoreLetBinding {
-                pattern: CorePattern::Var(name.clone()),
-                value: earlier.clone(),
-            });
-            resumed_args[index] = CoreExpr::Var(name);
+        let mut resumed = Vec::with_capacity(index + 1 + remaining.size_hint().0);
+        if index != 0 {
+            let used = occupied_names(&region);
+            let mut prefix = Vec::with_capacity(index + region.prefix.len());
+            for (i, earlier) in args.take(index).enumerate() {
+                // Valued-union tags must stay literal for the resumed tuple.
+                if matches!(kind, OperandKind::Sequence) && is_checked_atom_literal(earlier) {
+                    resumed.push(earlier.clone());
+                    continue;
+                }
+                let name = unique_prefix_name(&format!("{}_{i}", kind.prefix()), &used, reserved);
+                prefix.push(CoreLetBinding {
+                    pattern: CorePattern::Var(name.clone()),
+                    value: earlier.clone(),
+                });
+                resumed.push(CoreExpr::Var(name));
+            }
+            prefix.append(&mut region.prefix);
+            region.prefix = prefix;
         }
-        evaluated_prefix.append(&mut region.prefix);
-        region.prefix = evaluated_prefix;
         return Some(map_region_resumes(region, |resume| {
-            let mut args = resumed_args.clone();
-            args[call_index] = resume;
-            rebuild(args)
+            resumed.push(resume);
+            resumed.extend(remaining.cloned());
+            rebuild(resumed)
         }));
     }
     None
@@ -690,14 +595,19 @@ where
 /// short-circuit bypass result.
 fn map_region_resumes(
     mut region: CallRegion,
-    mut map: impl FnMut(CoreExpr) -> CoreExpr,
+    map: impl FnOnce(CoreExpr) -> CoreExpr,
 ) -> CallRegion {
-    if let Some(join) = &mut region.join {
-        join.resume = map(join.resume.clone());
+    if let Some(mut join) = region.join.take() {
+        join.resume = map(join.resume);
+        region.join = Some(join);
     } else if region.gates.is_empty() {
         region.resume = map(region.resume);
     } else {
-        let result_name = unique_prefix_name("$native_gate_result", &region, &[], &HashSet::new());
+        let result_name = unique_prefix_name(
+            "$native_gate_result",
+            &occupied_names(&region),
+            &HashSet::new(),
+        );
         region.join = Some(CallJoin {
             result_name: result_name.clone(),
             resume: map(CoreExpr::Var(result_name)),

@@ -1,7 +1,7 @@
 use super::*;
 
 mod generic_struct;
-pub(super) use generic_struct::{contextual_field_types, infer_generic_struct_construction};
+pub(super) use generic_struct::{contextual_field_types, generic_scheme};
 
 /// Track canonical field names for raw records and named constructor calls.
 /// Visibility prefixes affect access, but never make a second field.
@@ -92,22 +92,20 @@ pub(super) fn infer_syntax_record_construct(
             ));
         }
     }
-    if ctx
-        .struct_schemes
-        .get(&name)
-        .is_some_and(|scheme| !scheme.generic_params.is_empty())
-    {
-        let arguments =
-            generic_struct::infer_field_arguments(expr, &name, locals, ctx, subst, errors);
-        return infer_generic_struct_construction(
-            &name,
+    if let Some(scheme) = generic_scheme(&name, ctx) {
+        let Some(arguments) =
+            generic_struct::infer_field_arguments(expr, &name, locals, ctx, subst, errors)
+        else {
+            return Type::Dynamic;
+        };
+        return scheme.infer(
             &expr.type_args,
+            expr.fields.iter().map(|field| field.key.as_str()),
             &arguments,
             ctx,
             subst,
             errors,
-        )
-        .unwrap_or(Type::Dynamic);
+        );
     }
     if let Some(known_fields) = ctx.struct_fields.get(&name) {
         let mut supplied = SuppliedFields::new(&name);
@@ -299,6 +297,21 @@ pub(super) fn infer_syntax_field_access(
         });
     }
     infer_field_on_type(receiver, field, ctx, errors, call)
+}
+
+/// A stored callback remains callable when an unrelated receiver exports
+/// a method of the same name. Dispatch, contextual typing and effect checks
+/// must all agree on which fields can be invoked.
+pub(super) fn callable_field_parameters(
+    record: Type,
+    field: &str,
+    ctx: &ExprInferContext,
+) -> Option<Vec<Type>> {
+    let ty = public_record_field(record, field, ctx)?;
+    match expand_type_aliases(&ty, ctx.aliases) {
+        Type::Function { params, .. } | Type::Callable { params, .. } => Some(params),
+        _ => None,
+    }
 }
 
 /// Looks up a public, required field of a concrete record passed to a host API.

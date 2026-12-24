@@ -426,7 +426,15 @@ pub(super) fn infer_syntax_receiver_method_call(
     {
         return Some(ty);
     }
-    if candidates.is_empty() {
+    if candidates.is_empty()
+        || (matching_receivers == 0
+            && construction::callable_field_parameters(
+                apply_subst(receiver_type, subst),
+                method,
+                ctx,
+            )
+            .is_some())
+    {
         return None;
     }
 

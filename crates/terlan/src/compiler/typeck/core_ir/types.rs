@@ -54,6 +54,19 @@ pub enum CoreType {
 }
 
 impl CoreType {
+    /// The failure exit of a protected call carries the VM's signed status.
+    /// It is independent of the success type, even if that type is unknown.
+    pub(crate) const FAILURE_STATUS: &'static Self = &Self::Int;
+
+    /// Both read-only inference and mutating specialization visit these arms.
+    pub(crate) fn try_subjects<C>(
+        success: C,
+        catches: C,
+        protected: Option<&Self>,
+    ) -> [(C, Option<&Self>); 2] {
+        [(success, protected), (catches, Some(Self::FAILURE_STATUS))]
+    }
+
     /// Runtime-produced failures always use the standard Error owner, even
     /// inside modules that omit its import or define a different Error.
     pub(crate) fn standard_result(value: Self) -> Self {

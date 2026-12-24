@@ -85,7 +85,12 @@ impl Signatures {
                 }
                 // A catch pattern receives the failure status. Cleanup is
                 // evaluated but never contributes to the selected result.
-                self.join_clauses(catch_clauses, Some(CoreType::Int), vars, &mut join);
+                self.join_clauses(
+                    catch_clauses,
+                    Some(CoreType::FAILURE_STATUS.clone()),
+                    vars,
+                    &mut join,
+                );
                 if let Some(after) = after_clause {
                     self.rewrite(&mut after.trigger, vars);
                     self.rewrite(&mut after.body, vars);

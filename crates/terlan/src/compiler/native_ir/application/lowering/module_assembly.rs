@@ -207,7 +207,7 @@ pub(super) fn assemble_native_module(
 pub(super) struct ApplicationFinalizationContext<'a> {
     pub(super) started: Instant,
     pub(super) atoms: &'a [String],
-    pub(super) call_profiles: &'a HashMap<usize, ComposedCallProfile>,
+    pub(super) contracts: super::CallContracts,
     pub(super) function_labels: &'a HashMap<usize, String>,
     pub(super) suspending_native: &'a HashSet<usize>,
     pub(super) suspending_targets: &'a [String],
@@ -221,7 +221,7 @@ pub(super) fn finalize_native_application(
     let ApplicationFinalizationContext {
         started,
         atoms,
-        call_profiles,
+        mut contracts,
         function_labels,
         suspending_native,
         suspending_targets,
@@ -256,28 +256,20 @@ pub(super) fn finalize_native_application(
             atoms: atoms.to_vec(),
         });
     }
-    let mut destination_capture_counts = call_profiles
-        .values()
-        .flat_map(|profile| {
-            profile
+    contracts
+        .destinations
+        .extend(modules.iter().flat_map(|module| {
+            module
                 .continuations
                 .iter()
                 .map(|continuation| (continuation.id, continuation.params.len()))
-        })
-        .collect::<HashMap<_, _>>();
-    destination_capture_counts.extend(modules.iter().flat_map(|module| {
-        module
-            .continuations
-            .iter()
-            .map(|continuation| (continuation.id, continuation.params.len()))
-    }));
+        }));
     for module in &modules {
         for function in &module.functions {
             super::super::super::call_composition::validate_call_then_contracts_with_destinations(
                 &function.body,
-                call_profiles,
+                &contracts,
                 function_labels,
-                &destination_capture_counts,
             )
             .map_err(|error| {
                 format!(
@@ -289,9 +281,8 @@ pub(super) fn finalize_native_application(
         for continuation in &module.continuations {
             super::super::super::call_composition::validate_call_then_contracts_with_destinations(
                 &continuation.body,
-                call_profiles,
+                &contracts,
                 function_labels,
-                &destination_capture_counts,
             )
             .map_err(|error| {
                 format!(

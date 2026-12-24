@@ -25,8 +25,7 @@ pub(in super::super) fn expr_calls_are_supported(
         return region.gates.iter().all(|gate| {
             expr_is_scalar(&gate.condition)
                     && gate.prefix.iter().all(|binding| {
-                        !expr_calls_suspending(&binding.value, suspending)
-                            && expr_calls_are_local(&binding.value, identities)
+                        calls_are_local_and_synchronous(&binding.value, identities, suspending)
                     })
                     && expr_is_native_control(&gate.bypass_resume)
                     // A gate bypass is the same surrounding continuation as
@@ -39,8 +38,7 @@ pub(in super::super) fn expr_calls_are_supported(
     }
     if let Some(region) = condition_yield_region(expr) {
         return region.prefix.iter().all(|binding| {
-            !expr_calls_suspending(&binding.value, suspending)
-                && expr_calls_are_local(&binding.value, identities)
+            calls_are_local_and_synchronous(&binding.value, identities, suspending)
         }) && expr_calls_are_supported(
             &region.resume,
             identities,
@@ -62,26 +60,21 @@ pub(in super::super) fn expr_calls_are_supported(
             type_args.is_empty()
                 && is_local
                 && (!suspending.contains(&identity) || tail_position)
-                && args.iter().all(|arg| {
-                    !expr_calls_suspending(arg, suspending) && expr_calls_are_local(arg, identities)
-                })
+                && args
+                    .iter()
+                    .all(|arg| calls_are_local_and_synchronous(arg, identities, suspending))
         }
         CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
-            args.iter().all(|arg| {
-                !expr_calls_suspending(arg, suspending) && expr_calls_are_local(arg, identities)
-            })
-        }
-        CoreExpr::RecordConstruct { fields, .. } => fields.iter().all(|field| {
-            !expr_calls_suspending(&field.value, suspending)
-                && expr_calls_are_local(&field.value, identities)
-        }),
+        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => args
+            .iter()
+            .all(|arg| calls_are_local_and_synchronous(arg, identities, suspending)),
+        CoreExpr::RecordConstruct { fields, .. } => fields
+            .iter()
+            .all(|field| calls_are_local_and_synchronous(&field.value, identities, suspending)),
         CoreExpr::RecordUpdate { base, fields, .. } => {
-            !expr_calls_suspending(base, suspending)
-                && expr_calls_are_local(base, identities)
+            calls_are_local_and_synchronous(base, identities, suspending)
                 && fields.iter().all(|field| {
-                    !expr_calls_suspending(&field.value, suspending)
-                        && expr_calls_are_local(&field.value, identities)
+                    calls_are_local_and_synchronous(&field.value, identities, suspending)
                 })
         }
         CoreExpr::UnaryOp { operand, .. } => {
@@ -92,13 +85,11 @@ pub(in super::super) fn expr_calls_are_supported(
         }
         CoreExpr::BinaryOp { left, right, .. } => {
             expr_calls_are_supported(left, identities, suspending, composable, false)
-                && !expr_calls_suspending(right, suspending)
-                && expr_calls_are_local(right, identities)
+                && calls_are_local_and_synchronous(right, identities, suspending)
         }
         CoreExpr::Let { bindings, body } => {
             bindings.iter().all(|binding| {
-                (!expr_calls_suspending(&binding.value, suspending)
-                    && expr_calls_are_local(&binding.value, identities))
+                (calls_are_local_and_synchronous(&binding.value, identities, suspending))
                     || (expr_is_native_control(&binding.value)
                         && expr_calls_are_supported(
                             &binding.value,

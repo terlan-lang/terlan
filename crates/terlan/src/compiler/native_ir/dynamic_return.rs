@@ -86,8 +86,9 @@ mod application;
 mod fields;
 pub(super) use fields::{
     boxed_field, carries_values, is_open_field, prepare_aggregate_result, prepare_field_storage,
-    prepare_mailbox_payload, prepare_mailbox_storage, prepare_nested_record_storage,
-    prepare_open_payload, prepare_record_storage, prepare_variant_fields, shared_scalar_storage,
+    prepare_mailbox_storage, prepare_nested_record_storage, prepare_open_payload,
+    prepare_record_storage, prepare_shared_payload, prepare_stored_arguments,
+    prepare_variant_fields, shared_scalar_storage,
 };
 mod numbers;
 pub(super) use application::{

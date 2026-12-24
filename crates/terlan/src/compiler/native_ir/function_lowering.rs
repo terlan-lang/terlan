@@ -4,7 +4,9 @@ use std::sync::Arc;
 use crate::terlan_syntax::span::Span;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreLetBinding, CorePattern, CoreType};
 
-use super::application_calls::{eager_argument_yield, expr_calls_are_local, expr_calls_suspending};
+use super::application_calls::{
+    calls_are_local_and_synchronous, eager_argument_yield, expr_calls_are_local, may_suspend,
+};
 use super::call_composition::{
     composed_call_region, has_uncomposed_suspending_call, suspending_call_count,
     ComposedCallProfile,
@@ -252,8 +254,7 @@ pub(super) fn lower_native_function_with_callables(
     let boundary_return_type = declared_return
         .filter(|_| !dynamic_return_contract)
         .or(inferred_dynamic_return.as_ref());
-    let has_suspension_context = expr_calls_suspending(&core_body, suspending_functions)
-        || contains_process_yield(&core_body);
+    let has_suspension_context = may_suspend(&core_body, suspending_functions);
     if has_suspension_context {
         super::static_callable::protect_suspending_scopes(&mut core_body, &param_names);
     }
@@ -497,102 +498,7 @@ mod contextual_construction;
 use contextual_construction::contextualize_tail_construction;
 
 pub(super) fn contains_process_yield(expr: &CoreExpr) -> bool {
-    if is_process_transition(expr) {
-        return true;
-    }
-    match expr {
-        CoreExpr::Call { args, .. }
-        | CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
-            args.iter().any(contains_process_yield)
-        }
-        CoreExpr::FunctionCall { callee, args } => {
-            contains_process_yield(callee) || args.iter().any(contains_process_yield)
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            items.iter().any(contains_process_yield)
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        } => contains_process_yield(head) || contains_process_yield(tail),
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .any(|field| contains_process_yield(&field.value)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .any(|field| contains_process_yield(&field.value))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            contains_process_yield(base)
-                || fields
-                    .iter()
-                    .any(|field| contains_process_yield(&field.value))
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            contains_process_yield(base)
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter().any(contains_process_yield) || contains_process_yield(record)
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            contains_process_yield(receiver) || args.iter().any(contains_process_yield)
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            contains_process_yield(expr)
-                || generators
-                    .iter()
-                    .any(|generator| contains_process_yield(&generator.source))
-                || guards.iter().any(contains_process_yield)
-        }
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            contains_process_yield(operand)
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            contains_process_yield(left) || contains_process_yield(right)
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| contains_process_yield(&binding.value))
-                || contains_process_yield(body)
-        }
-        CoreExpr::If { clauses } => clauses.iter().any(|clause| {
-            contains_process_yield(&clause.condition) || contains_process_yield(&clause.body)
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            contains_process_yield(scrutinee)
-                || clauses.iter().any(|clause| {
-                    clause.guard.as_ref().is_some_and(contains_process_yield)
-                        || contains_process_yield(&clause.body)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            contains_process_yield(body)
-                || of_clauses.iter().chain(catch_clauses).any(|clause| {
-                    clause.guard.as_ref().is_some_and(contains_process_yield)
-                        || contains_process_yield(&clause.body)
-                })
-                || after_clause.as_ref().is_some_and(|after| {
-                    contains_process_yield(&after.trigger) || contains_process_yield(&after.body)
-                })
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters.iter().any(contains_process_yield),
-        _ => false,
-    }
+    super::application_calls::any_evaluated(expr, &mut is_process_transition)
 }
 
 pub(super) fn is_scalar_candidate(

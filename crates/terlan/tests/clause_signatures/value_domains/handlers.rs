@@ -858,3 +858,100 @@ fn scoped_callback_protected_tuple() {
         "try Forward.suspend({flag, input}) {{_, value} -> callback(value) catch _ -> input}",
     );
 }
+
+#[test]
+fn catch_status_survives_specialization_and_suspension() {
+    super::run_domains(
+        r#"import std.vm.Process.
+divide(d: Int): Int -> let _wait = Process.yield_now(); 84 div d.
+copy_status[S](value: S): S -> value.
+accepts(code: Int): Bool -> code > 0.
+accepts(code: String): Bool -> false.
+recover[T](divisor: Int, success: T, failure: T): T ->
+    try divide(divisor) {
+        quotient -> success
+    catch
+        code -> if { accepts(copy_status(code)) -> failure; _ -> success }
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let divisor = if {{ flag -> 0; _ -> 2 }};
+    let actual = recover(divisor, a, b);
+    let expected = if {{ flag -> b; _ -> a }};
+    Domains.scalar{i}(actual) and actual == expected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn catch_guard_and_bound_status_have_independent_result_types() {
+    super::run_domains(
+        r#"copy_status[S](value: S): S -> value.
+"#,
+        |i| {
+            format!(
+                r#"let divisor = if {{ flag -> 0; _ -> 2 }};
+    let actual = try 84 div divisor {{
+        quotient -> a
+    catch
+        status where status > 0 -> if {{ copy_status(status) != 0 -> b; _ -> a }};
+        _ -> a
+    }};
+    let expected = if {{ flag -> b; _ -> a }};
+    Domains.scalar{i}(actual) and actual == expected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn catch_rejects_a_pattern_for_the_protected_result_type() {
+    for (pattern, found) in [("true", "Bool"), (r#"Atom["error"]"#, "error")] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("Invalid.terls"), format!(
+            "import std.core.Unit.\nrecover(d: Int): Bool -> try d == 1 {{ value -> value catch {pattern} -> false }}.\nassert(recover(1));\nUnit.\n"
+        )).unwrap();
+        let error = run(root, &["check", "Invalid.terls"], false);
+        assert!(error.contains("error[type_mismatch]"), "{error}");
+        for (label, expected) in [("expected:", "Int"), ("found:", found)] {
+            assert!(
+                error.lines().any(|line| line
+                    .split_once(label)
+                    .is_some_and(|(_, value)| value.trim() == expected)),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn local_call_visibility_returns_after_nested_callback_scopes() {
+    super::run_with_modules(
+        &[(
+            "Choices",
+            r#"module provider.Choices.
+import std.vm.Process.
+select[T](value: T): T -> let _wait = Process.yield_now(); value.
+pub choose[T](flag: Bool, a: T, b: T): T ->
+    let chosen = case flag {
+        true ->
+            let select = ((value: T) -> b);
+            let _inner = case a { select -> select };
+            select(a);
+        false -> select(a)
+    };
+    select(chosen).
+"#,
+        )],
+        "import provider.Choices.\n",
+        |i| {
+            format!(
+                r#"let result = Choices.choose(flag, a, b);
+    Domains.scalar{i}(result) and result == (if {{flag -> b; _ -> a}})"#
+            )
+        },
+    );
+}

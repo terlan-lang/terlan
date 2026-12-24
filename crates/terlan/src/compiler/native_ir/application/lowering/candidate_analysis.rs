@@ -11,7 +11,7 @@ pub(super) struct CandidateAnalysis {
 pub(super) fn analyze_candidates(
     candidates: &[Candidate<'_>],
     selected: &[bool],
-    candidate_resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
+    mut profile_dependencies: Vec<Vec<usize>>,
 ) -> CandidateAnalysis {
     let candidate_to_native = selected
         .iter()
@@ -48,26 +48,12 @@ pub(super) fn analyze_candidates(
         })
         .map(|(index, _)| index)
         .collect::<HashSet<_>>();
-    let mut internally_called = HashSet::new();
-    for (caller_index, caller) in candidates.iter().enumerate() {
-        if !selected[caller_index] {
-            continue;
-        }
-        let Some(body) = caller
-            .function
-            .clauses
-            .first()
-            .and_then(|clause| clause.body.core_expr.as_ref())
-        else {
-            continue;
-        };
-        dynamic_targets::walk_calls(body, &mut |function, args| {
-            if let Some(target) =
-                candidate_resolvers[&caller.core.module].get(&(function.to_string(), args.len()))
-            {
-                internally_called.insert(*target);
-            }
-        });
+    // Keep candidate identities for visibility and translate to native IDs
+    // exactly once. Selection ranks candidates in order, preserving sorting.
+    let mut internally_called = vec![false; candidates.len()];
+    for target in profile_dependencies.iter_mut().flatten() {
+        internally_called[*target] = true;
+        *target = candidate_to_native[target];
     }
     // A direct dynamic tail call that is reachable only as a public dispatch
     // boundary can forward the selected closure's opaque transition record to
@@ -80,7 +66,7 @@ pub(super) fn analyze_candidates(
         .filter(|(index, candidate)| {
             selected[*index]
                 && candidate.function.public
-                && !internally_called.contains(index)
+                && !internally_called[*index]
                 && candidate
                     .function
                     .clauses
@@ -90,35 +76,6 @@ pub(super) fn analyze_candidates(
         })
         .map(|(index, _)| index)
         .collect::<HashSet<_>>();
-    let profile_dependencies = candidates
-        .iter()
-        .enumerate()
-        .map(|(candidate_index, candidate)| {
-            if !selected[candidate_index] {
-                return Vec::new();
-            }
-            let mut dependencies = Vec::new();
-            if let Some(body) = candidate
-                .function
-                .clauses
-                .first()
-                .and_then(|clause| clause.body.core_expr.as_ref())
-            {
-                let resolver = &candidate_resolvers[&candidate.core.module];
-                dynamic_targets::walk_calls(body, &mut |function, args| {
-                    let identity = (function.to_string(), args.len());
-                    if let Some(target) = resolver.get(&identity) {
-                        if let Some(native) = candidate_to_native.get(target) {
-                            dependencies.push(*native);
-                        }
-                    }
-                });
-            }
-            dependencies.sort_unstable();
-            dependencies.dedup();
-            dependencies
-        })
-        .collect::<Vec<_>>();
     CandidateAnalysis {
         candidate_to_native,
         native_function_labels,

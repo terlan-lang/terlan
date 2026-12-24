@@ -52,7 +52,7 @@ impl CallableTemplates {
         if !payload.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
             return;
         }
-        dynamic_return::prepare_mailbox_payload(payload, |owner, args| {
+        dynamic_return::prepare_shared_payload(payload, |owner, args| {
             let name = (!owner.contains('.')).then(|| format!("{module}.{owner}"));
             if let Some(template) = self.nominal_types.get(name.as_deref().unwrap_or(owner)) {
                 if let CoreType::Struct { fields, .. } = &template.body {

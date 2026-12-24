@@ -227,3 +227,38 @@ pub check(): Bool ->
     invoke(3) == 10.
 "#]);
 }
+
+#[test]
+fn lifted_callbacks_retain_only_their_own_checked_subtree() {
+    let mut cores = super::super::source_constructor_test::checked_source_cores(&[r#"
+module sample.Callbacks.
+consume(read: () -> String): String -> read().
+pub collect(left: String, right: String): List[String] ->
+    [consume(() -> left), consume(() -> right), consume(() -> left)].
+"#]);
+    let original = cores[0].functions.len();
+    let owner = cores[0]
+        .functions
+        .iter()
+        .find(|f| f.name == "collect")
+        .unwrap();
+    let source = owner.source.clone();
+    assert!(!owner.clauses[0].body.children.is_empty());
+    lift_nested_closure_arguments(&mut cores).unwrap();
+    let factories = &cores[0].functions[original..];
+    assert_eq!(factories.len(), 3);
+    assert_ne!(factories[0].name, factories[2].name);
+    for (factory, capture) in factories.iter().zip(["left", "right", "left"]) {
+        assert_eq!(factory.source, source);
+        assert_eq!(factory.params.len(), 1);
+        assert_eq!(factory.params[0].name, capture);
+        assert_eq!(factory.params[0].core_ty, Some(CoreType::String));
+        assert!(
+            matches!(&factory.core_return_type, Some(CoreType::Arrow {params, return_type}) if params.is_empty() && **return_type == CoreType::String)
+        );
+        let body = &factory.clauses[0].body;
+        assert!(matches!(&body.core_expr, Some(CoreExpr::Lam { .. })));
+        assert!(body.children.is_empty());
+        assert!(body.checked_preservation_evidence.is_none());
+    }
+}

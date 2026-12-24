@@ -18,7 +18,7 @@ fn dynamic_call_retains_callee_and_earlier_arguments_before_a_suspending_argumen
         &body,
         &HashSet::from([("wait".into(), 0)]),
         &|name, _| name == "wait",
-        &HashSet::from(["$native_dynamic_arg_0".into()]),
+        &HashSet::from(["$native_dynamic_arg_0_0".into()]),
     )
     .unwrap();
     assert!(matches!(&region.target, CallTarget::Direct(name) if name == "wait"));
@@ -31,7 +31,7 @@ fn dynamic_call_retains_callee_and_earlier_arguments_before_a_suspending_argumen
     let CorePattern::Var(earlier) = &region.prefix[1].pattern else {
         panic!("argument capture")
     };
-    assert_ne!(callee, "$native_dynamic_arg_0");
+    assert_ne!(callee, "$native_dynamic_arg_0_0");
     assert_eq!(
         region.resume,
         CoreExpr::FunctionCall {

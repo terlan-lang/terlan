@@ -162,14 +162,11 @@ impl<'a> Scope<'a> {
     fn clauses(
         &self,
         clauses: &'a [CoreCaseClause],
-        value: Option<&'a CoreExpr>,
+        producer: Producer<'a>,
     ) -> Option<Invocation<'a>> {
         clauses.iter().find_map(|clause| {
             let mut arm = self.clone();
-            arm.bind(
-                &clause.pattern,
-                value.map_or(Producer::Parameter(None), Producer::Value),
-            );
+            arm.bind(&clause.pattern, producer);
             clause
                 .guard
                 .as_ref()
@@ -199,7 +196,7 @@ impl<'a> Scope<'a> {
                 CoreExpr::Let { bindings, body } => self.clone().sequence(bindings, body),
                 CoreExpr::Case { scrutinee, clauses } => self
                     .find(scrutinee)
-                    .or_else(|| self.clauses(clauses, Some(scrutinee))),
+                    .or_else(|| self.clauses(clauses, Producer::Value(scrutinee))),
                 CoreExpr::Try {
                     body,
                     of_clauses,
@@ -207,8 +204,13 @@ impl<'a> Scope<'a> {
                     after_clause,
                 } => self
                     .find(body)
-                    .or_else(|| self.clauses(of_clauses, Some(body)))
-                    .or_else(|| self.clauses(catch_clauses, None))
+                    .or_else(|| self.clauses(of_clauses, Producer::Value(body)))
+                    .or_else(|| {
+                        self.clauses(
+                            catch_clauses,
+                            Producer::Parameter(Some(CoreType::FAILURE_STATUS)),
+                        )
+                    })
                     .or_else(|| {
                         after_clause.as_ref().and_then(|after| {
                             self.find(&after.trigger).or_else(|| self.find(&after.body))

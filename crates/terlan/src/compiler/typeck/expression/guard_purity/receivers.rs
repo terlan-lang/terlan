@@ -91,13 +91,8 @@ pub(super) fn collect(
         if let Some(resolution) = resolution {
             calls.insert(call_site_id(expr), resolution);
         } else if trial_errors.is_empty()
-            && super::super::construction::public_record_field(receiver_type, method, ctx)
-                .is_some_and(|ty| {
-                    matches!(
-                        expand_type_aliases(&ty, ctx.aliases),
-                        Type::Function { .. } | Type::Callable { .. }
-                    )
-                })
+            && super::super::construction::callable_field_parameters(receiver_type, method, ctx)
+                .is_some()
         {
             calls.insert(call_site_id(expr), CallResolution::UnprovenCallback);
         }

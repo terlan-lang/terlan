@@ -70,7 +70,7 @@ pub(in crate::compiler::native_ir) fn lower(
             NativeExpr::Param(0),
         )?;
         let failed = add(
-            vec![NativeType::Int],
+            vec![super::FAILURE_STATUS_TYPE],
             vec!["$status".into()],
             NativeType::Unit,
             NativeExpr::Reraise(Box::new(NativeExpr::Param(0))),
@@ -88,7 +88,7 @@ pub(in crate::compiler::native_ir) fn lower(
         let propagate = add(
             parameters.to_vec(),
             names.to_vec(),
-            NativeType::Int,
+            super::FAILURE_STATUS_TYPE,
             cleanup(failed)?,
         )?;
         (cleanup(returned)?, Some(propagate))
@@ -114,7 +114,7 @@ pub(in crate::compiler::native_ir) fn lower(
     let catch = add(
         parameters.to_vec(),
         names.to_vec(),
-        NativeType::Int,
+        super::FAILURE_STATUS_TYPE,
         recovery,
     )?;
     Ok((

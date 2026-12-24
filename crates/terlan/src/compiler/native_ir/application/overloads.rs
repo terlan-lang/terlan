@@ -625,7 +625,9 @@ fn rewrite_expr(
             if of_clauses.is_empty() {
                 branch_types.push(protected.clone());
             }
-            for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
+            for (clauses, subject) in
+                CoreType::try_subjects(of_clauses, catch_clauses, protected.as_ref())
+            {
                 for clause in clauses {
                     let mut nested = environment.clone();
                     bind_local_pattern(
@@ -681,8 +683,6 @@ fn rewrite_expr(
             type_args,
             args,
         } => {
-            let arguments =
-                rewrite_items(args, current_module, environment, groups, returns, aliases)?;
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
             // A short spelling can be shared by multiple providers. A
             // constructor in the current module still identifies its own
@@ -698,6 +698,21 @@ fn rewrite_expr(
             } else {
                 identity
             };
+            if let Some(decl) = aliases.get(identity).filter(|d| {
+                !d.params.is_empty() && !d.opaque && matches!(d.body, CoreType::Struct { .. })
+            }) {
+                return callback_inputs::rewrite_record(
+                    identity,
+                    args.iter_mut().map(|value| (None, value)),
+                    decl,
+                    current_module,
+                    returns,
+                    aliases,
+                    |arg| rewrite_expr(arg, current_module, environment, groups, returns, aliases),
+                );
+            }
+            let arguments =
+                rewrite_items(args, current_module, environment, groups, returns, aliases)?;
             type_scoring::tagged_constructor(identity, type_args, &arguments, aliases)
                 .or_else(|| Some(CoreType::Named(identity.to_owned())))
         }
@@ -712,21 +727,17 @@ fn rewrite_expr(
                 }
                 return Ok(Some(CoreType::Named(name.clone())));
             };
-            let types = callback_inputs::rewrite_record(
-                fields,
+            return callback_inputs::rewrite_record(
+                name,
+                fields
+                    .iter_mut()
+                    .map(|field| (Some(field.key.as_str()), &mut field.value)),
                 decl,
                 current_module,
                 returns,
                 aliases,
                 rewrite,
-            )?;
-            let actuals = fields
-                .iter()
-                .map(|field| field.key.as_str())
-                .zip(types)
-                .collect::<Vec<_>>();
-            type_scoring::record_application(name, decl, &actuals, aliases)
-                .or_else(|| Some(CoreType::Named(name.clone())))
+            );
         }
         CoreExpr::TemplateInstantiate { fields, .. } => {
             rewrite_fields(

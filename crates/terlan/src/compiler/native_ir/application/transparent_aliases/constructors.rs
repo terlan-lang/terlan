@@ -227,3 +227,44 @@ pub(super) fn transparent_alias_constructor_tag(
         _ => None,
     }
 }
+
+pub(super) fn prepare_shared_record(
+    owner: &str,
+    args: &mut [CoreType],
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+) {
+    if let Some((_, alias)) = find_alias(owner, module, imports, aliases) {
+        if let CoreType::Struct { fields, .. } = &alias.body {
+            crate::compiler::native_ir::dynamic_return::prepare_record_storage(
+                fields,
+                &alias.params,
+                args,
+            );
+        }
+    }
+}
+
+pub(super) fn prepare_stored_callback(
+    value: &mut CoreExpr,
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+) {
+    if let CoreExpr::Lam {
+        parameter_types, ..
+    } = value
+    {
+        // A stored closure must accept the same shared layout as its
+        // enclosing record before specializing calls inside its body.
+        for ty in parameter_types.iter_mut().flatten() {
+            crate::compiler::native_ir::dynamic_return::prepare_shared_payload(
+                ty,
+                |owner, args| {
+                    prepare_shared_record(owner, args, module, imports, aliases);
+                },
+            );
+        }
+    }
+}

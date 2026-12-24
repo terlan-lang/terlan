@@ -30,13 +30,9 @@ fn restriction_preserves_known_pure_callback_targets() {
     assert_eq!(restricted[&signature].len(), 1);
     assert_eq!(restricted[&signature][0].export_id, 11);
     assert!(restricted[&signature][0].profile.continuations.is_empty());
-    validate_profiles(
-        &restricted,
-        Some(&HashSet::from([11])),
-        "test owner",
-        &HashMap::new(),
-    )
-    .expect("pure target remains an explicit closed-world target");
+    AvailableProfiles::new(&restricted)
+        .validate(Some(&HashSet::from([11])), "test owner", &HashMap::new())
+        .expect("pure target remains an explicit closed-world target");
 }
 
 #[test]
@@ -47,13 +43,13 @@ fn validation_rejects_an_unprofiled_closed_world_target() {
     };
     let profiles = HashMap::from([(signature, vec![target(11, "known")])]);
 
-    let error = validate_profiles(
-        &profiles,
-        Some(&HashSet::from([22])),
-        "test owner",
-        &HashMap::from([(22, "missing continuation".to_string())]),
-    )
-    .expect_err("missing target must fail closed");
+    let error = AvailableProfiles::new(&profiles)
+        .validate(
+            Some(&HashSet::from([22])),
+            "test owner",
+            &HashMap::from([(22, "missing continuation".to_string())]),
+        )
+        .expect_err("missing target must fail closed");
 
     let error = error.to_string();
     assert!(error.contains("closure targets [22]"));
@@ -222,4 +218,38 @@ fn sparse_resolvers_preserve_imports_and_lifted_callback_visibility() {
         "sample.Right"
     );
     assert!(!remaining.contains_key(&("sample.Left.named".into(), 0)));
+}
+
+#[test]
+fn shared_target_index_preserves_profiles_across_signatures_and_reports_all_gaps() {
+    let a = DynamicCallSignature {
+        parameters: vec![NativeType::Bool],
+        result: NativeType::Bool,
+    };
+    let b = DynamicCallSignature {
+        parameters: vec![NativeType::Float],
+        result: NativeType::Float,
+    };
+    let profiles = HashMap::from([
+        (a, vec![target(11, "first")]),
+        (b, vec![target(33, "third")]),
+    ]);
+    let known = AvailableProfiles::new(&profiles);
+    known
+        .validate(
+            Some(&HashSet::from([33, 11])),
+            "test owner",
+            &HashMap::new(),
+        )
+        .unwrap();
+    let error = known
+        .validate(
+            Some(&HashSet::from([44, 33, 22])),
+            "next owner",
+            &HashMap::new(),
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("closure targets [22, 44]"));
+    assert!(error.contains(r#"available targets [(11, "first"), (33, "third")]"#));
 }

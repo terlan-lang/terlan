@@ -42,18 +42,10 @@ pub(super) fn validate_profiles(
     started: Instant,
     call_profiles: &HashMap<usize, ComposedCallProfile>,
     native_function_labels: &HashMap<usize, String>,
+    contracts: &CallContracts,
 ) -> super::super::super::NativeIrResult<()> {
     let mut profile_owners = call_profiles.keys().copied().collect::<Vec<_>>();
     profile_owners.sort_unstable();
-    let profile_destination_capture_counts = call_profiles
-        .values()
-        .flat_map(|profile| {
-            profile
-                .continuations
-                .iter()
-                .map(|continuation| (continuation.id, continuation.params.len()))
-        })
-        .collect::<HashMap<_, _>>();
     let mut validated_profile_continuations = HashSet::new();
     trace_native_aot(
         started,
@@ -68,9 +60,8 @@ pub(super) fn validate_profiles(
             }
             super::super::super::call_composition::validate_call_then_contracts_with_destinations(
                 &continuation.body,
-                call_profiles,
+                contracts,
                 native_function_labels,
-                &profile_destination_capture_counts,
             )
             .map_err(|error| {
                 let owner = native_function_labels

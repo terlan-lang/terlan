@@ -552,16 +552,30 @@ fn interface_bundle_snapshot_matches_disk_and_refreshes_on_next_compile() {
         inputs.load_bundle(root);
         std::sync::Arc::new(inputs)
     };
-    let read = |session: Option<&LinkInterfaces>| {
-        let map = load_adjacent_and_cached_interfaces("unused/Caller.terl", Some(root), session);
+    let consumer = crate::terlan_syntax::parse_module_as_syntax_output(
+        "import fixture.Base. module fixture.Caller. pub read(value: Base): Base -> value.",
+    )
+    .unwrap();
+    let read = |session: Option<&mut LinkInterfaces>| {
+        let map = load_module_interfaces("unused/Caller.terl", Some(root), &consumer, session);
         map["fixture.Base"].to_terlan_interface_text()
     };
     publish("first");
+    let other = crate::terlan_syntax::parse_module_as_syntax_output(
+        "module fixture.Other. pub struct Other { label: String }.",
+    )
+    .unwrap();
+    crate::commands::interface_cache::publish_fixture(
+        root.join("fixture.Other.typi"),
+        syntax_module_output_to_interface(&other).to_terlan_interface_text(),
+    )
+    .unwrap();
     let prior = snapshot();
     let original = read(None);
     let mut worker = LinkInterfaces::default();
     worker.with_frontier(&prior, |session| {
         assert_eq!(read(Some(session)), original);
+        assert_eq!(prior.bundle_copies(), 1);
         publish("second");
         assert_eq!(read(Some(session)), original);
         assert_ne!(read(None), original);
@@ -570,4 +584,75 @@ fn interface_bundle_snapshot_matches_disk_and_refreshes_on_next_compile() {
         assert_eq!(read(Some(session)), read(None));
         assert_ne!(read(Some(session)), original);
     });
+}
+
+/// Cached and adjacent rows compete by richness. An actual source declaration
+/// still overrides either row, even if its public surface is smaller.
+#[test]
+fn frontier_selects_only_reachable_rows_with_disk_precedence() {
+    let temp = tempfile::tempdir().unwrap();
+    let cache = temp.path().join("cache");
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::create_dir_all(project.join("fixture")).unwrap();
+    let publish = |dir: &Path, name: &str, body: &str| {
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(&format!(
+            "module fixture.{name}. {body}"
+        ))
+        .unwrap();
+        crate::commands::interface_cache::publish_fixture(
+            dir.join(format!("fixture.{name}.typi")),
+            syntax_module_output_to_interface(&syntax).to_terlan_interface_text(),
+        )
+        .unwrap();
+    };
+    for name in ["Tie", "Rich", "Source", "Sibling", "Unused"] {
+        publish(
+            &cache,
+            name,
+            "pub first(): Int -> 1. pub second(): Bool -> true.",
+        );
+    }
+    publish(
+        &project,
+        "Tie",
+        "pub adjacent(): Int -> 1. pub other(): Bool -> true.",
+    );
+    publish(&project, "Rich", "pub poorer(): Int -> 0.");
+    std::fs::write(
+        project.join("fixture/Source.terl"),
+        "module fixture.Source. pub fresh(): Bool -> true.",
+    )
+    .unwrap();
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+        "import fixture.Tie. import fixture.Rich. import fixture.Source. module fixture.Reader. pub value(): Int -> 1."
+    ).unwrap();
+    let path = project.join("Reader.terl");
+    let mut inputs = FrontierInputs::default();
+    inputs.load_bundle(&cache);
+    let inputs = Arc::new(inputs);
+    let mut worker = LinkInterfaces::for_directory(std::iter::once("fixture.Sibling".to_owned()));
+    let read = |session: &mut LinkInterfaces| {
+        load_module_interfaces(
+            &path.to_string_lossy(),
+            Some(&cache),
+            &syntax,
+            Some(session),
+        )
+    };
+    let reference = read(&mut worker);
+    let actual = worker.with_frontier(&inputs, read);
+    assert_eq!(actual, reference);
+    for (name, function) in [
+        ("Tie", "adjacent"),
+        ("Rich", "second"),
+        ("Source", "fresh"),
+        ("Sibling", "first"),
+    ] {
+        assert!(actual[&format!("fixture.{name}")]
+            .functions
+            .contains_key(&(function.to_owned(), 0)));
+    }
+    assert!(!actual.contains_key("fixture.Unused"));
+    assert_eq!(inputs.bundle_copies(), 2);
 }

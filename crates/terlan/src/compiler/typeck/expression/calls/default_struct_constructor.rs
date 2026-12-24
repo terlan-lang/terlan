@@ -56,21 +56,16 @@ pub(super) fn infer_default_struct_constructor_call(
         ));
         return Some(Type::Dynamic);
     }
-    let named_arguments = arg_types
-        .iter()
-        .zip(arg_names)
-        .filter_map(|(ty, name)| name.as_ref().map(|name| (name.clone(), ty.clone())))
-        .collect::<Vec<_>>();
-    if named_arguments.len() == arg_types.len() {
-        if let Some(inferred) = infer_generic_struct_construction(
-            function_name,
-            type_args,
-            &named_arguments,
-            ctx,
-            subst,
-            errors,
-        ) {
-            return Some(inferred);
+    if arg_names.len() == arg_types.len() && arg_names.iter().all(Option::is_some) {
+        if let Some(scheme) = construction::generic_scheme(function_name, ctx) {
+            return Some(scheme.infer(
+                type_args,
+                arg_names.iter().filter_map(Option::as_deref),
+                arg_types,
+                ctx,
+                subst,
+                errors,
+            ));
         }
     }
     let mut supplied = construction::SuppliedFields::new(function_name);

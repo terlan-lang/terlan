@@ -62,79 +62,107 @@ pub(super) fn rewrite(
     };
     rewrite_arguments(
         args.iter_mut().collect(),
-        signature,
+        Contracts::Call(signature),
         module,
         returns,
         aliases,
         rewrite,
     )
+    .map(|(types, _)| types)
 }
 
-/// Physical initializers can spell fields in a different order than their
-/// declarations. Match the signature by name and retain expression order.
-pub(super) fn rewrite_record(
-    fields: &mut [crate::terlan_typeck::CoreRecordExprField],
+/// Named constructor arguments have already been put in declaration order.
+/// Raw fields still have their keys. Reuse the substitutions that supplied
+/// callback inputs for the result instead of unifying every field twice.
+pub(super) fn rewrite_record<'a>(
+    name: &str,
+    fields: impl ExactSizeIterator<Item = (Option<&'a str>, &'a mut CoreExpr)>,
     decl: &AliasBody,
     module: &str,
     returns: &CallableSignatures,
     aliases: &AliasBodies,
     mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
-) -> Result<Vec<Option<CoreType>>, String> {
-    let signature = match &decl.body {
-        CoreType::Struct {
+) -> Result<Option<CoreType>, String> {
+    let mut params = Vec::with_capacity(fields.len());
+    let mut args = Vec::with_capacity(fields.len());
+    for (index, (key, value)) in fields.enumerate() {
+        if let CoreType::Struct {
             fields: declared, ..
-        } if fields.iter().any(|f| {
-            matches!(
-                f.value,
-                CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. }
-            )
-        }) =>
+        } = &decl.body
         {
-            fields
-                .iter()
-                .map(|f| {
-                    declared
-                        .iter()
-                        .find(|d| d.name == f.key)
-                        .map(|d| d.ty.clone())
-                })
-                .collect::<Option<Vec<_>>>()
+            let field = match key {
+                Some(key) => declared.iter().find(|f| f.name == key),
+                None => declared.get(index),
+            };
+            if let Some(field) = field {
+                params.push(&field.ty);
+            }
         }
-        _ => None,
-    };
-    let Some(params) = signature else {
-        return fields.iter_mut().map(|f| rewrite(&mut f.value)).collect();
-    };
-    rewrite_arguments(
-        fields.iter_mut().map(|f| &mut f.value).collect(),
-        Signature {
-            params: &params,
-            generics: &decl.params,
-            declaration: None,
-        },
+        args.push(value);
+    }
+    let fallback = || CoreType::Named(name.to_owned());
+    if params.len() != args.len() {
+        for arg in args {
+            rewrite(arg)?;
+        }
+        return Ok(Some(fallback()));
+    }
+    let (_, bindings) = rewrite_arguments(
+        args,
+        Contracts::Record { params, decl },
         module,
         returns,
         aliases,
         rewrite,
-    )
+    )?;
+    let inferred = bindings.and_then(|mut values| {
+        decl.params
+            .iter()
+            .map(|p| values.remove(p))
+            .collect::<Option<Vec<_>>>()
+    });
+    Ok(Some(inferred.map_or_else(fallback, |args| {
+        CoreType::Apply {
+            constructor: name.to_owned(),
+            args,
+        }
+    })))
+}
+
+type CheckedArguments = (Vec<Option<CoreType>>, Option<HashMap<String, CoreType>>);
+
+/// Borrow declaration types throughout the pass, even when source fields
+/// appear in a different order. A record also needs the final substitution.
+enum Contracts<'a> {
+    Call(Signature<'a>),
+    Record {
+        params: Vec<&'a CoreType>,
+        decl: &'a AliasBody,
+    },
 }
 
 fn rewrite_arguments(
     mut args: Vec<&mut CoreExpr>,
-    Signature {
-        params,
-        generics,
-        declaration,
-    }: Signature<'_>,
+    contracts: Contracts<'_>,
     module: &str,
     returns: &CallableSignatures,
     aliases: &AliasBodies,
     mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
-) -> Result<Vec<Option<CoreType>>, String> {
+) -> Result<CheckedArguments, String> {
+    let parameter = |index: usize| match &contracts {
+        Contracts::Call(signature) => &signature.params[index],
+        Contracts::Record { params, .. } => params[index],
+    };
+    let (generics, declaration) = match &contracts {
+        Contracts::Call(signature) => (signature.generics, signature.declaration),
+        Contracts::Record { decl, .. } => (decl.params.as_slice(), None),
+    };
+    let record = matches!(&contracts, Contracts::Record { .. });
     let mut types = vec![None; args.len()];
     let mut callbacks = Vec::new();
     let mut evidence = Some(HashMap::new());
-    for (i, (arg, param)) in args.iter_mut().zip(params).enumerate() {
+    for (i, arg) in args.iter_mut().enumerate() {
+        let param = parameter(i);
         if matches!(
             arg,
             CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. } | CoreExpr::Var(_)
@@ -145,7 +173,7 @@ fn rewrite_arguments(
         }
         types[i] = rewrite(arg)?;
         if let (Some(values), Some(actual)) = (&mut evidence, &types[i]) {
-            if contains_generic_parameter(param, generics)
+            if (record || contains_generic_parameter(param, generics))
                 && type_scoring::infer_argument(param, actual, generics, values, aliases).is_err()
             {
                 evidence = None;
@@ -162,8 +190,12 @@ fn rewrite_arguments(
         let ready = evidence.as_ref().and_then(|values| {
             use crate::compiler::native_ir::generic_specialization::ready_callback;
             let resolved = |slots: &[usize], bindings: &HashMap<String, CoreType>| {
-                let (slot, CoreType::Arrow { params, .. }) =
-                    ready_callback(slots.iter().copied(), |i| params.get(i), generics, bindings)?
+                let (slot, CoreType::Arrow { params, .. }) = ready_callback(
+                    slots.iter().copied(),
+                    |i| Some(parameter(i)),
+                    generics,
+                    bindings,
+                )?
                 else {
                     return None;
                 };
@@ -171,7 +203,7 @@ fn rewrite_arguments(
             };
             resolved(&callbacks, values).or_else(|| {
                 callbacks.iter().copied().enumerate().find_map(|(slot, i)| {
-                    let arrow = invocation(&params[i]);
+                    let arrow = invocation(parameter(i));
                     let CoreType::Arrow {
                         params,
                         return_type,
@@ -187,9 +219,27 @@ fn rewrite_arguments(
                             args[i],
                             params,
                             return_type,
-                            Option::is_none,
+                            // The checker can already have solved a shared input
+                            // from this very result, erasing a transparent alias
+                            // or a String inside a tuple. Probe independently,
+                            // then require agreement before restoring its spelling.
+                            |_| true,
                             |probe| rewrite(probe).ok().flatten(),
                         )?;
+                    if let CoreExpr::Lam {
+                        parameter_types, ..
+                    } = &*args[i]
+                    {
+                        for (domain, input) in params.iter().zip(parameter_types) {
+                            if domain == return_type.as_ref()
+                                && input.as_ref().is_some_and(|ty| {
+                                    !type_scoring::same_checked_input(ty, &result, aliases)
+                                })
+                            {
+                                return None;
+                            }
+                        }
+                    }
                     let mut inferred = values.clone();
                     type_scoring::infer_argument(
                         return_type,
@@ -219,7 +269,8 @@ fn rewrite_arguments(
                 parameter_types.resize_with(domains.len(), || None);
                 for (ty, domain) in parameter_types.iter_mut().zip(domains) {
                     if ty.as_ref().is_none_or(|current| {
-                        current != domain && checked_shape(current) == checked_shape(domain)
+                        current != domain
+                            && type_scoring::same_checked_input(current, domain, aliases)
                     }) {
                         *ty = Some(domain.clone());
                     }
@@ -234,9 +285,9 @@ fn rewrite_arguments(
                 }
             }
         }
-        if !callbacks.is_empty() {
+        if record || !callbacks.is_empty() {
             if let (Some(values), Some(actual)) = (&mut evidence, &types[i]) {
-                let expected = invocation(&params[i]);
+                let expected = invocation(parameter(i));
                 if type_scoring::infer_argument(&expected, actual, generics, values, aliases)
                     .is_err()
                 {
@@ -245,7 +296,7 @@ fn rewrite_arguments(
             }
         }
     }
-    Ok(types)
+    Ok((types, evidence))
 }
 
 fn resolve_named(

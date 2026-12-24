@@ -206,7 +206,7 @@ fn core_expr_type_impl(
             }
             join_clauses(
                 &mut result,
-                Some(CoreType::Int),
+                Some(CoreType::FAILURE_STATUS.clone()),
                 catch_clauses,
                 types,
                 functions,

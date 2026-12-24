@@ -761,28 +761,8 @@ pub(super) fn specialize_expr(
             Some(call.return_type.clone())
         }
         CoreExpr::Let { bindings, body } => {
-            specialize_collection_new_bindings(bindings, body, variables, functions, module);
-            let mut variables = variables.clone();
-            let mut binding_index = 0;
-            while binding_index < bindings.len() {
-                let unit_result_pattern = functionalize_collection_receiver_binding(
-                    &mut bindings[binding_index],
-                    &variables,
-                );
-                let binding = &mut bindings[binding_index];
-                let ty = specialize_expr(&mut binding.value, &variables, functions, module);
-                replace_binding_type(&binding.pattern, ty.as_ref(), &mut variables);
-                if let Some(pattern) = unit_result_pattern {
-                    bindings.insert(
-                        binding_index + 1,
-                        CoreLetBinding {
-                            pattern,
-                            value: CoreExpr::Atom("Unit".to_string()),
-                        },
-                    );
-                }
-                binding_index += 1;
-            }
+            let variables =
+                specialize_collection_new_bindings(bindings, body, variables, functions, module);
             specialize_expr(body, &variables, functions, module)
         }
         CoreExpr::Case { .. } => cases::specialize(expr, variables, functions, module),

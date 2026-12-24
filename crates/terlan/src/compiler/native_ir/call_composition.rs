@@ -7,20 +7,21 @@ use crate::terlan_syntax::span::Span;
 use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreType};
 
 use super::{
-    contains_process_yield, expr_calls_suspending, free_variables, is_process_transition,
-    NativeContinuation, NativeExpr, NativeType,
+    free_variables, is_process_transition, may_suspend, NativeContinuation, NativeExpr, NativeType,
 };
 
 mod analysis;
 mod contracts;
 mod region;
+mod tail_entries;
+use tail_entries::TailEntries;
 
 pub(super) use analysis::*;
 #[cfg(test)]
 pub(super) use contracts::validate_call_then_contracts;
 pub(super) use contracts::{
     close_call_contracts, refresh_recursive_call_contracts,
-    validate_call_then_contracts_with_destinations,
+    validate_call_then_contracts_with_destinations, CallContracts,
 };
 pub(super) use region::composed_call_region;
 
@@ -34,158 +35,19 @@ pub(super) fn suspending_call_count(
     expr: &CoreExpr,
     suspending: &HashSet<(String, usize)>,
 ) -> usize {
-    let own = match expr {
-        CoreExpr::Call { function, args, .. } => {
-            usize::from(suspending.contains(&(function.clone(), args.len())))
-        }
-        CoreExpr::FunctionCall { .. } => 1,
-        _ => 0,
-    };
-    own + match expr {
-        CoreExpr::Call { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => args
-            .iter()
-            .map(|arg| suspending_call_count(arg, suspending))
-            .sum(),
-        CoreExpr::FunctionCall { callee, args } => {
-            suspending_call_count(callee, suspending)
-                + args
-                    .iter()
-                    .map(|arg| suspending_call_count(arg, suspending))
-                    .sum::<usize>()
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter()
-            .map(|item| suspending_call_count(item, suspending))
-            .sum(),
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        } => suspending_call_count(head, suspending) + suspending_call_count(tail, suspending),
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .map(|field| suspending_call_count(&field.value, suspending))
-            .sum(),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .map(|field| suspending_call_count(&field.value, suspending))
-                .sum()
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            suspending_call_count(base, suspending)
-                + fields
-                    .iter()
-                    .map(|field| suspending_call_count(&field.value, suspending))
-                    .sum::<usize>()
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            suspending_call_count(base, suspending)
-        }
-        CoreExpr::RemoteCall { args, .. } => args
-            .iter()
-            .map(|arg| suspending_call_count(arg, suspending))
-            .sum(),
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            suspending_call_count(receiver, suspending)
-                + args
-                    .iter()
-                    .map(|arg| suspending_call_count(arg, suspending))
-                    .sum::<usize>()
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter()
-                .map(|arg| suspending_call_count(arg, suspending))
-                .sum::<usize>()
-                + suspending_call_count(record, suspending)
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            suspending_call_count(expr, suspending)
-                + generators
-                    .iter()
-                    .map(|generator| suspending_call_count(&generator.source, suspending))
-                    .sum::<usize>()
-                + guards
-                    .iter()
-                    .map(|guard| suspending_call_count(guard, suspending))
-                    .sum::<usize>()
-        }
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            suspending_call_count(operand, suspending)
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            suspending_call_count(left, suspending) + suspending_call_count(right, suspending)
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .map(|binding| suspending_call_count(&binding.value, suspending))
-                .sum::<usize>()
-                + suspending_call_count(body, suspending)
-        }
-        CoreExpr::If { clauses } => clauses
-            .iter()
-            .map(|clause| {
-                suspending_call_count(&clause.condition, suspending)
-                    + suspending_call_count(&clause.body, suspending)
-            })
-            .sum(),
-        CoreExpr::Case { scrutinee, clauses } => {
-            suspending_call_count(scrutinee, suspending)
-                + clauses
-                    .iter()
-                    .map(|clause| {
-                        clause
-                            .guard
-                            .as_ref()
-                            .map_or(0, |guard| suspending_call_count(guard, suspending))
-                            + suspending_call_count(&clause.body, suspending)
-                    })
-                    .sum::<usize>()
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            suspending_call_count(body, suspending)
-                + of_clauses
-                    .iter()
-                    .chain(catch_clauses)
-                    .map(|clause| {
-                        clause
-                            .guard
-                            .as_ref()
-                            .map_or(0, |guard| suspending_call_count(guard, suspending))
-                            + suspending_call_count(&clause.body, suspending)
-                    })
-                    .sum::<usize>()
-                + after_clause.as_ref().map_or(0, |after| {
-                    suspending_call_count(&after.trigger, suspending)
-                        + suspending_call_count(&after.body, suspending)
-                })
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .map(|parameter| suspending_call_count(parameter, suspending))
-            .sum(),
-        _ => 0,
-    }
+    let mut count = 0;
+    super::application_calls::any_evaluated(expr, &mut |node| {
+        count += usize::from(super::application_calls::suspending_call(node, suspending));
+        false
+    });
+    count
 }
 
 #[derive(Clone, Eq, PartialEq)]
 pub(super) struct ComposedCallProfile {
     pub(super) continuations: Arc<Vec<ComposedContinuationProfile>>,
     pub(super) entries: Arc<Vec<u64>>,
-    pub(super) tail_entries: Arc<HashMap<usize, Vec<(u64, usize)>>>,
+    pub(super) tail_entries: Arc<TailEntries>,
 }
 
 /// The bounded ABI metadata needed to call a shared continuation body.
@@ -253,34 +115,6 @@ pub(super) struct CallGate {
     pub(super) bypass_resume: CoreExpr,
 }
 
-fn unique_prefix_name(
-    base: &str,
-    region: &CallRegion,
-    extra: &[CoreLetBinding],
-    reserved: &HashSet<String>,
-) -> String {
-    let mut used = free_variables(&region.resume);
-    for gate in &region.gates {
-        used.extend(free_variables(&gate.condition));
-        used.extend(free_variables(&gate.bypass_resume));
-    }
-    used.extend(reserved.iter().cloned());
-    used.extend(
-        region
-            .prefix
-            .iter()
-            .chain(extra)
-            .filter_map(|binding| match &binding.pattern {
-                CorePattern::Var(name) => Some(name.clone()),
-                _ => None,
-            }),
-    );
-    (0usize..)
-        .map(|index| format!("{base}_{index}"))
-        .find(|name| !used.contains(name))
-        .expect("generated prefix name space is unbounded")
-}
-
 fn unconditional_true_prefix(
     expr: &CoreExpr,
     suspending: &HashSet<(String, usize)>,
@@ -290,8 +124,7 @@ fn unconditional_true_prefix(
         CoreExpr::Let { bindings, body }
             if bindings.iter().all(|binding| {
                 matches!(binding.pattern, CorePattern::Var(_))
-                    && !expr_calls_suspending(&binding.value, suspending)
-                    && !contains_process_yield(&binding.value)
+                    && !may_suspend(&binding.value, suspending)
             }) =>
         {
             let mut prefix = bindings.clone();
@@ -307,10 +140,42 @@ pub(super) fn is_composable_suspending_body(
     suspending: &HashSet<(String, usize)>,
     composable: &HashSet<(String, usize)>,
 ) -> bool {
-    let continuation_count =
-        process_yield_count(body).saturating_add(suspending_call_count(body, suspending));
-    (1..=MAX_COMPOSED_CALL_CONTINUATIONS).contains(&continuation_count)
-        && suspending_calls_are_composable(body, suspending, composable)
+    let summary = composition(body, suspending, composable);
+    summary.closed && (1..=MAX_COMPOSED_CALL_CONTINUATIONS).contains(&summary.continuations)
+}
+
+struct Composition {
+    continuations: usize,
+    closed: bool,
+}
+
+/// Count transitions and check each direct target in one pass. An indirect
+/// call contributes a continuation. Its targets are validated from profiles.
+fn composition(
+    body: &CoreExpr,
+    suspending: &HashSet<(String, usize)>,
+    composable: &HashSet<(String, usize)>,
+) -> Composition {
+    let mut summary = Composition {
+        continuations: 0,
+        closed: true,
+    };
+    super::application_calls::any_evaluated(body, &mut |node| {
+        summary.continuations += usize::from(is_process_transition(node));
+        match node {
+            CoreExpr::Call { function, args, .. } if !suspending.is_empty() => {
+                let identity = (function.clone(), args.len());
+                if suspending.contains(&identity) {
+                    summary.continuations += 1;
+                    summary.closed &= composable.contains(&identity);
+                }
+            }
+            CoreExpr::FunctionCall { .. } => summary.continuations += 1,
+            _ => {}
+        }
+        false
+    });
+    summary
 }
 
 pub(super) fn composable_suspension_gap_reason(
@@ -318,8 +183,10 @@ pub(super) fn composable_suspension_gap_reason(
     suspending: &HashSet<(String, usize)>,
     composable: &HashSet<(String, usize)>,
 ) -> String {
-    let continuation_count =
-        process_yield_count(body).saturating_add(suspending_call_count(body, suspending));
+    let Composition {
+        continuations: continuation_count,
+        closed,
+    } = composition(body, suspending, composable);
     if continuation_count == 0 {
         return "suspension reachability and continuation counting disagree: no continuation-producing expression was counted".to_string();
     }
@@ -328,7 +195,7 @@ pub(super) fn composable_suspension_gap_reason(
             "candidate requires {continuation_count} continuation records; maximum is {MAX_COMPOSED_CALL_CONTINUATIONS}"
         );
     }
-    if !suspending_calls_are_composable(body, suspending, composable) {
+    if !closed {
         return "candidate reaches a suspension target outside the closed composable set"
             .to_string();
     }
@@ -336,137 +203,12 @@ pub(super) fn composable_suspension_gap_reason(
         .to_string()
 }
 
-fn suspending_calls_are_composable(
-    expr: &CoreExpr,
-    suspending: &HashSet<(String, usize)>,
-    composable: &HashSet<(String, usize)>,
-) -> bool {
-    if let CoreExpr::Call { function, args, .. } = expr {
-        let identity = (function.clone(), args.len());
-        if suspending.contains(&identity) && !composable.contains(&identity) {
-            return false;
-        }
-    }
-    match expr {
-        CoreExpr::Call { args, .. }
-        | CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => args
-            .iter()
-            .all(|arg| suspending_calls_are_composable(arg, suspending, composable)),
-        CoreExpr::FunctionCall { callee, args } => {
-            suspending_calls_are_composable(callee, suspending, composable)
-                && args
-                    .iter()
-                    .all(|arg| suspending_calls_are_composable(arg, suspending, composable))
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => items
-            .iter()
-            .all(|item| suspending_calls_are_composable(item, suspending, composable)),
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        } => {
-            suspending_calls_are_composable(head, suspending, composable)
-                && suspending_calls_are_composable(tail, suspending, composable)
-        }
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .all(|field| suspending_calls_are_composable(&field.value, suspending, composable)),
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            fields
-                .iter()
-                .all(|field| suspending_calls_are_composable(&field.value, suspending, composable))
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            suspending_calls_are_composable(base, suspending, composable)
-                && fields.iter().all(|field| {
-                    suspending_calls_are_composable(&field.value, suspending, composable)
-                })
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            suspending_calls_are_composable(receiver, suspending, composable)
-                && args
-                    .iter()
-                    .all(|arg| suspending_calls_are_composable(arg, suspending, composable))
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter()
-                .all(|arg| suspending_calls_are_composable(arg, suspending, composable))
-                && suspending_calls_are_composable(record, suspending, composable)
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            suspending_calls_are_composable(expr, suspending, composable)
-                && generators.iter().all(|generator| {
-                    suspending_calls_are_composable(&generator.source, suspending, composable)
-                })
-                && guards
-                    .iter()
-                    .all(|guard| suspending_calls_are_composable(guard, suspending, composable))
-        }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            suspending_calls_are_composable(base, suspending, composable)
-        }
-        CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
-            suspending_calls_are_composable(operand, suspending, composable)
-        }
-        CoreExpr::BinaryOp { left, right, .. } => {
-            suspending_calls_are_composable(left, suspending, composable)
-                && suspending_calls_are_composable(right, suspending, composable)
-        }
-        CoreExpr::Let { bindings, body } => {
-            bindings.iter().all(|binding| {
-                suspending_calls_are_composable(&binding.value, suspending, composable)
-            }) && suspending_calls_are_composable(body, suspending, composable)
-        }
-        CoreExpr::If { clauses } => clauses.iter().all(|clause| {
-            suspending_calls_are_composable(&clause.condition, suspending, composable)
-                && suspending_calls_are_composable(&clause.body, suspending, composable)
-        }),
-        CoreExpr::Case { scrutinee, clauses } => {
-            suspending_calls_are_composable(scrutinee, suspending, composable)
-                && clauses.iter().all(|clause| {
-                    clause.guard.as_ref().is_none_or(|guard| {
-                        suspending_calls_are_composable(guard, suspending, composable)
-                    }) && suspending_calls_are_composable(&clause.body, suspending, composable)
-                })
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            suspending_calls_are_composable(body, suspending, composable)
-                && of_clauses.iter().chain(catch_clauses).all(|clause| {
-                    clause.guard.as_ref().is_none_or(|guard| {
-                        suspending_calls_are_composable(guard, suspending, composable)
-                    }) && suspending_calls_are_composable(&clause.body, suspending, composable)
-                })
-                && after_clause.as_ref().is_none_or(|after| {
-                    suspending_calls_are_composable(&after.trigger, suspending, composable)
-                        && suspending_calls_are_composable(&after.body, suspending, composable)
-                })
-        }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .all(|parameter| suspending_calls_are_composable(parameter, suspending, composable)),
-        _ => true,
-    }
-}
-
 impl ComposedCallProfile {
     pub(super) fn pure() -> Self {
         Self {
             continuations: Arc::new(Vec::new()),
             entries: Arc::new(Vec::new()),
-            tail_entries: Arc::new(HashMap::new()),
+            tail_entries: Arc::default(),
         }
     }
 
@@ -540,7 +282,7 @@ impl ComposedCallProfile {
         Self {
             entries: Arc::new(reductions.iter().map(|(id, _)| *id).collect()),
             continuations: Arc::new(continuations),
-            tail_entries: Arc::new(HashMap::new()),
+            tail_entries: Arc::default(),
         }
     }
 
@@ -577,77 +319,50 @@ impl ComposedCallProfile {
         terminal_profiles: &HashMap<usize, ComposedCallProfile>,
         dynamic: Option<&DynamicCallProfiles>,
     ) -> super::NativeIrResult<Self> {
-        let mut continuation_pool = continuations.to_vec();
-        let mut continuation_ids = continuation_pool
+        let mut root = ProfileEdges::collect(function_body);
+        let mut continuation_pool = continuations
             .iter()
-            .map(|continuation| continuation.id)
-            .collect::<HashSet<_>>();
-        let mut tail_entries = HashMap::new();
-        let mut pending_targets = direct_tail_targets(function_body);
-        pending_targets.extend(
-            continuation_pool
-                .iter()
-                .flat_map(|continuation| direct_tail_targets(&continuation.body)),
-        );
-        let mut visited_targets = HashSet::new();
-        while let Some(target) = pending_targets.pop() {
-            if !visited_targets.insert(target) {
-                continue;
+            .map(|continuation| ProfileNode {
+                id: continuation.id,
+                source_span: continuation.source_span,
+                params: &continuation.params,
+                body: &continuation.body,
+                edges: ProfileEdges::collect(&continuation.body),
+            })
+            .collect::<Vec<_>>();
+        let mut positions = continuation_pool
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node.id, index))
+            .collect::<HashMap<_, _>>();
+        let targets = root
+            .tails
+            .iter()
+            .chain(continuation_pool.iter().flat_map(|node| &node.edges.tails))
+            .copied()
+            .collect::<Vec<_>>();
+        let tail_entries = TailEntries::resolve(targets, terminal_profiles, |entry| {
+            // A tail callee owns the executable body. Keep only its outward
+            // identities and capture shapes in the caller.
+            if let std::collections::hash_map::Entry::Vacant(position) = positions.entry(entry.id) {
+                position.insert(continuation_pool.len());
+                continuation_pool.push(ProfileNode::opaque(entry));
             }
-            let profile = terminal_profiles.get(&target).ok_or_else(|| {
-                format!("tail target {target} has no available suspension profile")
-            })?;
-            let by_id = profile
-                .continuations
-                .iter()
-                .map(|continuation| (continuation.id, continuation))
-                .collect::<HashMap<_, _>>();
-            let entries = profile
-                .entries
-                .iter()
-                .map(|entry| {
-                    by_id
-                        .get(entry)
-                        .map(|continuation| (*entry, continuation.params.len()))
-                        .ok_or_else(|| {
-                            format!("tail target {target} advertises absent continuation {entry}")
-                        })
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            tail_entries.insert(target, entries);
-            for (nested_target, entries) in profile.tail_entries.iter() {
-                tail_entries
-                    .entry(*nested_target)
-                    .or_insert_with(|| entries.clone());
-                pending_targets.push(*nested_target);
-            }
-            // Tail callees retain ownership of their continuation bodies.  A
-            // caller profile needs only the outward entry identities and
-            // capture shapes; copying the complete graph here makes profile
-            // width grow transitively with every call edge.
-            for entry in profile.entries.iter() {
-                let continuation = by_id.get(entry).copied().ok_or_else(|| {
-                    format!("tail target {target} advertises absent continuation {entry}")
-                })?;
-                if continuation_ids.insert(*entry) {
-                    continuation_pool.push(opaque_profile_entry(continuation));
-                }
-            }
-        }
+        })?;
         // `CallThen` also exposes callee-owned continuation identities.  Add
         // shape-only records so fixed-point admission can validate those
         // edges without materializing another copy of their bodies.
-        let mut outward_ids = direct_suspend_ids(function_body);
+        let mut outward_ids = root.outward.clone();
         outward_ids.extend(
             continuation_pool
                 .iter()
-                .flat_map(|continuation| direct_suspend_ids(&continuation.body)),
+                .flat_map(|node| node.edges.outward.iter().copied()),
         );
         outward_ids.sort_unstable();
         outward_ids.dedup();
         let missing_ids = outward_ids
             .into_iter()
-            .filter(|id| !continuation_ids.contains(id))
+            .filter(|id| !positions.contains_key(id))
             .collect::<Vec<_>>();
         let available_by_id = (!missing_ids.is_empty()).then(|| {
             terminal_profiles
@@ -669,18 +384,8 @@ impl ComposedCallProfile {
                 .ok_or_else(|| {
                     format!("outward continuation {id} has no available suspension profile")
                 })?;
-            continuation_ids.insert(id);
-            continuation_pool.push(NativeContinuation {
-                id,
-                source_module: String::new(),
-                source_function: String::new(),
-                source_arity: 0,
-                source_span: source.source_span,
-                capture_names: Vec::new(),
-                params: source.params.clone(),
-                return_type: source.params.last().copied().unwrap_or(NativeType::Unit),
-                body: NativeExpr::Unit,
-            });
+            positions.insert(id, continuation_pool.len());
+            continuation_pool.push(ProfileNode::opaque(source));
         }
         if continuation_pool.is_empty() || continuation_pool.len() > MAX_COMPOSED_CALL_CONTINUATIONS
         {
@@ -691,23 +396,18 @@ impl ComposedCallProfile {
             .into());
         }
 
-        let by_id = continuation_pool
-            .iter()
-            .map(|continuation| (continuation.id, continuation))
-            .collect::<std::collections::HashMap<_, _>>();
-        if by_id.len() != continuation_pool.len() {
+        if positions.len() != continuation_pool.len() {
             return Err("profile contains duplicate continuation identities".into());
         }
-        let completion_ids = continuation_pool
-            .iter()
-            .flat_map(|continuation| direct_completion_ids(&continuation.body))
-            .chain(direct_completion_ids(function_body))
-            .collect::<HashSet<_>>();
-        let yield_ids = continuation_pool
-            .iter()
-            .flat_map(|continuation| profile_entry_ids(&continuation.body, &tail_entries))
-            .chain(profile_entry_ids(function_body, &tail_entries))
-            .collect::<HashSet<_>>();
+        let mut completion_ids = HashSet::new();
+        let mut yield_ids = HashSet::new();
+        for edges in std::iter::once(&mut root)
+            .chain(continuation_pool.iter_mut().map(|node| &mut node.edges))
+        {
+            edges.resolve_tails(tail_entries.entries());
+            completion_ids.extend(edges.completions.iter().copied());
+            yield_ids.extend(edges.outward.iter().copied());
+        }
         if completion_ids.iter().any(|id| yield_ids.contains(id)) {
             let mut overlap = completion_ids
                 .intersection(&yield_ids)
@@ -719,17 +419,17 @@ impl ComposedCallProfile {
                 .map(|id| {
                     let mut completion_sites = Vec::new();
                     let mut yield_sites = Vec::new();
-                    if direct_completion_ids(function_body).contains(id) {
+                    if root.completions.contains(id) {
                         completion_sites.push("function".to_string());
                     }
-                    if profile_entry_ids(function_body, &tail_entries).contains(id) {
+                    if root.outward.contains(id) {
                         yield_sites.push("function".to_string());
                     }
                     for continuation in &continuation_pool {
-                        if direct_completion_ids(&continuation.body).contains(id) {
+                        if continuation.edges.completions.contains(id) {
                             completion_sites.push(format!("continuation {}", continuation.id));
                         }
-                        if profile_entry_ids(&continuation.body, &tail_entries).contains(id) {
+                        if continuation.edges.outward.contains(id) {
                             yield_sites.push(format!("continuation {}", continuation.id));
                         }
                     }
@@ -744,7 +444,7 @@ impl ComposedCallProfile {
         }
         // A synchronous call can enter a completion that performs the first
         // suspension. Start from all control edges, not just immediate yields.
-        let initial_entries = unique_profile_edges(function_body, &tail_entries);
+        let initial_entries = root.successors();
         if initial_entries.is_empty() {
             return Err("function body exposes no initial suspension entry".into());
         }
@@ -756,17 +456,14 @@ impl ComposedCallProfile {
             if !visited.insert(id) {
                 continue;
             }
-            let continuation = by_id.get(&id).copied().ok_or_else(|| {
-                format!("reachable suspension edge references absent continuation {id}")
-            })?;
-            ordered.push(ComposedContinuationProfile {
-                id,
-                source_span: continuation.source_span,
-                params: continuation.params.clone(),
-                body: continuation.body.clone(),
-                completion_result: completion_ids.contains(&id),
-            });
-            next_ids.extend(unique_profile_edges(&continuation.body, &tail_entries));
+            let continuation = positions
+                .get(&id)
+                .map(|&index| &continuation_pool[index])
+                .ok_or_else(|| {
+                    format!("reachable suspension edge references absent continuation {id}")
+                })?;
+            ordered.push(continuation.to_profile(&completion_ids));
+            next_ids.extend(continuation.edges.successors());
         }
         // Structured control lowering can retain branch-local continuation
         // records after a condition was folded or a shared entry was
@@ -776,13 +473,7 @@ impl ComposedCallProfile {
         // records in the profile without advertising them as call entries.
         for continuation in &continuation_pool {
             if visited.insert(continuation.id) {
-                ordered.push(ComposedContinuationProfile {
-                    id: continuation.id,
-                    source_span: continuation.source_span,
-                    params: continuation.params.clone(),
-                    body: continuation.body.clone(),
-                    completion_result: completion_ids.contains(&continuation.id),
-                });
+                ordered.push(continuation.to_profile(&completion_ids));
             }
         }
         // A composed call can complete several inner calls synchronously
@@ -806,77 +497,37 @@ impl ComposedCallProfile {
     }
 }
 
-fn opaque_profile_entry(continuation: &ComposedContinuationProfile) -> NativeContinuation {
-    NativeContinuation {
-        id: continuation.id,
-        source_module: String::new(),
-        source_function: String::new(),
-        source_arity: 0,
-        source_span: continuation.source_span,
-        capture_names: Vec::new(),
-        params: continuation.params.clone(),
-        return_type: continuation
-            .params
-            .last()
-            .copied()
-            .unwrap_or(NativeType::Unit),
-        body: NativeExpr::Unit,
+/// Borrow checked bodies until graph validation succeeds. A callee-owned
+/// entry contributes its shape but never a copy of the callee's body.
+struct ProfileNode<'a> {
+    id: u64,
+    source_span: Option<Span>,
+    params: &'a [NativeType],
+    body: &'a NativeExpr,
+    edges: ProfileEdges,
+}
+
+impl<'a> ProfileNode<'a> {
+    fn opaque(entry: &'a ComposedContinuationProfile) -> Self {
+        Self {
+            id: entry.id,
+            source_span: entry.source_span,
+            params: &entry.params,
+            body: &NativeExpr::Unit,
+            edges: ProfileEdges::default(),
+        }
+    }
+
+    fn to_profile(&self, completions: &HashSet<u64>) -> ComposedContinuationProfile {
+        ComposedContinuationProfile {
+            id: self.id,
+            source_span: self.source_span,
+            params: self.params.to_vec(),
+            body: self.body.clone(),
+            completion_result: completions.contains(&self.id),
+        }
     }
 }
 
 mod profile_diagnostics;
 pub(super) use profile_diagnostics::profile_gap_reason;
-fn unique_profile_edges(
-    body: &NativeExpr,
-    tail_entries: &HashMap<usize, Vec<(u64, usize)>>,
-) -> Vec<u64> {
-    let mut ids = profile_entry_ids(body, tail_entries);
-    ids.extend(direct_completion_ids(body));
-    ids.extend(direct_tail_continuation_ids(body));
-    ids.sort_unstable();
-    ids.dedup();
-    ids
-}
-
-fn profile_entry_ids(
-    body: &NativeExpr,
-    tail_entries: &HashMap<usize, Vec<(u64, usize)>>,
-) -> Vec<u64> {
-    let mut ids = direct_suspend_ids(body);
-    for target in direct_tail_targets(body) {
-        ids.extend(
-            tail_entries
-                .get(&target)
-                .into_iter()
-                .flatten()
-                .map(|(id, _)| *id),
-        );
-    }
-    ids.sort_unstable();
-    ids.dedup();
-    ids
-}
-
-fn direct_tail_targets(body: &NativeExpr) -> Vec<usize> {
-    let mut targets = Vec::new();
-    walk_native_expr(body, &mut |expr| {
-        if let NativeExpr::TailCall { function, .. } = expr {
-            targets.push(*function);
-        }
-    });
-    targets
-}
-
-/// Returns whether an expression still contains an ordinary call to a
-/// suspension-capable function.
-///
-/// Call profiles are built as a dependency fixed point. A caller can be
-/// lowered before one of its callee profiles exists, in which case lowering
-/// temporarily leaves an ordinary `Call` in a generated continuation. Such a
-/// profile must not be cached: the suspension ABI adds transition arguments
-/// that an ordinary call neither supplies nor knows how to resume. Deferring
-/// admission lets the next fixed-point pass compose the call after its callee
-/// profile becomes available.
-mod yield_analysis;
-
-use yield_analysis::process_yield_count;

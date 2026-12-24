@@ -1,74 +1,79 @@
 use super::*;
 
-/// Infers one implication-constrained generic struct construction.
-///
-/// The struct is adapted to the existing bounded function scheme so generic
-/// unification and structural implication evidence use the same fail-closed
-/// checker as ordinary function calls.
-pub(in super::super) fn infer_generic_struct_construction(
-    name: &str,
-    type_args: &[SyntaxTypeOutput],
-    arguments: &[(String, Type)],
-    ctx: &ExprInferContext<'_>,
-    subst: &mut HashMap<TypeVarId, Type>,
-    errors: &mut Vec<String>,
-) -> Option<Type> {
-    let scheme = ctx.struct_schemes.get(name)?;
-    if scheme.generic_params.is_empty() {
-        return None;
-    }
+pub(in super::super) struct GenericStruct<'a> {
+    name: &'a str,
+    scheme: &'a StructScheme,
+}
 
-    let field_types = scheme.fields.iter().cloned().collect::<HashMap<_, _>>();
-    let mut supplied = SuppliedFields::new(name);
-    let mut params = Vec::with_capacity(arguments.len());
-    let mut args = Vec::with_capacity(arguments.len());
-    for (source_name, actual) in arguments {
-        let (field_name, requested_private) = split_private_field_spelling(source_name);
-        if !supplied.insert(field_name, errors) {
-            continue;
-        }
-        let Some(expected) = field_types.get(field_name) else {
-            errors.push(format!("unknown field `{field_name}` on struct `{name}`"));
-            continue;
-        };
-        if let Some(message) = struct_field_visibility_error(
-            name,
-            field_name,
-            requested_private,
-            ctx.struct_field_visibility,
-            ctx.imported_type_names,
-            ctx.current_module,
-        ) {
-            errors.push(message);
-        }
-        params.push(expected.clone());
-        args.push(actual.clone());
-    }
-    if !supplied.require(field_types.keys(), errors) || params.len() != arguments.len() {
-        return Some(Type::Dynamic);
-    }
+pub(in super::super) fn generic_scheme<'a>(
+    name: &'a str,
+    ctx: &'a ExprInferContext<'_>,
+) -> Option<GenericStruct<'a>> {
+    ctx.struct_schemes
+        .get(name)
+        .filter(|scheme| !scheme.generic_params.is_empty())
+        .map(|scheme| GenericStruct { name, scheme })
+}
 
-    let callable = FunctionScheme {
-        skip_inference: Vec::new(),
-        params,
-        ret: qualify_type_names(
-            &Type::Named {
-                module: None,
-                name: name.to_string(),
-                args: scheme.params.iter().copied().map(Type::Var).collect(),
-            },
-            ctx.imported_type_names,
-        ),
-        generic_params: scheme.generic_params.clone(),
-        bounds: scheme.bounds.clone(),
-    };
-    Some(
-        infer_function_with_explicit_type_args(&callable, Some(name), &args, type_args, ctx, subst)
+impl GenericStruct<'_> {
+    /// Infers one implication-constrained generic struct construction.
+    ///
+    /// The struct is adapted to the existing bounded function scheme so generic
+    /// unification and structural implication evidence use the same fail-closed
+    /// checker as ordinary function calls.
+    pub(in super::super) fn infer<'a>(
+        self,
+        type_args: &[SyntaxTypeOutput],
+        names: impl Iterator<Item = &'a str>,
+        args: &[Type],
+        ctx: &ExprInferContext<'_>,
+        subst: &mut HashMap<TypeVarId, Type>,
+        errors: &mut Vec<String>,
+    ) -> Type {
+        let Self { name, scheme } = self;
+        let mut valid = true;
+        let field_types = scheme
+            .fields
+            .iter()
+            .map(|(key, ty)| (key.as_str(), ty))
+            .collect::<HashMap<_, _>>();
+        let mut supplied = SuppliedFields::new(name);
+        let mut params = Vec::with_capacity(scheme.fields.len());
+        for source_name in names {
+            let (field_name, requested_private) = split_private_field_spelling(source_name);
+            if !supplied.insert(field_name, errors) {
+                valid = false;
+                continue;
+            }
+            let Some(&expected) = field_types.get(field_name) else {
+                errors.push(format!("unknown field `{field_name}` on struct `{name}`"));
+                valid = false;
+                continue;
+            };
+            if let Some(message) = struct_field_visibility_error(
+                name,
+                field_name,
+                requested_private,
+                ctx.struct_field_visibility,
+                ctx.imported_type_names,
+                ctx.current_module,
+            ) {
+                errors.push(message);
+            }
+            params.push(expected.clone());
+        }
+        if !supplied.require(scheme.fields.iter().map(|(key, _)| key), errors) || !valid {
+            return Type::Dynamic;
+        }
+
+        let mut callable = constructor_scheme(name, Some(scheme), params);
+        callable.ret = qualify_type_names(&callable.ret, ctx.imported_type_names);
+        infer_function_with_explicit_type_args(&callable, Some(name), args, type_args, ctx, subst)
             .unwrap_or_else(|message| {
                 errors.push(message);
                 Type::Dynamic
-            }),
-    )
+            })
+    }
 }
 
 /// Named arguments and raw record fields share a single instantiation of
@@ -95,7 +100,16 @@ pub(in super::super) fn contextual_field_types<'a, 'b>(
             }
         })
         .collect::<Option<Vec<_>>>()?;
-    let scheme = FunctionScheme {
+    let scheme = constructor_scheme(name, generic, params);
+    contextual_parameters(&scheme, arguments, type_args, false, ctx, subst)
+}
+
+fn constructor_scheme(
+    name: &str,
+    generic: Option<&StructScheme>,
+    params: Vec<Type>,
+) -> FunctionScheme {
+    FunctionScheme {
         params,
         ret: Type::Named {
             module: None,
@@ -110,8 +124,7 @@ pub(in super::super) fn contextual_field_types<'a, 'b>(
             .unwrap_or_default(),
         bounds: generic.map(|s| s.bounds.clone()).unwrap_or_default(),
         skip_inference: Vec::new(),
-    };
-    contextual_parameters(&scheme, arguments, type_args, false, ctx, subst)
+    }
 }
 
 pub(super) fn infer_field_arguments(
@@ -121,37 +134,24 @@ pub(super) fn infer_field_arguments(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
-) -> Vec<(String, Type)> {
-    let known = expr
-        .fields
-        .iter()
-        .map(|field| {
-            (!calls::defer_argument(&field.value, locals, ctx))
-                .then(|| infer_syntax_expr(&field.value, locals, ctx, subst, errors))
-        })
-        .collect::<Vec<_>>();
-    let contracts = if known.iter().any(Option::is_none) {
-        contextual_field_types(
+) -> Option<Vec<Type>> {
+    let inputs = calls::Inputs::new(
+        expr.fields.len(),
+        |index| expr.fields[index].value.as_ref(),
+        locals,
+        ctx,
+    );
+    let mut types = inputs.infer(None, locals, ctx, subst, errors)?;
+    if inputs.needs_context() {
+        let contracts = contextual_field_types(
             name,
             expr.fields.iter().map(|field| Some(field.key.as_str())),
-            known.iter().map(Option::as_ref),
+            types.iter().map(Some),
             &expr.type_args,
             ctx,
             subst,
-        )
-    } else {
-        None
-    };
-    expr.fields
-        .iter()
-        .zip(known)
-        .enumerate()
-        .map(|(index, (field, known))| {
-            let actual = known.unwrap_or_else(|| {
-                let expected = contracts.as_ref().and_then(|types| types.get(index));
-                infer_syntax_expr_in_context(&field.value, expected, locals, ctx, subst, errors)
-            });
-            (field.key.clone(), actual)
-        })
-        .collect()
+        );
+        inputs.finish(&mut types, contracts.as_deref(), locals, ctx, subst, errors)?;
+    }
+    Some(types)
 }

@@ -1,14 +1,14 @@
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
+import self_host.{ProjectedExpressionTypecheck, ProjectedTryTypeMerge}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.{Bool, Int, String}.
+
 /**
  * Regression contracts for structured try result type authority.
  */
 module self_host.ProjectedTryTypeMergeTest.
-
-import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
-import self_host.ProjectedTryTypeMerge.
-import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
-import std.collections.List.
-import std.core.Option.{Some}.
-import std.core.{Bool, Int, String}.
 
 node(
     kind: String,
@@ -74,7 +74,34 @@ pub mismatched_try_outcome_reports_specific_diagnostic(): Bool ->
             ),
         );
     matching_try_outcomes_infer_result()
-        and case merged.diagnostics {
-    [diagnostic] -> diagnostic.code == "type.try_result_mismatch";
-    _ -> false
-}.
+        and (case merged.diagnostics {
+            [diagnostic] -> diagnostic.code == "type.try_result_mismatch";
+            _ -> false
+        }).
+
+/**
+ * A caught status is independent of the protected value and of the success pattern.
+ */
+@test
+pub catch_binding_keeps_its_status_type(): Bool ->
+    let success = node("clause", "->", 3, [node("wildcard-pattern", "_", 4, []), node("integer", "1", 5, [])]);
+    let failure =
+        node(
+            "clause",
+            "->",
+            7,
+            [node("binding-pattern", "code", 8, []), node("identifier", "code", 9, [])],
+        );
+    let value =
+        node(
+            "try",
+            "try",
+            0,
+            [
+                node("string", "\"ok\"", 1, []),
+                node("success-clauses", "", 2, [success]),
+                node("catch-clauses", "", 6, [failure]),
+            ],
+        );
+    let result = ProjectedExpressionTypecheck.infer(value);
+    result.known and result.name == "Int".

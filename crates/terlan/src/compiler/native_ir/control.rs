@@ -12,11 +12,10 @@ use super::{
     call_composition::{CallTarget, DynamicCallProfiles, DynamicCallSignature},
     composed_call_region, condition_yield_region,
     constructors::NativeConstructorLayouts,
-    contains_process_yield,
     control_completion::{complete, CompletionTarget},
-    expr_calls_suspending, expr_is_scalar, free_variables, lower_expr_with_constructors,
-    lower_yield_region, stable_composed_completion_id, stable_continuation_id, yield_region,
-    CallRegion, ComposedCallProfile, NativeContinuation, NativeExpr, NativeType, YieldRegion,
+    expr_is_scalar, free_variables, lower_expr_with_constructors, lower_yield_region, may_suspend,
+    stable_composed_completion_id, stable_continuation_id, yield_region, CallRegion,
+    ComposedCallProfile, NativeContinuation, NativeExpr, NativeType, YieldRegion,
     YieldRegionEnvironment, YieldRegionRequest,
 };
 
@@ -329,8 +328,7 @@ pub(super) fn lower_owned_expr_with_yields(
     }
 
     if let CoreExpr::Let { bindings, body } = expr {
-        if super::contains_process_yield(body)
-            || super::expr_calls_suspending(body, suspending_functions)
+        if may_suspend(body, suspending_functions)
             // A resumed lexical prefix can be synchronous while its terminal
             // value still needs the enclosing managed representation. Lower
             // that terminal value with this scope instead of erasing its
@@ -653,9 +651,7 @@ pub(super) fn lower_owned_expr_with_yields(
             }
         }
 
-        if expr_calls_suspending(&first.condition, suspending_functions)
-            || contains_process_yield(&first.condition)
-        {
+        if may_suspend(&first.condition, suspending_functions) {
             // A nested control expression can suspend only in a selected
             // branch, so neither direct yield-region extraction nor direct
             // call-region extraction can flatten it safely. Bind its Boolean
@@ -854,9 +850,7 @@ pub(super) fn lower_owned_expr_with_yields(
         }
     }
 
-    if super::expr_calls_suspending(expr, suspending_functions)
-        || super::contains_process_yield(expr)
-    {
+    if may_suspend(expr, suspending_functions) {
         return Err(format!(
             "error[native_ir.unlowered_suspension_context]: suspension-aware lowering has no evaluation context (suspending-calls={}, process-yield={})",
             super::call_composition::suspending_call_count(expr, suspending_functions),
@@ -957,9 +951,7 @@ fn suspending_short_circuit_identity_cast(
     let CoreExpr::BinaryOp { operator, .. } = inner.as_ref() else {
         return None;
     };
-    if !matches!(operator.as_str(), "and" | "or")
-        || (!contains_process_yield(inner) && !expr_calls_suspending(inner, suspending_functions))
-    {
+    if !matches!(operator.as_str(), "and" | "or") || (!may_suspend(inner, suspending_functions)) {
         return None;
     }
     Some(inner.as_ref().clone())

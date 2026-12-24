@@ -14,7 +14,7 @@ use super::{
 use crate::compiler::native_ir::{
     control,
     control::{YieldLoweringEnvironment, YieldLoweringScope, YieldLoweringState},
-    expr_calls_suspending, infer_native_type_with_constructors, NativeContinuation, NativeType,
+    infer_native_type_with_constructors, may_suspend, NativeContinuation, NativeType,
 };
 
 const MAX_SUSPENDING_CASE_CLAUSES: usize = 256;
@@ -50,9 +50,7 @@ pub(crate) fn lower_suspending_case(
     // A conditional call cannot be lifted out of its branch. Join the
     // whole scrutinee as a lexical value, then resume pattern matching.
     if let CoreExpr::Case { scrutinee, .. } = &mut expr {
-        if expr_calls_suspending(scrutinee, suspending_functions)
-            || super::super::contains_process_yield(scrutinee)
-        {
+        if may_suspend(scrutinee, suspending_functions) {
             let name = format!("$native_case_input_{}", state.ordinal);
             let value = std::mem::replace(scrutinee.as_mut(), CoreExpr::Var(name.clone()));
             return control::lower_owned_expr_with_yields(
@@ -200,10 +198,10 @@ pub(crate) fn lower_suspending_case(
                     }
                     types
                 });
-        let guard_suspends = clause.guard.as_ref().is_some_and(|guard| {
-            expr_calls_suspending(guard, suspending_functions)
-                || super::super::contains_process_yield(guard)
-        });
+        let guard_suspends = clause
+            .guard
+            .as_ref()
+            .is_some_and(|guard| may_suspend(guard, suspending_functions));
         let condition = if guard_suspends {
             plan.predicate
         } else {

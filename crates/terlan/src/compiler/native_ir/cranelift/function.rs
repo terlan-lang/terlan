@@ -469,261 +469,312 @@ fn emit_pure_tail_path(
     tail: NativeTailFrame<'_>,
     scope: &mut ExpressionScope<'_>,
 ) -> super::super::NativeIrResult<()> {
-    let NativeFunctionCatalog {
-        ids: function_ids,
-        parameter_types,
-        suspending: function_suspending,
-        managed_returns: function_managed_returns,
-        ..
-    } = catalog;
-    let NativeTailFrame {
-        self_function,
-        component: tail_component,
-        loop_header,
-        error_block,
-        ..
-    } = tail;
-    match body {
-        NativeExpr::Let { bindings, body } => {
-            let mut locals = params.to_vec();
-            for binding in bindings {
-                let value = emit_expr(builder, module, binding, &locals, scope, error_block)?;
-                locals.push(value);
+    let mut frame = std::borrow::Cow::Borrowed(params);
+    let mut body = body;
+    let mut tail = tail;
+    loop {
+        let params = frame.as_ref();
+        let NativeFunctionCatalog {
+            ids: function_ids,
+            parameter_types,
+            suspending: function_suspending,
+            managed_returns: function_managed_returns,
+            ..
+        } = catalog;
+        let NativeTailFrame {
+            self_function,
+            component: tail_component,
+            loop_header,
+            error_block,
+            ..
+        } = tail;
+        return match body {
+            NativeExpr::Let {
+                bindings,
+                body: inner,
+            } => {
+                let locals = frame.to_mut();
+                for binding in bindings {
+                    let value = emit_expr(builder, module, binding, locals, scope, error_block)?;
+                    locals.push(value);
+                }
+                body = inner;
+                continue;
             }
-            emit_pure_tail_path(builder, module, body, &locals, catalog, tail, scope)
-        }
-        NativeExpr::If { clauses } => {
-            for (condition, body) in clauses {
-                if matches!(condition, NativeExpr::Bool(true)) {
-                    return emit_pure_tail_path(
-                        builder, module, body, params, catalog, tail, scope,
+            NativeExpr::If { clauses } => {
+                for (condition, body) in clauses {
+                    if matches!(condition, NativeExpr::Bool(true)) {
+                        return emit_pure_tail_path(
+                            builder, module, body, params, catalog, tail, scope,
+                        );
+                    }
+                    let condition =
+                        emit_expr(builder, module, condition, params, scope, error_block)?;
+                    let selected = builder.create_block();
+                    let next = builder.create_block();
+                    let is_true = builder.ins().icmp_imm_s(
+                        cranelift_codegen::ir::condcodes::IntCC::NotEqual,
+                        condition,
+                        0,
+                    );
+                    builder.ins().brif(is_true, selected, &[], next, &[]);
+                    builder.switch_to_block(selected);
+                    let branch = scope.mark();
+                    emit_pure_tail_path(builder, module, body, params, catalog, tail, scope)?;
+                    scope.restore(branch);
+                    builder.switch_to_block(next);
+                }
+                let status = builder
+                    .ins()
+                    .iconst(types::I32, i64::from(status::NO_MATCHING_BRANCH));
+                builder.ins().jump(error_block, &[BlockArg::Value(status)]);
+                Ok(())
+            }
+            NativeExpr::CallThen {
+                function,
+                args,
+                resumes,
+                completion_function,
+                values,
+                ..
+            } => {
+                if !resumes.is_empty()
+                    || function_suspending.get(*function).copied().unwrap_or(false)
+                {
+                    return Err(
+                        "error[cranelift.call_then]: suspending composition entered pure lowering"
+                            .into(),
                     );
                 }
-                let condition = emit_expr(builder, module, condition, params, scope, error_block)?;
-                let selected = builder.create_block();
-                let next = builder.create_block();
-                let is_true = builder.ins().icmp_imm_s(
-                    cranelift_codegen::ir::condcodes::IntCC::NotEqual,
-                    condition,
-                    0,
+                let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
+                    format!("error[cranelift.call_then]: native function {function} is unavailable")
+                })?;
+                let mut call_args = args
+                    .iter()
+                    .map(|argument| {
+                        emit_expr(builder, module, argument, params, scope, error_block)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                call_args.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
+                let function_ref = declare_image_func_in_func(module, function_id, builder.func);
+                let call = builder.ins().call(function_ref, &call_args);
+                let results = builder.inst_results(call).to_vec();
+                let call_status = results[0];
+                let call_value = results[1];
+                if function_managed_returns
+                    .get(*function)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    builder.declare_value_needs_stack_map(call_value);
+                }
+                let completed = builder.create_block();
+                let succeeded = builder.ins().icmp_imm_s(
+                    cranelift_codegen::ir::condcodes::IntCC::Equal,
+                    call_status,
+                    i64::from(status::OK),
                 );
-                builder.ins().brif(is_true, selected, &[], next, &[]);
-                builder.switch_to_block(selected);
-                let branch = scope.mark();
-                emit_pure_tail_path(builder, module, body, params, catalog, tail, scope)?;
-                scope.restore(branch);
-                builder.switch_to_block(next);
-            }
-            let status = builder
-                .ins()
-                .iconst(types::I32, i64::from(status::NO_MATCHING_BRANCH));
-            builder.ins().jump(error_block, &[BlockArg::Value(status)]);
-            Ok(())
-        }
-        NativeExpr::CallThen {
-            function,
-            args,
-            resumes,
-            completion_function,
-            values,
-            ..
-        } => {
-            if !resumes.is_empty() || function_suspending.get(*function).copied().unwrap_or(false) {
-                return Err(
-                    "error[cranelift.call_then]: suspending composition entered pure lowering"
-                        .into(),
+                builder.ins().brif(
+                    succeeded,
+                    completed,
+                    &[],
+                    error_block,
+                    &[BlockArg::Value(call_status)],
                 );
-            }
-            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
-                format!("error[cranelift.call_then]: native function {function} is unavailable")
-            })?;
-            let mut call_args = args
-                .iter()
-                .map(|argument| emit_expr(builder, module, argument, params, scope, error_block))
-                .collect::<Result<Vec<_>, _>>()?;
-            call_args.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
-            let function_ref = declare_image_func_in_func(module, function_id, builder.func);
-            let call = builder.ins().call(function_ref, &call_args);
-            let results = builder.inst_results(call).to_vec();
-            let call_status = results[0];
-            let call_value = results[1];
-            if function_managed_returns
-                .get(*function)
-                .copied()
-                .unwrap_or(false)
-            {
-                builder.declare_value_needs_stack_map(call_value);
-            }
-            let completed = builder.create_block();
-            let succeeded = builder.ins().icmp_imm_s(
-                cranelift_codegen::ir::condcodes::IntCC::Equal,
-                call_status,
-                i64::from(status::OK),
-            );
-            builder.ins().brif(
-                succeeded,
-                completed,
-                &[],
-                error_block,
-                &[BlockArg::Value(call_status)],
-            );
-            builder.switch_to_block(completed);
-            if completion_function.is_none() {
-                builder.ins().return_(&[call_status, call_value]);
-                return Ok(());
-            }
-            super::call_then::return_from_synchronous_completion(
-                builder,
-                module,
-                super::call_then::SynchronousCompletion {
+                builder.switch_to_block(completed);
+                let completion = super::call_then::SynchronousCompletion {
                     function: *completion_function,
                     values,
                     call_value,
-                },
-                params,
-                NativeTransitionFrame {
-                    pointer: None,
-                    len_pointer: None,
-                },
-                catalog,
-                super::call_then::SynchronousControl { tail, error_block },
-            )?;
-            Ok(())
-        }
-        NativeExpr::InvokeClosureThen {
-            callee,
-            args,
-            parameter_types,
-            result_type,
-            resumes,
-            completion_function,
-            values,
-            ..
-        } => {
-            if !resumes.is_empty()
-                || completion_function.is_some_and(|function| {
-                    function_suspending.get(function).copied().unwrap_or(false)
-                })
-            {
-                return Err(
+                };
+                if let Some((index, next)) = completion_function.and_then(|index| {
+                    catalog
+                        .embedded
+                        .get(index)
+                        .copied()
+                        .flatten()
+                        .map(|next| (index, next))
+                }) {
+                    // Preserve the entry's precise roots and coverage without
+                    // creating a separate native function or another stack frame.
+                    let mut arguments =
+                        completion.arguments(builder, module, params, catalog, error_block)?;
+                    arguments.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
+                    for (value, ty) in arguments[RUNTIME_ARGUMENT_COUNT..]
+                        .iter()
+                        .zip(&parameter_types[index])
+                    {
+                        if ty.is_managed_reference() {
+                            builder.declare_value_needs_stack_map(*value);
+                        }
+                    }
+                    emit_callable_coverage(
+                        builder,
+                        module,
+                        params[0],
+                        params[4],
+                        catalog.coverage_ids[index],
+                    );
+                    frame = std::borrow::Cow::Owned(arguments);
+                    scope.restore(0);
+                    body = next;
+                    tail.self_function = None;
+                    continue;
+                }
+                if completion_function.is_none() {
+                    builder.ins().return_(&[call_status, call_value]);
+                    return Ok(());
+                }
+                super::call_then::return_from_synchronous_completion(
+                    builder,
+                    module,
+                    completion,
+                    params,
+                    NativeTransitionFrame {
+                        pointer: None,
+                        len_pointer: None,
+                    },
+                    catalog,
+                    super::call_then::SynchronousControl { tail, error_block },
+                )?;
+                Ok(())
+            }
+            NativeExpr::InvokeClosureThen {
+                callee,
+                args,
+                parameter_types,
+                result_type,
+                resumes,
+                completion_function,
+                values,
+                ..
+            } => {
+                if !resumes.is_empty()
+                    || completion_function.is_some_and(|function| {
+                        function_suspending.get(function).copied().unwrap_or(false)
+                    })
+                {
+                    return Err(
                     "error[cranelift.closure_call_then]: suspending composition entered pure lowering"
                         .into(),
                 );
+                }
+                let (callee, arguments) =
+                    super::indirect::emit_operands(callee, args, |operand| {
+                        emit_expr(builder, module, operand, params, scope, error_block)
+                    })?;
+                let call_value = super::indirect::emit_invoke_closure(
+                    builder,
+                    module,
+                    super::indirect::IndirectRuntimeValues {
+                        context: params[0],
+                        allocator: params[1],
+                        resolver: params[2],
+                        lookup: params[3],
+                        callable_recorder: params[4],
+                    },
+                    super::indirect::IndirectInvocation {
+                        closure: callee,
+                        arguments: &arguments,
+                        parameter_types,
+                        result_type: *result_type,
+                    },
+                    error_block,
+                )?;
+                if completion_function.is_none() {
+                    let ok = builder.ins().iconst(types::I32, i64::from(status::OK));
+                    builder.ins().return_(&[ok, call_value]);
+                    return Ok(());
+                }
+                super::call_then::return_from_synchronous_completion(
+                    builder,
+                    module,
+                    super::call_then::SynchronousCompletion {
+                        function: *completion_function,
+                        values,
+                        call_value,
+                    },
+                    params,
+                    NativeTransitionFrame {
+                        pointer: None,
+                        len_pointer: None,
+                    },
+                    catalog,
+                    super::call_then::SynchronousControl { tail, error_block },
+                )?;
+                Ok(())
             }
-            let (callee, arguments) = super::indirect::emit_operands(callee, args, |operand| {
-                emit_expr(builder, module, operand, params, scope, error_block)
-            })?;
-            let call_value = super::indirect::emit_invoke_closure(
-                builder,
-                module,
-                super::indirect::IndirectRuntimeValues {
-                    context: params[0],
-                    allocator: params[1],
-                    resolver: params[2],
-                    lookup: params[3],
-                    callable_recorder: params[4],
-                },
-                super::indirect::IndirectInvocation {
-                    closure: callee,
-                    arguments: &arguments,
-                    parameter_types,
-                    result_type: *result_type,
-                },
-                error_block,
-            )?;
-            if completion_function.is_none() {
-                let ok = builder.ins().iconst(types::I32, i64::from(status::OK));
-                builder.ins().return_(&[ok, call_value]);
-                return Ok(());
-            }
-            super::call_then::return_from_synchronous_completion(
-                builder,
-                module,
-                super::call_then::SynchronousCompletion {
-                    function: *completion_function,
-                    values,
-                    call_value,
-                },
-                params,
-                NativeTransitionFrame {
-                    pointer: None,
-                    len_pointer: None,
-                },
-                catalog,
-                super::call_then::SynchronousControl { tail, error_block },
-            )?;
-            Ok(())
-        }
-        NativeExpr::TailCall { function, args, .. } => {
-            let argument_values = args
-                .iter()
-                .map(|arg| emit_expr(builder, module, arg, params, scope, error_block))
-                .collect::<Result<Vec<_>, _>>()?;
-            let mut values = argument_values.clone();
-            values.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
-            let component_target = tail_component
-                .and_then(|component| {
-                    component
-                        .iter()
-                        .find(|(candidate, _)| candidate == function)
-                })
-                .copied();
-            if let Some((_, target_arity)) = component_target {
-                if args.len() != target_arity {
-                    return Err(format!(
+            NativeExpr::TailCall { function, args, .. } => {
+                let argument_values = args
+                    .iter()
+                    .map(|arg| emit_expr(builder, module, arg, params, scope, error_block))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut values = argument_values.clone();
+                values.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
+                let component_target = tail_component
+                    .and_then(|component| {
+                        component
+                            .iter()
+                            .find(|(candidate, _)| candidate == function)
+                    })
+                    .copied();
+                if let Some((_, target_arity)) = component_target {
+                    if args.len() != target_arity {
+                        return Err(format!(
                         "error[cranelift.tail_component_arity]: function {function} expects {target_arity} argument(s), found {}",
                         args.len()
                     ).into());
-                }
-                let component = tail_component.unwrap_or_default();
-                let (managed_width, scalar_width) =
-                    component_lane_widths(component, parameter_types)?;
-                let target_types = parameter_types.get(*function).ok_or_else(|| {
+                    }
+                    let component = tail_component.unwrap_or_default();
+                    let (managed_width, scalar_width) =
+                        component_lane_widths(component, parameter_types)?;
+                    let target_types = parameter_types.get(*function).ok_or_else(|| {
                     format!("error[cranelift.tail_component]: parameter types for function {function} are unavailable")
                 })?;
-                let packed = pack_component_values(
-                    builder,
-                    argument_values,
-                    target_types,
-                    managed_width,
-                    scalar_width,
-                )?;
-                values.truncate(RUNTIME_ARGUMENT_COUNT);
-                values.extend(packed);
-                values.push(builder.ins().iconst(types::I64, *function as i64));
-            }
-            if component_target.is_some() || self_function == Some(*function) {
-                if values.len() != builder.block_params(loop_header).len() {
-                    return Err(format!(
+                    let packed = pack_component_values(
+                        builder,
+                        argument_values,
+                        target_types,
+                        managed_width,
+                        scalar_width,
+                    )?;
+                    values.truncate(RUNTIME_ARGUMENT_COUNT);
+                    values.extend(packed);
+                    values.push(builder.ins().iconst(types::I64, *function as i64));
+                }
+                if component_target.is_some() || self_function == Some(*function) {
+                    if values.len() != builder.block_params(loop_header).len() {
+                        return Err(format!(
                         "error[cranelift.tail_loop_arity]: self tail call has {} ABI argument(s), expected {}",
                         values.len(),
                         builder.block_params(loop_header).len()
                     ).into());
+                    }
+                    let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
+                    builder.ins().jump(loop_header, &values);
+                    return Ok(());
                 }
-                let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
-                builder.ins().jump(loop_header, &values);
-                return Ok(());
-            }
-            if function_suspending.get(*function).copied().unwrap_or(false) {
-                return Err(format!(
+                if function_suspending.get(*function).copied().unwrap_or(false) {
+                    return Err(format!(
                     "error[cranelift.tail_call]: suspending function {function} entered pure lowering"
                 ).into());
+                }
+                let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
+                    format!("error[cranelift.tail_call]: native function {function} is unavailable")
+                })?;
+                let function_ref = declare_image_func_in_func(module, function_id, builder.func);
+                let call = builder.ins().call(function_ref, &values);
+                let results = builder.inst_results(call).to_vec();
+                builder.ins().return_(&results);
+                Ok(())
             }
-            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
-                format!("error[cranelift.tail_call]: native function {function} is unavailable")
-            })?;
-            let function_ref = declare_image_func_in_func(module, function_id, builder.func);
-            let call = builder.ins().call(function_ref, &values);
-            let results = builder.inst_results(call).to_vec();
-            builder.ins().return_(&results);
-            Ok(())
-        }
-        _ => {
-            let value = emit_expr(builder, module, body, params, scope, error_block)?;
-            let ok = builder.ins().iconst(types::I32, i64::from(status::OK));
-            builder.ins().return_(&[ok, value]);
-            Ok(())
-        }
+            _ => {
+                let value = emit_expr(builder, module, body, params, scope, error_block)?;
+                let ok = builder.ins().iconst(types::I32, i64::from(status::OK));
+                builder.ins().return_(&[ok, value]);
+                Ok(())
+            }
+        };
     }
 }
 fn emit_pure_component_dispatch(

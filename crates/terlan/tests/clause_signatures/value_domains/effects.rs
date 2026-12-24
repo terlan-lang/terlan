@@ -510,3 +510,57 @@ fn traversal_filters_payloads_by_ascending_and_descending_ranges() {
         },
     );
 }
+
+#[test]
+fn catch_status_captured_by_effect_callbacks_preserves_value_domains() {
+    observe(
+        r#"import std.core.Effect.
+recover[T](divisor: Int, expected: T, other: T): T ->
+    try 84 div divisor {
+        _ -> expected
+    catch
+        code -> Effect.succeed(other).map((fallback) -> if {code > 0 -> expected; _ -> fallback}).run()
+    }.
+"#,
+        "recover(if {flag -> 0; _ -> 2}, chosen, b)",
+    );
+}
+
+#[test]
+fn deferred_yield_inside_a_lambda_runs_only_when_invoked() {
+    observe(
+        r#"import std.vm.Process.
+defer[T](x: T): (() -> T) -> () -> let _p = Process.yield_now(); x.
+select[T](flag: Bool, value: T, load: () -> T): T ->
+    if {flag -> value; _ -> load()}.
+"#,
+        "select(flag, a, defer(b))",
+    );
+}
+
+#[test]
+fn deferred_calls_forward_suspension_across_multiple_callers() {
+    observe(
+        r#"import std.vm.Process.
+first[T](x: T): T -> middle(x).
+middle[T](x: T): T -> last(x).
+last[T](x: T): T -> let _parked = Process.yield_now(); x.
+other[T](x: T): T -> middle(x).
+"#,
+        "if {flag -> first(a); _ -> other(b)}",
+    );
+}
+
+#[test]
+fn tail_call_diamond_resumes_with_the_selected_value_domain() {
+    observe(
+        r#"import std.vm.Process.
+choose[T](flag: Bool, a: T, b: T): T -> if {flag -> take_left(a); _ -> take_right(b)}.
+take_left[T](x: T): T -> join(x).
+take_right[T](x: T): T -> join(x).
+join[T](x: T): T -> park(x).
+park[T](x: T): T -> let _parked = Process.yield_now(); x.
+"#,
+        "choose(flag, a, b)",
+    );
+}

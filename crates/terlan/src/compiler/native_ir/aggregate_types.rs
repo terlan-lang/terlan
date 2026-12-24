@@ -17,6 +17,45 @@ use super::{
     expression::managed_semantic_contract,
 };
 
+/// Keep the concrete layout on the producing literal. A bare record name
+/// cannot identify one of several instantiations in the same image.
+pub(super) fn retain_record_layout(value: &mut CoreExpr, expected: &CoreType) -> bool {
+    if !matches!(
+        (&*value, expected),
+        (CoreExpr::Map(_), CoreType::Map(_))
+            | (CoreExpr::RecordConstruct { .. }, CoreType::Apply { .. })
+    ) {
+        return false;
+    }
+    let literal = std::mem::replace(value, CoreExpr::Map(Vec::new()));
+    *value = CoreExpr::Cast {
+        expr: Box::new(literal),
+        target_type: expected.clone(),
+    };
+    true
+}
+
+/// Result branches own their layouts individually. Leave control flow,
+/// captures and suspension points in their original lexical scopes.
+pub(super) fn retain_record_result(value: &mut CoreExpr, expected: &CoreType) {
+    match value {
+        CoreExpr::Let { body, .. } => retain_record_result(body, expected),
+        CoreExpr::Case { clauses, .. } => {
+            for clause in clauses {
+                retain_record_result(&mut clause.body, expected);
+            }
+        }
+        CoreExpr::If { clauses } => {
+            for clause in clauses {
+                retain_record_result(&mut clause.body, expected);
+            }
+        }
+        _ => {
+            retain_record_layout(value, expected);
+        }
+    }
+}
+
 // Expanded aliases can repeat the same large subtree hundreds of times.
 // Share only within one inventory. Full structural equality includes every
 // field and its order, even when two nominal contracts have the same name.

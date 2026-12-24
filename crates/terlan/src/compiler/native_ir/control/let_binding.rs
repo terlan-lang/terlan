@@ -42,10 +42,10 @@ pub(super) fn lower_suspending_let_binding(
     environment: &YieldLoweringEnvironment<'_>,
     state: &mut YieldLoweringState<'_>,
 ) -> Result<Option<(NativeExpr, Vec<NativeContinuation>)>, super::super::NativeIrError> {
-    let Some(binding_index) = bindings.iter().position(|binding| {
-        expr_calls_suspending(&binding.value, environment.suspending_functions)
-            || contains_process_yield(&binding.value)
-    }) else {
+    let Some(binding_index) = bindings
+        .iter()
+        .position(|binding| may_suspend(&binding.value, environment.suspending_functions))
+    else {
         return Ok(None);
     };
     let YieldLoweringScope {

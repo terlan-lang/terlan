@@ -104,7 +104,7 @@ pub(super) fn lower_try(
             clauses: catch_clauses,
             value: NativeExpr::Param(value_slot),
             value_type: FAILURE_STATUS_TYPE,
-            value_core_type: Some(&CoreType::Int),
+            value_core_type: Some(CoreType::FAILURE_STATUS),
             result_type,
             value_slot,
             default_to_value: false,
