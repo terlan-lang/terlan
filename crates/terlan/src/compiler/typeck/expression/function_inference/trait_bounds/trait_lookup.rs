@@ -152,8 +152,8 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<(Type, bool)> {
-    let ((result, inferred), mutable) = with_bound_method(
+) -> Option<(Type, bool, String)> {
+    let ((result, inferred), mutable, declared) = with_bound_method(
         bound,
         method_name,
         arg_types,
@@ -174,7 +174,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
         },
     )?;
     *subst = inferred;
-    Some((result, mutable))
+    Some((result, mutable, declared))
 }
 
 pub(in crate::compiler::typeck) fn bound_method_parameters(
@@ -205,7 +205,7 @@ pub(in crate::compiler::typeck) fn bound_method_parameters(
             )
         },
     )
-    .map(|(params, _)| params)
+    .map(|(params, _, _)| params)
 }
 
 /// Instantiate inherited and direct methods once using the caller's bound.
@@ -218,7 +218,7 @@ fn with_bound_method<R>(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
     resolve: impl FnOnce(&FunctionScheme, HashMap<TypeVarId, Type>, TypeVarId) -> Option<R>,
-) -> Option<(R, bool)> {
+) -> Option<(R, bool, String)> {
     let trait_name = bound.trait_name.as_str();
     let trait_signature = ctx.trait_signatures.get(trait_name)?;
     let inherited_methods = collect_trait_methods_with_inheritance(
@@ -270,7 +270,13 @@ fn with_bound_method<R>(
         )
         .ok()?;
     }
-    resolve(&scheme, trial_subst, first).map(|result| (result, method_sig.mutable_receiver()))
+    resolve(&scheme, trial_subst, first).map(|result| {
+        (
+            result,
+            method_sig.mutable_receiver(),
+            method_sig.return_type.clone(),
+        )
+    })
 }
 
 /// Checks whether a trait bound has a visible implementation.

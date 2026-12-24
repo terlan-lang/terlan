@@ -6,11 +6,62 @@ use crate::compiler::native_ir::{
     collection_intrinsic_specialization::{list_element, map_elements, named_field_type},
     standard_abi,
 };
-use crate::terlan_typeck::{CorePattern, CoreTupleTypeElem, CoreType};
+use crate::terlan_typeck::{CoreExpr, CorePattern, CoreTupleTypeElem, CoreType};
+
+#[path = "pattern_types/returned_callback.rs"]
+mod returned_callback;
+pub(in crate::compiler::native_ir) use returned_callback::{
+    infer_returned_callback, resolve_returned_callback,
+};
 
 #[cfg(test)]
 #[path = "pattern_types_test.rs"]
 mod tests;
+
+/// A callback may be the only producer of a shared input/output type.
+/// In a private trial the still-unsolved input contributes no values to
+/// a branch join. This is valid only for a matching return position.
+/// Never emit the trial or use a bottom-only result as evidence.
+pub(in crate::compiler::native_ir) fn callback_output(
+    arg: &CoreExpr,
+    domains: &[CoreType],
+    result: &CoreType,
+    missing: impl Fn(&Option<CoreType>) -> bool,
+    infer: impl FnOnce(&mut CoreExpr) -> Option<CoreType>,
+) -> Option<CoreType> {
+    let CoreExpr::Lam {
+        params,
+        parameter_types,
+        body,
+    } = arg
+    else {
+        return None;
+    };
+    if params.len() != domains.len() || !domains.contains(result) {
+        return None;
+    }
+    let mut inputs = parameter_types.clone();
+    inputs.resize_with(domains.len(), || None);
+    let mut changed = false;
+    for (ty, domain) in inputs.iter_mut().zip(domains) {
+        if domain == result && missing(ty) {
+            *ty = Some(CoreType::Never);
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let mut trial = CoreExpr::Lam {
+        params: params.clone(),
+        parameter_types: inputs,
+        body: body.clone(),
+    };
+    let CoreType::Arrow { return_type, .. } = infer(&mut trial)? else {
+        return None;
+    };
+    (*return_type != CoreType::Never && !return_type.contains_deferred()).then_some(*return_type)
+}
 
 /// Retain a callable only with a complete parameter vector and a known
 /// result. Every consumer uses the same arity and missing-evidence rules.

@@ -11,7 +11,9 @@ mod preflight;
 mod renaming;
 use preflight::reject_deep_immediate_callable_chain;
 use renaming::bind_static_pattern;
-pub(super) use renaming::{rename_free_variables, resolve_named_values, resolve_open_aliases};
+pub(super) use renaming::{
+    protect_suspending_scopes, rename_free_variables, resolve_named_values, resolve_open_aliases,
+};
 
 /// Maximum number of function-value applications expanded in one expression.
 const MAX_STATIC_CALL_EXPANSIONS: usize = 128;
@@ -415,9 +417,9 @@ impl StaticCallableNormalizer<'_> {
             // Whole-result named references are closure-lowered after closed-world
             // application admission; immediate invocation was handled above.
             CoreExpr::RemoteFunRef { .. } => Ok(expr.clone()),
-            // The early pass only exposes lambdas used by calls. Reify a
-            // direct argument with its original capture snapshot so the
-            // receiving signature can supply missing parameter types.
+            // A direct argument or field initializer keeps its original
+            // capture snapshot. Its receiving signature can then supply
+            // missing parameter types before generic specialization.
             CoreExpr::Var(name) if self.early.is_some() && callables.contains_key(name) => {
                 self.reserve_static_expansion()?;
                 retain_terminal_callable(callables[name].clone(), Vec::new())

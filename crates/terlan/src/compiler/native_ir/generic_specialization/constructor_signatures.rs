@@ -51,13 +51,38 @@ pub(in crate::compiler::native_ir) fn infer_record_application<'a>(
     mut infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
 ) -> Option<CoreType> {
     let mut values = HashMap::new();
+    let mut callbacks = Vec::new();
     for (key, ty) in declared {
         let mut matches = fields.iter().filter(|field| field.key == key);
         let field = matches.next()?;
         if matches.next().is_some() {
             return None;
         }
-        unify(ty?, &infer(&field.value)?, params, &mut values).ok()?;
+        let expected = ty?;
+        if let Some(actual) = infer(&field.value) {
+            unify(expected, &actual, params, &mut values).ok()?;
+        } else if let (
+            CoreExpr::Lam { .. },
+            CoreType::Arrow {
+                params: inputs,
+                return_type,
+            },
+        ) = (&field.value, expected)
+        {
+            callbacks.push((&field.value, inputs, return_type.as_ref()));
+        } else {
+            return None;
+        }
+    }
+    // A closure may be the only initializer of its owner's type parameter.
+    // Infer it from the same shared input/output position as a call argument,
+    // even in packages where no overload resolution pass is needed.
+    for (callback, inputs, result) in callbacks {
+        if let Some(output) = callback_output(callback, inputs, result, Option::is_none, |probe| {
+            infer(probe)
+        }) {
+            unify(result, &output, params, &mut values).ok()?;
+        }
     }
     Some(CoreType::Apply {
         constructor: name.into(),

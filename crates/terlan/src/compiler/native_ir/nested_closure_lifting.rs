@@ -753,8 +753,32 @@ fn infer(
         // Inlining a private factory can expose its record literal where
         // the call used to supply a return type. Keep the declared layout
         // so a later closure can capture a projected callback.
-        CoreExpr::RecordConstruct { name, .. } | CoreExpr::TemplateInstantiate { name, .. } => {
-            constructor_record(name, &[], declarations, module)
+        CoreExpr::RecordConstruct { name, fields }
+        | CoreExpr::TemplateInstantiate { name, fields } => {
+            let (params, body) = declarations
+                .get(name)
+                .or_else(|| declarations.get(&format!("{module}.{name}")))?;
+            let CoreType::Struct {
+                fields: declared, ..
+            } = body
+            else {
+                return None;
+            };
+            if params.is_empty() {
+                return Some(body.clone());
+            }
+            // A branch-local initializer has no call result to supply the
+            // owner's arguments. Infer the same nominal application as a
+            // receiver or generic call, using the branch's lexical bindings.
+            super::generic_specialization::infer_record_application(
+                name,
+                params,
+                declared
+                    .iter()
+                    .map(|field| (field.name.as_str(), Some(&field.ty))),
+                fields,
+                |value| infer(value, variables, signatures, declarations, module),
+            )
         }
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base = infer(base, variables, signatures, declarations, module)?;

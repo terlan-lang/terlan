@@ -36,13 +36,76 @@ pub(super) fn rewrite(
     module: &str,
     returns: &CallableSignatures,
     aliases: &AliasBodies,
-    mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
+    rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
 ) -> Result<Vec<Option<CoreType>>, String> {
     let Some((params, generics)) =
         signature.filter(|(p, g)| p.len() == args.len() && !g.is_empty())
     else {
         return args.iter_mut().map(rewrite).collect();
     };
+    rewrite_arguments(
+        args.iter_mut().collect(),
+        (params, generics),
+        module,
+        returns,
+        aliases,
+        rewrite,
+    )
+}
+
+/// Physical initializers can spell fields in a different order than their
+/// declarations. Match the signature by name and retain expression order.
+pub(super) fn rewrite_record(
+    fields: &mut [crate::terlan_typeck::CoreRecordExprField],
+    decl: &AliasBody,
+    module: &str,
+    returns: &CallableSignatures,
+    aliases: &AliasBodies,
+    mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
+) -> Result<Vec<Option<CoreType>>, String> {
+    let signature = match &decl.body {
+        CoreType::Struct {
+            fields: declared, ..
+        } if fields.iter().any(|f| {
+            matches!(
+                f.value,
+                CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. }
+            )
+        }) =>
+        {
+            fields
+                .iter()
+                .map(|f| {
+                    declared
+                        .iter()
+                        .find(|d| d.name == f.key)
+                        .map(|d| d.ty.clone())
+                })
+                .collect::<Option<Vec<_>>>()
+        }
+        _ => None,
+    };
+    let Some(params) = signature else {
+        return fields.iter_mut().map(|f| rewrite(&mut f.value)).collect();
+    };
+    rewrite_arguments(
+        fields.iter_mut().map(|f| &mut f.value).collect(),
+        (&params, &decl.params),
+        module,
+        returns,
+        aliases,
+        rewrite,
+    )
+}
+
+fn rewrite_arguments(
+    mut args: Vec<&mut CoreExpr>,
+    (params, generics): Signature<'_>,
+    module: &str,
+    returns: &CallableSignatures,
+    aliases: &AliasBodies,
+    mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
+) -> Result<Vec<Option<CoreType>>, String> {
     let mut types = vec![None; args.len()];
     let mut callbacks = Vec::new();
     let mut evidence = Some(HashMap::new());
@@ -65,11 +128,40 @@ pub(super) fn rewrite(
         }
     }
     for i in callbacks {
-        let arg = &mut args[i];
+        let arg = &mut *args[i];
         let domains = evidence.as_ref().and_then(|values| {
             let arrow = invocation(&params[i]);
-            let CoreType::Arrow { params, .. } = arrow.as_ref() else {
+            let CoreType::Arrow {
+                params,
+                return_type,
+            } = arrow.as_ref()
+            else {
                 return None;
+            };
+            let mut inferred;
+            let values = if params
+                .iter()
+                .any(|p| contains_generic_parameter(&substitute(p, generics, values), generics))
+            {
+                inferred = values.clone();
+                let result = crate::compiler::native_ir::generic_specialization::callback_output(
+                    arg,
+                    params,
+                    return_type,
+                    Option::is_none,
+                    |probe| rewrite(probe).ok().flatten(),
+                )?;
+                type_scoring::infer_argument(
+                    return_type,
+                    &result,
+                    generics,
+                    &mut inferred,
+                    aliases,
+                )
+                .ok()?;
+                &inferred
+            } else {
+                values
             };
             let domains = params
                 .iter()

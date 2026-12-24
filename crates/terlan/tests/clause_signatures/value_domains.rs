@@ -62,6 +62,10 @@ const DOMAINS: [(&str, &str, &str, &str); 20] = [
 ];
 
 fn write_provider(root: &std::path::Path) {
+    write_domains(root, true);
+}
+
+fn write_domains(root: &std::path::Path, overloaded: bool) {
     let src = provider_project(root);
     let mut provider = String::from(
         r#"import std.core.Unit.
@@ -69,20 +73,31 @@ import std.vm.{Bytes, BitString}.
 import std.core.Option.{Option, Some, None}.
 import std.core.Result.{Result, Ok, Err}.
 module provider.Domains.
-pub reject(v: {String, Float, Bool}): Bool -> true.
-pub reject(v: {Int, Float, Bool}): Bool -> true.
 pub struct Row { label: String }.
 pub struct Other { label: String }.
 pub opaque type Ticket[T] = String.
 pub type Signal = Atom["red"] | Atom["green"].
 "#,
     );
+    if overloaded {
+        provider.push_str(
+            r#"pub reject(v: {String, Float, Bool}): Bool -> true.
+pub reject(v: {Int, Float, Bool}): Bool -> true.
+"#,
+        );
+    }
     for (index, (ty, other, left, right)) in DOMAINS.into_iter().enumerate() {
         provider.push_str(&format!(
             r#"
 pub left{index}(): {ty} -> {left}.
 pub right{index}(): {ty} -> {right}.
-pub scalar{index}(v: {ty}): Bool -> true.
+"#
+        ));
+        if !overloaded {
+            continue;
+        }
+        provider.push_str(&format!(
+            r#"pub scalar{index}(v: {ty}): Bool -> true.
 pub scalar{index}(v: {other}): Bool -> false.
 pub items{index}(v: List[{other}]): Bool -> false.
 pub items{index}(v: List[{ty}]): Bool -> true.
@@ -112,9 +127,21 @@ fn run_domain_range(
     declarations: &str,
     body: impl Fn(usize) -> String,
 ) {
+    run_domain_cases(domains, modules, declarations, body, true);
+}
+
+/// A provider with overloads runs an extra contextual inference pass.
+/// Exercise plain packages independently of that pass.
+fn run_domain_cases(
+    domains: std::ops::Range<usize>,
+    modules: &[(&str, &str)],
+    declarations: &str,
+    body: impl Fn(usize) -> String,
+    overloaded: bool,
+) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write_provider(root);
+    write_domains(root, overloaded);
     for (name, source) in modules {
         fs::write(root.join(format!("src/provider/{name}.terl")), source).unwrap();
     }

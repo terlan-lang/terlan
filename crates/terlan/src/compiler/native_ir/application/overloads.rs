@@ -478,8 +478,10 @@ fn rewrite_expr(
         }
         CoreExpr::Let { bindings, body } => {
             let mut nested = environment.clone();
-            for binding in bindings {
-                let value_type = rewrite_expr(
+            let mut pending = bindings.as_mut_slice();
+            while let Some((binding, rest)) = pending.split_first_mut() {
+                pending = rest;
+                let mut value_type = rewrite_expr(
                     &mut binding.value,
                     current_module,
                     &mut nested,
@@ -487,6 +489,39 @@ fn rewrite_expr(
                     returns,
                     aliases,
                 )?;
+                if matches!(&value_type, Some(CoreType::Arrow { .. })) {
+                    let solved = super::super::generic_specialization::infer_returned_callback(
+                        binding,
+                        pending,
+                        body,
+                        &nested,
+                        |function, arity| {
+                            let signature =
+                                lookup_signature(current_module, function, arity, returns)?;
+                            Some((&signature.generic_params, value_type.as_ref()?))
+                        },
+                        |actual, locals| {
+                            rewrite_expr(
+                                &mut actual.clone(),
+                                current_module,
+                                &mut locals.clone(),
+                                groups,
+                                returns,
+                                aliases,
+                            )
+                            .ok()
+                            .flatten()
+                        },
+                        |pattern, ty, locals| {
+                            bind_local_pattern(pattern, Some(ty), locals, current_module, aliases)
+                        },
+                    );
+                    // Preserve the original call until specialization knows
+                    // the physical representation of each argument.
+                    if let Some((result, _)) = solved {
+                        value_type = Some(result);
+                    }
+                }
                 bind_local_pattern(
                     &binding.pattern,
                     value_type.as_ref(),
@@ -666,22 +701,29 @@ fn rewrite_expr(
         }
         CoreExpr::RecordConstruct { name, fields } => {
             let declaration = aliases.get(name).filter(|alias| !alias.params.is_empty());
-            let mut actuals = Vec::new();
-            for field in fields {
-                let actual = rewrite_expr(
-                    &mut field.value,
-                    current_module,
-                    environment,
-                    groups,
-                    returns,
-                    aliases,
-                )?;
-                if declaration.is_some() {
-                    actuals.push((field.key.as_str(), actual));
+            let mut rewrite = |value: &mut CoreExpr| {
+                rewrite_expr(value, current_module, environment, groups, returns, aliases)
+            };
+            let Some(decl) = declaration else {
+                for field in fields {
+                    rewrite(&mut field.value)?;
                 }
-            }
-            declaration
-                .and_then(|decl| type_scoring::record_application(name, decl, &actuals, aliases))
+                return Ok(Some(CoreType::Named(name.clone())));
+            };
+            let types = callback_inputs::rewrite_record(
+                fields,
+                decl,
+                current_module,
+                returns,
+                aliases,
+                rewrite,
+            )?;
+            let actuals = fields
+                .iter()
+                .map(|field| field.key.as_str())
+                .zip(types)
+                .collect::<Vec<_>>();
+            type_scoring::record_application(name, decl, &actuals, aliases)
                 .or_else(|| Some(CoreType::Named(name.clone())))
         }
         CoreExpr::TemplateInstantiate { fields, .. } => {

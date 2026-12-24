@@ -199,7 +199,90 @@ pub(super) fn validate_profiles(
 
 pub(super) struct CallbackTargets {
     pub(super) by_candidate: HashMap<usize, HashSet<u64>>,
+    parameter_only: HashSet<usize>,
     pub(super) referenced: HashSet<u64>,
+}
+
+impl CallbackTargets {
+    /// Keep known arguments for validation even when they are not the
+    /// complete set of callables that this function can invoke.
+    pub(super) fn restriction(&self, index: usize) -> Option<&HashSet<u64>> {
+        self.by_candidate
+            .get(&index)
+            .filter(|_| self.parameter_only.contains(&index))
+    }
+}
+
+/// Parameter flow is an upper bound on indirect calls only when every
+/// invocation uses a tracked parameter. A callable projected from a record
+/// or produced locally may have the very same signature as a parameter.
+fn calls_only_tracked_parameters(
+    candidate: Candidate<'_>,
+    index: usize,
+    targets: &HashMap<Parameter, HashSet<u64>>,
+) -> bool {
+    let tracked = candidate
+        .function
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(slot, _)| {
+            targets
+                .get(&(index, *slot))
+                .is_some_and(|ids| !ids.is_empty())
+        })
+        .map(|(_, param)| param.name.as_str())
+        .collect::<HashSet<_>>();
+    if tracked.is_empty() {
+        return false;
+    }
+    let shadows = |pattern: &crate::terlan_typeck::CorePattern| {
+        tracked.iter().any(|name| pattern.binds_name(name))
+    };
+    let mut found = false;
+    let mut covered = true;
+    for clause in &candidate.function.clauses {
+        let guard = clause
+            .guard
+            .as_ref()
+            .and_then(|guard| guard.core_expr.as_ref());
+        for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+            walk_while(expr, &mut |node| {
+                match node {
+                    CoreExpr::FunctionCall { callee, .. } => {
+                        found = true;
+                        covered &= matches!(callee.as_ref(), CoreExpr::Var(name) if tracked.contains(name.as_str()));
+                    }
+                    // Lifted bodies have their own parameter scope.
+                    CoreExpr::Lam { .. } => covered = false,
+                    CoreExpr::Let { bindings, .. } => {
+                        covered &= !bindings.iter().any(|binding| shadows(&binding.pattern));
+                    }
+                    CoreExpr::Case { clauses, .. } => {
+                        covered &= !clauses.iter().any(|clause| shadows(&clause.pattern));
+                    }
+                    CoreExpr::Try {
+                        of_clauses,
+                        catch_clauses,
+                        ..
+                    } => {
+                        covered &= !of_clauses
+                            .iter()
+                            .chain(catch_clauses)
+                            .any(|clause| shadows(&clause.pattern));
+                    }
+                    CoreExpr::ListComprehension { generators, .. } => {
+                        covered &= !generators
+                            .iter()
+                            .any(|generator| shadows(&generator.pattern));
+                    }
+                    _ => {}
+                }
+                covered
+            });
+        }
+    }
+    found && covered
 }
 
 pub(super) fn callback_targets(
@@ -335,9 +418,14 @@ pub(super) fn callback_targets(
         }
     }
     let mut by_candidate = HashMap::<usize, HashSet<u64>>::new();
-    for ((candidate, _), values) in targets {
+    for (&(candidate, _), values) in &targets {
         by_candidate.entry(candidate).or_default().extend(values);
     }
+    let parameter_only = by_candidate
+        .keys()
+        .copied()
+        .filter(|&index| calls_only_tracked_parameters(candidates[index], index, &targets))
+        .collect();
     // Factories can put a named function in a record without ever
     // passing it through an arrow parameter. Its suspension profile still
     // contributes to indirect dispatch, independently of parameter flow.
@@ -349,6 +437,7 @@ pub(super) fn callback_targets(
         .collect();
     CallbackTargets {
         by_candidate,
+        parameter_only,
         referenced,
     }
 }
@@ -526,7 +615,11 @@ pub(in crate::compiler::native_ir) fn walk_expressions(
     });
 }
 
-fn walk_while(expr: &CoreExpr, visit: &mut impl FnMut(&CoreExpr) -> bool) {
+/// Descend only when the visitor has not already handled a lexical scope.
+pub(in crate::compiler::native_ir) fn walk_while<'a>(
+    expr: &'a CoreExpr,
+    visit: &mut impl FnMut(&'a CoreExpr) -> bool,
+) {
     if !visit(expr) {
         return;
     }

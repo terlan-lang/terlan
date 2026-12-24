@@ -24,7 +24,13 @@ pub(super) fn specialize(
         // An open field declaration must not replace a concrete list
         // witness with a type variable from the declaration's scope.
         if let Some(template) = expected.filter(|ty| contains_generic_parameter(ty, params)) {
-            let actual = specialize_expr(&mut field.value, variables, functions, module);
+            let actual = support::specialize_argument(
+                &mut field.value,
+                Some(template),
+                variables,
+                functions,
+                module,
+            );
             // Keep visiting siblings even if this field lacks evidence.
             inferred = inferred.and_then(|mut values| {
                 unify(template, actual.as_ref()?, params, &mut values).ok()?;

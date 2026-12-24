@@ -39,6 +39,7 @@ impl Target {
 struct Scope {
     bound: HashSet<String>,
     aliases: HashMap<String, Target>,
+    shadows: HashMap<String, String>,
 }
 
 impl Scope {
@@ -115,7 +116,19 @@ pub(in super::super) fn resolve_named_values(
     Rewrite::Values { module, arities }.walk(expr, &scope);
 }
 
+/// A suspended initializer can move into its caller's continuation. Resolve
+/// shadowed locals before that move, while each pattern's scope is explicit.
+/// Keep parameter names stable for the incoming native signature.
+pub(in super::super) fn protect_suspending_scopes(expr: &mut CoreExpr, parameters: &[String]) {
+    let scope = Scope {
+        bound: parameters.iter().cloned().collect(),
+        ..Scope::default()
+    };
+    Rewrite::Suspension(std::cell::Cell::new(0)).walk(expr, &scope);
+}
+
 enum Rewrite<'a> {
+    Suspension(std::cell::Cell<usize>),
     Values {
         module: &'a str,
         arities: &'a HashMap<String, Option<usize>>,
@@ -155,10 +168,57 @@ impl Rewrite<'_> {
         })
     }
 
+    fn bind(&self, pattern: &mut CorePattern, scope: &mut Scope) {
+        let Self::Suspension(ordinal) = self else {
+            scope.bind(pattern);
+            return;
+        };
+        let mut bind = |name: &mut String| {
+            if name == "_" || scope.bound.insert(name.clone()) {
+                return;
+            }
+            let index = ordinal.get();
+            ordinal.set(index + 1);
+            let fresh = format!("$native_shadow_{index}");
+            scope
+                .shadows
+                .insert(std::mem::replace(name, fresh.clone()), fresh);
+        };
+        pattern.visit_mut(&mut |node| match node {
+            CorePattern::Var(name) | CorePattern::Alias { alias: name, .. } => bind(name),
+            CorePattern::BinaryLayout { fields, .. } => {
+                for field in fields {
+                    bind(&mut field.name);
+                }
+            }
+            CorePattern::StringPattern(segments) => {
+                for segment in segments {
+                    if let crate::terlan_typeck::CoreStringPatternSegment::Capture(capture) =
+                        segment
+                    {
+                        bind(&mut capture.name);
+                    }
+                }
+            }
+            _ => {}
+        });
+    }
+
+    fn rename_read(&self, name: &mut String, scope: &Scope) {
+        let replacement = match self {
+            Self::Captures(renames) if !scope.bound.contains(name) => renames.get(name),
+            Self::Suspension(_) => scope.shadows.get(name),
+            _ => None,
+        };
+        if let Some(new) = replacement {
+            name.clone_from(new);
+        }
+    }
+
     fn clauses(&self, clauses: &mut [CoreCaseClause], scope: &Scope) {
         for clause in clauses {
             let mut local = scope.clone();
-            local.bind(&clause.pattern);
+            self.bind(&mut clause.pattern, &mut local);
             if let Some(guard) = &mut clause.guard {
                 self.walk(guard, &local);
             }
@@ -189,22 +249,15 @@ impl Rewrite<'_> {
                             arity: *arity,
                         };
                     }
-                } else if let Self::Captures(renames) = self {
-                    if let Some(new) = renames.get(name).filter(|_| !scope.bound.contains(name)) {
-                        name.clone_from(new);
-                    }
+                } else {
+                    self.rename_read(name, scope);
                 }
             }
             CoreExpr::Call { function, args, .. } => {
                 if let Some(target) = scope.aliases.get(function) {
                     *function = target.qualified();
-                } else if let Self::Captures(renames) = self {
-                    if let Some(new) = renames
-                        .get(function)
-                        .filter(|_| !scope.bound.contains(function))
-                    {
-                        function.clone_from(new);
-                    }
+                } else {
+                    self.rename_read(function, scope);
                 }
                 for arg in args {
                     self.walk(arg, scope);
@@ -233,7 +286,7 @@ impl Rewrite<'_> {
                     let shadowed =
                         matches!(&binding.value, CoreExpr::Var(name) if local.bound.contains(name));
                     let target = (!shadowed).then(|| self.target(&binding.value)).flatten();
-                    local.bind(&binding.pattern);
+                    self.bind(&mut binding.pattern, &mut local);
                     if let (CorePattern::Var(name), Some(target)) = (&binding.pattern, target) {
                         local.aliases.insert(name.clone(), target);
                         return false;
@@ -248,7 +301,7 @@ impl Rewrite<'_> {
             CoreExpr::Lam { params, body, .. } => {
                 let mut local = scope.clone();
                 for pattern in params {
-                    local.bind(pattern);
+                    self.bind(pattern, &mut local);
                 }
                 self.walk(body, &local);
             }
@@ -261,7 +314,7 @@ impl Rewrite<'_> {
                 let mut local = scope.clone();
                 for generator in generators {
                     self.walk(&mut generator.source, &local);
-                    local.bind(&generator.pattern);
+                    self.bind(&mut generator.pattern, &mut local);
                 }
                 for guard in guards {
                     self.walk(guard, &local);

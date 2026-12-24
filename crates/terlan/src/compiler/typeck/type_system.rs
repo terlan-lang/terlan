@@ -288,6 +288,13 @@ pub(super) fn unify(
         (Type::Var(left_id), Type::Var(right_id)) if left_id < right_id => {
             bind_var(*right_id, left, subst)
         }
+        // A callback returning its input or a fallback constrains T by
+        // T | F. Only the direct T arm is tautological. A nested occurrence
+        // such as List[T] must still pass the ordinary occurs check.
+        (Type::Var(_), Type::Union(arms)) if arms.contains(&left) => {
+            let rest = arms.iter().filter(|arm| *arm != &left).cloned().collect();
+            unify(&left, &normalize_union(rest), subst)
+        }
         (Type::Var(id), rhs) => bind_var(*id, rhs.clone(), subst),
         (lhs, Type::Var(id)) => bind_var(*id, lhs.clone(), subst),
         (Type::Existential { .. }, Type::Existential { .. }) => {

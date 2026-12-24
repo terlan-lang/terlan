@@ -416,3 +416,474 @@ wrap[T](chosen: T): Result[Option[(T) -> T], Bool] -> Ok(Some((_other: T) -> cho
         "let answer = case wrap(selected) { Ok(Some(f)) -> f(a); _ -> b }",
     );
 }
+
+fn captured_filter(body: &str) {
+    check(
+        &[],
+        &format!(
+            r#"import std.vm.Process.
+struct Handler[T] {{ active: Bool, invoke: (T) -> T }}.
+dispatch[T](entries: List[Handler[T]], input: T, fallback: T): T ->
+    let callbacks = [entry.invoke | entry <- entries, entry.active];
+    when {{ [handle] <- callbacks }} else {{ _ -> fallback }};
+    {body}.
+"#,
+        ),
+        r#"let enabled = Handler {active: true, invoke: (v) -> if {flag -> v; _ -> b}};
+    let disabled = Handler {active: false, invoke: (_v) -> b};
+    let answer = dispatch([disabled, enabled], a, b)"#,
+    );
+}
+
+#[test]
+fn captured_filter_retains_the_selected_closure() {
+    captured_filter("handle(input)");
+}
+
+#[test]
+fn captured_filter_preserves_the_selected_closure_after_suspension() {
+    captured_filter("let _parked = Process.yield_now(); handle(input)");
+}
+
+#[test]
+fn captured_filter_wraps_the_selected_closure() {
+    captured_filter("let forward = ((v: T) -> handle(v)); forward(input)");
+}
+
+#[test]
+fn captured_filter_infers_the_input_from_an_earlier_fallback() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let enabled = Handler {invoke: (v) -> if {not flag -> b; _ -> v}};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_filter_rejects_recursive_inputs_inside_a_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = String::from(
+        "import provider.Domains.\nimport std.core.Unit.\nstruct Handler[T] { invoke: (T) -> T }.\n",
+    );
+    for i in 0..super::DOMAINS.len() {
+        invalid.push_str(&format!(
+            r#"reject{i}(flag: Bool): Bool ->
+    let captured = Domains.left{i}();
+    let invalid = Handler {{invoke: (v) -> if {{flag -> v; _ -> [{{captured, v}}]}}}};
+    flag.
+"#
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors.matches("recursive type").count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn captured_filter_rejects_specializing_a_declared_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = String::from(
+        "import provider.Domains.\nimport std.core.Unit.\nstruct Handler[T] { invoke: (T) -> T }.\n",
+    );
+    for i in 0..super::DOMAINS.len() {
+        invalid.push_str(&format!(
+            r#"reject{i}[T](flag: Bool): Handler[T] ->
+    let captured = Domains.left{i}();
+    Handler {{invoke: (v: T) -> if {{flag -> v; _ -> [captured]}}}}.
+"#
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors.matches("remain independent").count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn captured_filter_return_drives_a_generic_function() {
+    check(
+        &[],
+        "keep[T](f: (T) -> T): (T) -> T -> f.\n",
+        r#"let handle = keep((v) -> if {flag -> v; _ -> b});
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_filter_reordered_fields_supply_the_input_type() {
+    check(
+        &[],
+        "struct Handler[T] { initial: T, invoke: (T) -> T }.\n",
+        r#"let enabled = Handler {invoke: (v) -> if {flag -> v; _ -> b}, initial: a};
+    let handle = enabled.invoke;
+    let answer = handle(enabled.initial)"#,
+    );
+}
+
+#[test]
+fn captured_filter_uses_a_constant_callback_result() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let enabled = Handler {invoke: (_v) -> selected};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_match_returns_the_input_or_a_fallback() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let enabled = Handler {invoke: (v) -> case flag { true -> v; false -> b }};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_match_preserves_a_rebound_input() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let enabled = Handler {invoke: (v) -> case v { copy -> if {flag -> copy; _ -> b} }};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+fn captured_alias(setup: &str) {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        &format!(
+            r#"let closure = ((v) -> if {{flag -> v; _ -> b}});
+    {setup};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#
+        ),
+    );
+}
+
+#[test]
+fn captured_alias_direct_binding() {
+    captured_alias("let enabled = Handler {invoke: closure}");
+}
+
+#[test]
+fn captured_alias_copied_binding() {
+    captured_alias("let next = closure; let enabled = Handler {invoke: next}");
+}
+
+#[test]
+fn captured_alias_rebound_after_suspension() {
+    check(
+        &[],
+        "import std.vm.Process.\nstruct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let closure = ((v) -> if {flag -> v; _ -> b});
+    let _yielded = Process.yield_now();
+    let enabled = Handler {invoke: closure};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_alias_in_generic_function() {
+    check(
+        &[],
+        "keep[T](f: (T) -> T): (T) -> T -> f.\n",
+        r#"let closure = ((v) -> if {flag -> v; _ -> b});
+    let handle = keep(closure);
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_alias_across_an_imported_generic_call() {
+    check(
+        &[(
+            "Relay",
+            "module provider.Relay.\npub keep[T](f: (T) -> T): (T) -> T -> f.\n",
+        )],
+        "import provider.Relay.\n",
+        r#"let closure = ((v) -> if {flag -> v; _ -> b});
+    let handle = Relay.keep(closure);
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_alias_snapshots_the_original_binding_before_shadowing() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let fallback = b;
+    let closure = ((v) -> if {flag -> v; _ -> fallback});
+    let enabled = case a { fallback -> Handler {invoke: closure} };
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_alias_shared_with_a_list_keeps_its_capture() {
+    check(
+        &[],
+        r#"struct Handler[T] { invoke: (T) -> T }.
+store[T](flag: Bool, first: T, other: T): T ->
+    let closure = ((v: T) -> if {flag -> v; _ -> other});
+    let enabled = Handler {invoke: closure};
+    let copies = [closure];
+    when { [copy] <- copies } else { _ -> other };
+    let handle = enabled.invoke;
+    handle(copy(first)).
+"#,
+        "let answer = store(flag, a, b)",
+    );
+}
+
+#[test]
+fn captured_alias_in_a_conditional_record_keeps_each_branch() {
+    check(
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        r#"let first = ((v) -> if {flag -> v; _ -> a});
+    let last = ((v) -> if {flag -> v; _ -> b});
+    let enabled = if {flag -> Handler {invoke: first}; _ -> Handler {invoke: last}};
+    let handle = enabled.invoke;
+    let answer = handle(a)"#,
+    );
+}
+
+#[test]
+fn captured_alias_case_record_resolves_reordered_fields_by_name() {
+    check(
+        &[],
+        "struct Handler[T] { value: T, invoke: (T) -> T }.\n",
+        r#"let fallback = b;
+    let closure = ((v) -> if {flag -> v; _ -> fallback});
+    let enabled = case a { fallback -> Handler {invoke: closure, value: fallback} };
+    let handle = enabled.invoke;
+    let answer = handle(enabled.value)"#,
+    );
+}
+
+fn parallel_factories(producer: &str, consumer: &str) {
+    let source = |owner: &str, selected: &str| {
+        format!(
+            r#"module provider.{owner}.
+import std.vm.Process.
+select[T](left: T, right: T): T -> let _p = Process.yield_now(); {selected}.
+pub choose[T](left: T, right: T): (() -> T) ->
+    {producer}.
+"#
+        )
+    };
+    run_with_modules(
+        &[
+            ("Left", &source("Left", "left")),
+            ("Right", &source("Right", "right")),
+        ],
+        "import provider.Left.\nimport provider.Right.\nimport std.vm.Process.\n",
+        |i| {
+            format!(
+                r#"let first = Left.choose(a, b);
+    let last = Right.choose(a, b);
+    {consumer};
+    Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn same_named_factories_keep_module_specific_lifted_callbacks() {
+    parallel_factories(
+        "() -> select(left, right)",
+        "let answer = if {flag -> first(); _ -> last()}",
+    );
+}
+
+#[test]
+fn same_named_factories_keep_private_targets_after_a_join() {
+    parallel_factories(
+        "() -> select(left, right)",
+        "let chosen = if {flag -> first; _ -> last}; let answer = chosen()",
+    );
+}
+
+#[test]
+fn same_named_factories_survive_a_suspension_before_dispatch() {
+    parallel_factories(
+        "let v = select(left, right); () -> v",
+        "let _p = Process.yield_now(); let answer = if {flag -> first(); _ -> last()}",
+    );
+}
+
+#[test]
+fn same_named_factories_keep_the_selected_callback_in_a_list() {
+    parallel_factories(
+        "() -> select(left, right)",
+        "let items = [first, last]; let answer = case items { [f, g] -> if {flag -> f(); _ -> g()}; _ -> a }",
+    );
+}
+
+fn plain_handler(select: &str, invoke: &str) {
+    super::run_domain_cases(
+        0..super::DOMAINS.len(),
+        &[],
+        "struct Handler[T] { invoke: (T) -> T }.\n",
+        |_| {
+            format!(
+                r#"let fallback = b;
+    let closure = ((v) -> if {{flag -> v; _ -> fallback}});
+    let enabled = {select};
+    let answer = {invoke};
+    answer == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+        false,
+    );
+}
+
+#[test]
+fn plain_handler_survives_pattern_shadowing_without_overloads() {
+    plain_handler(
+        "case a { fallback -> Handler {invoke: closure} }",
+        "let handle = enabled.invoke; handle(a)",
+    );
+}
+
+#[test]
+fn plain_handler_projects_a_callback_without_overloads() {
+    plain_handler(
+        "case a { fallback -> Handler {invoke: closure} }",
+        "enabled.invoke(a)",
+    );
+}
+
+#[test]
+fn plain_handler_keeps_the_branch_layout_without_overloads() {
+    plain_handler(
+        "if {flag -> Handler {invoke: ((v) -> if {flag -> a; _ -> v})}; _ -> Handler {invoke: closure}}",
+        "let handle = enabled.invoke; handle(if {flag -> b; _ -> a})",
+    );
+}
+
+#[test]
+fn qualified_callable_in_a_local_preserves_the_provider_type() {
+    run_domains("", |i| {
+        format!(
+            r#"let value = if {{flag -> a; _ -> b}};
+    let inspect = Domains.protect{i};
+    inspect(value)"#
+        )
+    });
+}
+
+#[test]
+fn qualified_callable_keeps_the_result_after_branch_selection() {
+    run_domains("", |i| {
+        format!(
+            r#"let read = if {{flag -> Domains.left{i}; _ -> Domains.right{i}}};
+    let answer = read();
+    Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+        )
+    });
+}
+
+fn qualified_parameter(overloaded: bool) {
+    run_domains(
+        "check_value[T](value: T, inspect: (T) -> Bool): Bool -> inspect(value).\n",
+        |i| {
+            // Both overloads can accept an unconstrained Dynamic. Give it a
+            // unique predicate here and exercise its ambiguity separately.
+            let name = if overloaded && super::DOMAINS[i].0 != "Dynamic" {
+                "scalar"
+            } else {
+                "protect"
+            };
+            format!(
+                r#"let value = if {{flag -> a; _ -> b}};
+    check_value(value, Domains.{name}{i})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn qualified_callable_supplies_an_imported_predicate() {
+    qualified_parameter(false);
+}
+
+#[test]
+fn qualified_callable_selects_the_contextual_overload() {
+    let mut routes = String::from(
+        r#"module provider.Routes.
+import provider.Domains.
+import std.core.Unit.
+import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+import std.collections.List.
+"#,
+    );
+    for i in 0..super::DOMAINS.len() {
+        let ty = super::caller_type(i);
+        routes.push_str(&format!(
+            r#"pub inspect{i}(value: List[{ty}]): Bool -> false.
+pub inspect{i}(value: {{Bool, {ty}}}): Bool -> true.
+"#
+        ));
+    }
+    run_with_modules(&[("Routes", &routes)],"import provider.Routes.\ncheck_value[T](value: T, inspect: (T) -> Bool): Bool -> inspect(value).\n", |i| format!(r#"let value = if {{flag -> a; _ -> b}};
+    check_value({{flag, value}}, Routes.inspect{i}) and not check_value([value], Routes.inspect{i})"#));
+}
+
+#[test]
+fn qualified_callable_rejects_an_ambiguous_dynamic_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let i = super::DOMAINS
+        .iter()
+        .position(|(ty, ..)| *ty == "Dynamic")
+        .unwrap();
+    super::fs::write(
+        root.join("Invalid.terls"),
+        format!(
+            r#"import provider.Domains.
+import std.core.Unit.
+check_value[T](value: T, inspect: (T) -> Bool): Bool -> inspect(value).
+bad(): Bool -> check_value(Domains.left{i}(), Domains.scalar{i}).
+Unit.
+"#
+        ),
+    )
+    .unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert!(
+        errors.contains(&format!("Domains.scalar{i}")) && errors.contains("ambiguous"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn qualified_callable_uses_the_declared_domain_for_scalar_overloads() {
+    qualified_parameter(true);
+}

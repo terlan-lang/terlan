@@ -61,8 +61,9 @@ pub(super) use nominal_parameters::{
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
-    bind_pattern_types, bind_pattern_types_with_projection, constructor_argument_types,
-    constructor_payload_type, lambda_signature, lambda_type_scope, list_variant,
+    bind_pattern_types, bind_pattern_types_with_projection, callback_output,
+    constructor_argument_types, constructor_payload_type, infer_returned_callback,
+    lambda_signature, lambda_type_scope, list_variant, resolve_returned_callback,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
@@ -686,6 +687,7 @@ fn rewrite_expr(
             expr: base,
             target_type,
         } => {
+            let bound_result = control_flow::bound_result(base);
             let inferred =
                 control_flow::generic_cast_target(base, target_type, variables, templates, module)
                     .or_else(|| {
@@ -713,6 +715,7 @@ fn rewrite_expr(
             }
             control_flow::refine_cast_target(
                 base,
+                bound_result,
                 target_type,
                 cache,
                 variables,

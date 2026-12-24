@@ -228,6 +228,19 @@ fn lower_escaping_closure_at(
         )
         .map(|lowered| lowered.map(|(maker, lifted)| (maker, vec![lifted])));
     };
+    // Nested closure lifting can already have replaced the result with
+    // a factory call. The lexical prefix then belongs to ordinary call
+    // composition, which can suspend before constructing the closure.
+    let mut result = nested.as_ref();
+    while let CoreExpr::Let { body, .. } | CoreExpr::Cast { expr: body, .. } = result {
+        result = body;
+    }
+    if matches!(
+        result,
+        CoreExpr::Call { .. } | CoreExpr::FunctionCall { .. }
+    ) {
+        return Ok(None);
+    }
     let mut slots = available.clone();
     let mut types = available_types.clone();
     let mut core_types = available_core_types.clone();

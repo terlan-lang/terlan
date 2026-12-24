@@ -864,8 +864,8 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 233629,
-      "rust_files": 671
+      "physical_lines": 234714,
+      "rust_files": 672
     },
     {
       "name": "formal_pipeline",
@@ -904,8 +904,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 162014,
-      "rust_files": 742
+      "physical_lines": 164025,
+      "rust_files": 743
     },
     {
       "name": "root:accelerator_contract",
@@ -1004,7 +1004,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 152526,
+      "physical_lines": 152540,
       "rust_files": 528
     },
     {
@@ -1386,7 +1386,7 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 69066,
+      "physical_lines": 69108,
       "rust_files": 270
     },
     {
@@ -1471,7 +1471,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87341,
+      "physical_lines": 87398,
       "rust_files": 370
     },
     {

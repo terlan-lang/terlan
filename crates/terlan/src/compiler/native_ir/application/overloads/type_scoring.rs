@@ -105,6 +105,10 @@ pub(super) fn alternatives(
         match branch? {
             CoreType::Never => {}
             CoreType::Union(variants) => members.extend(variants),
+            CoreType::Named(name) if CoreType::is_unit_name(&name) => {
+                members.push(CoreType::unit())
+            }
+            CoreType::AtomLiteral(atom) if atom == "unit" => members.push(CoreType::unit()),
             ty => members.push(ty),
         }
     }

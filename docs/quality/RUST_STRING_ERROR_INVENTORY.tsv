@@ -224,7 +224,7 @@ crates/terlan/src/compiler/native_ir/application/lowering/module_assembly.rs	1	i
 crates/terlan/src/compiler/native_ir/application/mutable_receivers/target_selection.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/native_packages.rs	8	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads.rs	4	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/application/overloads/callback_inputs.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/application/overloads/callback_inputs.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/selection.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/type_scoring.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/persistence.rs	3	internal-helper	compiler-errors	0.0.9

@@ -261,9 +261,22 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 .collect::<Option<Vec<_>>>()?;
             branches::common_branch_type(inferred)
         }
-        CoreExpr::Case { scrutinee, clauses } => {
-            branches::infer_case_type(scrutinee, clauses, variables, templates, module)
+        CoreExpr::Case { scrutinee, clauses } if !clauses.is_empty() => {
+            branches::infer_match_type(scrutinee, clauses, &[], variables, templates, module)
         }
+        CoreExpr::Try {
+            body,
+            of_clauses,
+            catch_clauses,
+            ..
+        } => branches::infer_match_type(
+            body,
+            of_clauses,
+            catch_clauses,
+            variables,
+            templates,
+            module,
+        ),
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base_type = infer_type(base, variables, templates, module)?;
             templates.field_type(&base_type, field, module)

@@ -4,7 +4,7 @@ use crate::terlan_typeck::{CorePattern, CoreType};
 
 use super::type_support::tuple_element_type;
 
-/// Shared grouped-let fallbacks span different closed unions and scalar guards.
+/// Shared fallbacks and specialized open inputs can have distinct shapes.
 /// Disjoint arms must not project fields or lower unreachable bindings. Unknown
 /// and nominal types stay conservative: a missing layout is not disjointness.
 pub(in crate::compiler::native_ir) fn type_excludes_pattern(
@@ -55,18 +55,22 @@ pub(in crate::compiler::native_ir) fn type_excludes_pattern(
                     type_excludes_pattern(pattern, Some(tuple_element_type(element)))
                 })
         }
+        // An open input can be specialized to either a product or a
+        // scalar. Do not request projections for a proven impossible arm.
+        (CorePattern::Tuple(_), Some(CoreType::List(_)))
+        | (CorePattern::List(_) | CorePattern::ListCons { .. }, Some(CoreType::Tuple(_))) => true,
         (
-            CorePattern::Tuple(_),
+            CorePattern::Tuple(_) | CorePattern::List(_) | CorePattern::ListCons { .. },
             Some(
                 CoreType::Bool
                 | CoreType::Int
+                | CoreType::IntLiteral(_)
                 | CoreType::Float
                 | CoreType::Number
                 | CoreType::String
                 | CoreType::Binary
                 | CoreType::Atom
                 | CoreType::AtomLiteral(_)
-                | CoreType::List(_)
                 | CoreType::Struct { .. }
                 | CoreType::Map(_)
                 | CoreType::Arrow { .. }

@@ -656,3 +656,100 @@ import std.core.Unit.
         "{errors}"
     );
 }
+
+const TWO_OWNERS: &str = r#"import provider.Contract.{Pick}.
+import provider.Derived.{Last, forward, enclosed, remember}.
+import provider.Carrier.{Parcel}.
+import provider.Peer.{Peer}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#;
+
+fn peer() -> String {
+    CARRIER
+        .replace("provider.Carrier", "provider.Peer")
+        .replace("Parcel", "Peer")
+}
+
+#[test]
+fn separate_owners_can_share_a_trait_and_independent_method_argument() {
+    run_with_modules(
+        &[
+            ("Contract", CONTRACT),
+            ("Derived", DERIVED),
+            ("Carrier", CARRIER),
+            ("Peer", &peer()),
+        ],
+        TWO_OWNERS,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let left = Parcel(chosen);
+    let right = Peer(chosen);
+    let first = forward(Parcel(b), left);
+    let next = Peer(a).select(right);
+    let kept = remember(first, next);
+    Domains.scalar{i}(kept.item) and kept.item == chosen and first.item == chosen"#
+            )
+        },
+    );
+}
+
+fn crossed_owners(call: &str, diagnostic: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    for (name, body) in [
+        ("Contract", CONTRACT),
+        ("Derived", DERIVED),
+        ("Carrier", CARRIER),
+        ("Peer", &peer()),
+    ] {
+        super::fs::write(root.join(format!("src/provider/{name}.terl")), body).unwrap();
+    }
+    let mut source = format!("import provider.Domains.\nimport std.core.Unit.\n{TWO_OWNERS}");
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            "wrong{i}(): Bool -> let value = Domains.left{i}(); let left = Parcel(value); let right = Peer(value); let _bad = {call}; true.\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    for i in 0..super::DOMAINS.len() {
+        assert!(errors.contains(&format!("wrong{i}()")), "{errors}");
+    }
+    assert!(
+        errors.contains("Parcel") && errors.contains("Peer"),
+        "{errors}"
+    );
+    assert_eq!(
+        errors.matches("error[").count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+    assert_eq!(
+        errors.matches(diagnostic).count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn separate_owners_are_rejected_by_a_direct_method() {
+    crossed_owners("left.select(right)", "no impl for trait method Pick.select");
+}
+
+#[test]
+fn separate_owners_are_rejected_by_an_inherited_default() {
+    crossed_owners("left.nested(right)", "no impl for trait method Pick.nested");
+}
+
+#[test]
+fn separate_owners_are_rejected_by_a_forwarded_constraint() {
+    crossed_owners("forward(left, right)", "error[type_mismatch]");
+}
+
+#[test]
+fn separate_owners_are_rejected_by_an_exported_nested_result() {
+    crossed_owners("enclosed(right, left)", "error[type_mismatch]");
+}

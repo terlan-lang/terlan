@@ -192,3 +192,96 @@ fn nested_destructuring_uses_every_compatible_product_branch() {
         "let pair = if {flag -> {1, {a, true}}; _ -> {2, {b, false}}}; let {_, {payload, _}} = pair; payload",
     );
 }
+
+fn open_pattern(ty: &str, pattern: &str, pack: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+match_value(item: {ty}, expected: Term): Bool ->
+    let _yielded = Process.yield_now();
+    case item {{ {pattern} -> value == expected; _ -> false }}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let packed = {pack};
+    Domains.scalar{i}(chosen) and match_value(packed, chosen) and not match_value(false, chosen)"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_projection_keeps_the_tuple_payload_in_term() {
+    open_pattern("Term", "{_, value}", "{flag, chosen}");
+}
+
+#[test]
+fn open_projection_keeps_the_tuple_payload_in_dynamic() {
+    open_pattern("Dynamic", "{_, value}", "{flag, chosen}");
+}
+
+#[test]
+fn open_projection_keeps_the_list_payload_in_term() {
+    open_pattern("Term", "[value]", "[chosen]");
+}
+
+#[test]
+fn open_projection_keeps_the_list_payload_in_dynamic() {
+    open_pattern("Dynamic", "[value]", "[chosen]");
+}
+
+fn reject_unproven_projection(pattern: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+import std.collections.List.
+"#,
+    );
+    for domain in ["Term", "Dynamic"] {
+        for i in 0..super::DOMAINS.len() {
+            let ty = super::caller_type(i);
+            invalid.push_str(&format!(r#"wrong{domain}{i}(input: {domain}): List[{ty}] -> case input {{ {pattern} -> value; _ -> [Domains.left{i}()] }}.
+"#));
+        }
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    for domain in ["Term", "Dynamic"] {
+        for i in 0..super::DOMAINS.len() {
+            assert!(errors.contains(&format!("wrong{domain}{i}(")), "{errors}");
+        }
+    }
+    assert_eq!(
+        errors.matches("error[type_mismatch]").count(),
+        2 * super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn unproven_projection_from_a_tuple_cannot_supply_a_typed_list() {
+    reject_unproven_projection("{_, value}");
+}
+
+#[test]
+fn unproven_projection_from_a_list_cannot_supply_a_typed_list() {
+    reject_unproven_projection("[value]");
+}
+
+#[test]
+fn open_projection_keeps_the_cons_payload_in_term() {
+    open_pattern("Term", "[value | _]", "[chosen, chosen]");
+}
+
+#[test]
+fn open_projection_keeps_the_cons_payload_in_dynamic() {
+    open_pattern("Dynamic", "[value | _]", "[chosen, chosen]");
+}

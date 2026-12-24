@@ -327,6 +327,20 @@ impl VmSourceSupervision {
         Ok(pid)
     }
 
+    /// Keep the declaration and its history for inspection, but permanently
+    /// remove a finished child from both immediate and delayed restart plans.
+    fn finish_child(&mut self, key: &(VmSupervisorId, String)) {
+        let child = self.children.get_mut(key).expect("known child");
+        child.stopped = true;
+        child.pending = false;
+        self.system
+            .supervisors
+            .get_mut(&key.0)
+            .expect("known root")
+            .child_order
+            .retain(|id| id != &key.1);
+    }
+
     /// Suppresses restart before requesting cancellation or its shutdown deadline.
     pub(crate) fn stop(
         &mut self,
@@ -338,10 +352,7 @@ impl VmSourceSupervision {
         scheduler: &mut crate::runtime::vm::scheduler::VmScheduler,
     ) -> Result<Option<VmProcessId>, VmSupervisionError> {
         let key = self.child_key(owner, policy, spec)?;
-        self.children
-            .get_mut(&key)
-            .expect("validated child")
-            .stopped = true;
+        self.finish_child(&key);
         self.backoff
             .cancel_child(&mut self.system, timers, processes, key.0, &key.1)
             .map_err(|message| VmSupervisionError::new(Shutdown, message))?;
@@ -354,12 +365,6 @@ impl VmSourceSupervision {
             .expect("known child")
             .spec
             .restart_class = VmChildRestartClass::Temporary;
-        self.system
-            .supervisors
-            .get_mut(&key.0)
-            .expect("known root")
-            .child_order
-            .retain(|id| id != &key.1);
         let child = &self.system.supervisors[&key.0].children[&key.1];
         let pid = child.pid;
         let timeout = child
@@ -435,7 +440,7 @@ impl VmSourceSupervision {
             }
             let class = node.children[&key.1].spec.restart_class.clone();
             if !class.should_restart(&reason) {
-                self.children.get_mut(&key).expect("known child").handled = Some(pid);
+                self.finish_child(&key);
                 let node = self.system.supervisors.get_mut(&key.0).expect("known root");
                 let event = VmSupervisionRestart::NotRestarted {
                     pid,
@@ -484,6 +489,7 @@ impl VmSourceSupervision {
             }
             root.restarts.push_back(now);
             let cleanup = selected.iter().map(|id| node.children[id].pid).collect();
+            let mut finished = Vec::new();
             for id in selected {
                 let child = self
                     .children
@@ -494,6 +500,14 @@ impl VmSourceSupervision {
                     .spec
                     .restart_class
                     .should_restart(&reason);
+                if !child.pending {
+                    finished.push(id);
+                }
+            }
+            // Cleanup still includes every live sibling in the group. A
+            // sibling with no replacement must not enter the next plan.
+            for id in finished {
+                self.finish_child(&(key.0, id));
             }
             return Some((key.0, key.1, reason, cleanup));
         }

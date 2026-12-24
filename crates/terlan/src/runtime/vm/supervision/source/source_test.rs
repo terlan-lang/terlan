@@ -377,3 +377,60 @@ fn temporary_children_release_timers_and_monitors_on_every_exit_path() {
         assert_eq!(runtime.processes().get(observer).unwrap().mailbox_len(), 0);
     }
 }
+
+#[test]
+fn finished_siblings_stay_retired_through_immediate_and_delayed_group_restarts() {
+    for strategy in ["one_for_all", "rest_for_one"] {
+        for delay in [0, 5] {
+            for class in ["temporary", "transient"] {
+                let mut runtime = crate::runtime::vm::actor::VmActorRuntime::default();
+                let source = VmProcessSource::new("fixture.Worker", "spawn_7", 0);
+                let owner = runtime.spawn_root(source.clone());
+                let policy = policy(strategy, 3, 100);
+                let first = spec(1, 0, delay);
+                let mut second = spec(2, 1, 0);
+                let ReplValue::Tuple(fields) = &mut second.value else {
+                    unreachable!()
+                };
+                fields[3] = ReplValue::Atom(class.into());
+                let failed = runtime
+                    .start_supervised_child(owner, &policy, &first, None, source.clone())
+                    .unwrap();
+                let finished = runtime
+                    .start_supervised_child(owner, &policy, &second, None, source)
+                    .unwrap();
+                assert_eq!(
+                    runtime.take_supervised_start().unwrap().unwrap().pid,
+                    failed
+                );
+                assert_eq!(
+                    runtime.take_supervised_start().unwrap().unwrap().pid,
+                    finished
+                );
+                runtime.exit_actor(finished, VmExitReason::Normal).unwrap();
+                assert!(runtime.take_supervised_start().unwrap().is_none());
+                runtime.reap_exited_actors().unwrap();
+                assert!(runtime.processes().get(finished).is_none());
+                runtime
+                    .exit_actor(failed, VmExitReason::Error("restart".into()))
+                    .unwrap();
+                if delay > 0 {
+                    assert!(runtime.take_supervised_start().unwrap().is_none());
+                    runtime.advance_actor_timers(delay as u64);
+                }
+                let replacement = runtime.take_supervised_start().unwrap().unwrap();
+                assert_ne!(replacement.pid, failed);
+                assert_eq!(
+                    runtime
+                        .current_supervised_child(owner, &policy, &first)
+                        .unwrap(),
+                    replacement.pid
+                );
+                assert!(runtime
+                    .current_supervised_child(owner, &policy, &second)
+                    .is_err());
+                assert!(runtime.take_supervised_start().unwrap().is_none());
+            }
+        }
+    }
+}

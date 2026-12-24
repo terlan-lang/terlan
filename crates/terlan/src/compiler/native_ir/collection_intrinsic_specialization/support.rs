@@ -307,6 +307,54 @@ pub(super) fn merge_witness(witness: &mut Option<CoreType>, inferred: Option<Cor
         .and_then(|(prior, next)| super::super::structured_case::merge_control_types(prior, next));
 }
 
+/// Callback inputs derived during overload resolution carry source domains.
+/// After scalar producers acquire storage, refine a shared generic slot only
+/// if the callback itself proves storage for precisely the declared domain.
+pub(super) fn specialize_argument(
+    value: &mut CoreExpr,
+    expected: Option<&CoreType>,
+    variables: &HashMap<String, CoreType>,
+    functions: &FunctionTypes,
+    module: &str,
+) -> Option<CoreType> {
+    use super::super::{dynamic_return, generic_specialization};
+    if let (
+        CoreExpr::Lam {
+            parameter_types, ..
+        },
+        Some(CoreType::Arrow {
+            params,
+            return_type,
+        }),
+    ) = (&*value, expected)
+    {
+        let open = |ty: &Option<CoreType>| matches!(ty, Some(CoreType::Term | CoreType::Dynamic));
+        if parameter_types.iter().any(open) {
+            if let Some(output) =
+                generic_specialization::callback_output(value, params, return_type, open, |expr| {
+                    specialize_expr(expr, variables, functions, module)
+                })
+            {
+                if let CoreExpr::Lam {
+                    parameter_types, ..
+                } = value
+                {
+                    for (input, param) in parameter_types.iter_mut().zip(params) {
+                        if param == return_type.as_ref()
+                            && input.as_ref().is_some_and(|ty| {
+                                dynamic_return::matches_scalar_storage(ty, &output)
+                            })
+                        {
+                            *input = Some(output.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    specialize_expr(value, variables, functions, module)
+}
+
 pub(super) fn specialize_lambda(
     params: &[CorePattern],
     parameter_types: &[Option<CoreType>],

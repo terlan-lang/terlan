@@ -257,7 +257,12 @@ pub(crate) fn lower_completed_guard_results(guards: &mut [CoreExpr]) {
 
 fn completed_guard_decision(expr: &CoreExpr) -> Option<CoreExpr> {
     match expr {
-        CoreExpr::Cast { expr, .. } => completed_guard_decision(expr),
+        CoreExpr::Cast {
+            expr: inner,
+            target_type,
+        } => {
+            completed_guard_decision(inner).or_else(|| completed_decision_value(expr, target_type))
+        }
         CoreExpr::Call { function, args, .. } => guard_result_call(function, args),
         CoreExpr::RemoteCall {
             module,
@@ -269,6 +274,37 @@ fn completed_guard_decision(expr: &CoreExpr) -> Option<CoreExpr> {
         }
         _ => None,
     }
+}
+
+/// A stored or computed completed guard is a tagged value, not a scalar
+/// condition. Destructure it once, at the point where this guard runs.
+fn completed_decision_value(expr: &CoreExpr, ty: &CoreType) -> Option<CoreExpr> {
+    use crate::terlan_typeck::{CoreLetBinding, COMPLETED_GUARD_RESULT_TAG};
+
+    match ty {
+        CoreType::Tuple(items)
+            if matches!(items.as_slice(),
+            [CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)),
+             CoreTupleTypeElem::Field { ty: CoreType::Bool, .. } | CoreTupleTypeElem::Type(CoreType::Bool)]
+                if tag == COMPLETED_GUARD_RESULT_TAG) => {}
+        CoreType::Named(name)
+            if matches!(
+                name.as_str(),
+                "std.core.GuardResult.Completed" | "std.core.GuardResult.Pure"
+            ) => {}
+        _ => return None,
+    }
+    let decision = "$aot_guard_decision";
+    Some(CoreExpr::Let {
+        bindings: vec![CoreLetBinding {
+            pattern: CorePattern::Tuple(vec![
+                CorePattern::Wildcard,
+                CorePattern::Var(decision.into()),
+            ]),
+            value: expr.clone(),
+        }],
+        body: Box::new(CoreExpr::Var(decision.into())),
+    })
 }
 
 fn guard_result_call(function: &str, args: &[CoreExpr]) -> Option<CoreExpr> {

@@ -174,7 +174,7 @@ pub(super) fn lower_native_function_with_callables(
         .or(declared_return);
     let contextual_body =
         contextual_return.map(|target| contextualize_tail_construction(core_body, target));
-    let core_body = scalar_replacement::scalar_replace_fixed_aggregates(
+    let mut core_body = scalar_replacement::scalar_replace_fixed_aggregates(
         contextual_body.as_ref().unwrap_or(core_body),
         constructors,
     );
@@ -254,6 +254,9 @@ pub(super) fn lower_native_function_with_callables(
         .or(inferred_dynamic_return.as_ref());
     let has_suspension_context = expr_calls_suspending(&core_body, suspending_functions)
         || contains_process_yield(&core_body);
+    if has_suspension_context {
+        super::static_callable::protect_suspending_scopes(&mut core_body, &param_names);
+    }
     // Boundary collection lowering is intentionally eager and therefore may
     // only consume a fully synchronous expression. A suspending call nested
     // below a list/map/set constructor must first be split into CallThen by

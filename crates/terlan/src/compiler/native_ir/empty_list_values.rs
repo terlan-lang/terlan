@@ -31,6 +31,26 @@ pub(super) fn is_bottom_list(ty: &CoreType) -> bool {
     matches!(ty, CoreType::List(element) if element.as_ref() == &CoreType::Never)
 }
 
+/// Equality can refine an empty list from its peer, but cannot use the
+/// absence of elements to specialize a generic producer to Never. Compare
+/// matching layers so that [[]] can still give [] its outer list layout.
+pub(super) fn provides_comparison_context(mut own: Option<&CoreType>, mut peer: &CoreType) -> bool {
+    while let CoreType::List(element) = peer {
+        if element.as_ref() == &CoreType::Never {
+            // Equal joined types still need to reach every branch. In
+            // particular, [empty] and [] can both yield List[List[Never]].
+            return own == Some(peer);
+        }
+        own = match own {
+            Some(CoreType::List(item)) if item.as_ref() == &CoreType::Never => return true,
+            Some(CoreType::List(item)) => Some(item),
+            _ => None,
+        };
+        peer = element;
+    }
+    true
+}
+
 /// Complete a checked empty list's element layout without replacing evidence
 /// from another argument. In List[Entry[T]], the empty value has no Entry
 /// from which unification could recover T.

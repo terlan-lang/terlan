@@ -53,14 +53,11 @@ pub(super) fn lower_selected_application(
         profile_dependencies,
     } = candidate_analysis::analyze_candidates(candidates, selected, candidate_resolvers);
     let candidate_core_types = candidate_core_types(candidates);
-    let dynamic_targets::CallbackTargets {
-        by_candidate: dynamic_parameter_targets,
-        referenced: referenced_dynamic_targets,
-    } = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
+    let callbacks = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
     let suspending = emission::active_suspensions(
         profiles.suspending,
         &opaque_dynamic_boundaries,
-        &referenced_dynamic_targets,
+        &callbacks.referenced,
         candidates,
     );
     let suspending_native = suspending
@@ -148,7 +145,7 @@ pub(super) fn lower_selected_application(
         candidates,
         selected,
         constructor_layouts,
-        &referenced_dynamic_targets,
+        &callbacks.referenced,
     )?;
     let mut dynamic_profile_generation = profile_generation;
     let mut dynamic_signature_generations = dynamic_call_profiles
@@ -243,7 +240,7 @@ pub(super) fn lower_selected_application(
                 let mut profile_lifted = Vec::new();
                 let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
                     &dynamic_call_profiles,
-                    dynamic_parameter_targets.get(&candidate_index),
+                    callbacks.restriction(candidate_index),
                 );
                 let mut relevant_profiles = profile_dependencies[candidate_index].clone();
                 relevant_profiles.extend(recursive_component_natives.iter().copied());
@@ -270,7 +267,7 @@ pub(super) fn lower_selected_application(
                     candidates,
                     candidate_to_native: &candidate_to_native,
                     recursive_components: &recursive_components,
-                    referenced_dynamic_targets: &referenced_dynamic_targets,
+                    referenced_dynamic_targets: &callbacks.referenced,
                     profile_dependencies: &profile_dependencies,
                     profile_dynamic_signatures: &profile_dynamic_signatures,
                     recursive_seed_call_profiles: &recursive_seed_call_profiles,
@@ -679,7 +676,7 @@ pub(super) fn lower_selected_application(
                         parameters: native.params.clone(),
                         result: native.return_type,
                     };
-                    let dynamic_target = referenced_dynamic_targets.contains(&native.export_id);
+                    let dynamic_target = callbacks.referenced.contains(&native.export_id);
                     let merged_dynamic = if dynamic_target {
                         merge_dynamic_call_profile(
                             &mut dynamic_call_profiles,
@@ -830,7 +827,7 @@ pub(super) fn lower_selected_application(
             let native_index = candidate_to_native[&candidate_index];
             dynamic_targets::validate_profiles(
                 &dynamic_call_profiles,
-                dynamic_parameter_targets.get(&candidate_index),
+                callbacks.by_candidate.get(&candidate_index),
                 &format!(
                     "{}.{}/{}",
                     candidate.core.module, candidate.function.name, candidate.function.arity
@@ -839,7 +836,7 @@ pub(super) fn lower_selected_application(
             )?;
             let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
                 &dynamic_call_profiles,
-                dynamic_parameter_targets.get(&candidate_index),
+                callbacks.restriction(candidate_index),
             );
             // Reuse the converged suspending lowering and its interned
             // continuations. Direct synchronous functions may also have a

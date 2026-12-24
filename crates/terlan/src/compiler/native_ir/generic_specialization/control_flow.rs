@@ -8,6 +8,14 @@ use super::{
     CallableTemplates, CoreExpr, CoreFunction, CoreType, HashMap,
 };
 
+/// A bound method can carry provisional result evidence before a
+/// provider is selected. Its checked nominal aliases may already be expanded.
+pub(super) fn bound_result(base: &CoreExpr) -> bool {
+    matches!(base, CoreExpr::Call { function, .. }
+        if function.rsplit_once('.').is_some_and(|(owner, _)|
+            crate::terlan_typeck::bound_trait_dispatch_name(owner).is_some()))
+}
+
 pub(super) fn generic_cast_target(
     base: &CoreExpr,
     target_type: &CoreType,
@@ -36,12 +44,26 @@ pub(super) fn generic_cast_target(
 /// conversions and require exact agreement on every nested source type.
 pub(super) fn refine_cast_target(
     base: &CoreExpr,
+    bound_result: bool,
     target: &mut CoreType,
     cache: &module::Specializations,
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
 ) {
+    // Once dispatch resolves, the implementation owns the result layout.
+    // Keep provisional evidence for unresolved receivers and let enclosing
+    // conversions follow their ordinary path.
+    if bound_result {
+        if let CoreExpr::Call { function, args, .. } = base {
+            if let Some(result) = cache.result(base).cloned().or_else(|| {
+                let providers = super::callable_templates(templates, module, function, args.len())?;
+                super::inference::common_concrete_return_type(providers.iter())
+            }) {
+                *target = result;
+            }
+        }
+    }
     if !target.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
         return;
     }
@@ -147,6 +169,26 @@ fn complete_unused_variants<'a>(bodies: impl Iterator<Item = &'a mut CoreExpr>) 
     }
 }
 
+/// A rewritten generic call names a new specialization, which can be
+/// absent from the source templates. Case and try bind the same result.
+fn subject_type(
+    subject: &CoreExpr,
+    before: Option<CoreType>,
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    cache: &module::Specializations,
+    module: &str,
+) -> Option<CoreType> {
+    cache
+        .result(subject)
+        .cloned()
+        .or_else(|| {
+            infer_type(subject, variables, templates, module)
+                .filter(|ty| !contains_implicit_generic_type(ty))
+        })
+        .or(before)
+}
+
 pub(super) fn rewrite(
     expr: &mut CoreExpr,
     variables: &HashMap<String, CoreType>,
@@ -167,8 +209,27 @@ pub(super) fn rewrite(
         }
         CoreExpr::Let { bindings, body } => {
             let mut locals = variables.clone();
-            for binding in bindings {
+            let mut pending = bindings.as_mut_slice();
+            while let Some((binding, rest)) = pending.split_first_mut() {
+                pending = rest;
                 let binding_type_before = infer_type(&binding.value, &locals, templates, module);
+                // Resolve storage from the actual producers in this pass.
+                // Overload selection knows only the declared value domains.
+                if let Some((_, arguments)) = super::resolve_returned_callback(
+                    binding,
+                    pending,
+                    body,
+                    binding_type_before.as_ref(),
+                    &locals,
+                    templates,
+                    module,
+                ) {
+                    if let CoreExpr::Call { type_args, .. }
+                    | CoreExpr::RemoteCall { type_args, .. } = &mut binding.value
+                    {
+                        *type_args = arguments;
+                    }
+                }
                 rewrite_expr(
                     &mut binding.value,
                     &locals,
@@ -279,18 +340,14 @@ pub(super) fn rewrite(
             rewrite_expr(
                 scrutinee, variables, templates, cache, generated, module, budget,
             )?;
-            // Rewritten generic calls carry their fully specialized result.
-            // Prefer that result over inference from the original template:
-            // descriptive parameters such as `Output` are not distinguishable
-            // from nominal types by the legacy implicit-generic heuristic.
-            let scrutinee_type = cache
-                .result(scrutinee)
-                .cloned()
-                .or_else(|| {
-                    infer_type(scrutinee, variables, templates, module)
-                        .filter(|ty| !contains_implicit_generic_type(ty))
-                })
-                .or(scrutinee_type_before);
+            let scrutinee_type = subject_type(
+                scrutinee,
+                scrutinee_type_before,
+                variables,
+                templates,
+                cache,
+                module,
+            );
             if let Some(ty) = scrutinee_type
                 .as_ref()
                 .filter(|ty| !contains_implicit_generic_type(ty))
@@ -370,8 +427,9 @@ pub(super) fn rewrite(
             catch_clauses,
             after_clause,
         } => {
+            let before = infer_type(body, variables, templates, module);
             rewrite_expr(body, variables, templates, cache, generated, module, budget)?;
-            let protected = infer_type(body, variables, templates, module);
+            let protected = subject_type(body, before, variables, templates, cache, module);
             for (clauses, subject) in [(of_clauses, protected.as_ref()), (catch_clauses, None)] {
                 for clause in clauses {
                     let mut locals = variables.clone();

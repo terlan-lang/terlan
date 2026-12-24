@@ -84,6 +84,25 @@ pub(super) fn lift(
             generated,
             ordinal,
         )?;
+        // A branch-local literal has no constructor call carrying its
+        // specialization. Keep the application across closure conversion
+        // so record layout collection and later field projections agree.
+        if matches!(binding.value, CoreExpr::Case { .. } | CoreExpr::If { .. }) {
+            if let Some(target_type @ CoreType::Apply { constructor, args }) = &binding_type {
+                if let Some(record) =
+                    constructor_record(constructor, args, environment.types, environment.module)
+                {
+                    if record.any_type(|ty| matches!(ty, CoreType::Arrow { .. })) {
+                        let value =
+                            std::mem::replace(&mut binding.value, CoreExpr::Tuple(Vec::new()));
+                        binding.value = super::super::case_lowering::contextualize_control_result(
+                            value,
+                            target_type,
+                        );
+                    }
+                }
+            }
+        }
         let ty = binding_type.or_else(|| infer_projected(&binding.value, &variables, environment));
         for name in
             super::super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)

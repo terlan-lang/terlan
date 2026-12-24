@@ -316,8 +316,21 @@ fn visit_children(
         }
         CoreExpr::Let { bindings, body } => {
             let mut locals = variables.clone();
-            for binding in bindings {
-                let ty = infer_type(&binding.value, &locals, templates, module);
+            let mut pending = bindings.as_mut_slice();
+            while let Some((binding, rest)) = pending.split_first_mut() {
+                pending = rest;
+                let before = infer_type(&binding.value, &locals, templates, module);
+                let ty = super::generic_specialization::resolve_returned_callback(
+                    binding,
+                    pending,
+                    body,
+                    before.as_ref(),
+                    &locals,
+                    templates,
+                    module,
+                )
+                .map(|(ty, _)| ty)
+                .or(before);
                 lower_expr(
                     &mut binding.value,
                     module,

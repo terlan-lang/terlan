@@ -9,22 +9,27 @@ use crate::compiler::native_ir::{
 };
 use crate::terlan_typeck::CoreCaseClause;
 
-pub(super) fn infer_case_type(
+pub(super) fn infer_match_type(
     scrutinee: &CoreExpr,
     clauses: &[CoreCaseClause],
+    catches: &[CoreCaseClause],
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<CoreType> {
     let scrutinee_type = infer_type(scrutinee, variables, templates, module);
-    let inferred = clauses
-        .iter()
-        .map(|clause| {
+    let mut inferred = Vec::new();
+    if clauses.is_empty() {
+        // A protected expression without success arms returns its own value.
+        inferred.push(scrutinee_type.clone()?);
+    }
+    for (arms, subject) in [(clauses, scrutinee_type.as_ref()), (catches, None)] {
+        for clause in arms {
             let mut locals = variables.clone();
             for name in pattern_bound_names(&clause.pattern) {
                 locals.remove(&name);
             }
-            if let Some(ty) = &scrutinee_type {
+            if let Some(ty) = subject {
                 bind_pattern_types_with_templates(
                     &clause.pattern,
                     ty,
@@ -33,9 +38,9 @@ pub(super) fn infer_case_type(
                     module,
                 );
             }
-            infer_type(&clause.body, &locals, templates, module)
-        })
-        .collect::<Option<Vec<_>>>()?;
+            inferred.push(infer_type(&clause.body, &locals, templates, module)?);
+        }
+    }
     common_branch_type(inferred)
 }
 

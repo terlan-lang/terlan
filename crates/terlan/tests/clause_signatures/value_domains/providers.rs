@@ -150,3 +150,231 @@ fn primary_trait_grouped_member_keeps_private_and_public_providers() {
 fn primary_trait_module_import_keeps_private_and_public_providers() {
     primary_trait("provider.Source");
 }
+
+fn trait_generator(body: &str) {
+    run_with_modules(
+        &[(
+            "Entries",
+            &format!(
+                r#"module provider.Entries.
+import std.vm.Process.
+pub trait Entries[P, T] {{ (p: P) entries(value: T): List[T]. }}.
+pub collect[P: Entries[T], T](p: P, value: T): List[T] ->
+    {body}.
+"#
+            ),
+        )],
+        r#"import provider.Entries.
+struct Local[T] { first: T }.
+impl Entries[T] for Local[T] {
+    (p: Local[T]) entries(value: T): List[T] -> [p.first, value].
+}.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let values = Entries.collect(Local {{first: chosen}}, b);
+    Domains.items{i}(values) and values == [chosen, b]"#
+            )
+        },
+    );
+}
+
+#[test]
+fn traversal_reads_a_direct_trait_result() {
+    trait_generator("[v | v <- p.entries(value)]");
+}
+
+#[test]
+fn traversal_reads_a_local_trait_result() {
+    trait_generator("let values = p.entries(value); [v | v <- values]");
+}
+
+#[test]
+fn traversal_reads_a_copied_trait_result() {
+    trait_generator("let values = p.entries(value); let copied = values; [v | v <- copied]");
+}
+
+#[test]
+fn traversal_reads_a_trait_result_after_a_suspension() {
+    trait_generator(
+        "let values = p.entries(value); let copied = values; let _parked = Process.yield_now(); [v | v <- copied]",
+    );
+}
+
+fn bound_snapshot(body: &str) {
+    run_with_modules(
+        &[
+            (
+                "Envelope",
+                r#"module provider.Envelope.
+pub struct Envelope[T] { payload: T }.
+pub constructor Envelope[T] { (value: T): Envelope[T] -> Envelope {payload: value} }.
+pub (e: Envelope[T]) read(): T -> e.payload.
+"#,
+            ),
+            (
+                "Observe",
+                r#"module provider.Observe.
+import provider.Envelope.
+pub trait Observe[P, T] { (p: P) observation(): Envelope[T]. }.
+"#,
+            ),
+            (
+                "Snapshot",
+                r#"module provider.Snapshot.
+import provider.Envelope.
+pub struct Snapshot[A, B, T] { first: A, second: B, observed: Envelope[T] }.
+pub constructor Snapshot[A, B, T] {
+    (a: A, b: B, value: Envelope[T]): Snapshot[A, B, T] ->
+        Snapshot {first: a, second: b, observed: value}
+}.
+pub (s: Snapshot[A, B, T]) latest(): Envelope[T] -> s.observed.
+"#,
+            ),
+        ],
+        &format!(
+            r#"import provider.{{Envelope, Observe, Snapshot}}.
+import std.vm.Process.
+struct Local[T] {{ value: T }}.
+impl Observe[T] for Local[T] {{
+    (p: Local[T]) observation(): Envelope[T] -> Envelope(p.value).
+}}.
+capture[P: Observe[T], A, B, T](source: P, a: A, b: B): Snapshot[A, B, T] ->
+    {body}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let record = capture(Local {{value: chosen}}, "first", flag);
+    let output = record.latest().read();
+    Domains.scalar{i}(output) and output == chosen and record.first == "first" and record.second == flag"#
+            )
+        },
+    );
+}
+
+#[test]
+fn bound_result_flows_into_an_imported_generic_constructor() {
+    bound_snapshot("let value = source.observation(); Snapshot(a, b, value)");
+}
+
+#[test]
+fn bound_result_keeps_its_nominal_owner_across_suspension() {
+    bound_snapshot(
+        "let value = source.observation(); let _parked = Process.yield_now(); Snapshot(a, b, value)",
+    );
+}
+
+fn fixed_trait_result(layout: &str) {
+    run_with_modules(
+        &[(
+            "Labels",
+            &format!(
+                r#"module provider.Labels.
+pub trait Labels[P, T] {{ (p: P) labels(value: T): List[{layout}]. }}.
+pub collect[P: Labels[T], T](p: P, value: T): List[{layout}] ->
+    let names = p.labels(value);
+    [name | name <- names].
+"#
+            ),
+        )],
+        &format!(
+            r#"import provider.Labels.
+struct Local[T] {{ first: T }}.
+impl Labels[T] for Local[T] {{
+    (p: Local[T]) labels(value: T): List[{layout}] -> ["label"].
+}}.
+"#
+        ),
+        |_| {
+            String::from(
+                r#"let chosen = if {flag -> a; _ -> b};
+    let names = Labels.collect(Local {first: chosen}, b);
+    case names { [_name] -> true; _ -> false }"#,
+            )
+        },
+    );
+}
+
+#[test]
+fn traversal_reads_a_declared_string_list() {
+    fixed_trait_result("String");
+}
+
+#[test]
+fn traversal_reads_a_declared_binary_list() {
+    fixed_trait_result("Binary");
+}
+
+fn mixed_trait_result(layout: &str) {
+    run_with_modules(
+        &[(
+            "Labels",
+            &format!(
+                r#"module provider.Labels.
+pub trait Labels[P, T] {{ (p: P) labels(value: T): List[{{{layout}, T}}]. }}.
+pub collect[P: Labels[T], T](p: P, value: T): List[T] ->
+    let names = p.labels(value);
+    [entry | {{_name, entry}} <- names].
+"#
+            ),
+        )],
+        &format!(
+            r#"import provider.Labels.
+struct Local[T] {{ first: T }}.
+impl Labels[T] for Local[T] {{
+    (p: Local[T]) labels(value: T): List[{{{layout}, T}}] -> [{{"label", value}}].
+}}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let values = Labels.collect(Local {{first: a}}, chosen);
+    Domains.items{i}(values) and values == [chosen]"#
+            )
+        },
+    );
+}
+
+#[test]
+fn traversal_reads_a_generic_payload_beside_string() {
+    mixed_trait_result("String");
+}
+
+#[test]
+fn traversal_reads_a_generic_payload_beside_binary() {
+    mixed_trait_result("Binary");
+}
+
+#[test]
+fn traversal_unwraps_a_generic_payload_beside_string() {
+    run_with_modules(
+        &[(
+            "Labels",
+            r#"module provider.Labels.
+import std.core.Option.{Option, Some, None}.
+pub trait Labels[P, T] { (p: P) labels(value: T): List[Option[{String, T}]]. }.
+pub collect[P: Labels[T], T](p: P, value: T): List[T] ->
+    let names = p.labels(value);
+    [entry | Some({_name, entry}) <- names].
+"#,
+        )],
+        r#"import provider.Labels.
+import std.core.Option.{Option, Some, None}.
+struct Local[T] { first: T }.
+impl Labels[T] for Local[T] {
+    (p: Local[T]) labels(value: T): List[Option[{String, T}]] -> [Some({"label", value})].
+}.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let values = Labels.collect(Local {{first: a}}, chosen);
+    Domains.items{i}(values) and values == [chosen]"#
+            )
+        },
+    );
+}

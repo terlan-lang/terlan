@@ -143,7 +143,8 @@ pub(super) fn simple_lambda(value: &CoreExpr) -> bool {
         if params.iter().all(|p| matches!(p, CorePattern::Var(_))))
 }
 
-/// Select local lambdas used as callees or direct callback arguments.
+/// Select local lambdas used as callees or direct inputs to a signature.
+/// A struct field supplies the same callback contract as a call parameter.
 /// Other escapes keep the whole alias chain available for closure conversion.
 /// Name collisions can only defer work. The rewriter tracks lexical scope.
 pub(super) fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
@@ -188,13 +189,17 @@ pub(super) fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
             }
             CoreExpr::Call { function, args, .. } => {
                 calls.insert(function.as_str());
-                for arg in args {
-                    if let CoreExpr::Var(name) = arg {
-                        calls.insert(name.as_str());
-                    } else {
-                        pending.push(arg);
-                    }
-                }
+                signature_inputs(args, &mut calls, &mut pending);
+            }
+            CoreExpr::RemoteCall { args, .. } => {
+                signature_inputs(args, &mut calls, &mut pending);
+            }
+            CoreExpr::RecordConstruct { fields, .. } => {
+                signature_inputs(
+                    fields.iter().map(|field| &field.value),
+                    &mut calls,
+                    &mut pending,
+                );
             }
             CoreExpr::FunctionCall { callee, args } => {
                 if let CoreExpr::Var(name) = callee.as_ref() {
@@ -228,4 +233,20 @@ pub(super) fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
         .filter(|name| calls.contains(name) && !escapes.contains(name))
         .map(str::to_owned)
         .collect()
+}
+
+/// Reify direct references at their use site. Nested expressions keep their
+/// own scope and escape rules, including ordinary data and returned closures.
+fn signature_inputs<'a>(
+    operands: impl IntoIterator<Item = &'a CoreExpr>,
+    calls: &mut HashSet<&'a str>,
+    pending: &mut Vec<&'a CoreExpr>,
+) {
+    for operand in operands {
+        if let CoreExpr::Var(name) = operand {
+            calls.insert(name);
+        } else {
+            pending.push(operand);
+        }
+    }
 }

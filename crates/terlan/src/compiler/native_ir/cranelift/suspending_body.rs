@@ -218,9 +218,10 @@ pub(super) fn emit_suspending_body(
                 // different component entry can park. Trap an impossible
                 // transition loudly without manufacturing a compatibility
                 // resume identity.
-                let failure = builder.ins().iconst(types::I32, i64::from(status::FAILURE));
-                let error_args = [BlockArg::Value(failure)];
-                builder.ins().jump(error_block, &error_args);
+                let unknown = builder
+                    .ins()
+                    .iconst(types::I32, i64::from(status::UNKNOWN_EXPORT));
+                builder.ins().jump(error_block, &[BlockArg::Value(unknown)]);
                 return Ok(());
             }
             for (index, resume) in resumes.iter().enumerate() {
@@ -231,7 +232,11 @@ pub(super) fn emit_suspending_body(
                     .iconst(types::I64, resume.callee_continuation_id as i64);
                 let matches = builder.ins().icmp(IntCC::Equal, call_value, expected_id);
                 if last {
-                    let unknown = builder.ins().ireduce(types::I32, call_value);
+                    // A continuation ID is not a status. Its low bits could
+                    // accidentally request a second transition with no frame.
+                    let unknown = builder
+                        .ins()
+                        .iconst(types::I32, i64::from(status::UNKNOWN_EXPORT));
                     let error_args = [BlockArg::Value(unknown)];
                     builder
                         .ins()
@@ -456,7 +461,11 @@ pub(super) fn emit_suspending_body(
                     .icmp(IntCC::Equal, call_target, expected_target);
                 let matches = builder.ins().band(continuation_matches, target_matches);
                 if last {
-                    let unknown = builder.ins().ireduce(types::I32, call_value);
+                    // A continuation ID is not a status. Its low bits could
+                    // accidentally request a second transition with no frame.
+                    let unknown = builder
+                        .ins()
+                        .iconst(types::I32, i64::from(status::UNKNOWN_EXPORT));
                     builder.ins().brif(
                         matches,
                         matched,

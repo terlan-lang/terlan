@@ -393,7 +393,16 @@ pub(super) fn specialize_expr(
             let signature = function_signature(functions, module, function, args.len()).cloned();
             let argument_types = args
                 .iter_mut()
-                .map(|argument| specialize_expr(argument, variables, functions, module))
+                .enumerate()
+                .map(|(i, argument)| {
+                    support::specialize_argument(
+                        argument,
+                        signature.as_ref().and_then(|sig| sig.params.get(i)),
+                        variables,
+                        functions,
+                        module,
+                    )
+                })
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
                 specialize_parameter_arguments(args, &argument_types, signature, functions, module);
@@ -501,7 +510,16 @@ pub(super) fn specialize_expr(
                 .cloned();
             let argument_types = args
                 .iter_mut()
-                .map(|argument| specialize_expr(argument, variables, functions, module))
+                .enumerate()
+                .map(|(i, argument)| {
+                    support::specialize_argument(
+                        argument,
+                        signature.as_ref().and_then(|sig| sig.params.get(i)),
+                        variables,
+                        functions,
+                        module,
+                    )
+                })
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
                 specialize_parameter_arguments(args, &argument_types, signature, functions, module);
@@ -836,13 +854,16 @@ pub(super) fn specialize_expr(
                 return Some(CoreType::Bool);
             }
             if matches!(operator.as_str(), "==" | "!=") {
-                if let Some(expected) = right_type.as_ref() {
-                    specialize_expected_collection_new(left, expected, functions, module);
-                    annotate_expected_structural_constructors(left, expected);
-                }
-                if let Some(expected) = left_type.as_ref() {
-                    specialize_expected_collection_new(right, expected, functions, module);
-                    annotate_expected_structural_constructors(right, expected);
+                for (operand, own, peer) in [
+                    (left, left_type.as_ref(), right_type.as_ref()),
+                    (right, right_type.as_ref(), left_type.as_ref()),
+                ] {
+                    if let Some(expected) = peer
+                        .filter(|ty| super::empty_list_values::provides_comparison_context(own, ty))
+                    {
+                        specialize_expected_collection_new(operand, expected, functions, module);
+                        annotate_expected_structural_constructors(operand, expected);
+                    }
                 }
             }
             if matches!(

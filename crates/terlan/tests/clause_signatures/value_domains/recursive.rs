@@ -401,3 +401,119 @@ select[T](n: Int, item: T): Int ->
         },
     );
 }
+
+fn handler_chain(build: &str, advance: &str) {
+    run_with_modules(
+        &[(
+            "Chain",
+            &format!(
+                r#"module provider.Chain.
+import std.collections.List.
+import std.vm.Process.
+pub walk[T](handlers: List[(T, (T) -> T) -> T], entry: T): T ->
+    when {{ [handle | rest] <- handlers }} else {{ _ -> entry }};
+    handle(entry, (record: T) -> walk(rest, record)).
+pub chain[T](flag: Bool, first: T, last: T): T ->
+    let advance = ((value: T, next: (T) -> T) -> {advance});
+    let stop = ((value: T, _next: (T) -> T) -> value);
+    {build}.
+"#
+            ),
+        )],
+        "import provider.Chain.\n",
+        |i| {
+            format!(
+                r#"let answer = Chain.chain(flag, a, b);
+    Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn recursive_handler_chain_stops_before_the_next_callback() {
+    handler_chain(
+        "if {flag -> walk([stop, advance], first); _ -> walk([advance, stop], first)}",
+        "next(last)",
+    );
+}
+
+#[test]
+fn recursive_handler_chain_resumes_after_a_suspension() {
+    handler_chain(
+        "if {flag -> walk([stop, advance], first); _ -> walk([advance, stop], first)}",
+        "let _p = Process.yield_now(); next(last)",
+    );
+}
+
+#[test]
+fn recursive_handler_chain_terminates_on_an_empty_tail() {
+    handler_chain(
+        "if {flag -> walk([], first); _ -> walk([advance, advance], first)}",
+        "next(last)",
+    );
+}
+
+/// Every suspended frame must retain its own value until the recursive
+/// call returns. Distinct indices expose frame reuse even for Unit.
+fn non_tail_recursive(prefix: &str, suffix: &str, store: &str, pattern: &str) {
+    run_with_modules(
+        &[(
+            "Frames",
+            &format!(
+                r#"module provider.Frames.
+import std.collections.List.
+import std.vm.Process.
+import std.core.Option.{{Option, Some, None}}.
+import std.core.Result.{{Result, Ok, Err}}.
+pub walk[T](n: Int, left: T, right: T): List[{{Int, {store}}}] ->
+    if {{
+        n == 0 -> [];
+        _ ->
+            let current = {prefix};
+            let rest = walk(n - 1, right, left);
+            let restored = {suffix};
+            [{{n, restored}} | rest]
+    }}.
+"#
+            ),
+        )],
+        "import provider.Frames.\nimport std.core.Option.{Some}.\nimport std.core.Result.{Ok}.\n",
+        |i| {
+            let item = |name| pattern.replace('$', name);
+            format!(
+                r#"let first = if {{flag -> a; _ -> b}};
+    let last = if {{flag -> b; _ -> a}};
+    case Frames.walk(3, first, last) {{
+        [{{3, {}}}, {{2, {}}}, {{1, {}}}] ->
+            Domains.scalar{i}(x) and Domains.scalar{i}(y) and Domains.scalar{i}(z)
+                and x == first and y == last and z == first;
+        _ -> false
+    }}"#,
+                item("x"),
+                item("y"),
+                item("z")
+            )
+        },
+    );
+}
+
+#[test]
+fn non_tail_recursive_calls_preserve_each_suspended_frame() {
+    non_tail_recursive("let _p = Process.yield_now(); left", "current", "T", "$");
+}
+
+#[test]
+fn non_tail_recursive_calls_resume_again_during_unwinding() {
+    non_tail_recursive("left", "let _p = Process.yield_now(); current", "T", "$");
+}
+
+#[test]
+fn non_tail_recursive_calls_preserve_nested_variants_on_both_sides() {
+    non_tail_recursive(
+        "let _p = Process.yield_now(); Some(left)",
+        "let _q = Process.yield_now(); Ok(current)",
+        "Result[Option[T], Int]",
+        "Ok(Some($))",
+    );
+}

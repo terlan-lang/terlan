@@ -381,6 +381,7 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             .map(core_expr_from_syntax)
             .collect::<Option<Vec<_>>>()?,
     );
+    let bound_result = super::checked_receiver_calls::bound_result(expr, &checked);
     for (index, target_type) in checked.argument_casts {
         let argument = args.get_mut(index + 1)?;
         let value = std::mem::replace(argument, CoreExpr::Atom("unit".into()));
@@ -490,6 +491,13 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             function: checked.function,
             args,
         })
+    };
+    let call = match bound_result {
+        Some(target_type) => CoreExpr::Cast {
+            expr: Box::new(call),
+            target_type,
+        },
+        None => call,
     };
     Some(if bindings.is_empty() {
         call

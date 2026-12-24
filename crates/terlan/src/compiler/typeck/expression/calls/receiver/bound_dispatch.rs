@@ -25,7 +25,7 @@ pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call
             return None;
         }
         let mut trial = subst.clone();
-        let (result, mutable) = function_inference::infer_bound_method(
+        let (result, mutable, declared) = function_inference::infer_bound_method(
             bound,
             method,
             arg_types,
@@ -33,9 +33,9 @@ pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call
             ctx,
             &mut trial,
         )?;
-        Some((result, mutable, trial))
+        Some((result, mutable, declared, trial))
     })?;
-    let Some((bound, (result, mutable, trial))) = matched else {
+    let Some((bound, (result, mutable, declared, trial))) = matched else {
         return Ok(None);
     };
     *subst = trial;
@@ -49,7 +49,16 @@ pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call
             .collect::<Option<Vec<_>>>();
         if let Some(type_arguments) = type_arguments {
             let dispatch_owner = crate::terlan_typeck::bound_trait_dispatch_owner(&trait_owner);
-            let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+            if !mutable {
+                crate::terlan_typeck::checked_receiver_calls::record_bound_result(
+                    expr,
+                    &dispatch_owner,
+                    method,
+                    apply_subst(&result, subst),
+                    ctx,
+                );
+            }
+            let mut call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
                 &dispatch_owner,
                 method,
                 None,
@@ -59,6 +68,9 @@ pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call
                     .map(|arg| apply_subst(arg, subst))
                     .enumerate(),
             );
+            if !mutable {
+                call.bound_result = Some(declared.into_boxed_str());
+            }
             crate::terlan_typeck::checked_receiver_calls::record_overload(
                 expr,
                 Some((call, Vec::new())),

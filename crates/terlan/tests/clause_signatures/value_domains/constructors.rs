@@ -565,3 +565,55 @@ read[T](ready: Bool, item: T): Response[T] ->
         },
     );
 }
+
+fn compare_empty(expression: &str) {
+    run_domains(
+        r#"import std.vm.Process.
+retain[T](items: List[T]): List[T] -> items.
+filtered[T](items: List[T], keep: Bool): List[T] ->
+    let _parked = Process.yield_now();
+    [v | v <- items, keep].
+"#,
+        |_| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    {expression}"#
+            )
+        },
+    );
+}
+
+#[test]
+fn empty_comparison_retains_the_inferred_producers_payload() {
+    compare_empty("not (retain([chosen]) == [])");
+}
+
+#[test]
+fn empty_comparison_preserves_inequality_in_both_orders() {
+    compare_empty("retain([chosen]) != [] and [] != retain([chosen])");
+}
+
+#[test]
+fn empty_comparison_respects_an_inferred_suspending_call() {
+    compare_empty("(filtered([chosen], flag) == []) == (not flag)");
+}
+
+#[test]
+fn empty_comparison_respects_a_suspending_call_on_the_right() {
+    compare_empty("([] == filtered([chosen], flag)) == (not flag)");
+}
+
+#[test]
+fn empty_comparison_preserves_nested_element_evidence() {
+    compare_empty("retain([[chosen]]) != [[]]");
+}
+
+#[test]
+fn empty_comparison_distributes_matching_layouts_to_every_branch() {
+    compare_empty("filtered([chosen], flag) == (if {flag -> [chosen]; _ -> []})");
+}
+
+#[test]
+fn empty_comparison_distributes_matching_layouts_in_reverse_order() {
+    compare_empty("(if {flag -> []; _ -> [chosen]}) == filtered([chosen], not flag)");
+}

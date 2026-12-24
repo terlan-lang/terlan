@@ -206,7 +206,7 @@ fn infer_index_operation(
             return None;
         }
         let mut trial = subst.clone();
-        let (ty, _) = infer_bound_method(bound, method, &arg_types, &[], ctx, &mut trial)?;
+        let (ty, _, _) = infer_bound_method(bound, method, &arg_types, &[], ctx, &mut trial)?;
         Some((ty, trial))
     });
     match bound {

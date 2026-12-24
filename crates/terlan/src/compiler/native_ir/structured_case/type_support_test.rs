@@ -768,3 +768,45 @@ fn recursive_record_joins_preserve_the_owner_and_field_contract() {
         assert_eq!(merge_control_types(shallow.clone(), other), None);
     }
 }
+
+#[test]
+fn list_alternatives_require_a_proof_for_every_possible_input() {
+    let list = CoreType::List(Box::new(CoreType::String));
+    let qualified = CoreType::Apply {
+        constructor: "std.collections.List.List".into(),
+        args: vec![CoreType::String],
+    };
+    for pattern in [
+        CorePattern::List(vec![]),
+        CorePattern::List(vec![CorePattern::Var("only".into())]),
+        CorePattern::ListCons {
+            head: Box::new(CorePattern::Var("first".into())),
+            tail: Box::new(CorePattern::Wildcard),
+        },
+    ] {
+        for closed in [
+            CoreType::Bool,
+            CoreType::IntLiteral(5),
+            CoreType::String,
+            CoreType::Tuple(vec![]),
+            CoreType::Union(vec![CoreType::Float, CoreType::Atom]),
+        ] {
+            assert!(type_excludes_pattern(&pattern, Some(&closed)), "{closed:?}");
+        }
+        for possible in [
+            list.clone(),
+            qualified.clone(),
+            CoreType::Union(vec![CoreType::Bool, list.clone()]),
+            CoreType::Union(vec![CoreType::Bool, CoreType::Dynamic]),
+            CoreType::Term,
+            CoreType::Deferred,
+            CoreType::Named("External".into()),
+        ] {
+            assert!(
+                !type_excludes_pattern(&pattern, Some(&possible)),
+                "{possible:?}"
+            );
+        }
+        assert!(!type_excludes_pattern(&pattern, None));
+    }
+}

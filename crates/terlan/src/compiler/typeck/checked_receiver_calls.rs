@@ -135,6 +135,7 @@ pub(super) mod inline_html;
 
 #[derive(Eq, Hash, PartialEq)]
 enum ResultSite {
+    Bound(usize, usize, String, String),
     Lift(usize, usize),
     Iterator(usize, usize),
     Primitive(usize, usize, CorePrimitiveIntrinsic),
@@ -257,6 +258,7 @@ pub(super) struct ReceiverCall {
     /// shortened arity continues to own any omitted trailing defaults.
     pub(super) defaults: Vec<(usize, std::sync::Arc<SyntaxExprOutput>)>,
     pub(super) argument_casts: Vec<(usize, CoreType)>,
+    pub(super) bound_result: Option<Box<str>>,
     pub(super) callback_parameters: Vec<(usize, Vec<Option<CoreType>>)>,
 }
 
@@ -318,6 +320,7 @@ impl ReceiverCall {
             defaults: Vec::new(),
             argument_casts: Vec::new(),
             callback_parameters,
+            bound_result: None,
         }
     }
 }
@@ -422,6 +425,47 @@ pub(super) fn record_result(
         let site = ResultSite::Primitive(site.start, site.end, id);
         calls.capture_result(site, apply_subst(result, subst), ctx);
     });
+}
+
+/// A bound selects a signature before it selects a concrete provider.
+/// Preserve the checked result through the passes that consume the call
+/// before generic specialization can resolve the implementation.
+pub(super) fn record_bound_result(
+    expr: &SyntaxExprOutput,
+    owner: &str,
+    method: &str,
+    ty: Type,
+    ctx: &ExprInferContext<'_>,
+) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(calls) = active {
+            calls.capture_result(
+                ResultSite::Bound(expr.span.start, expr.span.end, owner.into(), method.into()),
+                ty,
+                ctx,
+            );
+        }
+    });
+}
+
+pub(super) fn bound_result(expr: &SyntaxExprOutput, call: &ReceiverCall) -> Option<CoreType> {
+    let declared = call.bound_result.as_deref()?;
+    let checked = ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()?
+            .results
+            .get(&ResultSite::Bound(
+                expr.span.start,
+                expr.span.end,
+                call.module.clone(),
+                call.function.clone(),
+            ))?
+            .clone()
+    })?;
+    if !checked.any_type(|ty| matches!(ty, CoreType::Binary)) {
+        return Some(checked);
+    }
+    checked.with_declared_text_layout(&core_type_from_text(declared)?)
 }
 
 /// A representation call is resolved only inside its owner. Keep its full

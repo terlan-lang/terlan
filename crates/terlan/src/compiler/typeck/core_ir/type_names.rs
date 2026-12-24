@@ -49,6 +49,36 @@ fn normalize_dispatch_strings(ty: &mut CoreType) {
 }
 
 impl CoreType {
+    /// The checker erases String to Binary. Restore only leaves proven by
+    /// the signature, retaining inferred arguments in every other position.
+    /// A declaration variable cannot prove the layout of its substitution.
+    pub(crate) fn with_declared_text_layout(&self, declared: &Self) -> Option<Self> {
+        if !self.any_type(|ty| matches!(ty, Self::Binary)) {
+            return Some(self.clone());
+        }
+        if matches!(self, Self::Binary) {
+            return matches!(declared, Self::String | Self::Binary).then(|| declared.clone());
+        }
+        // Compare the heads including field keys, nominal owners and arity
+        // before pairing children using the shared Core type traversal.
+        let mut children = Vec::new();
+        let head = declared.map_children(|ty| {
+            children.push(ty.clone());
+            Self::Deferred
+        });
+        if self.map_children(|_| Self::Deferred) != head {
+            return None;
+        }
+        let mut children = children.into_iter();
+        let result = self.map_children(|child| {
+            children
+                .next()
+                .and_then(|ty| child.with_declared_text_layout(&ty))
+                .unwrap_or(Self::Deferred)
+        });
+        (!result.contains_deferred()).then_some(result)
+    }
+
     /// Visits nominal heads without rewriting field names or atom literals.
     pub(crate) fn visit_names_mut(&mut self, visit: &mut impl FnMut(&mut String)) {
         match self {

@@ -557,14 +557,21 @@ import std.core.Result.{Result, Ok, Err}.
     );
 }
 
+#[path = "services/siblings.rs"]
+mod siblings;
+
 fn bounded_service(handler: &str, check: &str) {
+    service_with_policy("OneForOne", handler, check);
+}
+
+fn service_with_policy(policy: &str, handler: &str, check: &str) {
     for start in (0..DOMAINS.len()).step_by(10) {
         let domains = start..(start + 10).min(DOMAINS.len());
         let mut source = String::from(
             r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString, GenServer}.
 import std.vm.GenServer.{GenServerCall, GenServerCommand, GenServerReply, Supervised, ServiceUnavailable}.
 import std.vm.Process.{Entry, Process, PeerDown, ReplyTimeout}.
-import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Permanent}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, OneForAll, RestForOne, Supervisor, Permanent, Temporary, Transient}.
 import std.core.Option.{Option, Some, None}.
 import std.core.Result.{Result, Ok, Err}.
 "#,
@@ -590,7 +597,7 @@ import std.core.Result.{Result, Ok, Err}.
                 r#"let chosen = if {{flag -> a; _ -> b}};
     let other = if {{flag -> b; _ -> a}};
     let name = if {{flag -> {tag}; _ -> {tag} + 100}};
-    let root = Supervisor(name, OneForOne, 4, 100);
+    let root = Supervisor(name, {policy}, 4, 100);
     let entry = Process.entry[GenServerCommand[{ty}]]({tag});
     let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
     when {{ Ok(child) <- root.start_child(spec) }} else {{ _ -> false }};

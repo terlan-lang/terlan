@@ -414,3 +414,99 @@ fn lifted_guard_cannot_narrow_a_declared_parameter_to_bool() {
         "does not implement GuardResult",
     );
 }
+
+fn completed_filter(parameter: &str, decision: &str, argument: &str) {
+    run_domains(
+        &format!(
+            r#"import std.core.GuardResult.
+import std.vm.Process.
+select[T](items: List[T], keep: {parameter}): List[T] ->
+    [v | v <- items, {decision}].
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let plan = {argument};
+    let _parked = Process.yield_now();
+    let result = select([chosen], plan);
+    Domains.items{i}(result) and result == (if {{flag -> [chosen]; _ -> []}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn completed_filter_reads_a_stored_decision() {
+    completed_filter(
+        "GuardResult.Completed",
+        "keep",
+        "GuardResult.from_bool(flag)",
+    );
+}
+
+#[test]
+fn completed_filter_reads_a_conditional_decision() {
+    completed_filter(
+        "Bool",
+        "if {keep -> GuardResult.accept(); _ -> GuardResult.reject()}",
+        "flag",
+    );
+}
+
+#[test]
+fn completed_filter_reads_a_direct_decision() {
+    completed_filter("Bool", "GuardResult.from_bool(keep)", "flag");
+}
+
+#[test]
+fn completed_filter_keeps_user_predicates_named_like_guard_helpers() {
+    run_domains(
+        r#"import std.core.GuardResult.
+from_bool(keep: Bool): Bool -> not keep.
+select[T](items: List[T], keep: Bool): List[T] ->
+    [v | v <- items, from_bool(keep)].
+"#,
+        |i| {
+            format!(
+                r#"let result = select([a], flag);
+    Domains.items{i}(result) and result == (if {{flag -> []; _ -> [a]}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn completed_filter_combines_stored_decisions_with_both() {
+    completed_filter(
+        "GuardResult.Completed",
+        "keep.both(GuardResult.accept())",
+        "GuardResult.from_bool(flag)",
+    );
+}
+
+#[test]
+fn completed_filter_combines_stored_decisions_with_either() {
+    completed_filter(
+        "GuardResult.Completed",
+        "GuardResult.reject().either(keep)",
+        "GuardResult.from_bool(flag)",
+    );
+}
+
+#[test]
+fn traversal_filters_payloads_by_ascending_and_descending_ranges() {
+    run_domains(
+        r#"take[T](first: T, second: T): List[T] ->
+    [payload | {index, payload} <- [{0, first}, {1, second}, {2, first}, {3, second}],
+        index in 1 .. 3, index in 2 .. 0].
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let output = take(chosen, b);
+    Domains.items{i}(output) and output == [b, chosen]"#
+            )
+        },
+    );
+}
