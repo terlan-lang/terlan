@@ -59,6 +59,25 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
     bind_pattern_types_with_projection(pattern, ty, variables, &|_| None);
 }
 
+/// A tagged pattern may see the alias of a whole sum or an application of
+/// one variant. Only project the outer tag, retaining its payload's owner.
+fn tagged_representation(
+    ty: &CoreType,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) -> Option<CoreType> {
+    let representation = project(ty);
+    let CoreType::Union(arms) = representation.as_ref().unwrap_or(ty) else {
+        return representation;
+    };
+    let mut expanded = None;
+    for (index, arm) in arms.iter().enumerate() {
+        if let Some(body @ (CoreType::Tuple(_) | CoreType::AtomLiteral(_))) = project(arm) {
+            expanded.get_or_insert_with(|| arms.clone())[index] = body;
+        }
+    }
+    expanded.map(CoreType::Union).or(representation)
+}
+
 /// Inspect a local representation only at a structural pattern. A variable
 /// binding at any depth retains its nominal identity, including alias names.
 pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
@@ -82,7 +101,18 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
     // Expanding its alias first may replace that evidence with references
     // to other declarations, losing the applied arguments at this depth.
     let representation = match pattern {
-        CorePattern::Tuple(items) => structural_tuple_variant(items, ty).or_else(|| project(ty)),
+        CorePattern::Tuple(items) => {
+            structural_tuple_variant(items, ty).or_else(|| tagged_representation(ty, project))
+        }
+        CorePattern::Constructor {
+            name,
+            constructor_identity,
+            ..
+        } if constructor_argument_types(ty, constructor_identity.as_deref().unwrap_or(name))
+            .is_none() =>
+        {
+            tagged_representation(ty, project)
+        }
         CorePattern::List(_) | CorePattern::ListCons { .. } if list_variant(ty).is_some() => None,
         CorePattern::List(_)
         | CorePattern::ListCons { .. }

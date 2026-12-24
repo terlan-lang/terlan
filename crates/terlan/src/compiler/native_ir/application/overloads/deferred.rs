@@ -15,10 +15,10 @@ pub(in crate::compiler::native_ir::application) struct DeferredOverloads(
 impl DeferredOverloads {
     /// Instantiated bodies now have concrete types and retain caller visibility.
     pub(in crate::compiler::native_ir::application) fn resolve(
-        self,
+        mut self,
         cores: &mut [CoreModule],
     ) -> NativeIrResult<()> {
-        rewrite_application(cores, &self.0)
+        rewrite_application(cores, &mut self.0)
     }
 }
 
@@ -42,7 +42,7 @@ pub(in crate::compiler::native_ir::application) fn resolve_typed_overloads(
             groups.entry(key).or_insert(candidates);
         }
     }
-    rewrite_application(cores, &groups)?;
+    rewrite_application(cores, &mut groups)?;
     Ok(DeferredOverloads(groups))
 }
 

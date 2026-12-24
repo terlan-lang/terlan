@@ -118,6 +118,17 @@ impl PureNativeBoundary {
         context: &PureNativeExecutionContext<'_>,
         suspension: &PureNativeSuspension,
     ) -> Result<PureNativeCapabilityRequest, String> {
+        self.decode_capability_request(context, suspension, |_, _| {})
+    }
+
+    /// Retain the actual admitted type for direct services that depend on
+    /// protocol identity. A union argument must report the member decoded.
+    fn decode_capability_request(
+        &self,
+        context: &PureNativeExecutionContext<'_>,
+        suspension: &PureNativeSuspension,
+        mut on_argument: impl FnMut(usize, &TvmBoundaryType),
+    ) -> Result<PureNativeCapabilityRequest, String> {
         if suspension.owner_id() != context.owner_id() {
             return Err("error[pure_native_capability_owner]: foreign suspension owner".into());
         }
@@ -159,6 +170,7 @@ impl PureNativeBoundary {
                     let ty = TvmBoundaryType::from_transition_words(metadata)?;
                     if let Ok(value) = backend.decode_transition_value(context, &ty, argument.word)
                     {
+                        on_argument(package_arguments.len(), &ty);
                         decoded = Some(value);
                         break;
                     }
@@ -192,13 +204,15 @@ impl PureNativeBoundary {
                     let offset = 6 + index * 4;
                     let boundary_type =
                         TvmBoundaryType::from_transition_words(&arguments[offset..offset + 3])?;
-                    backend
+                    let value = backend
                         .decode_transition_value(context, &boundary_type, arguments[offset + 3])
                         .map_err(|error| {
                             format!(
                                 "error[pure_native_capability_argument]: operation `{operation}` argument {index} ({boundary_type:?}): {error}"
                             )
-                        })
+                        })?;
+                    on_argument(index, &boundary_type);
+                    Ok::<_, String>(value)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok(PureNativeCapabilityRequest {

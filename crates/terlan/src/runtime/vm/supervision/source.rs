@@ -19,9 +19,18 @@ struct SourceRoot {
     restarts: VecDeque<u64>,
 }
 
+/// The entry number is only the executable address. The checked layout
+/// also identifies its mailbox protocol, which is erased from the scalar
+/// entry at the package boundary. Keep both across physical replacements.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SourceChildSpec {
+    pub(crate) layout: crate::runtime::native_image::managed::SemanticTypeId,
+    pub(crate) value: ReplValue,
+}
+
 #[derive(Debug)]
 struct SourceChild {
-    entry: i64,
+    declaration: SourceChildSpec,
     restart_entry: i64,
     order: i64,
     stopped: bool,
@@ -121,7 +130,7 @@ impl VmSourceSupervision {
         processes: &mut VmProcessTable,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
         recovery: Option<&ReplValue>,
         source: VmProcessSource,
     ) -> Result<VmProcessId, VmSupervisionError> {
@@ -135,6 +144,8 @@ impl VmSourceSupervision {
                 "supervisor has exhausted its restart budget",
             ));
         }
+        let declaration = spec;
+        let spec = &declaration.value;
         let id = int(spec, "id", 1)?.to_string();
         let entry = int(spec, "value", 2)?;
         let order = int(spec, "order", 4)?;
@@ -179,7 +190,7 @@ impl VmSourceSupervision {
         self.children.insert(
             (root, id.clone()),
             SourceChild {
-                entry,
+                declaration: declaration.clone(),
                 restart_entry,
                 order,
                 stopped: false,
@@ -273,16 +284,19 @@ impl VmSourceSupervision {
         &self,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
     ) -> Result<(VmSupervisorId, String), VmSupervisionError> {
-        let key = (self.lookup(owner, policy)?, int(spec, "id", 1)?.to_string());
+        let key = (
+            self.lookup(owner, policy)?,
+            int(&spec.value, "id", 1)?.to_string(),
+        );
         let child = self.children.get(&key).ok_or_else(|| {
             VmSupervisionError::new(ChildLifecycle, "child declaration is not registered")
         })?;
-        if child.entry != int(spec, "value", 2)? {
+        if child.declaration != *spec {
             return Err(VmSupervisionError::new(
                 ChildLifecycle,
-                "child entry does not match admission",
+                "child declaration does not match admission",
             ));
         }
         Ok(key)
@@ -292,7 +306,7 @@ impl VmSourceSupervision {
         &self,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
         processes: &VmProcessTable,
     ) -> Result<VmProcessId, VmSupervisionError> {
         let key = self.child_key(owner, policy, spec)?;
@@ -318,7 +332,7 @@ impl VmSourceSupervision {
         &mut self,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
         processes: &mut VmProcessTable,
         timers: &mut VmTimerTable,
         scheduler: &mut crate::runtime::vm::scheduler::VmScheduler,

@@ -61,5 +61,5 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
             }
         }
     }
-    rewrite_application(cores, &groups)
+    rewrite_application(cores, &mut groups)
 }

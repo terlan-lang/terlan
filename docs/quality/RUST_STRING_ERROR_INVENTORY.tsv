@@ -226,6 +226,7 @@ crates/terlan/src/compiler/native_ir/application/native_packages.rs	8	internal-h
 crates/terlan/src/compiler/native_ir/application/overloads.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/callback_inputs.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/selection.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/application/overloads/type_scoring.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/persistence.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/transparent_aliases.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application_admission.rs	10	internal-helper	compiler-errors	0.0.9
@@ -289,7 +290,7 @@ crates/terlan/src/compiler/native_ir/expression/value_intrinsics.rs	1	internal-h
 crates/terlan/src/compiler/native_ir/function_lowering.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/control_flow.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/generic_specialization/generic_unification.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/generic_specialization/generic_unification.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/inference.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/module.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/reuse.rs	1	internal-helper	compiler-errors	0.0.9
@@ -509,7 +510,7 @@ crates/terlan/src/runtime/vm/pure_native/direct_backend/completions.rs	2	interna
 crates/terlan/src/runtime/vm/pure_native/direct_backend/frames.rs	2	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values.rs	14	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values/public_shapes.rs	1	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/runtime/vm/pure_native/execution.rs	11	internal-helper	runtime-errors	0.0.9
+crates/terlan/src/runtime/vm/pure_native/execution.rs	12	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/execution/debugger.rs	2	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/execution/dispatch.rs	1	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/pure_native/execution/entry.rs	2	internal-helper	runtime-errors	0.0.9

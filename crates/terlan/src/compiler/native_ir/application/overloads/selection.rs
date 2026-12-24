@@ -100,11 +100,12 @@ pub(super) fn select_candidate<'a>(
                 if let Some(value) = type_match_score(expected, actual, aliases) {
                     score += value;
                 } else if !candidate.generic_params.is_empty() {
-                    crate::compiler::native_ir::generic_specialization::unify(
+                    type_scoring::infer_argument(
                         expected,
                         actual,
                         &candidate.generic_params,
                         &mut substitution,
+                        aliases,
                     )
                     .ok()?;
                 } else {

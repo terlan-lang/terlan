@@ -6,6 +6,7 @@ use super::super::QualifiedFunctionIdentity as OverloadKey;
 use super::*;
 use crate::terlan_typeck::{core_type_contract_text, CoreTupleTypeElem};
 
+mod alias_scope;
 mod callable_lookup;
 mod callback_inputs;
 mod selection;
@@ -54,13 +55,13 @@ pub(super) use deferred::resolve_typed_overloads;
 /// Resolves collected candidates using the same lexical type propagation.
 fn rewrite_application(
     cores: &mut [CoreModule],
-    groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
+    groups: &mut HashMap<OverloadKey, Vec<OverloadCandidate>>,
 ) -> NativeIrResult<()> {
     if groups.is_empty() {
         return Ok(());
     }
-    let aliases = collect_alias_bodies(cores);
-    let returns = collect_callable_signatures(cores);
+    let mut returns = collect_callable_signatures(cores);
+    let aliases = alias_scope::collect(cores, groups, &mut returns);
     let values = callable_lookup::function_values(&returns);
     for core in cores {
         for function in &mut core.functions {
@@ -129,25 +130,6 @@ fn rewrite_application(
         }
     }
     Ok(())
-}
-
-/// Retain visibility alongside each body so dispatch preserves opaque identities.
-fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
-    let mut aliases = HashMap::new();
-    for core in cores {
-        for declaration in &core.types {
-            if let Some(body) = &declaration.core_body {
-                let alias = AliasBody {
-                    opaque: declaration.visibility.is_opaque(),
-                    params: declaration.parameter_names(),
-                    body: body.clone(),
-                };
-                aliases.insert(declaration.name.clone(), alias.clone());
-                aliases.insert(format!("{}.{}", core.module, declaration.name), alias);
-            }
-        }
-    }
-    aliases
 }
 
 /// Collects only callable groups that contain multiple distinct type vectors.
@@ -315,9 +297,14 @@ fn rewrite_expr(
                     local_overload_candidates(current_module, function, args.len(), groups),
                     || lookup_signature(current_module, function, args.len(), returns),
                 );
-                callback_inputs::rewrite(args, signature, current_module, returns, |arg| {
-                    rewrite_expr(arg, current_module, environment, groups, returns, aliases)
-                })?
+                callback_inputs::rewrite(
+                    args,
+                    signature,
+                    current_module,
+                    returns,
+                    aliases,
+                    |arg| rewrite_expr(arg, current_module, environment, groups, returns, aliases),
+                )?
             } else {
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?
             };
@@ -424,9 +411,14 @@ fn rewrite_expr(
                         .map(Vec::as_slice),
                     || returns.get(&(module.clone(), function.clone(), args.len())),
                 );
-                callback_inputs::rewrite(args, signature, current_module, returns, |arg| {
-                    rewrite_expr(arg, current_module, environment, groups, returns, aliases)
-                })?
+                callback_inputs::rewrite(
+                    args,
+                    signature,
+                    current_module,
+                    returns,
+                    aliases,
+                    |arg| rewrite_expr(arg, current_module, environment, groups, returns, aliases),
+                )?
             } else {
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?
             };
@@ -655,6 +647,20 @@ fn rewrite_expr(
             let arguments =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            // A short spelling can be shared by multiple providers. A
+            // constructor in the current module still identifies its own
+            // declaration, including when a standard type has the same name.
+            let local;
+            let identity = if !identity.contains('.') && !aliases.contains_key(identity) {
+                local = format!("{current_module}.{identity}");
+                if aliases.contains_key(&local) {
+                    &local
+                } else {
+                    identity
+                }
+            } else {
+                identity
+            };
             type_scoring::tagged_constructor(identity, type_args, &arguments, aliases)
                 .or_else(|| Some(CoreType::Named(identity.to_owned())))
         }
@@ -675,7 +681,7 @@ fn rewrite_expr(
                 }
             }
             declaration
-                .and_then(|decl| type_scoring::record_application(name, decl, &actuals))
+                .and_then(|decl| type_scoring::record_application(name, decl, &actuals, aliases))
                 .or_else(|| Some(CoreType::Named(name.clone())))
         }
         CoreExpr::TemplateInstantiate { fields, .. } => {

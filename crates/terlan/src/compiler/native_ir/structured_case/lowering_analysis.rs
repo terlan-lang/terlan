@@ -6,7 +6,7 @@ use crate::compiler::native_ir::{infer_native_type_with_constructors, NativeExpr
 use crate::terlan_typeck::{CoreExpr, CorePattern, CoreType};
 
 use super::{
-    case_binding_type, core_expr_type_with_constructors, pattern_plan, type_excludes_pattern,
+    control_binding_type, core_expr_type_with_constructors, pattern_plan, type_excludes_pattern,
     StructuredCaseEnvironment,
 };
 
@@ -74,7 +74,7 @@ impl StructuredCaseEnvironment<'_> {
         structured: bool,
     ) -> Option<(Option<CoreType>, NativeType)> {
         let (core, native) = if structured {
-            if let Some((core, native)) = case_binding_type(
+            if let Some((core, native)) = control_binding_type(
                 expr,
                 core_types,
                 self.function_core_types,

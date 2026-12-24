@@ -68,13 +68,18 @@ impl CallableSignature {
     /// A bound can link an input to a result even when the two positions
     /// share no declaration binder. A failed or ambiguous projection gives
     /// no evidence to the consuming overload.
-    fn bound_result(&self, arguments: &[Option<CoreType>]) -> Option<CoreType> {
+    fn bound_result(
+        &self,
+        arguments: &[Option<CoreType>],
+        aliases: &AliasBodies,
+    ) -> Option<CoreType> {
         let bound = self.bound.as_ref()?;
         let params = &self.generic_params;
         let mut values = HashMap::new();
         for (parameter, actual) in self.parameters.iter().zip(arguments) {
             if let Some(actual) = actual {
-                generic_specialization::unify(parameter, actual, params, &mut values).ok()?;
+                type_scoring::infer_argument(parameter, actual, params, &mut values, aliases)
+                    .ok()?;
             }
         }
         bound
@@ -133,12 +138,14 @@ pub(super) fn specialize_callable_result(
         }) {
             continue;
         }
-        let joined = type_scoring::joined_argument(parameter, argument, aliases);
-        let (expected, actual) = joined
-            .as_ref()
-            .map_or((parameter, argument), |(left, right)| (left, right));
-        if generic_specialization::unify(expected, actual, generic_params, &mut substitution)
-            .is_err()
+        if type_scoring::infer_argument(
+            parameter,
+            argument,
+            generic_params,
+            &mut substitution,
+            aliases,
+        )
+        .is_err()
         {
             return result.clone();
         }
@@ -351,7 +358,7 @@ pub(super) fn resolve_call_result(
             &signature.generic_params,
         )
     {
-        return Ok(signature.bound_result(types));
+        return Ok(signature.bound_result(types, aliases));
     }
     Ok(Some(specialize_callable_result(
         &signature.parameters,

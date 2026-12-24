@@ -299,3 +299,85 @@ resume[T](value: T): T ->
         },
     );
 }
+
+fn supervised_references(checks: &str) {
+    let mut source = String::from(
+        r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString}.
+import std.vm.Process.{Entry, Process}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Permanent, Temporary}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = caller_type(i);
+        let tag = 1110 + i;
+        source.push_str(&format!(
+            r#"pub spawn_{tag}(): Unit ->
+    let {{address, value}} = Process.receive[{{Process[{ty}], {ty}}}]().unwrap();
+    address.send(Message.wrap[{ty}](value)).
+"#
+        ));
+    }
+    run_domains(&source, |i| {
+        let ty = caller_type(i);
+        let tag = 1110 + i;
+        let checks = checks
+            .replace("$T", ty)
+            .replace("$i", &i.to_string())
+            .replace("$tag", &tag.to_string());
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let id = if {{flag -> {tag}; _ -> {tag} + 100}};
+    let root = Supervisor(id, OneForOne, 3, 100);
+    let entry = Process.entry[{{Process[{ty}], {ty}}}]({tag});
+    let spec = ChildSpec(1, entry, Permanent, 0, 0, 0, 0);
+    when {{ Ok(child) <- root.start_child(spec) }} else {{ _ -> false }};
+    {checks}"#
+        )
+    });
+}
+
+#[test]
+fn supervised_references_follow_replacements_with_the_original_protocol() {
+    supervised_references(
+        r#"let owner = Process.current[$T]();
+    let watch = child.monitor();
+    let _sent = child.send(Message.wrap[{Process[$T], $T}]({owner, chosen}));
+    let first = Process.receive[$T]().unwrap();
+    let _yielded = Process.yield_now();
+    let old_active = watch.demonitor();
+    when { Ok(next) <- root.current_child(spec) } else { _ -> false };
+    let other = if {flag -> b; _ -> a};
+    let _again = next.send(Message.wrap[{Process[$T], $T}]({owner, other}));
+    let second = Process.receive[$T]().unwrap();
+    when { Ok(_) <- root.stop_child(spec) } else { _ -> false };
+    child != next and not old_active and Domains.scalar$i(first) and first == chosen
+        and Domains.scalar$i(second) and second == other"#,
+    );
+}
+
+#[test]
+fn supervised_references_reject_a_different_mailbox_type() {
+    supervised_references(
+        r#"let wrong = Process.entry[{Process[$T], {Bool, $T}}]($tag);
+    let other = ChildSpec(1, wrong, Permanent, 0, 0, 0, 0);
+    let denied = case root.current_child(other) { Err(_) -> true; _ -> false };
+    let protected = case root.stop_child(other) { Err(_) -> true; _ -> false };
+    let alive = case root.current_child(spec) { Ok(current) -> current == child; _ -> false };
+    let stopped = case root.stop_child(spec) { Ok(_) -> true; _ -> false };
+    denied and protected and alive and stopped"#,
+    );
+}
+
+#[test]
+fn supervised_references_reject_a_different_restart_policy() {
+    supervised_references(
+        r#"let other = ChildSpec(1, entry, Temporary, 0, 0, 0, 0);
+    let denied = case root.current_child(other) { Err(_) -> true; _ -> false };
+    let protected = case root.stop_child(other) { Err(_) -> true; _ -> false };
+    let alive = case root.current_child(spec) { Ok(current) -> current == child; _ -> false };
+    let stopped = case root.stop_child(spec) { Ok(_) -> true; _ -> false };
+    denied and protected and alive and stopped"#,
+    );
+}

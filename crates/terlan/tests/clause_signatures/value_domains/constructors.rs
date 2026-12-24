@@ -198,6 +198,28 @@ import std.core.Result.{Ok, Err}.
 const JOINS: &str = r#"import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 module provider.Joins.
+pub type Packet[T] = {Atom["packet"], value: Option[T]}.
+pub map_option[T,U](item: Option[T], map: (T) -> U): Option[U] ->
+    case item {Some(v) -> Some(map(v)); None -> None}.
+pub map_success[T,U](item: Result[T, Bool], map: (T) -> U): Option[U] ->
+    case item {Ok(v) -> Some(map(v)); Err(_) -> None}.
+pub choose_nested[T](item: Option[Option[T]]): Option[T] ->
+    case item {Some(opt) -> opt; None -> None}.
+pub keep_custom[T](item: Selection[T]): Selection[T] -> item.
+pub paired[T](item: {Bool, Option[T]}): Option[T] -> let {_, value} = item; value.
+pub listing[T](items: List[Option[T]]): Option[T] ->
+    case items { [first | _] -> first; _ -> None }.
+pub stacked[T](item: Result[Option[T], Bool]): Option[T] ->
+    case item { Ok(value) -> value; Err(_) -> None }.
+pub folded[T](item: Option[Result[T, T]], other: T): T ->
+    case item { Some(Ok(v)) -> v; Some(Err(e)) -> e; None -> other }.
+pub type Maybe[T] = Option[T].
+pub aliased[T](item: Maybe[T]): Option[T] -> item.
+pub type Saved[T] = {Atom["saved"], value: T}.
+pub type Pending[T] = {Atom["pending"], value: T}.
+pub type Entry[T] = Saved[T] | Pending[T] | Atom["missing"].
+pub fetch[T](item: Entry[T], other: T): T ->
+    case item { Saved(v) -> v; Pending(v) -> v; _ -> other }.
 pub wrap[T](item: Option[T]): Option[T] -> item.
 pub transfer[T, E](item: Result[T, E]): Result[T, E] -> item.
 pub present[T](item: Option[T], other: T): T -> case item {Some(v) -> v; None -> other}.
@@ -212,9 +234,11 @@ pub pick[T](item: Selection[T], other: T): T -> case item {Chosen(v) -> v; _ -> 
 fn joined(body: &str) {
     run_with_modules(
         &[("Joins", JOINS)],
-        r#"import provider.Joins.{wrap, transfer, present, extract, recover, pick, Chosen}.
-import std.core.Option.{Some, None}.
+        r#"import provider.Joins.{Packet, map_option, map_success, choose_nested, keep_custom, paired, listing, stacked, folded, aliased, fetch, Saved, Pending, wrap, transfer, present, extract, recover, pick, Chosen}.
+import std.core.Option.{Option, Some, None}.
+import std.vm.Process.
 import std.core.Result.{Ok, Err}.
+struct Envelope[T] { payload: Option[T] }.
 "#,
         |i| {
             format!(
@@ -258,4 +282,244 @@ fn joined_optional_arms_infer_a_payload_without_a_fallback_argument() {
 #[test]
 fn joined_result_arms_infer_both_payloads_without_a_fallback_argument() {
     joined("let res = if {flag -> Ok(a); _ -> Err(b)}; let answer = case transfer(res) {Ok(v) -> v; Err(e) -> e}");
+}
+
+#[test]
+fn nested_join_inside_product() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let answer = case paired({flag, opt}) {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_inside_list() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let answer = case listing([opt]) {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_inside_result() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let res = if {flag -> Ok(opt); _ -> Err(false)}; let answer = case stacked(res) {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_inside_option() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(b)}; let opt = if {flag -> Some(res); _ -> None}; let answer = folded(opt, b)");
+}
+
+#[test]
+fn nested_join_through_alias() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let answer = case aliased(opt) {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_subset_of_three_variants() {
+    joined("let entry = if {flag -> Saved(a); _ -> Pending(b)}; let answer = fetch(entry, a)");
+}
+
+#[test]
+fn nested_join_concrete_result_arm() {
+    joined("let answer = extract(Ok(if {flag -> a; _ -> b}), b)");
+}
+
+#[test]
+fn nested_join_concrete_custom_arm() {
+    joined("let answer = pick(Chosen(if {flag -> a; _ -> b}), b)");
+}
+
+#[test]
+fn nested_join_record_initializer() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let boxed = Envelope {payload: opt}; let answer = case boxed.payload {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_tagged_initializer() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let boxed = Packet(opt); let answer = case boxed {Packet(Some(v)) -> v; _ -> b}");
+}
+
+#[test]
+fn nested_join_repeated_alias_head() {
+    joined("let x = if {flag -> Some(a); _ -> None}; let y = if {flag -> Some(x); _ -> None}; let answer = case choose_nested(y) {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_distinct_custom_tags_without_fallback() {
+    joined("let val = if {flag -> Chosen(a); _ -> Atom[\"skipped\"]}; let answer = case keep_custom(val) {Chosen(v) -> v; _ -> b}");
+}
+
+#[test]
+fn nested_join_callback_inputs() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let mapped = map_option(opt, (v) -> v); let answer = case mapped {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_success_callback_inputs() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(false)}; let mapped = map_success(res, (v) -> v); let answer = case mapped {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_rejects_distinct_nominal_payload_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    super::fs::write(root.join("src/provider/Joins.terl"), JOINS).unwrap();
+    let mut source = String::from(
+        r#"import provider.Domains.
+import provider.Joins.{wrap}.
+import std.core.Unit.
+import std.collections.List.
+import std.core.Option.{Some, None, Option}.
+import std.core.Result.{Result}.
+import std.vm.{Bytes, BitString}.
+struct Left[T] { value: T }.
+struct Right[T] { value: T }.
+"#,
+    );
+    let mut lines = Vec::new();
+    for i in 0..super::DOMAINS.len() {
+        let ty = caller_type(i);
+        source.push_str(&format!(
+            "accept{i}(item: Option[Right[{ty}]]): Bool -> true.\n"
+        ));
+        lines.push(source.lines().count() + 1);
+        source.push_str(&format!("wrong{i}(flag: Bool): Bool -> let opt = if {{flag -> Some(Left {{value: Domains.left{i}()}}); _ -> None}}; accept{i}(wrap(opt)).\n"));
+    }
+    super::fs::write(root.join("Rejected.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Rejected.terls"], false);
+    assert!(!errors.contains("native_ir."), "{errors}");
+    assert_eq!(
+        errors
+            .lines()
+            .filter(|line| line.contains("Right[")
+                && line.contains("could not match")
+                && line.contains("Left["))
+            .count(),
+        lines.len(),
+        "{errors}"
+    );
+    for line in lines {
+        assert!(
+            errors.contains(&format!("Rejected.terls:{line}:")),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn nested_join_result_in_case_binding() {
+    joined("let res = case flag {true -> Ok(a); false -> Err(b)}; let opt = if {flag -> Some(res); _ -> None}; let answer = folded(opt, b)");
+}
+
+#[test]
+fn nested_join_result_across_suspension() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(b)}; let _pause = Process.yield_now(); let opt = if {flag -> Some(res); _ -> None}; let answer = folded(opt, b)");
+}
+
+#[test]
+fn nested_join_result_with_two_live_arms() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(b)}; let opt = if {flag -> Some(res); _ -> Some(res)}; let answer = folded(opt, b)");
+}
+
+#[test]
+fn nested_join_callback_result_without_fallback() {
+    joined("let opt = if {flag -> Some(a); _ -> Some(b)}; let mapped = map_option(opt, (v) -> v); let answer = case mapped {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_same_named_providers_keep_their_own_tags() {
+    run_with_modules(
+        &[
+            ("Joins", JOINS),
+            (
+                "Alternates",
+                r#"module provider.Alternates.
+pub type Chosen[T] = {Atom["chosen"], stamp: Bool, value: T}.
+pub type Skipped = Atom["absent"].
+pub type Selection[T] = Skipped | Chosen[T].
+pub keep_custom[T](item: Selection[T]): Selection[T] -> item.
+"#,
+            ),
+        ],
+        r#"import provider.Joins.{Chosen, keep_custom}.
+import provider.Alternates.{Chosen as Stamped, keep_custom as keep_stamp}.
+"#,
+        |i| {
+            format!(
+                r#"let plain = if {{flag -> Chosen(a); _ -> Atom["skipped"]}};
+    let stamped = if {{flag -> Atom["absent"]; _ -> Stamped(flag, b)}};
+    let first = case keep_custom(plain) {{Chosen(v) -> v; _ -> b}};
+    let second = case keep_stamp(stamped) {{Stamped(_, w) -> w; _ -> a}};
+    Domains.scalar{i}(first) and Domains.scalar{i}(second)
+        and first == second and first == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn nested_join_result_in_reverse_across_suspension() {
+    joined("let res = if {flag -> Err(a); _ -> Ok(b)}; let _pause = Process.yield_now(); let opt = if {flag -> Some(res); _ -> None}; let answer = folded(opt, b)");
+}
+
+#[test]
+fn nested_join_distinct_custom_tags_across_suspension() {
+    joined("let val = if {flag -> Chosen(a); _ -> Atom[\"skipped\"]}; let kept = keep_custom(val); let _pause = Process.yield_now(); let answer = case kept {Chosen(v) -> v; _ -> b}");
+}
+
+#[test]
+fn nested_join_callback_inputs_across_suspension() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let mapped = map_option(opt, (v) -> v); let _pause = Process.yield_now(); let answer = case mapped {Some(v) -> v; None -> b}");
+}
+
+#[test]
+fn nested_join_case_across_suspension_consumes_both_arms() {
+    joined("let res = case flag {true -> Ok(a); false -> Err(b)}; let _pause = Process.yield_now(); let answer = folded(Some(res), b)");
+}
+
+#[test]
+fn nested_join_reverse_case_across_suspension_consumes_both_arms() {
+    joined("let res = case flag {true -> Err(a); false -> Ok(b)}; let _pause = Process.yield_now(); let answer = folded(Some(res), b)");
+}
+
+#[test]
+fn nested_join_result_across_suspension_consumes_both_arms() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(b)}; let _pause = Process.yield_now(); let answer = folded(Some(res), b)");
+}
+
+#[test]
+fn nested_join_reverse_result_across_suspension_consumes_both_arms() {
+    joined("let res = if {flag -> Err(a); _ -> Ok(b)}; let _pause = Process.yield_now(); let answer = folded(Some(res), b)");
+}
+
+/// A script-local payload constructor must not steal the implicit singleton
+/// inside a provider's result, even when both are live across the same call.
+#[test]
+fn nested_join_local_unit_payload_preserves_the_provider_singleton() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = String::from(
+        r#"import provider.Domains.
+import std.core.Result.{Ok}.
+import std.io.Directory.
+type Unit[T] = {Atom["other"], value: T}.
+extract[T](value: Unit[T]): T -> case value {Unit(n) -> n}.
+"#,
+    );
+    let mut assertions = String::new();
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            r#"check{i}(flag: Bool): Bool ->
+    let chosen = if {{flag -> Domains.left{i}(); _ -> Domains.right{i}()}};
+    let boxed = Unit(chosen);
+    let ready = case Directory.create_all("target") {{Ok(Unit) -> true; _ -> false}};
+    let answer = extract(boxed);
+    ready and Domains.scalar{i}(answer) and answer == chosen.
+"#
+        ));
+        assertions.push_str(&format!(
+            "assert(check{i}(true)); assert(check{i}(false));\n"
+        ));
+    }
+    super::fs::write(root.join("Shadow.terls"), source + &assertions + "Unit.\n").unwrap();
+    for mode in ["check", "run"] {
+        super::run(root, &[mode, "Shadow.terls"], true);
+    }
 }

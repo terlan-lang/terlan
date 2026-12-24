@@ -40,22 +40,19 @@ pub(super) fn lower_plain(
         }
     }
     if matches!(expr, CoreExpr::If { .. }) {
-        if let Some(expected) =
-            core_expr_type_with_constructors(expr, core_types, function_core_types, constructors)
+        // A lexical join and its continuation must use the same labels
+        // and discriminants, including when a wrapper hides the direct join.
+        if let Some((expected, NativeType::ManagedRef(_))) =
+            super::control_binding_type(expr, core_types, function_core_types, constructors)
         {
-            if matches!(
-                NativeType::from_core_with_constructors(&expected, constructors),
-                Some(NativeType::ManagedRef(_))
-            ) {
-                return super::lowering::lower_lexical_expr_as(
-                    expr,
-                    &expected,
-                    params,
-                    param_types,
-                    core_types,
-                    environment,
-                );
-            }
+            return super::lowering::lower_lexical_expr_as(
+                expr,
+                &expected,
+                params,
+                param_types,
+                core_types,
+                environment,
+            );
         }
     }
     if matches!(

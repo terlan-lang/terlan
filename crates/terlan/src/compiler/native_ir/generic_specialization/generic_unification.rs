@@ -28,6 +28,44 @@ pub(in crate::compiler::native_ir) fn unify(
     generic_params: &[String],
     substitution: &mut HashMap<String, CoreType>,
 ) -> Result<(), String> {
+    unify_inner(template, concrete, generic_params, substitution, None)
+}
+
+type AliasResolver<'a> = &'a dyn Fn(&CoreType) -> Option<CoreType>;
+
+/// Overload inference precedes transparent alias lowering. A checked branch
+/// may represent only a subset of the parameter's variants. The later ABI
+/// comparison continues to require matching layouts.
+pub(in crate::compiler::native_ir) fn unify_with_aliases(
+    template: &CoreType,
+    concrete: &CoreType,
+    generic_params: &[String],
+    substitution: &mut HashMap<String, CoreType>,
+    resolve: AliasResolver<'_>,
+    budget: usize,
+) -> Result<(), String> {
+    unify_inner(
+        template,
+        concrete,
+        generic_params,
+        substitution,
+        Some((resolve, budget)),
+    )
+}
+
+fn unify_inner(
+    template: &CoreType,
+    concrete: &CoreType,
+    generic_params: &[String],
+    substitution: &mut HashMap<String, CoreType>,
+    expansion: Option<(AliasResolver<'_>, usize)>,
+) -> Result<(), String> {
+    let recurse = |left: &CoreType,
+                   right: &CoreType,
+                   params: &[String],
+                   bindings: &mut HashMap<String, CoreType>| {
+        unify_inner(left, right, params, bindings, expansion)
+    };
     if template.contains_deferred() || concrete.contains_deferred() {
         return Err("unresolved intrinsic result cannot determine a generic argument".into());
     }
@@ -37,12 +75,12 @@ pub(in crate::compiler::native_ir) fn unify(
     match (template, concrete) {
         (CoreType::Apply { constructor, args }, CoreType::Arrow { .. }) => {
             if let Some(arrow) = super::super::standard_abi::callable_arrow(constructor, args) {
-                return unify(&arrow, concrete, generic_params, substitution);
+                return recurse(&arrow, concrete, generic_params, substitution);
             }
         }
         (CoreType::Arrow { .. }, CoreType::Apply { constructor, args }) => {
             if let Some(arrow) = super::super::standard_abi::callable_arrow(constructor, args) {
-                return unify(template, &arrow, generic_params, substitution);
+                return recurse(template, &arrow, generic_params, substitution);
             }
         }
         _ => {}
@@ -52,21 +90,21 @@ pub(in crate::compiler::native_ir) fn unify(
     // later arguments cannot disagree solely because they crossed an interface.
     if matches!(template, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
     {
-        return unify(&CoreType::String, concrete, generic_params, substitution);
+        return recurse(&CoreType::String, concrete, generic_params, substitution);
     }
     if matches!(concrete, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
     {
-        return unify(template, &CoreType::String, generic_params, substitution);
+        return recurse(template, &CoreType::String, generic_params, substitution);
     }
     // State-first inference can see the standard Unit representation before
     // it sees a value argument. Bind the same witness in either order.
     if matches!(concrete, CoreType::AtomLiteral(atom) if atom == "unit")
         || matches!(concrete, CoreType::Named(name) if matches!(name.as_str(), "Unit" | "std.core.Unit"))
     {
-        return unify(template, &CoreType::unit(), generic_params, substitution);
+        return recurse(template, &CoreType::unit(), generic_params, substitution);
     }
     if matches!(template, CoreType::AtomLiteral(atom) if atom == "unit") {
-        return unify(&CoreType::unit(), concrete, generic_params, substitution);
+        return recurse(&CoreType::unit(), concrete, generic_params, substitution);
     }
     if matches!(template, CoreType::String | CoreType::Binary)
         && (concrete.js_string_literal().is_some()
@@ -130,7 +168,7 @@ pub(in crate::compiler::native_ir) fn unify(
     ) {
         if crate::terlan_typeck::type_system::js_variadic_accepts_never_arguments(expected, actual)
         {
-            return unify(result, concrete_result, generic_params, substitution);
+            return recurse(result, concrete_result, generic_params, substitution);
         }
     }
     if let Some(operands) = js_intersection_operands(template) {
@@ -139,7 +177,7 @@ pub(in crate::compiler::native_ir) fn unify(
                 let expected = substitute(operand, generic_params, substitution);
                 if !matches!(&expected, CoreType::Named(name) if canonical_nominal_name(name) == "std.js.Unknown")
                 {
-                    unify(operand, concrete, generic_params, substitution)?;
+                    recurse(operand, concrete, generic_params, substitution)?;
                 }
             }
             return Ok(());
@@ -171,14 +209,14 @@ pub(in crate::compiler::native_ir) fn unify(
                     }
                 };
                 let mut trial = substitution.clone();
-                unify(
+                recurse(
                     &CoreType::Named(constructor.clone()),
                     &head,
                     generic_params,
                     &mut trial,
                 )?;
                 for (left, right) in args.iter().zip(&actual[split..]) {
-                    unify(left, right, generic_params, &mut trial)?;
+                    recurse(left, right, generic_params, &mut trial)?;
                 }
                 *substitution = trial;
                 return Ok(());
@@ -195,7 +233,7 @@ pub(in crate::compiler::native_ir) fn unify(
                 {
                     return Ok(());
                 }
-                return unify(&expected, concrete, generic_params, substitution);
+                return recurse(&expected, concrete, generic_params, substitution);
             }
         }
     }
@@ -209,7 +247,7 @@ pub(in crate::compiler::native_ir) fn unify(
                     continue;
                 }
                 let mut trial = substitution.clone();
-                if unify(template, operand, generic_params, &mut trial).is_ok() {
+                if recurse(template, operand, generic_params, &mut trial).is_ok() {
                     if matched.as_ref().is_some_and(|previous| previous != &trial) {
                         return Err(format!(
                             "error[native_ir.generic_unification]: intersection operands infer different type arguments for `{}`",
@@ -232,17 +270,17 @@ pub(in crate::compiler::native_ir) fn unify(
         option_payload(template),
         structural_option_payload(concrete),
     ) {
-        return unify(left, right, generic_params, substitution);
+        return recurse(left, right, generic_params, substitution);
     }
     if let (Some(left), Some(right)) = (
         structural_option_payload(template),
         option_payload(concrete),
     ) {
-        return unify(left, right, generic_params, substitution);
+        return recurse(left, right, generic_params, substitution);
     }
     if let (Some(payload), Some(variant)) = (option_payload(template), option_variant(concrete)) {
         return match variant {
-            OptionVariant::Present(value) => unify(payload, value, generic_params, substitution),
+            OptionVariant::Present(value) => recurse(payload, value, generic_params, substitution),
             OptionVariant::Absent => Ok(()),
         };
     }
@@ -251,7 +289,7 @@ pub(in crate::compiler::native_ir) fn unify(
         _ if super::accepts_literal(template, concrete) => Ok(()),
         (CoreType::Atom | CoreType::String | CoreType::Binary, CoreType::Union(arms)) => {
             for arm in arms {
-                unify(template, arm, generic_params, substitution)?;
+                recurse(template, arm, generic_params, substitution)?;
             }
             Ok(())
         }
@@ -266,14 +304,14 @@ pub(in crate::compiler::native_ir) fn unify(
             },
         ) if same_constructor(a, b) && x.len() == y.len() => {
             for (left, right) in x.iter().zip(y) {
-                unify(left, right, generic_params, substitution)?;
+                recurse(left, right, generic_params, substitution)?;
             }
             Ok(())
         }
         (CoreType::Apply { constructor, args }, concrete)
             if erased_message_payload(constructor, args).is_some() =>
         {
-            unify(
+            recurse(
                 erased_message_payload(constructor, args).expect("checked message payload"),
                 concrete,
                 generic_params,
@@ -283,7 +321,7 @@ pub(in crate::compiler::native_ir) fn unify(
         (concrete, CoreType::Apply { constructor, args })
             if erased_message_payload(constructor, args).is_some() =>
         {
-            unify(
+            recurse(
                 concrete,
                 erased_message_payload(constructor, args).expect("checked message payload"),
                 generic_params,
@@ -293,7 +331,7 @@ pub(in crate::compiler::native_ir) fn unify(
         (CoreType::Apply { .. }, CoreType::Arrow { return_type, .. })
             if js_variadic_result(template).is_some() =>
         {
-            unify(
+            recurse(
                 js_variadic_result(template).expect("checked JavaScript function"),
                 return_type,
                 generic_params,
@@ -301,17 +339,17 @@ pub(in crate::compiler::native_ir) fn unify(
             )
         }
         (CoreType::List(left), CoreType::List(right)) => {
-            unify(left, right, generic_params, substitution)
+            recurse(left, right, generic_params, substitution)
         }
         (CoreType::Apply { constructor, args }, CoreType::List(element))
             if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
-            unify(&args[0], element, generic_params, substitution)
+            recurse(&args[0], element, generic_params, substitution)
         }
         (CoreType::List(element), CoreType::Apply { constructor, args })
             if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
-            unify(element, &args[0], generic_params, substitution)
+            recurse(element, &args[0], generic_params, substitution)
         }
         (
             CoreType::Arrow {
@@ -324,9 +362,9 @@ pub(in crate::compiler::native_ir) fn unify(
             },
         ) if left_params.len() == right_params.len() => {
             for (left, right) in left_params.iter().zip(right_params) {
-                unify(left, right, generic_params, substitution)?;
+                recurse(left, right, generic_params, substitution)?;
             }
-            unify(left_return, right_return, generic_params, substitution)
+            recurse(left_return, right_return, generic_params, substitution)
         }
         (CoreType::Tuple(left), CoreType::Tuple(right)) if left.len() == right.len() => {
             for (left, right) in left.iter().zip(right) {
@@ -336,7 +374,7 @@ pub(in crate::compiler::native_ir) fn unify(
                 let right = match right {
                     CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
                 };
-                unify(left, right, generic_params, substitution)?;
+                recurse(left, right, generic_params, substitution)?;
             }
             Ok(())
         }
@@ -352,28 +390,33 @@ pub(in crate::compiler::native_ir) fn unify(
         {
             Ok(())
         }
-        (CoreType::Union(left), CoreType::Union(right)) if left.len() == right.len() => {
+        (CoreType::Union(left), CoreType::Union(right))
+            if left.len() == right.len()
+                || (expansion.is_some() && !right.is_empty() && right.len() < left.len()) =>
+        {
             if left == right {
                 return Ok(());
             }
-            if !contains_generic_parameter(template, generic_params)
+            if left.len() == right.len()
+                && !contains_generic_parameter(template, generic_params)
                 && !contains_generic_parameter(concrete, generic_params)
                 && equivalent_union_arms(left, right)
             {
                 return Ok(());
             }
             let mut trial = substitution.clone();
-            if left
-                .iter()
-                .zip(right)
-                .all(|(left, right)| unify(left, right, generic_params, &mut trial).is_ok())
+            if left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right)
+                    .all(|(left, right)| recurse(left, right, generic_params, &mut trial).is_ok())
             {
                 *substitution = trial;
                 return Ok(());
             }
             let mut trial = substitution.clone();
             for arm in right {
-                unify(template, arm, generic_params, &mut trial)?;
+                recurse(template, arm, generic_params, &mut trial)?;
             }
             *substitution = trial;
             Ok(())
@@ -382,7 +425,7 @@ pub(in crate::compiler::native_ir) fn unify(
             let mut best = None;
             for (index, variant) in variants.iter().enumerate() {
                 let mut trial = substitution.clone();
-                if unify(variant, concrete, generic_params, &mut trial).is_ok() {
+                if recurse(variant, concrete, generic_params, &mut trial).is_ok() {
                     let added = trial.len().saturating_sub(substitution.len());
                     if best.as_ref().is_none_or(|(best_added, best_index, _)| {
                         (added, index) < (*best_added, *best_index)
@@ -430,7 +473,7 @@ pub(in crate::compiler::native_ir) fn unify(
                         left.key, left.operator, right.operator
                     ));
                 }
-                unify(&left.value, &right.value, generic_params, substitution)?;
+                recurse(&left.value, &right.value, generic_params, substitution)?;
             }
             Ok(())
         }
@@ -453,7 +496,7 @@ pub(in crate::compiler::native_ir) fn unify(
                         left.name, right.name
                     ));
                 }
-                unify(&left.ty, &right.ty, generic_params, substitution)?;
+                recurse(&left.ty, &right.ty, generic_params, substitution)?;
             }
             Ok(())
         }
@@ -470,11 +513,27 @@ pub(in crate::compiler::native_ir) fn unify(
             Ok(())
         }
         _ if template == concrete => Ok(()),
-        _ => Err(format!(
-            "error[native_ir.generic_unification]: `{}` does not match `{}`",
-            diagnostic_type(template),
-            diagnostic_type(concrete)
-        )),
+        _ => {
+            // Defer expansion until after matching binders and equal heads.
+            // This preserves the declared identity of a payload while exposing
+            // only the union or tag needed at this point in the comparison.
+            if let Some((resolve, remaining)) = expansion {
+                if let Some(budget) = remaining.checked_sub(1) {
+                    let next = Some((resolve, budget));
+                    if let Some(body) = resolve(template) {
+                        return unify_inner(&body, concrete, generic_params, substitution, next);
+                    }
+                    if let Some(body) = resolve(concrete) {
+                        return unify_inner(template, &body, generic_params, substitution, next);
+                    }
+                }
+            }
+            Err(format!(
+                "error[native_ir.generic_unification]: `{}` does not match `{}`",
+                diagnostic_type(template),
+                diagnostic_type(concrete)
+            ))
+        }
     }
 }
 

@@ -1,9 +1,7 @@
 //! Recover callback inputs from the same concrete arguments as the callee.
 use super::callable_lookup::CallableSignature;
 use super::*;
-use crate::compiler::native_ir::generic_specialization::{
-    contains_generic_parameter, substitute, unify,
-};
+use crate::compiler::native_ir::generic_specialization::{contains_generic_parameter, substitute};
 
 type Signature<'a> = (&'a [CoreType], &'a [String]);
 
@@ -37,6 +35,7 @@ pub(super) fn rewrite(
     signature: Option<Signature<'_>>,
     module: &str,
     returns: &CallableSignatures,
+    aliases: &AliasBodies,
     mut rewrite: impl FnMut(&mut CoreExpr) -> Result<Option<CoreType>, String>,
 ) -> Result<Vec<Option<CoreType>>, String> {
     let Some((params, generics)) =
@@ -59,7 +58,7 @@ pub(super) fn rewrite(
         types[i] = rewrite(arg)?;
         if let (Some(values), Some(actual)) = (&mut evidence, &types[i]) {
             if contains_generic_parameter(param, generics)
-                && unify(param, actual, generics, values).is_err()
+                && type_scoring::infer_argument(param, actual, generics, values, aliases).is_err()
             {
                 evidence = None;
             }
@@ -124,12 +123,9 @@ pub(super) fn rewrite(
             continue;
         }
         let mut bindings = HashMap::new();
-        if sig
-            .parameters
-            .iter()
-            .zip(&domains)
-            .all(|(p, ty)| unify(p, ty, &sig.generic_params, &mut bindings).is_ok())
-        {
+        if sig.parameters.iter().zip(&domains).all(|(p, ty)| {
+            type_scoring::infer_argument(p, ty, &sig.generic_params, &mut bindings, aliases).is_ok()
+        }) {
             let result = substitute(&sig.result, &sig.generic_params, &bindings);
             if !contains_generic_parameter(&result, &sig.generic_params) {
                 *arg = crate::compiler::native_ir::generic_specialization::named_callback(

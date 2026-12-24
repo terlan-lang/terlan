@@ -1,7 +1,8 @@
 //! Typed source supervision stays on the owning VM shard, never in a helper.
 
 use super::*;
-use crate::runtime::vm::supervision::source::{int, record};
+use crate::runtime::native_image::managed::SemanticTypeId;
+use crate::runtime::vm::supervision::source::{int, record, SourceChildSpec};
 use crate::runtime::vm::supervision::{VmSupervisionError, VmSupervisionErrorKind};
 
 impl PureNativeBoundary {
@@ -16,7 +17,18 @@ impl PureNativeBoundary {
             suspension.request_id(),
             suspension.continuation_id(),
         )?;
-        let request = self.capability_request_for_actor(context, &suspension)?;
+        let mut layout = None;
+        let request = self.decode_capability_request(context, &suspension, |index, ty| {
+            if let (1, TvmBoundaryType::Managed(id)) = (index, ty) {
+                layout = Some(SemanticTypeId::from_bytes(*id));
+            }
+        })?;
+        let declaration = |value: &ReplValue| -> Result<SourceChildSpec, String> {
+            Ok(SourceChildSpec {
+                value: value.clone(),
+                layout: layout.ok_or("supervised child requires a typed declaration")?,
+            })
+        };
         let operation = request
             .operation
             .strip_prefix(terlan_runtime_abi::SUPERVISION_OPERATION_PREFIX)
@@ -26,12 +38,26 @@ impl PureNativeBoundary {
             .as_deref()
             .ok_or("supervision requires typed arguments")?;
         let result = match (operation, args) {
-            ("start_child", [policy, spec]) => {
-                self.admit_supervised_child(actors, context.actor(), policy, spec, None)
-            }
-            ("start_persistent_child", [policy, spec, recovery]) => {
-                self.admit_supervised_child(actors, context.actor(), policy, spec, Some(recovery))
-            }
+            ("start_child", [policy, spec]) => self.admit_supervised_child(
+                actors,
+                context.actor(),
+                policy,
+                &declaration(spec)?,
+                None,
+            ),
+            ("start_persistent_child", [policy, spec, recovery]) => self.admit_supervised_child(
+                actors,
+                context.actor(),
+                policy,
+                &declaration(spec)?,
+                Some(recovery),
+            ),
+            ("current_child", [policy, spec]) => actors
+                .current_supervised_child(context.actor(), policy, &declaration(spec)?)
+                .map(|pid| ReplValue::Int(pid.as_u64() as i64)),
+            ("stop_child", [policy, spec]) => actors
+                .stop_supervised_child(context.actor(), policy, &declaration(spec)?)
+                .map(|()| ReplValue::Unit),
             _ => {
                 let atoms = if matches!(operation, "typed_checkpoint" | "typed_restore") {
                     context
@@ -78,11 +104,11 @@ impl PureNativeBoundary {
         actors: &mut VmActorRuntime,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
         recovery: Option<&ReplValue>,
     ) -> Result<ReplValue, VmSupervisionError> {
         let export = self
-            .resolve_spawn_export(int(spec, "value", 2)?)
+            .resolve_spawn_export(int(&spec.value, "value", 2)?)
             .map_err(|message| {
                 VmSupervisionError::new(VmSupervisionErrorKind::Configuration, message)
             })?;

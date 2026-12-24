@@ -49,10 +49,101 @@ pub(super) fn refine_cast_target(
         .result(base)
         .cloned()
         .or_else(|| infer_type(base, variables, templates, module));
-    if let Some(storage) =
-        result.filter(|ty| super::super::dynamic_return::matches_scalar_storage(target, ty))
-    {
-        *target = storage;
+    let Some(inferred) = result else { return };
+    if super::super::dynamic_return::matches_scalar_storage(target, &inferred) {
+        *target = inferred;
+    } else {
+        refine_tagged_payload(target, &inferred);
+    }
+}
+
+/// A typed constructor literal can retain its source-level payload even
+/// after the producing call has acquired a checked scalar representation.
+/// Refine only matching slots and preserve all declaration labels.
+fn refine_tagged_payload(target: &mut CoreType, inferred: &CoreType) {
+    use crate::terlan_typeck::CoreTupleTypeElem::{Field, Type};
+    let (CoreType::Union(variants), CoreType::Tuple(items)) = (target, inferred) else {
+        return;
+    };
+    let Some(Type(CoreType::AtomLiteral(tag))) = items.first() else {
+        return;
+    };
+    let mut candidates = variants.iter_mut().filter_map(|variant| match variant {
+        CoreType::Tuple(fields)
+            if fields.len() == items.len()
+                && matches!(fields.first(), Some(Type(CoreType::AtomLiteral(key))) if key == tag) =>
+        {
+            Some(fields)
+        }
+        _ => None,
+    });
+    let Some(fields) = candidates.next() else {
+        return;
+    };
+    if candidates.next().is_some() {
+        return;
+    }
+    for (field, item) in fields.iter_mut().zip(items).skip(1) {
+        let (Type(expected) | Field { ty: expected, .. }) = field;
+        let (Type(actual) | Field { ty: actual, .. }) = item;
+        if super::super::dynamic_return::matches_scalar_storage(expected, actual) {
+            *expected = actual.clone();
+        }
+    }
+}
+
+/// A literal builds exactly one variant. Share a checked storage witness
+/// with an alternative only for a slot that alternative cannot populate.
+/// A stored union or another producer of the same tag must prove its own
+/// representation, even when both branches have the same source type.
+fn complete_unused_variants<'a>(bodies: impl Iterator<Item = &'a mut CoreExpr>) {
+    use super::super::dynamic_return::{is_scalar_storage, matches_scalar_storage};
+    use crate::terlan_typeck::CoreTupleTypeElem::Type;
+    let mut exits = Vec::new();
+    for body in bodies {
+        let CoreExpr::Cast {
+            expr,
+            target_type: CoreType::Union(variants),
+        } = body
+        else {
+            return;
+        };
+        let tag = match &**expr {
+            CoreExpr::Atom(_) => None,
+            CoreExpr::Tuple(items) => match items.first() {
+                Some(CoreExpr::Atom(tag)) => Some(tag.as_str()),
+                _ => return,
+            },
+            _ => return,
+        };
+        exits.push((tag, variants));
+    }
+    for i in 0..exits.len() {
+        let (Some(tag), variants) = &exits[i] else {
+            continue;
+        };
+        for (index, variant) in variants.iter().enumerate() {
+            let CoreType::Tuple(fields) = variant else {
+                continue;
+            };
+            if !matches!(fields.first(), Some(Type(CoreType::AtomLiteral(key))) if key == tag)
+                || !variant.any_type(is_scalar_storage)
+            {
+                continue;
+            }
+            if exits.iter().all(|(other, arms)| {
+                arms.len() == variants.len()
+                    && (arms[index] == *variant
+                        || (other.as_ref() != Some(tag)
+                            && matches_scalar_storage(&arms[index], variant)))
+            }) {
+                let witness = variant.clone();
+                for (_, arms) in &mut exits {
+                    arms[index] = witness.clone();
+                }
+                break;
+            }
+        }
     }
 }
 
@@ -112,8 +203,12 @@ pub(super) fn rewrite(
                         }
                         _ => false,
                     };
-                    if matches!(ty, CoreType::Map(_)) {
-                        retain_record_layout(&mut binding.value, &ty);
+                    if matches!(ty, CoreType::Map(_))
+                        || matches!(&ty, CoreType::Union(arms)
+                            if !contains_implicit_generic_type(&ty)
+                            && arms.iter().all(super::super::structured_case::is_tagged_variant))
+                    {
+                        retain_literal_layout(&mut binding.value, &ty);
                     } else if needs_layout {
                         apply_contextual_argument_type(&mut binding.value, &ty);
                     }
@@ -157,7 +252,7 @@ pub(super) fn rewrite(
                 |clause| guards.arm(&mut clause.condition, &mut clause.body),
                 resume_if,
             );
-            for clause in clauses {
+            for clause in clauses.iter_mut() {
                 rewrite_expr(
                     &mut clause.condition,
                     variables,
@@ -177,6 +272,7 @@ pub(super) fn rewrite(
                     budget,
                 )?;
             }
+            complete_unused_variants(clauses.iter_mut().map(|clause| &mut clause.body));
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type_before = infer_type(scrutinee, variables, templates, module);
@@ -242,7 +338,7 @@ pub(super) fn rewrite(
                 },
                 resume_case,
             );
-            for clause in clauses {
+            for clause in clauses.iter_mut() {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {
                     bind_pattern_types_with_templates(
@@ -266,6 +362,7 @@ pub(super) fn rewrite(
                     budget,
                 )?;
             }
+            complete_unused_variants(clauses.iter_mut().map(|clause| &mut clause.body));
         }
         CoreExpr::Try {
             body,
@@ -332,20 +429,33 @@ pub(super) fn rewrite(
 
 /// Keep each literal's checked layout in its own lexical scope. Casting
 /// a whole case would hide suspension sites in its scrutinee and arms.
-fn retain_record_layout(value: &mut CoreExpr, ty: &CoreType) {
+fn retain_literal_layout(value: &mut CoreExpr, ty: &CoreType) {
     match value {
-        CoreExpr::Map(fields) if fields.iter().all(|field| field.required) => {
+        CoreExpr::Cast { target_type, .. }
+            if super::super::dynamic_return::matches_scalar_storage(target_type, ty) =>
+        {
+            *target_type = ty.clone();
+        }
+        CoreExpr::Map(fields)
+            if matches!(ty, CoreType::Map(_)) && fields.iter().all(|field| field.required) =>
+        {
             apply_contextual_argument_type(value, ty);
         }
-        CoreExpr::Let { body, .. } => retain_record_layout(body, ty),
+        CoreExpr::Tuple(items)
+            if matches!(ty, CoreType::Union(_))
+                && matches!(items.first(), Some(CoreExpr::Atom(_))) =>
+        {
+            apply_contextual_argument_type(value, ty);
+        }
+        CoreExpr::Let { body, .. } => retain_literal_layout(body, ty),
         CoreExpr::If { clauses } => {
             for clause in clauses {
-                retain_record_layout(&mut clause.body, ty);
+                retain_literal_layout(&mut clause.body, ty);
             }
         }
         CoreExpr::Case { clauses, .. } => {
             for clause in clauses {
-                retain_record_layout(&mut clause.body, ty);
+                retain_literal_layout(&mut clause.body, ty);
             }
         }
         _ => {}

@@ -99,10 +99,10 @@ pub(super) fn core_expr_type_with_constructors(
     type_support::core_expr_type_with_constructors(expr, types, functions, constructors)
 }
 
-/// Keep the checked case result and its native identity together. A join
+/// Keep the checked control result and its native identity together. A join
 /// inferred from positional arms can omit nested payload labels or follow
 /// source arm order instead of the declared union layout.
-pub(super) fn case_binding_type(
+pub(super) fn control_binding_type(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
     functions: &super::NativeFunctionCoreTypes,

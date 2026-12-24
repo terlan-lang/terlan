@@ -4,6 +4,8 @@ use super::{core_type_contract_text, AliasBodies, CoreTupleTypeElem, CoreType};
 use crate::compiler::native_ir::collection_intrinsic_specialization::named_field_type;
 use crate::compiler::native_ir::generic_specialization::{accepts_literal, unify};
 
+const MAX_ALIAS_DEPTH: usize = 16;
+
 /// Dispatch can identify a receiver before its declaration parameters have
 /// been solved. Keep a more precise result from this expression only when
 /// it refines the same nominal receiver and agrees with its known arguments.
@@ -47,6 +49,7 @@ pub(super) fn record_application(
     name: &str,
     declaration: &super::AliasBody,
     actuals: &[(&str, Option<CoreType>)],
+    aliases: &AliasBodies,
 ) -> Option<CoreType> {
     let CoreType::Struct { fields, .. } = &declaration.body else {
         return None;
@@ -55,7 +58,7 @@ pub(super) fn record_application(
     for (key, actual) in actuals {
         let field = fields.iter().find(|field| field.name == *key)?;
         if let Some(ty) = actual {
-            unify(&field.ty, ty, &declaration.params, &mut bindings).ok()?;
+            infer_argument(&field.ty, ty, &declaration.params, &mut bindings, aliases).ok()?;
         }
     }
     Some(CoreType::Apply {
@@ -146,7 +149,7 @@ fn type_match_score_at(
     if expected == actual {
         return Some(8);
     }
-    if depth < 16 {
+    if depth < MAX_ALIAS_DEPTH {
         if let Some(body) = expand_alias(expected, aliases) {
             return type_match_score_at(&body, actual, aliases, depth + 1)
                 .map(|score| score.saturating_sub(1));
@@ -301,11 +304,15 @@ pub(super) fn pattern_representation(
         CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
         _ => return None,
     };
-    // Structural matches can inspect transparent declarations. Resolve a
-    // short name only in its own module, never via the global suffix index.
+    // A provider can return an unqualified transparent union. Local names
+    // take precedence and foreign opaque representations remain private.
     let decl = match name.rsplit_once('.') {
         Some((owner, _)) => aliases.get(name).filter(|d| !d.opaque || owner == module),
-        None => aliases.get(&format!("{module}.{name}")),
+        None => aliases.get(&format!("{module}.{name}")).or_else(|| {
+            aliases
+                .get(name)
+                .filter(|d| !d.opaque && !matches!(d.body, CoreType::Struct { .. }))
+        }),
     }?;
     instantiate(decl, args)
 }
@@ -378,7 +385,7 @@ pub(super) fn tagged_constructor(
     for (field, argument) in payload.iter().zip(arguments) {
         if let Some(actual) = argument {
             let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
-            unify(ty, actual, params, &mut values).ok()?;
+            infer_argument(ty, actual, params, &mut values, aliases).ok()?;
         }
     }
     Some(CoreType::Apply {
@@ -390,32 +397,22 @@ pub(super) fn tagged_constructor(
     })
 }
 
-/// A branch join carries the union of the constructors actually returned.
-/// Expose the declared union and its immediate tags on both sides before
-/// inferring type arguments. Leave nested payloads and nominal owners intact.
-pub(super) fn joined_argument(
+/// Use the same transparent declarations and expansion bound as scoring.
+pub(super) fn infer_argument(
     parameter: &CoreType,
-    argument: &CoreType,
+    actual: &CoreType,
+    params: &[String],
+    bindings: &mut std::collections::HashMap<String, CoreType>,
     aliases: &AliasBodies,
-) -> Option<(CoreType, CoreType)> {
-    let (CoreType::Apply { .. }, CoreType::Union(actual)) = (parameter, argument) else {
-        return None;
-    };
-    let CoreType::Union(expected) = expand_alias(parameter, aliases)? else {
-        return None;
-    };
-    let expose = |variants: &[CoreType]| {
-        CoreType::Union(
-            variants
-                .iter()
-                .map(|variant| match expand_alias(variant, aliases) {
-                    Some(tag @ (CoreType::Tuple(_) | CoreType::AtomLiteral(_))) => tag,
-                    _ => variant.clone(),
-                })
-                .collect(),
-        )
-    };
-    Some((expose(&expected), expose(actual)))
+) -> Result<(), String> {
+    crate::compiler::native_ir::generic_specialization::unify_with_aliases(
+        parameter,
+        actual,
+        params,
+        bindings,
+        &|ty| expand_alias(ty, aliases),
+        MAX_ALIAS_DEPTH,
+    )
 }
 
 /// Expands one transparent alias application with its concrete arguments.

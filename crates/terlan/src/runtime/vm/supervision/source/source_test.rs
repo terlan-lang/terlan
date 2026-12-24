@@ -10,17 +10,23 @@ fn policy(strategy: &str, limit: i64, window: i64) -> ReplValue {
     ])
 }
 
-fn spec(id: i64, order: i64, delay: i64) -> ReplValue {
-    ReplValue::Tuple(vec![
-        ReplValue::Atom("supervisor_child".into()),
-        ReplValue::Int(id),
-        ReplValue::Int(7),
-        ReplValue::Atom("permanent".into()),
-        ReplValue::Int(order),
-        ReplValue::Int(delay),
-        ReplValue::Int(delay),
-        ReplValue::Int(0),
-    ])
+fn spec(id: i64, order: i64, delay: i64) -> SourceChildSpec {
+    SourceChildSpec {
+        layout: crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
+            "fixture.Worker.ChildSpec",
+        )
+        .unwrap(),
+        value: ReplValue::Tuple(vec![
+            ReplValue::Atom("supervisor_child".into()),
+            ReplValue::Int(id),
+            ReplValue::Int(7),
+            ReplValue::Atom("permanent".into()),
+            ReplValue::Int(order),
+            ReplValue::Int(delay),
+            ReplValue::Int(delay),
+            ReplValue::Int(0),
+        ]),
+    }
 }
 
 fn start(
@@ -28,7 +34,7 @@ fn start(
     processes: &mut VmProcessTable,
     owner: VmProcessId,
     policy: &ReplValue,
-    spec: &ReplValue,
+    spec: &SourceChildSpec,
 ) -> VmProcessId {
     runtime
         .start(
@@ -190,7 +196,7 @@ fn stopped_reaped_sibling_does_not_break_group_restart() {
     runtime.take_supervised_start().unwrap();
     runtime.take_supervised_start().unwrap();
     runtime
-        .supervised_operation(owner, "stop_child", &[policy.clone(), first], &[])
+        .stop_supervised_child(owner, &policy, &first)
         .unwrap();
     runtime.reap_exited_actors().unwrap();
     assert!(runtime.processes().get(old_first).is_none());
@@ -212,7 +218,7 @@ fn child_without_a_cancellation_safepoint_is_terminated_at_the_deadline() {
     let owner = runtime.spawn_root(source.clone());
     let policy = policy("one_for_one", 3, 100);
     let mut declaration = spec(1, 0, 0);
-    if let ReplValue::Tuple(fields) = &mut declaration {
+    if let ReplValue::Tuple(fields) = &mut declaration.value {
         fields[7] = ReplValue::Int(10);
     }
     let child = runtime
@@ -220,7 +226,7 @@ fn child_without_a_cancellation_safepoint_is_terminated_at_the_deadline() {
         .unwrap();
     runtime.take_supervised_start().unwrap();
     runtime
-        .supervised_operation(owner, "stop_child", &[policy, declaration], &[])
+        .stop_supervised_child(owner, &policy, &declaration)
         .unwrap();
 
     // Advance the scheduler clock without letting the child acknowledge cancellation.
@@ -240,7 +246,7 @@ fn owner_exit_terminates_a_child_already_waiting_for_shutdown() {
     let owner = runtime.spawn_root(source.clone());
     let policy = policy("one_for_one", 3, 100);
     let mut declaration = spec(1, 0, 0);
-    if let ReplValue::Tuple(fields) = &mut declaration {
+    if let ReplValue::Tuple(fields) = &mut declaration.value {
         fields[7] = ReplValue::Int(10);
     }
     let child = runtime
@@ -248,7 +254,7 @@ fn owner_exit_terminates_a_child_already_waiting_for_shutdown() {
         .unwrap();
     runtime.take_supervised_start().unwrap();
     runtime
-        .supervised_operation(owner, "stop_child", &[policy, declaration], &[])
+        .stop_supervised_child(owner, &policy, &declaration)
         .unwrap();
     assert!(runtime.is_alive(child));
     runtime.exit_actor(owner, VmExitReason::Normal).unwrap();

@@ -46,7 +46,7 @@ use contextual_arguments::{
     contextual_literal_type, materialize_const_literal_tuples,
 };
 pub(super) use generic_unification::substitute;
-pub(super) use generic_unification::unify;
+pub(super) use generic_unification::{unify, unify_with_aliases};
 pub(super) use inference::contains_implicit_generic_type;
 use inference::{
     common_concrete_parameter_types, const_method_widened_fields, infer_generic_argument_types,

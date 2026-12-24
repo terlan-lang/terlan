@@ -8,7 +8,7 @@ use super::plain::closure_invocation_signature;
 pub(super) use super::plain::lower_plain;
 use super::type_support::type_excludes_pattern;
 use super::{
-    bind_values, bool_and, case_binding_type, core_expr_type_with_constructors, extend_bindings,
+    bind_values, bool_and, control_binding_type, core_expr_type_with_constructors, extend_bindings,
     pattern_plan, validate_bindings,
 };
 use crate::compiler::native_ir::{

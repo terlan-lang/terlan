@@ -400,23 +400,24 @@ pub(in crate::compiler::native_ir) fn lower_yield_region(
     // Liveness determines continuation captures, not which source expressions
     // execute. An unused result can still mutate state, perform I/O, or fail.
     for (index, binding) in region.prefix.iter().enumerate() {
-        let case_type = structured_case::contains_case(&binding.value)
-            .then(|| {
-                structured_case::case_binding_type(
-                    &binding.value,
-                    &entry_core_types,
-                    function_core_types,
-                    constructors,
-                )
-            })
-            .flatten();
+        let control_type = (matches!(binding.value, CoreExpr::If { .. })
+            || structured_case::contains_case(&binding.value))
+        .then(|| {
+            structured_case::control_binding_type(
+                &binding.value,
+                &entry_core_types,
+                function_core_types,
+                constructors,
+            )
+        })
+        .flatten();
         let case_environment = structured_case::StructuredCaseEnvironment {
             functions,
             function_types,
             function_core_types,
             constructors,
         };
-        let (core_type, value_type, value) = if let Some((core, native)) = case_type {
+        let (core_type, value_type, value) = if let Some((core, native)) = control_type {
             let value = structured_case::lower_lexical_expr_as(
                 &binding.value,
                 &core,

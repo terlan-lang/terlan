@@ -1,7 +1,7 @@
 //! Source supervision runs against the actor runtime's actual process table.
 
 use super::*;
-use crate::runtime::vm::supervision::source::SourceChildStart;
+use crate::runtime::vm::supervision::source::{SourceChildSpec, SourceChildStart};
 use crate::runtime::vm::supervision::{VmSupervisionError, VmSupervisionErrorKind};
 
 impl VmActorRuntime {
@@ -13,7 +13,7 @@ impl VmActorRuntime {
         &mut self,
         owner: VmProcessId,
         policy: &ReplValue,
-        spec: &ReplValue,
+        spec: &SourceChildSpec,
         recovery: Option<&ReplValue>,
         source: VmProcessSource,
     ) -> Result<VmProcessId, VmSupervisionError> {
@@ -33,6 +33,38 @@ impl VmActorRuntime {
         Ok(child)
     }
 
+    pub(crate) fn current_supervised_child(
+        &self,
+        owner: VmProcessId,
+        policy: &ReplValue,
+        spec: &SourceChildSpec,
+    ) -> Result<VmProcessId, VmSupervisionError> {
+        self.source_supervision
+            .current(owner, policy, spec, &self.processes)
+    }
+
+    pub(crate) fn stop_supervised_child(
+        &mut self,
+        owner: VmProcessId,
+        policy: &ReplValue,
+        spec: &SourceChildSpec,
+    ) -> Result<(), VmSupervisionError> {
+        if let Some(pid) = self.source_supervision.stop(
+            owner,
+            policy,
+            spec,
+            &mut self.processes,
+            &mut self.timers,
+            &mut self.scheduler,
+        )? {
+            self.exit_actor(pid, VmExitReason::Killed)
+                .map_err(|message| {
+                    VmSupervisionError::new(VmSupervisionErrorKind::Shutdown, message)
+                })?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn supervised_operation(
         &mut self,
         owner: VmProcessId,
@@ -41,29 +73,9 @@ impl VmActorRuntime {
         declared_atoms: &[String],
     ) -> Result<ReplValue, VmSupervisionError> {
         match (operation, args) {
-            ("current_child", [policy, spec]) => self
-                .source_supervision
-                .current(owner, policy, spec, &self.processes)
-                .map(|pid| ReplValue::Int(pid.as_u64() as i64)),
             ("snapshot", [policy]) => {
                 self.source_supervision
                     .snapshot(owner, policy, &self.processes)
-            }
-            ("stop_child", [policy, spec]) => {
-                if let Some(pid) = self.source_supervision.stop(
-                    owner,
-                    policy,
-                    spec,
-                    &mut self.processes,
-                    &mut self.timers,
-                    &mut self.scheduler,
-                )? {
-                    self.exit_actor(pid, VmExitReason::Killed)
-                        .map_err(|message| {
-                            VmSupervisionError::new(VmSupervisionErrorKind::Shutdown, message)
-                        })?;
-                }
-                Ok(ReplValue::Unit)
             }
             (
                 "checkpoint" | "append_event" | "restore" | "persistence" | "typed_checkpoint"
