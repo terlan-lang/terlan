@@ -70,6 +70,15 @@ fn report_failure(message: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
+fn write_stdout(text: std::fmt::Arguments<'_>) -> VmRuntimeResult<()> {
+    runtime::console::stdout(text)
+        .map_err(|error| VmRuntimeError::sourced("vm.stdout", "write stdout", error))
+}
+
+fn print_report(text: std::fmt::Arguments<'_>) -> ExitCode {
+    write_stdout(text).map_or_else(report_failure, |()| ExitCode::SUCCESS)
+}
+
 /// Runs the standalone VM command using process arguments.
 pub fn run_from_env() -> ExitCode {
     if execution_shard_process::is_child_invocation() {
@@ -108,8 +117,10 @@ pub fn run_from_env() -> ExitCode {
         .skip(1)
         .eq(["--executable-format-version"])
     {
-        println!("{}", crate::runtime::executable::FORMAT_VERSION);
-        return ExitCode::SUCCESS;
+        return print_report(format_args!(
+            "{}\n",
+            crate::runtime::executable::FORMAT_VERSION
+        ));
     }
     cli::run()
 }

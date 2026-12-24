@@ -134,19 +134,12 @@ pub(super) enum VmInspectSubject {
 ///   and package validation without compiling or interpreting source code.
 pub(super) fn run() -> ExitCode {
     match parse_args(std::env::args().skip(1).collect()) {
-        VmCommand::Help => {
-            print_usage();
-            ExitCode::SUCCESS
-        }
+        VmCommand::Help => print_usage(),
         VmCommand::Version => {
-            println!("terlan-vm {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
+            print_report(format_args!("terlan-vm {}\n", env!("CARGO_PKG_VERSION")))
         }
         VmCommand::Inspect { subject } => match inspect_local_vm(subject) {
-            Ok(text) => {
-                print!("{text}");
-                ExitCode::SUCCESS
-            }
+            Ok(text) => print_report(format_args!("{text}")),
             Err(message) => report_failure(message),
         },
         VmCommand::Run {
@@ -156,7 +149,6 @@ pub(super) fn run() -> ExitCode {
             program_arguments,
             storage_bindings,
         } => {
-            let mut output = |line: &str| println!("{line}");
             let result = if is_tvm_image_path(&source)
                 && std::env::var("TERLAN_RUN_STDIO").as_deref() == Ok("1")
             {
@@ -168,9 +160,11 @@ pub(super) fn run() -> ExitCode {
                         result_mode,
                         &program_arguments,
                         &storage_bindings,
-                        &mut output,
                     )
-                    .map(|_| ()),
+                    .and_then(|(_, result)| match result {
+                        Some(value) => write_stdout(format_args!("{value}\n")),
+                        None => Ok(()),
+                    }),
                     Err(message) => Err(message),
                 }
             } else {
@@ -180,7 +174,6 @@ pub(super) fn run() -> ExitCode {
                     result_mode,
                     &program_arguments,
                     &storage_bindings,
-                    &mut output,
                 )
             };
             match result {
@@ -193,10 +186,10 @@ pub(super) fn run() -> ExitCode {
                 report_failure(tvm_json_runtime_removed_error(&artifact))
             } else {
                 match execution_shard_process::load_image(&artifact) {
-                    Ok(()) => {
-                        println!("loaded native TVM image {}", artifact.display());
-                        ExitCode::SUCCESS
-                    }
+                    Ok(()) => print_report(format_args!(
+                        "loaded native TVM image {}\n",
+                        artifact.display()
+                    )),
                     Err(message) => report_failure(message),
                 }
             }
@@ -216,10 +209,7 @@ pub(super) fn run() -> ExitCode {
                 )
             })
         }) {
-            Ok(metadata) => {
-                println!("{metadata}");
-                ExitCode::SUCCESS
-            }
+            Ok(metadata) => print_report(format_args!("{metadata}\n")),
             Err(message) => report_failure(message),
         },
         VmCommand::ValidatePackage { root } => {
@@ -234,35 +224,23 @@ pub(super) fn run() -> ExitCode {
                     )
                 })
             }) {
-                Ok(report) => {
-                    println!("{report}");
-                    ExitCode::SUCCESS
-                }
+                Ok(report) => print_report(format_args!("{report}\n")),
                 Err(message) => report_failure(message),
             }
         }
         VmCommand::SupportBundle { image } => match render_tvm_support_bundle(&image) {
-            Ok(bundle) => {
-                print!("{bundle}");
-                ExitCode::SUCCESS
-            }
+            Ok(bundle) => print_report(format_args!("{bundle}")),
             Err(message) => report_failure(message),
         },
         VmCommand::ExportPersistentActor { args } => {
             match render_persistent_actor_export_manifest(&args) {
-                Ok(manifest) => {
-                    println!("{manifest}");
-                    ExitCode::SUCCESS
-                }
+                Ok(manifest) => print_report(format_args!("{manifest}\n")),
                 Err(message) => report_failure(message),
             }
         }
         VmCommand::RestorePersistentActor { args } => {
             match render_persistent_actor_restore_plan(&args) {
-                Ok(report) => {
-                    println!("{report}");
-                    ExitCode::SUCCESS
-                }
+                Ok(report) => print_report(format_args!("{report}\n")),
                 Err(message) => report_failure(message),
             }
         }
@@ -271,10 +249,7 @@ pub(super) fn run() -> ExitCode {
             payload_bytes,
             workload,
         } => match benchmark_in_memory_framing(iterations, payload_bytes, workload) {
-            Ok(report) => {
-                println!("{report}");
-                ExitCode::SUCCESS
-            }
+            Ok(report) => print_report(format_args!("{report}\n")),
             Err(message) => report_failure(message),
         },
         VmCommand::Error(message) => {

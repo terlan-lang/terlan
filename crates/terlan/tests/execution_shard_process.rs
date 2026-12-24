@@ -785,3 +785,7 @@ Unit.
     assert_eq!(status.code(), Some(1));
     assert!(!late.exists());
 }
+
+#[cfg(target_os = "linux")]
+#[path = "execution_shard_process/output_test.rs"]
+mod output_test;

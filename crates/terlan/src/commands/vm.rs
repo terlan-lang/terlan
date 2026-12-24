@@ -55,7 +55,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             ExitCode::SUCCESS
         }
         VmArgs::Run { source, entry } => {
-            let mut output = |line: &str| println!("{line}");
+            let mut output = |line: &str| crate::runtime::console::stdout(format_args!("{line}\n"));
             match run_source_file_in_vm(&source, &entry, &state, &mut output) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(message) => {
@@ -201,7 +201,7 @@ fn run_source_file_in_vm(
     source: &Path,
     entry: &str,
     state: &CliState,
-    output: &mut dyn FnMut(&str),
+    output: &mut dyn FnMut(&str) -> std::io::Result<()>,
 ) -> Result<ReplValue, String> {
     let contents = fs::read_to_string(source)
         .map_err(|err| format!("failed to read VM source `{}`: {err}", source.display()))?;
@@ -253,7 +253,7 @@ fn run_source_file_in_vm(
 fn call_with_command_capabilities(
     shard: &mut PureNativeExecutionShard,
     qualified: &str,
-    output: &mut dyn FnMut(&str),
+    output: &mut dyn FnMut(&str) -> std::io::Result<()>,
 ) -> Result<ReplValue, String> {
     let (owner, mut execution) = shard.begin_call(qualified, &[])?;
     loop {
@@ -283,7 +283,7 @@ fn call_with_command_capabilities(
 /// Services the intentionally narrow host capabilities owned by `terlc vm run`.
 fn command_capability_reply(
     request: &PureNativeCapabilityRequest,
-    output: &mut dyn FnMut(&str),
+    output: &mut dyn FnMut(&str) -> std::io::Result<()>,
 ) -> Result<NativeBoundaryReplyTerm, String> {
     match (
         request.capability.as_str(),
@@ -297,7 +297,7 @@ fn command_capability_reply(
             [NativeBoundaryTerm::Text(line)],
             crate::runtime::native_image::TvmBoundaryType::Unit,
         ) => {
-            output(line);
+            output(line).map_err(|error| format!("error[vm.stdout]: write stdout: {error}"))?;
             Ok(NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Unit))
         }
         (
@@ -306,7 +306,7 @@ fn command_capability_reply(
             [NativeBoundaryTerm::Text(line)],
             crate::runtime::native_image::TvmBoundaryType::Unit,
         ) => {
-            eprintln!("{line}");
+            crate::runtime::console::stderr(format_args!("{line}\n")).map_err(|error| format!("error[vm.stderr]: write stderr: {error}"))?;
             Ok(NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Unit))
         }
         (capability, operation, _, _) => Err(format!(

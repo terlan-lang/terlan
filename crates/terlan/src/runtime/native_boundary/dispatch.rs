@@ -241,12 +241,16 @@ pub fn dispatch(
         }
         "std.io.console.println" => {
             let text = expect_text(operation, args, 0)?;
-            println!("{text}");
+            crate::runtime::console::stdout(format_args!("{text}\n")).map_err(|error| {
+                DispatchError::new("io.stdout", format!("write stdout: {error}"), 0)
+            })?;
             Ok(NativeBoundaryValue::Unit)
         }
         "std.io.console.eprintln" => {
             let text = expect_text(operation, args, 0)?;
-            eprintln!("{text}");
+            crate::runtime::console::stderr(format_args!("{text}\n")).map_err(|error| {
+                DispatchError::new("io.stderr", format!("write stderr: {error}"), 0)
+            })?;
             Ok(NativeBoundaryValue::Unit)
         }
         operation @ ("std.io.file.exists"

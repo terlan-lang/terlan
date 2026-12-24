@@ -6,9 +6,8 @@ pub(super) fn run_source_file(
     source: &Path,
     entry: &str,
     result_mode: RunResultMode,
-    output: &mut dyn FnMut(&str),
 ) -> VmRuntimeResult<()> {
-    let _ = (source, entry, result_mode, output);
+    let _ = (source, entry, result_mode);
     Err(aot_cutover_error("source execution").into())
 }
 
@@ -62,18 +61,16 @@ pub(super) fn evaluate_script_result(value: ReplValue) -> Option<String> {
     }
 }
 
-pub(super) fn print_usage() {
-    println!("terlan-vm run <file.tvm> [--entry <function>] [--test|--test-eval|--script-eval]");
-    println!(
-        "              [--storage NAME[@IDENTITY]=/absolute/private/durable-directory] [-- script-arguments]"
-    );
-    println!("terlan-vm load <file.tvm>");
-    println!("terlan-vm package-image-metadata <file.tvm> --entry <function> [--package-path <relative.tvm>]");
-    println!("terlan-vm validate-package <archive-or-install-root>");
-    println!("terlan-vm support-bundle <file.tvm>");
-    println!("terlan-vm inspect processes|supervisors|resources|process <pid>");
-    println!(
-        "terlan-vm benchmark-in-memory-framing [--iterations <count>] [--payload-bytes <count>] [--workload roundtrip|truncated|malformed-length|invalid-utf8]"
-    );
-    println!("terlan-vm version");
+pub(super) fn print_usage() -> ExitCode {
+    print_report(format_args!(concat!(
+        "terlan-vm run <file.tvm> [--entry <function>] [--test|--test-eval|--script-eval]\n",
+        "              [--storage NAME[@IDENTITY]=/absolute/private/durable-directory] [-- script-arguments]\n",
+        "terlan-vm load <file.tvm>\n",
+        "terlan-vm package-image-metadata <file.tvm> --entry <function> [--package-path <relative.tvm>]\n",
+        "terlan-vm validate-package <archive-or-install-root>\n",
+        "terlan-vm support-bundle <file.tvm>\n",
+        "terlan-vm inspect processes|supervisors|resources|process <pid>\n",
+        "terlan-vm benchmark-in-memory-framing [--iterations <count>] [--payload-bytes <count>] [--workload roundtrip|truncated|malformed-length|invalid-utf8]\n",
+        "terlan-vm version\n",
+    )))
 }

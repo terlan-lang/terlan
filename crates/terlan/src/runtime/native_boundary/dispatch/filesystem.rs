@@ -67,7 +67,7 @@ pub(super) fn dispatch_direct_file_operation(
         }
         "std.io.file.copy" => {
             let destination = expect_text(operation, args, 1)?;
-            copy_regular_file(path, destination).map(|()| NativeBoundaryValue::Unit)
+            copy_regular_file(operation, path, destination).map(|()| NativeBoundaryValue::Unit)
         }
         _ => Err(DispatchError::new(
             "dispatch.unknown_operation",
@@ -213,21 +213,24 @@ fn copy_regular_files(args: &[NativeBoundaryValue]) -> Result<(), DispatchError>
                 }
             }
         }
-        if let Err(error) = std::fs::copy(source, destination) {
+        if let Err(error) = copy_regular_file(OPERATION, source, destination) {
             for path in copied.iter().rev() {
                 let _ = std::fs::remove_file(path);
             }
-            return Err(dispatch_file_error(OPERATION, destination, error));
+            return Err(error);
         }
         copied.push(destination.clone());
     }
     Ok(())
 }
 
-fn copy_regular_file(source: &str, destination: &str) -> Result<(), DispatchError> {
-    const OPERATION: &str = "std.io.file.copy";
+fn copy_regular_file(
+    operation: &str,
+    source: &str,
+    destination: &str,
+) -> Result<(), DispatchError> {
     let metadata =
-        std::fs::metadata(source).map_err(|error| dispatch_file_error(OPERATION, source, error))?;
+        std::fs::metadata(source).map_err(|error| dispatch_file_error(operation, source, error))?;
     if !metadata.is_file() {
         return Err(DispatchError::new(
             "file.invalid_path",
@@ -236,20 +239,29 @@ fn copy_regular_file(source: &str, destination: &str) -> Result<(), DispatchErro
         )
         .with_path(source));
     }
-    let mut source_file = std::fs::File::open(source)
-        .map_err(|error| dispatch_file_error(OPERATION, source, error))?;
-    let mut destination_file = std::fs::OpenOptions::new()
+    let mut input = std::fs::File::open(source)
+        .map_err(|error| dispatch_file_error(operation, source, error))?;
+    publish_new_file(destination, |file| {
+        std::io::copy(&mut input, file)?;
+        file.set_permissions(metadata.permissions())
+    })
+    .map_err(|error| dispatch_file_error(operation, destination, error))
+}
+
+/// A failed exclusive create never grants permission to roll back the path.
+/// Only clean up a partial destination after this call created the file.
+fn publish_new_file(
+    path: &str,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(destination)
-        .map_err(|error| dispatch_file_error(OPERATION, destination, error))?;
-    let copied = std::io::copy(&mut source_file, &mut destination_file)
-        .and_then(|_| destination_file.sync_all())
-        .and_then(|_| std::fs::set_permissions(destination, metadata.permissions()));
-    if let Err(error) = copied {
-        drop(destination_file);
-        let _ = std::fs::remove_file(destination);
-        return Err(dispatch_file_error(OPERATION, destination, error));
+        .open(path)?;
+    if let Err(error) = write(&mut file).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(error);
     }
     Ok(())
 }
@@ -330,6 +342,7 @@ pub(super) fn dispatch_file_error(
     let code = match error.kind() {
         std::io::ErrorKind::NotFound => "file.not_found",
         std::io::ErrorKind::PermissionDenied => "file.permission_denied",
+        std::io::ErrorKind::StorageFull => "file.storage_full",
         std::io::ErrorKind::InvalidInput | std::io::ErrorKind::InvalidData => "file.invalid_path",
         _ => "file.unknown",
     };

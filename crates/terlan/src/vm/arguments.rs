@@ -415,7 +415,6 @@ pub(super) fn run_path(
     result_mode: RunResultMode,
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
-    output: &mut dyn FnMut(&str),
 ) -> VmRuntimeResult<()> {
     if is_tvm_image_path(source) {
         run_tvm_image(
@@ -424,12 +423,11 @@ pub(super) fn run_path(
             result_mode,
             program_arguments,
             storage_bindings,
-            output,
         )
     } else if is_vm_artifact_path(source) {
         Err(tvm_json_runtime_removed_error(source).into())
     } else {
-        run_source_file(source, entry, result_mode, output)
+        run_source_file(source, entry, result_mode)
     }
 }
 

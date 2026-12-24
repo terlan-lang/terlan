@@ -24,7 +24,6 @@ pub(super) fn run_tvm_image(
     result_mode: RunResultMode,
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
-    output: &mut dyn FnMut(&str),
 ) -> VmRuntimeResult<()> {
     super::execution_shard_process::run_image(
         path,
@@ -32,7 +31,6 @@ pub(super) fn run_tvm_image(
         result_mode,
         program_arguments,
         storage_bindings,
-        output,
     )
 }
 
@@ -43,8 +41,7 @@ pub(super) fn run_tvm_image_in_shard(
     result_mode: RunResultMode,
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
-    output: &mut dyn FnMut(&str),
-) -> VmRuntimeResult<VmSealedShardImage> {
+) -> VmRuntimeResult<(VmSealedShardImage, Option<String>)> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
     let admission = shard.sealed_image_evidence()?;
     let mut helpers = VmPackageNativeHelpers::with_program_arguments(program_arguments.to_vec());
@@ -53,8 +50,8 @@ pub(super) fn run_tvm_image_in_shard(
     let shutdown = shard.shutdown();
     let value = result?;
     shutdown?;
-    match result_mode {
-        RunResultMode::Discard => {}
+    let output = match result_mode {
+        RunResultMode::Discard => None,
         RunResultMode::Application => {
             let code = match &value {
                 ReplValue::Tuple(fields) => match fields.as_slice() {
@@ -65,16 +62,15 @@ pub(super) fn run_tvm_image_in_shard(
                 },
                 _ => 0,
             };
-            output(&code.to_string());
+            Some(code.to_string())
         }
-        RunResultMode::Test => evaluate_test_result(value)?,
-        RunResultMode::Script => {
-            if let Some(rendered) = evaluate_script_result(value) {
-                output(&rendered);
-            }
+        RunResultMode::Test => {
+            evaluate_test_result(value)?;
+            None
         }
-    }
-    Ok(admission)
+        RunResultMode::Script => evaluate_script_result(value),
+    };
+    Ok((admission, output))
 }
 
 /// Admits and unloads one image inside the execution-shard process.

@@ -37,6 +37,14 @@ impl BatchKind {
 }
 
 fn write_files(args: &[NativeBoundaryValue], kind: BatchKind) -> Result<(), DispatchError> {
+    write_files_with(args, kind, |file, contents| file.write_all(contents))
+}
+
+fn write_files_with(
+    args: &[NativeBoundaryValue],
+    kind: BatchKind,
+    mut write: impl FnMut(&mut std::fs::File, &[u8]) -> std::io::Result<()>,
+) -> Result<(), DispatchError> {
     use std::collections::HashSet;
 
     const MAXIMUM_FILES: usize = 65_536;
@@ -126,16 +134,7 @@ fn write_files(args: &[NativeBoundaryValue], kind: BatchKind) -> Result<(), Disp
                 return Err(dispatch_file_error(operation, path, error));
             }
         }
-        let written = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(destination)
-            .and_then(|mut file| {
-                file.write_all(contents)?;
-                file.sync_all()
-            });
-        if let Err(error) = written {
-            let _ = std::fs::remove_file(destination);
+        if let Err(error) = super::publish_new_file(path, |file| write(file, contents)) {
             rollback_writes(&created_files, &created_directories);
             return Err(dispatch_file_error(operation, path, error));
         }
@@ -219,3 +218,7 @@ fn rollback_writes(files: &[std::path::PathBuf], directories: &[std::path::PathB
         let _ = std::fs::remove_dir(path);
     }
 }
+
+#[cfg(test)]
+#[path = "text_batch_test.rs"]
+mod tests;

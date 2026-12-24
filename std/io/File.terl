@@ -36,6 +36,11 @@ pub type InvalidLimit.
 pub type LimitExceeded.
 
 /**
+ * The filesystem ran out of storage while creating or writing a file.
+ */
+pub type StorageFull.
+
+/**
  * The selected target reported an unclassified filesystem failure.
  */
 pub type Unknown.
@@ -49,6 +54,7 @@ pub type FileErrorCode =
     | InvalidPath
     | InvalidLimit
     | LimitExceeded
+    | StorageFull
     | Unknown.
 
 /**

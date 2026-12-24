@@ -113,18 +113,14 @@ pub(super) fn run_image(
     result_mode: RunResultMode,
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
-    output: &mut dyn FnMut(&str),
 ) -> VmRuntimeResult<()> {
-    exchange_with_output(
-        Request::Run {
-            image: path.to_path_buf(),
-            entry: entry.to_string(),
-            result_mode,
-            program_arguments: program_arguments.to_vec(),
-            storage_bindings: storage_bindings.to_vec(),
-        },
-        output,
-    )
+    exchange(Request::Run {
+        image: path.to_path_buf(),
+        entry: entry.to_string(),
+        result_mode,
+        program_arguments: program_arguments.to_vec(),
+        storage_bindings: storage_bindings.to_vec(),
+    })
     .map(|_| ())
 }
 
@@ -134,16 +130,13 @@ pub(super) fn run_application(
     entry: &str,
     arguments: &[String],
 ) -> VmRuntimeResult<ExitCode> {
-    let fields = exchange_with_output(
-        Request::Run {
-            image: path.to_path_buf(),
-            entry: entry.to_owned(),
-            result_mode: RunResultMode::Application,
-            program_arguments: arguments.to_vec(),
-            storage_bindings: Vec::new(),
-        },
-        &mut |line| println!("{line}"),
-    )?;
+    let fields = exchange(Request::Run {
+        image: path.to_path_buf(),
+        entry: entry.to_owned(),
+        result_mode: RunResultMode::Application,
+        program_arguments: arguments.to_vec(),
+        storage_bindings: Vec::new(),
+    })?;
     match fields.as_slice() {
         [status] => status
             .parse::<u8>()
@@ -477,21 +470,17 @@ fn serve_child_inner() -> VmRuntimeResult<()> {
             result_mode,
             program_arguments,
             storage_bindings,
-        } => {
-            let mut output = Vec::new();
-            run_tvm_image_in_shard(
-                &image,
-                &entry,
-                result_mode,
-                &program_arguments,
-                &storage_bindings,
-                &mut |line| output.push(line.to_string()),
-            )
-            .map(|admission| OperationResponse {
-                admission,
-                fields: output,
-            })
-        }
+        } => run_tvm_image_in_shard(
+            &image,
+            &entry,
+            result_mode,
+            &program_arguments,
+            &storage_bindings,
+        )
+        .map(|(admission, output)| OperationResponse {
+            admission,
+            fields: output.into_iter().collect(),
+        }),
         Request::Load { image } => {
             load_tvm_image_in_shard(&image).map(|admission| OperationResponse {
                 admission,
@@ -583,14 +572,6 @@ fn execution_shard_executable() -> VmRuntimeResult<PathBuf> {
 }
 
 fn exchange(request: Request) -> VmRuntimeResult<Vec<String>> {
-    exchange_with_output(request, &mut |_| {})
-}
-
-/// Deliver application lines independently of the result of a validated run.
-fn exchange_with_output(
-    request: Request,
-    output: &mut dyn FnMut(&str),
-) -> VmRuntimeResult<Vec<String>> {
     // A standalone run owns an isolated child group. Terminal signals sent
     // to the launcher cannot reach that group without explicit cleanup.
     #[cfg(unix)]
@@ -759,15 +740,14 @@ fn exchange_with_output(
     };
     // Release application stdout only after validating the result frame.
     if application_output_policy == ApplicationOutputPolicy::Return {
-        for line in application_stdout.lines() {
-            output(line);
+        if !application_stdout.is_empty() {
+            super::write_stdout(format_args!("{application_stdout}"))?;
         }
-        if let Ok(fields) = &result {
-            if returns_status {
-                return result;
-            }
-            for field in fields {
-                output(field);
+        if !returns_status {
+            if let Ok(fields) = &result {
+                for field in fields {
+                    super::write_stdout(format_args!("{field}\n"))?;
+                }
             }
         }
     }

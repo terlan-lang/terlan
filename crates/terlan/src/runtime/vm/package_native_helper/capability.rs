@@ -321,6 +321,7 @@ fn dispatch_file_result(
                 "file.invalid_path" => "invalid_path",
                 "file.invalid_limit" => "invalid_limit",
                 "file.limit_exceeded" => "limit_exceeded",
+                "file.storage_full" => "storage_full",
                 _ => "unknown",
             };
             let message = match code {

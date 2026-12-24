@@ -29,7 +29,10 @@ fn vm_run_loads_hello_world_source_and_executes_main() {
     )
     .expect("write source");
     let mut lines = Vec::new();
-    let mut output = |line: &str| lines.push(line.to_string());
+    let mut output = |line: &str| {
+        lines.push(line.to_string());
+        Ok(())
+    };
 
     let value =
         run_source_file_in_vm(&source, "main", &test_state(), &mut output).expect("run in VM");
@@ -60,7 +63,7 @@ fn vm_run_reports_missing_entrypoint_as_vm_error() {
         "module vm_hello.Main.\n\npub main(): Unit ->\n    Unit.\n",
     )
     .expect("write source");
-    let mut output = |_line: &str| {};
+    let mut output = |_line: &str| Ok(());
 
     let error =
         run_source_file_in_vm(&source, "missing", &test_state(), &mut output).expect_err("error");
@@ -82,7 +85,7 @@ fn vm_run_rejects_unwired_capability_instead_of_spinning() {
         "module vm_capability.Main.\n\npub main(): Bool ->\n    std.io.File.exists(\"missing.txt\").\n",
     )
     .expect("write source");
-    let mut output = |_line: &str| {};
+    let mut output = |_line: &str| Ok(());
 
     let error = run_source_file_in_vm(&source, "main", &test_state(), &mut output)
         .expect_err("unsupported command capability");

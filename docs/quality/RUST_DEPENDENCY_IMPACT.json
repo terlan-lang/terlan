@@ -203,7 +203,7 @@
     },
     {
       "domain": "runtime",
-      "reference_sites": 111,
+      "reference_sites": 113,
       "source_domains": [
         "commands",
         "compiler",
@@ -677,7 +677,7 @@
     },
     {
       "from": "commands",
-      "reference_sites": 77,
+      "reference_sites": 79,
       "to": "runtime"
     },
     {
@@ -904,8 +904,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 157602,
-      "rust_files": 735
+      "physical_lines": 157700,
+      "rust_files": 736
     },
     {
       "name": "root:accelerator_contract",
@@ -1004,8 +1004,8 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 152303,
-      "rust_files": 527
+      "physical_lines": 152367,
+      "rust_files": 528
     },
     {
       "name": "self_host_ir",
@@ -1034,7 +1034,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 4853,
+      "physical_lines": 4810,
       "rust_files": 17
     }
   ],
@@ -1381,7 +1381,7 @@
     },
     {
       "name": "commands",
-      "physical_lines": 67958,
+      "physical_lines": 67961,
       "rust_files": 261
     },
     {
@@ -1471,8 +1471,8 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87113,
-      "rust_files": 369
+      "physical_lines": 87193,
+      "rust_files": 370
     },
     {
       "name": "support",
