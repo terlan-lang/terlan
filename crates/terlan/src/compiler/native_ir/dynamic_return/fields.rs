@@ -54,7 +54,7 @@ pub(in crate::compiler::native_ir) fn prepare_mailbox_payload(
     payload: &mut CoreType,
     prepare_record: impl Fn(&str, &mut [CoreType]),
 ) {
-    if matches!(payload, CoreType::Apply { .. }) {
+    if matches!(payload, CoreType::Apply { .. } | CoreType::List(_)) {
         prepare_nested_record_storage(payload, prepare_record);
     } else {
         prepare_open_payload(payload);
@@ -70,7 +70,7 @@ pub(in crate::compiler::native_ir) fn prepare_open_payload(payload: &mut CoreTyp
 fn shared_storage(ty: &CoreType) -> Option<CoreType> {
     match ty {
         CoreType::Dynamic | CoreType::Term => Some(field_storage(ty)),
-        _ => super::scalar_domain(ty).map(|domain| field_storage(&domain)),
+        _ => shared_scalar_storage(ty),
     }
 }
 
@@ -83,8 +83,10 @@ pub(in crate::compiler::native_ir) fn prepare_nested_record_storage(
 ) {
     fn project(ty: &CoreType, prepare: &impl Fn(&str, &mut [CoreType])) -> CoreType {
         let mut ty = ty.map_children(|child| project(child, prepare));
-        if let CoreType::Apply { constructor, args } = &mut ty {
-            prepare(constructor, args);
+        match &mut ty {
+            CoreType::Apply { constructor, args } => prepare(constructor, args),
+            CoreType::List(item) => prepare_open_payload(item),
+            _ => {}
         }
         ty
     }
@@ -96,23 +98,38 @@ pub(in crate::compiler::native_ir) fn prepare_nested_record_storage(
     }
 }
 
-/// A concrete record has one layout across producers, consumers and
-/// mailbox descriptors. Only normalize direct field binders after dispatch.
-/// Phantom arguments and concrete nominal arguments keep their identities.
+/// A list carries one element witness through every producer and consumer.
+/// Preserve the checked scalar proof in local expressions, but use the same
+/// boxed element identity for a reader that cannot assume a scalar producer.
+pub(in crate::compiler::native_ir) fn shared_scalar_storage(ty: &CoreType) -> Option<CoreType> {
+    super::scalar_domain(ty).map(|domain| field_storage(&domain))
+}
+
+fn list_leaf(mut ty: &CoreType) -> &CoreType {
+    while let CoreType::List(element) = ty {
+        ty = element;
+    }
+    ty
+}
+
+/// A concrete record has one layout across producers, consumers and mailbox
+/// descriptors. A binder can name the field or the element of a list field.
+/// Never infer storage from phantom parameters or unrelated nominal types.
 pub(in crate::compiler::native_ir) fn prepare_record_storage(
     fields: &[CoreStructTypeField],
     parameters: &[String],
     args: &mut [CoreType],
 ) {
     for (param, arg) in parameters.iter().zip(args) {
-        let Some(storage) = shared_storage(arg) else {
-            continue;
-        };
         if fields
             .iter()
-            .any(|field| matches!(&field.ty, CoreType::Named(name) if name == param))
+            .any(|field| matches!(list_leaf(&field.ty), CoreType::Named(name) if name == param))
         {
-            *arg = storage;
+            let mut slot = arg;
+            while let CoreType::List(element) = slot {
+                slot = element;
+            }
+            prepare_open_payload(slot);
         }
     }
 }

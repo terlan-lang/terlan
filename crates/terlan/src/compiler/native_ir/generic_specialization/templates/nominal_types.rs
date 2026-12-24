@@ -38,6 +38,63 @@ impl CallableTemplates {
         });
     }
 
+    /// A record literal is constructed directly into the caller's checked
+    /// layout. Only its direct open slots can box a narrower field here.
+    /// Pre-existing records, phantom parameters and other owners cannot
+    /// acquire that representation by unification.
+    pub(in crate::compiler::native_ir::generic_specialization) fn contextual_record_storage(
+        &self,
+        expected: &CoreType,
+        inferred: &CoreType,
+        module: &str,
+    ) -> Option<CoreType> {
+        use crate::compiler::native_ir::dynamic_return;
+        let CoreType::Apply { constructor, args } = expected else {
+            return None;
+        };
+        let CoreType::Apply {
+            constructor: owner,
+            args: actual,
+        } = inferred
+        else {
+            return None;
+        };
+        if constructor != owner
+            || args.len() != actual.len()
+            || !args
+                .iter()
+                .any(|arg| matches!(arg, CoreType::Term | CoreType::Dynamic))
+        {
+            return None;
+        }
+        let name = (!owner.contains('.')).then(|| format!("{module}.{owner}"));
+        let decl = self.nominal_types.get(name.as_deref().unwrap_or(owner))?;
+        let CoreType::Struct { fields, .. } = &decl.body else {
+            return None;
+        };
+        if decl.params.len() != args.len() {
+            return None;
+        }
+        for ((target, value), param) in args.iter().zip(actual).zip(&decl.params) {
+            if target == value {
+                continue;
+            }
+            if !matches!(target, CoreType::Term | CoreType::Dynamic)
+                || !fields
+                    .iter()
+                    .any(|field| matches!(&field.ty, CoreType::Named(n) if n == param))
+            {
+                return None;
+            }
+        }
+        let mut args = args.clone();
+        dynamic_return::prepare_record_storage(fields, &decl.params, &mut args);
+        Some(CoreType::Apply {
+            constructor: owner.clone(),
+            args,
+        })
+    }
+
     /// Reject unknown, partial and instantiated generic layouts even when
     /// they have the same field names as a concrete declaration.
     pub(in crate::compiler::native_ir::generic_specialization) fn is_declared_struct(

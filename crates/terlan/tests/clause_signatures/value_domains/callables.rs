@@ -301,3 +301,50 @@ sibling(): String -> "first".
     let changed = edited.replace("{true, pause(v)}", "{false, pause(item)}");
     execute(&changed, "argument", "second");
 }
+
+#[test]
+fn mutual_suspension_retains_each_pending_payload() {
+    run_domains(
+        r#"import std.vm.Process.
+park[T](item: T): T -> let _p = Process.yield_now(); item.
+left[T](n: Int, x: T, y: T): List[T] ->
+    if {
+        n == 0 -> [];
+        _ -> let pending = park(x); let rest = right(n - 1, x, y); [pending | rest]
+    }.
+right[T](n: Int, x: T, y: T): List[T] ->
+    if {
+        n == 0 -> [];
+        _ -> let pending = park(y); let rest = left(n - 1, x, y); [pending | rest]
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let values = if {{flag -> left(5, a, b); _ -> right(5, a, b)}};
+    Domains.items{i}(values) and values == (if {{flag -> [a, b, a, b, a]; _ -> [b, a, b, a, b]}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn recursive_callback_suspension_preserves_live_payloads() {
+    run_domains(
+        r#"import std.vm.Process.
+park[T](item: T): T -> let _p = Process.yield_now(); item.
+retain[T](v: T): T -> v.
+walk[T](n: Int, item: T, f: (T) -> T): T ->
+    if {n == 0 -> item; _ -> retain(walk(n - 1, f(item), f))}.
+"#,
+        |i| {
+            format!(
+                r#"let x = if {{flag -> a; _ -> b}};
+    let y = if {{flag -> b; _ -> a}};
+    let first = walk(3, y, (v) -> park(x));
+    let second = walk(3, first, (v) -> park(y));
+    Domains.scalar{i}(first) and Domains.scalar{i}(second)
+        and first == x and second == y"#
+            )
+        },
+    );
+}

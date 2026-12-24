@@ -391,3 +391,103 @@ store(left: Term, right: Dynamic): Open -> Open {left: left, right: right}.
         },
     );
 }
+
+/// Transfer a reply address and a managed payload together. Both copies
+/// must remain usable after the actor that constructed the reply has exited.
+#[test]
+fn actor_round_trip_preserves_nested_addresses_and_payloads() {
+    let mut source = format!(
+        "{MAILBOX}struct Request[T] {{ target: Process[Reply[List[T]]], content: List[T] }}.\n"
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = super::caller_type(i);
+        let tag = 940 + i;
+        source.push_str(&format!(
+            r#"pub spawn_{tag}(): Unit ->
+    let request = Process.receive[Request[{ty}]]().unwrap();
+    let _parked = Process.yield_now();
+    request.target.send(Message.wrap[Reply[List[{ty}]]](Reply {{item: request.content.reverse()}})).
+"#
+        ));
+    }
+    run_domains(&source, |i| {
+        let ty = super::caller_type(i);
+        let tag = 940 + i;
+        format!(
+            r#"let child = Process.entry[Request[{ty}]]({tag}).spawn();
+    let owner = Process.current[Reply[List[{ty}]]]();
+    let items = if {{flag -> [a, b]; _ -> [b, a]}};
+    let sent = Request {{target: owner, content: items}};
+    let _sent = child.send(Message.wrap[Request[{ty}]](sent));
+    let reply = Process.receive[Reply[List[{ty}]]]().unwrap();
+    let _parked = Process.yield_now();
+    Domains.items{i}(reply.item) and reply.item == items.reverse()
+        and sent.content == (if {{flag -> [a, b]; _ -> [b, a]}})"#
+        )
+    });
+}
+
+#[test]
+fn list_messages_retain_their_element_domain() {
+    run_domains(MAILBOX, |i| {
+        let ty = super::caller_type(i);
+        format!(
+            r#"let values = if {{flag -> [a, b]; _ -> [b, a]}};
+    let _sent = queue[List[{ty}]](values);
+    let result = Process.receive[List[{ty}]]().unwrap();
+    let _parked = Process.yield_now();
+    Domains.items{i}(result) and result == values"#
+        )
+    });
+}
+
+#[test]
+fn generic_list_fields_retain_their_element_domain() {
+    let source = format!("{MAILBOX}struct Batch[T] {{ items: List[T] }}.\n");
+    run_domains(&source, |i| {
+        let ty = super::caller_type(i);
+        format!(
+            r#"let values = if {{flag -> [a, b]; _ -> [b, a]}};
+    let _sent = queue[Batch[{ty}]](Batch {{items: values}});
+    let result = Process.receive[Batch[{ty}]]().unwrap();
+    let _parked = Process.yield_now();
+    Domains.items{i}(result.items) and result.items == values"#
+        )
+    });
+}
+
+#[test]
+fn list_messages_keep_term_and_dynamic_selectors_distinct() {
+    run_domains(MAILBOX, |_| {
+        r#"let first = if {flag -> a; _ -> b};
+    let second = if {flag -> b; _ -> a};
+    let terms = Process.current[Term]();
+    let dynamic = Process.current[Dynamic]();
+    let _sent = terms.send(Message.wrap[Term](first));
+    let _other = dynamic.send(Message.wrap[Dynamic](second));
+    let x = Process.receive[Term]().unwrap();
+    let y = Process.receive[Dynamic]().unwrap();
+    let _terms = queue[List[Term]]([x]);
+    let _dynamic = queue[List[Dynamic]]([y]);
+    let right = Process.receive[List[Dynamic]]().unwrap();
+    let _parked = Process.yield_now();
+    let left = Process.receive[List[Term]]().unwrap();
+    left == [x] and right == [y] and x == first and y == second"#
+            .into()
+    });
+}
+
+#[test]
+fn explicit_open_record_literals_box_the_checked_fields() {
+    run_domains(MAILBOX, |_| {
+        r#"let first = if {flag -> a; _ -> b};
+    let second = if {flag -> b; _ -> a};
+    let _sent = queue[Letter[Term]](Letter {item: first});
+    let _other = queue[Letter[Dynamic]](Letter {item: second});
+    let y = Process.receive[Letter[Dynamic]]().unwrap();
+    let _parked = Process.yield_now();
+    let x = Process.receive[Letter[Term]]().unwrap();
+    x.item == first and y.item == second"#
+            .into()
+    });
+}

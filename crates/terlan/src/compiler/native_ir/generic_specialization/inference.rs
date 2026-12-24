@@ -826,6 +826,14 @@ pub(super) fn infer_generic_argument_types(
             };
             let inferred = templates.nominal_inferred_type(inferred, module);
             let inferred =
+                if !type_args.is_empty() && matches!(argument, CoreExpr::RecordConstruct { .. }) {
+                    templates
+                        .contextual_record_storage(&contextual_expected, &inferred, module)
+                        .unwrap_or(inferred)
+                } else {
+                    inferred
+                };
+            let inferred =
                 contextual_union_argument(contextual_expected, inferred, &template.generic_params);
             let mut refined = substitution.clone();
             let direct = unify(expected, &inferred, &template.generic_params, &mut refined);

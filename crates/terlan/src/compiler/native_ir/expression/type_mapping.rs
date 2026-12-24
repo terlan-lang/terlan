@@ -274,11 +274,14 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
             args: vec![normalize_recursive_managed_type(payload)],
         };
     }
+    fn list(element: &CoreType) -> CoreType {
+        let item = super::super::dynamic_return::shared_scalar_storage(element)
+            .unwrap_or_else(|| normalize_recursive_managed_type(element));
+        CoreType::List(Box::new(item))
+    }
     match core {
         CoreType::Struct { name, .. } => CoreType::Named(name.clone()),
-        CoreType::List(element) => {
-            CoreType::List(Box::new(normalize_recursive_managed_type(element)))
-        }
+        CoreType::List(element) => list(element),
         // Inferred trait outputs can retain the qualified standard List
         // constructor inside Result even when the impl returns a Core list.
         CoreType::Apply { constructor, args }
@@ -287,7 +290,7 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
                 "std.collections.List" | "std.collections.List.List"
             ) && args.len() == 1 =>
         {
-            CoreType::List(Box::new(normalize_recursive_managed_type(&args[0])))
+            list(&args[0])
         }
         // Canonicalize only the standard declarations. A user type with
         // the same terminal name must retain its qualified identity.
