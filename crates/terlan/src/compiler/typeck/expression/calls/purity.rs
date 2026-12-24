@@ -1,6 +1,6 @@
 //! Trial dispatch for guard and pure-body checks. Argument labels must be
 //! interpreted against the same declaration as the ordinary call.
-use super::super::guard_purity::callback_is_proven_pure;
+use super::super::guard_purity::{callback_is_proven_pure, CallResolution, LocalCall};
 use super::*;
 
 /// A mixed overload set needs the same selection as ordinary dispatch. A
@@ -17,16 +17,17 @@ pub(in super::super) fn imported_call_is_pure(
     let Some(interface) = ctx.interface_map.get(module) else {
         return false;
     };
-    let signatures = interface_function_signatures(interface, function, expr.arity);
-    let mut public = signatures
-        .iter()
-        .copied()
-        .filter(|signature| signature.public);
-    if !public.clone().any(|signature| signature.pure) {
+    let signatures = ctx.contracts.public(interface, function, Some(expr.arity));
+    if !signatures.iter().any(|signature| signature.pure) {
         return false;
     }
-    if public.clone().all(|signature| signature.pure) && !call_has_named_args(&expr.arg_names) {
-        return public.all(|signature| {
+    // A single declaration fixes the meaning of every label. Check its
+    // callbacks in source order without instantiating the whole call again.
+    // Named overloads may assign the same label to different slots.
+    if signatures.len() == 1
+        || (!call_has_named_args(&expr.arg_names) && signatures.iter().all(|s| s.pure))
+    {
+        return signatures.iter().all(|signature| {
             signature_callbacks_are_pure(interface, signature, expr, locals, ctx, subst)
         });
     }
@@ -98,7 +99,7 @@ fn signature_callbacks_are_pure(
     let Some(slots) = argument_slots(expr.arity, &expr.arg_names, &names) else {
         return false;
     };
-    let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+    let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
         return false;
     };
     scheme.params.iter().zip(slots).all(|(parameter, source)| {
@@ -114,55 +115,61 @@ fn signature_callbacks_are_pure(
 
 /// A positional call with a single receiver declaration normally uses
 /// the local symbol fast path. Effects still need the selected method.
-pub(in super::super) fn local_direct_receiver_is_pure(
+pub(in super::super) fn local_direct_receiver_resolution(
     method: &str,
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-) -> bool {
+) -> Option<CallResolution> {
     let mut trial = subst.clone();
     let mut errors = Vec::new();
-    let Some((types, _)) = infer_call_inputs(expr, None, locals, ctx, &mut trial, &mut errors)
-    else {
-        return false;
-    };
+    let (types, _) = infer_call_inputs(expr, None, locals, ctx, &mut trial, &mut errors)?;
     if !errors.is_empty() {
-        return false;
+        return None;
     }
     let arguments = SyntaxCallArguments::new(expr, &types, locals);
-    matches!(direct::resolve(None, method, arguments, ctx, &mut trial, true),
-        Some(Ok((_, candidate))) if receiver_contract_is_pure(candidate, expr, true, locals, ctx, &trial))
+    let (_, candidate) = direct::resolve(None, method, arguments, ctx, &mut trial, true)?.ok()?;
+    if method_has_effects(candidate, ctx) {
+        return Some(CallResolution::EffectfulLocal);
+    }
+    receiver_contract_is_pure(candidate, expr, true, locals, ctx, &trial)
+        .then_some(CallResolution::Pure)
+}
+
+fn method_has_effects(
+    candidate: &ReceiverMethodDispatchSignature,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    candidate.local_declaration.is_some_and(|index| {
+        ctx.effectful_calls
+            .local_has_effects(LocalCall::Method(index))
+    })
 }
 
 /// Only matching declarations can supply a purity contract. Infer arguments
 /// once, then trial each candidate with its own parameter order and defaults.
-pub(in super::super) fn receiver_call_is_pure(
+pub(in super::super) fn receiver_resolution(
     method: &str,
     expr: &SyntaxExprOutput,
     receiver: &Type,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-) -> bool {
+) -> Option<CallResolution> {
     if matches!(receiver, Type::Dynamic | Type::Placeholder) {
-        return false;
+        return None;
     }
     let mut trial = subst.clone();
     let mut errors = Vec::new();
-    let Some((types, _)) =
-        infer_call_inputs(expr, Some(receiver), locals, ctx, &mut trial, &mut errors)
-    else {
-        return false;
-    };
-    if !errors.is_empty()
-        || types
-            .iter()
-            .any(|ty| matches!(ty, Type::Dynamic | Type::Placeholder))
-    {
-        return false;
+    let (types, _) = infer_call_inputs(expr, Some(receiver), locals, ctx, &mut trial, &mut errors)?;
+    if !errors.is_empty() || types.contains(&Type::Placeholder) {
+        return None;
     }
     let mut matched = false;
+    // A real Dynamic argument cannot prove an overload pure. It can still
+    // be passed to a method whose checked owner performs an effect.
+    let mut pure = !types.contains(&Type::Dynamic);
     for candidate in receiver_candidates_for_arity(ctx, method, expr.arity) {
         let names = candidate
             .param_names
@@ -170,14 +177,13 @@ pub(in super::super) fn receiver_call_is_pure(
             .map(String::as_str)
             .collect::<Vec<_>>();
         let mut errors = Vec::new();
-        if !validate_named_call_args(method, &expr.arg_names, &names, &mut errors)
-            || !validate_required_defaulted_receiver_call_args(
-                method,
-                &expr.arg_names,
-                candidate,
-                &mut errors,
-            )
-        {
+        if !validate_call_arguments(
+            method,
+            &expr.arg_names,
+            &names,
+            RequiredArguments::Receiver(candidate),
+            &mut errors,
+        ) {
             continue;
         }
         let ordered = complete_function_arguments(
@@ -201,12 +207,13 @@ pub(in super::super) fn receiver_call_is_pure(
         {
             continue;
         }
-        if !receiver_contract_is_pure(candidate, expr, false, locals, ctx, &trial) {
-            return false;
+        if method_has_effects(candidate, ctx) {
+            return Some(CallResolution::EffectfulLocal);
         }
+        pure &= receiver_contract_is_pure(candidate, expr, false, locals, ctx, &trial);
         matched = true;
     }
-    matched
+    (matched && pure).then_some(CallResolution::Pure)
 }
 
 fn receiver_contract_is_pure(

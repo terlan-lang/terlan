@@ -43,6 +43,7 @@ pub use raw_macros::{
 pub(crate) mod sql_forms;
 
 mod function_imports;
+mod imported_contracts;
 use function_imports::*;
 
 mod import_maps;
@@ -429,8 +430,16 @@ fn type_check_syntax_module_with_inputs<'a>(
         local_valued_unions: &local_valued_unions(inputs.syntax_function_module),
         sql_verifier: inputs.sql_verifier,
         database_schema: inputs.database_schema,
+        call_arities: &crate::compiler::typeck::expression::CallArities::new(
+            &resolved.function_symbols,
+            &receiver_methods,
+        ),
         local_fns: &resolved.function_symbols,
         signatures: &function_signatures,
+        contracts: &crate::compiler::typeck::imported_contracts::Contracts::new(
+            &resolved.interface_map,
+            &aliases,
+        ),
         interface_map: &resolved.interface_map,
         module_aliases: &module_aliases,
         file_imports: &file_imports,
@@ -576,6 +585,7 @@ fn type_check_prepared_syntax_module_output(
 ) -> Vec<Diagnostic> {
     let mut timings = phase_timings::TypeCheckTimings::new(&resolved.name);
     let ModuleTypeAliases {
+        receivers,
         imported_names,
         imported_aliases,
         local_aliases,
@@ -661,6 +671,7 @@ fn type_check_prepared_syntax_module_output(
             &imported_names,
             &imported_aliases,
             &local_aliases,
+            receivers.as_deref(),
         ),
         function_signatures: collect_syntax_function_signatures(
             module,

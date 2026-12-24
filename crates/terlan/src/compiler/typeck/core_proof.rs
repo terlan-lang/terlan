@@ -286,10 +286,11 @@ fn refresh_core_evidence_in_expr_summary(summary: &mut CoreExprSummary) {
 /// - Rebuilds the same alias/type-name context used by typechecking, then
 ///   delegates to the receiver-method dispatch collector so CoreIR lowering can
 ///   preserve the declared mutability marker without reading backend syntax.
-pub(crate) fn core_receiver_method_dispatch_signatures(
+pub(super) fn core_receiver_method_dispatch_signatures(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     imported_aliases: &HashMap<String, TypeAlias>,
+    templates: Option<&ReceiverTemplates>,
 ) -> HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>> {
     let local_aliases = collect_syntax_type_aliases(module);
     let imported_names = imported_type_names_for_module(module, resolved);
@@ -306,6 +307,7 @@ pub(crate) fn core_receiver_method_dispatch_signatures(
         &imported_names,
         imported_aliases,
         &local_aliases,
+        templates,
     )
 }
 

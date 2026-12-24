@@ -864,12 +864,12 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 235300,
-      "rust_files": 673
+      "physical_lines": 235479,
+      "rust_files": 675
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 2600,
+      "physical_lines": 2643,
       "rust_files": 14
     },
     {
@@ -904,7 +904,7 @@
     },
     {
       "name": "root:",
-      "physical_lines": 164760,
+      "physical_lines": 165253,
       "rust_files": 743
     },
     {
@@ -1396,7 +1396,7 @@
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 1043,
+      "physical_lines": 1046,
       "rust_files": 6
     },
     {

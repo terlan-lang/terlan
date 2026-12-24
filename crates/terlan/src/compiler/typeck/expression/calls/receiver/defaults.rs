@@ -1,22 +1,7 @@
 //! Arity selection and parameter ordering for defaulted receiver methods.
 use super::*;
 
-/// Returns receiver-method candidates that accept a supplied argument count.
-///
-/// Inputs:
-/// - `ctx`: expression inference context with receiver dispatch metadata.
-/// - `method`: source method name.
-/// - `supplied_arity`: number of non-receiver arguments at the call site.
-///
-/// Output:
-/// - Candidate receiver-method signatures whose required/full arity range
-///   accepts the supplied arity.
-/// - `None` when no receiver method with that source name can accept the arity.
-///
-/// Transformation:
-/// - Scans receiver dispatch buckets by method name rather than exact arity so
-///   trailing defaulted parameters are callable without duplicating dispatch
-///   entries for every accepted arity.
+/// Filter the shared default-aware arity index by receiver type.
 pub(in super::super) fn receiver_method_candidates_accepting_call<'a>(
     ctx: &'a ExprInferContext<'_>,
     method: &'a str,
@@ -35,73 +20,7 @@ pub(in super::super) fn receiver_candidates_for_arity<'a>(
     method: &'a str,
     supplied_arity: usize,
 ) -> impl Iterator<Item = &'a ReceiverMethodDispatchSignature> + 'a {
-    ctx.receiver_methods
-        .iter()
-        .filter(move |((name, _), _)| name == method)
-        .flat_map(|(_, methods)| methods)
-        .filter(move |candidate| receiver_method_candidate_accepts_arity(candidate, supplied_arity))
-}
-
-/// Checks whether one receiver-method candidate accepts a supplied arity.
-///
-/// Inputs:
-/// - `candidate`: receiver-method dispatch signature.
-/// - `supplied_arity`: number of non-receiver call arguments.
-///
-/// Output:
-/// - `true` when supplied arguments cover required parameters and do not exceed
-///   the method's full non-receiver arity.
-///
-/// Transformation:
-/// - Uses declaration default metadata to compute the required arity.
-fn receiver_method_candidate_accepts_arity(
-    candidate: &ReceiverMethodDispatchSignature,
-    supplied_arity: usize,
-) -> bool {
-    let required = candidate
-        .param_defaults
-        .iter()
-        .filter(|default| default.is_none())
-        .count();
-    supplied_arity >= required && supplied_arity <= candidate.scheme.params.len()
-}
-
-/// Validates required receiver-method arguments for default-aware calls.
-///
-/// Inputs:
-/// - `method`: source method name for diagnostics.
-/// - `arg_names`: optional source names parallel to supplied arguments.
-/// - `candidate`: selected receiver-method dispatch signature.
-/// - `errors`: output diagnostics.
-///
-/// Output:
-/// - `true` when every required non-receiver parameter is supplied.
-///
-/// Transformation:
-/// - Computes supplied parameter slots from positional/named arguments and
-///   rejects missing slots without defaults.
-pub(in super::super) fn validate_required_defaulted_receiver_call_args(
-    method: &str,
-    arg_names: &[Option<String>],
-    candidate: &ReceiverMethodDispatchSignature,
-    errors: &mut Vec<String>,
-) -> bool {
-    let param_names = candidate
-        .param_names
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>();
-    let supplied = supplied_named_parameter_slots(arg_names, &param_names);
-    for (index, name) in candidate.param_names.iter().enumerate() {
-        if candidate.param_defaults[index].is_none() && !supplied.contains(&index) {
-            errors.push(format!(
-                "missing required argument `{}` for call to `{}`",
-                name, method
-            ));
-        }
-    }
-
-    errors.is_empty()
+    ctx.call_arities.methods(method, supplied_arity)
 }
 
 /// Record the selected declaration and its source-to-parameter ordering.

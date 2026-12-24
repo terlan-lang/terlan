@@ -904,7 +904,7 @@ struct CallableDeclaration<'a> {
 struct CallableCheckEnvironment<'a> {
     aliases: &'a HashMap<String, TypeAlias>,
     expr_ctx: &'a ExprInferContext<'a>,
-    effectful_local_calls: &'a HashSet<(String, usize)>,
+    effectful_local_calls: &'a HashSet<LocalCall>,
     conditional_local_calls: &'a HashSet<(String, usize)>,
     imported_effects: &'a ImportedEffectFacts,
 }

@@ -82,6 +82,7 @@ pub(crate) fn lower_with_provider_aliases(
     let mut import_maps =
         super::collect_syntax_import_maps(&prepared_module, &resolved.interface_map);
     let ModuleTypeAliases {
+        receivers,
         imported_aliases,
         aliases,
         ..
@@ -265,8 +266,12 @@ pub(crate) fn lower_with_provider_aliases(
         }
     }
 
-    let receiver_methods =
-        core_receiver_method_dispatch_signatures(module, resolved, &imported_aliases);
+    let receiver_methods = core_receiver_method_dispatch_signatures(
+        module,
+        resolved,
+        &imported_aliases,
+        receivers.as_deref(),
+    );
     let mut function_clauses =
         core_syntax_function_clauses(module, &core.functions, &receiver_methods);
     let (mut structural_impl_functions, structural_impl_dispatch) =

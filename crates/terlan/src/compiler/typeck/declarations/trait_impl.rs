@@ -25,7 +25,7 @@ pub(super) struct TraitImplCheckContext<'a> {
     pub(super) imported_type_aliases: &'a HashMap<String, TypeAlias>,
     pub(super) local_aliases: &'a HashMap<String, TypeAlias>,
     pub(super) expr_ctx: &'a ExprInferContext<'a>,
-    pub(super) effectful_local_calls: &'a HashSet<(String, usize)>,
+    pub(super) effectful_local_calls: &'a HashSet<LocalCall>,
     pub(super) conditional_local_calls: &'a HashSet<(String, usize)>,
     pub(super) effectful_imported_calls: &'a ImportedEffectFacts,
 }

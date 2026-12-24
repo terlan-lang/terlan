@@ -49,7 +49,7 @@ pub(super) fn resolve<'a>(
     }
     if let Some(module) = provider {
         let interface = ctx.interface_map.get(module)?;
-        let signatures = interface_function_signatures(interface, method, count);
+        let signatures = ctx.contracts.public(interface, method, Some(count));
         if signatures.is_empty() || signatures.iter().any(|sig| !sig.receiver_method) {
             return None;
         }
@@ -71,7 +71,12 @@ pub(super) fn resolve<'a>(
                 && candidate.overload.is_none()
         })
         .collect::<Vec<_>>();
-    if !include_single && !named && candidates.len() <= 1 {
+    // Even a single positional candidate needs its checked default slots
+    // recorded when the written arity differs from the declaration.
+    if !include_single
+        && !named
+        && matches!(candidates.as_slice(), [only] if only.scheme.params.len() == arity)
+    {
         return None;
     }
     if candidates.is_empty() || candidates.iter().any(|method| method.receiver_mutable) {

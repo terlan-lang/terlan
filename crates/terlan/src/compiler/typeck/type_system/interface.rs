@@ -186,6 +186,7 @@ fn parse_interface_signature_in_context(
     signature: &FunctionSignature,
     context: &InterfaceSignatureContext<'_>,
 ) -> Option<FunctionScheme> {
+    super::super::phase_timings::record_signature_parse();
     let generic_params = crate::terlan_typeck::interface_contract::signature_parameters(
         signature,
         &context.local_type_names,

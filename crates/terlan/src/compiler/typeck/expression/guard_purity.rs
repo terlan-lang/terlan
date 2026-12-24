@@ -6,7 +6,7 @@ mod receivers;
 mod scopes;
 use receivers::ReceiverTrial;
 
-use super::calls::{imported_call_is_pure, local_direct_receiver_is_pure, receiver_call_is_pure};
+use super::calls::{imported_call_is_pure, local_direct_receiver_resolution, receiver_resolution};
 use super::{
     apply_subst, check_syntax_pattern, expand_type_aliases, infer_syntax_expr,
     primitive_receiver_method_scheme, refine_by_syntax_guard, ExprInferContext, SyntaxExprKind,
@@ -19,14 +19,26 @@ use super::{
 pub(crate) enum CallResolution {
     Pure,
     Receiver,
+    Local { declared: usize, proven: bool },
     BoundCallback,
     UnprovenCallback,
     EffectfulConversion,
+    EffectfulLocal,
+}
+
+/// A method name and arity do not identify its owner. The declaration
+/// index is stable across local dispatch, inherited adapters and overloads.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(in crate::compiler::typeck) enum LocalCall {
+    Function((String, usize)),
+    Method(usize),
 }
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EffectfulCallFacts<'a> {
-    pub(crate) local: Option<&'a HashSet<(String, usize)>>,
+    pub(in crate::compiler::typeck) local: Option<&'a HashSet<LocalCall>>,
+    pub(in crate::compiler::typeck) dependencies:
+        Option<&'a std::cell::RefCell<HashSet<LocalCall>>>,
     pub(crate) conditional_local: Option<&'a HashSet<(String, usize)>>,
     pub(crate) function_values: Option<&'a HashSet<String>>,
     /// Function-valued parameters whose effects are inherited by the current
@@ -34,6 +46,7 @@ pub(crate) struct EffectfulCallFacts<'a> {
     pub(crate) conditional_function_values: Option<&'a HashSet<String>>,
     pub(crate) imported: Option<&'a HashSet<(String, usize)>>,
     pub(crate) qualified: Option<&'a HashSet<(String, String, usize)>>,
+    pub(crate) local_methods: Option<&'a HashSet<(String, usize)>>,
     pub(crate) local_receiver_callbacks: Option<&'a HashSet<(String, usize)>>,
     pub(crate) imported_receiver: Option<&'a HashSet<(String, usize)>>,
     pub(crate) trait_qualified: Option<&'a HashSet<(String, String, usize)>>,
@@ -41,6 +54,20 @@ pub(crate) struct EffectfulCallFacts<'a> {
     pub(crate) module_aliases: Option<&'a HashSet<String>>,
     pub(in crate::compiler::typeck) receiver_trial: Option<&'a ReceiverTrial<'a>>,
     pub(crate) call_resolutions: Option<&'a HashMap<usize, CallResolution>>,
+}
+
+impl EffectfulCallFacts<'_> {
+    /// Record negative lookups too. A callee classified later may invalidate
+    /// a proof for a direct call, a forwarded callback or a nested lambda.
+    pub(super) fn local_has_effects(&self, identity: LocalCall) -> bool {
+        if self.local.is_some_and(|calls| calls.contains(&identity)) {
+            return true;
+        }
+        if let Some(reads) = self.dependencies {
+            reads.borrow_mut().insert(identity);
+        }
+        false
+    }
 }
 
 /// Appends a stable diagnostic when a guard contains an effect-only expression.
@@ -173,42 +200,71 @@ fn collect_proven_pure_module_call(
             }
             return;
         }
-        let identity = (function.to_string(), arity);
+        let mut identity = (function.to_string(), arity);
+        if !ctx.local_fns.contains_key(&identity)
+            && ctx.function_imports.for_call(function, arity).is_none()
+        {
+            if let Some(symbol) = ctx
+                .call_arities
+                .defaulted(function, arity)
+                .filter(|s| !s.receiver_method)
+            {
+                identity.1 = symbol.arity;
+            }
+        }
         if ctx
             .effectful_calls
             .conditional_local
             .is_some_and(|calls| calls.contains(&identity))
         {
-            let Some(schemes) = ctx.signatures.get(&identity) else {
-                return;
-            };
-            if !schemes.is_empty()
-                && schemes.iter().all(|scheme| {
-                    scheme_callbacks_are_pure(&identity, scheme, expr, locals, ctx, subst)
-                })
-            {
-                calls.insert(call_site_id(expr), CallResolution::Pure);
-            }
+            let proven = ctx.signatures.get(&identity).is_some_and(|schemes| {
+                !schemes.is_empty()
+                    && schemes.iter().all(|scheme| {
+                        scheme_callbacks_are_pure(&identity, scheme, expr, locals, ctx, subst)
+                    })
+            });
+            calls.insert(
+                call_site_id(expr),
+                CallResolution::Local {
+                    declared: identity.1,
+                    proven,
+                },
+            );
+            return;
+        }
+        if arity != identity.1 {
+            calls.insert(
+                call_site_id(expr),
+                CallResolution::Local {
+                    declared: identity.1,
+                    proven: false,
+                },
+            );
             return;
         }
         if arity > 0
-            && ctx
-                .effectful_calls
-                .local_receiver_callbacks
-                .is_some_and(|methods| methods.contains(&(function.to_owned(), arity - 1)))
             && ctx
                 .local_fns
                 .get(&identity)
                 .is_none_or(|symbol| symbol.receiver_method)
             && ctx.function_imports.for_call(function, arity).is_none()
             && !ctx.signatures.contains_key(&identity)
+            && ctx
+                .effectful_calls
+                .local_methods
+                .is_some_and(|methods| methods.contains(&identity))
         {
-            let resolution = if local_direct_receiver_is_pure(function, expr, locals, ctx, subst) {
-                CallResolution::Pure
-            } else {
-                CallResolution::UnprovenCallback
-            };
-            calls.insert(call_site_id(expr), resolution);
+            if let Some(resolution) =
+                local_direct_receiver_resolution(function, expr, locals, ctx, subst)
+            {
+                calls.insert(call_site_id(expr), resolution);
+            } else if ctx
+                .effectful_calls
+                .local_receiver_callbacks
+                .is_some_and(|methods| methods.contains(&(function.to_owned(), arity - 1)))
+            {
+                calls.insert(call_site_id(expr), CallResolution::UnprovenCallback);
+            }
             return;
         }
         let Some(targets) = ctx.function_imports.for_call(function, arity) else {
@@ -306,7 +362,7 @@ pub(super) fn callback_is_proven_pure(
             }
             let identity = (name.to_string(), arity);
             if ctx.signatures.contains_key(&identity) {
-                return !facts.local.is_some_and(|calls| calls.contains(&identity));
+                return !facts.local_has_effects(LocalCall::Function(identity));
             }
             ctx.function_imports
                 .for_call(name, arity)
@@ -334,14 +390,6 @@ pub(super) fn callback_is_proven_pure(
         }
         _ => false,
     }
-}
-
-/// Reports whether receiver dispatch resolves through primitive pure methods.
-fn is_primitive_dispatch_receiver(receiver_type: &Type) -> bool {
-    matches!(
-        receiver_type,
-        Type::Binary | Type::Int | Type::LiteralInt(_) | Type::Float | Type::Dynamic
-    )
 }
 
 /// Extracts receiver and method name from a local receiver-call expression.
@@ -451,6 +499,9 @@ fn first_impure_expr(
         .call_resolutions
         .and_then(|calls| calls.get(&call_site_id(expr)))
         .copied();
+    if resolution == Some(CallResolution::EffectfulLocal) {
+        return Some(ImpureGuardExpr::EffectfulLocalCall);
+    }
     if resolution == Some(CallResolution::EffectfulConversion) {
         return Some(ImpureGuardExpr::EffectfulTraitReceiverCall);
     }
@@ -476,16 +527,17 @@ fn first_impure_expr(
         {
             return Some(ImpureGuardExpr::UnprovenFunctionValueCall);
         }
-        if facts
-            .local
-            .is_some_and(|calls| calls.contains(&(function_name.to_string(), arity)))
-        {
+        let (declared, proven) = match resolution {
+            Some(CallResolution::Local { declared, proven }) => (declared, proven),
+            _ => (arity, proven),
+        };
+        if facts.local_has_effects(LocalCall::Function((function_name.to_owned(), declared))) {
             return Some(ImpureGuardExpr::EffectfulLocalCall);
         }
         if !proven
             && facts
                 .conditional_local
-                .is_some_and(|calls| calls.contains(&(function_name.to_string(), arity)))
+                .is_some_and(|calls| calls.contains(&(function_name.to_string(), declared)))
         {
             return Some(ImpureGuardExpr::EffectfulLocalCall);
         }

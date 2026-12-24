@@ -8,8 +8,8 @@ use crate::terlan_typeck::{
     apply_subst, call_has_named_args, complete_defaulted_call_arg_types, expand_resolved_aliases,
     expand_type_aliases, instantiate_constructor_scheme, instantiate_type, interface_type_aliases,
     is_constructor_name, next_constructor_type_var, parse_interface_constructor_schemes,
-    reorder_named_call_arg_types, supplied_named_parameter_slots, unify, validate_named_call_args,
-    ConstructorScheme, ExprInferContext, Type, TypeAlias, TypeVarId,
+    reorder_named_call_arg_types, unify, validate_call_arguments, ConstructorScheme,
+    ExprInferContext, RequiredArguments, Type, TypeAlias, TypeVarId,
 };
 
 impl ConstructorScheme {
@@ -193,21 +193,18 @@ pub(super) fn infer_constructor_schemes(
             .collect::<Vec<_>>();
         let effective_args = if call_has_named_args(arg_names) {
             let mut named_errors = Vec::new();
-            if !validate_named_call_args(name, arg_names, &param_names, &mut named_errors) {
+            let required = if instantiated.vararg.is_none() {
+                RequiredArguments::Constructor(instantiated.min_arity)
+            } else {
+                RequiredArguments::NamesOnly
+            };
+            if !validate_call_arguments(name, arg_names, &param_names, required, &mut named_errors)
+            {
                 last_named_errors = named_errors;
                 continue;
             }
 
             if instantiated.vararg.is_none() {
-                if !validate_required_defaulted_constructor_call_args(
-                    name,
-                    arg_names,
-                    &instantiated,
-                    &mut named_errors,
-                ) {
-                    last_named_errors = named_errors;
-                    continue;
-                }
                 complete_defaulted_call_arg_types(
                     args,
                     arg_names,
@@ -283,44 +280,6 @@ pub(super) fn infer_constructor_schemes(
         );
     }
     Some(Type::Dynamic)
-}
-
-/// Validates required constructor parameters for default-aware calls.
-///
-/// Inputs:
-/// - `name`: constructor name used in diagnostics.
-/// - `arg_names`: optional source names parallel to supplied arguments.
-/// - `scheme`: selected constructor scheme.
-/// - `errors`: output diagnostic sink.
-///
-/// Output:
-/// - `true` when all required constructor parameters are supplied.
-///
-/// Transformation:
-/// - Computes supplied declaration slots from positional and named arguments,
-///   then rejects any required slot before the constructor's `min_arity`.
-fn validate_required_defaulted_constructor_call_args(
-    name: &str,
-    arg_names: &[Option<String>],
-    scheme: &ConstructorScheme,
-    errors: &mut Vec<String>,
-) -> bool {
-    let param_names = scheme
-        .param_names
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>();
-    let supplied = supplied_named_parameter_slots(arg_names, &param_names);
-    for (index, parameter) in scheme.param_names.iter().take(scheme.min_arity).enumerate() {
-        if !supplied.contains(&index) {
-            errors.push(format!(
-                "missing required argument `{}` for constructor `{}`",
-                parameter, name
-            ));
-        }
-    }
-
-    errors.is_empty()
 }
 
 /// Infers a fixed-arity constructor call.

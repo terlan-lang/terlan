@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::terlan_typeck::Type;
 
 /// Returns whether a call-site argument vector contains named arguments.
@@ -16,63 +14,82 @@ pub(super) fn call_has_named_args(arg_names: &[Option<String>]) -> bool {
     arg_names.iter().any(Option::is_some)
 }
 
-/// Validates one named call-site argument list against parameter names.
-///
-/// Inputs:
-/// - `display_name`: callable name used in diagnostics.
-/// - `arg_names`: optional source argument names parallel to call arguments.
-/// - `param_names`: declaration parameter names in positional order.
-/// - `errors`: output diagnostics.
-///
-/// Output:
-/// - `true` when names are absent or all names refer to unsupplied parameters.
-///
-/// Transformation:
-/// - Treats leading positional arguments as already supplied, rejects unknown
-///   names, rejects duplicate named arguments, and rejects names that target a
-///   parameter already provided positionally.
+/// Required slots come from the selected declaration. Direct calls that
+/// materialize defaults themselves only need name validation here.
+pub(super) enum RequiredArguments<'a> {
+    NamesOnly,
+    Function(&'a [crate::terlan_hir::ParamSignature]),
+    Receiver(&'a super::ReceiverMethodDispatchSignature),
+    Constructor(usize),
+}
+
 pub(super) fn validate_named_call_args(
     display_name: &str,
     arg_names: &[Option<String>],
     param_names: &[&str],
     errors: &mut Vec<String>,
 ) -> bool {
-    if !call_has_named_args(arg_names) {
-        return true;
-    }
+    validate_call_arguments(
+        display_name,
+        arg_names,
+        param_names,
+        RequiredArguments::NamesOnly,
+        errors,
+    )
+}
 
-    let positional_count = arg_names.iter().take_while(|name| name.is_none()).count();
-    let mut supplied = HashSet::new();
-    for name in param_names.iter().take(positional_count) {
-        supplied.insert((*name).to_string());
+/// Check names and missing slots in one pass. Earlier diagnostics belong
+/// to their own expressions and cannot invalidate this declaration.
+pub(super) fn validate_call_arguments(
+    display_name: &str,
+    arg_names: &[Option<String>],
+    param_names: &[&str],
+    required: RequiredArguments<'_>,
+    errors: &mut Vec<String>,
+) -> bool {
+    let before = errors.len();
+    let positional = arg_names.iter().take_while(|name| name.is_none()).count();
+    let mut supplied = if positional < arg_names.len() {
+        vec![false; param_names.len()]
+    } else {
+        Vec::new()
+    };
+    for name in arg_names.iter().flatten() {
+        match param_names.iter().position(|param| param == name) {
+            None => errors.push(format!(
+                "unknown named argument `{name}` for call to `{display_name}`"
+            )),
+            Some(index) if index < positional => errors.push(format!(
+                "argument `{name}` for call to `{display_name}` is already supplied positionally"
+            )),
+            Some(index) if supplied[index] => errors.push(format!(
+                "duplicate named argument `{name}` for call to `{display_name}`"
+            )),
+            Some(index) => supplied[index] = true,
+        }
     }
-
-    for name in arg_names.iter().filter_map(Option::as_ref) {
-        let Some(param_index) = param_names.iter().position(|param| param == name) else {
-            errors.push(format!(
-                "unknown named argument `{}` for call to `{}`",
-                name, display_name
-            ));
+    if errors.len() != before {
+        return false;
+    }
+    for (index, name) in param_names.iter().enumerate().skip(positional) {
+        if supplied.get(index) == Some(&true) {
             continue;
+        }
+        let target = match required {
+            RequiredArguments::Function(params) if params[index].default_text.is_none() => {
+                "call to"
+            }
+            RequiredArguments::Receiver(method) if method.param_defaults[index].is_none() => {
+                "call to"
+            }
+            RequiredArguments::Constructor(min) if index < min => "constructor",
+            _ => continue,
         };
-
-        if param_index < positional_count {
-            errors.push(format!(
-                "argument `{}` for call to `{}` is already supplied positionally",
-                name, display_name
-            ));
-            continue;
-        }
-
-        if !supplied.insert(name.clone()) {
-            errors.push(format!(
-                "duplicate named argument `{}` for call to `{}`",
-                name, display_name
-            ));
-        }
+        errors.push(format!(
+            "missing required argument `{name}` for {target} `{display_name}`"
+        ));
     }
-
-    errors.is_empty()
+    errors.len() == before
 }
 
 /// Maps each declaration slot to its source position, retaining holes for
@@ -135,15 +152,32 @@ pub(super) fn complete_defaulted_call_arg_types(
     param_names: &[&str],
     param_types: &[Type],
 ) -> Vec<Type> {
+    complete_call_with_defaults(
+        arg_types,
+        arg_names,
+        param_names,
+        param_types.len(),
+        |index| param_types[index].clone(),
+    )
+}
+
+/// Resolve defaults lazily. Supplied slots already carry the caller's types.
+pub(super) fn complete_call_with_defaults(
+    arg_types: &[Type],
+    arg_names: &[Option<String>],
+    param_names: &[&str],
+    count: usize,
+    default: impl Fn(usize) -> Type,
+) -> Vec<Type> {
     if !call_has_named_args(arg_names) {
         return arg_types
             .iter()
             .cloned()
-            .chain(param_types.iter().skip(arg_types.len()).cloned())
+            .chain((arg_types.len()..count).map(default))
             .collect();
     }
 
-    let mut ordered = vec![None; param_types.len()];
+    let mut ordered = vec![None; count];
     for (index, arg_type) in arg_types.iter().enumerate() {
         match arg_names.get(index).and_then(Option::as_ref) {
             Some(name) => {
@@ -164,38 +198,6 @@ pub(super) fn complete_defaulted_call_arg_types(
     ordered
         .into_iter()
         .enumerate()
-        .map(|(index, ty)| ty.unwrap_or_else(|| param_types[index].clone()))
+        .map(|(index, ty)| ty.unwrap_or_else(|| default(index)))
         .collect()
-}
-
-/// Computes supplied declaration parameter slots for a call.
-///
-/// Inputs:
-/// - `arg_names`: optional source names parallel to supplied arguments.
-/// - `param_names`: declaration parameter names in positional order.
-///
-/// Output:
-/// - Set of parameter indexes supplied by positional or named arguments.
-///
-/// Transformation:
-/// - Treats unnamed arguments as positional slots and named arguments as the
-///   matching declaration slot.
-pub(super) fn supplied_named_parameter_slots(
-    arg_names: &[Option<String>],
-    param_names: &[&str],
-) -> HashSet<usize> {
-    let mut supplied = HashSet::new();
-    for (index, name) in arg_names.iter().enumerate() {
-        match name {
-            Some(name) => {
-                if let Some(param_index) = param_names.iter().position(|param| param == name) {
-                    supplied.insert(param_index);
-                }
-            }
-            None => {
-                supplied.insert(index);
-            }
-        }
-    }
-    supplied
 }

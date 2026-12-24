@@ -172,6 +172,7 @@ pub(super) fn imported_type_names_for_module(
 /// Project-wide provider identities are immutable. Only selected imports
 /// and local declarations depend on which module is being checked.
 pub(crate) struct ProviderAliases {
+    receivers: std::sync::Arc<super::ReceiverTemplates>,
     interfaces: std::sync::Arc<HashMap<String, ModuleInterface>>,
     global: HashMap<String, TypeAlias>,
     qualified: HashMap<String, TypeAlias>,
@@ -229,6 +230,7 @@ impl ProviderAliases {
             }
         }
         Self {
+            receivers: std::sync::Arc::new(super::ReceiverTemplates::new(interfaces)),
             interfaces: interfaces.clone(),
             global: global_interface_aliases,
             qualified: aliases,
@@ -690,6 +692,7 @@ pub(super) fn collect_syntax_type_aliases(
 /// Keep the same alias identities for receiver resolution and ordinary value
 /// expressions. Collect them once in each pass, before rewriting calls.
 pub(super) struct ModuleTypeAliases {
+    pub(super) receivers: Option<std::sync::Arc<super::ReceiverTemplates>>,
     pub(super) imported_names: HashMap<String, QualifiedTypeName>,
     pub(super) imported_aliases: HashMap<String, TypeAlias>,
     pub(super) local_aliases: HashMap<String, TypeAlias>,
@@ -719,11 +722,20 @@ impl ModuleTypeAliases {
         providers: Option<&ProviderAliases>,
     ) -> Self {
         let imported_names = imported_type_names_for_module(module, resolved);
+        // Imported type selections add consumer-specific short names. Only
+        // the unmodified provider alias environment can share receiver schemes.
+        let receivers = providers
+            .filter(|shared| {
+                resolved.imported_types.is_empty()
+                    && std::sync::Arc::ptr_eq(&shared.interfaces, &resolved.interface_map)
+            })
+            .map(|shared| shared.receivers.clone());
         let imported_aliases = imported_type_aliases(resolved, providers);
         let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
         let mut aliases = imported_aliases.clone();
         aliases.extend(local_aliases.clone());
         Self {
+            receivers,
             imported_names,
             imported_aliases,
             local_aliases,

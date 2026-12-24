@@ -41,6 +41,7 @@ impl<'a> TypeCheckTimings<'a> {
 /// inference. These are typechecker operations, not native specializations.
 #[derive(Clone, Copy, Default)]
 struct Counts {
+    signature_parses: usize,
     functions: usize,
     generic_functions: usize,
     bodies: usize,
@@ -51,6 +52,15 @@ struct Counts {
 
 thread_local! {
     static ACTIVE: Cell<Option<Counts>> = const { Cell::new(None) };
+}
+
+pub(super) fn record_signature_parse() {
+    ACTIVE.with(|active| {
+        if let Some(mut counts) = active.get() {
+            counts.signature_parses += 1;
+            active.set(Some(counts));
+        }
+    });
 }
 
 pub(super) enum Instantiation {
@@ -91,8 +101,8 @@ pub(super) fn count_instantiations(
             return;
         };
         eprintln!(
-            "terlc timing: typecheck.instantiations: {module} functions={} generic_functions={} bodies={} generic_bodies={} constructors={} generic_constructors={}",
-            counts.functions, counts.generic_functions, counts.bodies, counts.generic_bodies, counts.constructors, counts.generic_constructors
+            "terlc timing: typecheck.instantiations: {module} functions={} generic_functions={} bodies={} generic_bodies={} constructors={} generic_constructors={} signature_parses={}",
+            counts.functions, counts.generic_functions, counts.bodies, counts.generic_bodies, counts.constructors, counts.generic_constructors, counts.signature_parses
         );
     }))
 }

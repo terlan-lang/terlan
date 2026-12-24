@@ -53,6 +53,7 @@ pub(super) fn with_module_context<R>(
     inspect: impl FnOnce(&ExprInferContext<'_>) -> R,
 ) -> R {
     let ModuleTypeAliases {
+        receivers,
         imported_names,
         imported_aliases,
         local_aliases,
@@ -98,6 +99,7 @@ pub(super) fn with_module_context<R>(
         &imported_names,
         &imported_aliases,
         &local_aliases,
+        receivers.as_deref(),
     );
     let template_schemes = collect_syntax_template_schemes(module, &alias_names);
     let import_maps = collect_syntax_import_maps(module, &resolved.interface_map);
@@ -115,8 +117,16 @@ pub(super) fn with_module_context<R>(
         local_valued_unions: &local_valued_unions(module),
         sql_verifier: None,
         database_schema: None,
+        call_arities: &crate::compiler::typeck::expression::CallArities::new(
+            &resolved.function_symbols,
+            &receiver_methods,
+        ),
         local_fns: &resolved.function_symbols,
         signatures: &function_signatures,
+        contracts: &crate::compiler::typeck::imported_contracts::Contracts::new(
+            &resolved.interface_map,
+            &aliases,
+        ),
         interface_map: &resolved.interface_map,
         module_aliases: &import_maps.module_aliases,
         file_imports: &import_maps.file_imports,
@@ -165,8 +175,13 @@ pub(super) fn with_const_context<R>(
         local_valued_unions: &HashMap::new(),
         sql_verifier: None,
         database_schema: None,
+        call_arities: &Default::default(),
         local_fns: &HashMap::new(),
         signatures,
+        contracts: &crate::compiler::typeck::imported_contracts::Contracts::new(
+            &HashMap::new(),
+            &HashMap::new(),
+        ),
         interface_map: &HashMap::new(),
         module_aliases: &HashMap::new(),
         file_imports: &HashMap::new(),

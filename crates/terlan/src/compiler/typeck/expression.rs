@@ -1,4 +1,6 @@
 mod binary_layout;
+mod call_arities;
+pub(super) use call_arities::CallArities;
 mod calls;
 pub(super) use calls::materialize_template_call;
 mod casts;
@@ -40,6 +42,7 @@ pub(crate) use function_inference::{
 pub(super) use guard_purity::{
     check_clause_guard_purity, check_pure_expression_effects_with_call_facts,
     collect_call_resolutions, expression_has_effects_with_call_facts, EffectfulCallFacts,
+    LocalCall,
 };
 use guards::guard_scope;
 pub(super) use guards::refine_by_syntax_guard;
@@ -90,8 +93,10 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) local_valued_unions: &'a HashMap<String, Vec<String>>,
     pub(super) sql_verifier: Option<&'a dyn super::sql_forms::SqlVerifier>,
     pub(super) database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
+    pub(super) call_arities: &'a CallArities<'a>,
     pub(super) local_fns: &'a HashMap<(String, usize), FunctionSymbol>,
     pub(super) signatures: &'a HashMap<(String, usize), Vec<FunctionScheme>>,
+    pub(super) contracts: &'a dyn super::imported_contracts::ImportedContracts,
     pub(super) interface_map: &'a HashMap<String, ModuleInterface>,
     pub(super) module_aliases: &'a HashMap<String, String>,
     pub(super) file_imports: &'a HashMap<String, String>,

@@ -185,7 +185,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
 
     if candidates.len() == 1 {
         let signature = candidates[0];
-        let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
             return Err(format!(
                 "cannot parse imported function signature {} / {}",
                 display_name,
@@ -214,7 +214,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
     let mut matches = Vec::new();
     let mut parse_failures = 0usize;
     for signature in candidates {
-        let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
             parse_failures += 1;
             continue;
         };

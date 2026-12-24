@@ -72,8 +72,8 @@ pub(super) fn collect(
             let ty = infer_syntax_expr(receiver, locals, &probe, &mut bindings, &mut trial_errors);
             (apply_subst(&ty, &bindings), bindings)
         };
-        let primitive = is_primitive_dispatch_receiver(&receiver_type)
-            && primitive_receiver_method_scheme(&receiver_type, method, expr.arity).is_some();
+        let primitive =
+            primitive_receiver_method_scheme(&receiver_type, method, expr.arity).is_some();
         let shadowed = receiver
             .text
             .as_deref()
@@ -81,11 +81,15 @@ pub(super) fn collect(
         if shadowed {
             calls.insert(call_site_id(expr), CallResolution::Receiver);
         }
-        if primitive
-            || (trial_errors.is_empty()
-                && receiver_call_is_pure(method, expr, &receiver_type, locals, ctx, &trial_subst))
-        {
-            calls.insert(call_site_id(expr), CallResolution::Pure);
+        let resolution = if primitive {
+            Some(CallResolution::Pure)
+        } else if trial_errors.is_empty() {
+            receiver_resolution(method, expr, &receiver_type, locals, ctx, &trial_subst)
+        } else {
+            None
+        };
+        if let Some(resolution) = resolution {
+            calls.insert(call_site_id(expr), resolution);
         } else if trial_errors.is_empty()
             && super::super::construction::public_record_field(receiver_type, method, ctx)
                 .is_some_and(|ty| {

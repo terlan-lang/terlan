@@ -270,7 +270,7 @@ pub(super) fn parameters(
             .map(String::as_str)
             .unwrap_or(module);
         let interface = ctx.interface_map.get(module)?;
-        let candidates = interface_function_signatures(interface, function, arity);
+        let candidates = ctx.contracts.public(interface, function, Some(arity));
         if candidates.is_empty() {
             let (_, schemes) = remote_constructor_schemes(interface, function, ctx)?;
             return constructor_parameters(expr, arguments, &schemes, ctx, subst);
@@ -278,7 +278,7 @@ pub(super) fn parameters(
         let [signature] = candidates.as_slice() else {
             return None;
         };
-        let scheme = parse_interface_signature(signature, interface, ctx.aliases)?;
+        let scheme = ctx.contracts.scheme(interface, signature)?;
         let names = signature
             .params
             .iter()
@@ -287,13 +287,7 @@ pub(super) fn parameters(
         return for_signature(expr, arguments, &scheme, &names, None, ctx, subst);
     }
 
-    let key = (name.to_owned(), arity);
-    let symbol = ctx.local_fns.get(&key)?;
-    let scheme = match ctx.signatures.get(&key).map(Vec::as_slice) {
-        Some([scheme]) => scheme.clone(),
-        Some(_) => return None,
-        None => local_symbol_scheme(symbol, ctx)?,
-    };
+    let (symbol, scheme) = contextual_local_call(name, arity, ctx)?;
     let names = symbol
         .params
         .iter()

@@ -83,16 +83,21 @@ fn named_function_schemes(
         let Some(interface) = ctx.interface_map.get(module) else {
             return Ok(Vec::new());
         };
-        return construction::unique_public_member_signatures(interface, &target.function)
+        return ctx
+            .contracts
+            .public(interface, &target.function, None)
             .into_iter()
             .map(|signature| {
-                parse_interface_signature(signature, interface, ctx.aliases).ok_or_else(|| {
-                    format!(
-                        "cannot parse imported function signature {module}.{} / {}",
-                        target.function,
-                        signature.params.len()
-                    )
-                })
+                ctx.contracts
+                    .scheme(interface, signature)
+                    .map(std::borrow::Cow::into_owned)
+                    .ok_or_else(|| {
+                        format!(
+                            "cannot parse imported function signature {module}.{} / {}",
+                            target.function,
+                            signature.params.len()
+                        )
+                    })
             })
             .collect();
     }
@@ -259,7 +264,7 @@ pub(in crate::compiler::typeck) fn exported_singleton_atom(
     let Type::LiteralAtom(atom) = singleton_alias_value_type(alias, aliases)? else {
         return None;
     };
-    super::construction::unique_public_member_signatures(interface, member)
+    public_function_signatures(interface, member, None)
         .is_empty()
         .then_some(atom)
 }

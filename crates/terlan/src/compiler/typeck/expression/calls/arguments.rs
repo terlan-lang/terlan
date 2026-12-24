@@ -58,14 +58,17 @@ pub(super) fn complete_function_arguments(
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Vec<Type> {
-    let fresh;
-    let types = if args.len() < scheme.params.len()
-        && scheme.params.iter().any(|ty| max_type_var(ty).is_some())
-    {
-        fresh = ctx.instantiate_function(scheme, next_function_type_var(args, subst));
-        &fresh.params
-    } else {
-        &scheme.params
-    };
-    complete_defaulted_call_arg_types(args, names, parameters, types)
+    // A generic supplied parameter does not make a concrete default
+    // generic. Only omitted slots can introduce declaration variables.
+    // Share one fresh substitution across all such slots in this call.
+    let fresh = std::cell::OnceCell::new();
+    complete_call_with_defaults(args, names, parameters, scheme.params.len(), |index| {
+        let parameter = &scheme.params[index];
+        if max_type_var(parameter).is_none() {
+            return parameter.clone();
+        }
+        let instantiated = fresh
+            .get_or_init(|| ctx.instantiate_function(scheme, next_function_type_var(args, subst)));
+        instantiated.params[index].clone()
+    })
 }

@@ -441,30 +441,11 @@ fn shared_interfaces_keep_selected_aliases_local_and_refresh_replaced_providers(
 #[test]
 fn callable_fields_do_not_recheck_their_receiver_tree() {
     let count = |depth: usize| {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let src = root.join("src/app");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(root.join("terlan.toml"), "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n").unwrap();
         let owner = format!("{}T{}", "Link[".repeat(depth), "]".repeat(depth));
-        fs::write(src.join("Link.terl"), format!(
+        check_generic_instantiations(format!(
             "module app.Link.\npub struct Link[T] {{ step: () -> T }}.\nkeep[T](v: T): T -> v.\npub chain[T](base: {owner}): T -> keep(base){}.\n",
             ".step()".repeat(depth)
-        )).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
-            .current_dir(root)
-            .args([
-                "--cache-dir",
-                "cache",
-                "check",
-                "src/app/Link.terl",
-                "--timings",
-            ])
-            .output()
-            .unwrap();
-        let log = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{log}");
-        instantiation_count(&log, "app.Link", "generic_functions=")
+        ))
     };
     let shallow = count(2);
     let nested = count(9);
@@ -472,6 +453,134 @@ fn callable_fields_do_not_recheck_their_receiver_tree() {
         shallow > 0 && nested == shallow,
         "2 links: {shallow}, 9 links: {nested}"
     );
+}
+
+/// Extending a chain of effectful helpers must not repeatedly check an
+/// unrelated generic receiver. No wall-clock threshold is involved.
+#[test]
+fn effect_propagation_only_rechecks_dependent_callers() {
+    let count = |depth: usize| {
+        let mut source = String::from(
+            r#"import std.vm.Process.
+import std.core.Unit.
+module app.Link.
+pub struct Link[T] { item: T }.
+keep[T](v: T): T -> v.
+(v: Link[T]) read[T](): T -> v.item.
+pub read_value[T](v: Link[T]): T -> keep(v).read().
+"#,
+        );
+        for i in 0..depth {
+            source.push_str(&format!("pub link{i}(): Unit -> link{}().\n", i + 1));
+        }
+        source.push_str(&format!(
+            "pub link{depth}(): Unit -> let _p = Process.yield_now(); Unit.\n"
+        ));
+        check_generic_instantiations(source)
+    };
+    let shallow = count(1);
+    let nested = count(24);
+    assert!(
+        shallow > 0 && nested == shallow,
+        "1 hop: {shallow}, 24 hops: {nested}"
+    );
+}
+
+fn check_generic_instantiations(source: String) -> usize {
+    instantiation_count(&check_link(source, None), "app.Link", "generic_functions=")
+}
+
+#[test]
+fn imported_contracts_are_parsed_once_per_consumer() {
+    fn parses(count: usize) -> usize {
+        let provider =
+            "module app.Identity.\n@pure\npub keep[T](item: T, enabled: Bool = true): T -> item.\n";
+        let mut source = String::from(
+            "import app.Identity.\nimport app.Identity.{keep as hold}.\nmodule app.Link.\n",
+        );
+        for i in 0..count {
+            source.push_str(&format!(
+                "@pure\npub choice{i}(flag: Bool): Bool -> Identity.keep(hold(flag)).\n"
+            ));
+        }
+        let log = check_link(source, Some(provider));
+        assert!(
+            instantiation_count(&log, "app.Link", "generic_functions=") >= 2 * count,
+            "{log}"
+        );
+        // Either worker may initialize the common receiver templates.
+        // Count actual parses across the whole graph.
+        instantiation_count(&log, "app.Link", "signature_parses=")
+            + instantiation_count(&log, "app.Identity", "signature_parses=")
+    }
+    let one = parses(1);
+    assert!(one > 0);
+    assert_eq!(parses(64), one);
+}
+
+#[test]
+fn concrete_defaults_do_not_reinstantiate_generic_calls() {
+    let count = |call: &str| {
+        let log = check_link(
+            format!("import app.Identity.\nmodule app.Link.\npub choose(item: String): String -> {call}.\n"),
+            Some("module app.Identity.\npub keep[T](item: T, enabled: Bool = true, flag: Bool = false): T -> item.\n"),
+        );
+        instantiation_count(&log, "app.Link", "generic_functions=")
+    };
+    let supplied = count("Identity.keep(item, true, false)");
+    assert!(supplied > 0);
+    assert_eq!(count("Identity.keep(item)"), supplied);
+    assert_eq!(count("Identity.keep(item, flag = false)"), supplied);
+}
+
+#[test]
+fn shared_receiver_templates_are_parsed_once_across_modules() {
+    let source = "module app.Link.\npub choose(item: Bool): Bool -> item.\n";
+    let baseline = check_link(source.to_owned(), None);
+    let common = instantiation_count(&baseline, "app.Link", "signature_parses=");
+    assert!(common > 0, "{baseline}");
+    let log = check_link(
+        "import app.Identity.\nmodule app.Link.\npub choose(item: Bool): Bool -> Identity.keep(item).\n".to_owned(),
+        Some("module app.Identity.\npub keep[T](item: T): T -> item.\n"),
+    );
+    let count = |module| instantiation_count(&log, module, "signature_parses=");
+    // Adding the generic provider requires parsing keep, without duplicating
+    // the shared receiver declarations or suppressing inference at its use.
+    assert_eq!(
+        count("app.Link") + count("app.Identity"),
+        common + 1,
+        "{log}"
+    );
+    assert!(
+        instantiation_count(&log, "app.Link", "generic_functions=") > 0,
+        "{log}"
+    );
+}
+
+fn check_link(source: String, provider: Option<&str>) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = root.join("src/app");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(root.join("terlan.toml"), "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n").unwrap();
+    if let Some(provider) = provider {
+        fs::write(src.join("Identity.terl"), provider).unwrap();
+    }
+    fs::write(src.join("Link.terl"), source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(root)
+        .args([
+            "--cache-dir",
+            "cache",
+            "check",
+            "src/app/Link.terl",
+            "--timings",
+        ])
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    log.into_owned()
 }
 
 fn instantiation_count(log: &str, module: &str, field: &str) -> usize {
@@ -486,4 +595,63 @@ fn instantiation_count(log: &str, module: &str, field: &str) -> usize {
         .unwrap()
         .parse::<usize>()
         .unwrap()
+}
+
+#[test]
+fn embedded_interfaces_reuse_raw_providers_without_shadowing_source_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/app")).unwrap();
+    fs::create_dir_all(root.join("std/core")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/app/Probe.terl"),
+        "import std.core.Unit.\nmodule app.Probe.\npub read(): Bool -> std.core.Unit.probe().\n",
+    )
+    .unwrap();
+    let unit = root.join("std/core/Unit.terl");
+    let original = include_str!("../../../std/core/Unit.terl");
+    let edited = format!("{original}\npub probe(): Bool -> true.\n");
+    let check = |source: &str, expected: bool| {
+        fs::write(&unit, source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args([
+                "--cache-dir",
+                "cache",
+                "check",
+                "src/app/Probe.terl",
+                "--timings",
+            ])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), expected, "{log}");
+        if !expected {
+            assert!(log.contains("probe"), "{log}");
+        }
+        log.into_owned()
+    };
+    let cold = check(&edited, true);
+    let warm = check(&format!("{edited}pub extra(): Bool -> true.\n"), true);
+    check(original, false);
+    check(&edited, true);
+    let count = |log: &str, field: &str| {
+        log.lines()
+            .find(|line| line.contains("frontend.provider-cache: embedded-standard:"))
+            .and_then(|line| {
+                line.split_whitespace()
+                    .find_map(|part| part.strip_prefix(field))
+            })
+            .and_then(|n| n.parse::<usize>().ok())
+            .unwrap_or_else(|| panic!("{log}"))
+    };
+    assert!(count(&cold, "shared=") > 0, "{cold}");
+    assert!(count(&cold, "misses=") > 0, "{cold}");
+    assert_eq!(count(&warm, "misses="), 0, "{warm}");
+    assert!(count(&warm, "hits=") > 0, "{warm}");
 }

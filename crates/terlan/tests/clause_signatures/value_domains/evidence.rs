@@ -344,3 +344,301 @@ struct Value[T] { item: T }.
         "{errors}"
     );
 }
+
+fn reject_local_receiver(call: &str, body: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    reject_impure_calls(root, "", call, body);
+}
+
+fn reject_impure_calls(root: &std::path::Path, import: &str, call: &str, body: &str) {
+    let mut invalid = format!("{import}\n");
+    invalid.push_str(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+import std.vm.{Bytes, BitString, Process}.
+struct Probe[T] { item: T }.
+"#,
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = super::caller_type(i);
+        invalid.push_str(&format!(
+            "@pure\nreject{i}(item: Probe[{ty}]): Probe[{ty}] -> {call}.\n"
+        ));
+    }
+    invalid.push_str(body);
+    super::fs::write(root.join("Invalid.terls"), invalid + "\nUnit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    // A prior effect diagnostic must not turn a successfully resolved
+    // call into Dynamic during ordinary argument validation.
+    assert!(!errors.contains("error[type_mismatch]"), "{errors}");
+    for i in 0..DOMAINS.len() {
+        assert!(
+            errors.contains(&format!("function reject{i} annotated @pure must be pure")),
+            "{errors}"
+        );
+    }
+}
+
+const YIELDING_METHOD: &str = r#"
+(item: Probe[T]) observe[T](): Probe[T] -> let _p = Process.yield_now(); item.
+"#;
+
+#[test]
+fn local_receiver_effects_reject_dot_calls() {
+    reject_local_receiver("item.observe()", YIELDING_METHOD);
+}
+
+#[test]
+fn local_receiver_effects_reject_direct_calls() {
+    reject_local_receiver("observe(item)", YIELDING_METHOD);
+}
+
+#[test]
+fn local_receiver_effects_propagate_through_a_mixed_cycle() {
+    reject_local_receiver(
+        "route(item, true)",
+        r#"
+route[T](item: Probe[T], flag: Bool): Probe[T] -> item.advance(flag).
+(item: Probe[T]) advance[T](flag: Bool): Probe[T] ->
+    if {flag -> route(item, false); _ -> item.observe()}.
+(item: Probe[T]) observe[T](): Probe[T] -> let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_invalidate_forwarded_callback_proofs() {
+    reject_local_receiver(
+        "invoke(route, item)",
+        r#"
+@pure
+invoke[T](f: (Probe[T]) -> Probe[T], item: Probe[T]): Probe[T] -> f(item).
+route[T](item: Probe[T]): Probe[T] -> item.observe().
+(item: Probe[T]) observe[T](): Probe[T] -> let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_are_specific_to_the_selected_owner() {
+    super::run_domains(
+        r#"import std.vm.Process.
+struct Probe[T] { item: T }.
+struct Other[T] { item: T }.
+(item: Other[T]) observe[T](): Other[T] -> let _p = Process.yield_now(); item.
+@pure
+read[T](item: Probe[T]): T -> item.observe().item.
+(item: Probe[T]) observe[T](): Probe[T] -> item.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = read(Probe {{item: chosen}});
+    Domains.scalar{i}(answer) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn local_receiver_effects_do_not_depend_on_the_payload_layout() {
+    reject_local_receiver(
+        "item.store(item.item)",
+        r#"
+(item: Probe[T]) store[T](other: T): Probe[T] ->
+    let _p = Process.yield_now(); Probe {item: other}.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_propagate_through_a_method_calling_a_function() {
+    reject_local_receiver(
+        "item.touch()",
+        r#"
+(item: Probe[T]) touch[T](): Probe[T] -> slow(item).
+slow[T](item: Probe[T]): Probe[T] -> let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_follow_a_defaulted_free_function() {
+    reject_local_receiver(
+        "route(item)",
+        r#"
+route[T](item: Probe[T], enabled: Bool = true): Probe[T] ->
+    if {enabled -> item.observe(); _ -> item}.
+(item: Probe[T]) observe[T](): Probe[T] -> let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_follow_a_defaulted_callback_contract() {
+    reject_local_receiver(
+        "invoke(route, item)",
+        r#"
+@pure
+invoke[T](f: (Probe[T]) -> Probe[T], item: Probe[T], enabled: Bool = true): Probe[T] ->
+    if {enabled -> f(item); _ -> item}.
+route[T](item: Probe[T]): Probe[T] -> item.observe().
+(item: Probe[T]) observe[T](): Probe[T] -> let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_keep_defaulted_calls_typed_in_both_forms() {
+    super::run_domains(
+        r#"
+struct Probe[T] { item: T }.
+(item: Probe[T]) choose[T](enabled: Bool = true): Probe[T] ->
+    if {enabled -> item; _ -> item}.
+@pure
+invoke[T](f: (Probe[T]) -> Probe[T], item: Probe[T], enabled: Bool = true): Probe[T] ->
+    if {enabled -> f(item); _ -> item}.
+route[T](item: Probe[T]): Probe[T] -> choose(item).
+@pure
+read[T](item: Probe[T]): T -> invoke(route, item.choose()).item.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = read(Probe {{item: chosen}});
+    Domains.scalar{i}(answer) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn local_receiver_effects_keep_named_arguments_typed_after_an_error() {
+    reject_local_receiver(
+        "route(enabled = true, item = item)",
+        r#"
+route[T](item: Probe[T], enabled: Bool): Probe[T] ->
+    let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+#[test]
+fn local_receiver_effects_keep_skipped_defaults_typed_after_an_error() {
+    reject_local_receiver(
+        "route(item, enabled = true)",
+        r#"
+route[T](item: Probe[T], skip: Bool = false, enabled: Bool = false): Probe[T] ->
+    let _p = Process.yield_now(); item.
+"#,
+    );
+}
+
+const DEFAULT_EFFECTS: &str = r#"
+import std.vm.Process.
+module provider.Effects.
+pub touch[T](item: T, skip: Bool = false, enabled: Bool = true): T ->
+    let _p = Process.yield_now(); item.
+@pure
+pub invoke[T](f: (T) -> T, item: T, enabled: Bool = true): T -> f(item).
+@pure
+pub keep[T](item: T, enabled: Bool = true): T -> item.
+"#;
+
+fn reject_defaulted_import(import: &str, call: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    super::fs::write(root.join("src/provider/Effects.terl"), DEFAULT_EFFECTS).unwrap();
+    reject_impure_calls(
+        root,
+        &format!("import {import}."),
+        call,
+        "slow[T](item: Probe[T]): Probe[T] -> let _p = Process.yield_now(); item.",
+    );
+}
+
+#[test]
+fn imported_effects_reject_omitted_arguments() {
+    reject_defaulted_import("provider.Effects", "Effects.touch(item)");
+}
+
+#[test]
+fn imported_effects_reject_selected_defaults() {
+    reject_defaulted_import("provider.Effects.{touch}", "touch(item)");
+}
+
+#[test]
+fn imported_effects_reject_aliased_named_defaults() {
+    reject_defaulted_import(
+        "provider.Effects.{touch as apply}",
+        "apply(item, enabled = true)",
+    );
+}
+
+#[test]
+fn imported_effects_reject_a_forwarded_callback_with_defaults() {
+    reject_defaulted_import("provider.Effects", "Effects.invoke(slow, item)");
+}
+
+#[test]
+fn imported_effects_reject_named_callbacks_in_source_order() {
+    reject_defaulted_import(
+        "provider.Effects.{invoke as apply}",
+        "apply(item = item, f = slow)",
+    );
+}
+
+#[test]
+fn imported_effects_accept_pure_defaulted_calls() {
+    run_with_modules(
+        &[("Effects", DEFAULT_EFFECTS)],
+        r#"import provider.Effects.
+import provider.Effects.{keep as hold}.
+fast[T](item: T): T -> item.
+@pure
+read[T](item: T): T -> Effects.invoke(item = hold(item), f = fast).
+"#,
+        |i| {
+            format!(
+                r#"let value = if {{flag -> a; _ -> b}};
+    let answer = Effects.keep(read(hold(value)));
+    hold(Domains.scalar{i}(answer)) and answer == value"#
+            )
+        },
+    );
+}
+
+#[test]
+fn imported_effects_preserve_independent_generic_defaults() {
+    run_with_modules(
+        &[(
+            "Defaults",
+            r#"import std.collections.List.
+module provider.Defaults.
+@pure
+pub keep[T](item: T, left: List[T] = [], enabled: Bool = true, right: List[T] = []): T -> item.
+"#,
+        )],
+        r#"import provider.Defaults.
+import provider.Defaults.{keep as hold}.
+struct Box[T] { value: T }.
+(box: Box[T]) read(rest: List[T] = []): T -> box.value.
+first[T](item: T, rest: List[T] = []): T -> item.
+"#,
+        |i| {
+            format!(
+                r#"let value = if {{flag -> a; _ -> b}};
+    let answer = Defaults.keep(first(value), enabled = true);
+    let box = Box {{value: answer}};
+    let valid = hold(Domains.scalar{i}(box.read()));
+    let other = Box {{value: first(valid)}};
+    other.read() and hold(answer) == value"#
+            )
+        },
+    );
+}

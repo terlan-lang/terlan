@@ -81,37 +81,22 @@ pub(super) fn infer_syntax_local_call(
         .local_fns
         .get(&(function_name.to_string(), arg_types.len()));
     if exact_local_symbol.is_none() {
-        if let Some(symbol) =
-            local_function_symbol_accepting_call(function_name, arg_types.len(), ctx)
-        {
+        if let Some(symbol) = ctx.call_arities.defaulted(function_name, arg_types.len()) {
             let param_names = symbol
                 .params
                 .iter()
                 .map(|param| param.name.as_str())
                 .collect::<Vec<_>>();
-            if !validate_named_call_args(function_name, arg_names, &param_names, errors) {
-                return Type::Dynamic;
-            }
-            if !validate_required_defaulted_local_call_args(
+            if !validate_call_arguments(
                 function_name,
                 arg_names,
-                symbol,
+                &param_names,
+                RequiredArguments::Function(&symbol.params),
                 errors,
             ) {
                 return Type::Dynamic;
             }
-            // Omitted arguments change the call arity, not the declaration.
-            // Re-parsing an imported result name without its type environment
-            // can turn it into a free variable and select an unrelated method.
-            let checked = ctx
-                .signatures
-                .get(&(function_name.to_string(), symbol.arity))
-                .map(Vec::as_slice);
-            let scheme = match checked {
-                Some([scheme]) if !symbol.receiver_method => Some(scheme.clone()),
-                _ => local_symbol_scheme(symbol, ctx),
-            };
-            if let Some(scheme) = scheme {
+            if let Some(scheme) = local_contract(symbol, ctx) {
                 let qualified;
                 let arg_types = if symbol.receiver_method {
                     qualified = receiver_arguments(arg_types, ctx);
@@ -236,6 +221,38 @@ pub(super) fn infer_syntax_local_call(
     Type::Dynamic
 }
 
+/// Contextual expressions and delayed callbacks must agree on which
+/// declaration owns omitted parameters. Never pick an arbitrary overload.
+pub(super) fn contextual_local_call<'a>(
+    name: &str,
+    arity: usize,
+    ctx: &'a ExprInferContext<'_>,
+) -> Option<(&'a FunctionSymbol, std::borrow::Cow<'a, FunctionScheme>)> {
+    let symbol = ctx
+        .local_fns
+        .get(&(name.to_owned(), arity))
+        .or_else(|| ctx.call_arities.defaulted(name, arity))?;
+    Some((symbol, local_contract(symbol, ctx)?))
+}
+
+/// A checked signature preserves the declaring module's aliases and bounds.
+/// Only symbols without a checked scheme need reconstruction.
+fn local_contract<'a>(
+    symbol: &FunctionSymbol,
+    ctx: &'a ExprInferContext<'_>,
+) -> Option<std::borrow::Cow<'a, FunctionScheme>> {
+    use std::borrow::Cow;
+    match ctx
+        .signatures
+        .get(&(symbol.name.clone(), symbol.arity))
+        .map(Vec::as_slice)
+    {
+        Some([scheme]) if !symbol.receiver_method => Some(Cow::Borrowed(scheme)),
+        Some(_) if !symbol.receiver_method => None,
+        _ => local_symbol_scheme(symbol, ctx).map(Cow::Owned),
+    }
+}
+
 /// A qualified constructor in its own module produces the owner's full
 /// path. Normalize both sides of a direct receiver call as dot syntax does.
 fn receiver_arguments(args: &[Type], ctx: &ExprInferContext) -> Vec<Type> {
@@ -267,7 +284,7 @@ fn local_arity_error(name: &str, supplied: usize, ctx: &ExprInferContext) -> Opt
     let mut accepted = std::collections::BTreeSet::new();
     for ((candidate, _), symbol) in ctx.local_fns {
         if candidate == name && !symbol.receiver_method {
-            accepted.extend(local_function_arities(symbol));
+            accepted.extend(parameter_arities(&symbol.params));
         }
     }
     if accepted.is_empty() || accepted.contains(&supplied) {
@@ -286,80 +303,4 @@ fn local_arity_error(name: &str, supplied: usize, ctx: &ExprInferContext) -> Opt
     Some(format!(
         "wrong arity for `{name}`: expected {counts} {noun}, found {supplied}"
     ))
-}
-
-/// Selects a local function symbol that accepts a default-aware call arity.
-///
-/// Inputs:
-/// - `function_name`: source call head.
-/// - `supplied_arity`: number of arguments written at the call site.
-/// - `ctx`: expression inference context containing resolved local functions.
-///
-/// Output:
-/// - Matching local function symbol when exactly one declaration accepts the
-///   supplied arity after considering trailing default parameters.
-/// - `None` when no local function or multiple overloads match.
-///
-/// Transformation:
-/// - Computes each function's required arity from parameters without defaults
-///   and treats defaulted trailing parameters as optional for local calls.
-fn local_function_symbol_accepting_call<'a>(
-    function_name: &str,
-    supplied_arity: usize,
-    ctx: &'a ExprInferContext<'_>,
-) -> Option<&'a FunctionSymbol> {
-    let mut matches = ctx.local_fns.iter().filter_map(|((name, _arity), symbol)| {
-        (name == function_name && local_function_arities(symbol).contains(&supplied_arity))
-            .then_some(symbol)
-    });
-    let first = matches.next()?;
-    matches.next().is_none().then_some(first)
-}
-
-/// Required parameters set the lower bound. Defaults make the rest optional.
-fn local_function_arities(symbol: &FunctionSymbol) -> std::ops::RangeInclusive<usize> {
-    let required = symbol
-        .params
-        .iter()
-        .filter(|param| param.default_text.is_none())
-        .count();
-    required..=symbol.params.len()
-}
-
-/// Validates that default-aware local calls do not omit required parameters.
-///
-/// Inputs:
-/// - `function_name`: source call head for diagnostics.
-/// - `arg_names`: optional source names parallel to supplied arguments.
-/// - `symbol`: selected local function symbol.
-/// - `errors`: output diagnostics.
-///
-/// Output:
-/// - `true` when every required parameter is supplied.
-///
-/// Transformation:
-/// - Builds the set of supplied declaration slots from positional and named
-///   arguments, then rejects any missing parameter without a default value.
-fn validate_required_defaulted_local_call_args(
-    function_name: &str,
-    arg_names: &[Option<String>],
-    symbol: &FunctionSymbol,
-    errors: &mut Vec<String>,
-) -> bool {
-    let param_names = symbol
-        .params
-        .iter()
-        .map(|param| param.name.as_str())
-        .collect::<Vec<_>>();
-    let supplied = supplied_named_parameter_slots(arg_names, &param_names);
-    for (index, param) in symbol.params.iter().enumerate() {
-        if param.default_text.is_none() && !supplied.contains(&index) {
-            errors.push(format!(
-                "missing required argument `{}` for call to `{}`",
-                param.name, function_name
-            ));
-        }
-    }
-
-    errors.is_empty()
 }

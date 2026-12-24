@@ -105,6 +105,7 @@ pub(super) struct ProviderScan<'a> {
     scan: Option<terlan_source_cache::DiskSourceScan<'a>>,
     hits: usize,
     misses: usize,
+    pub(super) shared: usize,
 }
 
 impl<'a> ProviderScan<'a> {
@@ -113,6 +114,7 @@ impl<'a> ProviderScan<'a> {
             scan: cache.map(DiskSourceCache::scan),
             hits: 0,
             misses: 0,
+            shared: 0,
         }
     }
 
@@ -134,8 +136,8 @@ impl<'a> ProviderScan<'a> {
             scan.finish();
             if crate::compiler_timings::frontend_enabled() {
                 eprintln!(
-                    "terlc timing: frontend.provider-cache: {path}: hits={} misses={}",
-                    self.hits, self.misses
+                    "terlc timing: frontend.provider-cache: {path}: hits={} misses={} shared={}",
+                    self.hits, self.misses, self.shared
                 );
             }
         }

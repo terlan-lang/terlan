@@ -1,7 +1,6 @@
 use super::super::expression::{
     expression_has_effects_with_call_facts, qualified_constrained_methods, EffectfulCallFacts,
 };
-use super::super::type_system::InterfaceSignatureContext;
 use super::*;
 use crate::terlan_hir::FunctionSignature;
 
@@ -9,6 +8,7 @@ use crate::terlan_hir::FunctionSignature;
 pub(super) struct ImportedEffectFacts {
     pub(super) selected: HashSet<(String, usize)>,
     pub(super) qualified: HashSet<(String, String, usize)>,
+    pub(super) local_methods: HashSet<(String, usize)>,
     pub(super) local_callbacks: HashSet<(String, usize)>,
     pub(super) receiver_methods: HashSet<(String, usize)>,
     pub(super) trait_calls: HashSet<(String, String, usize)>,
@@ -16,22 +16,8 @@ pub(super) struct ImportedEffectFacts {
     pub(super) module_aliases: HashSet<String>,
 }
 
-/// Collects local functions whose bodies contain structural effects.
-///
-/// Inputs:
-/// - `module`: syntax-output module being typechecked.
-/// - `function_signatures`: parsed local callable parameter types.
-/// - `aliases`: visible aliases used to recognize named function types.
-/// - `templates`: local template declarations visible to function bodies.
-/// - `effectful_imported_calls`: selected imported calls without purity proof.
-///
-/// Output:
-/// - Function name/arity pairs for ordinary functions with at least one guard
-///   or body that directly performs an effect or reaches an effectful call.
-///
-/// Transformation:
-/// - Computes a fixed point over same-module calls so declaration order and
-///   recursive call components cannot hide imported or structural effects.
+/// Propagate effects through free functions and individual receiver declarations.
+/// Revisit a caller only when a callee it depended on becomes effectful.
 pub(super) fn collect_effectful_local_calls(
     module: &SyntaxModuleOutput,
     function_signatures: &HashMap<(String, usize), Vec<FunctionScheme>>,
@@ -39,106 +25,135 @@ pub(super) fn collect_effectful_local_calls(
     expr_ctx: &ExprInferContext<'_>,
     imported_effects: &ImportedEffectFacts,
     conditional_local_calls: &HashSet<(String, usize)>,
-) -> HashSet<(String, usize)> {
-    let no_effectful_locals = HashSet::new();
-    let mut effectful = module
-        .declarations
-        .iter()
-        .filter_map(|declaration| {
-            let SyntaxDeclarationPayload::Function {
-                name,
-                params,
-                clauses,
-                ..
-            } = &declaration.payload
-            else {
-                return None;
-            };
-            let identity = (name.clone(), params.len());
-            if crate::compiler::native_bindings::declaration_operation(
-                &module.module_name,
-                declaration,
-            )
-            .is_some()
-            {
-                return Some(identity);
-            }
-            let function_values =
-                function_value_param_names(params, function_signatures.get(&identity), aliases);
-            let scheme = function_signatures
-                .get(&identity)
-                .and_then(|values| values.first());
-            clauses
-                .iter()
-                .any(|clause| {
-                    clause_has_effects(
-                        clause,
-                        ClauseEffectContext {
-                            scheme,
-                            aliases,
-                            expr_ctx,
-                            effectful_local_calls: &no_effectful_locals,
-                            function_values: &function_values,
-                            imported_effects,
-                            conditional_local_calls,
-                            conditionally_pure: conditional_local_calls.contains(&identity),
-                        },
+) -> HashSet<LocalCall> {
+    use std::collections::VecDeque;
+    let mut effectful = HashSet::new();
+    let mut callers = HashMap::<LocalCall, Vec<usize>>::new();
+    let mut pending = (0..module.declarations.len()).collect::<VecDeque<_>>();
+    let mut queued = vec![true; pending.len()];
+    let dependencies = RefCell::new(HashSet::new());
+    while let Some(index) = pending.pop_front() {
+        queued[index] = false;
+        let declaration = &module.declarations[index];
+        let method_scheme;
+        let (identity, clauses, scheme, method, function_values, conditionally_pure) =
+            match &declaration.payload {
+                SyntaxDeclarationPayload::Function {
+                    name,
+                    params,
+                    clauses,
+                    ..
+                } => {
+                    let key = (name.clone(), params.len());
+                    let schemes = function_signatures.get(&key);
+                    let conditional = conditional_local_calls.contains(&key);
+                    (
+                        LocalCall::Function(key),
+                        clauses,
+                        schemes.and_then(|items| items.first()),
+                        None,
+                        function_value_param_names(params, schemes, aliases),
+                        conditional,
                     )
-                })
-                .then_some(identity)
-        })
-        .collect::<HashSet<_>>();
-
-    loop {
-        let mut changed = false;
-        for declaration in &module.declarations {
-            let SyntaxDeclarationPayload::Function {
-                name,
-                params,
-                clauses,
-                ..
-            } = &declaration.payload
-            else {
-                continue;
+                }
+                SyntaxDeclarationPayload::Method {
+                    name,
+                    params,
+                    clauses,
+                    ..
+                } => {
+                    let Some(method) = expr_ctx
+                        .receiver_methods
+                        .get(&(name.clone(), params.len()))
+                        .and_then(|methods| {
+                            methods.iter().find(|m| m.local_declaration == Some(index))
+                        })
+                    else {
+                        continue;
+                    };
+                    let mut full = method.scheme.clone();
+                    full.params.insert(0, method.receiver_type.clone());
+                    let names = std::iter::once(&method.receiver_name).chain(&method.param_names);
+                    let callbacks = names
+                        .zip(&full.params)
+                        .filter(|(_, ty)| {
+                            matches!(
+                                expand_type_aliases(ty, aliases),
+                                Type::Function { .. } | Type::Callable { .. }
+                            )
+                        })
+                        .map(|(name, _)| name.clone())
+                        .collect();
+                    method_scheme = full;
+                    (
+                        LocalCall::Method(index),
+                        clauses,
+                        Some(&method_scheme),
+                        Some(method),
+                        callbacks,
+                        method.pure,
+                    )
+                }
+                _ => continue,
             };
-            let identity = (name.clone(), params.len());
-            if effectful.contains(&identity) {
-                continue;
-            }
-            let function_values =
-                function_value_param_names(params, function_signatures.get(&identity), aliases);
-            let scheme = function_signatures
-                .get(&identity)
-                .and_then(|values| values.first());
-            if clauses.iter().any(|clause| {
+        if effectful.contains(&identity) {
+            continue;
+        }
+        dependencies.borrow_mut().clear();
+        let native = crate::compiler::native_bindings::declaration_operation(
+            &module.module_name,
+            declaration,
+        )
+        .is_some();
+        let found = native
+            || clauses.iter().any(|clause| {
                 clause_has_effects(
                     clause,
                     ClauseEffectContext {
                         scheme,
+                        method,
                         aliases,
                         expr_ctx,
                         effectful_local_calls: &effectful,
+                        dependencies: &dependencies,
                         function_values: &function_values,
                         imported_effects,
                         conditional_local_calls,
-                        conditionally_pure: conditional_local_calls.contains(&identity),
+                        conditionally_pure,
                     },
                 )
-            }) {
-                changed |= effectful.insert(identity);
+            });
+        // Only a newly effectful callee can invalidate an earlier proof.
+        // Re-evaluate the exact callers, since a callback or overload can
+        // change resolution and introduce different dependencies.
+        if found {
+            if let Some(waiting) = callers.remove(&identity) {
+                for caller in waiting {
+                    if !queued[caller] {
+                        pending.push_back(caller);
+                        queued[caller] = true;
+                    }
+                }
+            }
+            effectful.insert(identity);
+        } else {
+            for callee in dependencies.borrow_mut().drain() {
+                if callee != identity {
+                    callers.entry(callee).or_default().push(index);
+                }
             }
         }
-        if !changed {
-            return effectful;
-        }
     }
+    effectful
 }
 
 struct ClauseEffectContext<'a, 'ctx> {
     scheme: Option<&'a FunctionScheme>,
+    method: Option<&'a ReceiverMethodDispatchSignature>,
+    dependencies: &'a RefCell<HashSet<LocalCall>>,
     aliases: &'a HashMap<String, TypeAlias>,
     expr_ctx: &'a ExprInferContext<'ctx>,
-    effectful_local_calls: &'a HashSet<(String, usize)>,
+    effectful_local_calls: &'a HashSet<LocalCall>,
     function_values: &'a HashSet<String>,
     imported_effects: &'a ImportedEffectFacts,
     conditional_local_calls: &'a HashSet<(String, usize)>,
@@ -151,6 +166,8 @@ fn clause_has_effects(
 ) -> bool {
     let ClauseEffectContext {
         scheme,
+        method,
+        dependencies,
         aliases,
         expr_ctx,
         effectful_local_calls,
@@ -164,6 +181,7 @@ fn clause_has_effects(
         conditional_local_calls,
         imported_effects,
     );
+    facts.dependencies = Some(dependencies);
     if conditionally_pure {
         facts.conditional_function_values = Some(function_values);
     } else {
@@ -187,15 +205,22 @@ fn clause_has_effects(
         local_expr_ctx.current_type_parameters = &parameters;
         let mut locals = HashMap::new();
         let mut subst = HashMap::new();
-        for (pattern, parameter) in clause.patterns.iter().zip(instantiated.params.iter()) {
-            let _ = check_syntax_pattern(
-                pattern,
-                &expand_type_aliases(parameter, aliases),
-                aliases,
-                Some(expr_ctx),
-                &mut locals,
-                &mut subst,
-            );
+        if let Some(method) = method {
+            let names = std::iter::once(&method.receiver_name).chain(&method.param_names);
+            for (name, ty) in names.zip(&instantiated.params) {
+                locals.insert(name.clone(), expand_type_aliases(ty, aliases));
+            }
+        } else {
+            for (pattern, parameter) in clause.patterns.iter().zip(instantiated.params.iter()) {
+                let _ = check_syntax_pattern(
+                    pattern,
+                    &expand_type_aliases(parameter, aliases),
+                    aliases,
+                    Some(expr_ctx),
+                    &mut locals,
+                    &mut subst,
+                );
+            }
         }
         if let Some(guard) = clause.guard.as_ref() {
             collect_call_resolutions(
@@ -246,7 +271,7 @@ fn function_value_param_names(
 }
 
 pub(super) fn effectful_call_facts<'a>(
-    local: &'a HashSet<(String, usize)>,
+    local: &'a HashSet<LocalCall>,
     conditional_local: &'a HashSet<(String, usize)>,
     imported: &'a ImportedEffectFacts,
 ) -> EffectfulCallFacts<'a> {
@@ -258,6 +283,7 @@ pub(super) fn effectful_call_facts<'a>(
         imported: Some(&imported.selected),
         qualified: Some(&imported.qualified),
         imported_receiver: Some(&imported.receiver_methods),
+        local_methods: Some(&imported.local_methods),
         local_receiver_callbacks: Some(&imported.local_callbacks),
         trait_qualified: Some(&imported.trait_calls),
         trait_receiver: Some(&imported.trait_receiver_calls),
@@ -314,27 +340,20 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         .collect::<HashMap<_, _>>();
     // Resolve each provider's aliases in its own namespace. A callback can
     // be named, and a container of callbacks is not itself callable.
-    let mut parsers = HashMap::new();
-    let mut needs_proof = |module: &str, signatures: &[FunctionSignature]| {
-        signatures.iter().any(|signature| {
-            if !signature.public {
-                return false;
-            }
-            if !signature.pure {
-                return true;
-            }
-            if signature.params.is_empty() {
-                return false;
-            }
-            let Some(interface) = expr_ctx.interface_map.get(module) else {
-                return true;
-            };
-            parsers
-                .entry(interface.module.as_str())
-                .or_insert_with(|| InterfaceSignatureContext::new(interface, expr_ctx.aliases))
-                .parse(signature)
-                .is_none_or(|scheme| has_callback(&scheme, expr_ctx.aliases))
-        })
+    let needs_proof = |interface: &ModuleInterface, signature: &FunctionSignature| {
+        if !signature.public {
+            return false;
+        }
+        if !signature.pure {
+            return true;
+        }
+        if signature.params.is_empty() {
+            return false;
+        }
+        expr_ctx
+            .contracts
+            .scheme(interface, signature)
+            .is_none_or(|scheme| has_callback(&scheme, expr_ctx.aliases))
     };
     let mut selected = HashSet::new();
     for (local_name, targets) in &expr_ctx.function_imports.by_name {
@@ -342,9 +361,12 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
             let Some(interface) = expr_ctx.interface_map.get(&target.module) else {
                 continue;
             };
-            for ((function_name, arity), signatures) in &interface.function_overloads {
-                if function_name == &target.function && needs_proof(&target.module, signatures) {
-                    selected.insert((local_name.clone(), *arity));
+            for signature in expr_ctx.contracts.public(interface, &target.function, None) {
+                if needs_proof(interface, signature) {
+                    selected.extend(
+                        parameter_arities(&signature.params)
+                            .map(|arity| (local_name.clone(), arity)),
+                    );
                 }
             }
             if constrained
@@ -368,9 +390,22 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         let Some(interface) = expr_ctx.interface_map.get(resolved_module) else {
             continue;
         };
-        for ((function_name, arity), signatures) in &interface.function_overloads {
-            if needs_proof(resolved_module, signatures) {
-                qualified.insert((module_alias.clone(), function_name.clone(), *arity));
+        // The export key is the callable name, including for interfaces
+        // that provide a single declaration without an overload table.
+        let names = interface
+            .function_overloads
+            .keys()
+            .chain(interface.functions.keys())
+            .map(|(name, _)| name)
+            .collect::<HashSet<_>>();
+        for name in names {
+            for signature in expr_ctx.contracts.public(interface, name, None) {
+                if needs_proof(interface, signature) {
+                    qualified.extend(
+                        parameter_arities(&signature.params)
+                            .map(|arity| (module_alias.clone(), name.clone(), arity)),
+                    );
+                }
             }
         }
         if let Some(methods) = constrained.get(resolved_module.as_str()) {
@@ -382,23 +417,29 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         }
     }
 
+    let mut local_methods = HashSet::new();
     let mut local_callbacks = HashSet::new();
     let mut receiver_methods = HashSet::new();
     for ((name, _), candidates) in expr_ctx.receiver_methods {
         for candidate in candidates {
             let callback = has_callback(&candidate.scheme, expr_ctx.aliases);
-            let targets = match candidate.imported_from {
-                Some(_) if !candidate.pure || callback => &mut receiver_methods,
-                None if callback => &mut local_callbacks,
-                _ => continue,
-            };
+            if candidate.imported_from.is_some() && candidate.pure && !callback {
+                continue;
+            }
             let required = candidate
                 .param_defaults
                 .iter()
                 .filter(|value| value.is_none())
                 .count();
             for arity in required..=candidate.scheme.params.len() {
-                targets.insert((name.clone(), arity));
+                if candidate.imported_from.is_some() {
+                    receiver_methods.insert((name.clone(), arity));
+                } else {
+                    local_methods.insert((name.clone(), arity + 1));
+                    if callback {
+                        local_callbacks.insert((name.clone(), arity));
+                    }
+                }
             }
         }
     }
@@ -441,6 +482,7 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
         selected,
         qualified,
         receiver_methods,
+        local_methods,
         local_callbacks,
         trait_calls,
         trait_receiver_calls,

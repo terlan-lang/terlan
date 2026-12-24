@@ -84,7 +84,8 @@ pub(super) fn infer_syntax_remote_call(
             };
         }
         let candidate_signatures =
-            interface_function_signatures(interface, function_name, arg_types.len());
+            ctx.contracts
+                .public(interface, function_name, Some(arg_types.len()));
         let contextual_args = contextualize_imported_call_literals(
             arguments,
             &candidate_signatures,
@@ -282,7 +283,7 @@ pub(super) fn contextualize_imported_call_literals(
         let schemes = schemes.get_or_init(|| {
             candidates
                 .iter()
-                .map(|signature| parse_interface_signature(signature, interface, ctx.aliases))
+                .map(|signature| ctx.contracts.scheme(interface, signature))
                 .collect::<Vec<_>>()
         });
         let all_params = |check: &mut dyn FnMut(&FunctionScheme, &Type) -> bool| {

@@ -14,6 +14,44 @@ use super::{
     FunctionScheme, InterfaceSignatureContext, QualifiedTypeName, Type, TypeAlias,
 };
 
+/// One immutable interface graph, indexed by provider, exported name,
+/// declared arity and overload position. Only provider schemes are shared.
+/// Method aliases, defaults, origins and dispatch still belong to each use.
+type SchemeSlot = std::sync::OnceLock<Option<FunctionScheme>>;
+type Overloads = HashMap<(String, usize), Vec<SchemeSlot>>;
+pub(super) struct ReceiverTemplates(HashMap<String, std::sync::OnceLock<Overloads>>);
+
+impl ReceiverTemplates {
+    pub(super) fn new(interfaces: &HashMap<String, crate::terlan_hir::ModuleInterface>) -> Self {
+        Self(
+            interfaces
+                .keys()
+                .map(|name| (name.clone(), Default::default()))
+                .collect(),
+        )
+    }
+
+    fn provider(&self, interface: &crate::terlan_hir::ModuleInterface) -> Option<&Overloads> {
+        Some(self.0.get(&interface.module)?.get_or_init(|| {
+            interface
+                .function_overloads
+                .iter()
+                .filter(|(_, group)| {
+                    group
+                        .iter()
+                        .any(|signature| signature.public && signature.receiver_method)
+                })
+                .map(|(key, group)| {
+                    (
+                        key.clone(),
+                        group.iter().map(|_| SchemeSlot::new()).collect(),
+                    )
+                })
+                .collect()
+        }))
+    }
+}
+
 /// Receiver-method candidate used by expression dispatch.
 ///
 /// Inputs:
@@ -28,6 +66,8 @@ use super::{
 ///   `value.method(args...)` type inference.
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodDispatchSignature {
+    /// Index in the checked module. Inherited methods retain the defining body.
+    pub(super) local_declaration: Option<usize>,
     pub(super) origin: Option<std::sync::Arc<ReceiverOrigin>>,
     pub(super) imported_from: Option<String>,
     pub(super) source_name: Option<String>,
@@ -143,6 +183,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures_with_imports(
     imported_type_names: &HashMap<String, QualifiedTypeName>,
     imported_type_aliases: &HashMap<String, TypeAlias>,
     local_aliases: &HashMap<String, TypeAlias>,
+    templates: Option<&ReceiverTemplates>,
 ) -> HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>> {
     let mut methods = collect_syntax_receiver_method_dispatch_signatures(
         module,
@@ -155,6 +196,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures_with_imports(
         module,
         resolved,
         imported_type_aliases,
+        templates,
         &mut methods,
     );
     extend_receiver_method_dispatch_with_imported_struct_includes(
@@ -187,6 +229,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     global_aliases: &HashMap<String, TypeAlias>,
+    templates: Option<&ReceiverTemplates>,
     methods: &mut HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
 ) {
     let global_alias_names = std::cell::OnceCell::new();
@@ -248,12 +291,19 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                 .as_ref()
                 .filter(|_| source_imports.contains(&interface.module));
             let parser = std::cell::OnceCell::new();
+            let provider = templates.and_then(|cache| cache.provider(interface));
             interface
                 .function_overloads
-                .values()
-                .flat_map(|group| group.iter().enumerate())
-                .filter(|(_, signature)| signature.public)
-                .filter_map(move |(position, signature)| {
+                .iter()
+                .flat_map(move |(key, group)| {
+                    let slots = provider.and_then(|index| index.get(key));
+                    group
+                        .iter()
+                        .enumerate()
+                        .map(move |(i, s)| (i, s, slots.and_then(|slots| slots.get(i))))
+                })
+                .filter(|(_, signature, _)| signature.public)
+                .filter_map(move |(position, signature, slot)| {
                     let (name, overload) = if signature.receiver_method {
                         (signature.name.clone(), None)
                     } else {
@@ -268,20 +318,26 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                             Some((usize::MAX - 1, signature.name.clone())),
                         )
                     };
-                    let scheme = parser
-                        .get_or_init(|| {
-                            InterfaceSignatureContext::with_global_alias_names(
-                                interface,
-                                global_aliases,
-                                global_alias_names
-                                    .get_or_init(|| {
-                                        super::unique_global_alias_short_names(global_aliases)
-                                    })
-                                    .iter()
-                                    .cloned(),
-                            )
-                        })
-                        .parse(signature)?;
+                    let parse = || {
+                        parser
+                            .get_or_init(|| {
+                                InterfaceSignatureContext::with_global_alias_names(
+                                    interface,
+                                    global_aliases,
+                                    global_alias_names
+                                        .get_or_init(|| {
+                                            super::unique_global_alias_short_names(global_aliases)
+                                        })
+                                        .iter()
+                                        .cloned(),
+                                )
+                            })
+                            .parse(signature)
+                    };
+                    let scheme = match slot {
+                        Some(slot) => slot.get_or_init(parse).clone(),
+                        None => parse(),
+                    }?;
                     let mut params = scheme.params;
                     if params.is_empty() {
                         return None;
@@ -290,6 +346,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                     Some((
                         (name, params.len()),
                         ReceiverMethodDispatchSignature {
+                            local_declaration: None,
                             origin: ReceiverOrigin::capture(|| ReceiverOrigin::Imported {
                                 module: interface.module.clone(),
                                 key: (signature.name.clone(), signature.params.len()),
@@ -440,7 +497,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
     let mut methods: HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>> =
         HashMap::new();
 
-    for declaration in &module.declarations {
+    for (index, declaration) in module.declarations.iter().enumerate() {
         let SyntaxDeclarationPayload::Method {
             receiver,
             name,
@@ -471,6 +528,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
             continue;
         };
 
+        signature.local_declaration = Some(index);
         signature.origin = ReceiverOrigin::capture(|| ReceiverOrigin::Local {
             name: name.clone(),
             span: declaration.span.into(),
@@ -547,6 +605,7 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                     Some((
                         (signature.name.clone(), params.len()),
                         ReceiverMethodDispatchSignature {
+                            local_declaration: None,
                             origin: ReceiverOrigin::capture(|| ReceiverOrigin::Imported {
                                 module: interface.module.clone(),
                                 key: (signature.name.clone(), signature.params.len()),
@@ -762,6 +821,7 @@ fn receiver_method_dispatch_signature(
         .map(|param| param.default.clone().map(std::sync::Arc::new))
         .collect::<Vec<_>>();
     Some(ReceiverMethodDispatchSignature {
+        local_declaration: None,
         origin: None,
         imported_from: None,
         source_name: None,

@@ -11,7 +11,7 @@ mod local;
 mod macro_call;
 mod purity;
 pub(super) use purity::{
-    imported_call_is_pure, local_direct_receiver_is_pure, receiver_call_is_pure,
+    imported_call_is_pure, local_direct_receiver_resolution, receiver_resolution,
 };
 mod receiver;
 mod remote;
@@ -248,7 +248,7 @@ fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
 /// - Argument types in source order, or no inputs after a failed inference.
 ///
 /// Transformation:
-/// - For ordinary local calls with a known exact signature, supplies each
+/// - For local calls with one known signature, supplies each
 ///   argument's expected parameter type to contextual expressions such as
 ///   `Module.member` function values. All other calls use ordinary expression
 ///   inference.
@@ -260,7 +260,7 @@ fn infer_syntax_call_arg_types(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Vec<Type>> {
-    let expected_arg_types = exact_local_call_expected_arg_types(expr, ctx, subst);
+    let expected_arg_types = local_call_expected_arg_types(expr, ctx, subst);
     let mut failed = false;
     let inputs = expr
         .children
@@ -287,25 +287,8 @@ fn infer_syntax_call_arg_types(
     (!failed).then_some(inputs)
 }
 
-/// Builds positional expected argument types for an exact local function call.
-///
-/// Inputs:
-/// - `expr`: syntax-output call expression.
-/// - `ctx`: expression inference context containing local function signatures.
-/// - `subst`: active substitution table used when instantiating generic
-///   function schemes.
-///
-/// Output:
-/// - Expected source-argument types when the call head is a direct local
-///   function and the supplied arity exactly matches a known declaration.
-/// - `None` for remote calls, receiver calls, constructors, imports, or calls
-///   whose local signature is not exact.
-///
-/// Transformation:
-/// - Parses the local function scheme, instantiates generic variables, and
-///   maps named arguments back to declaration slots without changing source
-///   argument order.
-fn exact_local_call_expected_arg_types(
+/// Map declaration slots back to written arguments, skipping omitted defaults.
+fn local_call_expected_arg_types(
     expr: &SyntaxExprOutput,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -315,41 +298,21 @@ fn exact_local_call_expected_arg_types(
     }
     let function_name = syntax_callee_name(expr)?;
     let supplied_arity = expr.children.len().saturating_sub(1);
-    let symbol = ctx
-        .local_fns
-        .get(&(function_name.to_string(), supplied_arity))?;
-    let scheme = parse_symbol_scheme(symbol)?;
+    let (symbol, scheme) = contextual_local_call(function_name, supplied_arity, ctx)?;
     let instantiated = ctx.instantiate_function(&scheme, next_function_type_var(&[], subst));
-    let param_names = symbol
+    let names = symbol
         .params
         .iter()
         .map(|param| param.name.as_str())
         .collect::<Vec<_>>();
-
-    let mut next_positional = 0;
-    Some(
-        expr.arg_names
-            .iter()
-            .map(|arg_name| {
-                let slot = if let Some(arg_name) = arg_name {
-                    param_names.iter().position(|param| param == arg_name)
-                } else {
-                    while next_positional < param_names.len()
-                        && expr
-                            .arg_names
-                            .iter()
-                            .any(|name| name.as_deref() == Some(param_names[next_positional]))
-                    {
-                        next_positional += 1;
-                    }
-                    let slot = (next_positional < param_names.len()).then_some(next_positional);
-                    next_positional += 1;
-                    slot
-                }?;
-                instantiated.params.get(slot).cloned()
-            })
-            .collect(),
-    )
+    let slots = argument_slots(supplied_arity, &expr.arg_names, &names)?;
+    let mut expected = vec![None; supplied_arity];
+    for (slot, parameter) in slots.into_iter().zip(instantiated.params) {
+        if let Some(index) = slot {
+            expected[index] = Some(parameter);
+        }
+    }
+    Some(expected)
 }
 
 /// Use the expected type to resolve record fields, literals and overloaded

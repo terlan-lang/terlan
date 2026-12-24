@@ -46,6 +46,14 @@ pub(super) fn interface_function_signatures<'a>(
     function_name: &str,
     arity: usize,
 ) -> Vec<&'a FunctionSignature> {
+    public_function_signatures(interface, function_name, Some(arity))
+}
+
+pub(super) fn public_function_signatures<'a>(
+    interface: &'a ModuleInterface,
+    function_name: &str,
+    arity: Option<usize>,
+) -> Vec<&'a FunctionSignature> {
     let overloads = interface
         .function_overloads
         .iter()
@@ -67,24 +75,20 @@ pub(super) fn interface_function_signatures<'a>(
         .collect()
 }
 
-/// Checks whether an imported function signature accepts a supplied arity.
-///
-/// Inputs:
-/// - `signature`: imported function signature.
-/// - `arity`: source call argument count.
-///
-/// Output:
-/// - `true` when `arity` is between required and full parameter count.
-///
-/// Transformation:
-/// - Computes required parameters from per-parameter default metadata.
-fn imported_signature_accepts_arity(signature: &FunctionSignature, arity: usize) -> bool {
-    let required = signature
-        .params
+/// Calls can omit any defaulted slot. Name validation determines which
+/// slots were supplied once a declaration has been selected.
+pub(super) fn parameter_arities(
+    params: &[crate::terlan_hir::ParamSignature],
+) -> std::ops::RangeInclusive<usize> {
+    let required = params
         .iter()
         .filter(|param| param.default_text.is_none())
         .count();
-    signature.public && arity >= required && arity <= signature.params.len()
+    required..=params.len()
+}
+
+fn imported_signature_accepts_arity(signature: &FunctionSignature, arity: Option<usize>) -> bool {
+    signature.public && arity.is_none_or(|n| parameter_arities(&signature.params).contains(&n))
 }
 
 /// Keep name lookup for values separate from lookup of an applied function.

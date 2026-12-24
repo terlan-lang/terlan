@@ -152,7 +152,7 @@ pub(super) fn infer_interface_call<'interface>(
     for signature in
         interface_function_signatures(interface, function, types_in_parameter_order.len())
     {
-        let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
             continue;
         };
         let names = signature
@@ -295,7 +295,7 @@ fn tuple_pack_argument(
     let signature = interface
         .functions
         .get(&(binding.name.clone(), binding.arity))?;
-    let scheme = parse_interface_signature(signature, interface, ctx.aliases)?;
+    let scheme = ctx.contracts.scheme(interface, signature)?;
     let [prefix_parameter, _] = scheme.params.as_slice() else {
         return None;
     };

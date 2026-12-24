@@ -398,3 +398,30 @@ fn callback_dependency_distinguishes_declared_dynamic_from_pending() {
     );
     assert!(!error.contains("native_ir."), "{error}");
 }
+
+#[test]
+fn callback_dependency_uses_the_declaration_with_an_omitted_default() {
+    check_calls(
+        "chain[P: Read[V], V, S, R](g: (S) -> R, f: (V) -> S, p: P, enabled: Bool = true): R -> g(f(p.read())).",
+        "chain((next) -> next.item, (v) -> Parcel(v), Parcel(selected))",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_uses_a_direct_receiver_with_an_omitted_default() {
+    check_calls(
+        "struct Link[T] { item: T }.\n(p: Link[V]) chain[V, S, R](g: (S) -> R, f: (V) -> S, enabled: Bool = true): R -> g(f(p.item)).",
+        "chain(Link {item: selected}, (next) -> next.item, (v) -> Parcel(v))",
+        true,
+    );
+}
+
+#[test]
+fn callback_dependency_uses_a_dot_receiver_with_an_omitted_default() {
+    check_calls(
+        "struct Link[T] { item: T }.\n(p: Link[V]) chain[V, S, R](g: (S) -> R, f: (V) -> S, enabled: Bool = true): R -> g(f(p.item)).",
+        "Link {item: selected}.chain((next) -> next.item, (v) -> Parcel(v))",
+        true,
+    );
+}

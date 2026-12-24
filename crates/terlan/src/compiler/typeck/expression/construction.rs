@@ -1,5 +1,4 @@
 use super::*;
-use crate::terlan_hir::FunctionSignature;
 
 mod generic_struct;
 pub(super) use generic_struct::{contextual_field_types, infer_generic_struct_construction};
@@ -571,7 +570,7 @@ fn infer_imported_module_member_value(
     if let Some(atom) = values::exported_singleton_atom(interface, member, ctx.aliases) {
         return Some(Type::LiteralAtom(atom));
     }
-    let signatures = unique_public_member_signatures(interface, member);
+    let signatures = ctx.contracts.public(interface, member, None);
     let [signature] = signatures.as_slice() else {
         if signatures.is_empty() {
             errors.push(format!(
@@ -587,7 +586,7 @@ fn infer_imported_module_member_value(
         return Some(Type::Dynamic);
     };
 
-    let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+    let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
         errors.push(format!(
             "cannot parse imported function signature {}.{} / {}",
             resolved_module,
@@ -616,10 +615,13 @@ pub(super) fn contextual_module_member(
         return false;
     };
     let signatures =
-        unique_public_member_signatures(interface, expr.text.as_deref().unwrap_or_default());
+        ctx.contracts
+            .public(interface, expr.text.as_deref().unwrap_or_default(), None);
     match signatures.as_slice() {
         [] => false,
-        [signature] => parse_interface_signature(signature, interface, ctx.aliases)
+        [signature] => ctx
+            .contracts
+            .scheme(interface, signature)
             .is_some_and(|scheme| !scheme.bounds.is_empty()),
         _ => true,
     }
@@ -670,7 +672,7 @@ pub(super) fn infer_contextual_function_value(
             ));
             return Some(Type::Dynamic);
         };
-        let signatures = unique_public_member_signatures(interface, member);
+        let signatures = ctx.contracts.public(interface, member, None);
         if signatures.is_empty() {
             errors.push(format!(
                 "module `{resolved_module}` has no exported function `{member}`"
@@ -679,14 +681,14 @@ pub(super) fn infer_contextual_function_value(
         }
         let mut schemes = Vec::with_capacity(signatures.len());
         for signature in signatures {
-            let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+            let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
                 errors.push(format!(
                     "cannot parse imported function signature {resolved_module}.{member} / {}",
                     signature.params.len()
                 ));
                 return Some(Type::Dynamic);
             };
-            schemes.push(scheme);
+            schemes.push(scheme.into_owned());
         }
         (
             format!("module-member function value `{module_alias}.{member}`"),
@@ -771,43 +773,6 @@ pub(super) fn module_receiver<'a, 'b>(
         return None;
     }
     Some((name, module))
-}
-
-/// Returns public interface signatures for one member reference.
-///
-/// Inputs:
-/// - `interface`: provider module interface.
-/// - `member`: requested function/member name.
-///
-/// Output:
-/// - Public overload signatures when present; otherwise public compatibility
-///   signatures for the same name.
-///
-/// Transformation:
-/// - Mirrors imported call precedence by preferring overload metadata over the
-///   compatibility function map, while leaving ambiguity resolution to the
-///   caller.
-pub(super) fn unique_public_member_signatures<'a>(
-    interface: &'a ModuleInterface,
-    member: &str,
-) -> Vec<&'a FunctionSignature> {
-    let overloads = interface
-        .function_overloads
-        .iter()
-        .filter(|((name, _), _)| name == member)
-        .flat_map(|(_, signatures)| signatures.iter())
-        .filter(|signature| signature.public)
-        .collect::<Vec<_>>();
-    if !overloads.is_empty() {
-        return overloads;
-    }
-
-    interface
-        .functions
-        .iter()
-        .filter(|((name, _), signature)| name == member && signature.public)
-        .map(|(_, signature)| signature)
-        .collect()
 }
 
 /// Infers an HTML/template instantiation expression.

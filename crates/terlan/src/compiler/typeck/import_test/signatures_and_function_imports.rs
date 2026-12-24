@@ -156,8 +156,13 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         local_valued_unions: &HashMap::new(),
         sql_verifier: None,
         database_schema: None,
+        call_arities: &Default::default(),
         local_fns: &empty_fns,
         signatures: &empty_signatures,
+        contracts: &crate::compiler::typeck::imported_contracts::Contracts::new(
+            &interfaces,
+            &global_aliases,
+        ),
         interface_map: &interfaces,
         module_aliases: &empty_module_aliases,
         file_imports: &empty_file_imports,

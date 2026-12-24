@@ -6,7 +6,6 @@ mod bound_dispatch;
 mod defaults;
 pub(super) use defaults::{
     receiver_candidates_for_arity, receiver_method_candidates_accepting_call,
-    validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
 pub(in crate::compiler::typeck::expression) use bound_dispatch::infer_current_bound_receiver_call;
@@ -194,14 +193,13 @@ pub(super) fn infer_syntax_receiver_method_call(
             .map(String::as_str)
             .collect::<Vec<_>>();
         let mut argument_errors = Vec::new();
-        if !validate_named_call_args(method, &expr.arg_names, &param_names, &mut argument_errors)
-            || !validate_required_defaulted_receiver_call_args(
-                method,
-                &expr.arg_names,
-                candidate,
-                &mut argument_errors,
-            )
-        {
+        if !validate_call_arguments(
+            method,
+            &expr.arg_names,
+            &param_names,
+            RequiredArguments::Receiver(candidate),
+            &mut argument_errors,
+        ) {
             if !has_overloads {
                 errors.extend(argument_errors);
                 return Some(Type::Dynamic);

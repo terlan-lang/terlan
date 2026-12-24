@@ -143,7 +143,8 @@ fn infer_one_selected_imported_function_call(
             .map_err(Into::into);
     }
     let candidate_signatures =
-        interface_function_signatures(interface, &target.function, arg_types.len());
+        ctx.contracts
+            .public(interface, &target.function, Some(arg_types.len()));
     let contextual_args = contextualize_imported_call_literals(
         arguments,
         &candidate_signatures,
@@ -242,20 +243,17 @@ pub(super) fn complete_defaulted_imported_call_args_for_any_signature(
             .map(|param| param.name.as_str())
             .collect::<Vec<_>>();
         let mut candidate_errors = Vec::new();
-        if !validate_named_call_args(display_name, arg_names, &param_names, &mut candidate_errors) {
-            last_errors = candidate_errors;
-            continue;
-        }
-        if !validate_required_defaulted_imported_call_args(
+        if !validate_call_arguments(
             display_name,
             arg_names,
-            signature,
+            &param_names,
+            RequiredArguments::Function(&signature.params),
             &mut candidate_errors,
         ) {
             last_errors = candidate_errors;
             continue;
         }
-        let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
+        let Some(scheme) = ctx.contracts.scheme(interface, signature) else {
             last_errors = vec![format!(
                 "cannot parse imported function signature {} / {}",
                 display_name,
@@ -275,42 +273,4 @@ pub(super) fn complete_defaulted_imported_call_args_for_any_signature(
 
     errors.extend(last_errors);
     None
-}
-
-/// Validates required imported function parameters for default-aware calls.
-///
-/// Inputs:
-/// - `display_name`: call-site function name used in diagnostics.
-/// - `arg_names`: optional source names parallel to supplied arguments.
-/// - `signature`: imported function signature.
-/// - `errors`: output diagnostics.
-///
-/// Output:
-/// - `true` when every required parameter is supplied.
-///
-/// Transformation:
-/// - Computes supplied declaration slots and rejects any non-defaulted
-///   parameter missing from the call site.
-fn validate_required_defaulted_imported_call_args(
-    display_name: &str,
-    arg_names: &[Option<String>],
-    signature: &FunctionSignature,
-    errors: &mut Vec<String>,
-) -> bool {
-    let param_names = signature
-        .params
-        .iter()
-        .map(|param| param.name.as_str())
-        .collect::<Vec<_>>();
-    let supplied = supplied_named_parameter_slots(arg_names, &param_names);
-    for (index, parameter) in signature.params.iter().enumerate() {
-        if parameter.default_text.is_none() && !supplied.contains(&index) {
-            errors.push(format!(
-                "missing required argument `{}` for call to `{}`",
-                parameter.name, display_name
-            ));
-        }
-    }
-
-    errors.is_empty()
 }

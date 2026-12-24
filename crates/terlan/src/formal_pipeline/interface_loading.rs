@@ -16,8 +16,8 @@ use super::interface_graph::evidence;
 use super::EMBEDDED_STD_INTERFACES;
 #[path = "interface_loading/linked.rs"]
 mod linked;
-use linked::ProviderScan;
 pub(crate) use linked::{FrontierInputs, LinkInterfaces};
+use linked::{ProviderScan, RawProvider};
 
 /// Loads the complete inventory for release-interface regression fixtures.
 #[cfg(test)]
@@ -151,10 +151,20 @@ pub(super) fn load_reachable_sources(
             {
                 return Some(summary);
             }
-            if let Some(provider) = linked
+            // Ordinary modules derive their identity from their declaration.
+            // Retain the actual path and bytes for graph invalidation, even when
+            // the shipped file exactly matches its embedded counterpart.
+            let shared = linked
                 .as_deref()
                 .and_then(|session| session.raw_provider(path, source))
-            {
+                .or_else(|| {
+                    let entry = embedded_providers().get(module_name.as_str())?;
+                    if !path.ends_with(".terl") || source != entry.source {
+                        return None;
+                    }
+                    entry.load(&mut scan)
+                });
+            if let Some(provider) = shared {
                 if provider.interface.module != module_name {
                     return None;
                 }
@@ -183,9 +193,7 @@ pub(super) fn load_reachable_sources(
             .and_then(|(path, text)| load(&path.to_string_lossy(), text));
         let from_disk = shipped.is_some();
         let parsed = shipped.or_else(|| {
-            let entry = EMBEDDED_STD_INTERFACES
-                .iter()
-                .find(|entry| entry.module == module_name && !entry.namespace)?;
+            let entry = embedded_providers().get(module_name.as_str())?;
             load(&format!("{}.terl", entry.module), entry.source)
         });
         if let Some(inputs) = inputs.as_deref_mut() {
@@ -221,16 +229,16 @@ pub(super) fn load_reachable_sources(
 /// methods are type capabilities, so their provider interfaces must be
 /// available even when source does not import the trait name.
 fn receiver_capability_modules(scan: &mut ProviderScan<'_>) -> BTreeSet<String> {
-    EMBEDDED_STD_INTERFACES
-        .iter()
-        .filter(|entry| !entry.namespace && entry.source.contains("pub impl "))
+    embedded_providers()
+        .values()
+        .filter(|entry| entry.source.contains("pub impl "))
         .filter_map(|entry| {
-            let (module, interface) = cached_embedded_std_interface(entry, scan)?;
+            let interface = &entry.load(scan)?.interface;
             interface
                 .trait_conformances
                 .iter()
                 .any(|conformance| conformance.public && !conformance.is_negative)
-                .then_some(module)
+                .then(|| interface.module.clone())
         })
         .collect()
 }
@@ -267,37 +275,81 @@ fn load_adjacent_and_cached_interfaces(
     interfaces
 }
 
-/// Loads every compiler-embedded stdlib summary once per compiler process.
+/// The immutable compiler inventory bounds this cache. External files never
+/// populate it. In particular, included fields still depend on the caller's graph.
+struct EmbeddedProvider {
+    module: &'static str,
+    source: &'static str,
+    raw: OnceLock<Option<RawProvider>>,
+}
+
+impl EmbeddedProvider {
+    fn load(&self, scan: &mut ProviderScan<'_>) -> Option<&RawProvider> {
+        if self.raw.get().is_some() {
+            scan.shared += 1;
+        }
+        self.raw
+            .get_or_init(|| scan.load(&format!("{}.terl", self.module), self.source))
+            .as_ref()
+    }
+}
+
+fn embedded_providers() -> &'static BTreeMap<&'static str, EmbeddedProvider> {
+    static PROVIDERS: OnceLock<BTreeMap<&str, EmbeddedProvider>> = OnceLock::new();
+    PROVIDERS.get_or_init(|| {
+        EMBEDDED_STD_INTERFACES
+            .iter()
+            .filter(|entry| !entry.namespace)
+            .map(|entry| {
+                (
+                    entry.module,
+                    EmbeddedProvider {
+                        module: entry.module,
+                        source: entry.source,
+                        raw: OnceLock::new(),
+                    },
+                )
+            })
+            .collect()
+    })
+}
+
+/// Expand the embedded graph separately. Only inherited interfaces need a
+/// second copy. Caller-supplied declarations always take precedence.
 pub(crate) fn load_embedded_std_interfaces(
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
 ) {
-    static EMBEDDED_INTERFACES: OnceLock<HashMap<String, ModuleInterface>> = OnceLock::new();
-    let embedded = EMBEDDED_INTERFACES.get_or_init(|| {
-        let sources = EMBEDDED_STD_INTERFACES
-            .iter()
-            .filter(|entry| !entry.namespace)
-            .filter_map(|entry| {
-                let syntax = super::source_artifacts::parse(
-                    cache,
-                    &format!("{}.terl", entry.module),
-                    entry.source,
-                )
-                .ok()?;
-                Some((syntax.module_name.clone(), syntax))
-            })
-            .collect::<BTreeMap<_, _>>();
-        let mut interfaces = sources
-            .iter()
-            .map(|(name, syntax)| (name.clone(), syntax_module_output_to_interface(syntax)))
-            .collect::<HashMap<_, _>>();
-        expand_source_interface_includes(&sources, &mut interfaces);
-        interfaces
+    static INHERITED: OnceLock<HashMap<String, ModuleInterface>> = OnceLock::new();
+    let inherited = INHERITED.get_or_init(|| {
+        let mut scan = ProviderScan::new(cache);
+        let mut sources = BTreeMap::new();
+        let mut graph = HashMap::new();
+        for entry in embedded_providers().values() {
+            let Some(provider) = entry.load(&mut scan) else {
+                continue;
+            };
+            if let Some(syntax) = &provider.includes {
+                sources.insert(provider.interface.module.clone(), syntax.clone());
+            }
+            graph.insert(
+                provider.interface.module.clone(),
+                provider.interface.clone(),
+            );
+        }
+        scan.finish("embedded-standard");
+        expand_source_interface_includes(&sources, &mut graph);
+        graph.retain(|name, _| sources.contains_key(name));
+        graph
     });
-    for (module_name, interface) in embedded {
+    for entry in embedded_providers().values() {
+        let Some(provider) = entry.raw.get().and_then(Option::as_ref) else {
+            continue;
+        };
+        let name = &provider.interface.module;
         interfaces
-            .entry(module_name.clone())
-            .or_insert_with(|| interface.clone());
+            .entry(name.clone())
+            .or_insert_with(|| inherited.get(name).unwrap_or(&provider.interface).clone());
     }
 }
 
@@ -336,17 +388,6 @@ pub(super) fn expand_source_interface_includes(
             break;
         }
     }
-}
-
-/// Uses the same content-keyed, synchronized parsing as file-backed interfaces.
-fn cached_embedded_std_interface(
-    entry: &'static super::embedded_interfaces::EmbeddedStdInterface,
-    scan: &mut ProviderScan<'_>,
-) -> Option<(String, ModuleInterface)> {
-    let interface = scan
-        .load(&format!("{}.terl", entry.module), entry.source)?
-        .interface;
-    Some((interface.module.clone(), interface))
 }
 
 #[cfg(test)]

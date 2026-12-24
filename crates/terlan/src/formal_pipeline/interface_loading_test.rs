@@ -186,8 +186,11 @@ fn embedded_catalog_has_valid_complete_dependency_closure() {
         if entry.namespace {
             continue;
         }
-        let (name, interface) = cached_embedded_std_interface(entry, &mut ProviderScan::new(None))
-            .unwrap_or_else(|| panic!("invalid embedded interface {}", entry.module));
+        let interface = &embedded_providers()[entry.module]
+            .load(&mut ProviderScan::new(None))
+            .unwrap_or_else(|| panic!("invalid embedded interface {}", entry.module))
+            .interface;
+        let name = &interface.module;
         assert_eq!(name, entry.module);
         // Bare names in constructor bodies are source-local aliases, not
         // catalog identities. Qualified references must resolve to providers.
