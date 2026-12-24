@@ -48,11 +48,10 @@ pub(super) fn rewrite(
     let mut callbacks = Vec::new();
     let mut evidence = Some(HashMap::new());
     for (i, (arg, param)) in args.iter_mut().zip(params).enumerate() {
-        if matches!(param, CoreType::Arrow { .. })
-            && matches!(
-                arg,
-                CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. } | CoreExpr::Var(_)
-            )
+        if matches!(
+            arg,
+            CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. } | CoreExpr::Var(_)
+        ) && matches!(invocation(param).as_ref(), CoreType::Arrow { .. })
         {
             callbacks.push(i);
             continue;
@@ -69,7 +68,8 @@ pub(super) fn rewrite(
     for i in callbacks {
         let arg = &mut args[i];
         let domains = evidence.as_ref().and_then(|values| {
-            let CoreType::Arrow { params, .. } = &params[i] else {
+            let arrow = invocation(&params[i]);
+            let CoreType::Arrow { params, .. } = arrow.as_ref() else {
                 return None;
             };
             let domains = params

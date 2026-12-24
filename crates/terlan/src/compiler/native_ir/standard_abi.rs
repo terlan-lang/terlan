@@ -1,6 +1,48 @@
 //! Physical representations belong to specific standard declarations.
 //! Bare constructors also occur in compiler-generated intrinsic signatures.
 
+use crate::terlan_typeck::{CoreTupleTypeElem, CoreType};
+
+/// Early overload inference and final storage must agree on callback arity.
+/// Only a qualified standard Callable has a checked effect row. The row
+/// constrains admission and never becomes a runtime argument.
+pub(super) fn callable_arrow(constructor: &str, args: &[CoreType]) -> Option<CoreType> {
+    match (constructor, args) {
+        (
+            crate::terlan_hir::CALLABLE_MODULE | crate::terlan_hir::CALLABLE_TYPE_PATH,
+            [domain, result, _effects],
+        ) => {
+            let params = match domain {
+                CoreType::Tuple(items) => items
+                    .iter()
+                    .map(|item| match item {
+                        CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                            ty.clone()
+                        }
+                    })
+                    .collect(),
+                CoreType::Named(name) if CoreType::is_unit_name(name) => Vec::new(),
+                ty => vec![ty.clone()],
+            };
+            Some(CoreType::Arrow {
+                params,
+                return_type: Box::new(result.clone()),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Keep source contracts intact when inspecting a callable before alias expansion.
+pub(super) fn invocation(ty: &CoreType) -> std::borrow::Cow<'_, CoreType> {
+    if let CoreType::Apply { constructor, args } = ty {
+        if let Some(arrow) = callable_arrow(constructor, args) {
+            return std::borrow::Cow::Owned(arrow);
+        }
+    }
+    std::borrow::Cow::Borrowed(ty)
+}
+
 /// Recognize the standard byte buffer across intrinsic and imported signatures.
 pub(super) fn bytes(name: &str) -> bool {
     matches!(

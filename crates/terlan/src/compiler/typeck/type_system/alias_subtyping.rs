@@ -191,9 +191,10 @@ fn is_subtype_with_aliases_uncached(
     }
 }
 
-fn effect_row_is_subset(actual: &Type, admitted: &Type) -> bool {
+pub(super) fn effect_row_is_subset(actual: &Type, admitted: &Type) -> bool {
     use crate::terlan_typeck::types::effect_members;
     actual == admitted
+        || crate::terlan_typeck::types::is_empty_effect_row(actual)
         || effect_members(actual)
             .zip(effect_members(admitted))
             .is_some_and(|(required, allowed)| {

@@ -165,6 +165,10 @@ fn bounded_destinations_select_the_same_implementations_as_direct_casts() {
 }
 
 fn check_diagnostic(target: &str, annotation: &str, diagnostic: &str) {
+    check_rejected_expression(target, annotation, diagnostic, "original as {target}");
+}
+
+fn check_rejected_expression(target: &str, annotation: &str, diagnostic: &str, cast: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     super::write_provider(root);
@@ -185,7 +189,12 @@ import std.core.Unit.
     );
     for i in 0..super::DOMAINS.len() {
         let ty = caller_type(i);
-        source.push_str(&format!("{annotation}reject{i}(original: Input[{ty}]): {target}[{ty}] -> original as {target}[{ty}].\n"));
+        let expression = cast
+            .replace("{target}", &format!("{target}[{ty}]"))
+            .replace("{ty}", ty);
+        source.push_str(&format!(
+            "{annotation}reject{i}(original: Input[{ty}]): {target}[{ty}] -> {expression}.\n"
+        ));
     }
     super::fs::write(root.join("Conversion.terls"), source + "Unit.\n").unwrap();
     let errors = super::run(root, &["check", "Conversion.terls"], false);
@@ -417,5 +426,35 @@ fn direct_projection_from_a_generic_literal_keeps_the_operand() {
         IMPORT,
         "struct Boxed[T] { inner: Input[T] }.",
         "Boxed {inner: original}.inner.convert()",
+    );
+}
+
+#[test]
+fn erased_source_cannot_borrow_the_original_conversion() {
+    check_rejected_expression(
+        "Output",
+        "",
+        "requires trait-backed conversion",
+        "(original as Dynamic) as {target}",
+    );
+}
+
+#[test]
+fn term_source_cannot_borrow_the_original_conversion() {
+    check_rejected_expression(
+        "Output",
+        "",
+        "requires trait-backed conversion",
+        "(original as Term) as {target}",
+    );
+}
+
+#[test]
+fn same_layout_source_cannot_borrow_another_implementation() {
+    check_rejected_expression(
+        "Output",
+        "",
+        "requires trait-backed conversion",
+        "Other {item: original.item, visited: false} as {target}",
     );
 }

@@ -337,6 +337,7 @@ impl NativeModule {
         transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores)?;
         timings.mark("generated-alias-expansion");
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
+        super::dynamic_return::propagate_scalar_returns(&mut normalized_cores);
         timings.mark("pre-specialization");
         let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
         // Monomorphization must observe typed constructor patterns before

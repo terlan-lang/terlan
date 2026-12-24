@@ -1,5 +1,6 @@
 //! Typed overload identity normalization before NativeIR admission.
 
+use super::super::standard_abi::invocation;
 use super::super::NativeIrResult;
 use super::super::QualifiedFunctionIdentity as OverloadKey;
 use super::*;
@@ -315,7 +316,7 @@ fn rewrite_expr(
             if let Some(CoreType::Arrow {
                 params,
                 return_type,
-            }) = environment.get(function)
+            }) = environment.get(function).map(invocation).as_deref()
             {
                 if params.len() == args.len() {
                     return Ok(Some((**return_type).clone()));

@@ -370,6 +370,19 @@ pub(in crate::compiler::native_ir) fn visible_results(
     visible
 }
 
+/// A named callback can forward an already boxed result through several
+/// modules. Specialization needs that storage evidence before cloning a
+/// consumer. Only accept the exact witness for the declared open domain.
+pub(in crate::compiler::native_ir) fn propagate_scalar_returns(cores: &mut [CoreModule]) {
+    resolve_returns(cores, ReturnPhase::BeforeSpecialization);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReturnPhase {
+    BeforeSpecialization,
+    Final,
+}
+
 /// Closes the normalized application's result without modifying checked source.
 ///
 /// Run after call and case normalization. Function lowering already uses this
@@ -380,37 +393,39 @@ pub(in crate::compiler::native_ir) fn visible_results(
 /// Each successful step closes a previously unresolved boundary, so the
 /// fixed point terminates even when unresolved dynamic calls form a cycle.
 pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [CoreModule]) {
-    loop {
-        if !cores
-            .iter()
-            .flat_map(|core| &core.functions)
-            .any(|function| {
-                function.core_return_type.as_ref().is_some_and(open_result)
-                    && super::inferred_dynamic_return_type(function).is_none()
-            })
-        {
-            break;
-        }
+    resolve_returns(cores, ReturnPhase::Final);
+}
+
+fn resolve_returns(cores: &mut [CoreModule], phase: ReturnPhase) {
+    // Number already has a closed tagged ABI. A literal body may have a
+    // narrower scalar tag, but consumers and escaping references still
+    // require the declared result even when the producer has no direct calls.
+    let unresolved = |ty: &CoreType| open_result(ty) && *ty != CoreType::Number;
+    let pending = |function: &CoreFunction| {
+        function.core_return_type.as_ref().is_some_and(unresolved)
+            && (phase == ReturnPhase::Final || function.generic_params.is_empty())
+            && super::inferred_dynamic_return_type(function).is_none()
+    };
+    while cores.iter().flat_map(|core| &core.functions).any(pending) {
         let results = callable_results(cores, |function| {
-            super::inferred_dynamic_return_type(function)
-                .or_else(|| function.core_return_type.clone())
-                .filter(|ty| !open_result(ty))
+            if phase == ReturnPhase::BeforeSpecialization {
+                function
+                    .core_return_type
+                    .clone()
+                    .filter(super::is_scalar_storage)
+            } else {
+                super::inferred_dynamic_return_type(function)
+                    .or_else(|| function.core_return_type.clone())
+                    .filter(|ty| !unresolved(ty))
+            }
         });
         let mut changed = false;
         for core in cores.iter_mut() {
-            if !core.functions.iter().any(|function| {
-                function.core_return_type.as_ref().is_some_and(open_result)
-                    && super::inferred_dynamic_return_type(function).is_none()
-            }) {
+            if !core.functions.iter().any(pending) {
                 continue;
             }
             let visible = visible_results(core, &results);
-            for function in &mut core.functions {
-                if !function.core_return_type.as_ref().is_some_and(open_result)
-                    || super::inferred_dynamic_return_type(function).is_some()
-                {
-                    continue;
-                }
+            for function in core.functions.iter_mut().filter(|f| pending(f)) {
                 let [clause] = function.clauses.as_mut_slice() else {
                     continue;
                 };
@@ -429,12 +444,17 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
                     .collect();
                 let Some(result) =
                     super::super::structured_case::core_expr_type(body, &variables, &visible)
-                        .filter(|ty| !open_result(ty))
+                        .filter(|ty| !unresolved(ty))
                 else {
                     continue;
                 };
-                if matches!(function.core_return_type, Some(CoreType::Number))
-                    && !matches!(result, CoreType::Int | CoreType::Float)
+                if phase == ReturnPhase::BeforeSpecialization
+                    && function
+                        .core_return_type
+                        .as_ref()
+                        .and_then(super::scalar_storage)
+                        .as_ref()
+                        != Some(&result)
                 {
                     continue;
                 }

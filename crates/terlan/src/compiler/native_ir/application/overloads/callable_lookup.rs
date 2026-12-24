@@ -196,7 +196,8 @@ pub(super) fn retain_callback_types(
         if actual.is_some() {
             continue;
         }
-        let CoreType::Arrow { params, .. } = expected else {
+        let arrow = invocation(expected);
+        let CoreType::Arrow { params, .. } = arrow.as_ref() else {
             continue;
         };
         let signature = match arg {
@@ -247,13 +248,14 @@ pub(super) fn resolve_call_result(
         let Some(candidates) = groups.get(&(module.clone(), function.clone(), *arity)) else {
             continue;
         };
-        let CoreType::Arrow { params, .. } = specialize_callable_result(
+        let specialized = specialize_callable_result(
             &signature.parameters,
             expected,
             &signature.generic_params,
             type_args,
             types,
-        ) else {
+        );
+        let CoreType::Arrow { params, .. } = invocation(&specialized).into_owned() else {
             continue;
         };
         if params.len() != *arity {

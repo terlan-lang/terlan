@@ -231,6 +231,13 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
                 expected.contract_text()
             )
         })?;
+    // The checked Unit singleton and its literal share storage. An Atom
+    // slot must still receive the interned atom, including the spelling "unit".
+    if expected_native == NativeType::Unit
+        && matches!(value, CoreExpr::Atom(name) if name == "unit")
+    {
+        return Ok(Some(NativeExpr::Unit));
+    }
     let Some(actual) =
         infer_native_type_with_constructors(value, param_types, function_types, constructors)
     else {

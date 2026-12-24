@@ -82,8 +82,8 @@ pub(super) use fields::{
 };
 mod numbers;
 pub(super) use application::{
-    callable_results, close_application_returns, declared_parameters, specialize_open_inputs,
-    visible_results,
+    callable_results, close_application_returns, declared_parameters, propagate_scalar_returns,
+    specialize_open_inputs, visible_results,
 };
 pub(super) use numbers::{lower_numbers, mixed_number_result};
 

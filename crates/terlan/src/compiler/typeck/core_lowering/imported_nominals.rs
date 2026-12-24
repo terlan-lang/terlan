@@ -252,6 +252,32 @@ fn expand_singletons(
     singletons: &HashMap<String, CoreType>,
     parameters: &[String],
 ) {
+    // Capture source arity before singleton aliases and tuple-valued
+    // arguments acquire their storage shapes. Unit means no inputs, but
+    // {Unit}, Atom["unit"] and a type variable are each one input.
+    if let CoreType::Apply { constructor, args } = ty {
+        if let (
+            crate::terlan_hir::CALLABLE_MODULE | crate::terlan_hir::CALLABLE_TYPE_PATH,
+            [domain, _, _],
+        ) = (constructor.as_str(), args.as_mut_slice())
+        {
+            match domain {
+                CoreType::Tuple(_) => {}
+                CoreType::Named(name)
+                    if CoreType::is_unit_name(name)
+                        && !parameters
+                            .iter()
+                            .any(|p| normalize_type_param_name(p) == *name) =>
+                {
+                    *domain = CoreType::Tuple(Vec::new());
+                }
+                ty => {
+                    let arg = std::mem::replace(ty, CoreType::Tuple(Vec::new()));
+                    *ty = CoreType::Tuple(vec![CoreTupleTypeElem::Type(arg)]);
+                }
+            }
+        }
+    }
     match ty {
         CoreType::Named(name) => {
             if !parameters

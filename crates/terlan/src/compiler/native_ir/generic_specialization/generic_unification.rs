@@ -31,6 +31,22 @@ pub(in crate::compiler::native_ir) fn unify(
     if template.contains_deferred() || concrete.contains_deferred() {
         return Err("unresolved intrinsic result cannot determine a generic argument".into());
     }
+    // Before storage resolution, a checked callback parameter may still
+    // be Callable while its value is already an arrow, even inside a tuple.
+    // Keep both rows when comparing two declared Callable applications.
+    match (template, concrete) {
+        (CoreType::Apply { constructor, args }, CoreType::Arrow { .. }) => {
+            if let Some(arrow) = super::super::standard_abi::callable_arrow(constructor, args) {
+                return unify(&arrow, concrete, generic_params, substitution);
+            }
+        }
+        (CoreType::Arrow { .. }, CoreType::Apply { constructor, args }) => {
+            if let Some(arrow) = super::super::standard_abi::callable_arrow(constructor, args) {
+                return unify(template, &arrow, generic_params, substitution);
+            }
+        }
+        _ => {}
+    }
     // Imported standard String identities and the primitive have the same
     // representation. Normalize before recording generic substitutions so
     // later arguments cannot disagree solely because they crossed an interface.

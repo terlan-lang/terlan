@@ -612,6 +612,13 @@ fn unify_callable_parts(
     let empty_b = crate::terlan_typeck::types::empty_effect_row();
     let effects_a = effects_a.unwrap_or(&empty_a);
     let effects_b = effects_b.unwrap_or(&empty_b);
+    // Callable inference observes the same effect inclusion as a closed
+    // signature. A row variable still needs the actual row as evidence.
+    if !matches!(effects_a, Type::Var(_))
+        && alias_subtyping::effect_row_is_subset(effects_b, effects_a)
+    {
+        return Ok(());
+    }
     unify(effects_a, effects_b, subst)
 }
 

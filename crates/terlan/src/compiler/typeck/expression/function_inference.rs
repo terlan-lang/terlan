@@ -658,17 +658,27 @@ pub(super) fn check_argument(
     if is_subtype_with_aliases(&actual_substituted, &expected_substituted, ctx.aliases) {
         return Ok(());
     }
-    if let Err(message) = unify(expected, actual, subst) {
+    // A failed structural match may already have bound a variable in
+    // an earlier field or callback input. Retry the expanded contracts
+    // from the original evidence, never from that partial substitution.
+    let mut trial = subst.clone();
+    if let Err(message) = unify(expected, actual, &mut trial) {
         let expected_expanded = expand_type_aliases(&expected_substituted, ctx.aliases);
         let actual_expanded = expand_type_aliases(&actual_substituted, ctx.aliases);
+        trial.clone_from(subst);
         if !is_subtype_with_aliases(&actual_expanded, &expected_expanded, ctx.aliases)
-            && unify(&expected_expanded, &actual_expanded, subst).is_err()
-            && !infer_intersection_argument(&expected_expanded, &actual_expanded, ctx, subst)?
+            && unify(&expected_expanded, &actual_expanded, &mut trial).is_err()
         {
-            return Err(message);
+            trial.clone_from(subst);
+            if !infer_intersection_argument(&expected_expanded, &actual_expanded, ctx, &mut trial)?
+            {
+                return Err(message);
+            }
         }
     }
-    check_parameter_independence(ctx.rigid_type_parameters, subst)
+    check_parameter_independence(ctx.rigid_type_parameters, &trial)?;
+    *subst = trial;
+    Ok(())
 }
 
 fn infer_intersection_argument(

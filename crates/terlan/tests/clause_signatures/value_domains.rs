@@ -895,3 +895,6 @@ mod services;
 
 #[path = "value_domains/conversions.rs"]
 mod conversions;
+
+#[path = "value_domains/applied.rs"]
+mod applied;

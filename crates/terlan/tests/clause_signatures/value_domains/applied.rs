@@ -1,0 +1,443 @@
+//! Exercise applied parameters and callable domains through provider interfaces.
+use super::{caller_type, run_with_modules};
+
+const HIGHER: &str = r#"module provider.Higher.
+pub struct Pair[K, V] { key: K, value: V }.
+pub struct Box[T] { value: T }.
+pub box_item[T](v: T): Box[T] -> Box {value: v}.
+pub entry[K, V](k: K, v: V): Pair[K, V] -> Pair {key: k, value: v}.
+pub keep[F[_], T](item: F[T]): F[T] -> item.
+pub nested[F[_], G[_], T](item: F[G[T]]): F[G[T]] -> item.
+pub pick[F[_], T](flag: Bool, x: F[T], y: F[T]): F[T] ->
+    if {flag -> x; _ -> y}.
+"#;
+
+fn check(provider: &str, imports: &str, body: &str) {
+    run_with_modules(
+        &[("Higher", provider)],
+        &format!(
+            r#"import provider.Higher.{{{imports}}}.
+import std.core.Option.{{Option, Some, None}}.
+import std.core.Result.{{Result, Ok, Err}}.
+import std.vm.{{Bytes, BitString}}.
+"#
+        ),
+        |i| {
+            let body = body
+                .replace('$', caller_type(i))
+                .replace('#', &i.to_string());
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    {body};
+    Domains.scalar{i}(answer) and answer == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn keep_preserves_fixed_arguments() {
+    check(
+        HIGHER,
+        "keep, entry",
+        r#"let pair = keep(entry("left", chosen));
+    assert(pair.key == "left");
+    let answer = pair.value"#,
+    );
+}
+
+#[test]
+fn keep_preserves_a_list_constructor() {
+    check(
+        HIGHER,
+        "keep",
+        r#"let items = keep([chosen]);
+    assert(Domains.items#(items) and items == [chosen]);
+    let answer = chosen"#,
+    );
+}
+
+#[test]
+fn nested_preserves_both_constructors() {
+    check(
+        HIGHER,
+        "nested, entry, box_item",
+        r#"let pair = nested(entry(true, box_item(chosen)));
+    assert(pair.key);
+    let answer = pair.value.value"#,
+    );
+}
+
+#[test]
+fn repeated_constructor_preserves_selected_value() {
+    check(
+        HIGHER,
+        "pick, entry",
+        r#"let pair = pick(flag, entry(true, a), entry(false, b));
+    assert(pair.key == flag);
+    let answer = pair.value"#,
+    );
+}
+
+#[test]
+fn higher_kinded_binder_shadows_standard_callable() {
+    check(
+        &format!("{HIGHER}pub identity[Callable[_], T](x: Callable[T]): Callable[T] -> x.\n"),
+        "identity, box_item",
+        "let answer = identity(box_item(chosen)).value",
+    );
+}
+
+const CALLS: &str = r#"import std.core.Unit.{Unit as Marker}.
+module provider.Higher.
+pub apply[T](f: Callable[{T}, T, EmptyEffects], x: T): T -> f(x).
+pub empty[T](f: Callable[Marker, T, EmptyEffects]): T -> f().
+pub single[T](f: Callable[{Unit}, T, EmptyEffects], value: Unit): T -> f(value).
+pub pair[T](f: Callable[{T, T}, T, EmptyEffects], x: T, y: T): T -> f(x, y).
+pub boxed[T](f: Callable[{{T, T}}, T, EmptyEffects], x: T, y: T): T -> f({x, y}).
+"#;
+
+#[test]
+fn unary_callable_preserves_the_domain() {
+    check(CALLS, "apply", "let answer = apply((x: $) -> x, chosen)");
+}
+
+#[test]
+fn empty_callable_captures_its_result() {
+    check(CALLS, "empty", "let answer = empty(() -> chosen)");
+}
+
+#[test]
+fn unit_argument_is_distinct_from_an_empty_domain() {
+    check(
+        CALLS,
+        "single",
+        "let answer = single((_marker: Unit) -> chosen, Unit)",
+    );
+}
+
+#[test]
+fn two_arguments_are_distinct_from_a_boxed_pair() {
+    check(
+        CALLS,
+        "pair",
+        "let answer = pair((x: $, y: $) -> if {flag -> x; _ -> y}, a, b)",
+    );
+}
+
+#[test]
+fn one_tuple_argument_preserves_the_product() {
+    check(
+        CALLS,
+        "boxed",
+        "let answer = boxed((p: {$, $}) -> let {x, y} = p; if {flag -> x; _ -> y}, a, b)",
+    );
+}
+
+#[test]
+fn unary_arrow_preserves_the_domain() {
+    check(
+        "module provider.Higher.\npub apply[T](f: (T) -> T, x: T): T -> f(x).\n",
+        "apply",
+        "let answer = apply((x: $) -> x, chosen)",
+    );
+}
+
+#[test]
+fn unary_callable_value_first() {
+    check("module provider.Higher.\npub apply[T](x: T, f: Callable[{T}, T, EmptyEffects]): T -> f(x).\n", "apply", "let answer = apply(chosen, (x: $) -> x)");
+}
+
+#[test]
+fn empty_arrow_captures_its_result() {
+    check(
+        "module provider.Higher.\npub empty[T](f: () -> T): T -> f().\n",
+        "empty",
+        "let answer = empty(() -> chosen)",
+    );
+}
+
+#[test]
+fn empty_callable_captures_an_explicit_result() {
+    check(CALLS, "empty", "let answer = empty[$](() -> chosen)");
+}
+
+#[test]
+fn explicit_arrow_input_resolves_imported_aliases() {
+    check(
+        "module provider.Higher.\npub apply[T](f: (T) -> T, x: T): T -> f(x).\n",
+        "apply",
+        "let answer = apply[$]((x: $) -> x, chosen)",
+    );
+}
+
+#[test]
+fn unary_arrow_value_first() {
+    check(
+        "module provider.Higher.\npub apply[T](x: T, f: (T) -> T): T -> f(x).\n",
+        "apply",
+        "let answer = apply(chosen, (x: $) -> x)",
+    );
+}
+
+#[test]
+fn named_nullary_callback_binds_the_result() {
+    check(
+        CALLS,
+        "empty",
+        "let answer = if {flag -> empty(Domains.left#); _ -> empty(Domains.right#)}",
+    );
+}
+
+#[test]
+fn inferred_callback_inputs_use_later_arguments() {
+    check(CALLS, "apply", "let answer = apply((x) -> x, chosen)");
+}
+
+#[test]
+fn returned_callable_preserves_the_invocation_domain() {
+    check("module provider.Higher.\npub relay[T](x: T): Callable[{T}, T, EmptyEffects] -> (y: T) -> y.\n", "relay", "let f = relay(a); let answer = f(chosen)");
+}
+
+#[test]
+fn boxed_callable_infers_the_result() {
+    check("module provider.Higher.\npub relay[T](v: {Callable[Unit, T, EmptyEffects], Bool}): T -> let {f, ok} = v; f().\n", "relay", "let answer = relay({() -> chosen, flag})");
+}
+
+fn reject(declarations: &str, expression: &str, diagnostic: &str) {
+    reject_input(declarations, "$", expression, diagnostic);
+}
+
+fn reject_input(declarations: &str, input: &str, expression: &str, diagnostic: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = format!(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.collections.List.
+import std.core.Option.{{Option}}.
+import std.core.Result.{{Result}}.
+import std.vm.{{Bytes, BitString}}.
+{declarations}
+"#
+    );
+    for i in 0..super::DOMAINS.len() {
+        let ty = caller_type(i);
+        let expression = expression.replace('$', ty).replace('#', &i.to_string());
+        let input = input.replace('$', ty);
+        source.push_str(&format!("bad{i}(x: {input}): {ty} -> {expression}.\n"));
+    }
+    super::fs::write(root.join("Rejected.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Rejected.terls"], false);
+    assert_eq!(
+        errors.matches(diagnostic).count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn reject_different_constructor_heads() {
+    reject(
+        r#"struct Box[T] { value: T }.
+struct Cell[T] { value: T }.
+keep[F[_], T](a: F[T], b: F[T]): F[T] -> a."#,
+        "keep(Box {value: x}, Cell {value: x}).value",
+        "error[type_mismatch]",
+    );
+}
+
+#[test]
+fn reject_mismatched_fixed_arguments() {
+    reject(
+        r#"struct Pair[K, V] { key: K, value: V }.
+keep[F[_], T](a: F[T], b: F[T]): F[T] -> a."#,
+        r#"keep(Pair {key: true, value: x}, Pair {key: "left", value: x}).value"#,
+        "error[type_mismatch]",
+    );
+}
+
+#[test]
+fn reject_empty_as_unary() {
+    reject(
+        "apply[T](f: Callable[{Unit}, T, EmptyEffects]): T -> f(Unit).",
+        "apply[$](() -> x)",
+        "arity mismatch",
+    );
+}
+
+#[test]
+fn reject_shadowed_empty_effects_in_a_pure_position() {
+    reject_input(
+        r#"opaque type EmptyEffects.
+apply[T](f: () -> T): T -> f()."#,
+        "Callable[Unit, $, EmptyEffects]",
+        "apply[$](x)",
+        "error[type_mismatch]",
+    );
+}
+
+#[test]
+fn reject_distinct_effect_rows_in_an_applied_callback() {
+    reject_input(
+        r#"opaque type Read.
+opaque type Write.
+apply[T](f: Callable[Unit, T, Effects[Read]]): T -> f()."#,
+        "Callable[Unit, $, Effects[Write]]",
+        "apply[$](x)",
+        "error[type_mismatch]",
+    );
+}
+
+#[test]
+fn reject_two_arguments_as_one_product() {
+    reject_input(
+        "apply[T](f: Callable[{{T, T}}, T, EmptyEffects], x: T): T -> f({x, x}).",
+        "Callable[{$, $}, $, EmptyEffects]",
+        "apply[$](x, Domains.left#())",
+        "arity mismatch",
+    );
+}
+
+#[test]
+fn pure_callback_fits_a_larger_effect_row() {
+    check(
+        "module provider.Higher.\npub opaque type Read.\npub apply[T](f: Callable[Unit, T, Effects[Read]]): T -> f().\n",
+        "apply",
+        "let answer = apply(() -> chosen)",
+    );
+}
+
+const ROWS: &str = r#"module provider.Higher.
+pub opaque type Read.
+pub opaque type Write.
+consume[T](f: Callable[Unit, T, Effects[Read, Write]]): T -> f().
+pub relay[T](f: Callable[Unit, T, Effects[Read]]): T -> consume(f).
+"#;
+
+#[test]
+fn explicit_pure_callback_fits_a_larger_effect_row() {
+    check(ROWS, "relay", "let answer = relay[$](() -> chosen)");
+}
+
+#[test]
+fn inferred_callback_can_forward_a_subset_of_effects() {
+    check(ROWS, "relay", "let answer = relay(() -> chosen)");
+}
+
+#[test]
+fn reject_larger_effect_set_before_invocation() {
+    reject_input(
+        r#"opaque type Read.
+opaque type Write.
+apply[T](f: Callable[Unit, T, Effects[Read]]): T -> f()."#,
+        "Callable[Unit, $, Effects[Read, Write]]",
+        "apply(x)",
+        "error[type_mismatch]",
+    );
+}
+
+#[test]
+fn explicit_pure_callback_can_supply_an_effectful_parameter() {
+    check(
+        "module provider.Higher.\npub opaque type Read.\npub apply[T](f: Callable[Unit, T, Effects[Read]]): T -> f().\n",
+        "apply",
+        "let answer = apply[$](() -> chosen)",
+    );
+}
+
+#[test]
+fn standard_unit_denotes_no_inputs_before_alias_expansion() {
+    check("module provider.Higher.\npub empty[T](f: Callable[std.core.Unit, T, EmptyEffects]): T -> f().\n",
+    "empty", "let answer = empty(() -> chosen)");
+}
+
+#[test]
+fn singleton_atom_is_a_value_domain_even_when_unit_shaped() {
+    check(
+        r#"module provider.Higher.
+pub single[T](f: Callable[Atom["unit"], T, EmptyEffects]): T -> f(Atom["unit"]).
+"#,
+        "single",
+        r#"let answer = single((_v: Atom["unit"]) -> chosen)"#,
+    );
+}
+
+#[test]
+fn generic_scalar_domain_remains_unary_for_unit_and_tuples() {
+    check("module provider.Higher.\npub apply[T](x: T, f: Callable[T, T, EmptyEffects]): T -> f(x).\n",
+    "apply", "let answer = apply(chosen, (v: $) -> v)");
+}
+
+#[test]
+fn qualified_unit_alias_keeps_one_input_inside_a_product() {
+    check(
+        r#"import std.core.Unit.{Unit as Marker}.
+module provider.Higher.
+pub single[T](f: Callable[{Marker}, T, EmptyEffects]): T -> f(Unit).
+"#,
+        "single",
+        "let answer = single((_v: Unit) -> chosen)",
+    );
+}
+
+#[test]
+fn direct_reference_with_an_explicit_domain() {
+    check(
+        CALLS,
+        "empty",
+        "let answer = if {flag -> empty[$](Domains.left#); _ -> empty[$](Domains.right#)}",
+    );
+}
+
+#[test]
+fn escaping_reference_retains_the_provider_result() {
+    check(
+        "module provider.Higher.\npub retain[T](f: () -> T): () -> T -> f.\n",
+        "retain",
+        "let f = if {flag -> retain(Domains.left#); _ -> retain(Domains.right#)}; let answer = f()",
+    );
+}
+
+#[test]
+fn literal_unit_in_a_product_supplies_one_argument() {
+    check(
+        r#"module provider.Higher.
+pub single[T](f: Callable[{Unit}, T, EmptyEffects]): T -> f(Atom["unit"]).
+"#,
+        "single",
+        "let answer = single((_v: Unit) -> chosen)",
+    );
+}
+
+#[test]
+fn unit_atom_is_still_available_as_an_atom() {
+    check(
+        r#"module provider.Higher.
+pub single[T](f: Callable[{Atom}, T, EmptyEffects]): T -> f(Atom["unit"]).
+"#,
+        "single",
+        r#"let answer = single((v: Atom) -> if {v == Atom["unit"] -> chosen; _ -> a})"#,
+    );
+}
+
+#[test]
+fn callback_named_only_keeps_the_declared_result() {
+    super::run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+empty[T](f: () -> T): T -> f().
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let answer = if {{flag -> empty(first{i}); _ -> empty(second{i})}};
+    Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}}).
+first{i}(): {ty} -> Domains.left{i}().
+second{i}(): {ty} -> Domains.right{i}()"#
+            )
+        },
+    );
+}

@@ -31,35 +31,8 @@ pub(super) fn native_application(constructor: &str, args: &[CoreType]) -> Option
         ("std.collections.List" | "std.collections.List.List", [item]) => {
             Some(CoreType::List(Box::new(item.clone())))
         }
-        (
-            crate::terlan_hir::CALLABLE_MODULE | crate::terlan_hir::CALLABLE_TYPE_PATH,
-            [domain, result, _effects],
-        ) => {
-            let params = match domain {
-                CoreType::Tuple(items) => items
-                    .iter()
-                    .map(|item| match item {
-                        CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                            ty.clone()
-                        }
-                    })
-                    .collect(),
-                CoreType::Named(name)
-                    if matches!(
-                        name.as_str(),
-                        "Unit" | "std.core.Unit" | "std.core.Unit.Unit"
-                    ) =>
-                {
-                    Vec::new()
-                }
-                ty => vec![ty.clone()],
-            };
-            Some(CoreType::Arrow {
-                params,
-                return_type: Box::new(result.clone()),
-            })
-        }
-        _ => computed_type_projection(constructor).and_then(|project| project(args)),
+        _ => crate::compiler::native_ir::standard_abi::callable_arrow(constructor, args)
+            .or_else(|| computed_type_projection(constructor).and_then(|project| project(args))),
     }
 }
 
