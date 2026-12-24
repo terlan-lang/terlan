@@ -98,6 +98,30 @@ pub(super) fn inferred_dynamic_return_type(function: &CoreFunction) -> Option<Co
     }) {
         return None;
     }
+    let body = function.clauses.first()?.body.core_expr.as_ref()?;
+    infer_body_type(function, body)
+}
+
+/// Publish the specialized result before another call in the same scope
+/// consumes it. Only a proven witness of the declared domain can close an
+/// open result. Separate input slots may have different storage.
+pub(super) fn close_specialized_return(function: &mut CoreFunction) {
+    let Some(storage) = function.core_return_type.as_ref().and_then(scalar_storage) else {
+        return;
+    };
+    let [clause] = function.clauses.as_slice() else {
+        return;
+    };
+    let Some(body) = &clause.body.core_expr else {
+        return;
+    };
+    if infer_body_type(function, body).as_ref() == Some(&storage) {
+        function.return_type = storage.contract_text();
+        function.core_return_type = Some(storage);
+    }
+}
+
+fn infer_body_type(function: &CoreFunction, body: &CoreExpr) -> Option<CoreType> {
     let variables = function
         .params
         .iter()
@@ -108,7 +132,6 @@ pub(super) fn inferred_dynamic_return_type(function: &CoreFunction) -> Option<Co
                 .map(|ty| (parameter.name.clone(), ty))
         })
         .collect::<Option<HashMap<_, _>>>()?;
-    let body = function.clauses.first()?.body.core_expr.as_ref()?;
     infer_expression_type(body, &variables)
 }
 

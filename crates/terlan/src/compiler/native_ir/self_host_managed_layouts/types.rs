@@ -682,32 +682,29 @@ pub(super) fn inventory_collections(
     for argument in standard_abi::stored_arguments(&ty.constructor, &ty.arguments) {
         inventory_collections(argument, module_name, layouts)?;
     }
-    let name = &ty.constructor;
-    let descriptor = match ty.arguments.as_slice() {
-        [element] if standard_abi::list(name) => Some(ManagedCollectionDescriptor::list(
+    use standard_abi::Collection;
+    let descriptor = match standard_abi::collection(&ty.constructor, &ty.arguments) {
+        Collection::List(element) => ManagedCollectionDescriptor::list(
             &type_contract(ty, module_name)?,
             managed_field_type_of(element, module_name)?,
-        )),
-        [key, value] if standard_abi::map(name) => Some(ManagedCollectionDescriptor::map(
+        ),
+        Collection::Map(key, value) => ManagedCollectionDescriptor::map(
             &type_contract(ty, module_name)?,
             managed_field_type_of(key, module_name)?,
             managed_field_type_of(value, module_name)?,
-        )),
-        [element] if standard_abi::set(name) => Some(ManagedCollectionDescriptor::set(
+        ),
+        Collection::Set(element) => ManagedCollectionDescriptor::set(
             &type_contract(ty, module_name)?,
             managed_field_type_of(element, module_name)?,
-        )),
-        _ if standard_abi::list(name) || standard_abi::map(name) || standard_abi::set(name) => {
+        ),
+        Collection::InvalidArity => {
             return Err((format!(
                 "error[self_host.native.collection_arity]: invalid collection type {:?}",
                 ty.constructor
             ))
             .into());
         }
-        _ => None,
-    };
-    let Some(descriptor) = descriptor else {
-        return Ok(());
+        Collection::Other => return Ok(()),
     };
     let descriptor = descriptor
         .map_err(|error| format!("error[self_host.native.collection_layout]: {error}"))?;

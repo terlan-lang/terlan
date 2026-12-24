@@ -209,7 +209,7 @@ fn qualify_nominal_types(
     }
 }
 
-fn qualify_name(name: &mut String, scope: &NominalScope<'_>) {
+fn qualify_declaration_name(name: &mut String, scope: &NominalScope<'_>) {
     if !name.contains('.') && scope.local.contains(name) {
         *name = format!("{}.{}", scope.module, name);
     } else if name == scope.module
@@ -228,6 +228,12 @@ fn qualify_name(name: &mut String, scope: &NominalScope<'_>) {
     {
         *name = canonical.clone();
     }
+}
+
+/// Storage keys can be shorter than the declaration identity required by
+/// constructor lookup. Normalize them only in value type positions.
+fn qualify_name(name: &mut String, scope: &NominalScope<'_>) {
+    qualify_declaration_name(name, scope);
     // Compiler-owned collections have one established ABI spelling, whether
     // their opaque declaration is loaded or only an intrinsic refers to them.
     // User-defined types with the same suffix retain their qualified identity.
@@ -280,6 +286,17 @@ fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {
 
 fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
     expr.visit_patterns_mut(|pattern| qualify_pattern(pattern, scope));
+    // Keep the callable spelling for lookup, but resolve the value's owner
+    // in the same scope as a record literal or a receiver parameter.
+    if let CoreExpr::ConstructorCall {
+        constructor,
+        constructor_identity,
+        ..
+    } = expr
+    {
+        let identity = constructor_identity.get_or_insert_with(|| constructor.clone());
+        qualify_declaration_name(identity, scope);
+    }
     match expr {
         CoreExpr::Tuple(values) | CoreExpr::List(values) | CoreExpr::Array(values) => values
             .iter_mut()
@@ -344,7 +361,7 @@ fn qualify_expr(expr: &mut CoreExpr, scope: &NominalScope<'_>) {
             qualify_name(base, scope);
             type_args.iter_mut().for_each(|ty| qualify_type(ty, scope));
             if let Some(identity) = base_constructor_identity {
-                qualify_name(identity, scope);
+                qualify_declaration_name(identity, scope);
             }
             args.iter_mut()
                 .for_each(|argument| qualify_expr(argument, scope));
@@ -455,7 +472,7 @@ fn qualify_pattern(pattern: &mut CorePattern, scope: &NominalScope<'_>) {
         } => {
             qualify_name(name, scope);
             if let Some(identity) = constructor_identity {
-                qualify_name(identity, scope);
+                qualify_declaration_name(identity, scope);
             }
         }
         _ => {}

@@ -135,3 +135,53 @@ fn unrenamed_standard_alias_keeps_structural_core_identity() {
     assert_eq!(keep.params[0].core_ty, Some(structural.clone()));
     assert_eq!(keep.core_return_type, Some(structural));
 }
+
+#[test]
+fn list_type_heads_keep_their_lexical_owner_across_core_lowering() {
+    use crate::terlan_hir::{
+        resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    };
+    use crate::terlan_syntax::parse_module_as_syntax_output as parse;
+
+    let boxes = parse("module fixture.Boxes.\npub struct List[T] { value: T }.\n").unwrap();
+    let interfaces = HashMap::from([(
+        boxes.module_name.clone(),
+        syntax_module_output_to_interface(&boxes),
+    )]);
+    for (header, expected) in [
+        (
+            "import fixture.Boxes.{List}.\nmodule fixture.Consumer.",
+            "fixture.Boxes.List",
+        ),
+        (
+            "module fixture.Local.\npub struct List[T] { value: T }.",
+            "fixture.Local.List",
+        ),
+        ("module fixture.Generic.", "List"),
+        ("module fixture.Ordinary.", ""),
+    ] {
+        let params = if expected == "List" {
+            "List[_], T"
+        } else {
+            "T"
+        };
+        let syntax = parse(&format!(
+            "{header}\npub keep[{params}](x: List[T]): List[T] -> x.\n"
+        ))
+        .unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let core = super::super::lower_syntax_module_output_to_core(&syntax, &resolved);
+        let keep = core.functions.iter().find(|f| f.name == "keep").unwrap();
+        let element = CoreType::Named("T".into());
+        let target = if expected.is_empty() {
+            CoreType::List(Box::new(element))
+        } else {
+            CoreType::Apply {
+                constructor: expected.into(),
+                args: vec![element],
+            }
+        };
+        assert_eq!(keep.params[0].core_ty.as_ref(), Some(&target), "{header}");
+        assert_eq!(keep.core_return_type.as_ref(), Some(&target), "{header}");
+    }
+}

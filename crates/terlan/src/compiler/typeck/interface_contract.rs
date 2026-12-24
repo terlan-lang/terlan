@@ -1,5 +1,6 @@
 //! Type parameters and annotation checks shared by declarations and implementations.
 
+use super::type_system::parser::parse_declared_type;
 use super::*;
 use crate::terlan_hir::syntax_module_output_to_interface;
 
@@ -246,6 +247,7 @@ pub(super) fn check_interface_annotations(
 ) -> Vec<Diagnostic> {
     let is_interface = module.source_kind == crate::terlan_syntax::SyntaxSourceKind::Interface;
     let names = signature_type_names(module, resolved);
+    let owners = imported_type_names_for_module(module, resolved);
     let mut arities = names
         .iter()
         .map(|name| (name.clone(), 0))
@@ -377,7 +379,14 @@ pub(super) fn check_interface_annotations(
                         .map(|p| &p.annotation)
                         .chain(std::iter::once(&clause.return_type))
                         .collect();
-                    validate_annotations(types, &binders, &names, &arities, &mut diagnostics);
+                    validate_annotations(
+                        types,
+                        &binders,
+                        &names,
+                        &owners,
+                        &arities,
+                        &mut diagnostics,
+                    );
                 }
             }
             SyntaxDeclarationPayload::Trait {
@@ -396,7 +405,14 @@ pub(super) fn check_interface_annotations(
                         .map(|param| &param.annotation)
                         .collect::<Vec<_>>();
                     types.push(&method.return_type);
-                    validate_annotations(types, &params, &names, &arities, &mut diagnostics);
+                    validate_annotations(
+                        types,
+                        &params,
+                        &names,
+                        &owners,
+                        &arities,
+                        &mut diagnostics,
+                    );
                 }
                 annotations.extend(constants.iter().map(|constant| &constant.annotation));
             }
@@ -415,7 +431,8 @@ pub(super) fn check_interface_annotations(
                 let mut head_vars = HashMap::new();
                 let mut next = 0;
                 for head in [trait_ref, for_type] {
-                    let _ = parse_type_expr(&head.text, &names, &mut head_vars, &mut next);
+                    let _ =
+                        parse_declared_type(&head.text, &names, &owners, &mut head_vars, &mut next);
                 }
                 generics.extend(head_vars.into_keys());
                 let root = split_named_type(&trait_ref.text)
@@ -449,6 +466,7 @@ pub(super) fn check_interface_annotations(
                         types,
                         &method_generics,
                         &names,
+                        &owners,
                         &arities,
                         &mut diagnostics,
                     );
@@ -456,7 +474,14 @@ pub(super) fn check_interface_annotations(
             }
             _ => {}
         }
-        validate_annotations(annotations, &generics, &names, &arities, &mut diagnostics);
+        validate_annotations(
+            annotations,
+            &generics,
+            &names,
+            &owners,
+            &arities,
+            &mut diagnostics,
+        );
     }
     diagnostics
 }
@@ -594,6 +619,7 @@ fn validate_annotations(
     annotations: Vec<&crate::terlan_syntax::SyntaxTypeOutput>,
     generics: &[String],
     names: &HashSet<String>,
+    owners: &HashMap<String, QualifiedTypeName>,
     arities: &HashMap<String, usize>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -608,7 +634,7 @@ fn validate_annotations(
             .map(|(id, name)| (name.clone(), id))
             .collect::<HashMap<_, _>>();
         let mut next = vars.len();
-        let parsed = parse_type_expr(&annotation.text, names, &mut vars, &mut next);
+        let parsed = parse_declared_type(&annotation.text, names, owners, &mut vars, &mut next);
         let mut errors = vars
             .keys()
             .filter(|name| !declared.contains(*name))

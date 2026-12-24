@@ -99,7 +99,27 @@ pub(in super::super) fn resolve_open_aliases(
     }
 }
 
+/// Resolve named values inside products and control flow using the same
+/// lexical boundaries as static alias substitution. Do not remove lets or
+/// turn a computed callback into a direct call.
+pub(in super::super) fn resolve_named_values(
+    expr: &mut CoreExpr,
+    module: &str,
+    arities: &HashMap<String, Option<usize>>,
+    variables: &super::super::VariableTypes,
+) {
+    let scope = Scope {
+        bound: variables.keys().cloned().collect(),
+        ..Scope::default()
+    };
+    Rewrite::Values { module, arities }.walk(expr, &scope);
+}
+
 enum Rewrite<'a> {
+    Values {
+        module: &'a str,
+        arities: &'a HashMap<String, Option<usize>>,
+    },
     Captures(&'a HashMap<String, String>),
     Open {
         module: &'a str,
@@ -155,6 +175,20 @@ impl Rewrite<'_> {
                         function: target.function.clone(),
                         arity: target.arity,
                     };
+                } else if let Self::Values { module, arities } = self {
+                    if scope.bound.contains(name)
+                        || crate::terlan_typeck::CoreType::implicit_value(name).is_some()
+                    {
+                        return;
+                    }
+                    let (owner, function) = name.rsplit_once('.').unwrap_or((module, name));
+                    if let Some(Some(arity)) = arities.get(&format!("{owner}.{function}")) {
+                        *expr = CoreExpr::RemoteFunRef {
+                            module: owner.to_owned(),
+                            function: function.to_owned(),
+                            arity: *arity,
+                        };
+                    }
                 } else if let Self::Captures(renames) = self {
                     if let Some(new) = renames.get(name).filter(|_| !scope.bound.contains(name)) {
                         name.clone_from(new);

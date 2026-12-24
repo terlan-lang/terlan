@@ -93,13 +93,13 @@ pub(in crate::compiler::native_ir) fn unify(
                     Ok(())
                 }
                 Some(previous)
-                    if is_bottom_list_argument(previous) && list_argument(concrete).is_some() =>
+                    if is_bottom_list_argument(previous) && super::super::standard_abi::list_element(concrete).is_some() =>
                 {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
                 }
                 Some(previous)
-                    if is_bottom_list_argument(concrete) && list_argument(previous).is_some() =>
+                    if is_bottom_list_argument(concrete) && super::super::standard_abi::list_element(previous).is_some() =>
                 {
                     Ok(())
                 }
@@ -531,20 +531,8 @@ fn accepts_concrete_type(expected: &CoreType, actual: &CoreType) -> bool {
     unify(expected, actual, &[], &mut HashMap::new()).is_ok()
 }
 
-fn list_argument(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            args.first()
-        }
-        _ => None,
-    }
-}
-
 fn is_bottom_list_argument(ty: &CoreType) -> bool {
-    list_argument(ty) == Some(&CoreType::Never)
+    super::super::standard_abi::list_element(ty) == Some(&CoreType::Never)
 }
 
 /// The checked write is structural. A value may carry the fields required by

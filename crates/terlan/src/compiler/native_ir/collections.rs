@@ -143,8 +143,18 @@ fn inventory_type(ty: &CoreType, layouts: &mut CollectionInventory<'_>) -> Resul
             inventory_type(element, layouts)?;
         }
         CoreType::Apply { constructor, args } => {
-            match constructor.rsplit('.').next() {
-                Some("Array") if constructor == "Array" => {
+            use standard_abi::Collection;
+            match standard_abi::collection(constructor, args) {
+                Collection::List(element) => insert_list(ty, element, layouts)?,
+                Collection::Map(key, value) => insert_map(ty, key, value, layouts)?,
+                Collection::Set(element) => insert_set(ty, element, layouts)?,
+                Collection::InvalidArity => {
+                    return Err(format!(
+                        "error[native_ir.collection_arity]: `{}` has an invalid collection arity",
+                        ty.contract_text()
+                    ));
+                }
+                Collection::Other if constructor == "Array" => {
                     let (_, element) = fixed_array(ty).ok_or_else(|| {
                         format!(
                             "error[native_ir.array_size]: unresolved {}",
@@ -153,17 +163,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut CollectionInventory<'_>) -> Resul
                     })?;
                     insert_list(ty, element, layouts)?;
                 }
-                Some("List") if args.len() == 1 => insert_list(ty, &args[0], layouts)?,
-                Some("Map") if !standard_abi::map(constructor) => {}
-                Some("Map") if args.len() == 2 => insert_map(ty, &args[0], &args[1], layouts)?,
-                Some("Set") if args.len() == 1 => insert_set(ty, &args[0], layouts)?,
-                Some("List" | "Map" | "Set") => {
-                    return Err(format!(
-                        "error[native_ir.collection_arity]: `{}` has an invalid collection arity",
-                        ty.contract_text()
-                    ));
-                }
-                _ => {}
+                Collection::Other => {}
             }
             for argument in standard_abi::stored_arguments(constructor, args) {
                 inventory_type(argument, layouts)?;

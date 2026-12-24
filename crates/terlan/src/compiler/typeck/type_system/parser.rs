@@ -74,6 +74,27 @@ impl TypeNames<'_> {
             && !self.owners.is_some_and(|owners| owners.contains_key(name))
     }
 
+    /// The portable spelling is implicit unless a binder or a declaration
+    /// in this scope owns it. A helper import from the standard provider
+    /// and the provider's own declarations still denote intrinsic lists.
+    fn intrinsic_list(self, vars: &HashMap<String, TypeVarId>) -> bool {
+        if vars.contains_key("List") {
+            return false;
+        }
+        let Some(owners) = self.owners else {
+            return true;
+        };
+        let Some(owner) = owners.get("List") else {
+            return true;
+        };
+        owner.name == "List"
+            && (owner.module.as_deref() == Some("std.collections.List")
+                || (owner.module.is_none()
+                    && owners
+                        .get("std.collections.List.List")
+                        .is_some_and(|local| local.module.is_none() && local.name == "List")))
+    }
+
     fn is_unit_domain(self, domain: &Type) -> bool {
         if let Type::Named {
             module: None,
@@ -179,7 +200,7 @@ fn parse_scoped_type(
             return Some(callable_type(params, result, effects));
         }
 
-        if base == "List" {
+        if base == "List" && aliases.intrinsic_list(vars) {
             let mut args = split_top_level_csv(&args).into_iter();
             let inner = args.next()?;
             if args.next().is_some() {

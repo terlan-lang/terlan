@@ -237,10 +237,6 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
         "Term" => Some(CoreType::Term),
         "Dynamic" => Some(CoreType::Dynamic),
         "Never" => Some(CoreType::Never),
-        list if list.starts_with("List[") && list.ends_with(']') => {
-            let inner = list.strip_prefix("List[")?.strip_suffix(']')?;
-            core_type_from_text(inner).map(|item| CoreType::List(Box::new(item)))
-        }
         map if core_map_type_inner(map).is_some() => {
             core_map_type_fields_from_text(core_map_type_inner(map)?).map(CoreType::Map)
         }
@@ -266,6 +262,11 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
                     });
             }
             if let Some((constructor, args)) = core_type_application_parts(application) {
+                // Only the unary spelling can denote the intrinsic list.
+                // A local constructor may have an independent arity.
+                if let ("List", [item]) = (constructor, args.as_slice()) {
+                    return core_type_from_text(item).map(|item| CoreType::List(Box::new(item)));
+                }
                 return args
                     .into_iter()
                     .map(super::core_type_argument_from_text)

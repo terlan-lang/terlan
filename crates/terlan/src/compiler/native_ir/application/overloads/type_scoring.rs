@@ -156,9 +156,33 @@ fn type_match_score_at(
                 .map(|score| score.saturating_sub(1));
         }
     }
-    match (expected, actual) {
+    // A checked callback may use the qualified standard List while its
+    // consumer uses the intrinsic spelling, including under another type.
+    use crate::compiler::native_ir::standard_abi::list_element;
+    if let (Some(left), Some(right)) = (list_element(expected), list_element(actual)) {
+        if left == right {
+            return Some(8);
+        }
         // An empty literal contributes no element preference to a list overload.
-        (CoreType::List(_), CoreType::List(element)) if **element == CoreType::Never => Some(4),
+        if right == &CoreType::Never {
+            return Some(4);
+        }
+        return type_match_score_at(left, right, aliases, depth).map(|score| score + 4);
+    }
+    match (expected, actual) {
+        // A declared Unit may already have expanded to its singleton in a
+        // nested parameter while its checked producer retains the owner.
+        (CoreType::Named(owner), CoreType::AtomLiteral(atom))
+        | (CoreType::AtomLiteral(atom), CoreType::Named(owner))
+            if CoreType::is_unit_name(owner) && atom == "unit" =>
+        {
+            Some(8)
+        }
+        (CoreType::Named(a), CoreType::Named(b))
+            if CoreType::is_unit_name(a) && CoreType::is_unit_name(b) =>
+        {
+            Some(8)
+        }
         // Only the parameter can admit arbitrary values. Letting a Dynamic
         // argument satisfy a concrete parameter would allow unrelated exact
         // arguments to overturn the only overload accepted by type checking.
@@ -181,9 +205,6 @@ fn type_match_score_at(
             .filter_map(|variant| type_match_score_at(variant, actual, aliases, depth + 1))
             .max()
             .map(|score| score + 2),
-        (CoreType::List(expected), CoreType::List(actual)) => {
-            type_match_score_at(expected, actual, aliases, depth).map(|score| score + 4)
-        }
         (CoreType::Map(expected), CoreType::Map(actual)) if expected.len() == actual.len() => {
             // A matching permutation scores like an exact record. A weak
             // field match must not outrank a concrete record of the same shape.
@@ -380,12 +401,11 @@ fn instantiate_body(ty: &CoreType, aliases: &AliasBodies, field_access: bool) ->
         CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
         _ => return None,
     };
-    let alias = aliases
-        .get(name)
-        .or_else(|| aliases.get(name.rsplit('.').next().unwrap_or(name)))?;
-    // Distinct opaque applications can have identical storage. Their
-    // arguments must participate in dispatch until layout is selected.
-    if alias.opaque && !field_access {
+    // A qualified owner never falls back to another module's short name.
+    // Records and opaque types are nominal. Their fields and underlying
+    // storage are only relevant to projection, never overload identity.
+    let alias = aliases.get(name)?;
+    if !field_access && (alias.opaque || matches!(alias.body, CoreType::Struct { .. })) {
         return None;
     }
     instantiate(alias, args)

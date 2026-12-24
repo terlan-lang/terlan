@@ -172,7 +172,8 @@ impl Specializations {
     /// Store the result beside the symbol for the entire worklist. Each
     /// caller has its own output buffer, so scanning that buffer would lose
     /// a result when a second caller reused an earlier specialization.
-    pub(super) fn emit(&mut self, body: CoreFunction, generated: &mut Vec<CoreFunction>) {
+    pub(super) fn emit(&mut self, mut body: CoreFunction, generated: &mut Vec<CoreFunction>) {
+        super::super::dynamic_return::close_specialized_return(&mut body);
         if let Some(result) = &body.core_return_type {
             self.results.insert(body.name.clone(), result.clone());
         }

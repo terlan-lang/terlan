@@ -803,16 +803,10 @@ enum CollectionShape<'a> {
 }
 
 fn collection_shape(ty: &CoreType) -> Option<CollectionShape<'_>> {
-    match ty {
-        CoreType::List(element) => Some(CollectionShape::List(element)),
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            Some(CollectionShape::List(&args[0]))
-        }
-        _ => crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(ty)
-            .map(|(key, value)| CollectionShape::Map(key, value)),
-    }
+    use super::collection_intrinsic_specialization::{list_element, map_elements};
+    list_element(ty)
+        .map(CollectionShape::List)
+        .or_else(|| map_elements(ty).map(|(key, value)| CollectionShape::Map(key, value)))
 }
 
 /// Selects the sole concrete collection variant represented transparently by

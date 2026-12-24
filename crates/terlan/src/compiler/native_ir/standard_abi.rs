@@ -43,6 +43,18 @@ pub(super) fn invocation(ty: &CoreType) -> std::borrow::Cow<'_, CoreType> {
     std::borrow::Cow::Borrowed(ty)
 }
 
+/// Calls can change from a lexical name to a computed callee as lowering
+/// proceeds. Project the same result contract in either representation.
+pub(super) fn invocation_result(ty: &CoreType, arity: usize) -> Option<CoreType> {
+    match invocation(ty).as_ref() {
+        CoreType::Arrow {
+            params,
+            return_type,
+        } if params.len() == arity => Some((**return_type).clone()),
+        _ => None,
+    }
+}
+
 /// Recognize the standard byte buffer across intrinsic and imported signatures.
 pub(super) fn bytes(name: &str) -> bool {
     matches!(
@@ -87,6 +99,17 @@ pub(super) fn list(name: &str) -> bool {
         name,
         "List" | "std.collections.List" | "std.collections.List.List"
     )
+}
+
+/// Intrinsic and qualified standard lists carry the same element contract.
+pub(super) fn list_element(ty: &CoreType) -> Option<&CoreType> {
+    match ty {
+        CoreType::List(element) => Some(element),
+        CoreType::Apply { constructor, args } if list(constructor) && args.len() == 1 => {
+            Some(&args[0])
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn set(name: &str) -> bool {
@@ -159,6 +182,26 @@ pub(super) fn map(name: &str) -> bool {
     )
 }
 
+/// Both Core IR and the self-hosted ABI must identify the declaration
+/// before checking arity or assigning a physical collection layout.
+pub(super) enum Collection<'a, T> {
+    List(&'a T),
+    Map(&'a T, &'a T),
+    Set(&'a T),
+    InvalidArity,
+    Other,
+}
+
+pub(super) fn collection<'a, T>(name: &str, args: &'a [T]) -> Collection<'a, T> {
+    match args {
+        [element] if list(name) => Collection::List(element),
+        [key, value] if map(name) => Collection::Map(key, value),
+        [element] if set(name) => Collection::Set(element),
+        _ if list(name) || map(name) || set(name) => Collection::InvalidArity,
+        _ => Collection::Other,
+    }
+}
+
 pub(super) fn iterator(name: &str) -> bool {
     matches!(
         name,
@@ -172,6 +215,33 @@ mod tests {
         native_type, source_constructor_test::check_sources, NativeType,
     };
     use crate::terlan_typeck::CoreType;
+
+    #[test]
+    fn only_standard_collections_enforce_collection_arity() {
+        use super::{collection, Collection};
+        for short in ["List", "Map", "Set"] {
+            for name in [
+                short.to_owned(),
+                format!("std.collections.{short}"),
+                format!("std.collections.{short}.{short}"),
+            ] {
+                assert!(matches!(
+                    collection::<()>(&name, &[]),
+                    Collection::InvalidArity
+                ));
+                match short {
+                    "List" => assert!(matches!(collection(&name, &[1]), Collection::List(1))),
+                    "Map" => assert!(matches!(collection(&name, &[1, 2]), Collection::Map(1, 2))),
+                    "Set" => assert!(matches!(collection(&name, &[1]), Collection::Set(1))),
+                    _ => unreachable!(),
+                }
+            }
+            let user = format!("user.collections.{short}");
+            for args in [&[][..], &[1], &[1, 2]] {
+                assert!(matches!(collection(&user, args), Collection::Other));
+            }
+        }
+    }
 
     #[test]
     fn user_records_keep_fields_when_named_like_standard_handles() {

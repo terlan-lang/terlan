@@ -1,6 +1,6 @@
 //! Typed overload identity normalization before NativeIR admission.
 
-use super::super::standard_abi::invocation;
+use super::super::standard_abi::{invocation, invocation_result};
 use super::super::NativeIrResult;
 use super::super::QualifiedFunctionIdentity as OverloadKey;
 use super::*;
@@ -61,6 +61,7 @@ fn rewrite_application(
     }
     let aliases = collect_alias_bodies(cores);
     let returns = collect_callable_signatures(cores);
+    let values = callable_lookup::function_values(&returns);
     for core in cores {
         for function in &mut core.functions {
             // A bound such as Show[T] is evidence of an implementation, not a
@@ -78,8 +79,16 @@ fn rewrite_application(
                         .map(|ty| (parameter.name.clone(), ty))
                 })
                 .collect::<HashMap<_, _>>();
-            for clause in &mut function.clauses {
+            for index in 0..function.clauses.len() {
                 let mut clause_environment = environment.clone();
+                callable_lookup::bind_function_values(
+                    &core.module,
+                    function,
+                    &function.clauses[index],
+                    &values,
+                    &mut clause_environment,
+                );
+                let clause = &mut function.clauses[index];
                 for (pattern, parameter) in
                     clause.core_patterns.iter().flatten().zip(&function.params)
                 {
@@ -313,14 +322,11 @@ fn rewrite_expr(
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?
             };
             // Before specialization a lexical callback can still be a named call.
-            if let Some(CoreType::Arrow {
-                params,
-                return_type,
-            }) = environment.get(function).map(invocation).as_deref()
+            if let Some(result) = environment
+                .get(function)
+                .and_then(|ty| invocation_result(ty, args.len()))
             {
-                if params.len() == args.len() {
-                    return Ok(Some((**return_type).clone()));
-                }
+                return Ok(Some(result));
             }
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
@@ -648,7 +654,7 @@ fn rewrite_expr(
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
             type_scoring::tagged_constructor(identity, type_args, &arguments, aliases)
-                .or_else(|| Some(CoreType::Named(constructor.clone())))
+                .or_else(|| Some(CoreType::Named(identity.to_owned())))
         }
         CoreExpr::RecordConstruct { name, fields } => {
             let declaration = aliases.get(name).filter(|alias| !alias.params.is_empty());
@@ -762,13 +768,9 @@ fn rewrite_expr(
                 aliases,
             )?;
             rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            match callable {
-                Some(CoreType::Arrow {
-                    params,
-                    return_type,
-                }) if params.len() == args.len() => Some(*return_type),
-                _ => None,
-            }
+            callable
+                .as_ref()
+                .and_then(|ty| invocation_result(ty, args.len()))
         }
         CoreExpr::ListComprehension {
             expr,
@@ -842,7 +844,13 @@ fn rewrite_expr(
             let result = rewrite_expr(body, current_module, &mut locals, groups, returns, aliases)?;
             super::super::generic_specialization::lambda_signature(params, parameter_types, result)
         }
-        CoreExpr::RemoteFunRef { .. } => None,
+        CoreExpr::RemoteFunRef {
+            module,
+            function,
+            arity,
+        } => returns
+            .get(&(module.clone(), function.clone(), *arity))
+            .and_then(callable_lookup::CallableSignature::concrete_arrow),
     };
     Ok(inferred)
 }

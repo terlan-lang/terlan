@@ -46,7 +46,7 @@ pub use types::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreTy
 /// Selected imports already carry the provider name. Local declarations
 /// retain lexical priority.
 pub(crate) fn permits_implicit_nominal(name: &str) -> bool {
-    !matches!(name, "Array" | "Unit") && !crate::terlan_hir::is_callable_type_name(name)
+    !matches!(name, "Array" | "List" | "Unit") && !crate::terlan_hir::is_callable_type_name(name)
 }
 
 /// Only argument positions carry const specialization keys. A singleton

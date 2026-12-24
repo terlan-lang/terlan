@@ -43,36 +43,31 @@ pub(super) fn lift(
         // with the exact signature of their selected declaration.
         let stored =
             matches!(&binding.pattern, CorePattern::Var(name) if value_uses.contains(name));
-        if let (CorePattern::Var(_), CoreExpr::Var(source)) = (&binding.pattern, &binding.value) {
-            if !variables.contains_key(source) {
-                let (provider, function) = source
-                    .rsplit_once('.')
-                    .unwrap_or((environment.module, source));
-                if let Some(Some(arity)) =
-                    environment.arities.get(&format!("{provider}.{function}"))
-                {
-                    binding.value = CoreExpr::RemoteFunRef {
-                        module: provider.to_string(),
-                        function: function.to_string(),
-                        arity: *arity,
-                    };
-                }
-            }
+        if matches!(
+            binding.value,
+            CoreExpr::Var(_)
+                | CoreExpr::If { .. }
+                | CoreExpr::Case { .. }
+                | CoreExpr::Tuple(_)
+                | CoreExpr::List(_)
+                | CoreExpr::Map(_)
+                | CoreExpr::Array(_)
+        ) {
+            super::super::static_callable::resolve_named_values(
+                &mut binding.value,
+                environment.module,
+                environment.arities,
+                &variables,
+            );
         }
-        let binding_type = match &binding.value {
-            CoreExpr::RemoteFunRef {
-                module,
-                function,
-                arity,
-            } if stored => environment
-                .signatures
-                .get(&(format!("{module}.{function}"), *arity))
-                .map(|(params, result)| CoreType::Arrow {
-                    params: params.clone(),
-                    return_type: Box::new(result.clone()),
-                }),
-            _ => infer_projected(&binding.value, &variables, environment),
-        };
+        if let (false, CorePattern::Var(name), CoreExpr::RemoteFunRef { .. }) =
+            (stored, &binding.pattern, &binding.value)
+        {
+            // The static call pass substitutes this exact declaration.
+            variables.remove(name);
+            continue;
+        }
+        let binding_type = infer_projected(&binding.value, &variables, environment);
         let expected_binding = if matches!(binding.value, CoreExpr::Lam { .. })
             && matches!(&binding.pattern, CorePattern::Var(_))
             && !stored

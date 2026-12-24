@@ -898,3 +898,6 @@ mod conversions;
 
 #[path = "value_domains/applied.rs"]
 mod applied;
+
+#[path = "value_domains/evidence.rs"]
+mod evidence;

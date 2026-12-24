@@ -441,3 +441,250 @@ second{i}(): {ty} -> Domains.right{i}()"#
         },
     );
 }
+
+#[test]
+fn chained_aliases_keep_the_provider_and_concrete_result() {
+    check(CALLS, "empty",
+    "let left = Domains.left#; let right = Domains.right#; let first = left; let second = right; let answer = if {flag -> first(); _ -> second()}");
+}
+
+#[test]
+fn chained_aliases_of_a_named_callback_survive_a_yield() {
+    check("import std.vm.Process.\nmodule provider.Higher.\npub read[T](f: () -> T): T -> let x = f; let y = x; let _pause = Process.yield_now(); y().\n",
+    "read", "let answer = if {flag -> read(Domains.left#); _ -> read(Domains.right#)}");
+}
+
+#[test]
+fn shadowed_callback_parameter_keeps_its_lexical_target() {
+    check(
+        r#"module provider.Higher.
+choose[T](x: T, y: T): T -> x.
+pub run[T](choose: (T, T) -> T, x: T, y: T): T ->
+    let first = choose;
+    let second = first;
+    second(x, y).
+"#,
+        "run",
+        "let answer = run((x: $, y: $) -> if {flag -> x; _ -> y}, a, b)",
+    );
+}
+
+#[test]
+fn chained_aliases_keep_a_local_result() {
+    super::run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let f = choose{i};
+    let g = f;
+    let answer = g(flag, a, b);
+    Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}}).
+choose{i}(flag: Bool, x: {ty}, y: {ty}): {ty} -> if {{flag -> x; _ -> y}}"#
+            )
+        },
+    );
+}
+
+#[test]
+fn chained_aliases_in_a_tuple_keep_their_own_result() {
+    check(CALLS, "empty",
+    "let values = {Domains.left#, Domains.right#}; let {left, right} = values; let answer = if {flag -> left(); _ -> right()}");
+}
+
+#[test]
+fn higher_kinded_binder_shadows_standard_list() {
+    check(
+        &format!("{HIGHER}pub identity[List[_], T](x: List[T]): List[T] -> x.\n"),
+        "identity, box_item",
+        "let answer = identity(box_item(chosen)).value",
+    );
+}
+
+#[test]
+fn local_declaration_shadows_standard_list() {
+    check(
+        r#"module provider.Higher.
+pub struct List[T] { payload: T }.
+pub pack[T](value: T): List[T] -> List {payload: value}.
+pub unpack[T](wrapped: List[T]): T -> wrapped.payload.
+"#,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}
+
+#[test]
+fn selected_import_shadows_standard_list_in_provider() {
+    run_with_modules(
+        &[
+            (
+                "Boxes",
+                r#"module provider.Boxes.
+pub struct List[T] { payload: T }.
+pub new_list[T](value: T): provider.Boxes.List[T] -> List {payload: value}.
+"#,
+            ),
+            (
+                "Higher",
+                r#"import provider.Boxes.{List, new_list}.
+module provider.Higher.
+pub pack[T](value: T): List[T] -> new_list(value).
+pub unpack[T](wrapped: List[T]): T -> wrapped.payload.
+"#,
+            ),
+        ],
+        "import provider.Higher.\n",
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = Higher.unpack(Higher.pack(chosen));
+    Domains.scalar{i}(answer) and answer == chosen and Domains.items{i}([chosen])"#
+            )
+        },
+    );
+}
+
+#[test]
+fn ordinary_literals_cannot_satisfy_a_nominal_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    super::fs::write(
+        root.join("src/provider/Boxes.terl"),
+        r#"module provider.Boxes.
+pub struct List[T] { payload: T }.
+pub accepts[T](item: List[T]): Bool -> true.
+"#,
+    )
+    .unwrap();
+    let mut source = String::from(
+        "import provider.{Boxes, Domains}.\nimport std.collections.List.\nimport std.core.Unit.\n",
+    );
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            "bad{i}(): Bool -> Boxes.accepts([Domains.left{i}()]).\n"
+        ));
+    }
+    super::fs::write(root.join("Rejected.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Rejected.terls"], false);
+    assert_eq!(
+        errors.matches("error[type_mismatch]").count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn nominal_list_keeps_both_type_arguments() {
+    check(
+        r#"module provider.Higher.
+pub struct List[K, V] { key: K, value: V }.
+pub pack[K, V](k: K, v: V): List[K, V] -> List {key: k, value: v}.
+pub unpack[K, V](item: List[K, V]): V -> item.value.
+"#,
+        "pack, unpack",
+        "let boxed = pack(flag, chosen); assert(boxed.key == flag); let answer = unpack(boxed)",
+    );
+}
+
+#[test]
+fn nested_list_binder_does_not_capture_list_literals() {
+    check(
+        &format!("{HIGHER}pub repeat[List[_], T](x: List[T]): {{List[T], List[T]}} -> {{x, x}}.\n"),
+        "repeat, box_item",
+        "let {first, second} = repeat(box_item(chosen)); assert(first.value == chosen and Domains.items#([second.value])); let answer = second.value",
+    );
+}
+
+#[test]
+fn list_import_alias_retains_its_foreign_constructor() {
+    run_with_modules(
+        &[
+            (
+                "Boxes",
+                r#"module provider.Boxes.
+pub struct Parcel[T] { payload: T }.
+pub pack[T](value: T): Parcel[T] -> Parcel {payload: value}.
+"#,
+            ),
+            (
+                "Higher",
+                r#"import provider.Boxes.{Parcel as List, pack}.
+module provider.Higher.
+pub forward[T](value: T): List[T] -> pack(value).
+pub unpack[T](wrapped: List[T]): T -> wrapped.payload.
+"#,
+            ),
+        ],
+        "import provider.Higher.\n",
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = Higher.unpack(Higher.forward(chosen));
+    Domains.scalar{i}(answer) and answer == chosen and Domains.items{i}([chosen])"#
+            )
+        },
+    );
+}
+
+#[test]
+fn unrelated_nominal_list_cannot_capture_an_implicit_list() {
+    run_with_modules(
+        &[
+            (
+                "Boxes",
+                r#"module provider.Boxes.
+pub struct List[T] { payload: T }.
+pub check(): Bool -> true.
+"#,
+            ),
+            (
+                "Higher",
+                r#"import provider.Boxes.
+import std.collections.List.
+module provider.Higher.
+pub forward[T](value: T): List[T] ->
+    if { Boxes.check() -> [value]; _ -> [] }.
+"#,
+            ),
+        ],
+        "import provider.Higher.\n",
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let answer = Higher.forward(chosen);
+    Domains.items{i}(answer) and answer == [chosen]"#
+            )
+        },
+    );
+}
+
+#[test]
+fn user_set_has_its_own_arity_and_layout() {
+    check(
+        r#"module provider.Higher.
+pub struct Set[K, V] { key: K, value: V }.
+pub pack[K, V](k: K, v: V): Set[K, V] -> Set {key: k, value: v}.
+pub unpack[K, V](item: Set[K, V]): V -> item.value.
+"#,
+        "pack, unpack",
+        "let boxed = pack(flag, chosen); assert(boxed.key == flag); let answer = unpack(boxed)",
+    );
+}
+
+#[test]
+fn user_map_has_its_own_arity_and_layout() {
+    check(
+        r#"module provider.Higher.
+pub struct Map[T] { payload: T }.
+pub pack[T](value: T): Map[T] -> Map {payload: value}.
+pub unpack[T](wrapped: Map[T]): T -> wrapped.payload.
+"#,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}

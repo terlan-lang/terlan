@@ -282,6 +282,13 @@ pub(in crate::compiler::native_ir) fn infer_type(
             let ty = infer_type(base, variables, templates, module)?;
             super::super::collections::projection_type(&ty, index).cloned()
         }
+        CoreExpr::FunctionCall { callee, args } => {
+            let ty = infer_type(callee, variables, templates, module)?;
+            standard_abi::invocation_result(&ty, args.len())
+        }
+        CoreExpr::Call { function, args, .. } if variables.contains_key(function) => {
+            standard_abi::invocation_result(variables.get(function)?, args.len())
+        }
         CoreExpr::Call {
             function,
             args,
@@ -305,18 +312,6 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 }
                 _ => None,
             }
-        }
-        CoreExpr::Call { function, args, .. }
-            if matches!(variables.get(function), Some(CoreType::Arrow { .. })) =>
-        {
-            let CoreType::Arrow {
-                params,
-                return_type,
-            } = variables.get(function)?
-            else {
-                unreachable!("guard requires an arrow type")
-            };
-            (params.len() == args.len()).then(|| return_type.as_ref().clone())
         }
         CoreExpr::Call {
             type_args,

@@ -58,6 +58,13 @@ pub(super) fn collect_callable_signatures(cores: &[CoreModule]) -> CallableSigna
 }
 
 impl CallableSignature {
+    pub(super) fn concrete_arrow(&self) -> Option<CoreType> {
+        self.generic_params.is_empty().then(|| CoreType::Arrow {
+            params: self.parameters.clone(),
+            return_type: Box::new(self.result.clone()),
+        })
+    }
+
     /// A bound can link an input to a result even when the two positions
     /// share no declaration binder. A failed or ambiguous projection gives
     /// no evidence to the consuming overload.
@@ -181,6 +188,59 @@ pub(super) fn lookup_signature<'a>(
     lookup(current_module, function, arity, returns)
 }
 
+/// A bare reference carries no arity. Index only unique declarations by
+/// their complete provider path. Overloads still need contextual evidence.
+pub(super) fn function_values(
+    returns: &CallableSignatures,
+) -> HashMap<String, Option<&CallableSignature>> {
+    let mut values = HashMap::new();
+    for ((owner, name, _), signature) in returns {
+        values
+            .entry(format!("{owner}.{name}"))
+            .and_modify(|prior| *prior = None)
+            .or_insert(Some(signature));
+    }
+    values
+}
+
+/// Seed only unbound reads. Local parameter, pattern and let bindings retain
+/// their lexical precedence, including inside the bodies of callbacks.
+pub(super) fn bind_function_values(
+    module: &str,
+    function: &crate::terlan_typeck::CoreFunction,
+    clause: &crate::terlan_typeck::CoreFunctionClause,
+    values: &HashMap<String, Option<&CallableSignature>>,
+    environment: &mut HashMap<String, CoreType>,
+) {
+    use crate::compiler::native_ir::expression::free_variable_analysis::{
+        visit_free_reads, FreeRead,
+    };
+    let guard = clause
+        .guard
+        .as_ref()
+        .and_then(|guard| guard.core_expr.as_ref());
+    for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+        visit_free_reads(function, clause, expr, |read| {
+            let FreeRead::Value(name) = read else { return };
+            if environment.contains_key(name) || CoreType::implicit_value(name).is_some() {
+                return;
+            }
+            let signature = if name.contains('.') {
+                values.get(name)
+            } else {
+                values.get(&format!("{module}.{name}"))
+            };
+            if let Some(ty) = signature
+                .copied()
+                .flatten()
+                .and_then(CallableSignature::concrete_arrow)
+            {
+                environment.insert(name.to_owned(), ty);
+            }
+        });
+    }
+}
+
 /// A function passed by name is a value, not a call. Its arity comes from
 /// the selected parameter. Keep existing local evidence and leave generic
 /// or overloaded callbacks for contextual specialization.
@@ -211,12 +271,7 @@ pub(super) fn retain_callback_types(
             } if *arity == params.len() => returns.get(&(module.clone(), function.clone(), *arity)),
             _ => None,
         };
-        if let Some(signature) = signature.filter(|s| s.generic_params.is_empty()) {
-            *actual = Some(CoreType::Arrow {
-                params: signature.parameters.clone(),
-                return_type: Box::new(signature.result.clone()),
-            });
-        }
+        *actual = signature.and_then(CallableSignature::concrete_arrow);
     }
 }
 

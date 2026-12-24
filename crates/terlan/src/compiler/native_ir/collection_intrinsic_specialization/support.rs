@@ -415,17 +415,7 @@ pub(super) fn visit_children(
 
 pub(super) use super::super::generic_specialization::bind_pattern_types as bind_pattern;
 
-pub(in crate::compiler::native_ir) fn list_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
+pub(in crate::compiler::native_ir) use standard_abi::list_element;
 
 pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {

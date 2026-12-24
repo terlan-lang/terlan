@@ -584,49 +584,48 @@ fn module_with_same_named_trait_keeps_ordinary_functions_importable() {
     }
 }
 
-/// Verifies collapsed uppercase trait imports do not become module aliases.
-///
-/// Inputs:
-/// - A provider interface under `std.collections.Enumerable` exposing a trait.
-/// - A consumer using `import std.collections.{Enumerable}.` and calling
-///   `Enumerable.each`.
-///
-/// Output:
-/// - Test passes when the selected uppercase import keeps trait-call
-///   resolution instead of binding `Enumerable` as a remote module alias.
-///
-/// Transformation:
-/// - Expands collapsed default imports far enough to detect that
-///   `std.collections.Enumerable.Enumerable` is a trait import, so module alias
-///   collection skips it.
+/// A collapsed trait import must dispatch through the actual collection owner.
 #[test]
 fn syntax_output_collapsed_uppercase_trait_imports_keep_trait_calls() {
-    let interface_source = "\
-module std.collections.Enumerable.\n\
-pub type List[T] = Dynamic.\n\
-pub trait Enumerable[C[_]] {\n\
-    (collection: C[T]) each[T](cb: (T) -> Unit): Unit.\n\
-}.\n\
-private_helper(value: Int): Int.\n\
-pub impl Enumerable for List {\n\
-    (collection: List[T]) each(cb: (T) -> Unit): Unit.\n\
-}.\n\
-";
-    let diagnostics = check_syntax_output_with_interface(
-        "\
-module collapsed_trait_import_consumer.\n\
-import std.collections.{Enumerable}.\n\
-pub type List[T] = Dynamic.\n\
-pub value(collection: List[Int]): Unit ->\n\
-    collection.each((_value) -> Unit).\n\
-",
-        interface_source,
-    );
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected collapsed trait import diagnostics: {:?}",
-        diagnostics
-    );
+    let list = "module std.collections.List.\npub opaque type List[T].";
+    let provider = r#"
+module std.collections.Enumerable.
+import std.collections.List.
+pub trait Enumerable[C[_]] {
+    (collection: C[T]) each[T](cb: (T) -> Unit): Unit.
+}.
+private_helper(value: Int): Int.
+pub impl Enumerable for std.collections.List {
+    (collection: List[T]) each(cb: (T) -> Unit): Unit.
+}.
+"#;
+    let consumer = r#"
+module collapsed_trait_import_consumer.
+import std.collections.{Enumerable}.
+import std.collections.List.
+pub value(collection: List[Int]): Unit ->
+    collection.each((_value) -> Unit).
+"#;
+    let diagnostics = check_syntax_output_with_interfaces(consumer, &[list, provider]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    // Distinct local declarations used to pass by being parsed as intrinsic lists.
+    for declaration in [
+        "pub type List[T] = Dynamic.",
+        "pub struct List[T] {value: T}.",
+    ] {
+        let local_provider = provider
+            .replace("import std.collections.List.", declaration)
+            .replace("for std.collections.List", "for List");
+        let local_consumer = consumer.replace("import std.collections.List.", declaration);
+        let diagnostics = check_syntax_output_with_interface(&local_consumer, &local_provider);
+        assert!(
+            diagnostics.iter().any(|diagnostic| diagnostic
+                .message
+                .contains("no impl for trait method Enumerable.each")),
+            "{declaration}: {diagnostics:?}"
+        );
+    }
 }
 
 /// Verifies selected imported function defaults participate in typechecking.

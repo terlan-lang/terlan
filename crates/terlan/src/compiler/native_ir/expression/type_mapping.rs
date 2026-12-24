@@ -335,7 +335,7 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
                 .map(normalize_recursive_managed_type)
                 .collect::<Vec<_>>();
             for variant in &normalized {
-                let Some(CoreType::Union(inner)) = list_type_element(variant) else {
+                let Some(CoreType::Union(inner)) = standard_abi::list_element(variant) else {
                     continue;
                 };
                 if recursive_list_alias(inner).is_some()
@@ -350,23 +350,10 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
     }
 }
 
-/// Returns one list element from either checked list representation.
-fn list_type_element(core: &CoreType) -> Option<&CoreType> {
-    match core {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
-
 /// Finds the nominal recursion anchor in a structural list union.
 fn recursive_list_alias(variants: &[CoreType]) -> Option<&str> {
     let mut names = variants.iter().filter_map(|variant| {
-        let CoreType::Named(name) = list_type_element(variant)? else {
+        let CoreType::Named(name) = standard_abi::list_element(variant)? else {
             return None;
         };
         Some(name.as_str())
@@ -379,7 +366,7 @@ fn recursive_list_alias(variants: &[CoreType]) -> Option<&str> {
 fn non_list_variants(variants: &[CoreType]) -> Vec<&CoreType> {
     variants
         .iter()
-        .filter(|variant| list_type_element(variant).is_none())
+        .filter(|variant| standard_abi::list_element(variant).is_none())
         .collect()
 }
 

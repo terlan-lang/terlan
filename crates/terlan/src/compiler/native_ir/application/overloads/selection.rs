@@ -122,7 +122,17 @@ pub(super) fn select_candidate<'a>(
             argument_contract(arguments)
         ));
     };
-    if matches.get(1).is_some_and(|next| next.0 == best_score) {
+    // A missing operand cannot select between different input contracts.
+    // Even an exact match elsewhere could otherwise choose a body the
+    // checker excluded, including one with an identical physical layout.
+    let missing_discriminator = arguments.iter().enumerate().any(|(i, actual)| {
+        actual.is_none()
+            && matches
+                .iter()
+                .skip(1)
+                .any(|(_, candidate)| candidate.parameters.get(i) != best.parameters.get(i))
+    });
+    if missing_discriminator || matches.get(1).is_some_and(|next| next.0 == best_score) {
         return Err(format!(
             "error[native_ir.overload_ambiguous]: `{source_name}/{}` remains ambiguous for `{}`",
             arguments.len(),
@@ -130,4 +140,39 @@ pub(super) fn select_candidate<'a>(
         ));
     }
     Ok(best)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terlan_hir::resolve_syntax_module_output;
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+    use crate::terlan_typeck::lower_syntax_module_output_to_core;
+
+    #[test]
+    fn missing_discriminator_cannot_be_outscored_by_other_arguments() {
+        let syntax = parse_module_as_syntax_output(
+            r#"module overloads.Choice.
+opaque type Mark[T] = Int.
+pick(value: Mark[String], a: Term, b: Term): Bool -> true.
+pick(value: Mark[Bool], a: Int, b: Int): Bool -> false.
+"#,
+        )
+        .unwrap();
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+        let groups = collect_overload_groups(std::slice::from_ref(&core));
+        let candidates = &groups[&(core.module.clone(), "pick".into(), 3)];
+        let arguments = [None, Some(CoreType::Int), Some(CoreType::Int)];
+        let error = select_candidate(
+            candidates,
+            false,
+            &arguments,
+            "pick",
+            &core.module,
+            &HashMap::new(),
+        )
+        .unwrap_err();
+        assert!(error.contains("native_ir.overload_ambiguous"), "{error}");
+    }
 }

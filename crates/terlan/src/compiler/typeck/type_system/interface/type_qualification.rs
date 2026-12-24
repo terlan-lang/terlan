@@ -53,7 +53,7 @@ pub(crate) fn qualify_type_names(
 }
 
 /// When checking calls, local types have no module qualifier and a list
-/// literal can denote the visible List provider. Both contexts must resolve
+/// literal always denotes the standard collection. Both contexts must resolve
 /// a public default type path (such as demo.Clock) to its full owner.
 pub(crate) fn qualify_in_scope(
     ty: &Type,
@@ -85,17 +85,18 @@ pub(crate) fn qualify_in_scope(
         Type::List(inner) => {
             let inner = qualify(inner);
             match (current_module, names.get("List")) {
-                // A local name has no module qualifier. In List's defining
-                // module, erasing the owner would turn the builtin list into
-                // an unrelated nominal List and lose element unification.
-                (Some("std.collections.List"), Some(list)) if list.module.is_none() => {
-                    Type::List(Box::new(inner))
+                // A same-named record cannot capture a list literal. In the
+                // defining module the standard list retains its intrinsic form.
+                (Some(_), Some(list))
+                    if list.name == "List"
+                        && list.module.as_deref() == Some("std.collections.List") =>
+                {
+                    Type::Named {
+                        module: list.module.clone(),
+                        name: list.name.clone(),
+                        args: vec![inner],
+                    }
                 }
-                (Some(_), Some(list)) => Type::Named {
-                    module: list.module.clone(),
-                    name: list.name.clone(),
-                    args: vec![inner],
-                },
                 _ => Type::List(Box::new(inner)),
             }
         }

@@ -786,6 +786,17 @@ fn infer(
             .get(name)
             .cloned()
             .or_else(|| CoreType::implicit_value(name)),
+        CoreExpr::RemoteFunRef {
+            module,
+            function,
+            arity,
+        } => {
+            let (params, result) = signatures.get(&(format!("{module}.{function}"), *arity))?;
+            Some(CoreType::Arrow {
+                params: params.clone(),
+                return_type: Box::new(result.clone()),
+            })
+        }
         CoreExpr::Intrinsic(call) => Some(call.return_type.clone()),
         CoreExpr::Call { function, args, .. } => {
             signature(signatures, module, function, args.len()).map(|signature| signature.1.clone())
@@ -827,11 +838,9 @@ fn infer(
             }
             result.finish()
         }
-        CoreExpr::FunctionCall { callee, .. } => {
-            match infer(callee, variables, signatures, declarations, module)? {
-                CoreType::Arrow { return_type, .. } => Some(*return_type),
-                _ => None,
-            }
+        CoreExpr::FunctionCall { callee, args } => {
+            let ty = infer(callee, variables, signatures, declarations, module)?;
+            super::standard_abi::invocation_result(&ty, args.len())
         }
         CoreExpr::Let { bindings, body } => {
             let mut variables = variables.clone();

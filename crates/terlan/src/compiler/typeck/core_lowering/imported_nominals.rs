@@ -89,6 +89,9 @@ pub(super) fn qualify(
             );
         }
     }
+    if declared_here("List") && resolved.name != "std.collections.List" {
+        names.insert("List".into(), format!("{}.List", resolved.name));
+    }
     // Resolve the callable constructor while lexical ownership is still
     // available. Native storage must never infer an arrow from a short name.
     // Generic binders take precedence in qualify_type.
@@ -97,9 +100,6 @@ pub(super) fn qualify(
             "Callable".into(),
             crate::terlan_hir::CALLABLE_TYPE_PATH.into(),
         );
-    }
-    if names.is_empty() && singletons.is_empty() && resolved.imported_traits.is_empty() {
-        return;
     }
     for declaration in &mut core.types {
         if let Some(body) = &mut declaration.core_body {
@@ -188,8 +188,10 @@ pub(super) fn qualify(
                             }
                         }
                         CoreExpr::Intrinsic(call) => {
-                            expand_singletons(
+                            // Generated intrinsic results already carry their collection identity.
+                            resolve_annotation(
                                 &mut call.return_type,
+                                None,
                                 &singletons,
                                 &function.generic_params,
                             );
@@ -225,7 +227,20 @@ fn qualify_type(
             }
         }
     });
-    expand_singletons(ty, singletons, parameters);
+    // The text reader does not know which constructor owns List[T].
+    // Reconcile it with the same lexical bindings as other applications.
+    let list_owner = if parameters
+        .iter()
+        .any(|p| normalize_type_param_name(p) == "List")
+    {
+        Some("List")
+    } else {
+        names
+            .get("List")
+            .map(String::as_str)
+            .filter(|name| *name != "std.collections.List.List")
+    };
+    resolve_annotation(ty, list_owner, singletons, parameters);
 }
 
 /// Retain the checked physical shape of imported singleton aliases. Their
@@ -247,8 +262,9 @@ fn singleton_types(aliases: &HashMap<String, TypeAlias>) -> HashMap<String, Core
     singletons
 }
 
-fn expand_singletons(
+fn resolve_annotation(
     ty: &mut CoreType,
+    list_owner: Option<&str>,
     singletons: &HashMap<String, CoreType>,
     parameters: &[String],
 ) {
@@ -291,24 +307,33 @@ fn expand_singletons(
         }
         CoreType::Apply { args, .. } | CoreType::Union(args) => {
             for arg in args {
-                expand_singletons(arg, singletons, parameters);
+                resolve_annotation(arg, list_owner, singletons, parameters);
             }
         }
-        CoreType::List(item) => expand_singletons(item, singletons, parameters),
+        CoreType::List(item) => {
+            resolve_annotation(item, list_owner, singletons, parameters);
+            if let Some(owner) = list_owner {
+                let element = std::mem::replace(item.as_mut(), CoreType::Never);
+                *ty = CoreType::Apply {
+                    constructor: owner.to_owned(),
+                    args: vec![element],
+                };
+            }
+        }
         CoreType::Tuple(items) => {
             for item in items {
                 let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = item;
-                expand_singletons(ty, singletons, parameters);
+                resolve_annotation(ty, list_owner, singletons, parameters);
             }
         }
         CoreType::Struct { fields, .. } => {
             for field in std::sync::Arc::make_mut(fields) {
-                expand_singletons(&mut field.ty, singletons, parameters);
+                resolve_annotation(&mut field.ty, list_owner, singletons, parameters);
             }
         }
         CoreType::Map(fields) => {
             for field in fields {
-                expand_singletons(&mut field.value, singletons, parameters);
+                resolve_annotation(&mut field.value, list_owner, singletons, parameters);
             }
         }
         CoreType::Arrow {
@@ -316,9 +341,9 @@ fn expand_singletons(
             return_type,
         } => {
             for param in params {
-                expand_singletons(param, singletons, parameters);
+                resolve_annotation(param, list_owner, singletons, parameters);
             }
-            expand_singletons(return_type, singletons, parameters);
+            resolve_annotation(return_type, list_owner, singletons, parameters);
         }
         _ => {}
     }
