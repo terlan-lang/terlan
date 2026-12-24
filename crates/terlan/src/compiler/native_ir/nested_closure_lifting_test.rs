@@ -1,5 +1,5 @@
 use super::*;
-use crate::terlan_typeck::CoreCaseClause;
+use crate::terlan_typeck::{CoreCaseClause, CoreTupleTypeElem};
 
 fn branch(pattern: CorePattern, body: CoreExpr) -> CoreCaseClause {
     CoreCaseClause {

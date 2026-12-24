@@ -3,7 +3,8 @@
 #[path = "control_join.rs"]
 mod control_join;
 pub(in crate::compiler::native_ir) use control_join::canonical_boundary_variant;
-use control_join::{option_control_variant_tree, tagged_some_tuple, ControlResult};
+pub(in crate::compiler::native_ir) use control_join::ControlResult;
+use control_join::{option_control_variant_tree, tagged_some_tuple};
 
 use std::collections::HashMap;
 
@@ -67,36 +68,9 @@ fn core_expr_type_impl(
             };
             (params.len() == args.len()).then(|| return_type.as_ref().clone())
         }
-        CoreExpr::ConstructorCall {
-            constructor, args, ..
-        } if matches!(constructor.rsplit('.').next(), Some("Some" | "Ok" | "Err")) => {
-            let tag = tagged_constructor_atom(constructor)?;
-            let mut elements = Vec::with_capacity(args.len().saturating_add(1));
-            elements.push(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)));
-            elements.extend(
-                args.iter()
-                    .map(|argument| {
-                        core_expr_type_impl(argument, types, functions, constructors)
-                            .map(CoreTupleTypeElem::Type)
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-            );
-            Some(CoreType::Tuple(elements))
-        }
-        CoreExpr::Tuple(items) => items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                if index == 0 {
-                    if let CoreExpr::Atom(tag) = item {
-                        return Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.clone())));
-                    }
-                }
-                core_expr_type_impl(item, types, functions, constructors)
-                    .map(CoreTupleTypeElem::Type)
-            })
-            .collect::<Option<Vec<_>>>()
-            .map(CoreType::Tuple),
+        CoreExpr::ConstructorCall { .. } | CoreExpr::Tuple(_) => product_type(expr, |child| {
+            core_expr_type_impl(child, types, functions, constructors)
+        }),
         CoreExpr::Map(fields) => {
             super::super::aggregate_types::infer_record_literal(fields, |value| {
                 core_expr_type_impl(value, types, functions, constructors)
@@ -345,6 +319,32 @@ fn join_clauses(
 
 /// Bind structural variables using the checked scrutinee type.
 pub(in crate::compiler::native_ir) use super::super::generic_specialization::bind_pattern_types;
+
+/// Retain constructor tags both before closure lifting and after lowering
+/// has exposed the positional tuple. Payloads use the caller's lexical scope.
+pub(in crate::compiler::native_ir) fn product_type(
+    expr: &CoreExpr,
+    infer: impl Fn(&CoreExpr) -> Option<CoreType>,
+) -> Option<CoreType> {
+    let (tag, values) = match expr {
+        CoreExpr::ConstructorCall {
+            constructor, args, ..
+        } => (Some(tagged_constructor_atom(constructor)?), args.as_slice()),
+        CoreExpr::Tuple(items) => match items.split_first() {
+            Some((CoreExpr::Atom(tag), rest)) => (Some(tag.clone()), rest),
+            _ => (None, items.as_slice()),
+        },
+        _ => return None,
+    };
+    let mut elements = Vec::with_capacity(values.len() + usize::from(tag.is_some()));
+    if let Some(tag) = tag {
+        elements.push(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)));
+    }
+    for value in values {
+        elements.push(CoreTupleTypeElem::Type(infer(value)?));
+    }
+    Some(CoreType::Tuple(elements))
+}
 
 /// Returns the runtime tag carried by a transparent standard constructor.
 fn tagged_constructor_atom(constructor: &str) -> Option<String> {

@@ -8,8 +8,8 @@ use super::plain::closure_invocation_signature;
 pub(super) use super::plain::lower_plain;
 use super::type_support::type_excludes_pattern;
 use super::{
-    bind_values, bool_and, case_binding_type, core_expr_type, core_expr_type_with_constructors,
-    extend_bindings, pattern_plan, validate_bindings,
+    bind_values, bool_and, case_binding_type, core_expr_type_with_constructors, extend_bindings,
+    pattern_plan, validate_bindings,
 };
 use crate::compiler::native_ir::{
     infer_native_type_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType,
@@ -53,12 +53,42 @@ pub(crate) fn lower_structured_case(
                 .map(|ty| (parameter.name.clone(), ty))
         })
         .collect::<HashMap<_, _>>();
-    if let Some(body) = super::boundary::lower_managed_result(
+    lower_scoped_case(
         body,
-        function,
+        CaseOwner {
+            name: &function.name,
+            arity: function.arity,
+            result: function.core_return_type.as_ref(),
+        },
         params,
         param_types,
         &core_types,
+        environment,
+    )
+}
+
+/// A lifted callback has an owner and result contract, but its parameters
+/// include captured lexical bindings that are absent from its public arrow.
+pub(in crate::compiler::native_ir) struct CaseOwner<'a> {
+    pub(in crate::compiler::native_ir) name: &'a str,
+    pub(in crate::compiler::native_ir) arity: usize,
+    pub(in crate::compiler::native_ir) result: Option<&'a CoreType>,
+}
+
+pub(in crate::compiler::native_ir) fn lower_scoped_case(
+    body: &CoreExpr,
+    owner: CaseOwner<'_>,
+    params: &HashMap<String, usize>,
+    param_types: &HashMap<String, NativeType>,
+    core_types: &HashMap<String, CoreType>,
+    environment: StructuredCaseEnvironment<'_>,
+) -> Result<Option<NativeExpr>, crate::compiler::native_ir::NativeIrError> {
+    if let Some(body) = super::boundary::lower_managed_result(
+        body,
+        owner,
+        params,
+        param_types,
+        core_types,
         environment,
     )? {
         return Ok(Some(body));
@@ -67,7 +97,7 @@ pub(crate) fn lower_structured_case(
         body,
         params,
         param_types,
-        &core_types,
+        core_types,
         environment,
     )?))
 }
@@ -79,7 +109,6 @@ pub(super) fn lower_containing_case(
     environment: StructuredCaseEnvironment<'_>,
 ) -> Result<NativeExpr, String> {
     let StructuredCaseEnvironment {
-        function_types,
         function_core_types,
         constructors,
         ..
@@ -121,6 +150,7 @@ pub(super) fn lower_containing_case(
                                 &binding.value,
                                 &local_core_types,
                                 function_core_types,
+                                constructors,
                             ) {
                                 if clauses.iter().all(|clause| {
                                     matches!(&clause.pattern, CorePattern::Tuple(patterns) if patterns.len() == items.len())
@@ -149,61 +179,11 @@ pub(super) fn lower_containing_case(
                     }
                 }
                 let structured = contains_case(&binding.value);
-                let case_type = structured.then(|| {
-                    case_binding_type(
-                        &binding.value,
-                        &local_core_types,
-                        function_core_types,
-                        constructors,
-                    )
-                }).flatten();
-                let ty = if structured {
-                    case_type.as_ref().map(|(_, native)| *native)
-                    .or_else(|| {
-                        structured_result_type(
-                            &binding.value,
-                            &local_types,
-                            &local_core_types,
-                            environment,
-                        )
-                        .ok()
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "error[native_ir.structured_case_let_type]: cannot infer binding `{name}`"
-                        )
-                    })?
-                } else {
-                    infer_native_type_with_constructors(
-                        &binding.value,
-                        &local_types,
-                        function_types,
-                        constructors,
-                    )
-                    .or_else(|| {
-                        core_expr_type(
-                            &binding.value,
-                            &local_core_types,
-                            function_core_types,
-                        )
-                        .and_then(|ty| {
-                            crate::compiler::native_ir::native_type_with_constructors(
-                                Some(&ty),
-                                &ty.contract_text(),
-                                constructors,
-                            )
-                        })
-                    })
-                    .or_else(|| {
-                        closure_invocation_signature(&binding.value, &local_core_types, constructors)
-                            .map(|signature| signature.result)
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "error[native_ir.structured_case_let_type]: cannot infer binding `{name}`"
-                        )
-                    })?
-                };
+                let (core_type, ty) = environment.binding_types(
+                    &binding.value, &local_types, &local_core_types, structured,
+                ).ok_or_else(|| {
+                    format!("error[native_ir.structured_case_let_type]: cannot infer binding `{name}`")
+                })?;
                 lowered.push(if structured {
                     lower_child(
                         &binding.value,
@@ -223,16 +203,8 @@ pub(super) fn lower_containing_case(
                 });
                 locals.insert(name.clone(), next_local);
                 local_types.insert(name.clone(), ty);
-                if let Some(core_type) = case_type.map(|(core, _)| core).or_else(|| {
-                    core_expr_type(&binding.value, &local_core_types, function_core_types)
-                    .or_else(|| {
-                        crate::compiler::native_ir::constructors::result_core_type_for_native(
-                            ty,
-                            constructors,
-                        )
-                    })
-                    .map(|core_type| super::canonical_control_type(core_type, constructors))
-                }) {
+                local_core_types.remove(name);
+                if let Some(core_type) = core_type {
                     local_core_types.insert(name.clone(), core_type);
                 }
                 next_local = next_local.saturating_add(1);
@@ -388,7 +360,7 @@ fn lower_case(
         return Ok(NativeExpr::If { clauses: selected });
     }
     if let Some((items, item_core_types)) =
-        tuple_scrutinee(scrutinee, core_types, function_core_types)
+        tuple_scrutinee(scrutinee, core_types, function_core_types, constructors)
     {
         if clauses.iter().all(|clause| {
             matches!(&clause.pattern, CorePattern::Tuple(patterns) if patterns.len() == items.len())
@@ -539,6 +511,7 @@ fn tuple_scrutinee<'a>(
     expr: &'a CoreExpr,
     core_types: &HashMap<String, CoreType>,
     function_core_types: &super::super::NativeFunctionCoreTypes,
+    constructors: &NativeConstructorLayouts,
 ) -> Option<(&'a [CoreExpr], Vec<CoreType>)> {
     match expr {
         CoreExpr::Cast {
@@ -565,7 +538,14 @@ fn tuple_scrutinee<'a>(
         }
         CoreExpr::Tuple(items) => items
             .iter()
-            .map(|item| core_expr_type(item, core_types, function_core_types))
+            .map(|item| {
+                core_expr_type_with_constructors(
+                    item,
+                    core_types,
+                    function_core_types,
+                    constructors,
+                )
+            })
             .collect::<Option<Vec<_>>>()
             .map(|types| (items.as_slice(), types)),
         _ => None,
@@ -591,7 +571,7 @@ fn lower_scalar_tuple_case(
         .map(|(item, core_type)| {
             infer_native_type_with_constructors(item, param_types, function_types, constructors)
                 .or_else(|| {
-                    NativeType::from_core(core_type)
+                    NativeType::from_core_with_constructors(core_type, constructors)
                 })
                 .ok_or_else(|| {
                     format!(

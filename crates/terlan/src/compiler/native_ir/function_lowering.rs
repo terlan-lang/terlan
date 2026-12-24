@@ -207,7 +207,12 @@ pub(super) fn lower_native_function_with_callables(
     let inferred_dynamic_return = structural_dynamic_return.or_else(|| {
         dynamic_return_contract
             .then(|| {
-                structured_case::core_expr_type(&core_body, &param_core_types, function_core_types)
+                structured_case::core_expr_type_with_constructors(
+                    &core_body,
+                    &param_core_types,
+                    function_core_types,
+                    constructors,
+                )
             })
             .flatten()
             .filter(|ty| {

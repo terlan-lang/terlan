@@ -54,7 +54,7 @@ pub(in crate::compiler::native_ir) fn prepare_mailbox_payload(
     payload: &mut CoreType,
     prepare_record: impl Fn(&str, &mut [CoreType]),
 ) {
-    if matches!(payload, CoreType::Apply { .. } | CoreType::List(_)) {
+    if matches!(payload, CoreType::Apply { .. }) || carries_values(payload) {
         prepare_nested_record_storage(payload, prepare_record);
     } else {
         prepare_open_payload(payload);
@@ -82,11 +82,17 @@ pub(in crate::compiler::native_ir) fn prepare_nested_record_storage(
     prepare_record: impl Fn(&str, &mut [CoreType]),
 ) {
     fn project(ty: &CoreType, prepare: &impl Fn(&str, &mut [CoreType])) -> CoreType {
-        let mut ty = ty.map_children(|child| project(child, prepare));
-        match &mut ty {
-            CoreType::Apply { constructor, args } => prepare(constructor, args),
-            CoreType::List(item) => prepare_open_payload(item),
-            _ => {}
+        let shared = carries_values(ty);
+        let mut ty = ty.map_children(|child| {
+            if shared {
+                if let Some(slot) = shared_storage(child) {
+                    return slot;
+                }
+            }
+            project(child, prepare)
+        });
+        if let CoreType::Apply { constructor, args } = &mut ty {
+            prepare(constructor, args);
         }
         ty
     }
@@ -98,23 +104,62 @@ pub(in crate::compiler::native_ir) fn prepare_nested_record_storage(
     }
 }
 
-/// A list carries one element witness through every producer and consumer.
+/// Shared containers carry one storage identity across producers and consumers.
 /// Preserve the checked scalar proof in local expressions, but use the same
 /// boxed element identity for a reader that cannot assume a scalar producer.
 pub(in crate::compiler::native_ir) fn shared_scalar_storage(ty: &CoreType) -> Option<CoreType> {
     super::scalar_domain(ty).map(|domain| field_storage(&domain))
 }
 
-fn list_leaf(mut ty: &CoreType) -> &CoreType {
-    while let CoreType::List(element) = ty {
-        ty = element;
+/// Only follow positions that store values. A type argument on an
+/// arbitrary nominal application may be phantom or describe a capability.
+/// Standard tagged sums can appear before or after alias expansion.
+pub(in crate::compiler::native_ir) fn carries_values(ty: &CoreType) -> bool {
+    use super::super::standard_abi;
+    match ty {
+        CoreType::List(_) | CoreType::Tuple(_) | CoreType::Map(_) => true,
+        CoreType::Union(variants) => variants
+            .iter()
+            .all(super::super::structured_case::is_tagged_variant),
+        CoreType::Apply { constructor, args } => match args.len() {
+            1 => {
+                standard_abi::list(constructor)
+                    || matches!(
+                        constructor.as_str(),
+                        "Option" | "std.core.Option" | "std.core.Option.Option"
+                    )
+            }
+            2 => {
+                standard_abi::map(constructor)
+                    || matches!(
+                        constructor.as_str(),
+                        "Result" | "std.core.Result" | "std.core.Result.Result"
+                    )
+            }
+            _ => false,
+        },
+        _ => false,
     }
-    ty
+}
+
+fn stores_parameter(ty: &CoreType, parameter: &str) -> bool {
+    let stores = |ty: &CoreType| stores_parameter(ty, parameter);
+    match ty {
+        CoreType::Named(name) => name == parameter,
+        CoreType::List(item) => stores(item),
+        CoreType::Tuple(elements) => elements.iter().any(|element| match element {
+            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => stores(ty),
+        }),
+        CoreType::Map(fields) => fields.iter().any(|field| stores(&field.value)),
+        CoreType::Apply { args, .. } | CoreType::Union(args) if carries_values(ty) => {
+            args.iter().any(stores)
+        }
+        _ => false,
+    }
 }
 
 /// A concrete record has one layout across producers, consumers and mailbox
-/// descriptors. A binder can name the field or the element of a list field.
-/// Never infer storage from phantom parameters or unrelated nominal types.
+/// descriptors. Follow the stored parameter through nested value containers.
 pub(in crate::compiler::native_ir) fn prepare_record_storage(
     fields: &[CoreStructTypeField],
     parameters: &[String],
@@ -123,13 +168,9 @@ pub(in crate::compiler::native_ir) fn prepare_record_storage(
     for (param, arg) in parameters.iter().zip(args) {
         if fields
             .iter()
-            .any(|field| matches!(list_leaf(&field.ty), CoreType::Named(name) if name == param))
+            .any(|field| stores_parameter(&field.ty, param))
         {
-            let mut slot = arg;
-            while let CoreType::List(element) = slot {
-                slot = element;
-            }
-            prepare_open_payload(slot);
+            prepare_mailbox_payload(arg, |_, _| {});
         }
     }
 }

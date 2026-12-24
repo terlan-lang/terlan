@@ -127,15 +127,18 @@ pub(super) fn lower_gated_prepared_call(
             CallTarget::Direct(function) => function_core_types
                 .get(&(function.clone(), region.args.len()))
                 .map(|core_type| core_type.as_ref().clone()),
-            CallTarget::Dynamic(callee) => super::super::structured_case::core_expr_type(
-                callee,
-                &entry_core_types,
-                function_core_types,
-            )
-            .and_then(|ty| match ty {
-                CoreType::Arrow { return_type, .. } => Some(return_type.as_ref().clone()),
-                _ => None,
-            }),
+            CallTarget::Dynamic(callee) => {
+                super::super::structured_case::core_expr_type_with_constructors(
+                    callee,
+                    &entry_core_types,
+                    function_core_types,
+                    constructors,
+                )
+                .and_then(|ty| match ty {
+                    CoreType::Arrow { return_type, .. } => Some(return_type.as_ref().clone()),
+                    _ => None,
+                })
+            }
         };
         let call_result_type = call_result_core_type
             .as_ref()

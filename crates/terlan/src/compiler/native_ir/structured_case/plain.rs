@@ -1,9 +1,7 @@
 //! Lexical literals and indirect calls shared by ordinary and suspending cases.
 
 use super::super::{call_composition::DynamicCallSignature, NativeConstructorLayouts};
-use super::{
-    core_expr_type, core_expr_type_with_constructors, lowering::StructuredCaseEnvironment,
-};
+use super::{core_expr_type_with_constructors, lowering::StructuredCaseEnvironment};
 use crate::compiler::native_ir::{lower_expr_with_constructors, NativeExpr, NativeType};
 use crate::terlan_typeck::{CoreExpr, CoreType};
 use std::collections::HashMap;
@@ -42,9 +40,11 @@ pub(super) fn lower_plain(
         }
     }
     if matches!(expr, CoreExpr::If { .. }) {
-        if let Some(expected) = core_expr_type(expr, core_types, function_core_types) {
+        if let Some(expected) =
+            core_expr_type_with_constructors(expr, core_types, function_core_types, constructors)
+        {
             if matches!(
-                NativeType::from_core(&expected),
+                NativeType::from_core_with_constructors(&expected, constructors),
                 Some(NativeType::ManagedRef(_))
             ) {
                 return super::lowering::lower_lexical_expr_as(

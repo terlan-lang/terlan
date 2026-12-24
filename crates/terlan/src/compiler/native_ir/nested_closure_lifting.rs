@@ -5,8 +5,7 @@ use std::collections::HashMap;
 use super::VariableTypes;
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreModule, CoreParam, CorePattern, CoreProofCoverage,
-    CoreTupleTypeElem, CoreType,
+    CoreExpr, CoreFunction, CoreModule, CoreParam, CorePattern, CoreProofCoverage, CoreType,
 };
 
 mod bindings;
@@ -726,6 +725,12 @@ fn infer(
     declarations: &DeclaredTypes,
     module: &str,
 ) -> Option<CoreType> {
+    use super::structured_case::{product_type, ControlResult};
+    let product = || {
+        product_type(expr, |value| {
+            infer(value, variables, signatures, declarations, module)
+        })
+    };
     match expr {
         CoreExpr::ConstructorCall {
             constructor,
@@ -737,7 +742,8 @@ fn infer(
             type_args,
             declarations,
             module,
-        ),
+        )
+        .or_else(product),
         // Inlining a private factory can expose its record literal where
         // the call used to supply a return type. Keep the declared layout
         // so a later closure can capture a projected callback.
@@ -797,19 +803,23 @@ fn infer(
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type = infer(scrutinee, variables, signatures, declarations, module);
-            let mut types = clauses.iter().map(|clause| {
-                let scope = branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
-                infer(&clause.body, &scope, signatures, declarations, module)
-            });
-            let first = types.next()??;
-            types.all(|ty| ty.as_ref() == Some(&first)).then_some(first)
+            let mut result = ControlResult::default();
+            for clause in clauses {
+                result.include(&clause.body, || {
+                    let scope = branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
+                    infer(&clause.body, &scope, signatures, declarations, module)
+                })?;
+            }
+            result.finish()
         }
         CoreExpr::If { clauses } => {
-            let mut types = clauses
-                .iter()
-                .map(|clause| infer(&clause.body, variables, signatures, declarations, module));
-            let first = types.next()??;
-            types.all(|ty| ty.as_ref() == Some(&first)).then_some(first)
+            let mut result = ControlResult::default();
+            for clause in clauses {
+                result.include(&clause.body, || {
+                    infer(&clause.body, variables, signatures, declarations, module)
+                })?;
+            }
+            result.finish()
         }
         CoreExpr::FunctionCall { callee, .. } => {
             match infer(callee, variables, signatures, declarations, module)? {
@@ -832,14 +842,7 @@ fn infer(
             infer(&items[0], variables, signatures, declarations, module)
                 .map(|ty| CoreType::List(Box::new(ty)))
         }
-        CoreExpr::Tuple(items) => items
-            .iter()
-            .map(|item| {
-                infer(item, variables, signatures, declarations, module)
-                    .map(CoreTupleTypeElem::Type)
-            })
-            .collect::<Option<Vec<_>>>()
-            .map(CoreType::Tuple),
+        CoreExpr::Tuple(_) => product(),
         CoreExpr::UnaryOp { operand, .. } => {
             infer(operand, variables, signatures, declarations, module)
         }

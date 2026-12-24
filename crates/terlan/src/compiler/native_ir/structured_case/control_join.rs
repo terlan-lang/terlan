@@ -5,13 +5,13 @@ use super::{merge_control_types, tuple_element_type, CoreExpr, CoreTupleTypeElem
 /// Keep nullary alternatives pending until all exits of one expression
 /// have supplied their evidence. A handler can provide the only Some value.
 #[derive(Default)]
-pub(super) struct ControlResult {
+pub(in crate::compiler::native_ir) struct ControlResult {
     result: Option<CoreType>,
     inherited_none: bool,
 }
 
 impl ControlResult {
-    pub(super) fn include(
+    pub(in crate::compiler::native_ir) fn include(
         &mut self,
         body: &CoreExpr,
         infer: impl FnOnce() -> Option<CoreType>,
@@ -28,7 +28,7 @@ impl ControlResult {
         Some(())
     }
 
-    pub(super) fn finish(self) -> Option<CoreType> {
+    pub(in crate::compiler::native_ir) fn finish(self) -> Option<CoreType> {
         complete_control_result(self.result?, self.inherited_none)
     }
 }

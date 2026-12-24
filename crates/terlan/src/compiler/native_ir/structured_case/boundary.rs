@@ -6,30 +6,28 @@ use crate::compiler::native_ir::control::{
     lower_expr_with_yields, YieldLoweringEnvironment, YieldLoweringScope, YieldLoweringState,
 };
 use crate::compiler::native_ir::{NativeExpr, NativeType};
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreType};
+use crate::terlan_typeck::{CoreExpr, CoreType};
 
-use super::StructuredCaseEnvironment;
+use super::{CaseOwner, StructuredCaseEnvironment};
 
 /// Reuses type-directed control lowering rather than emitting untyped case tails.
 pub(super) fn lower_managed_result(
     body: &CoreExpr,
-    function: &CoreFunction,
+    function: CaseOwner<'_>,
     params: &HashMap<String, usize>,
     param_types: &HashMap<String, NativeType>,
     core_types: &HashMap<String, CoreType>,
     environment: StructuredCaseEnvironment<'_>,
 ) -> Result<Option<NativeExpr>, String> {
-    let Some(return_core) = function.core_return_type.as_ref() else {
+    let Some(return_core) = function.result else {
         return Ok(None);
     };
     let canonical_return = super::canonical_boundary_variant(return_core, environment.constructors);
     let return_core = canonical_return.as_ref().unwrap_or(return_core);
-    let Some(return_type @ NativeType::ManagedRef(_)) =
-        crate::compiler::native_ir::native_type(Some(return_core), &function.return_type)
-    else {
+    let Some(return_type @ NativeType::ManagedRef(_)) = NativeType::from_core(return_core) else {
         return Ok(None);
     };
-    let identity = (function.name.clone(), function.arity);
+    let identity = (function.name.to_owned(), function.arity);
     let mut augmented_core_returns = None;
     let core_returns = if environment
         .function_core_types
@@ -70,7 +68,7 @@ pub(super) fn lower_managed_result(
             terminal_profiles: &HashMap::new(),
             dynamic_profiles: &HashMap::new(),
             module: "",
-            function: &function.name,
+            function: function.name,
             arity: function.arity,
             return_type,
         },

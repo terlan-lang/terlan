@@ -348,3 +348,37 @@ walk[T](n: Int, item: T, f: (T) -> T): T ->
         },
     );
 }
+
+#[test]
+fn escaping_factories_preserve_projected_optional_bindings() {
+    let source = format!(
+        r#"import std.core.Option.{{Some, None}}.
+{RELAY}struct Boxed[T] {{ value: T }}.
+make[T](box: Boxed[T], enabled: Bool): ((T) -> T) ->
+    let current = if {{enabled -> Some(box.value); _ -> None}};
+    ((other: T) -> case current {{Some(item) -> item; None -> other}}).
+"#
+    );
+    check(
+        &[],
+        &source,
+        "let answer = relay(b, make(Boxed {value: a}, flag))",
+    );
+}
+
+#[test]
+fn escaping_factories_preserve_case_result_payloads() {
+    let source = format!(
+        r#"import std.core.Result.{{Ok, Err}}.
+{RELAY}struct Boxed[T] {{ value: T }}.
+make[T](box: Boxed[T], enabled: Bool): ((T) -> T) ->
+    let current = case enabled {{true -> Ok(box.value); false -> Err("absent")}};
+    ((other: T) -> case current {{Ok(item) -> item; Err(_) -> other}}).
+"#
+    );
+    check(
+        &[],
+        &source,
+        "let answer = relay(b, make(Boxed {value: a}, flag))",
+    );
+}

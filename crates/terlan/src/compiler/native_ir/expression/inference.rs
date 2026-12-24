@@ -318,12 +318,13 @@ pub(super) fn infer_native_type_impl(
                     .into_iter()
                     .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
                     .collect();
-                let core_type = super::super::structured_case::core_expr_type(
+                let core_type = super::super::structured_case::core_expr_type_with_constructors(
                     expr,
                     &core_variables,
                     &core_functions,
+                    constructors,
                 )?;
-                NativeType::from_core(&core_type)
+                NativeType::from_core_with_constructors(&core_type, constructors)
             })
         }
         CoreExpr::Cast { expr, target_type } => {

@@ -491,3 +491,6 @@ fn explicit_open_record_literals_box_the_checked_fields() {
             .into()
     });
 }
+
+#[path = "receivers/nested.rs"]
+mod nested;

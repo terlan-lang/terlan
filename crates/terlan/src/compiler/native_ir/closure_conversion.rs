@@ -4,9 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::encode_closure_allocation;
-use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreLetBinding, CoreParam, CorePattern, CoreType,
-};
+use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreType};
 
 use super::call_composition::DynamicCallSignature;
 use super::{
@@ -256,24 +254,26 @@ fn lower_escaping_closure_at(
                     .to_string(),
             );
         }
-        let ty = infer_native_type_with_constructors(value, &types, function_types, constructors)
+        let environment = super::structured_case::StructuredCaseEnvironment {
+            functions: identities,
+            function_types,
+            function_core_types,
+            constructors,
+        };
+        let (core_type, ty) = environment
+            .lexical_types(value, &types, &core_types)
             .ok_or_else(|| {
-            format!("error[native_ir.closure_prefix_type]: cannot infer lexical binding `{name}`")
-        })?;
+                format!(
+                    "error[native_ir.closure_prefix_type]: cannot infer lexical binding `{name}`"
+                )
+            })?;
         lowered.push(super::structured_case::lower_lexical_expr(
             value,
             &slots,
             &types,
             &core_types,
-            super::structured_case::StructuredCaseEnvironment {
-                functions: identities,
-                function_types,
-                function_core_types,
-                constructors,
-            },
+            environment,
         )?);
-        let core_type =
-            super::structured_case::core_expr_type(value, &core_types, function_core_types);
         core_types.remove(name);
         if let Some(core_type) = core_type {
             core_types.insert(name.clone(), core_type);
@@ -546,54 +546,13 @@ fn lower_escaping_lambda_at(
             "error[native_ir.closure_result]: cannot infer escaping lambda result".to_string(),
         );
     }
-    let closure_contract = CoreFunction {
-        receiver_method: false,
-        receiver_mutable: false,
-        receiver_command: false,
-        trait_method: None,
-        source: None,
-        name: format!("$closure_contract_{owner_name}_{owner_arity}"),
-        arity: lambda_names.len(),
-        public: false,
-        generic_params: Vec::new(),
-        generic_bounds: Vec::new(),
-        native_operation: None,
-        params: lambda_names
-            .iter()
-            .cloned()
-            .zip(expected_params.iter().cloned())
-            .map(|(name, ty)| CoreParam {
-                name,
-                ty: ty.contract_text(),
-                core_ty: Some(ty),
-            })
-            .collect(),
-        return_type: return_type.contract_text(),
-        core_return_type: Some(return_type.as_ref().clone()),
-        clauses: Vec::new(),
-    };
     let ordinal = yields.lifted_ordinal;
     yields.lifted_ordinal = ordinal.saturating_add(1);
     let lifted_name = format!("$closure_{owner_name}_{owner_arity}_{ordinal}");
-    let structured = if needs_control {
-        None
-    } else {
-        super::structured_case::lower_structured_case(
-            lambda_body,
-            &closure_contract,
-            &lifted_params,
-            &lifted_param_types,
-            super::structured_case::StructuredCaseEnvironment {
-                functions: identities,
-                function_types,
-                function_core_types: &HashMap::new(),
-                constructors,
-            },
-        )?
-    };
-    let lifted_body = if needs_control {
-        let mut core_types =
-            super::expression::core_types_from_native(&lifted_param_types, constructors);
+    let has_case = !needs_control && super::structured_case::contains_case(lambda_body);
+    let mut core_types = HashMap::new();
+    if needs_control || has_case {
+        core_types = super::expression::core_types_from_native(&lifted_param_types, constructors);
         // Native managed references describe storage, not a callback's checked
         // signature. Preserve lexical contracts before adding lambda parameters,
         // whose names may shadow captured outer bindings.
@@ -609,6 +568,32 @@ fn lower_escaping_lambda_at(
                 .cloned()
                 .zip(expected_params.iter().cloned()),
         );
+    }
+    let structured = if has_case {
+        let empty = HashMap::new();
+        super::structured_case::lower_scoped_case(
+            lambda_body,
+            super::structured_case::CaseOwner {
+                name: &lifted_name,
+                arity: lifted_types.len(),
+                result: Some(return_type),
+            },
+            &lifted_params,
+            &lifted_param_types,
+            &core_types,
+            super::structured_case::StructuredCaseEnvironment {
+                functions: identities,
+                function_types,
+                function_core_types: yields
+                    .environment
+                    .map_or(&empty, |env| env.function_core_types),
+                constructors,
+            },
+        )?
+    } else {
+        None
+    };
+    let lifted_body = if needs_control {
         let environment = super::control::YieldLoweringEnvironment {
             function: &lifted_name,
             arity: lifted_types.len(),

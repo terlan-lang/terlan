@@ -427,24 +427,14 @@ pub(in crate::compiler::native_ir) fn lower_yield_region(
             )?;
             (Some(core), native, value)
         } else {
-            let core = structured_case::core_expr_type(
-                &binding.value,
-                &entry_core_types,
-                function_core_types,
-            );
-            let native = infer_native_type_with_constructors(
-                &binding.value,
-                &entry_types,
-                function_types,
-                constructors,
-            )
-            .or_else(|| core.as_ref().and_then(NativeType::from_core))
-            .ok_or_else(|| {
-                format!(
-                    "error[native_ir.yield_type]: cannot infer captured scalar `{}`",
-                    prefix_names[index]
-                )
-            })?;
+            let (core, native) = case_environment
+                .lexical_types(&binding.value, &entry_types, &entry_core_types)
+                .ok_or_else(|| {
+                    format!(
+                        "error[native_ir.yield_type]: cannot infer captured scalar `{}`",
+                        prefix_names[index]
+                    )
+                })?;
             let value = structured_case::lower_lexical_expr(
                 &binding.value,
                 &entry_vars,
@@ -709,26 +699,14 @@ fn lower_transition_arguments(
         .map(lower)
         .collect::<Result<Vec<_>, _>>()?;
     for (index, parameter) in region.arguments[prefix..].iter().enumerate() {
-        let ty = infer_native_type_with_constructors(
-            parameter,
-            variable_types,
-            environment.function_types,
-            environment.constructors,
-        )
-        .or_else(|| {
-            structured_case::core_expr_type(
-                parameter,
-                variable_core_types,
-                environment.function_core_types,
-            )
-            .and_then(|core_type| NativeType::from_core(&core_type))
-        })
-        .ok_or_else(|| {
-            format!(
-                "error[native_ir.sql_parameter_type]: cannot recover SQL parameter {} boundary type",
-                index + 1
-            )
-        })?;
+        let (_, ty) = environment
+            .lexical_types(parameter, variable_types, variable_core_types)
+            .ok_or_else(|| {
+                format!(
+                    "error[native_ir.sql_parameter_type]: cannot recover SQL parameter {} boundary type",
+                    index + 1
+                )
+            })?;
         lowered.extend(
             ty.boundary_type()
                 .transition_words()

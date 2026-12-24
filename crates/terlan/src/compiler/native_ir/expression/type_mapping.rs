@@ -266,31 +266,28 @@ pub(in crate::compiler::native_ir) fn managed_semantic_contract(core: &CoreType)
 pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
     core: &CoreType,
 ) -> CoreType {
-    // Use the same identity at any nesting depth. Generic calls can expose
-    // a structural union in a list even if the consumer retained Option[T].
+    // Scalar proofs are local to the producer. Physical container identity
+    // must agree with the receiver even when only the producer has that proof.
+    fn stored(ty: &CoreType) -> CoreType {
+        super::super::dynamic_return::shared_scalar_storage(ty)
+            .unwrap_or_else(|| normalize_recursive_managed_type(ty))
+    }
     if let Some(payload) = structural_option_payload(core) {
         return CoreType::Apply {
             constructor: "Option".to_owned(),
-            args: vec![normalize_recursive_managed_type(payload)],
+            args: vec![stored(payload)],
         };
-    }
-    fn list(element: &CoreType) -> CoreType {
-        let item = super::super::dynamic_return::shared_scalar_storage(element)
-            .unwrap_or_else(|| normalize_recursive_managed_type(element));
-        CoreType::List(Box::new(item))
     }
     match core {
         CoreType::Struct { name, .. } => CoreType::Named(name.clone()),
-        CoreType::List(element) => list(element),
-        // Inferred trait outputs can retain the qualified standard List
-        // constructor inside Result even when the impl returns a Core list.
+        CoreType::List(element) => CoreType::List(Box::new(stored(element))),
         CoreType::Apply { constructor, args }
             if matches!(
                 constructor.as_str(),
                 "std.collections.List" | "std.collections.List.List"
             ) && args.len() == 1 =>
         {
-            list(&args[0])
+            CoreType::List(Box::new(stored(&args[0])))
         }
         // Canonicalize only the standard declarations. A user type with
         // the same terminal name must retain its qualified identity.
@@ -314,35 +311,14 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
                 args: vec![normalize_recursive_managed_type(&args[0])],
             }
         }
-        CoreType::Apply { constructor, args } => CoreType::Apply {
-            constructor: constructor.clone(),
-            args: args.iter().map(normalize_recursive_managed_type).collect(),
-        },
-        CoreType::Tuple(elements) => CoreType::Tuple(
-            elements
-                .iter()
-                .map(|element| match element {
-                    CoreTupleTypeElem::Type(ty) => {
-                        CoreTupleTypeElem::Type(normalize_recursive_managed_type(ty))
-                    }
-                    CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
-                        name: name.clone(),
-                        ty: normalize_recursive_managed_type(ty),
-                    },
-                })
-                .collect(),
-        ),
-        CoreType::Map(fields) => CoreType::Map(
-            fields
-                .iter()
-                .map(|field| crate::terlan_typeck::CoreMapTypeField {
-                    key: field.key.clone(),
-                    operator: field.operator.clone(),
-                    readonly: field.readonly,
-                    value: normalize_recursive_managed_type(&field.value),
-                })
-                .collect(),
-        ),
+        ty if super::super::dynamic_return::carries_values(ty)
+            && !matches!(ty, CoreType::Union(_)) =>
+        {
+            ty.map_children(stored)
+        }
+        CoreType::Apply { .. } | CoreType::Tuple(_) | CoreType::Map(_) => {
+            core.map_children(normalize_recursive_managed_type)
+        }
         CoreType::Arrow {
             params,
             return_type,

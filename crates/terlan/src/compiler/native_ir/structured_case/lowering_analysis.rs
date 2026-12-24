@@ -6,7 +6,7 @@ use crate::compiler::native_ir::{infer_native_type_with_constructors, NativeExpr
 use crate::terlan_typeck::{CoreExpr, CorePattern, CoreType};
 
 use super::{
-    case_binding_type, core_expr_type, pattern_plan, type_excludes_pattern,
+    case_binding_type, core_expr_type_with_constructors, pattern_plan, type_excludes_pattern,
     StructuredCaseEnvironment,
 };
 
@@ -36,6 +36,75 @@ pub(super) fn contains_indirect_call(expr: &CoreExpr) -> bool {
     }
 }
 
+impl StructuredCaseEnvironment<'_> {
+    /// Carry lexical evidence and its native representation together. Native
+    /// operands alone cannot resolve fields of a retained generic record.
+    pub(in crate::compiler::native_ir) fn lexical_types(
+        self,
+        expr: &CoreExpr,
+        types: &HashMap<String, NativeType>,
+        core_types: &HashMap<String, CoreType>,
+    ) -> Option<(Option<CoreType>, NativeType)> {
+        let core = core_expr_type_with_constructors(
+            expr,
+            core_types,
+            self.function_core_types,
+            self.constructors,
+        );
+        let native = infer_native_type_with_constructors(
+            expr,
+            types,
+            self.function_types,
+            self.constructors,
+        )
+        .or_else(|| NativeType::from_core_with_constructors(core.as_ref()?, self.constructors))
+        .or_else(|| {
+            super::closure_invocation_signature(expr, core_types, self.constructors)
+                .map(|signature| signature.result)
+        })?;
+        Some((core, native))
+    }
+
+    /// Keep analysis and emission on the same side of each control join.
+    pub(super) fn binding_types(
+        self,
+        expr: &CoreExpr,
+        types: &HashMap<String, NativeType>,
+        core_types: &HashMap<String, CoreType>,
+        structured: bool,
+    ) -> Option<(Option<CoreType>, NativeType)> {
+        let (core, native) = if structured {
+            if let Some((core, native)) = case_binding_type(
+                expr,
+                core_types,
+                self.function_core_types,
+                self.constructors,
+            ) {
+                return Some((Some(core), native));
+            }
+            let native = structured_result_type(expr, types, core_types, self).ok()?;
+            let core = core_expr_type_with_constructors(
+                expr,
+                core_types,
+                self.function_core_types,
+                self.constructors,
+            );
+            (core, native)
+        } else {
+            self.lexical_types(expr, types, core_types)?
+        };
+        let core = core
+            .or_else(|| {
+                crate::compiler::native_ir::constructors::result_core_type_for_native(
+                    native,
+                    self.constructors,
+                )
+            })
+            .map(|ty| super::super::canonical_control_type(ty, self.constructors));
+        Some((core, native))
+    }
+}
+
 /// Infers the native result type of a structured expression in its lexical environment.
 pub(in crate::compiler::native_ir) fn structured_result_type(
     expr: &CoreExpr,
@@ -45,7 +114,6 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
 ) -> Result<NativeType, String> {
     let StructuredCaseEnvironment {
         function_types,
-        function_core_types,
         constructors,
         ..
     } = environment;
@@ -61,86 +129,25 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                     );
                 };
                 let structured = contains_case(&binding.value);
-                let case_type = structured
-                    .then(|| {
-                        case_binding_type(
-                            &binding.value,
-                            &local_core_types,
-                            function_core_types,
-                            constructors,
-                        )
-                    })
-                    .flatten();
-                let ty = if structured {
-                    case_type.as_ref().map(|(_, native)| *native)
-                    .or_else(|| {
-                        structured_result_type(
-                            &binding.value,
-                            &local_types,
-                            &local_core_types,
-                            environment,
-                        )
-                        .ok()
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "error[native_ir.structured_case_result_type]: cannot infer binding `{name}`"
-                        )
-                    })?
-                } else {
-                    infer_native_type_with_constructors(
-                        &binding.value,
-                        &local_types,
-                        function_types,
-                        constructors,
-                    )
-                    .or_else(|| {
-                        core_expr_type(&binding.value, &local_core_types, function_core_types)
-                            .and_then(|ty| {
-                                NativeType::from_core(&ty)
-                            })
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "error[native_ir.structured_case_result_type]: cannot infer binding `{name}`"
-                        )
-                    })?
-                };
+                let (core_type, ty) = environment.binding_types(
+                    &binding.value, &local_types, &local_core_types, structured,
+                ).ok_or_else(|| {
+                    format!("error[native_ir.structured_case_result_type]: cannot infer binding `{name}`")
+                })?;
                 local_types.insert(name.clone(), ty);
-                if let Some(core_type) = case_type.map(|(core, _)| core).or_else(|| {
-                    core_expr_type(&binding.value, &local_core_types, function_core_types)
-                        .or_else(|| {
-                            crate::compiler::native_ir::constructors::result_core_type_for_native(
-                                ty,
-                                constructors,
-                            )
-                        })
-                        .map(|core_type| {
-                            crate::compiler::native_ir::structured_case::canonical_control_type(
-                                core_type,
-                                constructors,
-                            )
-                        })
-                }) {
+                local_core_types.remove(name);
+                if let Some(core_type) = core_type {
                     local_core_types.insert(name.clone(), core_type);
                 }
             }
             structured_result_type(body, &local_types, &local_core_types, environment)
         }
         CoreExpr::Case { scrutinee, clauses } if !clauses.is_empty() => {
-            let scrutinee_type =
-                infer_native_type_with_constructors(scrutinee, types, function_types, constructors)
-                    .or_else(|| {
-                        core_expr_type(scrutinee, core_types, function_core_types).and_then(|ty| {
-                            NativeType::from_core(&ty)
-                        })
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "error[native_ir.structured_case_result_scrutinee]: unknown type for {scrutinee:?}"
-                        )
-                    })?;
-            let scrutinee_core = core_expr_type(scrutinee, core_types, function_core_types);
+            let (scrutinee_core, scrutinee_type) = environment
+                .lexical_types(scrutinee, types, core_types)
+                .ok_or_else(|| {
+                    format!("error[native_ir.structured_case_result_scrutinee]: unknown type for {scrutinee:?}")
+                })?;
             let mut result = None;
             for clause in clauses {
                 if type_excludes_pattern(&clause.pattern, scrutinee_core.as_ref()) {

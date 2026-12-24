@@ -677,12 +677,22 @@ pub(super) fn contextual_union_argument(
     actual: CoreType,
     generic_params: &[String],
 ) -> CoreType {
-    let CoreType::Union(expected_arms) = &expected else {
+    let CoreType::Union(_) = &expected else {
         return actual;
     };
     if expected == actual || contains_generic_parameter(&expected, generic_params) {
         return actual;
     }
+    // A selected constructor carries only one arm. Project the complete
+    // declared union onto the same checked storage before comparing arms,
+    // preserving the other alternatives and their labels.
+    let mut projected = expected;
+    if actual.any_type(super::super::dynamic_return::is_open_storage) {
+        super::super::dynamic_return::prepare_nested_record_storage(&mut projected, |_, _| {});
+    }
+    let CoreType::Union(expected_arms) = &projected else {
+        return actual;
+    };
     let actual_arms = match &actual {
         CoreType::Union(arms) => arms.as_slice(),
         _ => std::slice::from_ref(&actual),
@@ -692,7 +702,7 @@ pub(super) fn contextual_union_argument(
             .iter()
             .any(|expected| equivalent_concrete_types(expected, actual))
     }) {
-        expected
+        projected
     } else {
         actual
     }

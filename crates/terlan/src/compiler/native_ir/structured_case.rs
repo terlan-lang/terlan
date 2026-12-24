@@ -46,7 +46,8 @@ use binary::binary_plan;
 use constructor::{constructor_plan, option_constructor_plan};
 pub(super) use lowering::{
     contains_case, extend_core_bindings, lower_lexical_expr, lower_lexical_expr_as,
-    lower_structured_case, structured_result_type, StructuredCaseEnvironment,
+    lower_scoped_case, lower_structured_case, structured_result_type, CaseOwner,
+    StructuredCaseEnvironment,
 };
 pub(super) use suspending::lower_suspending_case;
 use tagged_union::{
@@ -57,6 +58,7 @@ pub(super) use type_support::{
     bind_pattern_types, canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
     canonical_control_type, canonical_scrutinee_type, compatible_tagged_branches,
     control_type_covers, control_types_equivalent, is_tagged_variant, merge_control_types,
+    product_type, ControlResult,
 };
 use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,

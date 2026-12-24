@@ -126,3 +126,70 @@ fn set_writes_and_lookups_agree_across_value_domains() {
         )
     });
 }
+
+#[test]
+fn suspended_optional_result_guards_retain_present_missing_and_failed_paths() {
+    run_domains(
+        r#"import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+import std.vm.Process.
+read[T](value: T, success: Bool): Result[T, Int] ->
+    let _parked = Process.yield_now();
+    if {success -> Ok(value); _ -> Err(1)}.
+decode[T](value: T, present: Bool, success: Bool): Result[Option[T], Int] ->
+    when {
+        Ok(decoded) <- if {
+            present -> case read(value, success) {
+                Ok(item) -> Ok(Some(item));
+                Err(reason) -> Err(reason)
+            };
+            _ -> Ok(None)
+        }
+    } else { _ -> Err(2) };
+    Ok(decoded).
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let found = decode(chosen, true, true);
+    let absent = decode(chosen, false, true);
+    let failed = decode(chosen, true, false);
+    case {{found, absent, failed}} {{
+        {{Ok(Some(item)), Ok(None), Err(2)}} -> Domains.scalar{i}(item) and item == chosen;
+        _ -> false
+    }}"#
+            )
+        },
+    );
+}
+
+#[test]
+fn suspended_nested_record_projections_preserve_optional_layouts() {
+    run_domains(
+        r#"import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+import std.vm.Process.
+struct Quantity[T] { units: T }.
+struct Fill[T] { quantity: Quantity[T] }.
+project[T](fill: Fill[T], enabled: Bool): Result[T, Int] ->
+    let projected = if {enabled -> Some(fill.quantity.units); _ -> None};
+    let _parked = Process.yield_now();
+    case projected {
+        None -> Err(1);
+        Some(value) -> Ok(value)
+    }.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let fill = Fill {{quantity: Quantity {{units: chosen}}}};
+    let first = project(fill, true);
+    let second = project(fill, false);
+    case {{first, second}} {{
+        {{Ok(item), Err(1)}} -> Domains.scalar{i}(item) and item == chosen;
+        _ -> false
+    }}"#
+            )
+        },
+    );
+}

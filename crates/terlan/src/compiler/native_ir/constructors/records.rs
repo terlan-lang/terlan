@@ -117,10 +117,11 @@ pub(super) fn install_local_record_layouts(
                             .iter()
                             .any(|arm| matches!(arm.body, CoreExpr::Map(_))) =>
                     {
-                        joined = super::super::structured_case::core_expr_type(
+                        joined = super::super::structured_case::core_expr_type_with_constructors(
                             expr,
                             &HashMap::new(),
                             &HashMap::new(),
+                            layouts,
                         );
                         let Some(ty @ CoreType::Map(_)) = joined.as_ref() else {
                             return;
