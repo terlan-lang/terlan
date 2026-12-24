@@ -476,19 +476,12 @@ fn lower_case(
         if type_excludes_pattern(&clause.pattern, scrutinee_core.as_ref()) {
             continue;
         }
-        let residual_core = list_coverage.residual(&clause.pattern, scrutinee_core.as_ref());
-        let clause_core = residual_core.as_ref().or(scrutinee_core.as_ref());
-        let clause_type = residual_core
-            .as_ref()
-            .and_then(NativeType::from_core)
-            .unwrap_or(scrutinee_type);
-        let plan = pattern_plan(
+        let plan = list_coverage.plan(
             &clause.pattern,
-            scrutinee_value.clone(),
-            clause_type,
-            clause_core,
+            &scrutinee_value,
+            scrutinee_type,
+            scrutinee_core.as_ref(),
             constructors,
-            0,
         )?;
         validate_bindings(&plan.bindings)?;
         let (binding_slots, binding_types) = extend_bindings(

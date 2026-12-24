@@ -55,8 +55,8 @@ use tagged_union::{
 };
 pub(super) use type_support::{
     bind_pattern_types, canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
-    canonical_control_type, canonical_scrutinee_type, control_type_covers,
-    control_types_equivalent, is_tagged_variant, merge_control_types,
+    canonical_control_type, canonical_scrutinee_type, compatible_tagged_branches,
+    control_type_covers, control_types_equivalent, is_tagged_variant, merge_control_types,
 };
 use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
@@ -194,6 +194,12 @@ pub(super) fn pattern_plan(
             "error[native_ir.structured_pattern_depth]: pattern exceeds {MAX_STRUCTURED_PATTERN_DEPTH} layers"
         ));
     }
+    // Unfold one recursive edge only when the pattern inspects its payload.
+    // Whole-value bindings keep the original nominal contract.
+    let core_type = match pattern {
+        CorePattern::Var(_) | CorePattern::Alias { .. } | CorePattern::Wildcard => core_type,
+        _ => core_type.map(|ty| constructors.payload_type(ty)),
+    };
     if let (NativeType::ManagedRef(_), Some(union @ CoreType::Union(_))) = (value_type, core_type) {
         if super::union_values::is_boxed(union) {
             if let Some(plan) =
@@ -489,7 +495,7 @@ fn list_plan(
     depth: usize,
 ) -> Result<PatternPlan, String> {
     let list = list_variant_type(core_type)?;
-    let element = list_element_type(Some(list))?;
+    let element = constructors.payload_type(list_element_type(Some(list))?);
     let element_native = native_core_type(element)?;
     let list_native = native_core_type(list)?;
     let semantic = managed_semantic(list_native)?;
@@ -539,7 +545,7 @@ fn list_cons_plan(
     depth: usize,
 ) -> Result<PatternPlan, String> {
     let list = list_variant_type(core_type)?;
-    let element = list_element_type(Some(list))?;
+    let element = constructors.payload_type(list_element_type(Some(list))?);
     let element_native = native_core_type(element)?;
     let list_native = native_core_type(list)?;
     let semantic = managed_semantic(list_native)?;

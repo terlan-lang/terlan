@@ -650,6 +650,10 @@ pub(super) fn infer_generic_argument_types(
     let mut substitution =
         explicit_type_bindings(template, type_args, arguments, templates, module)?;
     let mut concrete = vec![None; arguments.len()];
+    // Union discovery visits each operand before contextual binding. Reuse
+    // that observation within this call, including an unknown result. Walking
+    // a generic receiver twice at every level doubles the work per link.
+    let mut observed = vec![None; arguments.len()];
     // Function values and declared unions carry more type information than
     // constructor literals. Apply their checked signatures first so inference
     // does not depend on source argument order or narrow a union to the one
@@ -692,7 +696,15 @@ pub(super) fn infer_generic_argument_types(
         }
         let Some(inferred) = named_callable_type(argument, expected, variables, templates, module)
             .or_else(|| {
-                infer_type(argument, variables, templates, module).filter(|ty| {
+                let ty = infer_type(argument, variables, templates, module);
+                // Casts and aggregate literals have their own contextual rules.
+                if !matches!(
+                    argument,
+                    CoreExpr::Cast { .. } | CoreExpr::List(_) | CoreExpr::Tuple(_)
+                ) {
+                    observed[index] = Some(ty.clone());
+                }
+                ty.filter(|ty| {
                     matches!(ty, CoreType::Union(_))
                         && !contains_generic_parameter(ty, &template.generic_params)
                 })
@@ -787,13 +799,15 @@ pub(super) fn infer_generic_argument_types(
                     .then_some(contextual_expected.clone())
                 })
                 .or_else(|| {
-                    infer_generic_argument_type(
-                        argument,
-                        &template.generic_params,
-                        variables,
-                        templates,
-                        module,
-                    )
+                    observed[index].clone().unwrap_or_else(|| {
+                        infer_generic_argument_type(
+                            argument,
+                            &template.generic_params,
+                            variables,
+                            templates,
+                            module,
+                        )
+                    })
                     .filter(|inferred| {
                         !super::contains_implicit_generic_type(inferred)
                             || super::contains_generic_parameter(
@@ -867,6 +881,25 @@ pub(super) fn infer_generic_argument_types(
             ));
         }
         pending = deferred;
+    }
+    // A later argument can establish storage for an earlier callback's
+    // open domains. Its body is specialized before the outer call, so use
+    // the final evidence here. Keep refinements and distinct owners intact.
+    if substitution
+        .values()
+        .any(|ty| ty.any_type(super::super::dynamic_return::is_scalar_storage))
+    {
+        for (parameter, actual) in template.params.iter().zip(&mut concrete) {
+            let (Some(declared), Some(actual)) = (&parameter.core_ty, actual) else {
+                continue;
+            };
+            if actual.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic)) {
+                let witness = substitute(declared, &template.generic_params, &substitution);
+                if super::super::dynamic_return::matches_scalar_storage(actual, &witness) {
+                    *actual = witness;
+                }
+            }
+        }
     }
     concrete
         .into_iter()

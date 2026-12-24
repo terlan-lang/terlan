@@ -1,6 +1,6 @@
 //! Concrete existential storage for the standard deferred-effect descriptors.
 
-use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
+use crate::terlan_typeck::{CoreTupleTypeElem, CoreType};
 
 /// Internal storage name; it is not a source-level Dynamic escape hatch.
 pub(super) const ERASED_VALUE_TYPE: &str = "$aot.erased_value";
@@ -25,17 +25,6 @@ pub(super) fn storage_type(canonical: &str, body: &CoreType) -> CoreType {
         }
     }
     storage
-}
-
-/// Makes field erasure explicit so the ordinary checked-cast lowerer owns it.
-pub(super) fn boxed_field(value: &CoreExpr, expected: &CoreType) -> Option<CoreExpr> {
-    if !matches!(expected, CoreType::Named(name) if name == ERASED_VALUE_TYPE) {
-        return None;
-    }
-    Some(CoreExpr::Cast {
-        expr: Box::new(value.clone()),
-        target_type: expected.clone(),
-    })
 }
 
 #[cfg(test)]

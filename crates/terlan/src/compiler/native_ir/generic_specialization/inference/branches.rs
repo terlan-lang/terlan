@@ -5,7 +5,7 @@ use super::{
 };
 use crate::compiler::native_ir::{
     expression::free_variable_analysis::pattern_bound_names,
-    structured_case::{control_type_covers, merge_control_types},
+    structured_case::{compatible_tagged_branches, control_type_covers, merge_control_types},
 };
 use crate::terlan_typeck::CoreCaseClause;
 
@@ -59,9 +59,11 @@ pub(super) fn common_branch_type(inferred: Vec<CoreType>) -> Option<CoreType> {
             })
             .map(|candidate| (**candidate).clone())
             .or_else(|| {
-                // A checked union is a closed contract, not another constructor.
-                // Never extend it to accept an incompatible payload.
-                if concrete.iter().any(|ty| matches!(ty, CoreType::Union(_))) {
+                // Whole unions contribute checked payloads. Extra branches
+                // may supply new tags, but cannot change a shared tag's type.
+                if concrete.iter().any(|ty| matches!(ty, CoreType::Union(_)))
+                    && !compatible_tagged_branches(&concrete)
+                {
                     return None;
                 }
                 let mut arms = concrete.into_iter().cloned();

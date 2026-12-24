@@ -852,3 +852,9 @@ mod projections;
 
 #[path = "value_domains/providers.rs"]
 mod providers;
+
+#[path = "value_domains/receivers.rs"]
+mod receivers;
+
+#[path = "value_domains/recursive.rs"]
+mod recursive;

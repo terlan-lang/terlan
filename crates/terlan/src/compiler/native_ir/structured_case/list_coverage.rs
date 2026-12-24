@@ -1,6 +1,6 @@
 //! Residual union types after exhaustive, unguarded list patterns.
 
-use crate::terlan_typeck::{CorePattern, CoreType};
+use super::{CorePattern, CoreType, NativeConstructorLayouts, NativeExpr, NativeType, PatternPlan};
 
 #[derive(Default)]
 pub(super) struct ListCoverage {
@@ -21,6 +21,48 @@ impl ListCoverage {
         self.nonempty |= matches!(pattern, CorePattern::ListCons { head, tail }
             if matches!(head.as_ref(), CorePattern::Var(_) | CorePattern::Wildcard)
                 && matches!(tail.as_ref(), CorePattern::Var(_) | CorePattern::Wildcard));
+    }
+
+    /// Exhausting the list alternative narrows the next binding. A boxed
+    /// subject must be projected before any branch or continuation reads it.
+    pub(super) fn plan(
+        &self,
+        pattern: &CorePattern,
+        value: &NativeExpr,
+        value_type: NativeType,
+        core: Option<&CoreType>,
+        constructors: &NativeConstructorLayouts,
+    ) -> Result<PatternPlan, String> {
+        let residual = self.residual(pattern, core);
+        if let (Some(union), Some(remaining)) = (core, residual.as_ref()) {
+            if super::super::union_values::is_boxed(union) {
+                let members = match remaining {
+                    CoreType::Union(items) => items.iter().collect(),
+                    only => vec![only],
+                };
+                return super::boxed::project_members(
+                    pattern,
+                    value,
+                    value_type,
+                    union,
+                    &members,
+                    constructors,
+                    0,
+                );
+            }
+        }
+        let ty = residual
+            .as_ref()
+            .and_then(NativeType::from_core)
+            .unwrap_or(value_type);
+        super::pattern_plan(
+            pattern,
+            value.clone(),
+            ty,
+            residual.as_ref().or(core),
+            constructors,
+            0,
+        )
     }
 
     pub(super) fn residual(

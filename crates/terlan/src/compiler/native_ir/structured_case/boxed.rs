@@ -71,6 +71,28 @@ pub(super) fn member_plan(
         _ if literal_kind(pattern).is_some() => Vec::new(),
         _ => return Ok(None),
     };
+    project_members(
+        pattern,
+        value,
+        value_type,
+        union,
+        &members,
+        constructors,
+        depth,
+    )
+    .map(Some)
+}
+
+/// Retain the source discriminants while selecting a subset of a boxed union.
+pub(super) fn project_members(
+    pattern: &CorePattern,
+    value: &NativeExpr,
+    value_type: NativeType,
+    union: &CoreType,
+    members: &[&CoreType],
+    constructors: &NativeConstructorLayouts,
+    depth: usize,
+) -> Result<PatternPlan, String> {
     let semantic = managed_semantic(value_type)?;
     let mut plans = Vec::new();
     for (kind, layout) in union_values::layouts(union)? {
@@ -96,7 +118,7 @@ pub(super) fn member_plan(
     if plans.is_empty() && matches!(pattern, CorePattern::Map(_)) {
         return Err("error[native_ir.map_pattern_type]: no checked keyed member".into());
     }
-    join(plans).map(Some)
+    join(plans)
 }
 
 /// A binding is read only after its complete alternative matched. A shared

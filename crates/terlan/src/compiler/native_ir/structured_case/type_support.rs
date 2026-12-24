@@ -319,10 +319,14 @@ fn join_clauses(
     functions: &super::super::NativeFunctionCoreTypes,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<()> {
+    let mut list_coverage = super::list_coverage::ListCoverage::default();
     for clause in clauses {
         result.include(&clause.body, || {
             let mut lexical = types.clone();
-            super::rebind_pattern(&mut lexical, &clause.pattern, scrutinee_type.clone());
+            let bound = list_coverage
+                .residual(&clause.pattern, scrutinee_type.as_ref())
+                .or_else(|| scrutinee_type.clone());
+            super::rebind_pattern(&mut lexical, &clause.pattern, bound);
             let clause_type = core_expr_type_impl(&clause.body, &lexical, functions, constructors);
             if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
                 eprintln!(
@@ -334,6 +338,7 @@ fn join_clauses(
             }
             clause_type
         })?;
+        list_coverage.record(&clause.pattern, clause.guard.is_some());
     }
     Some(())
 }
@@ -799,14 +804,37 @@ fn payload_labels(ty: &CoreType) -> usize {
 
 /// Reports whether a type is one transparent constructor variant.
 pub(in crate::compiler::native_ir) fn is_tagged_variant(ty: &CoreType) -> bool {
+    variant_key(ty).is_some()
+}
+
+// Bare atoms and payload constructors have different ABI discriminants
+// even when the first tuple element has the same spelling as the atom.
+fn variant_key(ty: &CoreType) -> Option<(&str, bool)> {
     match ty {
-        CoreType::AtomLiteral(_) => true,
-        CoreType::Tuple(elements) => matches!(
-            elements.first().map(tuple_element_type),
-            Some(CoreType::AtomLiteral(_))
-        ),
-        _ => false,
+        CoreType::AtomLiteral(atom) => Some((atom, false)),
+        CoreType::Tuple(elements) => match tuple_element_type(elements.first()?) {
+            CoreType::AtomLiteral(atom) => Some((atom, true)),
+            _ => None,
+        },
+        _ => None,
     }
+}
+
+pub(in crate::compiler::native_ir) fn compatible_tagged_branches(branches: &[&CoreType]) -> bool {
+    let mut checked = std::collections::HashMap::new();
+    branches.iter().all(|&ty| {
+        let variants = match ty {
+            CoreType::Union(items) => items.as_slice(),
+            item => std::slice::from_ref(item),
+        };
+        variants.iter().all(|variant| {
+            let Some(key) = variant_key(variant) else {
+                return false;
+            };
+            let existing = checked.entry(key).or_insert(variant);
+            control_types_equivalent(existing, variant)
+        })
+    })
 }
 
 fn normalize_inferred_type(ty: CoreType) -> CoreType {

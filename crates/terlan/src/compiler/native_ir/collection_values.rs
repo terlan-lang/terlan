@@ -483,7 +483,7 @@ fn lower_boundary_collection_value_with_recursive_element(
         }
         (CoreExpr::List(items), Some(CollectionShape::List(element))) => {
             let semantic = semantic(expected)?;
-            let element = recursive_element.unwrap_or(element);
+            let element = recursive_element.unwrap_or_else(|| constructors.payload_type(element));
             let args = lower_typed_values(
                 items,
                 element,
@@ -507,7 +507,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             let semantic = semantic(expected)?;
             let args = lower_typed_values(
                 args,
-                recursive_element.unwrap_or(element),
+                recursive_element.unwrap_or_else(|| constructors.payload_type(element)),
                 params,
                 param_types,
                 functions,
@@ -523,7 +523,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             let semantic = semantic(expected)?;
             let head = lower_typed_value(
                 head,
-                recursive_element.unwrap_or(element),
+                recursive_element.unwrap_or_else(|| constructors.payload_type(element)),
                 params,
                 param_types,
                 functions,

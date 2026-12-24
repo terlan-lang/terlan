@@ -1,0 +1,198 @@
+//! Imported receiver selection must follow the checked declaration owner.
+use super::{fs, run, run_with_modules, write_provider, DOMAINS};
+
+const OPERANDS: &str = r#"module provider.Operands.
+pub struct Operand[T] { value: T }.
+pub pack[T](value: T): Operand[T] -> Operand {value: value}.
+pub (left: Operand[T]) combine(right: T): T -> left.value.
+"#;
+
+#[test]
+fn captured_callback_and_method_dispatch_keep_separate_targets() {
+    run_with_modules(
+        &[("Operands", OPERANDS)],
+        r#"import provider.Operands.{Operand, pack}.
+wrap[T](combine: (Operand[T], T) -> T, other: T): (Operand[T]) -> T ->
+    (value: Operand[T]) -> combine(value, other).
+reverse[T](other: T, combine: (Operand[T], T) -> T): (Operand[T]) -> T ->
+    (value: Operand[T]) -> combine(value, other).
+last[T](left: Operand[T], right: T): T -> right.
+"#,
+        |i| {
+            format!(
+                r#"let input = if {{ flag -> a; _ -> b }};
+    let other = if {{ flag -> b; _ -> a }};
+    let apply = wrap(last, other);
+    let reversed = reverse(other, last);
+    let value = pack(input);
+    let result = apply(value);
+    let control = reversed(value);
+    Domains.scalar{i}(result) and Domains.scalar{i}(control)
+        and result == other and control == other and value.combine(other) == input"#
+            )
+        },
+    );
+}
+
+#[test]
+fn receiver_chains_keep_the_returned_provider() {
+    run_with_modules(
+        &[
+            ("Operands", OPERANDS),
+            (
+                "Dispatch",
+                r#"module provider.Dispatch.
+pub struct Dispatch[S, T] { state: S, result: T }.
+pub send[S, T](state: S, result: T): Dispatch[S, T] -> Dispatch {state: state, result: result}.
+pub (dispatch: Dispatch[S, T]) output(): T -> dispatch.result.
+"#,
+            ),
+            (
+                "Service",
+                r#"import provider.Dispatch.{Dispatch, send}.
+import provider.Operands.{Operand, pack}.
+module provider.Service.
+pub dispatch[T](value: T): Dispatch[Bool, Operand[T]] -> send(true, pack(value)).
+"#,
+            ),
+        ],
+        "import provider.Service.{dispatch}.\n",
+        |i| {
+            format!(
+                r#"let selected = if {{ flag -> a; _ -> b }};
+    let answer = dispatch(selected).output().combine(b);
+    Domains.scalar{i}(answer) and answer == selected"#
+            )
+        },
+    );
+}
+
+#[test]
+fn same_named_generic_receivers_dispatch_by_owner() {
+    fn provider(name: &str, body: &str) -> String {
+        format!(
+            r#"module provider.{name}.
+pub struct Envelope[T] {{ value: T }}.
+pub pack[T](value: T): Envelope[T] -> Envelope {{value: value}}.
+pub (item: Envelope[T]) pick(other: T): T -> {body}.
+"#
+        )
+    }
+    run_with_modules(
+        &[
+            ("First", &provider("First", "item.value")),
+            ("Second", &provider("Second", "other")),
+        ],
+        "import provider.{First, Second}.\n",
+        |i| {
+            format!(
+                r#"let input = if {{ flag -> a; _ -> b }};
+    let other = if {{ flag -> b; _ -> a }};
+    let first = First.pack(input).pick(other);
+    let second = Second.pack(input).pick(other);
+    Domains.scalar{i}(first) and Domains.scalar{i}(second)
+        and first == input and second == other"#
+            )
+        },
+    );
+}
+
+#[test]
+fn nested_optional_receiver_results_keep_the_declared_payload() {
+    run_with_modules(
+        &[
+            ("Operands", OPERANDS),
+            (
+                "Service",
+                r#"import std.core.Option.{Option, Some, None}.
+import provider.Operands.{Operand, pack}.
+module provider.Service.
+pub lookup[T](key: Bool, value: T): Option[Operand[T]] -> if { key -> Some(pack(value)); _ -> None }.
+"#,
+            ),
+        ],
+        "import std.core.Option.{Some, None}.\nimport provider.Service.{lookup}.\n",
+        |i| {
+            format!(
+                r#"let selected = case lookup(flag, a) {{ Some(item) -> item.combine(b); None -> b }};
+    Domains.scalar{i}(selected) and selected == (if {{ flag -> a; _ -> b }})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn same_shaped_foreign_receivers_cannot_supply_callback_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_provider(root);
+    for name in ["First", "Second"] {
+        fs::write(root.join(format!("src/provider/{name}.terl")), format!(
+            "module provider.{name}.\npub struct Envelope[T] {{ value: T }}.\npub pack[T](value: T): Envelope[T] -> Envelope {{value: value}}.\n"
+        )).unwrap();
+    }
+    let mut source = String::from(
+        r#"import provider.{Domains, First, Second}.
+relay[T](accept: (First.Envelope[T]) -> T, value: T): T -> accept(First.pack(value)).
+foreign[T](value: Second.Envelope[T]): T -> value.value.
+"#,
+    );
+    let mut checks = String::new();
+    for i in 0..DOMAINS.len() {
+        checks.push_str(&format!("assert(verify{i}());\n"));
+        source.push_str(&format!(
+            "verify{i}(): Bool -> Domains.scalar{i}(relay(foreign, Domains.left{i}())).\n"
+        ));
+    }
+    let program = source + &checks + "Unit.\n";
+    fs::write(root.join("Foreign.terls"), &program).unwrap();
+    let error = run(root, &["check", "Foreign.terls"], false);
+    assert!(!error.contains("native_ir."), "{error}");
+    for part in [
+        "error[type_mismatch]",
+        "provider.First.Envelope",
+        "provider.Second.Envelope",
+    ] {
+        assert_eq!(error.matches(part).count(), DOMAINS.len(), "{error}");
+    }
+    for i in 0..DOMAINS.len() {
+        assert!(
+            error.contains(&format!("Foreign.terls:{}:", i + 4)),
+            "{error}"
+        );
+    }
+    fs::write(
+        root.join("Same.terls"),
+        program.replace("Second.Envelope", "First.Envelope"),
+    )
+    .unwrap();
+    for mode in ["check", "run"] {
+        run(root, &[mode, "Same.terls"], true);
+    }
+}
+
+#[test]
+fn fluent_replacements_keep_the_receiver_domain_and_original_value() {
+    run_with_modules(
+        &[(
+            "Builder",
+            r#"module provider.Builder.
+pub struct Builder[T] { value: T }.
+pub start[T](item: T): Builder[T] -> Builder {value: item}.
+pub (builder: Builder[T]) put(item: T): Builder[T] -> start(item).
+pub (builder: Builder[T]) finish(): T -> builder.value.
+"#,
+        )],
+        "import provider.Builder.{Builder, start}.\n",
+        |i| {
+            let chain = ".put(a).put(b)".repeat(10);
+            format!(
+                r#"let initial = start(a);
+    let next = if {{ flag -> initial{chain}; _ -> initial.put(b).put(a) }};
+    let result = next.finish();
+    Domains.scalar{i}(result) and initial.finish() == a
+        and result == (if {{ flag -> b; _ -> a }})"#
+            )
+        },
+    );
+}

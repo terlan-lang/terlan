@@ -1,6 +1,7 @@
 //! Native-package declarations, aliases, and opaque handle layouts.
 
 use crate::compiler::native_ir::NativeType;
+use crate::runtime::native_image::managed::ManagedFieldType;
 use std::collections::{HashMap, HashSet};
 
 use crate::terlan_syntax::span::Span;
@@ -71,6 +72,28 @@ pub(super) fn lower_compiler_native_declarations(core: &mut CoreModule) -> Resul
     Ok(())
 }
 
+// Bodyless opaque resources have one wire schema. Use it for alias
+// expansion, handle recognition and managed descriptor emission.
+static HANDLE_FIELDS: std::sync::LazyLock<std::sync::Arc<[CoreStructTypeField]>> =
+    std::sync::LazyLock::new(|| {
+        [
+            ("$native_owner", CoreType::String),
+            ("$native_id", CoreType::Int),
+            ("$native_generation", CoreType::Int),
+            ("$native_type", CoreType::String),
+        ]
+        .map(|(name, ty)| CoreStructTypeField {
+            name: name.into(),
+            ty,
+            is_private: true,
+        })
+        .into()
+    });
+
+pub(in crate::compiler::native_ir) fn is_native_handle(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Struct { fields, .. } if fields == &*HANDLE_FIELDS)
+}
+
 /// Inventories aliases with a concrete package-boundary representation.
 pub(super) fn native_package_aliases(cores: &[CoreModule]) -> HashMap<String, (String, CoreType)> {
     cores
@@ -85,28 +108,7 @@ pub(super) fn native_package_aliases(cores: &[CoreModule]) -> HashMap<String, (S
                 let body = if opaque {
                     Some(CoreType::Struct {
                         name: canonical.clone(),
-                        fields: std::sync::Arc::from([
-                            CoreStructTypeField {
-                                name: "$native_owner".to_string(),
-                                ty: CoreType::String,
-                                is_private: true,
-                            },
-                            CoreStructTypeField {
-                                name: "$native_id".to_string(),
-                                ty: CoreType::Int,
-                                is_private: true,
-                            },
-                            CoreStructTypeField {
-                                name: "$native_generation".to_string(),
-                                ty: CoreType::Int,
-                                is_private: true,
-                            },
-                            CoreStructTypeField {
-                                name: "$native_type".to_string(),
-                                ty: CoreType::String,
-                                is_private: true,
-                            },
-                        ]),
+                        fields: HANDLE_FIELDS.clone(),
                     })
                 } else {
                     declaration.core_body.clone()
@@ -274,10 +276,7 @@ pub(super) fn resolve_imported_native_package_type(
         CoreType::Apply { constructor, .. }
             if imported_native_package_alias(constructor, module, imports, aliases)?
                 .and_then(|key| aliases.get(&key))
-                .is_some_and(|(_, body)| {
-                    matches!(body, CoreType::Struct { fields, .. }
-                    if fields.first().is_some_and(|field| field.name == "$native_owner"))
-                }) =>
+                .is_some_and(|(_, body)| is_native_handle(body)) =>
         {
             // Type arguments have already selected concrete callables. Opaque
             // resources share a capability layout independent of element type.
@@ -618,11 +617,8 @@ pub(super) fn native_handle_layouts(
     core: &CoreModule,
 ) -> Result<Vec<std::sync::Arc<[u8]>>, String> {
     use crate::runtime::native_image::managed::{
-        encode_aggregate_layout, ManagedAggregateDescriptor, ManagedFieldType, SemanticTypeId,
+        encode_aggregate_layout, ManagedAggregateDescriptor,
     };
-
-    let string = SemanticTypeId::from_canonical("std.core.String")
-        .map_err(|error| format!("error[native_ir.native_handle_layout]: {error}"))?;
     core.types
         .iter()
         .filter(|declaration| {
@@ -635,18 +631,7 @@ pub(super) fn native_handle_layouts(
             let canonical = format!("Named({}.{})", core.module, declaration.name);
             let descriptor = ManagedAggregateDescriptor::record(
                 &canonical,
-                vec![
-                    (
-                        "$native_owner".to_string(),
-                        ManagedFieldType::Reference(string),
-                    ),
-                    ("$native_id".to_string(), ManagedFieldType::Int),
-                    ("$native_generation".to_string(), ManagedFieldType::Int),
-                    (
-                        "$native_type".to_string(),
-                        ManagedFieldType::Reference(string),
-                    ),
-                ],
+                managed_record_fields(&HANDLE_FIELDS)?,
             )
             .map_err(|error| format!("error[native_ir.native_handle_layout]: {error}"))?;
             encode_aggregate_layout(&descriptor)
@@ -671,9 +656,7 @@ pub(super) fn native_transparent_record_layouts(
 
     core.types
         .iter()
-        .filter(|declaration| {
-            !declaration.visibility.is_opaque()
-        })
+        .filter(|declaration| !declaration.visibility.is_opaque())
         // Generic declarations do not have a physical layout until their
         // parameters are specialized. Concrete applications are admitted by
         // the managed-layout inventory assembled from checked uses below this
@@ -690,25 +673,31 @@ pub(super) fn native_transparent_record_layouts(
         .map(|(declaration, fields)| {
             let canonical = format!("{}.{}", core.module, declaration.name);
             let nominal = CoreType::Named(canonical).contract_text();
-            let fields = fields
-                .iter()
-                .map(|field| {
-                    NativeType::from_core(&field.ty)
-                        .ok_or_else(|| {
-                            format!(
-                                "error[native_ir.native_record_layout_type]: unsupported field `{}`",
-                                field.ty.contract_text()
-                            )
-                        })
-                        .and_then(super::super::constructors::managed_field_type)
-                        .map(|ty| (field.name.clone(), ty))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            let fields = managed_record_fields(fields)?;
             let descriptor = ManagedAggregateDescriptor::record(&nominal, fields)
                 .map_err(|error| format!("error[native_ir.native_record_layout]: {error}"))?;
             encode_aggregate_layout(&descriptor)
                 .map(std::sync::Arc::from)
                 .map_err(|error| format!("error[native_ir.native_record_layout]: {error}"))
+        })
+        .collect()
+}
+
+fn managed_record_fields(
+    fields: &[CoreStructTypeField],
+) -> Result<Vec<(String, ManagedFieldType)>, String> {
+    fields
+        .iter()
+        .map(|field| {
+            NativeType::from_core(&field.ty)
+                .ok_or_else(|| {
+                    format!(
+                        "error[native_ir.native_record_layout_type]: unsupported field `{}`",
+                        field.ty.contract_text()
+                    )
+                })
+                .and_then(super::super::constructors::managed_field_type)
+                .map(|ty| (field.name.clone(), ty))
         })
         .collect()
 }

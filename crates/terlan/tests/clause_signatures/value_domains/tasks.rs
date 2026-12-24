@@ -183,3 +183,30 @@ fn incompatible_task_payloads_are_rejected_before_lowering() {
         "{errors}"
     );
 }
+
+#[test]
+fn task_payloads_preserve_types_through_local_case_bindings() {
+    let mut source = String::from(
+        "import std.core.{Task, Result, Option}.\nimport std.core.Result.{Ok}.\nimport std.vm.{Process, Bytes, BitString}.\n",
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = super::caller_type(i);
+        source.push_str(&format!(
+            r#"later{i}(value: {ty}): Task[{ty}] ->
+    let _parked = Process.yield_now();
+    Task.done(value).
+"#
+        ));
+    }
+    run_domains(&source, |i| {
+        let ty = super::caller_type(i);
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let direct = Task.done[{ty}](chosen);
+    let pending = later{i}(chosen);
+    let first = case direct.result() {{ Ok(item) -> Domains.scalar{i}(item) and item == chosen; _ -> false }};
+    let second = case pending.result() {{ Ok(item) -> Domains.scalar{i}(item) and item == chosen; _ -> false }};
+    first and second"#
+        )
+    });
+}

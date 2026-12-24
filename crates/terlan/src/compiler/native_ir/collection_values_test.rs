@@ -5,7 +5,7 @@ use crate::{
     terlan_typeck::lower_syntax_module_output_to_core,
 };
 
-use super::{NativeExpr, NativeModule};
+use super::{native_object_test_support::contains_managed_operation, NativeExpr, NativeModule};
 
 fn lower(source: &str) -> Vec<NativeModule> {
     let syntax = parse_module_as_syntax_output(source).expect("parse collection source");
@@ -337,32 +337,7 @@ fn recursive_tagged_union_fields_reify_cast_nullary_variants() {
 }
 
 fn contains_collection_tag(expr: &NativeExpr, tag: u8) -> bool {
-    match expr {
-        NativeExpr::ManagedOperation { encoded, args } => {
-            (encoded.starts_with(b"TVMC") && encoded.get(6) == Some(&tag))
-                || args.iter().any(|arg| contains_collection_tag(arg, tag))
-        }
-        NativeExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| contains_collection_tag(binding, tag))
-                || contains_collection_tag(body, tag)
-        }
-        NativeExpr::If { clauses } => clauses.iter().any(|(condition, body)| {
-            contains_collection_tag(condition, tag) || contains_collection_tag(body, tag)
-        }),
-        NativeExpr::Call { args, .. } | NativeExpr::TailCall { args, .. } => {
-            args.iter().any(|arg| contains_collection_tag(arg, tag))
-        }
-        NativeExpr::CallThen { args, values, .. } => args
-            .iter()
-            .chain(values)
-            .any(|arg| contains_collection_tag(arg, tag)),
-        NativeExpr::Binary { left, right, .. } => {
-            contains_collection_tag(left, tag) || contains_collection_tag(right, tag)
-        }
-        _ => false,
-    }
+    contains_managed_operation(expr, b"TVMC", tag)
 }
 
 #[test]

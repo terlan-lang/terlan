@@ -78,9 +78,13 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
         }
         _ => ty,
     };
+    // A checked application can already identify a tagged payload.
+    // Expanding its alias first may replace that evidence with references
+    // to other declarations, losing the applied arguments at this depth.
     let representation = match pattern {
-        CorePattern::Tuple(_)
-        | CorePattern::List(_)
+        CorePattern::Tuple(items) => structural_tuple_variant(items, ty).or_else(|| project(ty)),
+        CorePattern::List(_) | CorePattern::ListCons { .. } if list_variant(ty).is_some() => None,
+        CorePattern::List(_)
         | CorePattern::ListCons { .. }
         | CorePattern::Map(_)
         | CorePattern::Record { .. } => project(ty),
@@ -193,7 +197,28 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
                 }
             }
         }
-        CorePattern::Record { fields, .. } => {
+        CorePattern::Record { name, fields } => {
+            // Select the record before projecting its fields. A sibling
+            // variant may expose the same keys with different domains.
+            let projected;
+            let ty = if let CoreType::Union(members) = ty {
+                let mut candidates = members.iter().filter(|member| match member {
+                    CoreType::Named(identity)
+                    | CoreType::Struct { name: identity, .. }
+                    | CoreType::Apply {
+                        constructor: identity,
+                        ..
+                    } => identity == name,
+                    _ => false,
+                });
+                let (Some(member), None) = (candidates.next(), candidates.next()) else {
+                    return;
+                };
+                projected = project(member);
+                projected.as_ref().unwrap_or(member)
+            } else {
+                ty
+            };
             for field in fields {
                 if let Some(field_type) = named_field_type(ty, &field.key)
                     .cloned()
@@ -259,7 +284,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
     }
     let bind = |ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
         bind_pattern_types_with_projection(pattern, ty, scope, &|ty| {
-            templates.owner_layout(ty, module)
+            templates.pattern_layout(ty, module)
         });
     };
     let nominal = templates.nominal_inferred_type(ty.clone(), module);

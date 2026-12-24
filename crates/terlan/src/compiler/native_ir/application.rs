@@ -11,7 +11,7 @@ use crate::terlan_typeck::{
 use super::{
     aggregate_types::{managed_aggregate_layouts, managed_expression_layouts},
     atom_inventory::application_atom_identities,
-    collections::{managed_collection_layouts, managed_expression_collection_layouts},
+    collections::CollectionInventory,
     contains_process_yield, expr_calls_are_supported, is_composable_suspending_body,
     is_scalar_candidate, native_return_type_with_constructors, native_type_with_constructors,
     ComposedCallProfile, NativeCallableShape, NativeContinuation, NativeModule, NativeType,
@@ -56,6 +56,7 @@ pub(super) mod transparent_aliases;
 use admission_diagnostics::candidate_admission_summary;
 use analysis::*;
 use callable_metadata::*;
+pub(super) use native_packages::is_native_handle;
 use native_packages::{
     canonicalize_native_package_types, lower_compiler_native_declarations, native_handle_layouts,
     native_package_aliases, native_transparent_record_layouts,

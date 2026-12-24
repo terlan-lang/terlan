@@ -53,6 +53,8 @@ const SCALARS: [CoreType; 5] = [
 ];
 
 mod application;
+mod fields;
+pub(super) use fields::{boxed_field, is_open_field, prepare_field_storage};
 mod numbers;
 pub(super) use application::{
     callable_results, close_application_returns, declared_parameters, specialize_open_inputs,

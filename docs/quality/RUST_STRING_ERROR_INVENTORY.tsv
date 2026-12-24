@@ -222,7 +222,7 @@ crates/terlan/src/compiler/native_ir/application.rs	6	internal-helper	compiler-e
 crates/terlan/src/compiler/native_ir/application/callable_metadata.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/lowering/module_assembly.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/mutable_receivers/target_selection.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/application/native_packages.rs	7	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/application/native_packages.rs	8	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/callback_inputs.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/application/overloads/selection.rs	1	internal-helper	compiler-errors	0.0.9
@@ -238,7 +238,7 @@ crates/terlan/src/compiler/native_ir/closure_invocation.rs	6	internal-helper	com
 crates/terlan/src/compiler/native_ir/collection_intrinsic_specialization.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/collection_values.rs	5	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/collection_values/typed_values.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/collections.rs	12	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/collections.rs	14	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/composed_continuation.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/constructors.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/constructors/field_types.rs	3	internal-helper	compiler-errors	0.0.9
@@ -307,8 +307,9 @@ crates/terlan/src/compiler/native_ir/static_callable/preflight.rs	1	internal-hel
 crates/terlan/src/compiler/native_ir/structured_case.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/binary.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/boundary.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/structured_case/boxed.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/structured_case/boxed.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/constructor.rs	3	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/structured_case/list_coverage.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/lowering.rs	6	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/lowering_analysis.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/plain.rs	1	internal-helper	compiler-errors	0.0.9

@@ -86,3 +86,29 @@ pub distinguish_absent_key_from_other_union_member(): Bool ->
     lookup(Map[String, Int]({"score", 8})) == 8
         and lookup(Map[String, Int]()) == 0
         and lookup(Empty) == 10.
+
+struct TextLeaf {
+    text: String,
+}.
+
+struct Label {
+    text: String,
+}.
+
+type Tree = TextLeaf | Label | List[Tree].
+
+nested_text(text: String): Tree ->
+    [[TextLeaf {text: text}]].
+
+read_text(tree: Tree): String ->
+    case tree {
+        [[Label {text: _}]] -> "label";
+        [[TextLeaf {text: value}]] -> value;
+        _ -> "other"
+    }.
+
+@test
+pub discriminate_recursive_list_members(): Bool ->
+    read_text(nested_text("text")) == "text"
+        and read_text([[Label {text: "text"}]]) == "label"
+        and read_text([]) == "other".

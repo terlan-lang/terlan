@@ -74,6 +74,7 @@ struct AliasScope<'a> {
 pub(in crate::compiler::native_ir) fn expand_transparent_aliases(
     cores: &mut [CoreModule],
 ) -> Result<(), String> {
+    super::super::dynamic_return::prepare_field_storage(cores);
     expand_aliases(cores, Phase::Initial)
 }
 
@@ -128,7 +129,19 @@ fn expand_aliases(cores: &mut [CoreModule], phase: Phase) -> Result<(), String> 
             // The Effect intrinsic survives pruning of its source `run`
             // declaration. Retain the same expanded generic schema used by its
             // operands so result inference can use the canonical type instead.
-            if module == "std.core.Effect" && declaration.name == "Effect" {
+            // The registry also reads the declaration of a recursive union.
+            // Close its field representations alongside the expanded signatures
+            // without unfolding the recursion anchor a second time.
+            if (module == "std.core.Effect" && declaration.name == "Effect")
+                || (phase == Phase::Storage
+                    && parameters.is_empty()
+                    && declaration.core_body.as_ref().is_some_and(|body| {
+                        super::super::constructors::has_recursive_payload(
+                            &format!("{module}.{}", declaration.name),
+                            body,
+                        )
+                    }))
+            {
                 if let Some(body) = &mut declaration.core_body {
                     *body = resolve(
                         body,

@@ -280,7 +280,13 @@ pub(super) fn pattern_representation(
         CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
         _ => return None,
     };
-    instantiate(owner_representation(name, module, aliases)?, args)
+    // Structural matches can inspect transparent declarations. Resolve a
+    // short name only in its own module, never via the global suffix index.
+    let decl = match name.rsplit_once('.') {
+        Some((owner, _)) => aliases.get(name).filter(|d| !d.opaque || owner == module),
+        None => aliases.get(&format!("{module}.{name}")),
+    }?;
+    instantiate(decl, args)
 }
 
 /// The checker normalizes text in inferred opaque constructor arguments.

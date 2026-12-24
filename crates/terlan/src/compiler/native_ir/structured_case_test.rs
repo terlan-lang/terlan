@@ -9,7 +9,7 @@ use crate::{
     },
 };
 
-use super::{NativeExpr, NativeModule};
+use super::{native_object_test_support::contains_managed_operation, NativeModule};
 
 #[test]
 fn recursive_list_prepend_retains_named_record_after_guard() {
@@ -101,95 +101,6 @@ fn lower_without_parameter_payload(source: &str, function_name: &str) -> Vec<Nat
         parameter.core_ty = None;
     }
     NativeModule::lower_application(&[&core]).expect("structured case parameter fallback")
-}
-
-fn contains_managed_operation(expr: &NativeExpr, magic: &[u8; 4], tag: u8) -> bool {
-    match expr {
-        NativeExpr::ManagedOperation { encoded, args } => {
-            (encoded.starts_with(magic) && encoded.get(6) == Some(&tag))
-                || args
-                    .iter()
-                    .any(|argument| contains_managed_operation(argument, magic, tag))
-        }
-        NativeExpr::Construct { fields, .. }
-        | NativeExpr::MakeClosure {
-            captures: fields, ..
-        }
-        | NativeExpr::Call { args: fields, .. }
-        | NativeExpr::TailCall { args: fields, .. }
-        | NativeExpr::ContinuationTailCall { args: fields, .. } => fields
-            .iter()
-            .any(|field| contains_managed_operation(field, magic, tag)),
-        NativeExpr::InvokeClosure { callee, args, .. } => {
-            contains_managed_operation(callee, magic, tag)
-                || args
-                    .iter()
-                    .any(|argument| contains_managed_operation(argument, magic, tag))
-        }
-        NativeExpr::InvokeClosureThen {
-            callee,
-            args,
-            values,
-            ..
-        } => {
-            contains_managed_operation(callee, magic, tag)
-                || args
-                    .iter()
-                    .chain(values)
-                    .any(|argument| contains_managed_operation(argument, magic, tag))
-        }
-        NativeExpr::CallThen { args, values, .. } => args
-            .iter()
-            .chain(values)
-            .any(|value| contains_managed_operation(value, magic, tag)),
-        NativeExpr::Neg(value)
-        | NativeExpr::FloatNeg(value)
-        | NativeExpr::FloatFloor(value)
-        | NativeExpr::FloatCeil(value)
-        | NativeExpr::Reraise(value)
-        | NativeExpr::IntToFloat(value)
-        | NativeExpr::Not(value) => contains_managed_operation(value, magic, tag),
-        NativeExpr::Binary { left, right, .. } => {
-            contains_managed_operation(left, magic, tag)
-                || contains_managed_operation(right, magic, tag)
-        }
-        NativeExpr::Let { bindings, body } => {
-            bindings
-                .iter()
-                .any(|binding| contains_managed_operation(binding, magic, tag))
-                || contains_managed_operation(body, magic, tag)
-        }
-        NativeExpr::If { clauses } => clauses.iter().any(|(condition, body)| {
-            contains_managed_operation(condition, magic, tag)
-                || contains_managed_operation(body, magic, tag)
-        }),
-        NativeExpr::Try {
-            protected,
-            success,
-            failure,
-            cleanup,
-        } => {
-            contains_managed_operation(protected, magic, tag)
-                || contains_managed_operation(success, magic, tag)
-                || contains_managed_operation(failure, magic, tag)
-                || cleanup
-                    .iter()
-                    .any(|value| contains_managed_operation(value, magic, tag))
-        }
-        NativeExpr::Suspend {
-            arguments, values, ..
-        } => arguments
-            .iter()
-            .chain(values)
-            .any(|value| contains_managed_operation(value, magic, tag)),
-        NativeExpr::Unit
-        | NativeExpr::Int(_)
-        | NativeExpr::Float(_)
-        | NativeExpr::Bool(_)
-        | NativeExpr::AtomLiteral(_)
-        | NativeExpr::ManagedLiteral { .. }
-        | NativeExpr::Param(_) => false,
-    }
 }
 
 #[test]

@@ -257,6 +257,11 @@ pub(super) fn has_recursive_payload(owner: &str, body: &CoreType) -> bool {
         return false;
     };
     variants.iter().any(|variant| {
+        if let Some(CoreType::Named(name)) =
+            super::collection_intrinsic_specialization::list_element(variant)
+        {
+            return name == owner;
+        }
         let CoreType::Tuple(fields) = variant else {
             return false;
         };

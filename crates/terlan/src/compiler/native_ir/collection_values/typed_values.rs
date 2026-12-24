@@ -38,7 +38,7 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
         )
         .map(Some);
     }
-    if let Some(boxed) = super::super::effect_values::boxed_field(value, expected) {
+    if let Some(boxed) = super::super::dynamic_return::boxed_field(value, expected) {
         return lower_expr_with_constructors(
             &boxed,
             params,

@@ -19,6 +19,21 @@ use crate::runtime::native_image::{
 
 use super::{status, NativeModule, NativeType};
 
+/// Inspect operations inside every NativeIR node, including boxed payloads.
+pub(super) fn contains_managed_operation(
+    expr: &super::NativeExpr,
+    magic: &[u8; 4],
+    tag: u8,
+) -> bool {
+    let mut found = false;
+    super::call_composition::walk_native_expr(expr, &mut |node| {
+        if let super::NativeExpr::ManagedOperation { encoded, .. } = node {
+            found |= encoded.starts_with(magic) && encoded.get(6) == Some(&tag);
+        }
+    });
+    found
+}
+
 type NativeDispatch = unsafe extern "C" fn(
     *mut c_void,
     *const c_void,

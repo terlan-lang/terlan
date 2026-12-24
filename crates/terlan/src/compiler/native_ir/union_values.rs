@@ -21,13 +21,25 @@ pub(super) fn is_boxed(ty: &CoreType) -> bool {
     {
         return false;
     }
+    // A union of opaque references and recursive lists has a transparent
+    // reference ABI. Record members instead need a checked discriminant
+    // before destructuring, even when their sibling is a nominal list.
+    if variants.iter().any(|member| matches!(member, CoreType::List(item) if matches!(item.as_ref(), CoreType::Named(_))))
+        && variants.iter().all(|member| {
+            matches!(member, CoreType::Named(_) | CoreType::List(_))
+                || super::application::is_native_handle(member)
+        })
+    {
+        return false;
+    }
     // Algebraic constructor applications without a concrete native member
-    // layout retain their established tagged-sum path. Nominal list elements
-    // also require the transparent collection path to retain recursive context.
-    if variants.iter().any(|member| {
-        NativeType::from_core(member).is_none()
-            || matches!(member, CoreType::List(element) if matches!(element.as_ref(), CoreType::Named(_)))
-    }) {
+    // layout retain their established tagged-sum path. A nominal list
+    // element is resolved when descending into that list, so it need not
+    // suppress the discriminant of the enclosing union.
+    if variants
+        .iter()
+        .any(|member| NativeType::from_core(member).is_none())
+    {
         return false;
     }
     !variants.iter().all(|v| match v {
@@ -99,6 +111,18 @@ pub(super) fn lower(
 ) -> Result<Option<NativeExpr>, String> {
     if !is_boxed(target) {
         return Ok(None);
+    }
+    // A nested list literal may already carry its inferred, narrower
+    // element type. Rebuild only literals with a unique list alternative,
+    // leaving non-literal casts and other union members intact.
+    let mut value = value;
+    while let CoreExpr::Cast { expr, target_type } = value {
+        if super::collection_intrinsic_specialization::list_element(target_type).is_none()
+            || super::collection_values::transparent_collection_variant(target, expr).is_none()
+        {
+            break;
+        }
+        value = expr;
     }
     // Retain checked aggregate fields: scalar ABI inference cannot recover a
     // record literal's layout or a tagged tuple's singleton enum identity.
@@ -173,7 +197,8 @@ pub(super) fn lower(
         (CoreExpr::RecordConstruct { name, .. }, CoreType::Union(members))
             if members.iter().any(|member| {
                 matches!(member,
-                CoreType::Apply { constructor, .. } if constructor == name)
+                CoreType::Struct { name: constructor, .. }
+                | CoreType::Apply { constructor, .. } if constructor == name)
             }) =>
         {
             Some(record_variant(name, members)?.1)

@@ -131,7 +131,7 @@ impl CallableTemplates {
 
     /// Only the declaring module can destructure an opaque application.
     /// Expand a single layer so a nested variable keeps its nominal type.
-    pub(in crate::compiler::native_ir::generic_specialization) fn owner_layout(
+    pub(in crate::compiler::native_ir::generic_specialization) fn pattern_layout(
         &self,
         ty: &CoreType,
         module: &str,
@@ -141,7 +141,11 @@ impl CallableTemplates {
             CoreType::Apply { constructor, args } => (constructor, args.as_slice()),
             _ => return None,
         };
-        let decl = self.owner_template(name, args.len(), module)?;
+        let local = (!name.contains('.')).then(|| format!("{module}.{name}"));
+        let decl = self.nominal_types.get(local.as_deref().unwrap_or(name))?;
+        if decl.params.len() != args.len() || (!decl.transparent && decl.module != module) {
+            return None;
+        }
         let values = decl
             .params
             .iter()

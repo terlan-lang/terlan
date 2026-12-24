@@ -9,7 +9,7 @@ use super::{
     bind_values, bool_and, canonical_control_type, core_expr_type_with_constructors,
     extend_bindings,
     lowering::{contains_case, lower_containing_case, lower_plain, StructuredCaseEnvironment},
-    pattern_plan, validate_bindings, NativeExpr,
+    validate_bindings, NativeExpr,
 };
 use crate::compiler::native_ir::{
     control,
@@ -177,19 +177,12 @@ pub(crate) fn lower_suspending_case(
         if type_excludes_pattern(&clause.pattern, scrutinee_core.as_ref()) {
             continue;
         }
-        let residual_core = list_coverage.residual(&clause.pattern, scrutinee_core.as_ref());
-        let clause_core = residual_core.as_ref().or(scrutinee_core.as_ref());
-        let clause_type = residual_core
-            .as_ref()
-            .and_then(NativeType::from_core)
-            .unwrap_or(scrutinee_type);
-        let plan = pattern_plan(
+        let plan = list_coverage.plan(
             &clause.pattern,
-            scrutinee_value.clone(),
-            clause_type,
-            clause_core,
+            &scrutinee_value,
+            scrutinee_type,
+            scrutinee_core.as_ref(),
             constructors,
-            0,
         )?;
         validate_bindings(&plan.bindings)?;
         let (binding_slots, binding_types) = extend_bindings(

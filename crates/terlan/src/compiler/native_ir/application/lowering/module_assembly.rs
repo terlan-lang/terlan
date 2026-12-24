@@ -164,7 +164,7 @@ pub(super) fn assemble_native_module(
     managed_layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
     managed_layouts.dedup_by(|left, right| left.as_ref() == right.as_ref());
 
-    let mut managed_collections = Vec::new();
+    let mut inventory = CollectionInventory::new(&constructor_layouts[&core.module]);
     for candidate in selected_candidates() {
         let function = candidate.function;
         let types = function
@@ -172,30 +172,25 @@ pub(super) fn assemble_native_module(
             .iter()
             .filter_map(|parameter| parameter.core_ty.as_ref())
             .chain(function.core_return_type.iter());
-        managed_collections.extend(managed_collection_layouts(types).map_err(|error| {
+        inventory.types(types).map_err(|error| {
             format!(
                 "{error}; while inventorying signature of `{}/{}`",
                 function.name, function.arity
             )
-        })?);
+        })?;
         let expressions = function
             .clauses
             .iter()
             .filter_map(|clause| clause.body.core_expr.as_ref());
-        managed_collections.extend(managed_expression_collection_layouts(expressions).map_err(
-            |error| {
-                format!(
-                    "{error}; while inventorying body of `{}/{}`",
-                    function.name, function.arity
-                )
-            },
-        )?);
+        inventory.expressions(expressions).map_err(|error| {
+            format!(
+                "{error}; while inventorying body of `{}/{}`",
+                function.name, function.arity
+            )
+        })?;
     }
-    managed_collections.extend(managed_collection_layouts(
-        inferred_dynamic_returns.iter().chain(resolved_types.iter()),
-    )?);
-    managed_collections.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
-    managed_collections.dedup_by(|left, right| left.as_ref() == right.as_ref());
+    inventory.types(inferred_dynamic_returns.iter().chain(resolved_types.iter()))?;
+    let managed_collections = inventory.finish();
 
     Ok(Some(NativeModule {
         name: core.module.clone(),

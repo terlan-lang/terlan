@@ -17,29 +17,64 @@ use super::{
     expression::{managed_semantic_contract, normalize_recursive_managed_type},
 };
 
-/// Encodes every concrete List, Map, and Set schema reachable from checked types.
+/// Use the same recursive declarations as value construction and pattern
+/// projection. A list retains its nominal identity even when its elements
+/// are physically stored using the union's boxed representation.
+#[derive(Default)]
+pub(super) struct CollectionInventory<'a> {
+    constructors: Option<&'a super::NativeConstructorLayouts>,
+    encoded: BTreeSet<Vec<u8>>,
+}
+
+impl<'a> CollectionInventory<'a> {
+    pub(super) fn new(constructors: &'a super::NativeConstructorLayouts) -> Self {
+        Self {
+            constructors: Some(constructors),
+            encoded: BTreeSet::new(),
+        }
+    }
+
+    pub(super) fn types<'t>(
+        &mut self,
+        types: impl IntoIterator<Item = &'t CoreType>,
+    ) -> Result<(), String> {
+        for ty in types {
+            inventory_type(ty, self)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn expressions<'t>(
+        &mut self,
+        expressions: impl IntoIterator<Item = &'t CoreExpr>,
+    ) -> Result<(), String> {
+        for expression in expressions {
+            inventory_expr(expression, self)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(self) -> Vec<Arc<[u8]>> {
+        self.encoded.into_iter().map(Arc::from).collect()
+    }
+}
+
+/// Standalone schema checks precede application constructor registration.
 pub(super) fn managed_collection_layouts<'a>(
     types: impl IntoIterator<Item = &'a CoreType>,
 ) -> Result<Vec<Arc<[u8]>>, String> {
-    let mut layouts = BTreeSet::new();
-    for ty in types {
-        inventory_type(ty, &mut layouts)?;
-    }
-    Ok(layouts
-        .into_iter()
-        .map(Arc::<[u8]>::from)
-        .collect::<Vec<_>>())
+    let mut inventory = CollectionInventory::default();
+    inventory.types(types)?;
+    Ok(inventory.finish())
 }
 
-/// Encodes collection schemas introduced by typed expression results and operands.
-pub(super) fn managed_expression_collection_layouts<'a>(
+#[cfg(test)]
+fn managed_expression_collection_layouts<'a>(
     expressions: impl IntoIterator<Item = &'a CoreExpr>,
 ) -> Result<Vec<Arc<[u8]>>, String> {
-    let mut layouts = BTreeSet::new();
-    for expression in expressions {
-        inventory_expr(expression, &mut layouts)?;
-    }
-    Ok(layouts.into_iter().map(Arc::from).collect())
+    let mut inventory = CollectionInventory::default();
+    inventory.expressions(expressions)?;
+    Ok(inventory.finish())
 }
 
 /// Fixed arrays can use the VM's indexed storage operations. Their
@@ -101,7 +136,7 @@ pub(super) fn projection_type<'a>(base: &'a CoreType, index: &CoreExpr) -> Optio
 }
 
 /// Inventories one type and every nested collection argument exactly once.
-fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory_type(ty: &CoreType, layouts: &mut CollectionInventory<'_>) -> Result<(), String> {
     match ty {
         CoreType::List(element) => {
             insert_list(ty, element, layouts)?;
@@ -186,7 +221,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
     Ok(())
 }
 
-fn inventory_expr(expr: &CoreExpr, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory_expr(expr: &CoreExpr, layouts: &mut CollectionInventory<'_>) -> Result<(), String> {
     match expr {
         CoreExpr::Intrinsic(call) => {
             inventory_type(&call.return_type, layouts)?;
@@ -363,7 +398,7 @@ fn inventory_expr(expr: &CoreExpr, layouts: &mut BTreeSet<Vec<u8>>) -> Result<()
 
 fn inventory_exprs(
     expressions: &[CoreExpr],
-    layouts: &mut BTreeSet<Vec<u8>>,
+    layouts: &mut CollectionInventory<'_>,
 ) -> Result<(), String> {
     for expression in expressions {
         inventory_expr(expression, layouts)?;
@@ -371,7 +406,10 @@ fn inventory_exprs(
     Ok(())
 }
 
-fn inventory_map_entry_list(map: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory_map_entry_list(
+    map: &CoreType,
+    layouts: &mut CollectionInventory<'_>,
+) -> Result<(), String> {
     let Some((key, value)) =
         crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(map)
     else {
@@ -389,7 +427,7 @@ fn inventory_map_entry_list(map: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> 
 /// collection, so every iterator intrinsic must admit `List[T]` explicitly.
 fn inventory_iterator_storage(
     iterator: &CoreType,
-    layouts: &mut BTreeSet<Vec<u8>>,
+    layouts: &mut CollectionInventory<'_>,
 ) -> Result<(), String> {
     let CoreType::Apply { constructor, args } = iterator else {
         return Ok(());
@@ -404,8 +442,11 @@ fn inventory_iterator_storage(
 fn insert_list(
     collection: &CoreType,
     element: &CoreType,
-    layouts: &mut BTreeSet<Vec<u8>>,
+    layouts: &mut CollectionInventory<'_>,
 ) -> Result<(), String> {
+    let element = layouts
+        .constructors
+        .map_or(element, |constructors| constructors.payload_type(element));
     let normalized_element = normalize_recursive_managed_type(element);
     let descriptor = ManagedCollectionDescriptor::list_with_reference_variants(
         &managed_semantic_contract(collection),
@@ -413,7 +454,9 @@ fn insert_list(
         transparent_reference_variants(&normalized_element)?,
     )
     .map_err(collection_schema_error)?;
-    layouts.insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
+    layouts
+        .encoded
+        .insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
     Ok(())
 }
 
@@ -424,6 +467,11 @@ fn transparent_reference_variants(ty: &CoreType) -> Result<Vec<SemanticTypeId>, 
     let CoreType::Union(variants) = ty else {
         return Ok(Vec::new());
     };
+    // A boxed union admits its own descriptor only. Admitting the raw
+    // alternatives would bypass the discriminant checked by the reader.
+    if super::union_values::is_boxed(ty) {
+        return Ok(Vec::new());
+    }
     let mut semantics = Vec::with_capacity(variants.len());
     for variant in variants {
         let Some(native) = NativeType::from_core(variant) else {
@@ -460,7 +508,7 @@ fn insert_map(
     collection: &CoreType,
     key: &CoreType,
     value: &CoreType,
-    layouts: &mut BTreeSet<Vec<u8>>,
+    layouts: &mut CollectionInventory<'_>,
 ) -> Result<(), String> {
     let descriptor = ManagedCollectionDescriptor::map(
         &managed_semantic_contract(collection),
@@ -468,7 +516,9 @@ fn insert_map(
         collection_field_type(value)?,
     )
     .map_err(collection_schema_error)?;
-    layouts.insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
+    layouts
+        .encoded
+        .insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
     Ok(())
 }
 
@@ -476,14 +526,16 @@ fn insert_map(
 fn insert_set(
     collection: &CoreType,
     element: &CoreType,
-    layouts: &mut BTreeSet<Vec<u8>>,
+    layouts: &mut CollectionInventory<'_>,
 ) -> Result<(), String> {
     let descriptor = ManagedCollectionDescriptor::set(
         &managed_semantic_contract(collection),
         collection_field_type(element)?,
     )
     .map_err(collection_schema_error)?;
-    layouts.insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
+    layouts
+        .encoded
+        .insert(encode_collection_layout(&descriptor).map_err(collection_schema_error)?);
     Ok(())
 }
 

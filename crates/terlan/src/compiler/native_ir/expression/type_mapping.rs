@@ -34,7 +34,11 @@ impl NativeType {
             // A Number whose scalar kind varies at runtime carries its checked
             // Int or Float tag in the same envelope as existential values.
             CoreType::Number => erased_reference(),
-            ty if super::super::dynamic_return::is_scalar_storage(ty) => erased_reference(),
+            ty if super::super::dynamic_return::is_scalar_storage(ty)
+                || super::super::dynamic_return::is_open_field(ty) =>
+            {
+                erased_reference()
+            }
             CoreType::Named(name) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
                 erased_reference()
             }
