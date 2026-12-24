@@ -272,7 +272,12 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                 }
             }
         }
-        CoreType::Apply { args, .. } | CoreType::Union(args) => {
+        CoreType::Apply { constructor, args } => {
+            for argument in super::standard_abi::stored_arguments(constructor, args) {
+                inventory(argument, layouts)?;
+            }
+        }
+        CoreType::Union(args) => {
             for argument in args {
                 inventory(argument, layouts)?;
             }

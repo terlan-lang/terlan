@@ -8,7 +8,7 @@ pub(super) fn inventory_tuple_layouts(
     module_name: &str,
     layouts: &mut BTreeMap<String, Arc<[u8]>>,
 ) -> Result<(), NativeIrError> {
-    for argument in &ty.arguments {
+    for argument in standard_abi::stored_arguments(&ty.constructor, &ty.arguments) {
         inventory_tuple_layouts(argument, module_name, layouts)?;
     }
     if ty.constructor != "$Tuple" {
@@ -679,7 +679,7 @@ pub(super) fn inventory_collections(
     module_name: &str,
     layouts: &mut BTreeMap<String, Arc<[u8]>>,
 ) -> Result<(), NativeIrError> {
-    for argument in &ty.arguments {
+    for argument in standard_abi::stored_arguments(&ty.constructor, &ty.arguments) {
         inventory_collections(argument, module_name, layouts)?;
     }
     let name = &ty.constructor;

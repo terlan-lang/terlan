@@ -92,6 +92,17 @@ pub(super) fn process_handle(name: &str) -> bool {
     )
 }
 
+/// A process handle stores a VM identifier. Its protocol participates in
+/// type checking and mailbox selection, but no value of that type resides
+/// in the handle. Message[T] and ordinary applications still carry values.
+pub(super) fn stored_arguments<'a, T>(constructor: &str, args: &'a [T]) -> &'a [T] {
+    if args.len() == 1 && process_handle(constructor) {
+        &[]
+    } else {
+        args
+    }
+}
+
 pub(super) fn message(name: &str) -> bool {
     matches!(
         name,

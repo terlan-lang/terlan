@@ -452,3 +452,25 @@ fn missing_function_results_cannot_turn_into_dynamic_signatures() {
         assert_eq!(abi_type_source(&parse_type(valid).unwrap()).unwrap(), valid);
     }
 }
+
+#[test]
+fn handle_protocols_are_distinct_from_stored_message_layouts() {
+    for (owner, expected) in [
+        ("Process", 0),
+        ("std.vm.Process.Entry", 0),
+        ("std.vm.Process.Monitor", 0),
+        ("std.vm.Process.Resource", 0),
+        ("std.vm.Process.ResourceKind", 0),
+        ("std.vm.Message.Message", 1),
+        ("user.Process", 1),
+        ("user.Entry", 1),
+    ] {
+        let ty = parse_type(&format!("{owner}[(String, List[Bool])]")).unwrap();
+        let mut tuples = BTreeMap::new();
+        let mut collections = BTreeMap::new();
+        inventory_tuple_layouts(&ty, "", &mut tuples).unwrap();
+        inventory_collections(&ty, "", &mut collections).unwrap();
+        assert_eq!(tuples.len(), expected, "{owner}");
+        assert_eq!(collections.len(), expected, "{owner}");
+    }
+}

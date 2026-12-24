@@ -253,3 +253,31 @@ fn inventories_the_contextual_byte_list_for_empty_inputs() {
 
     assert!(canonical.contains(&"List(Int)".to_owned()));
 }
+
+#[test]
+fn handle_protocols_do_not_create_layouts_until_payloads_are_stored() {
+    use crate::compiler::native_ir::aggregate_types::managed_aggregate_layouts;
+    let payload = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::String),
+        CoreTupleTypeElem::Type(CoreType::List(Box::new(CoreType::Bool))),
+    ]);
+    for (owner, expected) in [
+        ("Process", 0),
+        ("std.vm.Process.Entry", 0),
+        ("std.vm.Process.Monitor", 0),
+        ("std.vm.Process.Resource", 0),
+        ("std.vm.Process.ResourceKind", 0),
+        ("std.vm.Message.Message", 1),
+        ("user.Process", 1),
+        ("user.Entry", 1),
+    ] {
+        let handle = CoreType::Apply {
+            constructor: owner.to_string(),
+            args: vec![payload.clone()],
+        };
+        let tuples = managed_aggregate_layouts([&handle]).unwrap();
+        let collections = managed_collection_layouts([&handle]).unwrap();
+        assert_eq!(tuples.len(), expected, "{owner}");
+        assert_eq!(collections.len(), expected, "{owner}");
+    }
+}

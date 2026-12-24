@@ -103,6 +103,15 @@ fn run_domains(declarations: &str, body: impl Fn(usize) -> String) {
 }
 
 fn run_with_modules(modules: &[(&str, &str)], declarations: &str, body: impl Fn(usize) -> String) {
+    run_domain_range(0..DOMAINS.len(), modules, declarations, body);
+}
+
+fn run_domain_range(
+    domains: std::ops::Range<usize>,
+    modules: &[(&str, &str)],
+    declarations: &str,
+    body: impl Fn(usize) -> String,
+) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write_provider(root);
@@ -114,7 +123,7 @@ fn run_with_modules(modules: &[(&str, &str)], declarations: &str, body: impl Fn(
     );
     caller.push_str(declarations);
     let mut checks = String::new();
-    for index in 0..DOMAINS.len() {
+    for index in domains {
         caller.push_str(&format!(
             "check{index}(flag: Bool): Bool ->\n    let a = Domains.left{index}();\n    let b = Domains.right{index}();\n    {}.\n",
             body(index)
@@ -877,3 +886,6 @@ mod receivers;
 
 #[path = "value_domains/recursive.rs"]
 mod recursive;
+
+#[path = "value_domains/services.rs"]
+mod services;

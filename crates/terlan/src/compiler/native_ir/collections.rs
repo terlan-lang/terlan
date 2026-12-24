@@ -165,7 +165,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut CollectionInventory<'_>) -> Resul
                 }
                 _ => {}
             }
-            for argument in args {
+            for argument in standard_abi::stored_arguments(constructor, args) {
                 inventory_type(argument, layouts)?;
             }
         }
