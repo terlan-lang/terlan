@@ -381,3 +381,178 @@ fn supervised_references_reject_a_different_restart_policy() {
     denied and protected and alive and stopped"#,
     );
 }
+
+#[test]
+fn supervised_references_preserve_nominally_distinct_protocols_with_equal_layouts() {
+    let row = DOMAINS.iter().position(|d| d.0 == "Row").unwrap();
+    let mut source = String::from(
+        r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString}.
+import std.vm.Process.{Entry, Process}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+    );
+    for i in 0..DOMAINS.len() {
+        let ty = caller_type(i);
+        let tag = 1210 + i;
+        source.push_str(&format!(
+            r#"pub spawn_{tag}(): Unit ->
+    let {{address, _, value}} = Process.receive[{{Process[{ty}], Domains.Row, {ty}}}]().unwrap();
+    let _sent = address.send(Message.wrap[{ty}](value));
+    let _hold = Process.receive[Unit]();
+    Unit.
+"#
+        ));
+    }
+    run_domains(&source, |i| {
+        let ty = caller_type(i);
+        let tag = 1210 + i;
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let id = if {{flag -> {tag}; _ -> {tag} + 100}};
+    let root = Supervisor(id, OneForOne, 2, 100);
+    let entry = Process.entry[{{Process[{ty}], Domains.Row, {ty}}}]({tag});
+    let wrong = Process.entry[{{Process[{ty}], Domains.Other, {ty}}}]({tag});
+    let spec = ChildSpec(1, entry, Temporary, 0, 0, 0, 0);
+    let other = ChildSpec(1, wrong, Temporary, 0, 0, 0, 0);
+    when {{
+        Ok(child) <- root.start_child(spec);
+        Err(_) <- root.current_child(other);
+        Err(_) <- root.stop_child(other);
+        Ok(current) <- root.current_child(spec)
+    }} else {{ _ -> false }};
+    let message = {{Process.current[{ty}](), Domains.left{row}(), chosen}};
+    let _sent = current.send(Message.wrap[{{Process[{ty}], Domains.Row, {ty}}}](message));
+    let answer = Process.receive[{ty}]().unwrap();
+    when {{ Ok(_) <- root.stop_child(spec) }} else {{ _ -> false }};
+    current == child and Domains.scalar{i}(answer) and answer == chosen"#
+        )
+    });
+}
+
+#[test]
+fn persistent_replacements_replay_the_selected_value_on_the_original_mailbox() {
+    // The durable payload records which provider value to reconstruct.
+    // Send the opposite branch after restart to distinguish replay from echo.
+    for start in (0..DOMAINS.len()).step_by(10) {
+        let domains = start..(start + 10).min(DOMAINS.len());
+        let mut source = String::from(
+            r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString}.
+import std.vm.Process.{Entry, Process}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Permanent, Recovery}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        );
+        for i in domains.clone() {
+            let ty = caller_type(i);
+            let initial = 1310 + i;
+            let restore = 1410 + i;
+            source.push_str(&format!(
+                r#"pub spawn_{initial}(): Unit ->
+    let {{address, flag, chosen}} = Process.receive[{{Process[{{Bool, {ty}}}], Bool, {ty}}}]().unwrap();
+    let marker = if {{flag -> 1; _ -> 2}};
+    let stored = case Supervisor.checkpoint(1, Bytes.from_list([marker])) {{ Ok(_) -> true; _ -> false }};
+    let appended = case Supervisor.append_event(2, Bytes.from_list([3])) {{ Ok(_) -> true; _ -> false }};
+    let _sent = address.send(Message.wrap[{{Bool, {ty}}}]({{stored and appended, chosen}}));
+    Process.exit_reason(7).fail().
+pub spawn_{restore}(): Unit ->
+    let {{address, opposite, fallback}} = Process.receive[{{Process[{{Bool, {ty}}}], Bool, {ty}}}]().unwrap();
+    let answer = case Supervisor.restore() {{
+        Ok(state) ->
+            when {{
+                [marker] <- state.state.to_list();
+                [event] <- state.events;
+                [delta] <- event.payload.to_list()
+            }} else {{ _ -> {{false, fallback}} }};
+            let replayed = if {{marker == 1 -> Domains.left{i}(); _ -> Domains.right{i}()}};
+            let valid = state.generation == 1 and state.sequence == 1 and event.sequence == 2
+                and delta == 3 and marker == (if {{opposite -> 2; _ -> 1}});
+            {{valid, replayed}};
+        Err(_) -> {{false, fallback}}
+    }};
+    let _sent = address.send(Message.wrap[{{Bool, {ty}}}](answer));
+    let _hold = Process.receive[Unit]();
+    Unit.
+"#
+            ));
+        }
+        run_domain_range(domains, &[], &source, |i| {
+            let ty = caller_type(i);
+            let initial = 1310 + i;
+            let restore = 1410 + i;
+            let protocol = format!("{{Process[{{Bool, {ty}}}], Bool, {ty}}}");
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let opposite = if {{flag -> b; _ -> a}};
+    let id = if {{flag -> {initial}; _ -> {initial} + 100}};
+    let path = if {{flag -> "left{i}.log"; _ -> "right{i}.log"}};
+    let root = Supervisor(id, OneForOne, 3, 100);
+    let spec = ChildSpec(1, Process.entry[{protocol}]({initial}), Permanent, 0, 0, 0, 0);
+    let recovery = Recovery(path, "Branch", 1, Process.entry[{protocol}]({restore}));
+    when {{ Ok(child) <- root.start_persistent_child(spec, recovery) }} else {{ _ -> false }};
+    let owner = Process.current[{{Bool, {ty}}}]();
+    let _sent = child.send(Message.wrap[{protocol}]({{owner, flag, chosen}}));
+    let {{stored, first}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    let _yielded = Process.yield_now();
+    when {{ Ok(next) <- root.current_child(spec) }} else {{ _ -> false }};
+    let _again = next.send(Message.wrap[{protocol}]({{owner, not flag, opposite}}));
+    let {{valid, second}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    when {{ Ok(_) <- root.stop_child(spec) }} else {{ _ -> false }};
+    stored and valid and child != next and Domains.scalar{i}(first) and first == chosen
+        and Domains.scalar{i}(second) and second == chosen"#
+            )
+        });
+    }
+}
+
+#[test]
+fn tuple_replies_join_received_and_local_values_in_both_orders() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let me = Process.current[{ty}]();
+    let _sent = me.send(Message.wrap[{ty}](a));
+    let incoming = Process.receive[{ty}]().unwrap();
+    let one = if {{flag -> {{true, incoming}}; _ -> {{false, b}}}};
+    let two = if {{flag -> {{false, b}}; _ -> {{true, incoming}}}};
+    let _pause = Process.yield_now();
+    let {{first_flag, first}} = one;
+    let {{second_flag, second}} = two;
+    first_flag == flag and second_flag != flag and Domains.scalar{i}(first) and Domains.scalar{i}(second)
+        and first == (if {{flag -> a; _ -> b}}) and second == (if {{flag -> b; _ -> a}})"#
+            )
+        },
+    );
+}
+
+#[test]
+fn mailbox_protocols_with_nested_reply_addresses_share_the_message_layout() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.vm.Process.{Process}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            let request = format!("{{Process[{{Bool, {ty}}}], Bool, {ty}}}");
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let owner = Process.current[{{Bool, {ty}}}]();
+    let address = Process.current[{request}]();
+    let _sent = address.send(Message.wrap[{request}]({{owner, flag, chosen}}));
+    let {{reply, mark, body}} = Process.receive[{request}]().unwrap();
+    let _again = reply.send(Message.wrap[{{Bool, {ty}}}]({{mark, body}}));
+    let {{observed, value}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    observed == flag and Domains.scalar{i}(value) and value == chosen"#
+            )
+        },
+    );
+}

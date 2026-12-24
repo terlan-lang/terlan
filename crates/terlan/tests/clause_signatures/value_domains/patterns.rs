@@ -176,3 +176,19 @@ guarded[T](value: T, skip: Bool): Option[T] ->
         "case guarded(a, not flag) {Some(x) -> x; None -> b}",
     );
 }
+
+#[test]
+fn destructuring_distinct_literal_branches_keeps_the_common_payload() {
+    select(
+        "",
+        "let pair = if {flag -> {1, a}; _ -> {2, b}}; let {_, payload} = pair; payload",
+    );
+}
+
+#[test]
+fn nested_destructuring_uses_every_compatible_product_branch() {
+    select(
+        "",
+        "let pair = if {flag -> {1, {a, true}}; _ -> {2, {b, false}}}; let {_, {payload, _}} = pair; payload",
+    );
+}

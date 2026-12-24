@@ -78,6 +78,41 @@ fn tagged_representation(
     expanded.map(CoreType::Union).or(representation)
 }
 
+/// Destructure each compatible product before merging the variables.
+/// This keeps evidence from every arm without inventing field combinations
+/// or letting an incompatible sibling contribute one of its fields.
+fn bind_product_members<'a>(
+    members: impl IntoIterator<Item = &'a CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+    bind: impl Fn(&CoreType, &mut HashMap<String, CoreType>),
+) {
+    let mut members = members.into_iter().peekable();
+    let Some(first) = members.next() else { return };
+    if members.peek().is_none() {
+        bind(first, variables);
+        return;
+    }
+    let mut initial = HashMap::new();
+    bind(first, &mut initial);
+    let remaining = members
+        .map(|member| {
+            let mut bindings = HashMap::new();
+            bind(member, &mut bindings);
+            bindings
+        })
+        .collect::<Vec<_>>();
+    for (name, value) in initial {
+        let variants = std::iter::once(Some(value)).chain(
+            remaining
+                .iter()
+                .map(|candidate| candidate.get(&name).cloned()),
+        );
+        if let Some(joined) = super::indexed_union(variants) {
+            variables.insert(name, joined);
+        }
+    }
+}
+
 /// Inspect a local representation only at a structural pattern. A variable
 /// binding at any depth retains its nominal identity, including alias names.
 pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
@@ -102,7 +137,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
     // to other declarations, losing the applied arguments at this depth.
     let representation = match pattern {
         CorePattern::Tuple(items) => {
-            structural_tuple_variant(items, ty).or_else(|| tagged_representation(ty, project))
+            applied_tuple_variant(items, ty).or_else(|| tagged_representation(ty, project))
         }
         CorePattern::Constructor {
             name,
@@ -143,7 +178,20 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
             }
         }
         CorePattern::Tuple(patterns) => {
-            let structural_variant = structural_tuple_variant(patterns, ty);
+            if let CoreType::Union(members) = ty {
+                let compatible = members.iter().filter(|member| {
+                    matches!(member, CoreType::Tuple(_))
+                        && !super::super::structured_case::type_excludes_pattern(
+                            pattern,
+                            Some(member),
+                        )
+                });
+                bind_product_members(compatible, variables, |member, scope| {
+                    bind(pattern, member, scope);
+                });
+                return;
+            }
+            let structural_variant = applied_tuple_variant(patterns, ty);
             let structural_ty = structural_variant.as_ref().unwrap_or(ty);
             if let CoreType::Tuple(elements) = structural_ty {
                 for (pattern, element) in patterns.iter().zip(elements) {
@@ -196,25 +244,11 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
         }
         CorePattern::Map(fields) => {
             if matches!(ty, CoreType::Union(_)) {
-                // Check the whole shape before joining individual bindings.
-                // A key from an incompatible sibling cannot supply a field.
-                let mut candidates = Vec::new();
-                for member in super::super::structured_case::keyed_members(ty, fields) {
-                    let mut bindings = HashMap::new();
-                    bind(pattern, member, &mut bindings);
-                    candidates.push(bindings);
-                }
-                if let Some(first) = candidates.first() {
-                    for name in first.keys() {
-                        if let Some(joined) = super::indexed_union(
-                            candidates
-                                .iter()
-                                .map(|candidate| candidate.get(name).cloned()),
-                        ) {
-                            variables.insert(name.clone(), joined);
-                        }
-                    }
-                }
+                bind_product_members(
+                    super::super::structured_case::keyed_members(ty, fields),
+                    variables,
+                    |member, scope| bind(pattern, member, scope),
+                );
                 return;
             }
             for field in fields {
@@ -346,10 +380,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
     bind(&binding, variables);
 }
 
-pub(in crate::compiler::native_ir) fn structural_tuple_variant(
-    patterns: &[CorePattern],
-    ty: &CoreType,
-) -> Option<CoreType> {
+fn applied_tuple_variant(patterns: &[CorePattern], ty: &CoreType) -> Option<CoreType> {
     let mut tag = patterns.first()?;
     while let CorePattern::Alias { pattern, .. } = tag {
         tag = pattern;
@@ -357,30 +388,8 @@ pub(in crate::compiler::native_ir) fn structural_tuple_variant(
     let CorePattern::Atom(expected) = tag else {
         return None;
     };
-    if let Some(value) = super::super::collection_values::applied_variant_payload(ty, expected) {
-        return Some(tagged_tuple(expected, value.clone()));
-    }
-    let CoreType::Union(variants) = ty else {
-        return None;
-    };
-    variants
-        .iter()
-        .find(|variant| {
-            let CoreType::Tuple(elements) = variant else {
-                return false;
-            };
-            matches!(
-                elements.first(),
-                Some(
-                    CoreTupleTypeElem::Type(CoreType::AtomLiteral(actual))
-                        | CoreTupleTypeElem::Field {
-                            ty: CoreType::AtomLiteral(actual),
-                            ..
-                        }
-                ) if actual == expected
-            )
-        })
-        .cloned()
+    super::super::collection_values::applied_variant_payload(ty, expected)
+        .map(|value| tagged_tuple(expected, value.clone()))
 }
 
 fn tagged_tuple(atom: &str, value: CoreType) -> CoreType {

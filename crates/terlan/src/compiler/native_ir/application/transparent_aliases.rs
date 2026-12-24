@@ -306,6 +306,20 @@ fn resolve(
     )
 }
 
+fn prepare_mailbox_record(
+    owner: &str,
+    args: &mut [CoreType],
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+) {
+    if let Some((_, alias)) = find_alias(owner, module, imports, aliases) {
+        if let CoreType::Struct { fields, .. } = &alias.body {
+            super::super::dynamic_return::prepare_record_storage(fields, &alias.params, args);
+        }
+    }
+}
+
 fn resolve_bound(
     ty: &CoreType,
     module: &str,
@@ -338,7 +352,19 @@ fn resolve_bound(
             let mut args = args.iter().map(&mut child).collect::<Vec<_>>();
             if super::super::standard_abi::message(constructor) {
                 if let [payload] = args.as_mut_slice() {
-                    super::super::dynamic_return::prepare_open_payload(payload);
+                    // A wrapper cast may survive specialization inside a send.
+                    // Give its literal the receiver's full storage contract
+                    // before allocating it, including nested open fields.
+                    if aliases.inventory.storage {
+                        super::super::dynamic_return::prepare_mailbox_payload(
+                            payload,
+                            |owner, args| {
+                                prepare_mailbox_record(owner, args, module, imports, aliases);
+                            },
+                        );
+                    } else {
+                        super::super::dynamic_return::prepare_open_payload(payload);
+                    }
                 }
             }
             if let Some(projected) = native_application(constructor, &args) {
@@ -540,15 +566,7 @@ fn resolve_expr(
                 | CoreIntrinsicId::VmEffectFail => {}
             }
             super::super::dynamic_return::prepare_mailbox_storage(call, |owner, args| {
-                if let Some((_, alias)) = find_alias(owner, module, imports, aliases) {
-                    if let CoreType::Struct { fields, .. } = &alias.body {
-                        super::super::dynamic_return::prepare_record_storage(
-                            fields,
-                            &alias.params,
-                            args,
-                        );
-                    }
-                }
+                prepare_mailbox_record(owner, args, module, imports, aliases);
             });
         }
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
