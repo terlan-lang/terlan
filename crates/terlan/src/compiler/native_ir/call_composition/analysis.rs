@@ -112,7 +112,11 @@ pub(in crate::compiler::native_ir) fn is_definitely_non_suspending(
 fn empty_profile(profile: &ComposedCallProfile) -> bool {
     profile.continuations.is_empty()
         && profile.entries.is_empty()
-        && profile.tail_entries.entries().values().all(Vec::is_empty)
+        && profile
+            .tail_entries
+            .entries()
+            .values()
+            .all(|list| list.is_empty())
 }
 
 /// Only a closed set of synchronous targets proves that a nested invocation
@@ -492,9 +496,9 @@ impl ProfileEdges {
         edges
     }
 
-    pub(super) fn resolve_tails(&mut self, entries: &HashMap<usize, Vec<(u64, usize)>>) {
+    pub(super) fn resolve_tails(&mut self, tails: &TailEntries) {
         for target in self.tails.drain(..) {
-            if let Some(resumes) = entries.get(&target) {
+            if let Some(resumes) = tails.entries().get(&target) {
                 self.outward.extend(resumes.iter().map(|(id, _)| *id));
             }
         }

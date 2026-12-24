@@ -14,8 +14,8 @@ use super::constructors::{native_constructor_layouts, NativeConstructorLayouts};
 use super::native_object_test_support::with_dispatch_lookup_harness;
 use super::scalar_replacement::scalar_replace_fixed_aggregates;
 use super::{
-    emit_native_application_object, is_scalar_candidate, lower_native_function,
-    NativeBinaryOperator, NativeExpr, NativeModule,
+    emit_native_application_object, lower_native_function, NativeBinaryOperator, NativeExpr,
+    NativeModule,
 };
 
 #[cfg(all(unix, feature = "native-codegen"))]
@@ -623,7 +623,51 @@ fn refutable_tuple_pattern_is_not_scalar_replaced() {
 /// Makes a projection-only function eligible for the scalar native profile.
 #[test]
 fn scalar_replacement_participates_in_production_admission() {
-    assert!(is_scalar_candidate(&function(projected_sum()), &layouts()));
+    let syntax = parse_module_as_syntax_output("module projection. pub projected(): Int -> 1.")
+        .expect("projection source");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let mut core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    core.functions = vec![function(projected_sum())];
+    let inventory = std::collections::HashMap::from([(core.module.clone(), layouts().into())]);
+    super::application_admission::validate_core_application(&[core], &inventory)
+        .expect("scalar replacement makes the projection admissible");
+}
+
+/// Call closure errors take priority even after an unsupported body was seen.
+#[test]
+fn admission_checks_later_calls_before_reporting_an_unsupported_body() {
+    let syntax = parse_module_as_syntax_output(
+        "module projection. pub first(): Int -> 1. pub second(): Int -> 2.",
+    )
+    .expect("two declarations");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let mut core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let inventory = std::collections::HashMap::from([(core.module.clone(), layouts().into())]);
+    let reject = |core: &crate::terlan_typeck::CoreModule| {
+        super::application_admission::validate_core_application(
+            std::slice::from_ref(core),
+            &inventory,
+        )
+        .expect_err("invalid application")
+    };
+    core.functions[0].clauses[0].body.core_expr = None;
+    let error = reject(&core);
+    assert!(
+        error.contains("native_ir.unsupported_application_function")
+            && error.contains("projection.first/0")
+            && error.contains("body-gap=missing"),
+        "{error}"
+    );
+    core.functions[1].clauses[0].body.core_expr = Some(CoreExpr::Call {
+        function: "missing".into(),
+        type_args: Vec::new(),
+        args: Vec::new(),
+    });
+    let error = reject(&core);
+    assert!(
+        error.contains("native_ir.unresolved_call") && error.contains("missing/0"),
+        "{error}"
+    );
 }
 
 /// Check both projection order and scalar type after removing temporary slots.

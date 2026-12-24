@@ -5,55 +5,101 @@ use crate::runtime::native_image::{
     TVM_COMPLETION_TRANSITION_WORD_CAPACITY, TVM_INDIRECT_TRANSITION_WORD_CAPACITY,
 };
 
-/// Computes which functions suspend and their maximum transition value count.
-pub(crate) fn suspension_profile(
-    native: &NativeModule,
-) -> super::NativeIrResult<(Vec<bool>, Vec<usize>)> {
-    let mut suspending = vec![false; native.functions.len()];
-    for _ in 0..=native.functions.len() {
-        let next = native
-            .functions
-            .iter()
-            .map(|function| is_suspending(&function.body, &suspending))
-            .collect::<Vec<_>>();
-        if next == suspending {
-            break;
-        }
-        suspending = next;
-    }
-    let suspension_converged = native
-        .functions
+/// Keep the application-global indices without copying IR or module metadata.
+fn bodies(modules: &[NativeModule]) -> Vec<&NativeExpr> {
+    modules
         .iter()
-        .zip(&suspending)
-        .all(|(function, expected)| is_suspending(&function.body, &suspending) == *expected);
-    if !suspension_converged {
+        .flat_map(|module| module.functions.iter().map(|f| &f.body))
+        .collect()
+}
+
+/// Both transfer functions are monotone. Widths read all their inputs.
+/// Suspension can short-circuit only once true, which is already final.
+/// Record those reads in the first round instead of maintaining a second
+/// expression walker. Publish each round together to preserve the ABI
+/// fallback for recursive widths that still grow after N + 1 rounds.
+fn solve<T: Copy + Default + Eq>(
+    bodies: &[&NativeExpr],
+    mut evaluate: impl FnMut(&NativeExpr, &mut dyn FnMut(usize) -> T) -> T,
+) -> (Vec<T>, bool) {
+    let mut callers = vec![Vec::new(); bodies.len()];
+    let mut values = vec![T::default(); bodies.len()];
+    let mut active = (0..bodies.len()).collect::<Vec<_>>();
+    let mut queued = vec![false; bodies.len()];
+    let mut updates = Vec::new();
+    for round in 0..=bodies.len() {
+        for caller in active.drain(..) {
+            queued[caller] = false;
+            let next = evaluate(bodies[caller], &mut |target| {
+                if round == 0 {
+                    if let Some(readers) = callers.get_mut(target) {
+                        if readers.last() != Some(&caller) {
+                            readers.push(caller);
+                        }
+                    }
+                }
+                values.get(target).copied().unwrap_or_default()
+            });
+            if next != values[caller] {
+                updates.push((caller, next));
+            }
+        }
+        if updates.is_empty() {
+            return (values, true);
+        }
+        for (target, next) in updates.drain(..) {
+            values[target] = next;
+            for &caller in &callers[target] {
+                if !queued[caller] {
+                    queued[caller] = true;
+                    active.push(caller);
+                }
+            }
+        }
+    }
+    (values, false)
+}
+
+/// Projection needs only the suspension bit for each global function.
+pub(super) fn suspension_flags(modules: &[NativeModule]) -> Vec<bool> {
+    solve(&bodies(modules), suspends_with).0
+}
+
+pub(super) fn checked_suspension_flags(
+    modules: &[NativeModule],
+) -> super::NativeIrResult<Vec<bool>> {
+    checked_flags(&bodies(modules))
+}
+
+fn checked_flags(bodies: &[&NativeExpr]) -> super::NativeIrResult<Vec<bool>> {
+    let (flags, converged) = solve(bodies, suspends_with);
+    if !converged {
         return Err(
             "error[cranelift.suspension_fixed_point]: suspension analysis did not converge"
                 .to_string()
                 .into(),
         );
     }
-    let mut transition_counts = vec![0; native.functions.len()];
-    for _ in 0..=native.functions.len() {
-        let next = native
-            .functions
-            .iter()
-            .map(|function| suspension_value_count(&function.body, &transition_counts))
-            .collect::<Vec<_>>();
-        if next == transition_counts {
-            return Ok((suspending, transition_counts));
+    Ok(flags)
+}
+
+/// Computes which functions suspend and their maximum transition value count.
+pub(super) fn suspension_profile(
+    modules: &[NativeModule],
+) -> super::NativeIrResult<(Vec<bool>, Vec<usize>)> {
+    let bodies = bodies(modules);
+    let flags = checked_flags(&bodies)?;
+    let (mut widths, converged) = solve(&bodies, width_with);
+    if !converged {
+        for (width, &suspends) in widths.iter_mut().zip(&flags) {
+            *width = if suspends {
+                TVM_COMPLETION_TRANSITION_WORD_CAPACITY
+            } else {
+                0
+            };
         }
-        transition_counts = next;
     }
-    Ok((
-        suspending.clone(),
-        suspending
-            .iter()
-            .map(|suspends| {
-                usize::from(*suspends).saturating_mul(TVM_COMPLETION_TRANSITION_WORD_CAPACITY)
-            })
-            .collect(),
-    ))
+    Ok((flags, widths))
 }
 
 /// Gives every fused tail-component entry the capacity required by its widest
@@ -96,6 +142,12 @@ pub(super) fn normalize_tail_component_profiles(
 /// Reserves transition storage up to the ABI completion-stack bound. Appending
 /// a completion still checks the actual live frame width at runtime.
 pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize]) -> usize {
+    width_with(body, &mut |index| {
+        function_counts.get(index).copied().unwrap_or(0)
+    })
+}
+
+fn width_with(body: &NativeExpr, width: &mut dyn FnMut(usize) -> usize) -> usize {
     match body {
         NativeExpr::Suspend {
             arguments, values, ..
@@ -104,15 +156,16 @@ pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize
             function,
             args,
             yield_continuation_id,
-        } => yield_continuation_id.map_or_else(
-            || function_counts.get(*function).copied().unwrap_or(0),
+        } => {
             // A reduction yield captures arguments, but the resumed callee
-            // still needs its own transition frame (including zero-arity loops).
-            |_| {
-                args.len()
-                    .max(function_counts.get(*function).copied().unwrap_or(0))
-            },
-        ),
+            // still needs its own frame, including in zero-arity loops.
+            let callee = width(*function);
+            if yield_continuation_id.is_some() {
+                args.len().max(callee)
+            } else {
+                callee
+            }
+        }
         NativeExpr::ContinuationTailCall { .. } => 0,
         NativeExpr::CallThen {
             function,
@@ -124,12 +177,10 @@ pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize
         } => {
             let handler = failure
                 .and_then(|exit| exit.function)
-                .and_then(|index| function_counts.get(index).copied())
+                .map(&mut *width)
                 .unwrap_or(0);
-            let completed = completion_function
-                .and_then(|index| function_counts.get(index).copied())
-                .unwrap_or(0);
-            let callee = function_counts.get(*function).copied().unwrap_or(0);
+            let completed = completion_function.map(&mut *width).unwrap_or(0);
+            let callee = width(*function);
             if resumes.is_empty() {
                 return callee.max(completed).max(handler);
             }
@@ -151,9 +202,7 @@ pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize
             resumes,
             completion_function,
             ..
-        } if resumes.is_empty() => completion_function
-            .and_then(|function| function_counts.get(function).copied())
-            .unwrap_or(0),
+        } if resumes.is_empty() => completion_function.map(&mut *width).unwrap_or(0),
         NativeExpr::InvokeClosureThen {
             resumes,
             completion_function,
@@ -166,17 +215,13 @@ pub(super) fn suspension_value_count(body: &NativeExpr, function_counts: &[usize
             .unwrap_or(0)
             .saturating_add(values.len())
             .saturating_add(2)
-            .max(
-                completion_function
-                    .and_then(|function| function_counts.get(function).copied())
-                    .unwrap_or(0),
-            )
+            .max(completion_function.map(&mut *width).unwrap_or(0))
             .max(TVM_INDIRECT_TRANSITION_WORD_CAPACITY),
         NativeExpr::InvokeClosure { .. } => TVM_INDIRECT_TRANSITION_WORD_CAPACITY,
-        NativeExpr::Let { body, .. } => suspension_value_count(body, function_counts),
+        NativeExpr::Let { body, .. } => width_with(body, width),
         NativeExpr::If { clauses } => clauses
             .iter()
-            .map(|(_, body)| suspension_value_count(body, function_counts))
+            .map(|(_, body)| width_with(body, width))
             .max()
             .unwrap_or(0),
         NativeExpr::Try { .. } => 0,
@@ -191,20 +236,21 @@ mod tests;
 
 /// Returns whether an expression can park its actor or call one that can.
 pub(super) fn is_suspending(body: &NativeExpr, function_suspending: &[bool]) -> bool {
+    suspends_with(body, &mut |index| {
+        function_suspending.get(index).copied().unwrap_or(false)
+    })
+}
+
+fn suspends_with(body: &NativeExpr, suspends: &mut dyn FnMut(usize) -> bool) -> bool {
     match body {
         NativeExpr::Suspend { .. } => true,
         NativeExpr::TailCall {
             function,
             yield_continuation_id,
             ..
-        } => {
-            yield_continuation_id.is_some()
-                || function_suspending.get(*function).copied().unwrap_or(false)
-        }
+        } => yield_continuation_id.is_some() || suspends(*function),
         NativeExpr::ContinuationTailCall { .. } => false,
-        NativeExpr::Call { function, .. } => {
-            function_suspending.get(*function).copied().unwrap_or(false)
-        }
+        NativeExpr::Call { function, .. } => suspends(*function),
         // A protected call has two terminal exits. Even a synchronous
         // protected child may enter a suspending handler.
         NativeExpr::CallThen {
@@ -215,25 +261,18 @@ pub(super) fn is_suspending(body: &NativeExpr, function_suspending: &[bool]) -> 
             resumes,
             completion_function,
             ..
-        } if resumes.is_empty() => {
-            function_suspending.get(*function).copied().unwrap_or(false)
-                || completion_function
-                    .and_then(|function| function_suspending.get(function).copied())
-                    .unwrap_or(false)
-        }
+        } if resumes.is_empty() => suspends(*function) || completion_function.is_some_and(suspends),
         NativeExpr::InvokeClosureThen {
             resumes,
             completion_function,
             ..
-        } if resumes.is_empty() => completion_function
-            .and_then(|function| function_suspending.get(function).copied())
-            .unwrap_or(false),
+        } if resumes.is_empty() => completion_function.is_some_and(suspends),
         NativeExpr::CallThen { .. } | NativeExpr::InvokeClosureThen { .. } => true,
         NativeExpr::InvokeClosure { .. } => true,
-        NativeExpr::Let { body, .. } => is_suspending(body, function_suspending),
+        NativeExpr::Let { body, .. } => suspends_with(body, suspends),
         NativeExpr::If { clauses } => clauses
             .iter()
-            .any(|(_, body)| is_suspending(body, function_suspending)),
+            .any(|(_, body)| suspends_with(body, suspends)),
         NativeExpr::Try { .. } => false,
         _ => false,
     }

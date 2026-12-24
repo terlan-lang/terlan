@@ -9,6 +9,9 @@ use super::{
     scalar_replacement::scalar_replace_fixed_aggregates, NativeExpr, NativeModule, NativeType,
 };
 
+#[path = "application/admission_diagnostics.rs"]
+mod admission_diagnostics;
+
 /// One function visible while resolving an application call.
 #[derive(Clone, Copy)]
 struct Provider<'a> {
@@ -30,6 +33,7 @@ struct FunctionAbi {
 /// Rejects ambiguous unqualified imports before typed normalization can choose
 /// one provider and erase evidence of the conflicting source-level ABI.
 pub(super) fn reject_ambiguous_source_import_calls(cores: &[CoreModule]) -> Result<(), String> {
+    let index = AdmissionIndex::new(cores);
     for caller in cores {
         for function in &caller.functions {
             for clause in &function.clauses {
@@ -47,7 +51,7 @@ pub(super) fn reject_ambiguous_source_import_calls(cores: &[CoreModule]) -> Resu
                         expression,
                         |name, arity| {
                             if conflict.is_none() {
-                                conflict = conflicting_call_diagnostic(name, arity, caller, cores);
+                                conflict = conflicting_call_diagnostic(name, arity, caller, &index);
                             }
                         },
                     );
@@ -61,13 +65,15 @@ pub(super) fn reject_ambiguous_source_import_calls(cores: &[CoreModule]) -> Resu
     Ok(())
 }
 
-/// Rejects an application whose statically reachable call identities are not
-/// closed and unambiguous before NativeIR lowering begins.
+/// Validate call closure and scalar eligibility with one normalization per clause.
+/// Preserve the first eligibility failure until every ABI and call has been checked.
 pub(super) fn validate_core_application(
     cores: &[CoreModule],
     constructor_layouts: &ApplicationLayouts,
 ) -> Result<(), String> {
     reject_duplicate_modules(cores)?;
+    let providers = AdmissionIndex::new(cores);
+    let mut unsupported = None;
     for core in cores {
         reject_duplicate_functions(core)?;
         for function in &core.functions {
@@ -80,28 +86,36 @@ pub(super) fn validate_core_application(
                     function.params.len()
                 ));
             }
-            for clause in &function.clauses {
+            let layouts = constructor_layouts.get(&core.module).ok_or_else(|| {
+                format!(
+                    "error[native_ir.application_layout]: module `{}` has no constructor layout inventory",
+                    core.module
+                )
+            })?;
+            let source = function
+                .source
+                .as_ref()
+                .map_or(&core.module, |source| &source.module);
+            let mut first = None;
+            for (index, clause) in function.clauses.iter().enumerate() {
                 if let Some(body) = &clause.body.core_expr {
-                    let body = scalar_replace_fixed_aggregates(
-                        body,
-                        constructor_layouts.get(&core.module).ok_or_else(|| {
-                            format!(
-                                "error[native_ir.application_layout]: module `{}` has no constructor layout inventory",
-                                core.module
-                            )
-                        })?,
-                    );
-                    validate_expr_calls(
-                        &body,
-                        core,
-                        cores,
-                        &function.source_declaration(&core.module).module,
-                    )?;
+                    let body = scalar_replace_fixed_aggregates(body, layouts);
+                    validate_expr_calls(&body, core, &providers, source)?;
+                    if index == 0 {
+                        first = Some(body);
+                    }
                 }
+            }
+            if unsupported.is_none() {
+                unsupported = admission_diagnostics::candidate_admission_gap(function, layouts, first.as_ref())
+                    .map(|admission| format!(
+                        "error[native_ir.unsupported_application_function]: `{}.{}/{}` cannot be lowered into the native application image ({admission}); runtime CoreIR interpretation has been removed",
+                        core.module, function.name, function.arity,
+                    ));
             }
         }
     }
-    Ok(())
+    unsupported.map_or(Ok(()), Err)
 }
 
 /// Rejects duplicate module identities that would otherwise be silently
@@ -139,7 +153,7 @@ fn reject_duplicate_functions(core: &CoreModule) -> Result<(), String> {
 fn validate_expr_calls(
     expr: &CoreExpr,
     caller: &CoreModule,
-    cores: &[CoreModule],
+    index: &AdmissionIndex<'_>,
     source_module: &str,
 ) -> Result<(), String> {
     let mut result = Ok(());
@@ -149,7 +163,7 @@ fn validate_expr_calls(
         }
         result = match expression {
             CoreExpr::Call { function, args, .. } => {
-                validate_call(function, args.len(), caller, cores, source_module)
+                validate_call(function, args.len(), caller, index, source_module)
             }
             CoreExpr::RemoteFunRef {
                 module,
@@ -159,7 +173,7 @@ fn validate_expr_calls(
                 &format!("{module}.{function}"),
                 *arity,
                 caller,
-                cores,
+                index,
                 source_module,
             ),
             _ => Ok(()),
@@ -173,10 +187,10 @@ fn validate_call(
     name: &str,
     arity: usize,
     caller: &CoreModule,
-    cores: &[CoreModule],
+    index: &AdmissionIndex<'_>,
     source_module: &str,
 ) -> Result<(), String> {
-    let mut providers = call_providers(name, arity, caller, cores);
+    let mut providers = index.providers(name, arity, caller);
     // A specialized body retains its checked declaration's private authority.
     // Only fully qualified calls into that original module receive this access;
     // ordinary callers and unqualified import lookup keep public visibility.
@@ -185,17 +199,11 @@ fn validate_call(
             .strip_prefix(source_module)
             .and_then(|name| name.strip_prefix('.'))
         {
-            if let Some(core) = cores.iter().find(|core| core.module == source_module) {
-                providers.extend(
-                    core.functions
-                        .iter()
-                        .filter(|function| function.name == local && function.arity == arity)
-                        .map(|function| Provider {
-                            module: &core.module,
-                            function,
-                        }),
-                );
-            }
+            providers.extend(
+                index
+                    .named(local, arity)
+                    .filter(|p| p.module == source_module),
+            );
         }
     }
     match providers.as_slice() {
@@ -219,9 +227,9 @@ fn conflicting_call_diagnostic(
     name: &str,
     arity: usize,
     caller: &CoreModule,
-    cores: &[CoreModule],
+    index: &AdmissionIndex<'_>,
 ) -> Option<String> {
-    let providers = call_providers(name, arity, caller, cores);
+    let providers = index.providers(name, arity, caller);
     // A single module may own several typed overloads. Their identities are
     // resolved by overload normalization, and exact duplicates remain subject
     // to final application admission. Only different source modules are an
@@ -263,56 +271,113 @@ fn conflicting_call_diagnostic_from_providers(
     )
 }
 
-/// Resolves local names, fully qualified public calls, and explicit imports.
-fn call_providers<'a>(
-    name: &str,
-    arity: usize,
-    caller: &'a CoreModule,
-    cores: &'a [CoreModule],
-) -> Vec<Provider<'a>> {
-    // Specialization qualifies captured local calls so they keep their source
-    // identity. A qualified same-module call retains local visibility.
-    let local_name = name
-        .strip_prefix(caller.module.as_str())
-        .and_then(|suffix| suffix.strip_prefix('.'))
-        .unwrap_or(name);
-    if let Some(local) = caller
-        .functions
-        .iter()
-        .find(|function| function.name == local_name && function.arity == arity)
-    {
-        return vec![Provider {
-            module: &caller.module,
-            function: local,
-        }];
-    }
-    cores
-        .iter()
-        .filter(|core| core.module != caller.module)
-        .flat_map(|core| {
-            core.functions
-                .iter()
-                .filter(move |function| {
-                    function.public
-                        && function.arity == arity
-                        && (format!("{}.{}", core.module, function.name) == name
-                            || (function.name == name
-                                && imports_module(caller, &core.module, &function.name)))
-                })
-                .map(move |function| Provider {
-                    module: &core.module,
-                    function,
-                })
-        })
-        .collect()
+/// Index one immutable CoreIR revision. Specialization changes both names
+/// and visibility, so source and final admission each build their own index.
+/// Preserve every overload until the appropriate phase has checked its ABI.
+#[derive(Default)]
+struct AdmissionIndex<'a> {
+    named: HashMap<(&'a str, usize), Vec<Provider<'a>>>,
+    qualified: HashMap<String, Vec<Provider<'a>>>,
 }
 
-/// Reports whether a runtime module import makes a provider visible.
-fn imports_module(caller: &CoreModule, module: &str, function: &str) -> bool {
-    caller.imports.iter().any(|import| {
-        import.kind == CoreImportKind::Module
-            && (import.module == module || import.module == format!("{module}.{function}"))
-    })
+impl<'a> AdmissionIndex<'a> {
+    fn new(cores: &'a [CoreModule]) -> Self {
+        let mut index = Self::default();
+        for core in cores {
+            for function in &core.functions {
+                let provider = Provider {
+                    module: &core.module,
+                    function,
+                };
+                index
+                    .named
+                    .entry((&function.name, function.arity))
+                    .or_default()
+                    .push(provider);
+                if function.public {
+                    index
+                        .qualified
+                        .entry(format!("{}.{}", core.module, function.name))
+                        .or_default()
+                        .push(provider);
+                }
+            }
+        }
+        index
+    }
+
+    fn named<'b>(&'b self, name: &'b str, arity: usize) -> impl Iterator<Item = Provider<'a>> + 'b {
+        self.named
+            .get(&(name, arity))
+            .into_iter()
+            .flatten()
+            .copied()
+    }
+
+    fn providers(&self, name: &str, arity: usize, caller: &CoreModule) -> Vec<Provider<'a>> {
+        // Qualified captured calls into the caller retain local visibility.
+        let local = name
+            .strip_prefix(caller.module.as_str())
+            .and_then(|suffix| suffix.strip_prefix('.'))
+            .unwrap_or(name);
+        if let Some(provider) = self.named(local, arity).find(|p| p.module == caller.module) {
+            return vec![provider];
+        }
+        let public = self
+            .qualified
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|p| p.function.arity == arity && p.module != caller.module);
+        let imported = self.named(name, arity).filter(|p| {
+            p.function.public
+                && p.module != caller.module
+                && caller.imports.iter().any(|import| {
+                    import.kind == CoreImportKind::Module
+                        && (import.module == p.module
+                            || import
+                                .module
+                                .strip_prefix(p.module)
+                                .and_then(|suffix| suffix.strip_prefix('.'))
+                                == Some(name))
+                })
+        });
+        public.chain(imported).collect()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn admission_preserves_overload_abis_and_exact_selected_imports() {
+    use crate::terlan_hir::resolve_syntax_module_output;
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+    use crate::terlan_typeck::lower_syntax_module_output_to_core;
+    let core = |source: &str| {
+        let syntax = parse_module_as_syntax_output(source).expect("admission source");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        lower_syntax_module_output_to_core(&syntax, &resolved)
+    };
+    let mut owner = core("module app.Owner. pub pick(x: Int): Int -> x.");
+    let other = core("module app.Other. pub pick(x: Int): Int -> x.");
+    let extra = core("module app.Owner. pub pick(x: Float): Float -> x.");
+    owner.functions.extend(extra.functions);
+    let mut caller = core("module app.User. pub run(): Int -> pick(1).");
+    let import = |module: &str| crate::terlan_typeck::CoreImport {
+        kind: CoreImportKind::Module,
+        module: module.into(),
+    };
+    caller.imports.extend([
+        import("app.Owner.pick"),
+        import("app.Owner"),
+        import("app.Other.pickMore"),
+    ]);
+    let mut cores = [caller, owner, other];
+    reject_ambiguous_source_import_calls(&cores).expect("one overloaded provider");
+    cores[0].imports.push(import("app.Other.pick"));
+    let error =
+        reject_ambiguous_source_import_calls(&cores).expect_err("different ABI among overloads");
+    assert_eq!(error,"error[native_ir.import_abi]: call `pick/1` in module `app.User` resolves to app.Other.pick/1, app.Owner.pick/1, app.Owner.pick/1");
 }
 
 /// Projects a checked function declaration onto the direct-AOT ABI.

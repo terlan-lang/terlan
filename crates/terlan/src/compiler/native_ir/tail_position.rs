@@ -10,9 +10,7 @@ pub(super) use crate::terlan_typeck::call_graph::strongly_connected_components;
 /// The resume entry accepts the next call's already-evaluated arguments and
 /// terminally re-enters its target after a VM-owned reduction yield.
 pub(super) fn install_reduction_continuations(modules: &mut [NativeModule]) -> Result<(), String> {
-    let graph = application_call_graph(modules, false);
-    let components = strongly_connected_components(&graph);
-    let component_sizes = component_sizes(&components);
+    let recursive = tail_components(modules, false).recursive;
     let mut required = HashSet::new();
     for module in modules.iter() {
         for function in &module.functions {
@@ -26,40 +24,29 @@ pub(super) fn install_reduction_continuations(modules: &mut [NativeModule]) -> R
         .iter()
         .flat_map(|module| module.continuations.iter().map(|item| item.id))
         .collect::<HashSet<_>>();
-    let functions = modules
-        .iter()
-        .enumerate()
-        .flat_map(|(module, native)| {
-            native
-                .functions
-                .iter()
-                .enumerate()
-                .map(move |(local, function)| (module, local, function.clone()))
-        })
-        .collect::<Vec<_>>();
-    for (index, (module_index, _, function)) in functions.into_iter().enumerate() {
-        let component = components[index];
-        let recursive =
-            component_sizes[component] > 1 || graph[index].binary_search(&index).is_ok();
-        let id = super::identity::stable_reduction_continuation_id(
-            &modules[module_index].name,
-            &function.name,
-            function.arity,
-        );
-        if !recursive && !required.contains(&id) {
-            continue;
-        }
-        if !existing.insert(id) {
-            return Err(format!(
-                "error[native_ir.reduction_continuation_identity]: duplicate reduction continuation {id}"
-            ));
-        }
-        modules[module_index]
-            .continuations
-            .push(NativeContinuation {
+    // The body stays in its module. Only a required resume entry owns
+    // copies of the source names and parameter types.
+    let mut offset = 0;
+    for module in modules {
+        for (local, function) in module.functions.iter().enumerate() {
+            let index = offset + local;
+            let id = super::identity::stable_reduction_continuation_id(
+                &module.name,
+                &function.name,
+                function.arity,
+            );
+            if !recursive[index] && !required.contains(&id) {
+                continue;
+            }
+            if !existing.insert(id) {
+                return Err(format!(
+                    "error[native_ir.reduction_continuation_identity]: duplicate reduction continuation {id}"
+                ));
+            }
+            module.continuations.push(NativeContinuation {
                 id,
-                source_module: function.source_module,
-                source_function: function.source_function,
+                source_module: function.source_module.clone(),
+                source_function: function.source_function.clone(),
                 source_arity: function.source_arity,
                 source_span: None,
                 capture_names: Vec::new(),
@@ -71,6 +58,8 @@ pub(super) fn install_reduction_continuations(modules: &mut [NativeModule]) -> R
                     yield_continuation_id: None,
                 },
             });
+        }
+        offset += module.functions.len();
     }
     Ok(())
 }
@@ -78,7 +67,73 @@ pub(super) fn install_reduction_continuations(modules: &mut [NativeModule]) -> R
 /// Attaches installed reduction identities to terminal calls that live in
 /// generated continuation bodies and therefore are outside the source
 /// function-only SCC graph.
-pub(super) fn attach_installed_reduction_yields(modules: &mut [NativeModule]) {
+fn attach_installed_reduction_yields(
+    modules: &mut [NativeModule],
+    functions: &[u64],
+    installed: &HashSet<u64>,
+) {
+    let reduction_entries = functions.iter().copied().collect::<HashSet<_>>();
+    for module in modules {
+        for continuation in &mut module.continuations {
+            // Only reduction-resume entries must re-enter without immediately
+            // yielding again. Every ordinary continuation is also installed;
+            // testing that set here would skip this entire annotation pass.
+            if !reduction_entries.contains(&continuation.id) {
+                attach_reduction_yields(&mut continuation.body, functions, installed);
+            }
+        }
+    }
+}
+
+/// Rejects dynamic terminal edges inside a statically recursive component.
+///
+/// An owned closure call remains useful outside recursive SCCs, but its
+/// runtime-selected target cannot participate in the compiler-owned bounded
+/// dispatcher. Rejecting it here keeps the failure ahead of Cranelift and the
+/// native linker instead of silently depending on the host stack.
+/// Returns the checked component labels for use on this exact module graph.
+pub(super) fn validate_recursive_tail_targets(
+    modules: &[NativeModule],
+) -> Result<Vec<usize>, String> {
+    // Synchronous completion edges are direct native calls. They belong to
+    // the same constant-stack component as their source recursion; Cranelift
+    // keeps precise roots by packing managed and scalar arguments into
+    // separate dispatcher lanes.
+    let analysis = tail_components(modules, true);
+    for (function_index, (module, function)) in modules
+        .iter()
+        .flat_map(|module| {
+            module
+                .functions
+                .iter()
+                .map(move |function| (module, function))
+        })
+        .enumerate()
+    {
+        if analysis.recursive[function_index] && contains_dynamic_tail_target(&function.body) {
+            return Err(format!(
+                "error[native_ir.dynamic_recursive_tail]: `{}`.`{}`/{} has a terminal dynamically selected target that cannot satisfy the compiler-owned constant-stack contract",
+                module.name, function.name, function.arity
+            ));
+        }
+    }
+    Ok(analysis.components)
+}
+
+/// Both object emitters consume the graph that passed validation.
+pub(super) fn validated_mutual_tail_components(
+    modules: &[NativeModule],
+) -> Result<Vec<Vec<usize>>, String> {
+    validate_recursive_tail_targets(modules).map(mutual_members)
+}
+
+/// Rewrites recursive-component calls in result-forwarding positions to terminal calls.
+///
+/// Rebuild the application-global indices on each side of continuation
+/// materialization. Only result-forwarding calls become terminal. Generated
+/// continuations use the same identities to annotate existing tail calls.
+pub(super) fn lower_recursive_tail_calls(modules: &mut [NativeModule]) {
+    let analysis = tail_components(modules, true);
     let functions = modules
         .iter()
         .flat_map(|module| {
@@ -91,131 +146,47 @@ pub(super) fn attach_installed_reduction_yields(modules: &mut [NativeModule]) {
             })
         })
         .collect::<Vec<_>>();
-    let installed = modules
-        .iter()
-        .flat_map(|module| {
-            module
-                .continuations
-                .iter()
-                .map(|item| item.id)
-                .chain(module.functions.iter().map(|item| item.export_id))
-        })
-        .collect::<HashSet<_>>();
-    let reduction_entries = functions.iter().copied().collect::<HashSet<_>>();
-    for module in modules {
-        for continuation in &mut module.continuations {
-            // Only reduction-resume entries must re-enter without immediately
-            // yielding again. Every ordinary continuation is also installed;
-            // testing that set here would skip this entire annotation pass.
-            if !reduction_entries.contains(&continuation.id) {
-                attach_reduction_yields(&mut continuation.body, &functions, &installed);
-            }
-        }
-    }
-}
-
-/// Rejects dynamic terminal edges inside a statically recursive component.
-///
-/// An owned closure call remains useful outside recursive SCCs, but its
-/// runtime-selected target cannot participate in the compiler-owned bounded
-/// dispatcher. Rejecting it here keeps the failure ahead of Cranelift and the
-/// native linker instead of silently depending on the host stack.
-pub(super) fn validate_recursive_tail_targets(modules: &[NativeModule]) -> Result<(), String> {
-    // Synchronous completion edges are direct native calls. They belong to
-    // the same constant-stack component as their source recursion; Cranelift
-    // keeps precise roots by packing managed and scalar arguments into
-    // separate dispatcher lanes.
-    let control_graph = application_call_graph(modules, true);
-    let control_components = strongly_connected_components(&control_graph);
-    let control_component_sizes = component_sizes(&control_components);
-    for (function_index, (module, function)) in modules
-        .iter()
-        .flat_map(|module| {
-            module
-                .functions
-                .iter()
-                .map(move |function| (module, function))
-        })
-        .enumerate()
-    {
-        let component = control_components[function_index];
-        let recursive = control_component_sizes[component] > 1
-            || control_graph[function_index]
-                .binary_search(&function_index)
-                .is_ok();
-        if recursive && contains_dynamic_tail_target(&function.body) {
-            return Err(format!(
-                "error[native_ir.dynamic_recursive_tail]: `{}`.`{}`/{} has a terminal dynamically selected target that cannot satisfy the compiler-owned constant-stack contract",
-                module.name, function.name, function.arity
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Rewrites recursive-component calls in result-forwarding positions to terminal calls.
-///
-/// Function identities in NativeIR are application-global indexes. The pass
-/// therefore runs after continuation materialization has frozen the complete
-/// application order. It deliberately does not rewrite calls nested in
-/// argument evaluation, bindings, conditions, constructors, operators, or
-/// cleanup expressions.
-pub(super) fn lower_recursive_tail_calls(modules: &mut [NativeModule]) {
-    let graph = application_call_graph(modules, true);
-    let forwarding_completions = forwarding_completion_ids(modules);
-    let components = strongly_connected_components(&graph);
-    let component_sizes = components
-        .iter()
-        .copied()
-        .max()
-        .map_or(Vec::new(), |maximum| {
-            let mut sizes = vec![0_usize; maximum.saturating_add(1)];
-            for component in &components {
-                sizes[*component] = sizes[*component].saturating_add(1);
-            }
-            sizes
-        });
-    let mut function_index = 0;
-    let installed = modules
+    let mut installed = modules
         .iter()
         .flat_map(|module| module.continuations.iter().map(|item| item.id))
         .collect::<HashSet<_>>();
-    let yield_ids = modules
+    let yield_ids = functions
         .iter()
-        .flat_map(|module| {
-            module.functions.iter().map(|function| {
-                let id = super::identity::stable_reduction_continuation_id(
-                    &module.name,
-                    &function.name,
-                    function.arity,
-                );
-                installed.contains(&id).then_some(id)
-            })
-        })
+        .map(|&id| installed.contains(&id).then_some(id))
         .collect::<Vec<_>>();
-    for module in modules {
-        for function in &mut module.functions {
-            let component = components[function_index];
-            let recursive = component_sizes[component] > 1
-                || graph[function_index].binary_search(&function_index).is_ok();
-            if recursive {
-                lower_tail_position(
-                    &mut function.body,
-                    component,
-                    &components,
-                    &yield_ids,
-                    &forwarding_completions,
-                );
-            }
-            function_index = function_index.saturating_add(1);
+    for (index, function) in modules
+        .iter_mut()
+        .flat_map(|module| &mut module.functions)
+        .enumerate()
+    {
+        if analysis.recursive[index] {
+            lower_tail_position(
+                &mut function.body,
+                analysis.components[index],
+                &analysis.components,
+                &yield_ids,
+                &analysis.forwarding_completions,
+            );
         }
     }
+    drop(analysis);
+    drop(yield_ids);
+    // Generated continuation bodies can also re-enter through a materialized
+    // export. Ordinary function calls require a real reduction continuation.
+    installed.extend(
+        modules
+            .iter()
+            .flat_map(|module| module.functions.iter().map(|item| item.export_id)),
+    );
+    attach_installed_reduction_yields(modules, &functions, &installed);
 }
 
 /// Returns application-global mutually recursive tail-call components.
 pub(super) fn mutual_tail_components(modules: &[NativeModule]) -> Vec<Vec<usize>> {
-    let graph = application_call_graph(modules, true);
-    let components = strongly_connected_components(&graph);
+    mutual_members(tail_components(modules, true).components)
+}
+
+fn mutual_members(components: Vec<usize>) -> Vec<Vec<usize>> {
     let mut members = components
         .iter()
         .copied()
@@ -343,10 +314,15 @@ fn contains_dynamic_tail_target(expr: &NativeExpr) -> bool {
     }
 }
 
-fn application_call_graph(
-    modules: &[NativeModule],
-    include_completion_edges: bool,
-) -> Vec<Vec<usize>> {
+/// A single snapshot of the tail edges and forwarding identities. Sharing
+/// can replace continuations with functions, so rebuild after that rewrite.
+struct TailComponents {
+    components: Vec<usize>,
+    recursive: Vec<bool>,
+    forwarding_completions: HashSet<u64>,
+}
+
+fn tail_components(modules: &[NativeModule], include_completion_edges: bool) -> TailComponents {
     let forwarding_completions = forwarding_completion_ids(modules);
     let mut graph = modules
         .iter()
@@ -368,7 +344,18 @@ fn application_call_graph(
     for calls in &mut graph {
         calls.retain(|function| *function < function_count);
     }
-    graph
+    let components = strongly_connected_components(&graph);
+    let sizes = component_sizes(&components);
+    let recursive = graph
+        .iter()
+        .enumerate()
+        .map(|(index, edges)| sizes[components[index]] > 1 || edges.binary_search(&index).is_ok())
+        .collect();
+    TailComponents {
+        components,
+        recursive,
+        forwarding_completions,
+    }
 }
 
 fn forwarding_completion_ids(modules: &[NativeModule]) -> HashSet<u64> {

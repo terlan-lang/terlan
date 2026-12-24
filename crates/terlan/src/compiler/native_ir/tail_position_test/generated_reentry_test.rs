@@ -16,11 +16,10 @@ fn generated_reentry_runs_on_a_small_stack_with_periodic_budgeted_yields() {
         continuation_id: reentry_id,
         args: vec![decrement(), increment_accumulator()],
     };
-    super::super::tail_position::attach_installed_reduction_yields(&mut modules);
+    lower_recursive_tail_calls(&mut modules);
     super::super::continuation_sharing::materialize_shared_continuations(&mut modules)
         .expect("share generated reentry bodies");
     lower_recursive_tail_calls(&mut modules);
-    super::super::tail_position::attach_installed_reduction_yields(&mut modules);
     let object = super::super::emit_native_application_object("budgeted_reentry", &modules)
         .expect("emit generated reentry object");
     let root = crate::support::test_fs::TestDirectory::new("terlan-tail", "budgeted-reentry");

@@ -57,22 +57,7 @@ pub(crate) fn native_aggregate_projections(
 /// Computes suspension over the application-global function index space used
 /// by NativeIR calls, then partitions the proof back into module order.
 fn application_suspension_profile(modules: &[NativeModule]) -> Vec<Vec<bool>> {
-    let function_count = modules
-        .iter()
-        .map(|module| module.functions.len())
-        .sum::<usize>();
-    let mut suspending = vec![false; function_count];
-    for _ in 0..=function_count {
-        let next = modules
-            .iter()
-            .flat_map(|module| module.functions.iter())
-            .map(|function| super::suspension::is_suspending(&function.body, &suspending))
-            .collect::<Vec<_>>();
-        if next == suspending {
-            break;
-        }
-        suspending = next;
-    }
+    let suspending = super::suspension::suspension_flags(modules);
     let mut offset = 0_usize;
     modules
         .iter()

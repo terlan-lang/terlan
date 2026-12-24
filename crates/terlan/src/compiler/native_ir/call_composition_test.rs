@@ -39,17 +39,17 @@ fn deferred_guard_requires_a_closed_suspending_target() {
         }),
     };
     let targets = HashSet::from([identity]);
-    let accepts = |names: &[(&str, usize)], composable: &HashSet<(String, usize)>| {
+    let accepts = |names: &HashSet<(&str, usize)>, composable: &HashSet<(String, usize)>| {
         super::expr_calls_are_supported(&guard, names, &targets, composable, true)
     };
-    let local = [("app.check", 0)];
+    let local = HashSet::from([("app.check", 0)]);
     assert_eq!(
         super::call_composition::suspending_call_count(&guard, &targets),
         0
     );
     assert!(accepts(&local, &targets));
     assert!(!accepts(&local, &HashSet::new()));
-    assert!(!accepts(&[], &targets));
+    assert!(!accepts(&HashSet::new(), &targets));
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn process_transition_arguments_compose_before_the_transition() {
         &expression,
         &suspending,
         &|name, arity| (name.to_string(), arity) == identity,
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("nested call must compose before the process transition");
 
@@ -199,7 +199,7 @@ fn nested_composable_suspending_call_arguments_are_sequenced() {
         &body,
         &suspending,
         &|function, arity| composable.contains(&(function.to_string(), arity)),
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("nested composable calls must produce an inner region");
 
@@ -234,7 +234,7 @@ fn field_projection_composes_after_a_suspending_struct_call() {
         &expression,
         &suspending,
         &|function, arity| (function.to_string(), arity) == identity,
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("field projection must resume after the struct-producing call");
 
@@ -266,7 +266,7 @@ fn named_record_projection_composes_after_a_suspending_struct_call() {
         &expression,
         &suspending,
         &|function, arity| (function.to_string(), arity) == identity,
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("named record projection must resume after the struct-producing call");
 
@@ -314,7 +314,7 @@ fn record_constructor_fields_sequence_composable_calls_left_to_right() {
         &expression,
         &composable,
         &|function, arity| composable.contains(&(function.to_string(), arity)),
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("record field call must compose");
 
@@ -361,7 +361,7 @@ fn later_record_field_call_captures_earlier_field_once() {
         &expression,
         &suspending,
         &|function, arity| (function.to_string(), arity) == identity,
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("later record field call must compose");
 
@@ -401,7 +401,7 @@ fn compiler_remote_operation_sequences_a_nested_suspending_call() {
         &body,
         &suspending,
         &|function, arity| (function.to_string(), arity) == nested,
-        &HashSet::new(),
+        &HashMap::new(),
     )
     .expect("nested remote-operation argument must compose");
 
@@ -657,8 +657,8 @@ fn recursive_component_contract_includes_every_members_outward_yields() {
     let entries = profile.refresh_recursive_component_contract(&[1, 2]);
 
     assert_eq!(entries, [(10, 1), (20, 2)]);
-    assert_eq!(profile.tail_entries.entries()[&1], entries);
-    assert_eq!(profile.tail_entries.entries()[&2], entries);
+    assert_eq!(profile.tail_entries.entries()[&1].as_slice(), entries);
+    assert_eq!(profile.tail_entries.entries()[&2].as_slice(), entries);
     assert!(!profile.continuations[0].completion_result);
     let NativeExpr::CallThen { resumes, .. } = &profile.continuations[0].body else {
         panic!("recursive continuation must retain its call-then body");
@@ -911,7 +911,7 @@ fn gated_call_factors_the_surrounding_suffix_into_one_join() {
     };
     let suspending = HashSet::from([("package.native_check".to_string(), 0)]);
 
-    let region = composed_call_region(&expr, &suspending, &|_, _| true, &HashSet::new())
+    let region = composed_call_region(&expr, &suspending, &|_, _| true, &HashMap::new())
         .expect("suspending branch must compose");
 
     assert_eq!(region.gates.len(), 1);

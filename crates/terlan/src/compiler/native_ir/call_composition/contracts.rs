@@ -38,9 +38,9 @@ impl ComposedCallProfile {
                 continuations.push(continuation.clone());
             }
         }
-        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries).entries_mut();
+        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries);
         for (target, entries) in other.tail_entries.entries() {
-            let merged = tail_entries.entry(*target).or_default();
+            let merged = tail_entries.captures_mut(*target);
             merged.extend(entries.iter().copied());
             merged.sort_unstable();
             merged.dedup();
@@ -65,9 +65,9 @@ impl ComposedCallProfile {
         if entries.is_empty() {
             return entries;
         }
-        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries).entries_mut();
+        let tail_entries = std::sync::Arc::make_mut(&mut self.tail_entries);
         for function in functions {
-            tail_entries.insert(*function, entries.clone());
+            tail_entries.captures_mut(*function).clone_from(&entries);
         }
         let functions = functions.iter().copied().collect::<HashSet<_>>();
         for continuation in std::sync::Arc::make_mut(&mut self.continuations) {

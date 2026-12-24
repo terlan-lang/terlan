@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use super::super::reuse_encoding::digest;
 mod suspension;
-pub(super) use suspension::{ProfileDigests, SuspensionCache};
+pub(super) use suspension::{dynamic_digest, ProfileDigests, SuspensionCache};
 
 use super::super::{
     constructors::{ApplicationLayouts, LayoutMap},
@@ -80,35 +80,79 @@ impl FunctionReuse {
     pub(crate) fn hits(&self) -> usize {
         self.hits.load(Ordering::Relaxed) + self.suspension.lock().map_or(0, |cache| cache.hits())
     }
+}
 
-    pub(super) fn branch(
-        &self,
-        environment: &str,
-        candidate: &Candidate<'_>,
-        dynamic: Option<&super::super::call_composition::DynamicCallProfiles>,
-    ) -> Option<Branch<'_>> {
-        let function = candidate.function;
-        let body = function.clauses.first()?.body.core_expr.as_ref()?;
-        let mut needs_targets = false;
-        let mut unresolved = false;
-        dynamic_targets::walk_expressions(body, &mut |expr| match expr {
-            CoreExpr::FunctionCall { .. }
-            | CoreExpr::Lam { .. }
-            | CoreExpr::RemoteFunRef { .. } => needs_targets = true,
-            CoreExpr::RemoteCall { .. } | CoreExpr::MutableReceiverCall { .. } => unresolved = true,
-            _ => {}
-        });
-        if unresolved {
+/// The candidate and its environment are immutable from admission through
+/// emission. Dynamic callees and suspension dependencies may still change.
+pub(super) struct CandidateInput<'a> {
+    reuse: &'a FunctionReuse,
+    environment: &'a str,
+    candidate: Candidate<'a>,
+    scope: ReuseScope,
+    base: std::sync::OnceLock<Option<String>>,
+}
+
+impl<'a> CandidateInput<'a> {
+    /// Bind each proof to its immutable inputs once in native index order.
+    pub(super) fn bind_selected(
+        reuse: &'a FunctionReuse,
+        keys: &'a HashMap<&str, String>,
+        candidates: &[Candidate<'a>],
+        selected: &[bool],
+        scopes: Vec<ReuseScope>,
+    ) -> Option<Vec<Self>> {
+        candidates
+            .iter()
+            .zip(selected)
+            .zip(scopes)
+            .filter(|((_, active), _)| **active)
+            .map(|((&candidate, _), scope)| {
+                Some(Self {
+                    reuse,
+                    environment: keys.get(candidate.core.module.as_str())?,
+                    candidate,
+                    scope,
+                    base: std::sync::OnceLock::new(),
+                })
+            })
+            .collect()
+    }
+
+    /// Direct emission stores no lifted bodies or callback identities.
+    pub(super) fn direct_branch(&self) -> Option<Branch<'a>> {
+        if self.scope != ReuseScope::Direct {
             return None;
         }
-        let mut input = digest(&(environment, &candidate.core.module, function))?;
-        if needs_targets {
-            // Only profile lowering retains every lifted function and its IDs.
-            // Final direct emission supplies no dynamic witness.
-            input = digest(&(input, suspension::dynamic_digest(dynamic?)?))?;
-        }
+        self.branch(None)
+    }
+
+    /// Suspension entries retain lifted functions. A factory without an
+    /// invocation depends only on its body, environment and named callees.
+    pub(super) fn profile_branch(
+        &self,
+        dynamic: impl FnOnce() -> Option<String>,
+    ) -> Option<Branch<'a>> {
+        let targets = match self.scope {
+            ReuseScope::Blocked => return None,
+            ReuseScope::Direct | ReuseScope::DefinesCallable => None,
+            ReuseScope::Dynamic => Some(dynamic()?),
+        };
+        self.branch(targets)
+    }
+
+    fn branch(&self, targets: Option<String>) -> Option<Branch<'a>> {
+        let candidate = self.candidate;
+        let function = candidate.function;
+        let base = self
+            .base
+            .get_or_init(|| digest(&(self.environment, &candidate.core.module, function)))
+            .as_ref()?;
+        let input = match targets {
+            Some(targets) => digest(&(base, targets))?,
+            None => base.clone(),
+        };
         Some(Branch {
-            reuse: self,
+            reuse: self.reuse,
             id: stable_export_id(&candidate.core.module, &function.name, function.arity),
             input,
         })

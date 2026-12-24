@@ -564,3 +564,218 @@ park[T](x: T): T -> let _parked = Process.yield_now(); x.
         "choose(flag, a, b)",
     );
 }
+
+#[test]
+fn flat_suspending_bindings_do_not_grow_the_compiler_stack() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut program = String::from("import std.core.Unit.\nvalid(n: Int): Bool -> n >= 0.\n");
+    for i in 0..768 {
+        program.push_str(&format!("assert(valid({i}));\n"));
+    }
+    program.push_str("Unit.\n");
+    let path = root.join("Long.terls");
+    std::fs::write(&path, &program).unwrap();
+    super::run(root, &["run", "Long.terls"], true);
+    // The last assertion must execute even though its success value is unused.
+    std::fs::write(&path, program.replace("valid(767)", "valid(-1)")).unwrap();
+    let failure = super::run(root, &["run", "Long.terls"], false);
+    assert!(failure.contains("assertion failed"), "{failure}");
+}
+
+#[test]
+fn suspending_join_chain_preserves_each_lexical_result_domain() {
+    observe(
+        r#"import std.vm.Process.
+select[T](flag: Bool, left: T, right: T): T ->
+    let first = if {flag -> let _pause = Process.yield_now(); left; _ -> right};
+    let saved = first;
+    let second = if {flag -> right; _ -> let _pause = Process.yield_now(); left};
+    let third = if {flag -> let _pause = Process.yield_now(); saved; _ -> second};
+    if {flag -> third; _ -> saved}.
+"#,
+        "select(flag, a, b)",
+    );
+}
+
+#[test]
+fn alternating_join_and_yield_bindings_preserve_the_full_chain() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut program = String::from("import std.core.Unit.\nimport std.vm.Process.\nlet x0 = 0;\n");
+    for i in 0..384 {
+        program.push_str(&format!(
+            "let x{} = if {{ x{i} >= 0 -> let _p = Process.yield_now(); x{i} + 1; _ -> x{i} }};\nlet _q{i} = Process.yield_now();\n",
+            i + 1
+        ));
+    }
+    program.push_str("assert(x384 == 384);\nUnit.\n");
+    std::fs::write(root.join("Mixed.terls"), program).unwrap();
+    super::run(root, &["run", "Mixed.terls"], true);
+}
+
+#[test]
+fn flat_suspending_calls_bind_each_completion_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut program = String::from(
+        "import std.core.Unit.\nimport std.vm.Process.\npark(n: Int): Int -> let _y = Process.yield_now(); n + 1.\nlet x0 = 0;\n",
+    );
+    for i in 0..768 {
+        program.push_str(&format!("let x{} = park(x{i});\n", i + 1));
+    }
+    program.push_str("assert(x768 == 768);\nUnit.\n");
+    std::fs::write(root.join("Calls.terls"), program).unwrap();
+    super::run(root, &["run", "Calls.terls"], true);
+}
+
+#[test]
+fn suspending_join_chain_retains_typed_helper_results_through_yields() {
+    observe(
+        r#"import std.vm.Process.
+park[T](value: T): T -> let _y = Process.yield_now(); value.
+relay[T](flag: Bool, left: T, right: T): T ->
+    let saved = park(left);
+    let other = park(right);
+    let _pause = Process.yield_now();
+    let chosen = if {flag -> let _wait = Process.yield_now(); saved; _ -> other};
+    let result = park(chosen);
+    result.
+"#,
+        "relay(flag, a, b)",
+    );
+}
+
+#[test]
+fn flat_suspending_expressions_complete_their_enclosing_operation() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut program = String::from(
+        "import std.core.Unit.\nimport std.vm.Process.\npark(n: Int): Int -> let _y = Process.yield_now(); n + 1.\nadd(a: Int, b: Int): Int -> a + b.\nlet x0 = 0;\n",
+    );
+    let mut expected = 0;
+    for i in 0..768 {
+        let (value, step) = match i % 6 {
+            0 => (format!("park(x{i}) + 1"), 2),
+            1 => (format!("add(x{i} - {expected}, park(x{i}))"), 1),
+            2 => (format!("add(park(x{i}), park(0))"), 2),
+            3 => (format!("if {{park(x{i}) > 0 -> x{i} + 1; _ -> 0}}"), 1),
+            4 => (
+                format!("if {{x{i} >= 0 and park(x{i}) > 0 -> x{i} + 1; _ -> 0}}"),
+                1,
+            ),
+            _ => (format!("park(park(x{i}))"), 2),
+        };
+        expected += step;
+        program.push_str(&format!("let x{} = {value};\n", i + 1));
+    }
+    program.push_str(&format!("assert(x768 == {expected});\nUnit.\n"));
+    std::fs::write(root.join("Expressions.terls"), program).unwrap();
+    super::run(root, &["run", "Expressions.terls"], true);
+}
+
+#[test]
+fn suspending_join_chain_preserves_nested_argument_domains() {
+    observe(
+        r#"import std.vm.Process.
+park[T](value: T): T -> let _y = Process.yield_now(); value.
+choose[T](flag: Bool, left: T, right: T): T -> if {flag -> left; _ -> right}.
+relay[T](flag: Bool, left: T, right: T): T ->
+    let first = park(park(left));
+    let second = choose(flag, first, park(right));
+    let both = choose(flag, park(first), park(second));
+    let result = if {park(flag) -> first; _ -> both};
+    result.
+"#,
+        "relay(flag, a, b)",
+    );
+}
+
+#[test]
+fn local_factory_aliases_preserve_each_branch_after_suspension() {
+    run_domains(
+        r#"import std.vm.Process.
+pause[T](x: T): T -> let _p = Process.yield_now(); x.
+first[T](v: T): ((T) -> {Bool, T}) -> (_item: T) -> {true, pause(v)}.
+second[T](v: T): ((T) -> {Bool, T}) -> (_item: T) -> {false, v}.
+choose[T](flag: Bool, a: T, b: T): {Bool, T} ->
+    let cb = if {flag -> first(a); _ -> second(b)};
+    let saved = cb;
+    saved(b).
+"#,
+        |i| {
+            format!(
+                r#"let {{tag, answer}} = choose(flag, a, b);
+    tag == flag and Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
+/// One changed lifted callback must not invalidate every independent caller.
+#[test]
+fn local_factory_aliases_reuse_unrelated_suspended_callers() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.io.Console.{println}.
+import std.vm.Process.
+pause[T](x: T): T -> let _p = Process.yield_now(); x.
+"#,
+    );
+    let mut calls = String::new();
+    let count = super::DOMAINS.len();
+    for i in 0..count {
+        source.push_str(&format!(
+            r#"keep{i}[T](v: T): ((T) -> {{Bool, T}}) -> (item: T) -> {{true, pause(v)}}.
+use{i}(): Unit ->
+    let a = Domains.left{i}();
+    let b = Domains.right{i}();
+    let saved = keep{i}(a);
+    let cb = saved;
+    let {{captured, answer}} = cb(b);
+    assert(Domains.scalar{i}(answer));
+    assert(answer == (if {{captured -> a; _ -> b}}));
+    println(if {{captured -> "capture"; _ -> "argument"}}).
+"#
+        ));
+        calls.push_str(&format!("use{i}();\n"));
+    }
+    source.push_str(&calls);
+    source.push_str("Unit.\n");
+    for edited in [false, true] {
+        if edited {
+            source = source.replacen("{true, pause(v)}", "{false, pause(item)}", 1);
+        }
+        super::fs::write(root.join("Local.terls"), &source).unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args(["--timings", "--cache-dir", "cache", "run", "Local.terls"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        let mut expected = vec!["capture"; count];
+        if edited {
+            expected[0] = "argument";
+        }
+        let actual = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
+        if edited {
+            let stats = log
+                .lines()
+                .find(|line| line.contains("ir-reuse:"))
+                .unwrap_or_else(|| panic!("{log}"));
+            let lowered = stats
+                .split_whitespace()
+                .find_map(|part| part.strip_prefix("lowered="))
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            assert!(lowered < count, "{stats}");
+        }
+    }
+}

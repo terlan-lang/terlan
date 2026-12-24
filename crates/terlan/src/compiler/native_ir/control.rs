@@ -139,8 +139,9 @@ pub(super) fn lower_owned_expr_with_yields(
         function_core_types,
         constructors,
     };
-    let lower_current_lexical = |value: &CoreExpr| {
-        require_eager_expression(value, suspending_functions, "lexical expression")?;
+    // Whole-expression and argument checks also prove eagerness for the
+    // evaluated children. Only isolated operands need a separate check.
+    let lower_eager = |value: &CoreExpr| {
         super::structured_case::lower_lexical_expr(
             value,
             params,
@@ -181,7 +182,7 @@ pub(super) fn lower_owned_expr_with_yields(
             })?;
             let args = args
                 .iter()
-                .map(lower_current_lexical)
+                .map(lower_eager)
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok((
                 NativeExpr::TailCall {
@@ -224,6 +225,27 @@ pub(super) fn lower_owned_expr_with_yields(
         );
     }
 
+    if let CoreExpr::Let { bindings, body } = expr {
+        if let Some(lowered) = lower_suspending_let_binding(
+            bindings,
+            body,
+            YieldLoweringScope {
+                param_names,
+                params,
+                param_types,
+                param_core_types,
+                completion,
+            },
+            environment,
+            &mut YieldLoweringState {
+                ordinal,
+                stable_ids,
+            },
+        )? {
+            return Ok(lowered);
+        }
+    }
+
     // Composition is a property of the checked call graph, not of fixed-point
     // timing. A suspending callee may not have published its profile yet; the
     // prepared-call lowerer must then defer this candidate explicitly instead
@@ -231,10 +253,7 @@ pub(super) fn lower_owned_expr_with_yields(
     let is_terminal = |name: &str, call_arity: usize| {
         suspending_functions.contains(&(name.to_string(), call_arity))
     };
-    let reserved_names = params.keys().cloned().collect::<HashSet<_>>();
-    if let Some(region) =
-        composed_call_region(expr, suspending_functions, &is_terminal, &reserved_names)
-    {
+    if let Some(region) = composed_call_region(expr, suspending_functions, &is_terminal, params) {
         drop(owned_expr);
         return lower_prepared_call(
             region,
@@ -295,27 +314,6 @@ pub(super) fn lower_owned_expr_with_yields(
                 stable_ids,
             },
         );
-    }
-
-    if let CoreExpr::Let { bindings, body } = expr {
-        if let Some(lowered) = lower_suspending_let_binding(
-            bindings,
-            body,
-            YieldLoweringScope {
-                param_names,
-                params,
-                param_types,
-                param_core_types,
-                completion,
-            },
-            environment,
-            &mut YieldLoweringState {
-                ordinal,
-                stable_ids,
-            },
-        )? {
-            return Ok(lowered);
-        }
     }
 
     if matches!(expr, CoreExpr::Case { .. }) {
@@ -480,12 +478,9 @@ pub(super) fn lower_owned_expr_with_yields(
             );
         }
 
-        if let Some(mut call_region) = composed_call_region(
-            &first.condition,
-            suspending_functions,
-            &is_terminal,
-            &reserved_names,
-        ) {
+        if let Some(mut call_region) =
+            composed_call_region(&first.condition, suspending_functions, &is_terminal, params)
+        {
             let mut resumed_clauses = Vec::with_capacity(clauses.len());
             resumed_clauses.push(CoreIfClause {
                 condition: call_region.resume,
@@ -531,7 +526,8 @@ pub(super) fn lower_owned_expr_with_yields(
         } = &first.condition
         {
             if matches!(operator.as_str(), "and" | "or") && !expr_is_scalar(&first.condition) {
-                let left = lower_current_lexical(left)?;
+                require_eager_expression(left, suspending_functions, "lexical expression")?;
+                let left = lower_eager(left)?;
                 let mut right_clauses = Vec::with_capacity(clauses.len());
                 right_clauses.push(CoreIfClause {
                     condition: right.as_ref().clone(),
@@ -688,7 +684,7 @@ pub(super) fn lower_owned_expr_with_yields(
             );
         }
 
-        let condition = lower_current_lexical(&first.condition)?;
+        let condition = lower_eager(&first.condition)?;
         let (body, mut continuations) = lower_owned_expr_with_yields(
             first.body.clone(),
             YieldLoweringScope {
@@ -809,7 +805,8 @@ pub(super) fn lower_owned_expr_with_yields(
                     },
                 );
             }
-            let left = lower_current_lexical(left)?;
+            require_eager_expression(left, suspending_functions, "lexical expression")?;
+            let left = lower_eager(left)?;
             let (right, continuations) = lower_owned_expr_with_yields(
                 right.as_ref().clone(),
                 YieldLoweringScope {
@@ -918,7 +915,7 @@ pub(super) fn lower_owned_expr_with_yields(
             (CoreExpr::ListCons { head, tail }, NativeType::ManagedRef(semantic)) => {
                 NativeExpr::ManagedOperation {
                     encoded: Arc::from(encode_list_prepend_operation(semantic)),
-                    args: vec![lower_current_lexical(head)?, lower_current_lexical(tail)?],
+                    args: vec![lower_eager(head)?, lower_eager(tail)?],
                 }
             }
             _ => super::structured_case::lower_lexical_expr(

@@ -80,30 +80,6 @@ pub(super) fn declare_image_data_in_func(
     global_value
 }
 
-/// Flattens module metadata into the canonical application function order.
-pub(super) fn flattened_application(application: &str, natives: &[NativeModule]) -> NativeModule {
-    NativeModule {
-        name: application.to_string(),
-        functions: natives
-            .iter()
-            .flat_map(|native| native.functions.iter().cloned())
-            .collect(),
-        continuations: Vec::new(),
-        managed_layouts: natives
-            .iter()
-            .flat_map(|native| native.managed_layouts.iter().cloned())
-            .collect(),
-        managed_collections: natives
-            .iter()
-            .flat_map(|native| native.managed_collections.iter().cloned())
-            .collect(),
-        atoms: natives
-            .iter()
-            .flat_map(|native| native.atoms.iter().cloned())
-            .collect(),
-    }
-}
-
 /// Returns every native function with its owning module in canonical order.
 pub(super) fn application_functions(
     natives: &[NativeModule],

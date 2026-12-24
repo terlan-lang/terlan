@@ -298,12 +298,10 @@ pub(super) fn finalize_native_application(
     super::super::super::tail_position::validate_recursive_tail_targets(&modules)?;
     super::super::super::tail_position::install_reduction_continuations(&mut modules)?;
     super::super::super::tail_position::lower_recursive_tail_calls(&mut modules);
-    super::super::super::tail_position::attach_installed_reduction_yields(&mut modules);
     super::super::super::application_admission::validate_continuation_graph(&modules)
         .map_err(|error| format!("{error}; before application continuation sharing"))?;
     super::super::super::continuation_sharing::materialize_shared_continuations(&mut modules)?;
     super::super::super::tail_position::lower_recursive_tail_calls(&mut modules);
-    super::super::super::tail_position::attach_installed_reduction_yields(&mut modules);
     if let Some(filter) = std::env::var_os("TERLAN_NATIVE_AOT_DUMP_FUNCTION") {
         let filter = filter.to_string_lossy();
         for module in &modules {

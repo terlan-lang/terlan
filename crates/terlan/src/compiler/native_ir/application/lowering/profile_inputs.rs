@@ -67,15 +67,23 @@ pub(super) fn recursive_profile_inputs(
     call_profiles: &HashMap<usize, ComposedCallProfile>,
     seed_profiles: &HashMap<usize, ComposedCallProfile>,
 ) -> Option<HashMap<usize, ComposedCallProfile>> {
-    recursive_seed.then(|| {
-        let mut inputs = call_profiles.clone();
-        for native in component {
-            if let Some(seed) = seed_profiles.get(native) {
-                inputs.insert(*native, seed.clone());
+    if !recursive_seed {
+        return None;
+    }
+    // On the first visit every member normally still has its seed. Borrow
+    // the live table until a refined or removed member needs an override.
+    // Only component members may be reset, never external dependencies.
+    let mut inputs = None;
+    for native in component {
+        if let Some(seed) = seed_profiles.get(native) {
+            if call_profiles.get(native) != Some(seed) {
+                inputs
+                    .get_or_insert_with(|| call_profiles.clone())
+                    .insert(*native, seed.clone());
             }
         }
-        inputs
-    })
+    }
+    inputs
 }
 
 fn snapshot_changes_only_in_component(
@@ -247,6 +255,30 @@ impl RecursiveComponentRefresh<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recursive_inputs_copy_only_when_seed_overrides_are_needed() {
+        let mut refined = ComposedCallProfile::pure();
+        refined.entries = std::sync::Arc::new(vec![55]);
+        let seeds = HashMap::from([
+            (0, ComposedCallProfile::pure()),
+            (1, ComposedCallProfile::pure()),
+            (2, ComposedCallProfile::pure()),
+        ]);
+        let mut live = seeds.clone();
+        live.insert(2, refined.clone());
+        assert!(recursive_profile_inputs(true, &[0, 1], &live, &seeds).is_none());
+        assert!(recursive_profile_inputs(true, &[], &live, &seeds).is_none());
+        live.insert(0, refined.clone());
+        live.remove(&1);
+        assert!(recursive_profile_inputs(false, &[0, 1], &live, &seeds).is_none());
+        let restored = recursive_profile_inputs(true, &[0, 1], &live, &seeds).unwrap();
+        assert!(restored[&0] == seeds[&0]);
+        assert!(restored[&1] == seeds[&1]);
+        assert!(restored[&2] == refined);
+        assert!(live[&0] == refined);
+        assert!(!live.contains_key(&1));
+    }
 
     #[test]
     fn component_refresh_keeps_external_dependencies_and_dynamic_signatures_exact() {

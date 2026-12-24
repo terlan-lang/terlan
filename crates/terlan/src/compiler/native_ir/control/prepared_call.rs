@@ -1,17 +1,74 @@
 use super::*;
 
 pub(super) fn lower_prepared_call(
-    mut region: CallRegion,
+    region: CallRegion,
     scope: YieldLoweringScope<'_>,
     environment: &YieldLoweringEnvironment<'_>,
     state: &mut YieldLoweringState<'_>,
 ) -> Result<(NativeExpr, Vec<NativeContinuation>), String> {
+    if !region.gates.is_empty() {
+        return lower_gated_prepared_call(region, scope, environment, state);
+    }
+    let (entry, resume) = prepare_call(region, scope, None, environment, state)?;
+    let Some(resume) = resume else {
+        return Ok((entry, Vec::new()));
+    };
+    let (body, nested) = lower_owned_expr_with_yields(
+        resume.expr,
+        YieldLoweringScope {
+            param_names: &resume.names,
+            params: &resume.vars,
+            param_types: &resume.types,
+            param_core_types: &resume.core_types,
+            completion: scope.completion,
+        },
+        environment,
+        state,
+    )?;
+    let mut continuations = Vec::with_capacity(1 + nested.len());
+    continuations.push(NativeContinuation {
+        id: resume.id,
+        source_module: environment.module.to_string(),
+        source_function: environment.function.to_string(),
+        source_arity: environment.arity,
+        source_span: None,
+        capture_names: resume.captures,
+        params: resume.params,
+        return_type: environment.return_type,
+        body,
+    });
+    continuations.extend(nested);
+    Ok((entry, continuations))
+}
+
+/// A prepared non-tail call owns one caller completion. Its continuation
+/// can be scheduled with the rest of a lexical sequence or lowered directly.
+pub(super) struct CallResume {
+    pub(super) id: u64,
+    pub(super) captures: Vec<String>,
+    pub(super) params: Vec<NativeType>,
+    pub(super) names: Vec<String>,
+    pub(super) vars: HashMap<String, usize>,
+    pub(super) types: HashMap<String, NativeType>,
+    pub(super) core_types: HashMap<String, CoreType>,
+    expr: CoreExpr,
+}
+
+/// An explicit lexical result slot requires a completion even if the callee
+/// result is the only value used by the next binding.
+pub(super) fn prepare_call(
+    mut region: CallRegion,
+    scope: YieldLoweringScope<'_>,
+    lexical_captures: Option<HashSet<String>>,
+    environment: &YieldLoweringEnvironment<'_>,
+    state: &mut YieldLoweringState<'_>,
+) -> Result<(NativeExpr, Option<CallResume>), String> {
     let YieldLoweringScope {
-        param_names,
         params,
         param_types,
         param_core_types,
         completion,
+        ..
     } = scope;
     let YieldLoweringEnvironment {
         functions,
@@ -28,35 +85,6 @@ pub(super) fn lower_prepared_call(
     } = *environment;
     let ordinal = &mut *state.ordinal;
     let stable_ids = &mut *state.stable_ids;
-    if !region.gates.is_empty() {
-        return lower_gated_prepared_call(
-            region,
-            YieldLoweringScope {
-                param_names,
-                params,
-                param_types,
-                param_core_types,
-                completion,
-            },
-            &YieldLoweringEnvironment {
-                functions,
-                function_types,
-                function_core_types,
-                constructors,
-                suspending_functions,
-                terminal_profiles,
-                dynamic_profiles,
-                module,
-                function,
-                arity,
-                return_type,
-            },
-            &mut YieldLoweringState {
-                ordinal,
-                stable_ids,
-            },
-        );
-    }
     let (function_index, dynamic_call, profiles, result_type, result_core_type, call_label) =
         match &region.target {
             CallTarget::Direct(target) => {
@@ -207,7 +235,8 @@ pub(super) fn lower_prepared_call(
     // returns its callee's result. Such a branch remains a tail call: retaining
     // an identity completion would grow the VM caller stack on each iteration.
     if let Some(function) = function_index {
-        if completion.is_none()
+        if lexical_captures.is_none()
+            && completion.is_none()
             && region.join.is_none()
             && result_type == return_type
             && matches!(&region.resume, CoreExpr::Var(name) if name == &region.result_name)
@@ -245,7 +274,7 @@ pub(super) fn lower_prepared_call(
                         body: Box::new(tail),
                     }
                 },
-                Vec::new(),
+                None,
             ));
         }
     }
@@ -259,7 +288,7 @@ pub(super) fn lower_prepared_call(
         ));
     }
 
-    let mut captures = free_variables(&region.resume);
+    let mut captures = lexical_captures.unwrap_or_else(|| free_variables(&region.resume));
     captures.remove(&region.result_name);
     if let Some(completion) = completion {
         captures.extend(completion.captures.iter().cloned());
@@ -326,57 +355,18 @@ pub(super) fn lower_prepared_call(
     if let Some(result_core_type) = result_core_type {
         resume_core_types.insert(region.result_name.clone(), result_core_type);
     }
-    let resume = std::mem::replace(
-        &mut region.resume,
-        CoreExpr::Atom("$native_moved_resume".to_string()),
-    );
-    let (resumed_caller, nested_continuations) = lower_owned_expr_with_yields(
-        resume,
-        YieldLoweringScope {
-            param_names: &resume_names,
-            params: &resume_vars,
-            param_types: &resume_types,
-            param_core_types: &resume_core_types,
-            completion,
-        },
-        &YieldLoweringEnvironment {
-            functions,
-            function_types,
-            function_core_types,
-            constructors,
-            suspending_functions,
-            terminal_profiles,
-            dynamic_profiles,
-            module,
-            function,
-            arity,
-            return_type,
-        },
-        &mut YieldLoweringState {
-            ordinal,
-            stable_ids,
-        },
-    )?;
-
-    // The callee owns its continuation graph.  A non-tail caller contributes
-    // one completion frame, not one wrapper function per callee node.  The VM
-    // retains this frame while the original callee continuation is parked and
-    // enters `completion_id` only after that callee completes.
-    let mut continuations = Vec::with_capacity(1 + nested_continuations.len());
     let mut completion_params = capture_types;
     completion_params.push(result_type);
-    continuations.push(NativeContinuation {
+    let resume = CallResume {
         id: completion_id,
-        source_module: module.to_string(),
-        source_function: function.to_string(),
-        source_arity: arity,
-        source_span: None,
-        capture_names,
+        captures: capture_names,
         params: completion_params,
-        return_type,
-        body: resumed_caller,
-    });
-    continuations.extend(nested_continuations);
+        names: resume_names,
+        vars: resume_vars,
+        types: resume_types,
+        core_types: resume_core_types,
+        expr: region.resume,
+    };
     let mut direct_resumes = Vec::new();
     let mut dynamic_resumes = Vec::new();
     for (target, profile) in &profiles {
@@ -490,7 +480,7 @@ pub(super) fn lower_prepared_call(
                 body: Box::new(call),
             }
         },
-        continuations,
+        Some(resume),
     ))
 }
 

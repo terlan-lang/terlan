@@ -12,15 +12,13 @@ use super::{
     aggregate_types::{managed_aggregate_layouts, managed_expression_layouts},
     atom_inventory::application_atom_identities,
     collections::CollectionInventory,
-    expr_calls_are_supported, is_composable_suspending_body, is_scalar_candidate,
-    native_return_type_with_constructors, native_type_with_constructors, ComposedCallProfile,
-    NativeCallableShape, NativeContinuation, NativeModule, NativeType, RecursiveReductionMember,
+    expr_calls_are_supported, native_return_type_with_constructors, native_type_with_constructors,
+    ComposedCallProfile, NativeCallableShape, NativeContinuation, NativeModule, NativeType,
+    RecursiveReductionMember,
 };
 
 use super::LocalFunctionIdentity as CallIdentity;
 
-#[path = "application/admission_diagnostics.rs"]
-mod admission_diagnostics;
 mod analysis;
 mod callable_metadata;
 mod function_reuse;
@@ -52,7 +50,6 @@ mod struct_instances;
 mod structural_patterns;
 pub(super) mod transparent_aliases;
 
-use admission_diagnostics::candidate_admission_summary;
 use analysis::*;
 use callable_metadata::*;
 pub(super) use native_packages::is_native_handle;
@@ -518,35 +515,11 @@ impl NativeModule {
             &constructor_layouts,
         )?;
         timings.mark("layout-and-admission");
-        let unsupported = ordered_cores
-            .iter()
-            .flat_map(|core| {
-                core.functions
-                    .iter()
-                    .filter(|function| {
-                        !is_scalar_candidate(function, &constructor_layouts[&core.module])
-                    })
-                    .map(|function| (core.module.as_str(), function))
-            })
-            .next();
-        if let Some((module, function)) = unsupported {
-            let admission = candidate_admission_summary(function, &constructor_layouts[module]);
-            return Err(format!(
-                "error[native_ir.unsupported_application_function]: `{module}.{}/{}` cannot be lowered into the native application image ({admission}); runtime CoreIR interpretation has been removed",
-                function.name, function.arity,
-            ));
-        }
 
         let candidates = ordered_cores
             .iter()
             .flat_map(|core| {
-                let mut functions = core
-                    .functions
-                    .iter()
-                    .filter(|function| {
-                        is_scalar_candidate(function, &constructor_layouts[&core.module])
-                    })
-                    .collect::<Vec<_>>();
+                let mut functions = core.functions.iter().collect::<Vec<_>>();
                 functions.sort_by(|left, right| {
                     left.name
                         .cmp(&right.name)
@@ -570,18 +543,20 @@ impl NativeModule {
             );
         }
         timings.mark("candidate-resolution");
-        let suspending = application_suspending(&candidates, &selected, &resolvers);
-        timings.mark("candidate-suspension");
-        let dependencies =
-            lowering::ProfileDependencies::collect(&candidates, &selected, &resolvers);
-        timings.mark("profile-order");
-        let composable_candidates = application_composable_candidates(
+        let recursion = CandidateRecursion::collect(&candidates, &selected);
+        let mut callbacks = dynamic_targets::CallbackFlow::new(&candidates, &selected, &resolvers);
+        let (suspending, immediate, profile_calls) = application_suspending(
+            &recursion,
             &candidates,
             &selected,
             &resolvers,
-            &suspending,
-            &dependencies.order,
+            &mut callbacks,
         );
+        timings.mark("candidate-suspension");
+        let dependencies = lowering::ProfileDependencies::from_calls(profile_calls, &selected);
+        timings.mark("profile-order");
+        let composable_candidates =
+            immediate.composable_candidates(&recursion, &suspending, &dependencies.order);
         timings.mark("candidate-composition");
         let admission_environments =
             candidate_admission_environments(&resolvers, &suspending, &composable_candidates);
@@ -702,6 +677,9 @@ impl NativeModule {
             &constructor_layouts,
             &resolvers,
             lowering::ProfileContext {
+                callbacks,
+                recursion: &recursion,
+                immediate,
                 suspending: &suspending,
                 composable: composable_candidates,
                 dependencies,

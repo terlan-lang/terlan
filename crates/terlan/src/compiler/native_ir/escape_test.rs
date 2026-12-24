@@ -384,7 +384,7 @@ fn constructor_fields_cannot_hide_suspending_calls_from_admission() {
             args: Vec::new(),
         },
     );
-    let identities = [("pause", 0)];
+    let identities = std::collections::HashSet::from([("pause", 0)]);
     let suspending = std::collections::HashSet::from([("pause".to_owned(), 0)]);
 
     assert!(!expr_calls_are_supported(

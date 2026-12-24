@@ -6,9 +6,7 @@ use std::sync::Arc;
 use crate::terlan_syntax::span::Span;
 use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreType};
 
-use super::{
-    free_variables, is_process_transition, may_suspend, NativeContinuation, NativeExpr, NativeType,
-};
+use super::{free_variables, may_suspend, NativeContinuation, NativeExpr, NativeType};
 
 mod analysis;
 mod contracts;
@@ -23,13 +21,13 @@ pub(super) use contracts::{
     close_call_contracts, refresh_recursive_call_contracts,
     validate_call_then_contracts_with_destinations, CallContracts,
 };
-pub(super) use region::composed_call_region;
+pub(super) use region::{composed_call_region, direct_call_region};
 
 // Large generated services and typed repository tools can legitimately compose
 // several thousand suspension sites. Keep a finite compiler resource budget
 // against pathological graphs while admitting the measured self-validation
 // workload with greater than two-times headroom.
-const MAX_COMPOSED_CALL_CONTINUATIONS: usize = 16_384;
+pub(super) const MAX_COMPOSED_CALL_CONTINUATIONS: usize = 16_384;
 
 pub(super) fn suspending_call_count(
     expr: &CoreExpr,
@@ -156,26 +154,21 @@ fn composition(
     suspending: &HashSet<(String, usize)>,
     composable: &HashSet<(String, usize)>,
 ) -> Composition {
-    let mut summary = Composition {
-        continuations: 0,
-        closed: true,
-    };
-    super::application_calls::any_evaluated(body, &mut |node| {
-        summary.continuations += usize::from(is_process_transition(node));
-        match node {
-            CoreExpr::Call { function, args, .. } if !suspending.is_empty() => {
-                let identity = (function.clone(), args.len());
-                if suspending.contains(&identity) {
-                    summary.continuations += 1;
-                    summary.closed &= composable.contains(&identity);
-                }
+    let mut closed = true;
+    let mut direct = 0;
+    let transitions = super::application_calls::walk_immediate_calls(body, &mut |name, args| {
+        if !suspending.is_empty() {
+            let identity = (name.to_owned(), args.len());
+            if suspending.contains(&identity) {
+                direct += 1;
+                closed &= composable.contains(&identity);
             }
-            CoreExpr::FunctionCall { .. } => summary.continuations += 1,
-            _ => {}
         }
-        false
     });
-    summary
+    Composition {
+        continuations: direct + transitions,
+        closed,
+    }
 }
 
 pub(super) fn composable_suspension_gap_reason(
@@ -404,7 +397,7 @@ impl ComposedCallProfile {
         for edges in std::iter::once(&mut root)
             .chain(continuation_pool.iter_mut().map(|node| &mut node.edges))
         {
-            edges.resolve_tails(tail_entries.entries());
+            edges.resolve_tails(&tail_entries);
             completion_ids.extend(edges.completions.iter().copied());
             yield_ids.extend(edges.outward.iter().copied());
         }

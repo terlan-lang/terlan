@@ -1,9 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
 use super::*;
-use crate::compiler::native_ir::call_composition::{
-    ComposedCallProfile, DynamicCallSignature, DynamicTargetProfile,
-};
 use crate::compiler::native_ir::NativeType;
 
 fn target(export_id: u64, source: &str) -> DynamicTargetProfile {
@@ -11,6 +8,84 @@ fn target(export_id: u64, source: &str) -> DynamicTargetProfile {
         export_id,
         source: source.to_string(),
         profile: ComposedCallProfile::pure(),
+    }
+}
+
+fn profile_table(profiles: &DynamicCallProfiles) -> ProfileTable {
+    let mut table = ProfileTable::default();
+    for (signature, entries) in profiles {
+        for entry in entries {
+            assert!(table.merge(
+                signature,
+                entry.export_id,
+                || entry.source.clone(),
+                entry.profile.clone()
+            ));
+        }
+    }
+    table
+}
+
+#[test]
+fn indexed_restrictions_match_full_scans_after_insertions_and_updates() {
+    let mut table = ProfileTable::default();
+    let mut expected = DynamicCallProfiles::new();
+    for ty in [NativeType::Int, NativeType::Bool, NativeType::Float] {
+        let signature = DynamicCallSignature {
+            parameters: vec![ty],
+            result: ty,
+        };
+        for id in [73, 31, 37, 5, 97, 23] {
+            assert!(table.merge(
+                &signature,
+                id,
+                || format!("target{id}"),
+                ComposedCallProfile::pure()
+            ));
+            expected
+                .entry(signature.clone())
+                .or_default()
+                .push(target(id, &format!("target{id}")));
+        }
+        let mut changed = ComposedCallProfile::pure();
+        changed.entries = std::sync::Arc::new(vec![37, 31]);
+        assert!(table.merge(
+            &signature,
+            37,
+            || panic!("an update must retain its source"),
+            changed.clone()
+        ));
+        assert!(!table.merge(
+            &signature,
+            37,
+            || panic!("a duplicate must retain its source"),
+            changed.clone()
+        ));
+        let entries = expected.get_mut(&signature).unwrap();
+        entries[2].profile = changed;
+        entries.sort_by_key(|entry| entry.export_id);
+    }
+    assert!(matches!(table.restrict(None), Cow::Borrowed(_)));
+    assert!(matches!(
+        table.restrict(Some(&HashSet::new())),
+        Cow::Borrowed(_)
+    ));
+    assert!(table.all() == &expected);
+    for mask in 1..128 {
+        let allowed = [5, 23, 31, 37, 73, 97, 101]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(bit, id)| (mask & (1 << bit) != 0).then_some(id))
+            .collect::<HashSet<_>>();
+        let mut scanned = expected.clone();
+        scanned.retain(|_, targets| {
+            targets.retain(|entry| allowed.contains(&entry.export_id));
+            !targets.is_empty()
+        });
+        assert!(
+            table.restrict(Some(&allowed)).as_ref() == &scanned,
+            "mask {mask}"
+        );
     }
 }
 
@@ -25,12 +100,13 @@ fn restriction_preserves_known_pure_callback_targets() {
         vec![target(11, "pure"), target(22, "suspending")],
     )]);
 
-    let restricted = restrict_profiles(&profiles, Some(&HashSet::from([11])));
+    let table = profile_table(&profiles);
+    let restricted = table.restrict(Some(&HashSet::from([11])));
 
     assert_eq!(restricted[&signature].len(), 1);
     assert_eq!(restricted[&signature][0].export_id, 11);
     assert!(restricted[&signature][0].profile.continuations.is_empty());
-    AvailableProfiles::new(&restricted)
+    profile_table(&restricted)
         .validate(Some(&HashSet::from([11])), "test owner", &HashMap::new())
         .expect("pure target remains an explicit closed-world target");
 }
@@ -43,7 +119,7 @@ fn validation_rejects_an_unprofiled_closed_world_target() {
     };
     let profiles = HashMap::from([(signature, vec![target(11, "known")])]);
 
-    let error = AvailableProfiles::new(&profiles)
+    let error = profile_table(&profiles)
         .validate(
             Some(&HashSet::from([22])),
             "test owner",
@@ -72,7 +148,7 @@ fn returned_remote_function_survives_callable_factory_wrappers() {
     };
 
     assert_eq!(
-        returned_remote_function(&expression),
+        ReturnedCallables::collect(&expression).remote,
         Some(("validation.Callbacks", "configure", 1)),
     );
 }
@@ -87,7 +163,10 @@ fn returned_local_function_survives_callable_factory_wrappers() {
         },
     };
 
-    assert_eq!(returned_local_function(&expression), Some("configure"));
+    assert_eq!(
+        ReturnedCallables::collect(&expression).local,
+        Some("configure")
+    );
 }
 
 #[test]
@@ -109,7 +188,8 @@ pub factory(): (Int) -> Int -> read.
         .collect::<Vec<_>>();
     let selected = vec![true; candidates.len()];
     let resolvers = super::super::application_resolvers(&[core], &candidates, &selected);
-    let targets = callback_targets(&candidates, &selected, &resolvers);
+    let targets =
+        CallbackFlow::new(&candidates, &selected, &resolvers).finish(&candidates, &resolvers, &[]);
     assert!(targets.by_candidate.is_empty());
     assert_eq!(
         targets.referenced,
@@ -119,7 +199,8 @@ pub factory(): (Int) -> Int -> read.
         .iter()
         .map(|candidate| candidate.function.name != "factory")
         .collect::<Vec<_>>();
-    assert!(callback_targets(&candidates, &selected, &resolvers)
+    assert!(CallbackFlow::new(&candidates, &selected, &resolvers)
+        .finish(&candidates, &resolvers, &[])
         .referenced
         .is_empty());
 }
@@ -234,7 +315,7 @@ fn shared_target_index_preserves_profiles_across_signatures_and_reports_all_gaps
         (a, vec![target(11, "first")]),
         (b, vec![target(33, "third")]),
     ]);
-    let known = AvailableProfiles::new(&profiles);
+    let known = profile_table(&profiles);
     known
         .validate(
             Some(&HashSet::from([33, 11])),
@@ -252,4 +333,154 @@ fn shared_target_index_preserves_profiles_across_signatures_and_reports_all_gaps
         .to_string();
     assert!(error.contains("closure targets [22, 44]"));
     assert!(error.contains(r#"available targets [(11, "first"), (33, "third")]"#));
+}
+
+#[test]
+fn callback_forwarding_settles_cycles_and_long_reverse_chains() {
+    let last = 20_000;
+    let mut forwards = (0..last)
+        .rev()
+        .map(|i| ((i, 0), (i + 1, 0)))
+        .collect::<Vec<_>>();
+    forwards.extend([
+        ((last, 0), (0, 0)),
+        ((last, 0), (last, 1)),
+        ((last, 0), (last, 1)),
+        ((0, 1), (1, 1)),
+    ]);
+    let mut targets = HashMap::from([
+        ((0, 0), HashSet::from([1])),
+        ((last, 0), HashSet::from([2])),
+        ((0, 1), HashSet::from([3])),
+        ((last, 1), HashSet::from([4])),
+    ]);
+    let mut incomplete = HashSet::new();
+    propagate_targets(&mut targets, forwards, &mut incomplete);
+    assert!(incomplete.is_empty());
+    assert_eq!(targets[&(last, 1)], HashSet::from([1, 2, 4]));
+    assert_eq!(targets[&(1, 1)], HashSet::from([3]));
+    assert_eq!(targets[&(last / 2, 0)], HashSet::from([1, 2]));
+}
+
+#[test]
+fn returned_callables_keep_first_matches_and_independent_factory_evidence() {
+    use crate::terlan_typeck::CoreIfClause;
+    let remote = |name: &str| CoreExpr::RemoteFunRef {
+        module: "app.Remote".into(),
+        function: name.into(),
+        arity: 1,
+    };
+    let body = CoreExpr::If {
+        clauses: [
+            CoreExpr::Var("first".into()),
+            remote("early"),
+            CoreExpr::Var("second".into()),
+            CoreExpr::Lam {
+                params: vec![],
+                parameter_types: vec![],
+                body: Box::new(remote("deferred")),
+            },
+            remote("late"),
+        ]
+        .into_iter()
+        .map(|body| CoreIfClause {
+            condition: CoreExpr::Var("flag".into()),
+            body,
+        })
+        .collect(),
+    };
+    let result = ReturnedCallables::collect(&body);
+    assert_eq!(result.local, Some("first"));
+    assert_eq!(result.remote, Some(("app.Remote", "early", 1)));
+    assert!(
+        matches!(result.lambda, Some((0, CoreExpr::RemoteFunRef {function, ..})) if function == "deferred")
+    );
+}
+
+#[test]
+fn unknown_argument_keeps_forwarded_slots_open_without_losing_known_exports() {
+    let mut targets = HashMap::from([((0, 0), HashSet::from([10])), ((2, 1), HashSet::from([11]))]);
+    let mut incomplete = HashSet::from([(0, 0)]);
+    propagate_targets(
+        &mut targets,
+        vec![
+            ((0, 0), (1, 0)),
+            ((1, 0), (2, 0)),
+            ((2, 0), (1, 0)),
+            ((3, 0), (2, 1)),
+        ],
+        &mut incomplete,
+    );
+    assert_eq!(targets[&(2, 0)], HashSet::from([10]));
+    assert_eq!(targets[&(2, 1)], HashSet::from([11]));
+    assert_eq!(
+        incomplete,
+        HashSet::from([(0, 0), (1, 0), (2, 0), (3, 0), (2, 1)])
+    );
+}
+
+#[test]
+fn lexical_invocations_require_all_factory_exports_and_respect_shadowing() {
+    use crate::terlan_typeck::{CoreIfClause, CoreLetBinding, CorePattern};
+    let make = |name: &str| CoreExpr::Call {
+        function: name.into(),
+        args: vec![],
+        type_args: vec![],
+    };
+    let var = |name: &str| CoreExpr::Var(name.into());
+    let bind = |name: &str, value| CoreLetBinding {
+        pattern: CorePattern::Var(name.into()),
+        value,
+    };
+    let invoke = |expr| CoreExpr::FunctionCall {
+        callee: Box::new(expr),
+        args: vec![],
+    };
+    let choose = CoreExpr::If {
+        clauses: [make("a"), make("b")]
+            .into_iter()
+            .map(|body| CoreIfClause {
+                condition: var("flag"),
+                body,
+            })
+            .collect(),
+    };
+    let body = CoreExpr::Let {
+        bindings: vec![
+            bind("cb", choose),
+            bind("saved", var("cb")),
+            bind("cb", var("missing")),
+        ],
+        body: Box::new(invoke(var("saved"))),
+    };
+    let resolver = HashMap::from([(("a".into(), 0), 1), (("b".into(), 0), 2)]);
+    let mut scope = InvocationScope {
+        resolver: &resolver,
+        parameters: HashMap::new(),
+        bindings: Vec::new(),
+        invoked: Invocations::default(),
+    };
+    assert!(scope.covers(&body));
+    assert_eq!(scope.invoked.factories, HashSet::from([1, 2]));
+    let mut targets = CallbackTargets {
+        by_candidate: HashMap::new(),
+        closure_factories: HashSet::new(),
+        referenced: HashSet::new(),
+        invocations: HashMap::from([(0, scope.invoked)]),
+        factory_exports: HashMap::from([(1, 10)]),
+    };
+    assert!(targets.restriction(0).is_none());
+    targets.factory_exports.insert(2, 11);
+    assert_eq!(*targets.restriction(0).unwrap(), HashSet::from([10, 11]));
+    let unknown = CoreExpr::Let {
+        bindings: vec![bind("cb", make("a")), bind("cb", var("missing"))],
+        body: Box::new(invoke(var("cb"))),
+    };
+    let mut scope = InvocationScope {
+        resolver: &resolver,
+        parameters: HashMap::new(),
+        bindings: Vec::new(),
+        invoked: Invocations::default(),
+    };
+    assert!(!scope.covers(&unknown));
 }

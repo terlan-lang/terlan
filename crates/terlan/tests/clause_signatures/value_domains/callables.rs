@@ -172,6 +172,30 @@ fn returned_record_projections_preserve_value_domains() {
     );
 }
 
+/// A forwarded parameter can reach the same invocation via either branch.
+/// The two factories share the ABI while capturing different payloads.
+#[test]
+fn forwarding_preserves_suspending_targets_in_each_argument_slot() {
+    run_domains(
+        r#"import std.vm.Process.
+park[T](v: T): T -> let _p = Process.yield_now(); v.
+invoke[T](item: T, f: (T) -> {Bool, T}): {Bool, T} -> f(item).
+choose[T](flag: Bool, item: T, left: (T) -> {Bool, T}, right: (T) -> {Bool, T}): {Bool, T} ->
+    if {flag -> invoke(item, left); _ -> invoke(item, right)}.
+forward[T](flag: Bool, item: T, first: (T) -> {Bool, T}, second: (T) -> {Bool, T}): {Bool, T} ->
+    choose(flag, item, second, first).
+keep[T](v: T): ((T) -> {Bool, T}) -> (_item: T) -> {true, park(v)}.
+other[T](v: T): ((T) -> {Bool, T}) -> (_item: T) -> {false, park(v)}.
+"#,
+        |i| {
+            format!(
+                r#"let {{tag, answer}} = forward(flag, b, other(b), keep(a));
+    tag == flag and Domains.scalar{i}(answer) and answer == (if {{flag -> a; _ -> b}})"#
+            )
+        },
+    );
+}
+
 #[test]
 fn nested_recursive_forwarding_keeps_distinct_callback_captures() {
     run_domains(

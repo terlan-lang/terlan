@@ -501,29 +501,6 @@ pub(super) fn contains_process_yield(expr: &CoreExpr) -> bool {
     super::application_calls::any_evaluated(expr, &mut is_process_transition)
 }
 
-pub(super) fn is_scalar_candidate(
-    function: &CoreFunction,
-    constructors: &NativeConstructorLayouts,
-) -> bool {
-    function.native_operation.is_none()
-        && function.params.iter().all(|param| {
-            native_type_with_constructors(param.core_ty.as_ref(), &param.ty, constructors).is_some()
-        })
-        && native_return_type_with_constructors(function, constructors).is_some()
-        && matches!(function.clauses.as_slice(), [clause]
-        if clause.guard.is_none()
-            && clause.core_patterns.len() == function.params.len()
-            && clause.core_patterns.iter().zip(&function.params).all(|(pattern, param)| {
-                matches!(pattern, Some(CorePattern::Var(name)) if name == &param.name)
-            })
-            && clause
-                .body
-                .core_expr
-                .as_ref()
-                .map(|body| scalar_replacement::scalar_replace_fixed_aggregates(body, constructors))
-                .is_some_and(|body| expr_is_native_control(&body)))
-}
-
 pub(super) fn expr_is_native_control(expr: &CoreExpr) -> bool {
     if expr_is_scalar(expr) {
         return true;

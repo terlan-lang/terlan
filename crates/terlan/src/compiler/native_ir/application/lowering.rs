@@ -31,6 +31,9 @@ mod profile_order;
 pub(super) use profile_order::ProfileDependencies;
 
 pub(super) struct ProfileContext<'a> {
+    pub(super) callbacks: dynamic_targets::CallbackFlow,
+    pub(super) recursion: &'a CandidateRecursion,
+    pub(super) immediate: ImmediateCalls,
     pub(super) suspending: &'a HashSet<usize>,
     pub(super) composable: HashSet<usize>,
     pub(super) dependencies: ProfileDependencies,
@@ -52,12 +55,15 @@ pub(super) fn lower_selected_application(
     let candidate_analysis::CandidateAnalysis {
         candidate_to_native,
         native_function_labels,
-        closure_factories,
         opaque_dynamic_boundaries,
         profile_dependencies,
     } = candidate_analysis::analyze_candidates(candidates, selected, calls);
     let candidate_core_types = candidate_core_types(candidates);
-    let callbacks = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
+    let mut callbacks = profiles.callbacks.finish(
+        candidates,
+        candidate_resolvers,
+        profiles.immediate.reuse_scopes(),
+    );
     let suspending = emission::active_suspensions(
         profiles.suspending,
         &opaque_dynamic_boundaries,
@@ -73,14 +79,11 @@ pub(super) fn lower_selected_application(
     let composable_candidates = if suspending.len() == profiles.suspending.len() {
         profiles.composable
     } else {
-        application_composable_candidates(
-            candidates,
-            selected,
-            candidate_resolvers,
-            &suspending,
-            &profile_order,
-        )
+        profiles
+            .immediate
+            .composable_candidates(profiles.recursion, &suspending, &profile_order)
     };
+    let scopes = profiles.immediate.into_reuse_scopes();
     trace_native_aot(
         started,
         "analysis",
@@ -118,6 +121,10 @@ pub(super) fn lower_selected_application(
         "environment-keys",
         format_args!("enabled={}", keys.is_some()),
     );
+    let inputs = reuse.zip(keys.as_ref()).and_then(|(cache, keys)| {
+        function_reuse::CandidateInput::bind_selected(cache, keys, candidates, selected, scopes)
+    });
+    let reuse_input = |native: usize| inputs.as_ref().map(|inputs| &inputs[native]);
     let mut suspension_hits = 0usize;
     // Both profile convergence and final emission can lower a candidate.
     // Count actual calls, including retries, against the same dense index.
@@ -125,19 +132,16 @@ pub(super) fn lower_selected_application(
         .map(|_| AtomicUsize::new(0))
         .collect::<Vec<_>>();
     let mut suspension_attempts = 0usize;
-    let candidate_analysis::RecursiveProfileSeeds {
-        recursive_components,
-        mut call_profiles,
-    } = candidate_analysis::seed_recursive_profiles(
+    let recursive_components = &profiles.recursion.components;
+    let mut call_profiles = candidate_analysis::seed_recursive_profiles(
         candidates,
-        selected,
+        recursive_components,
         &suspending,
         &composable_candidates,
         &candidate_to_native,
         constructor_layouts,
         started,
     );
-    let recursive_seed_profiles = call_profiles.keys().copied().collect::<HashSet<_>>();
     let recursive_seed_call_profiles = call_profiles.clone();
     let mut profile_generation = 0_u64;
     let mut call_profile_generations = call_profiles
@@ -150,16 +154,17 @@ pub(super) fn lower_selected_application(
         selected,
         constructor_layouts,
         &callbacks.referenced,
-    )?;
+    );
     let mut dynamic_profile_generation = profile_generation;
     let mut dynamic_signature_generations = dynamic_call_profiles
+        .all()
         .keys()
         .map(|signature| (signature.clone(), profile_generation))
         .collect::<HashMap<_, _>>();
     trace_native_aot(
         started,
         "dynamic-profile-seeds",
-        format_args!("signatures={}", dynamic_call_profiles.len()),
+        format_args!("signatures={}", dynamic_call_profiles.all().len()),
     );
     let mut dynamic_profile_gaps = HashMap::new();
     let mut refined_recursive_profiles = HashSet::new();
@@ -171,7 +176,7 @@ pub(super) fn lower_selected_application(
     // candidate order is not dependency order.
     let maximum_profile_phases = suspending
         .len()
-        .saturating_add(closure_factories.len())
+        .saturating_add(callbacks.closure_factories.len())
         .saturating_add(4);
     let mut profile_digests = function_reuse::ProfileDigests::default();
     let mut profiles_converged = false;
@@ -199,12 +204,12 @@ pub(super) fn lower_selected_application(
                 // converge. A pure factory still produces lifted callbacks;
                 // their profiles must exist before validating their callers.
                 let pure_factory = !suspending.contains(&candidate_index);
-                if pure_factory && !closure_factories.contains(&candidate_index) {
+                if pure_factory && !callbacks.closure_factories.contains(&candidate_index) {
                     continue;
                 }
                 let candidate = &candidates[candidate_index];
                 let native_index = candidate_to_native[&candidate_index];
-                let recursive_seed = recursive_seed_profiles.contains(&native_index);
+                let recursive_seed = recursive_seed_call_profiles.contains_key(&native_index);
                 let skip = if pure_factory {
                     phase_refreshed.contains(&native_index)
                 } else {
@@ -261,7 +266,7 @@ pub(super) fn lower_selected_application(
                 let component_refresh = profile_inputs::RecursiveComponentRefresh {
                     candidates,
                     candidate_to_native: &candidate_to_native,
-                    recursive_components: &recursive_components,
+                    recursive_components,
                     referenced_dynamic_targets: &callbacks.referenced,
                     profile_dependencies: &profile_dependencies,
                     profile_dynamic_signatures: &profile_dynamic_signatures,
@@ -287,10 +292,8 @@ pub(super) fn lower_selected_application(
                 }
                 let mut profile_ids = HashSet::new();
                 let mut profile_lifted = Vec::new();
-                let candidate_dynamic_profiles = dynamic_targets::restrict_profiles(
-                    &dynamic_call_profiles,
-                    callbacks.restriction(candidate_index),
-                );
+                let candidate_dynamic_profiles = dynamic_call_profiles
+                    .restrict(callbacks.restriction(candidate_index).as_deref());
                 let recursive_profile_inputs = profile_inputs::recursive_profile_inputs(
                     recursive_seed,
                     &recursive_component_natives,
@@ -301,13 +304,16 @@ pub(super) fn lower_selected_application(
                 profile_input_snapshots.insert(native_index, input_snapshot);
                 // Key indirect invocations on the current, restricted target set.
                 // All hits still participate in profile convergence below.
-                let branch = reuse
-                    .zip(
-                        keys.as_ref()
-                            .and_then(|keys| keys.get(candidate.core.module.as_str())),
-                    )
-                    .and_then(|(cache, key)| {
-                        cache.branch(key, candidate, Some(&candidate_dynamic_profiles))
+                let branch = reuse_input(native_index)
+                    .and_then(|input| {
+                        input.profile_branch(|| match &candidate_dynamic_profiles {
+                            std::borrow::Cow::Borrowed(all) => {
+                                profile_digests.unrestricted(dynamic_profile_generation, all)
+                            }
+                            std::borrow::Cow::Owned(subset) => {
+                                function_reuse::dynamic_digest(subset)
+                            }
+                        })
                     })
                     .and_then(|branch| {
                         branch.with_profiles(
@@ -457,16 +463,17 @@ pub(super) fn lower_selected_application(
                         parameters: lifted.params[lifted.callable_captures.len()..].to_vec(),
                         result: lifted.return_type,
                     };
-                    let merged = merge_dynamic_call_profile(
-                        &mut dynamic_call_profiles,
-                        signature.clone(),
+                    let merged = dynamic_call_profiles.merge(
+                        &signature,
                         lifted.export_id,
-                        format!(
-                            "{}.{}/{}",
-                            lifted.source_module, lifted.source_function, lifted.source_arity
-                        ),
+                        || {
+                            format!(
+                                "{}.{}/{}",
+                                lifted.source_module, lifted.source_function, lifted.source_arity
+                            )
+                        },
                         profile,
-                    )?;
+                    );
                     if merged {
                         profile_generation = profile_generation.saturating_add(1);
                         dynamic_profile_generation = profile_generation;
@@ -476,6 +483,12 @@ pub(super) fn lower_selected_application(
                     dynamic_profile_gaps.remove(&lifted.export_id);
                 }
                 if pure_factory {
+                    callbacks.observe_factory(
+                        candidate_index,
+                        &native.body,
+                        &profile_lifted,
+                        &dynamic_profile_gaps,
+                    );
                     // Keep the real lowered callbacks, including their yield
                     // contracts, rather than manufacturing pure target seeds.
                     // Final emission reuses this converged lowering once.
@@ -543,16 +556,7 @@ pub(super) fn lower_selected_application(
                             );
                         let native_operation = candidate.function.native_operation.is_some();
                         let direct_yield = body.is_some_and(super::super::contains_process_yield);
-                        let recursive_reduction = candidate
-                            .core
-                            .termination
-                            .function(&candidate.function.name, candidate.function.arity)
-                            .is_some_and(|evidence| {
-                                evidence
-                                    .recursive_calls
-                                    .iter()
-                                    .any(|edge| edge.tail_position)
-                            });
+                        let recursive_reduction = profiles.recursion.tail_calls[candidate_index];
                         format!(
                             "{admission_gap}; suspension seeds: native_operation={native_operation}, direct_yield={direct_yield}, recursive_reduction={recursive_reduction}"
                         )
@@ -679,18 +683,19 @@ pub(super) fn lower_selected_application(
                     };
                     let dynamic_target = callbacks.referenced.contains(&native.export_id);
                     let merged_dynamic = if dynamic_target {
-                        merge_dynamic_call_profile(
-                            &mut dynamic_call_profiles,
-                            dynamic_signature.clone(),
+                        dynamic_call_profiles.merge(
+                            &dynamic_signature,
                             native.export_id,
-                            format!(
-                                "{}.{}/{}",
-                                candidate.core.module,
-                                candidate.function.name,
-                                candidate.function.arity
-                            ),
+                            || {
+                                format!(
+                                    "{}.{}/{}",
+                                    candidate.core.module,
+                                    candidate.function.name,
+                                    candidate.function.arity
+                                )
+                            },
                             profile.clone(),
-                        )?
+                        )
                     } else {
                         false
                     };
@@ -724,7 +729,7 @@ pub(super) fn lower_selected_application(
                         ),
                     );
                     phase_refreshed.insert(native_index);
-                    if recursive_seed_profiles.contains(&native_index) {
+                    if recursive_seed {
                         refined_recursive_profiles.insert(native_index);
                     }
                     progress |= profile_changed || dynamic_progress;
@@ -798,7 +803,7 @@ pub(super) fn lower_selected_application(
         &mut call_profiles,
         &call_profile_gaps,
     )?;
-    let contracts = CallContracts::new(&call_profiles, &dynamic_call_profiles);
+    let contracts = CallContracts::new(&call_profiles, dynamic_call_profiles.all());
     emission::close_profiles(&mut call_profiles, &contracts, &mut profile_lowerings);
     profile_validation::validate_profiles(
         started,
@@ -809,7 +814,6 @@ pub(super) fn lower_selected_application(
     // Move each cached lowering into its single owner during final emission,
     // avoiding a second retained copy of every suspending closure.
     let profile_lowerings = Mutex::new(profile_lowerings);
-    let targets = dynamic_targets::AvailableProfiles::new(&dynamic_call_profiles);
     let module_candidate_indices = selected_module_candidate_indices(cores, candidates, selected);
     let lower_core = |core_index: usize| {
         if module_candidate_indices[core_index].is_empty() {
@@ -819,9 +823,6 @@ pub(super) fn lower_selected_application(
         trace_native_aot(started, "module-start", &core.module);
         let (identities, function_types, function_core_types, callable_shapes, suspending_names) =
             &module_lowering_environments[core.module.as_str()];
-        let environment = keys
-            .as_ref()
-            .and_then(|keys| keys.get(core.module.as_str()));
         let mut export_ids = HashSet::new();
         let mut functions = Vec::new();
         let mut continuations = Vec::<NativeContinuation>::new();
@@ -829,7 +830,7 @@ pub(super) fn lower_selected_application(
         for candidate_index in module_candidate_indices[core_index].iter().copied() {
             let candidate = &candidates[candidate_index];
             let native_index = candidate_to_native[&candidate_index];
-            targets.validate(
+            dynamic_call_profiles.validate(
                 callbacks.by_candidate.get(&candidate_index),
                 &native_function_labels[&native_index],
                 &dynamic_profile_gaps,
@@ -846,7 +847,7 @@ pub(super) fn lower_selected_application(
                     )
                 })?
                 .remove(&native_index);
-            let branch = reuse.zip(environment).and_then(|(cache, key)| {
+            let branch = reuse_input(native_index).and_then(|input| {
                 if cached_lowering.is_some()
                     || suspending.contains(&candidate_index)
                     || profile_dependencies[candidate_index]
@@ -855,7 +856,7 @@ pub(super) fn lower_selected_application(
                 {
                     return None;
                 }
-                cache.branch(key, candidate, None)
+                input.direct_branch()
             });
             if let Some(hit) = branch.as_ref().and_then(|branch| branch.restore()) {
                 if !export_ids.insert(hit.export_id) {
@@ -872,10 +873,7 @@ pub(super) fn lower_selected_application(
             // A cache hit still requires validation of known targets, but
             // only fresh lowering consumes a filtered copy of their profiles.
             let candidate_dynamic_profiles = std::cell::LazyCell::new(|| {
-                dynamic_targets::restrict_profiles(
-                    &dynamic_call_profiles,
-                    callbacks.restriction(candidate_index),
-                )
+                dynamic_call_profiles.restrict(callbacks.restriction(candidate_index).as_deref())
             });
             let reused_converged_lowering = cached_lowering.is_some();
             let (mut function, mut function_continuations) = if let Some((
@@ -930,7 +928,9 @@ pub(super) fn lower_selected_application(
                     &mut function_continuations,
                 );
             }
-            if !reused_converged_lowering && !recursive_seed_profiles.contains(&native_index) {
+            if !reused_converged_lowering
+                && !recursive_seed_call_profiles.contains_key(&native_index)
+            {
                 if let Some(expected) = call_profiles.get(&native_index) {
                     let emitted = callable_profile(
                         &function.body,

@@ -11,26 +11,32 @@ pub(in crate::compiler::native_ir) fn composed_call_region<F>(
     expr: &CoreExpr,
     suspending: &HashSet<(String, usize)>,
     is_composable: &F,
-    reserved: &HashSet<String>,
+    reserved: &HashMap<String, usize>,
 ) -> Option<CallRegion>
 where
     F: Fn(&str, usize) -> bool,
 {
-    let result_name = "$native_call_result".to_string();
-    composed_call_region_at(expr, suspending, is_composable, &result_name, reserved)
+    composed_call_region_at(
+        expr,
+        suspending,
+        is_composable,
+        "$native_call_result",
+        reserved,
+    )
 }
 
-fn composed_call_region_at<F>(
+/// Return a call only when it completes the entire expression. Splitting
+/// an operand would also require preserving its enclosing evaluation context.
+pub(in crate::compiler::native_ir) fn direct_call_region<F>(
     expr: &CoreExpr,
     suspending: &HashSet<(String, usize)>,
     is_composable: &F,
     result_name: &str,
-    reserved: &HashSet<String>,
 ) -> Option<CallRegion>
 where
     F: Fn(&str, usize) -> bool,
 {
-    match expr {
+    let (target, args) = match expr {
         CoreExpr::Call {
             function,
             args,
@@ -39,30 +45,41 @@ where
             && is_composable(function, args.len())
             && args.iter().all(|arg| !may_suspend(arg, suspending)) =>
         {
-            Some(CallRegion {
-                prefix: Vec::new(),
-                target: CallTarget::Direct(function.clone()),
-                args: args.clone(),
-                resume: CoreExpr::Var(result_name.to_string()),
-                result_name: result_name.to_string(),
-                gates: Vec::new(),
-                join: None,
-            })
+            (CallTarget::Direct(function.clone()), args)
         }
         CoreExpr::FunctionCall { callee, args }
             if !may_suspend(callee, suspending)
                 && args.iter().all(|arg| !may_suspend(arg, suspending)) =>
         {
-            Some(CallRegion {
-                prefix: Vec::new(),
-                target: CallTarget::Dynamic(callee.clone()),
-                args: args.clone(),
-                resume: CoreExpr::Var(result_name.to_string()),
-                result_name: result_name.to_string(),
-                gates: Vec::new(),
-                join: None,
-            })
+            (CallTarget::Dynamic(callee.clone()), args)
         }
+        _ => return None,
+    };
+    Some(CallRegion {
+        prefix: Vec::new(),
+        target,
+        args: args.clone(),
+        resume: CoreExpr::Var(result_name.to_owned()),
+        result_name: result_name.to_owned(),
+        gates: Vec::new(),
+        join: None,
+    })
+}
+
+fn composed_call_region_at<F>(
+    expr: &CoreExpr,
+    suspending: &HashSet<(String, usize)>,
+    is_composable: &F,
+    result_name: &str,
+    reserved: &HashMap<String, usize>,
+) -> Option<CallRegion>
+where
+    F: Fn(&str, usize) -> bool,
+{
+    if let Some(region) = direct_call_region(expr, suspending, is_composable, result_name) {
+        return Some(region);
+    }
+    match expr {
         CoreExpr::FunctionCall { callee, args } => composed_argument_region(
             std::iter::once(callee.as_ref()).chain(args),
             suspending,
@@ -530,10 +547,14 @@ fn occupied_names(region: &CallRegion) -> HashSet<String> {
     used
 }
 
-fn unique_prefix_name(base: &str, used: &HashSet<String>, reserved: &HashSet<String>) -> String {
+fn unique_prefix_name(
+    base: &str,
+    used: &HashSet<String>,
+    reserved: &HashMap<String, usize>,
+) -> String {
     (0usize..)
         .map(|index| format!("{base}_{index}"))
-        .find(|name| !used.contains(name) && !reserved.contains(name))
+        .find(|name| !used.contains(name) && !reserved.contains_key(name))
         .expect("generated prefix name space is unbounded")
 }
 
@@ -545,7 +566,7 @@ fn composed_argument_region<'a, F>(
     suspending: &HashSet<(String, usize)>,
     is_composable: &F,
     result_name: &str,
-    reserved: &HashSet<String>,
+    reserved: &HashMap<String, usize>,
     kind: OperandKind,
     rebuild: impl FnOnce(Vec<CoreExpr>) -> CoreExpr,
 ) -> Option<CallRegion>
@@ -606,7 +627,7 @@ fn map_region_resumes(
         let result_name = unique_prefix_name(
             "$native_gate_result",
             &occupied_names(&region),
-            &HashSet::new(),
+            &HashMap::new(),
         );
         region.join = Some(CallJoin {
             result_name: result_name.clone(),

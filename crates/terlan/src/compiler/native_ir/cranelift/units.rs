@@ -12,9 +12,9 @@ use super::super::{NativeCodegenPolicy, NativeFunction, NativeModule, NativeType
 use super::managed::ManagedInventory;
 use super::{
     application_functions, define_dispatch, define_image_entry, define_native_function,
-    flattened_application, is_suspending, managed_tail_loop_slots, native_signature,
-    normalize_tail_component_profiles, object_module, suspension_profile, suspension_value_count,
-    validate_callable_shapes, ManagedLayouts, NativeFunctionCatalog, NativeFunctionDefinition,
+    is_suspending, managed_tail_loop_slots, native_signature, normalize_tail_component_profiles,
+    object_module, suspension_profile, suspension_value_count, validate_callable_shapes,
+    ManagedLayouts, NativeFunctionCatalog, NativeFunctionDefinition,
 };
 
 /// Use the same component selection for cache dependencies and data symbols.
@@ -114,10 +114,9 @@ impl<'a> NativeUnitPlan<'a> {
             );
         }
         validate_callable_shapes(natives)?;
-        super::super::tail_position::validate_recursive_tail_targets(natives)?;
-        let application_native = flattened_application("abi", natives);
-        let (function_suspending, mut function_transition_counts) =
-            suspension_profile(&application_native)?;
+        let tail_components =
+            super::super::tail_position::validated_mutual_tail_components(natives)?;
+        let (function_suspending, mut function_transition_counts) = suspension_profile(natives)?;
         let functions = application_functions(natives);
         let externally_resumable =
             super::super::continuation_sharing::externally_resumable_continuation_ids(natives);
@@ -129,7 +128,6 @@ impl<'a> NativeUnitPlan<'a> {
             .iter()
             .map(|(_, function)| function.params.clone())
             .collect::<Vec<_>>();
-        let tail_components = super::super::tail_position::mutual_tail_components(natives);
         normalize_tail_component_profiles(
             &function_suspending,
             &mut function_transition_counts,

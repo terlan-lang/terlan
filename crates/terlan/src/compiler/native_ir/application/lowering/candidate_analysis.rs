@@ -3,7 +3,6 @@ use super::*;
 pub(super) struct CandidateAnalysis {
     pub(super) candidate_to_native: HashMap<usize, usize>,
     pub(super) native_function_labels: HashMap<usize, String>,
-    pub(super) closure_factories: HashSet<usize>,
     pub(super) opaque_dynamic_boundaries: HashSet<usize>,
     pub(super) profile_dependencies: Vec<Vec<usize>>,
 }
@@ -33,21 +32,6 @@ pub(super) fn analyze_candidates(
             )
         })
         .collect::<HashMap<_, _>>();
-    let closure_factories = candidates
-        .iter()
-        .enumerate()
-        .filter(|(index, candidate)| {
-            selected[*index]
-                && candidate
-                    .function
-                    .clauses
-                    .first()
-                    .and_then(|clause| clause.body.core_expr.as_ref())
-                    .and_then(dynamic_targets::returned_lambda)
-                    .is_some()
-        })
-        .map(|(index, _)| index)
-        .collect::<HashSet<_>>();
     // Keep candidate identities for visibility and translate to native IDs
     // exactly once. Selection ranks candidates in order, preserving sorting.
     let mut internally_called = vec![false; candidates.len()];
@@ -79,7 +63,6 @@ pub(super) fn analyze_candidates(
     CandidateAnalysis {
         candidate_to_native,
         native_function_labels,
-        closure_factories,
         opaque_dynamic_boundaries,
         profile_dependencies,
     }
@@ -150,23 +133,15 @@ pub(super) fn complete_profiles(
     Ok(())
 }
 
-pub(super) struct RecursiveProfileSeeds {
-    pub(super) recursive_components: Vec<Option<Vec<usize>>>,
-    pub(super) call_profiles: HashMap<usize, crate::compiler::native_ir::ComposedCallProfile>,
-}
-
 pub(super) fn seed_recursive_profiles(
     candidates: &[Candidate<'_>],
-    selected: &[bool],
+    recursive_components: &[Option<Vec<usize>>],
     suspending: &HashSet<usize>,
     composable_candidates: &HashSet<usize>,
     candidate_to_native: &HashMap<usize, usize>,
     constructor_layouts: &crate::compiler::native_ir::constructors::ApplicationLayouts,
     started: Instant,
-) -> RecursiveProfileSeeds {
-    let recursive_components = (0..candidates.len())
-        .map(|candidate_index| recursive_reduction_component(candidate_index, candidates, selected))
-        .collect::<Vec<_>>();
+) -> HashMap<usize, ComposedCallProfile> {
     trace_native_aot(
         started,
         "recursive-components",
@@ -202,8 +177,5 @@ pub(super) fn seed_recursive_profiles(
         "recursive-profile-seeds",
         format_args!("profiles={}", call_profiles.len()),
     );
-    RecursiveProfileSeeds {
-        recursive_components,
-        call_profiles,
-    }
+    call_profiles
 }

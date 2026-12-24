@@ -58,8 +58,7 @@ use function::{
 use image_entry::define_image_entry;
 use managed::ManagedLayouts;
 use setup::{
-    application_functions, declare_image_func_in_func, flattened_application, object_module,
-    object_module_for_isa,
+    application_functions, declare_image_func_in_func, object_module, object_module_for_isa,
 };
 use signature::native_signature;
 use transition::{transition_flags, transition_status};
@@ -68,8 +67,7 @@ use wrapped_yield::{emit_wrapped_call_yield, WrappedCallYield};
 pub(super) fn application_suspending_functions(
     natives: &[NativeModule],
 ) -> super::NativeIrResult<std::collections::HashSet<usize>> {
-    let application = flattened_application("suspension-validation", natives);
-    let (suspending, _) = suspension_profile(&application)?;
+    let suspending = super::suspension::checked_suspension_flags(natives)?;
     Ok(suspending
         .into_iter()
         .enumerate()
@@ -146,7 +144,7 @@ fn emit_native_application_object_with_policy_untyped(
         return Err("error[cranelift.application]: native application has no modules".to_string());
     }
     validate_callable_shapes(natives)?;
-    super::tail_position::validate_recursive_tail_targets(natives)?;
+    let tail_components = super::tail_position::validated_mutual_tail_components(natives)?;
     let mut module = match isa {
         Some(builder) => object_module_for_isa(application, policy, builder)?,
         None => object_module(application, policy)?,
@@ -154,9 +152,7 @@ fn emit_native_application_object_with_policy_untyped(
     let managed_layouts = ManagedLayouts::declare(&mut module, natives)?;
 
     let pointer = module.target_config().pointer_type();
-    let application_native = flattened_application(application, natives);
-    let (function_suspending, mut function_transition_counts) =
-        suspension_profile(&application_native)?;
+    let (function_suspending, mut function_transition_counts) = suspension_profile(natives)?;
     let application_functions = application_functions(natives);
     let externally_resumable =
         super::continuation_sharing::externally_resumable_continuation_ids(natives);
@@ -168,7 +164,6 @@ fn emit_native_application_object_with_policy_untyped(
         .iter()
         .map(|(_, function)| function.params.clone())
         .collect::<Vec<_>>();
-    let tail_components = super::tail_position::mutual_tail_components(natives);
     normalize_tail_component_profiles(
         &function_suspending,
         &mut function_transition_counts,

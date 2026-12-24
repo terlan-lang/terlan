@@ -54,6 +54,32 @@ pub(super) fn eager_argument_yield<'a>(
     None
 }
 
+/// Visit every direct call site and count the transitions which do not
+/// depend on a statically resolved target. Deferred bodies run separately.
+pub(super) fn walk_immediate_calls(
+    expr: &CoreExpr,
+    visit: &mut impl FnMut(&str, &[CoreExpr]),
+) -> usize {
+    walk_call_scope(expr, &mut |node| {
+        if let CoreExpr::Call { function, args, .. } = node {
+            visit(function, args);
+        }
+    })
+}
+
+/// Visit each immediate expression, including the lambda that introduces
+/// a deferred body. Only immediate transitions count against this scope.
+pub(super) fn walk_call_scope(expr: &CoreExpr, visit: &mut impl FnMut(&CoreExpr)) -> usize {
+    let mut transitions = 0;
+    any_evaluated(expr, &mut |node| {
+        visit(node);
+        transitions += usize::from(matches!(node, CoreExpr::FunctionCall { .. }));
+        transitions += usize::from(super::is_process_transition(node));
+        false
+    });
+    transitions
+}
+
 /// Short-circuit over one evaluation scope. Locality, closure admission and
 /// continuation counts must agree on the expressions that can run here.
 pub(super) fn any_evaluated(expr: &CoreExpr, test: &mut impl FnMut(&CoreExpr) -> bool) -> bool {
@@ -149,7 +175,7 @@ pub(super) fn any_child<'a>(
     }
 }
 
-pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &[(&str, usize)]) -> bool {
+pub(super) fn expr_calls_are_local(expr: &CoreExpr, identities: &HashSet<(&str, usize)>) -> bool {
     !any_evaluated(expr, &mut |node| match node {
         CoreExpr::Call { function, args, .. } => {
             !identities.contains(&(function.as_str(), args.len()))
@@ -178,7 +204,7 @@ pub(super) fn suspending_call(node: &CoreExpr, suspending: &HashSet<(String, usi
 
 pub(super) fn calls_are_local_and_synchronous(
     expr: &CoreExpr,
-    identities: &[(&str, usize)],
+    identities: &HashSet<(&str, usize)>,
     suspending: &HashSet<(String, usize)>,
 ) -> bool {
     !any_evaluated(expr, &mut |node| {

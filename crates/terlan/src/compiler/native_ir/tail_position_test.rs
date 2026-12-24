@@ -35,6 +35,10 @@ use std::sync::Arc;
 #[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "tail_position_test/programs.rs"]
+mod programs;
+use programs::*;
+
 #[cfg(unix)]
 #[path = "tail_position_test/support.rs"]
 mod support;
@@ -88,582 +92,6 @@ fn increment_accumulator() -> NativeExpr {
         left: Box::new(NativeExpr::Param(1)),
         right: Box::new(NativeExpr::Int(1)),
     }
-}
-
-#[cfg(unix)]
-fn deep_countdown_body() -> NativeExpr {
-    NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    }
-}
-
-#[cfg(unix)]
-fn deep_let_countdown_body() -> NativeExpr {
-    NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Let {
-                    bindings: vec![increment_accumulator()],
-                    body: Box::new(NativeExpr::Call {
-                        function: 0,
-                        args: vec![decrement(), NativeExpr::Param(2)],
-                    }),
-                },
-            ),
-        ],
-    }
-}
-
-#[cfg(unix)]
-fn suspending_countdown_body() -> NativeExpr {
-    NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Suspend {
-                    operation: NativeTransitionOperation::Yield,
-                    arguments: Vec::new(),
-                    continuation_id: 91,
-                    values: vec![NativeExpr::Param(1)],
-                },
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    }
-}
-
-#[cfg(unix)]
-fn failing_countdown_body() -> NativeExpr {
-    NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Divide,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(1)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    }
-}
-
-#[cfg(unix)]
-fn non_tail_countdown_body() -> NativeExpr {
-    NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Add,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Call {
-                        function: 0,
-                        args: vec![decrement(), NativeExpr::Param(1)],
-                    }),
-                    right: Box::new(NativeExpr::Int(1)),
-                },
-            ),
-        ],
-    }
-}
-
-fn mutual_countdown_module() -> NativeModule {
-    let body = |target| NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: target,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    };
-    let mut first = function(body(1));
-    first.name = "even".to_string();
-    first.source_function = first.name.clone();
-    let mut second = function(body(0));
-    second.export_id = 8;
-    second.name = "odd".to_string();
-    second.source_function = second.name.clone();
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![first, second],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn suspending_mutual_countdown_module() -> NativeModule {
-    let body = |target| NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Suspend {
-                    operation: NativeTransitionOperation::Yield,
-                    arguments: Vec::new(),
-                    continuation_id: 91,
-                    values: vec![NativeExpr::Param(1)],
-                },
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: target,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    };
-    let mut first = function(body(1));
-    first.name = "even".to_string();
-    first.source_function = first.name.clone();
-    let mut second = function(body(0));
-    second.export_id = 8;
-    second.name = "odd".to_string();
-    second.source_function = second.name.clone();
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![first, second],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn cancelling_mutual_countdown_module() -> NativeModule {
-    let body = |target| NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Suspend {
-                    operation: NativeTransitionOperation::Cancellation,
-                    arguments: vec![NativeExpr::Int(123)],
-                    continuation_id: 93,
-                    values: vec![NativeExpr::Param(1)],
-                },
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: target,
-                    args: vec![decrement(), increment_accumulator()],
-                },
-            ),
-        ],
-    };
-    let mut first = function(body(1));
-    first.name = "cancel_even".to_string();
-    first.source_function = first.name.clone();
-    let mut second = function(body(0));
-    second.export_id = 8;
-    second.name = "cancel_odd".to_string();
-    second.source_function = second.name.clone();
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![first, second],
-        continuations: vec![NativeContinuation {
-            id: 93,
-            source_module: "app.Tail".to_string(),
-            source_function: "cancel_even".to_string(),
-            source_arity: 2,
-            source_span: None,
-            capture_names: Vec::new(),
-            params: vec![NativeType::Int],
-            return_type: NativeType::Int,
-            body: NativeExpr::Binary {
-                operator: NativeBinaryOperator::Add,
-                operand_type: NativeType::Int,
-                left: Box::new(NativeExpr::Param(0)),
-                right: Box::new(NativeExpr::Int(1)),
-            },
-        }],
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn heterogeneous_mutual_countdown_module() -> NativeModule {
-    let condition = || NativeExpr::Binary {
-        operator: NativeBinaryOperator::Equal,
-        operand_type: NativeType::Int,
-        left: Box::new(NativeExpr::Param(0)),
-        right: Box::new(NativeExpr::Int(0)),
-    };
-    let mut narrow = function(NativeExpr::If {
-        clauses: vec![
-            (condition(), NativeExpr::Int(42)),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 1,
-                    args: vec![decrement(), NativeExpr::Int(0)],
-                },
-            ),
-        ],
-    });
-    narrow.name = "narrow".to_string();
-    narrow.source_function = narrow.name.clone();
-    narrow.arity = 1;
-    narrow.params = vec![NativeType::Int];
-    let mut wide = function(NativeExpr::If {
-        clauses: vec![
-            (condition(), NativeExpr::Int(42)),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement()],
-                },
-            ),
-        ],
-    });
-    wide.export_id = 8;
-    wide.name = "wide".to_string();
-    wide.source_function = wide.name.clone();
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![narrow, wide],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn managed_mutual_countdown_module() -> NativeModule {
-    let managed = NativeType::ManagedRef(
-        SemanticTypeId::from_canonical("TailToken").expect("managed tail token identity"),
-    );
-    let body = |target| NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: target,
-                    args: vec![decrement(), NativeExpr::Param(1)],
-                },
-            ),
-        ],
-    };
-    let mut first = function(body(1));
-    first.name = "managed_even".to_string();
-    first.source_function = first.name.clone();
-    first.params = vec![NativeType::Int, managed];
-    first.return_type = managed;
-    let mut second = function(body(0));
-    second.export_id = 8;
-    second.name = "managed_odd".to_string();
-    second.source_function = second.name.clone();
-    second.params = vec![NativeType::Int, managed];
-    second.return_type = managed;
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![first, second],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn managed_parallel_swap_module() -> NativeModule {
-    let managed = NativeType::ManagedRef(
-        SemanticTypeId::from_canonical("TailToken").expect("managed tail token identity"),
-    );
-    let mut swap = function(NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(2),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), NativeExpr::Param(2), NativeExpr::Param(1)],
-                },
-            ),
-        ],
-    });
-    swap.arity = 3;
-    swap.source_arity = 3;
-    swap.params = vec![NativeType::Int, managed, managed];
-    swap.return_type = managed;
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![swap],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn managed_aggregate_countdown_module() -> NativeModule {
-    let canonical = "TailBox";
-    let descriptor = Arc::new(
-        ManagedAggregateDescriptor::constructor(
-            canonical,
-            "Box",
-            0,
-            1,
-            vec![(Some("value".to_string()), ManagedFieldType::Int)],
-        )
-        .expect("tail aggregate descriptor"),
-    );
-    let encoded_layout = Arc::<[u8]>::from(
-        encode_aggregate_layout(&descriptor).expect("encode tail aggregate descriptor"),
-    );
-    let managed = NativeType::ManagedRef(
-        SemanticTypeId::from_canonical(canonical).expect("tail aggregate identity"),
-    );
-    let mut countdown = function(NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), NativeExpr::Param(1)],
-                },
-            ),
-        ],
-    });
-    countdown.export_id = 8;
-    countdown.public = false;
-    countdown.params = vec![NativeType::Int, managed];
-    countdown.return_type = managed;
-    let mut start = function(NativeExpr::Call {
-        function: 0,
-        args: vec![
-            NativeExpr::Param(0),
-            NativeExpr::Construct {
-                descriptor,
-                encoded_layout: encoded_layout.clone(),
-                fields: vec![NativeExpr::Param(1)],
-            },
-        ],
-    });
-    start.name = "aggregate_start".to_string();
-    start.source_function = start.name.clone();
-    start.return_type = managed;
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![countdown, start],
-        continuations: Vec::new(),
-        managed_layouts: vec![encoded_layout],
-        managed_collections: Vec::new(),
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn managed_collection_countdown_module() -> NativeModule {
-    let descriptor = ManagedCollectionDescriptor::list("List[Int]", ManagedFieldType::Int)
-        .expect("tail collection descriptor");
-    let semantic = descriptor.semantic_id();
-    let encoded_layout = Arc::<[u8]>::from(
-        encode_collection_layout(&descriptor).expect("encode tail collection descriptor"),
-    );
-    let managed = NativeType::ManagedRef(semantic);
-    let mut countdown = function(NativeExpr::If {
-        clauses: vec![
-            (
-                NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Equal,
-                    operand_type: NativeType::Int,
-                    left: Box::new(NativeExpr::Param(0)),
-                    right: Box::new(NativeExpr::Int(0)),
-                },
-                NativeExpr::Param(1),
-            ),
-            (
-                NativeExpr::Bool(true),
-                NativeExpr::Call {
-                    function: 0,
-                    args: vec![decrement(), NativeExpr::Param(1)],
-                },
-            ),
-        ],
-    });
-    countdown.export_id = 8;
-    countdown.public = false;
-    countdown.params = vec![NativeType::Int, managed];
-    countdown.return_type = managed;
-    let mut start = function(NativeExpr::Call {
-        function: 0,
-        args: vec![
-            NativeExpr::Param(0),
-            NativeExpr::ManagedOperation {
-                encoded: Arc::from(encode_list_from_elements_operation(semantic)),
-                args: vec![
-                    NativeExpr::Param(1),
-                    NativeExpr::Param(2),
-                    NativeExpr::Param(3),
-                ],
-            },
-        ],
-    });
-    start.name = "collection_start".to_string();
-    start.source_function = start.name.clone();
-    start.arity = 4;
-    start.source_arity = 4;
-    start.params = vec![
-        NativeType::Int,
-        NativeType::Int,
-        NativeType::Int,
-        NativeType::Int,
-    ];
-    start.return_type = managed;
-    NativeModule {
-        name: "app.Tail".to_string(),
-        functions: vec![countdown, start],
-        continuations: Vec::new(),
-        managed_layouts: Vec::new(),
-        managed_collections: vec![encoded_layout],
-        atoms: Vec::new(),
-    }
-}
-
-#[cfg(unix)]
-fn split_mutual_countdown_modules() -> Vec<NativeModule> {
-    let combined = mutual_countdown_module();
-    let mut functions = combined.functions.into_iter();
-    let mut even = functions.next().expect("even function");
-    even.source_module = "app.TailEven".to_string();
-    let mut odd = functions.next().expect("odd function");
-    odd.source_module = "app.TailOdd".to_string();
-    vec![
-        NativeModule {
-            name: "app.TailEven".to_string(),
-            functions: vec![even],
-            continuations: Vec::new(),
-            managed_layouts: Vec::new(),
-            managed_collections: Vec::new(),
-            atoms: Vec::new(),
-        },
-        NativeModule {
-            name: "app.TailOdd".to_string(),
-            functions: vec![odd],
-            continuations: Vec::new(),
-            managed_layouts: Vec::new(),
-            managed_collections: Vec::new(),
-            atoms: Vec::new(),
-        },
-    ]
 }
 
 #[test]
@@ -768,7 +196,7 @@ fn generated_tail_reentry_yields_without_reyielding_the_reduction_resume() {
     ordinary.body = tail.clone();
     modules[0].continuations.push(ordinary);
     for _ in 0..2 {
-        super::tail_position::attach_installed_reduction_yields(&mut modules);
+        lower_recursive_tail_calls(&mut modules);
         assert_eq!(modules[0].continuations[0].body, tail);
         assert_eq!(
             modules[0].continuations[1].body,
@@ -779,6 +207,32 @@ fn generated_tail_reentry_yields_without_reyielding_the_reduction_resume() {
             }
         );
     }
+}
+
+#[test]
+fn reduction_inputs_keep_global_indices_and_separate_materialized_exports() {
+    let tail = NativeExpr::TailCall {
+        function: 1,
+        args: vec![NativeExpr::Param(0), NativeExpr::Param(1)],
+        yield_continuation_id: None,
+    };
+    let mut modules = vec![module(NativeExpr::Param(0)), module(tail.clone())];
+    modules[1].name = "app.Other".into();
+    super::tail_position::install_reduction_continuations(&mut modules).unwrap();
+    assert!(modules[0].continuations.is_empty());
+    let mut resume = modules[1].continuations.pop().unwrap();
+    assert_eq!(resume.body, tail);
+    let id = resume.id;
+    modules[0].functions[0].export_id = id;
+    resume.id ^= 1;
+    modules[1].continuations.push(resume);
+    lower_recursive_tail_calls(&mut modules);
+    assert_eq!(modules[1].functions[0].body, tail);
+    assert!(
+        matches!(modules[1].continuations[0].body, NativeExpr::TailCall {
+        function: 1, yield_continuation_id: Some(entry), ..
+    } if entry == id)
+    );
 }
 
 #[test]
@@ -944,9 +398,10 @@ fn materialized_identity_completion_uses_typed_dispatcher_lanes() {
         modules[0].functions[2].body,
         NativeExpr::TailCall { function: 0, .. }
     ));
-    assert_eq!(mutual_tail_components(&modules), vec![vec![0, 2]]);
-    validate_recursive_tail_targets(&modules)
+    let checked = super::tail_position::validated_mutual_tail_components(&modules)
         .expect("generated completions use separately typed dispatcher lanes");
+    assert_eq!(checked, vec![vec![0, 2]]);
+    assert_eq!(checked, mutual_tail_components(&modules));
 }
 
 #[test]

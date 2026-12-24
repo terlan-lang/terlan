@@ -252,8 +252,8 @@ crates/terlan/src/compiler/native_ir/control.rs	2	internal-helper	compiler-error
 crates/terlan/src/compiler/native_ir/control/eager.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/control/gated_call.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/control/let_binding.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/control/prepared_call.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/control/yield_lowering.rs	1	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/control/prepared_call.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/control/yield_lowering.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/control_completion.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/cranelift/call_then.rs	2	internal-helper	compiler-errors	0.0.9
@@ -318,7 +318,7 @@ crates/terlan/src/compiler/native_ir/structured_case/plain.rs	1	internal-helper	
 crates/terlan/src/compiler/native_ir/structured_case/record.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/suspending.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/structured_case/tagged_union.rs	1	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/tail_position.rs	2	internal-helper	compiler-errors	0.0.9
+crates/terlan/src/compiler/native_ir/tail_position.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/template_values.rs	10	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/template_values/render.rs	16	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/try_lowering.rs	2	internal-helper	compiler-errors	0.0.9

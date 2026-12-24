@@ -1,7 +1,5 @@
 //! Dependencies shared by call admission and suspension profile inference.
 
-use super::*;
-
 /// Include calls in deferred lambdas for closure reachability. The immediate
 /// suspension graph intentionally stops at lambda creation.
 pub(in crate::compiler::native_ir::application) struct ProfileDependencies {
@@ -10,36 +8,10 @@ pub(in crate::compiler::native_ir::application) struct ProfileDependencies {
 }
 
 impl ProfileDependencies {
-    pub(in crate::compiler::native_ir::application) fn collect(
-        candidates: &[Candidate<'_>],
+    pub(in crate::compiler::native_ir::application) fn from_calls(
+        calls: Vec<Vec<usize>>,
         selected: &[bool],
-        resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
     ) -> Self {
-        let mut calls = vec![Vec::new(); candidates.len()];
-        for (index, candidate) in candidates.iter().enumerate() {
-            if !selected[index] {
-                continue;
-            }
-            let Some(body) = candidate
-                .function
-                .clauses
-                .first()
-                .and_then(|clause| clause.body.core_expr.as_ref())
-            else {
-                continue;
-            };
-            let resolver = &resolvers[&candidate.core.module];
-            let targets = &mut calls[index];
-            dynamic_targets::walk_calls(body, &mut |function, args| {
-                if let Some(&target) = resolver.get(&(function.to_owned(), args.len())) {
-                    if selected[target] {
-                        targets.push(target);
-                    }
-                }
-            });
-            targets.sort_unstable();
-            targets.dedup();
-        }
         Self {
             order: dependency_order(&calls, selected),
             calls,
