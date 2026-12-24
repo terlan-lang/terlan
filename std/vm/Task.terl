@@ -1,7 +1,10 @@
 import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.Unit.
-import std.vm.Process.{ActorMessage}.
-import std.vm.{Message, Process}.
+import std.time.Clock.
+import std.vm.Process.{ActorMessage, Entry, PeerDown, ReplyFailure, ReplyTimeout}.
+import std.vm.Supervisor.{ChildSpec, Supervisor, SupervisorError, Temporary}.
+import std.vm.{Message, Process, Timeout}.
 
 /**
  * One-shot tasks implemented in Terlan over VM process primitives.
@@ -122,3 +125,92 @@ pub await_reply[T](request_id: Int, witness: T): T ->
     case message.unwrap() {
         {TaskReplyTag, _id, value} -> value
     }.
+
+/**
+ * A one-shot delivery address. Only the owner asks for the finished value.
+ */
+pub type Claim[T] = {Atom["task_claim"], request_id: Int, reply_to: std.vm.Process[TaskReply[T]]}.
+
+/**
+ * A temporary child in its caller's supervision tree. Each admission uses
+ * a distinct child ID. The supervisor tears it down if the caller exits.
+ */
+pub type Running[T] = {Atom["running_task"], supervisor: Supervisor, child: ChildSpec[Entry[Claim[T]]]}.
+
+/**
+ * Start work immediately. The entry computes a value and calls complete.
+ * Failures never restart the child or repeat its effects.
+ */
+@target.vm {process_mailbox: true}
+pub start[T](
+    owner: Supervisor,
+    id: Int,
+    entry: Entry[Claim[T]],
+): Result[Running[T], SupervisorError] ->
+    let spec = ChildSpec(id, entry, Temporary, 0, 0, 0, 0);
+    case owner.start_child(spec) {
+        Ok(_) -> Ok(Running(owner, spec));
+        Err(failure) -> Err(failure)
+    }.
+
+/**
+ * Publish one computed value. Use a Result as the value for typed failures.
+ */
+@target.vm {process_mailbox: true}
+pub complete[T](value: T): Unit ->
+    let claim = Process.receive[Claim[T]]().unwrap();
+    case claim {
+        Claim(id, address) ->
+            send_value(SendRequest {process: address, value: TaskReply(id, value)})
+    }.
+
+/**
+ * Cancel work, including a child still computing or waiting for its owner.
+ */
+@target.vm {process_mailbox: true}
+pub (task: Running[T]) cancel(): Result[Unit, SupervisorError] ->
+    let {_, owner, spec} = task;
+    owner.stop_child(spec).
+
+/**
+ * Await one result and release the child. Expiry cancels the work.
+ * A terminated or already cancelled task reports PeerDown.
+ */
+@target.vm {process_mailbox: true}
+pub (task: Running[T]) result_within(timeout: Timeout): Result[T, ReplyFailure] ->
+    let {_, owner, spec} = task;
+    let started = Clock.monotonic_time_ns();
+    let result =
+        if {
+            timeout.wakes_after(0) -> Err(ReplyTimeout);
+            _ -> case owner.current_child(spec) {
+                Err(_) -> Err(PeerDown);
+                Ok(child) ->
+                    let watch = child.monitor();
+                    let id = watch.request_id();
+                    let address = Process.current[TaskReply[T]]();
+                    let _sent = send_value(SendRequest {process: child, value: Claim(id, address)});
+                    let delivery =
+                        watch
+                            .receive_until[TaskReply[T]](
+                                () ->
+                                    timeout
+                                        .wakes_after(
+                                            (Clock.monotonic_time_ns() - started) div 1_000_000,
+                                        ),
+                                (reply: TaskReply[T]) ->
+                                    case reply {
+                                        TaskReply(key, _) -> key == id
+                                    },
+                            );
+                    case delivery {
+                        Ok(message) ->
+                            case message.unwrap() {
+                                TaskReply(_, value) -> Ok(value)
+                            };
+                        Err(reason) -> Err(reason)
+                    }
+            }
+        };
+    let _stopped = task.cancel();
+    result.

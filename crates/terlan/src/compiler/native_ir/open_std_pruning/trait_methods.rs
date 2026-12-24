@@ -8,26 +8,12 @@ fn identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, FunctionKey)> {
         .flat_map(|core| {
             core.functions.iter().flat_map(move |function| {
                 function.trait_method.iter().flat_map(move |identity| {
-                    let mut owners = vec![identity.trait_name.clone()];
-                    if let Some(short) = identity.trait_name.rsplit('.').next() {
-                        if matches!(
-                            (short, identity.method.as_str()),
-                            ("IndexGet", "get_at") | ("IndexSet", "set_at")
-                        ) {
-                            owners.push(short.to_string());
-                        }
-                    }
+                    let mut owners = identity.dispatch_owners();
                     // Receiver syntax retains implementation bodies until the
                     // checked receiver type selects one, even without a trait call.
                     if !function.params.is_empty() {
                         owners.push("__receiver__".to_string());
                     }
-                    if !identity.type_args.is_empty() {
-                        owners.push(identity.dispatch_owner());
-                    }
-                    owners.push(crate::terlan_typeck::bound_trait_dispatch_owner(
-                        &identity.trait_name,
-                    ));
                     owners.into_iter().map(move |owner| {
                         (
                             (owner, identity.method.clone(), function.arity),

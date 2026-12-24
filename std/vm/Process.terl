@@ -586,7 +586,31 @@ pub (watch: Monitor[Command]) receive_reply[Reply](
     attempts: Int,
     predicate: (Reply) -> Bool,
 ): Result[Message[Reply], ReplyFailure] ->
-    let result = select_reply[Reply](current[Reply](), watch.request_id(), attempts, predicate, 0);
+    let result =
+        select_reply[Reply](
+            current[Reply](),
+            watch.request_id(),
+            if {
+                attempts < 0 -> 0;
+                _ -> attempts
+            },
+            () -> false,
+            predicate,
+            0,
+        );
+    let _removed = watch.demonitor();
+    result.
+
+/**
+ * Await a matching reply until the deadline expires or the process exits.
+ * The caller supplies the clock policy. Every path consumes the monitor.
+ */
+@target.vm {process_mailbox: true}
+pub (watch: Monitor[Command]) receive_until[Reply](
+    expired: () -> Bool,
+    predicate: (Reply) -> Bool,
+): Result[Message[Reply], ReplyFailure] ->
+    let result = select_reply[Reply](current[Reply](), watch.request_id(), -1, expired, predicate, 0);
     let _removed = watch.demonitor();
     result.
 
@@ -594,21 +618,27 @@ select_reply[T](
     actor: Process[T],
     reference: Int,
     remaining: Int,
+    expired: () -> Bool,
     predicate: (T) -> Bool,
     cursor: Int,
 ): Result[Message[T], ReplyFailure] ->
     if {
-        remaining <= 0 -> Err(ReplyTimeout);
-        _ -> let id = next_monitored_id[T](reference, cursor);
+        remaining == 0 or expired() -> Err(ReplyTimeout);
+        _ -> let next =
+            if {
+                remaining < 0 -> remaining;
+                _ -> remaining - 1
+            };
+        let id = next_monitored_id[T](reference, cursor);
         if {
             id < 0 -> Err(PeerDown);
             id == 0 and remaining == 1 -> Err(ReplyTimeout);
             id == 0 -> let _slept = timer(1).sleep();
-            select_reply[T](actor, reference, remaining - 1, predicate, cursor);
+            select_reply[T](actor, reference, next, expired, predicate, cursor);
             _ -> let candidate = inspect_message[T](actor, id);
             if {
                 predicate(candidate.unwrap()) -> Ok(accept_message[T](actor, id));
-                _ -> select_reply[T](actor, reference, remaining - 1, predicate, id)
+                _ -> select_reply[T](actor, reference, next, expired, predicate, id)
             }
         }
     }.

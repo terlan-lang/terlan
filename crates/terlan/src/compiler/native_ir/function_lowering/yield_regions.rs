@@ -579,8 +579,9 @@ pub(in crate::compiler::native_ir) fn yield_capture_set(
     captures
 }
 
-/// Alpha-renames compiler-generated prefix locals that collide with captures
-/// admitted by an earlier suspension in the same source function.
+/// Prefix bindings are sequential. A write-back can reuse the spelling of
+/// a captured receiver, while its initializer still reads the previous value.
+/// Give each version a separate native slot and rename only later uses.
 pub(super) fn freshen_generated_prefix_names(
     region: &YieldRegion,
     param_names: &[String],
@@ -597,10 +598,15 @@ pub(super) fn freshen_generated_prefix_names(
         let CorePattern::Var(name) = &mut binding.pattern else {
             continue;
         };
-        if reserved.contains(name) && name.starts_with("$native_") {
+        if reserved.contains(name) {
             let original = name.clone();
+            let stem = if name.starts_with("$native_") {
+                original.clone()
+            } else {
+                format!("$native_rebound_{original}")
+            };
             let replacement = (1_usize..)
-                .map(|ordinal| format!("{original}_{ordinal}"))
+                .map(|ordinal| format!("{stem}_{ordinal}"))
                 .find(|candidate| !reserved.contains(candidate))
                 .expect("unbounded compiler temporary namespace has a free name");
             *name = replacement.clone();
@@ -619,6 +625,9 @@ pub(super) fn freshen_generated_prefix_names(
             )
         })
         .collect();
+    if let Some((name, _)) = &region.result {
+        renames.remove(name);
+    }
     region.resume = super::super::static_callable::rename_free_variables(
         &region.resume,
         &renames,

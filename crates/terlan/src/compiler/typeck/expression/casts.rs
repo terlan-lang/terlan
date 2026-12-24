@@ -107,12 +107,13 @@ fn convert(
         {
             let result = calls::infer_current_bound_receiver_call(
                 expr,
-                &bound.trait_name,
+                Some(bound),
                 "convert",
                 args,
                 ctx,
                 subst,
-            )?;
+            )
+            .ok()??;
             return (normalize(&result) == destination).then_some(());
         }
     }

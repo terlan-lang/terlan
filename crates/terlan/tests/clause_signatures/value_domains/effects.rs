@@ -144,3 +144,273 @@ build[T](depth: Int, plan: Effect[{Int, T}]): Effect[{Int, T}] ->
         },
     );
 }
+
+const ITERABLE: &str = r#"import std.collections.{Iterable, Map, Set}.
+import std.core.{Effect, GuardResult}.
+import std.vm.Process.
+"#;
+
+fn traversal(definition: &str, expression: &str) {
+    run_domains(&format!("{ITERABLE}{definition}\n"), |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let kept = {expression};
+    Domains.items{i}(kept) and kept == [chosen]"#
+        )
+    });
+}
+
+#[test]
+fn traversal_binds_a_map_value_after_matching_its_key() {
+    traversal(
+        "",
+        "[v | {key, v} <- Map({true, a}, {false, b}), key == flag]",
+    );
+}
+
+#[test]
+fn traversal_keeps_the_set_element_contract() {
+    traversal("", "[v | v <- Set(a, b), v == chosen]");
+}
+
+#[test]
+fn traversal_uses_an_iterable_bound_for_list_elements() {
+    traversal(
+        "read[C: Iterable[T], T](items: C): List[T] -> [v | v <- items].",
+        "read([chosen])",
+    );
+}
+
+#[test]
+fn traversal_uses_an_iterable_bound_for_set_elements() {
+    traversal(
+        "read[C: Iterable[T], T](items: C): List[T] -> [v | v <- items].",
+        "read(Set(chosen))",
+    );
+}
+
+#[test]
+fn traversal_projects_an_iterable_pair_through_a_bound() {
+    traversal("read[C: Iterable[{Bool, T}], T](items: C, key: Bool): List[T] -> [v | {k, v} <- items, k == key].", "read(Map({true, a}, {false, b}), flag)");
+}
+
+#[test]
+fn traversal_runs_deferred_map_guards_over_both_bindings() {
+    traversal(
+        r#"accept(key: Bool, flag: Bool): Effect[Bool] ->
+    Effect.succeed(key).map((value) -> let _wait = Process.yield_now(); value == flag).
+read[T](items: Map[Bool, T], flag: Bool): Effect[List[T]] ->
+    [v | {k, v} <- items, accept(k, flag)]."#,
+        "read(Map({true, a}, {false, b}), flag).run()",
+    );
+}
+
+#[test]
+fn traversal_runs_deferred_guards_in_nested_source_order() {
+    run_domains(
+        &format!(
+            r#"{ITERABLE}
+accept[T](item: T, expected: T): Effect[Bool] ->
+    Effect.succeed(item).map((v) -> let _wait = Process.yield_now(); v == expected).
+read[T](items: List[T], expected: T): Effect[List[T]] ->
+    [v | key <- items, v <- items, accept(key, expected)].
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let plan = read([a,b], chosen);
+    let first = plan.run();
+    let second = plan.run();
+    let expected = if {{a == b -> [a,b,a,b]; _ -> [a,b]}};
+    Domains.items{i}(first) and first == expected and second == first"#
+            )
+        },
+    );
+}
+
+fn reject_traversals(declaration: impl Fn(usize, &str) -> String, cause: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = format!(
+        "import provider.Domains.\nimport std.core.Unit.\nimport std.core.Option.{{Option}}.\nimport std.core.Result.{{Result}}.\nimport std.vm.{{Bytes, BitString}}.\n{ITERABLE}"
+    );
+    for i in 0..super::DOMAINS.len() {
+        invalid.push_str(&declaration(i, super::caller_type(i)));
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors.matches(cause).count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}
+
+#[test]
+fn traversal_cannot_borrow_a_different_parameters_bound() {
+    reject_traversals(
+        |i, ty| {
+            format!("bad{i}[C: Iterable[{ty}], J](_items: C, other: J): List[Bool] -> [true | _v <- other].\n")
+        },
+        "list comprehension source must be List or Iterable",
+    );
+}
+
+#[test]
+fn traversal_requires_unique_item_evidence() {
+    reject_traversals(
+        |i, ty| {
+            format!("bad{i}[C: Iterable[{ty}] + Iterable[List[{ty}]]](items: C): List[Bool] -> [true | _v <- items].\n")
+        },
+        "ambiguous trait receiver method `iterator`",
+    );
+}
+
+#[test]
+fn traversal_requires_narrowing_an_open_source_before_iteration() {
+    reject_traversals(
+        |i, ty| {
+            let open = if i % 2 == 0 { "Term" } else { "Dynamic" };
+            format!("bad{i}(source: {open}, value: {ty}): List[{ty}] -> [value | _v <- source].\n")
+        },
+        "list comprehension source must be List or Iterable",
+    );
+}
+
+fn basket(import: &str, contract: &str, read: &str) {
+    let source = format!(
+        r#"import std.collections.{{{import}, Iterator}}.
+pub struct Basket[T] {{ contents: List[T] }}.
+pub impl {contract}[T] for Basket[T] {{
+    (basket: Basket[T]) iterator(): Iterator[T] -> basket.contents.iterator().
+}}.
+{read}
+"#
+    );
+    run_domains(&source, |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let output = read(Basket {{contents: [chosen, b]}});
+    Domains.items{i}(output) and output == [chosen, b]"#
+        )
+    });
+}
+
+#[test]
+fn traversal_uses_the_declared_iterator_for_user_collections() {
+    basket(
+        "Iterable",
+        "Iterable",
+        "read[T](items: Basket[T]): List[T] -> [v | v <- items].",
+    );
+}
+
+#[test]
+fn traversal_selects_a_user_iterator_through_a_bound() {
+    basket(
+        "Iterable",
+        "Iterable",
+        "read[C: Iterable[T], T](items: C): List[T] -> [v | v <- items].",
+    );
+}
+
+#[test]
+fn traversal_resolves_a_renamed_iterable_bound() {
+    basket(
+        "Iterable as Each",
+        "Each",
+        "read[C: Each[T], T](items: C): List[T] -> [v | v <- items].",
+    );
+}
+
+#[test]
+fn traversal_recognizes_a_renamed_standard_provider() {
+    run_domains("import std.collections.{Iterable as Each, Set}.\n", |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let output = [v | v <- Set(chosen)];
+    Domains.items{i}(output) and output == [chosen]"#
+        )
+    });
+}
+
+fn lifted_guard(contract: &str, parameter: &str, decision: &str, argument: &str) {
+    let source = format!(
+        r#"import std.core.{{Effect, {contract}}}.
+import std.vm.Process.
+select[T](items: List[T], keep: {parameter}): Effect[List[T]] ->
+    [v | v <- items, {decision}].
+"#
+    );
+    run_domains(&source, |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let plan = select([chosen], {argument});
+    let _parked = Process.yield_now();
+    let result = plan.run();
+    Domains.items{i}(result) and result == (if {{flag -> [chosen]; _ -> []}})"#
+        )
+    });
+}
+
+#[test]
+fn lifted_guard_uses_the_checked_stored_plan() {
+    lifted_guard(
+        "GuardResult",
+        "Effect[Bool]",
+        "keep",
+        "Effect.succeed(flag)",
+    );
+}
+
+#[test]
+fn lifted_guard_uses_the_checked_callback_return() {
+    lifted_guard(
+        "GuardResult",
+        "(T) -> Effect[Bool]",
+        "keep(v)",
+        "(_v) -> Effect.succeed(flag)",
+    );
+}
+
+#[test]
+fn lifted_guard_uses_the_checked_conditional_result() {
+    lifted_guard(
+        "GuardResult",
+        "Bool",
+        "if {keep -> Effect.succeed(true); _ -> Effect.succeed(false)}",
+        "flag",
+    );
+}
+
+#[test]
+fn lifted_guard_uses_a_renamed_guard_contract() {
+    lifted_guard(
+        "GuardResult as Choice",
+        "Bool",
+        "Effect.succeed(keep)",
+        "flag",
+    );
+}
+
+#[test]
+fn lifted_guard_short_circuits_a_stored_failure() {
+    lifted_guard(
+        "GuardResult",
+        "Bool",
+        "Effect.succeed(keep), if {keep -> Effect.succeed(true); _ -> Effect.fail(\"skipped\")}",
+        "flag",
+    );
+}
+
+#[test]
+fn lifted_guard_cannot_narrow_a_declared_parameter_to_bool() {
+    reject_traversals(
+        |i, ty| {
+            format!("bad{i}[R](items: List[{ty}], plan: Effect[R]): Effect[List[{ty}]] -> [v | v <- items, plan].\n")
+        },
+        "does not implement GuardResult",
+    );
+}

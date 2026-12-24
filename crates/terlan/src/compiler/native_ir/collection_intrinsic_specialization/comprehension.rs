@@ -90,6 +90,9 @@ pub(in crate::compiler::native_ir) fn bind_generator(
 }
 
 fn comprehension_element_type(source: &CoreType) -> Option<CoreType> {
+    if let Some(item) = super::super::list_comprehension::iterator_element(source) {
+        return Some(item.clone());
+    }
     if let Some(element) = list_element(source).or_else(|| set_element(source)) {
         return Some(element.clone());
     }

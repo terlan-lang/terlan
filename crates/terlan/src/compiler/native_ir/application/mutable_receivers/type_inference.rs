@@ -13,8 +13,8 @@ use crate::terlan_typeck::{
 
 use super::super::super::generic_specialization::{
     contains_generic_parameter, declared_record_field_type, declared_value_type, indexed_union,
-    projection_field, projection_type, record_index_key_with, record_key_literal,
-    refine_record_field_bound, substitute, unify,
+    infer_record_application, projection_field, projection_type, record_index_key_with,
+    record_key_literal, refine_record_field_bound, substitute, unify,
 };
 use super::{
     callable_identity, fixed_key_target, projected_key_target, receiver_target, NominalTypes,
@@ -95,7 +95,27 @@ pub(super) fn infer_core_type(
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Intrinsic(call) => Some(call.return_type.clone()),
-        CoreExpr::RecordConstruct { name, .. } => Some(CoreType::Named(name.clone())),
+        CoreExpr::RecordConstruct { name, fields, .. } => {
+            let declaration = types
+                .get(&format!("{module}.{name}"))
+                .or_else(|| types.get(name));
+            let Some(declaration) = declaration.filter(|ty| !ty.params.is_empty()) else {
+                return Some(CoreType::Named(name.clone()));
+            };
+            let CoreType::Struct {
+                fields: declared, ..
+            } = &declaration.body
+            else {
+                return None;
+            };
+            infer_record_application(
+                name,
+                &declaration.params,
+                declared.iter().map(|p| (p.name.as_str(), Some(&p.ty))),
+                fields,
+                |expr| infer_core_type(expr, variables, functions, targets, types, module),
+            )
+        }
         CoreExpr::RecordUpdate { base, .. } => {
             infer_core_type(base, variables, functions, targets, types, module)
         }

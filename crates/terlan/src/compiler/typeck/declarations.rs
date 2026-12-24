@@ -166,7 +166,7 @@ pub(super) fn check_syntax_module_functions(
                 }
                 check_syntax_callable_clauses(
                     CallableDeclaration {
-                        label: &format!("function {}", name),
+                        label: &core_lowering::trait_defaults::callable_label(name),
                         receiver_command: false,
                         name,
                         params,

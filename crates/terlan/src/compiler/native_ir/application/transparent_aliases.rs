@@ -358,9 +358,6 @@ fn resolve_bound(
                     && super::super::standard_abi::mailbox_handle(constructor))
             {
                 if let [payload] = args.as_mut_slice() {
-                    // A wrapper cast may survive specialization inside a send.
-                    // Give its literal the receiver's full storage contract
-                    // before allocating it, including nested open fields.
                     if aliases.inventory.storage {
                         super::super::dynamic_return::prepare_mailbox_payload(
                             payload,
@@ -499,7 +496,10 @@ fn resolve_bound(
             params: params.iter().map(&mut child).collect(),
             return_type: Box::new(child(return_type)),
         },
-        CoreType::Union(types) => native_union(types.iter().map(&mut child).collect()),
+        CoreType::Union(types) => native_union(
+            types.iter().map(&mut child).collect(),
+            !aliases.defer_inferred_constructors,
+        ),
         _ => ty.clone(),
     }
 }

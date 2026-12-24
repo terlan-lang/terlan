@@ -311,6 +311,28 @@ impl CoreFunction {
 }
 
 impl CoreTraitMethodIdentity {
+    /// All call owners that can refer to this implementation during
+    /// specialization. Pruning, overload selection and command write-back
+    /// must recognize the same identities, including bracket syntax.
+    pub(crate) fn dispatch_owners(&self) -> Vec<String> {
+        let mut owners = vec![
+            self.trait_name.clone(),
+            bound_trait_dispatch_owner(&self.trait_name),
+        ];
+        if !self.type_args.is_empty() {
+            owners.push(self.dispatch_owner());
+        }
+        if let Some((_, short)) = self.trait_name.rsplit_once('.') {
+            if matches!(
+                (short, self.method.as_str()),
+                ("IndexGet", "get_at") | ("IndexSet", "set_at")
+            ) {
+                owners.push(short.to_owned());
+            }
+        }
+        owners
+    }
+
     /// Returns a deterministic dispatch owner for one explicit trait instance.
     pub(crate) fn dispatch_owner(&self) -> String {
         if self.type_args.is_empty() {

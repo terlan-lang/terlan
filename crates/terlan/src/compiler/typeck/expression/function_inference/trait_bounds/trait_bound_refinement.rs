@@ -82,7 +82,7 @@ pub(crate) fn refine_with_inputs(
         let forwarded = ctx
             .current_bounds
             .iter()
-            .filter(|active| trait_names_match(&bound.trait_name, &active.trait_name))
+            .filter(|active| trait_names_match(&bound.trait_name, &active.trait_name, ctx))
             .map(|active| (&active.trait_args, false));
         for (candidate, freshen) in candidates
             .iter()

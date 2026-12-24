@@ -9,22 +9,39 @@ use super::*;
 /// receiver method to replace the checked trait implementation.
 pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call(
     expr: &SyntaxExprOutput,
-    trait_name: &str,
+    required: Option<&FunctionBound>,
     method: &str,
     arg_types: &[Type],
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<Type> {
-    let (result, mutable) = function_inference::infer_bound_method(
-        trait_name,
-        method,
-        arg_types,
-        &expr.type_args,
-        ctx,
-        subst,
-    )?;
+) -> Result<Option<Type>, String> {
+    if ctx.current_bounds.is_empty() {
+        return Ok(None);
+    }
+    let visible = visible_receiver_trait_names(method, ctx);
+    let bounds = required.map_or(ctx.current_bounds, std::slice::from_ref);
+    let matched = function_inference::unique_bound_method(method, bounds, ctx, subst, |bound| {
+        if required.is_none() && !visible.contains(&bound.trait_name.as_str()) {
+            return None;
+        }
+        let mut trial = subst.clone();
+        let (result, mutable) = function_inference::infer_bound_method(
+            bound,
+            method,
+            arg_types,
+            &expr.type_args,
+            ctx,
+            &mut trial,
+        )?;
+        Some((result, mutable, trial))
+    })?;
+    let Some((bound, (result, mutable, trial))) = matched else {
+        return Ok(None);
+    };
+    *subst = trial;
+    let trait_name = &bound.trait_name;
     if expr.arg_names.iter().all(Option::is_none) {
-        let trait_owner = trait_provider_path(trait_name, ctx.current_module, ctx.imported_traits);
+        let trait_owner = trait_identity(trait_name, ctx);
         let type_arguments = expr
             .type_args
             .iter()
@@ -49,9 +66,9 @@ pub(in crate::compiler::typeck::expression) fn infer_current_bound_receiver_call
         }
     }
     if let Some(receiver) = arg_types.first() {
-        return Some(ctx.command_result(expr, mutable, receiver, result));
+        return Ok(Some(ctx.command_result(expr, mutable, receiver, result)));
     }
-    Some(result)
+    Ok(Some(result))
 }
 
 /// Implicit providers can resolve calls, but their presence in the interface

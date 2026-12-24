@@ -17,6 +17,7 @@ pub(super) use constructor_projection::{
 
 #[path = "generic_specialization/constructor_signatures.rs"]
 mod constructor_signatures;
+pub(super) use constructor_signatures::infer_record_application;
 #[path = "generic_specialization/contextual_arguments.rs"]
 mod contextual_arguments;
 pub(super) use contextual_arguments::named_callback;

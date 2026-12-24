@@ -56,7 +56,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
     ty: &CoreType,
     variables: &mut HashMap<String, CoreType>,
 ) {
-    bind_pattern_types_with_projection(pattern, ty, variables, &|_| None);
+    bind_pattern_types_with_projection(pattern, ty, variables, "", &|_| None);
 }
 
 /// A tagged pattern may see the alias of a whole sum or an application of
@@ -76,6 +76,50 @@ fn tagged_representation(
         }
     }
     expanded.map(CoreType::Union).or(representation)
+}
+
+/// Select the checked alias before projecting a sum into tagged tuples.
+/// A declared atom need not be the snake-case spelling of the constructor.
+/// Keep the applied arguments and respect the caller's visibility rules.
+fn declared_constructor_payload(
+    ty: &CoreType,
+    identity: &str,
+    module: &str,
+    arity: usize,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) -> Option<Vec<CoreTupleTypeElem>> {
+    let representation = project(ty);
+    let arms = match representation.as_ref().unwrap_or(ty) {
+        CoreType::Union(arms) => arms.as_slice(),
+        _ => std::slice::from_ref(ty),
+    };
+    // Alias collection qualifies local names shared with other providers.
+    // Compare canonical owners before opening the declaration's layout.
+    let expected = identity.rsplit_once('.').unwrap_or((module, identity));
+    let mut matched = arms.iter().filter(|arm| {
+        let owner = match arm {
+            CoreType::Apply { constructor, .. } => constructor,
+            CoreType::Named(name) => name,
+            _ => return false,
+        };
+        owner.rsplit_once('.').unwrap_or((module, owner)) == expected
+    });
+    let selected = matched.next()?;
+    if matched.next().is_some() {
+        return None;
+    }
+    let CoreType::Tuple(fields) = project(selected)? else {
+        return None;
+    };
+    if fields.len() != arity + 1
+        || !matches!(
+            tuple_element_type(fields.first()?),
+            Some(CoreType::AtomLiteral(_))
+        )
+    {
+        return None;
+    }
+    Some(fields)
 }
 
 /// Destructure each compatible product before merging the variables.
@@ -119,10 +163,11 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
     pattern: &CorePattern,
     ty: &CoreType,
     variables: &mut HashMap<String, CoreType>,
+    module: &str,
     project: &dyn Fn(&CoreType) -> Option<CoreType>,
 ) {
     let bind = |pattern: &CorePattern, ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
-        bind_pattern_types_with_projection(pattern, ty, scope, project);
+        bind_pattern_types_with_projection(pattern, ty, scope, module, project);
     };
     let ty = match ty {
         CoreType::Apply { constructor, args }
@@ -132,6 +177,24 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
         }
         _ => ty,
     };
+    if let CorePattern::Constructor {
+        name,
+        constructor_identity,
+        args,
+    } = pattern
+    {
+        let identity = constructor_identity.as_deref().unwrap_or(name);
+        if let Some(fields) =
+            declared_constructor_payload(ty, identity, module, args.len(), project)
+        {
+            for (argument, field) in args.iter().zip(fields.iter().skip(1)) {
+                if let Some(ty) = tuple_element_type(field) {
+                    bind(argument, ty, variables);
+                }
+            }
+            return;
+        }
+    }
     // A checked application can already identify a tagged payload.
     // Expanding its alias first may replace that evidence with references
     // to other declarations, losing the applied arguments at this depth.
@@ -347,7 +410,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
         return;
     }
     let bind = |ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
-        bind_pattern_types_with_projection(pattern, ty, scope, &|ty| {
+        bind_pattern_types_with_projection(pattern, ty, scope, module, &|ty| {
             templates.pattern_layout(ty, module)
         });
     };

@@ -29,26 +29,39 @@ pub(super) fn infer_record(
     if record.generic_params.is_empty() {
         return Some(CoreType::Named(name.into()));
     }
+    infer_record_application(
+        &record.name,
+        &record.generic_params,
+        record
+            .params
+            .iter()
+            .map(|p| (p.name.as_str(), p.core_ty.as_ref())),
+        fields,
+        |expr| infer_type(expr, variables, templates, module),
+    )
+}
+
+/// Both receiver write-back and call specialization must retain the same
+/// application, including when a literal initializes fields out of order.
+pub(in crate::compiler::native_ir) fn infer_record_application<'a>(
+    name: &str,
+    params: &[String],
+    declared: impl Iterator<Item = (&'a str, Option<&'a CoreType>)>,
+    fields: &[CoreRecordExprField],
+    mut infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
+) -> Option<CoreType> {
     let mut values = HashMap::new();
-    for parameter in &record.params {
-        let mut matches = fields.iter().filter(|field| field.key == parameter.name);
+    for (key, ty) in declared {
+        let mut matches = fields.iter().filter(|field| field.key == key);
         let field = matches.next()?;
         if matches.next().is_some() {
             return None;
         }
-        let actual = infer_type(&field.value, variables, templates, module)?;
-        unify(
-            parameter.core_ty.as_ref()?,
-            &actual,
-            &record.generic_params,
-            &mut values,
-        )
-        .ok()?;
+        unify(ty?, &infer(&field.value)?, params, &mut values).ok()?;
     }
     Some(CoreType::Apply {
-        constructor: record.name.clone(),
-        args: record
-            .generic_params
+        constructor: name.into(),
+        args: params
             .iter()
             .map(|parameter| values.get(parameter).cloned())
             .collect::<Option<Vec<_>>>()?,

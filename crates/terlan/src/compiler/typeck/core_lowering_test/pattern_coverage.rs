@@ -692,7 +692,6 @@ pub(super) fn syntax_output_lowering_to_core_records_constructor_call_candidate(
         operator: None,
         remote: None,
         arg_names: Vec::new(),
-        comprehension_lift: None,
         children: vec![
             SyntaxExprOutput {
                 kind: SyntaxExprKind::Var,
@@ -704,7 +703,6 @@ pub(super) fn syntax_output_lowering_to_core_records_constructor_call_candidate(
                 operator: None,
                 remote: None,
                 arg_names: Vec::new(),
-                comprehension_lift: None,
                 children: Vec::new(),
                 patterns: Vec::new(),
                 let_guards: Vec::new(),
@@ -724,7 +722,6 @@ pub(super) fn syntax_output_lowering_to_core_records_constructor_call_candidate(
                 operator: None,
                 remote: None,
                 arg_names: Vec::new(),
-                comprehension_lift: None,
                 children: Vec::new(),
                 patterns: Vec::new(),
                 let_guards: Vec::new(),

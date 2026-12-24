@@ -95,7 +95,7 @@ fn lower_expr(
     }
     let comprehension_id = *count;
     *count += 1;
-    let completed_effect = lift.as_deref() == Some(EFFECT_CONTAINER);
+    let completed_effect = lift.as_deref().is_some_and(super::standard_abi::effect);
     if lift.is_some() && !completed_effect {
         return Err(format!(
             "error[native_ir.comprehension_lift]: AOT comprehension lift `{}` is unsupported",
@@ -699,6 +699,9 @@ fn build_range_helper(owner: &CoreFunction, name: String) -> NativeIrResult<Core
     Ok(helper)
 }
 fn iterator_expr(source: CoreExpr, ty: &CoreType, element: &CoreType) -> NativeIrResult<CoreExpr> {
+    if iterator_element(ty).is_some() {
+        return Ok(source);
+    }
     let primitive = if list_element(ty).is_some() {
         Some(CorePrimitiveIntrinsic::ListIterator)
     } else if set_element(ty).is_some() {
@@ -854,7 +857,21 @@ fn cast_type(expr: &CoreExpr) -> Option<CoreType> {
     }
 }
 
+pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
+    match ty {
+        CoreType::Apply { constructor, args }
+            if super::standard_abi::iterator(constructor) && args.len() == 1 =>
+        {
+            args.first()
+        }
+        _ => None,
+    }
+}
+
 fn iterable_element(ty: &CoreType) -> NativeIrResult<CoreType> {
+    if let Some(item) = iterator_element(ty) {
+        return Ok(item.clone());
+    }
     if let Some(element) = list_element(ty).or_else(|| set_element(ty)) {
         return Ok(element.clone());
     }

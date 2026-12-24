@@ -129,11 +129,6 @@ fn join_field(left: CoreType, right: CoreType) -> Option<CoreType> {
     if crate::compiler::native_ir::dynamic_return::mixed_number_result([&left, &right]) {
         return Some(CoreType::Number);
     }
-    if let Some(shared) =
-        crate::compiler::native_ir::dynamic_return::shared_open_join(&left, &right)
-    {
-        return Some(shared);
-    }
     merge_control_types(left, right)
 }
 

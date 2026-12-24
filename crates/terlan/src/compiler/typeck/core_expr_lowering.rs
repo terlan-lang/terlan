@@ -723,7 +723,10 @@ fn core_list_comprehension_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<C
         .map(|(pattern, source)| {
             Some(CoreListComprehensionGenerator {
                 pattern: core_pattern_from_syntax(pattern)?,
-                source: core_expr_from_syntax(source)?,
+                source: super::checked_receiver_calls::generator_source(
+                    source,
+                    core_expr_from_syntax(source)?,
+                ),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -737,7 +740,7 @@ fn core_list_comprehension_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<C
             .skip(expr.patterns.len() + 1)
             .map(core_expr_from_syntax)
             .collect::<Option<Vec<_>>>()?,
-        lift: expr.comprehension_lift.clone(),
+        lift: super::checked_receiver_calls::comprehension_lift(expr),
     })
 }
 

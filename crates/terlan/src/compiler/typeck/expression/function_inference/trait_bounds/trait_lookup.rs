@@ -12,16 +12,17 @@ pub(crate) fn trait_bound_is_explicitly_denied(
     {
         return false;
     }
-    let Some(candidates) = ctx.negative_trait_impl_type_args.get(trait_name) else {
-        return false;
-    };
-    candidates.iter().any(|candidate| {
-        let expanded = candidate
-            .iter()
-            .map(|arg| expand_type_aliases(arg, ctx.aliases))
-            .collect::<Vec<_>>();
-        types_unify_with_renaming(bound_args, &expanded).is_ok()
-    })
+    ctx.negative_trait_impl_type_args
+        .iter()
+        .filter(|(name, _)| trait_names_match(name, trait_name, ctx))
+        .flat_map(|(_, candidates)| candidates)
+        .any(|candidate| {
+            let expanded = candidate
+                .iter()
+                .map(|arg| expand_type_aliases(arg, ctx.aliases))
+                .collect::<Vec<_>>();
+            types_unify_with_renaming(bound_args, &expanded).is_ok()
+        })
 }
 
 /// A blanket impl proves a generic call only if no visible denial can
@@ -32,20 +33,22 @@ pub(super) fn needs_explicit_evidence(
     owner: &Type,
     ctx: &ExprInferContext<'_>,
 ) -> bool {
-    let Some(denials) = ctx.negative_trait_impl_type_args.get(name) else {
-        return false;
-    };
     !trait_bound_type_is_concrete(owner)
-        && denials.iter().any(|args| {
-            let [denied] = args.as_slice() else {
-                return false;
-            };
-            types_unify_with_renaming(
-                &[expand_type_aliases(denied, ctx.aliases)],
-                std::slice::from_ref(owner),
-            )
-            .is_ok()
-        })
+        && ctx
+            .negative_trait_impl_type_args
+            .iter()
+            .filter(|(trait_name, _)| trait_names_match(name, trait_name, ctx))
+            .flat_map(|(_, candidates)| candidates)
+            .any(|args| {
+                let [denied] = args.as_slice() else {
+                    return false;
+                };
+                types_unify_with_renaming(
+                    &[expand_type_aliases(denied, ctx.aliases)],
+                    std::slice::from_ref(owner),
+                )
+                .is_ok()
+            })
 }
 
 /// Returns whether a bound argument is resolved enough for denial matching.
@@ -89,41 +92,61 @@ fn trait_bound_type_is_concrete(ty: &Type) -> bool {
     }
 }
 
-/// Infers a trait method call using the active callable's generic bounds.
-///
-/// Inputs:
-/// - `trait_name`: scoped trait name used at the call site.
-/// - `method_name`: trait method name used at the call site.
-/// - `arg_types`: already-inferred argument types at the call site.
-/// - `ctx`: expression inference context with visible trait signatures and
-///   active callable bounds.
-/// - `subst`: mutable type substitution accumulated by the enclosing
-///   expression inference.
-///
-/// Output:
-/// - `Some(return_type)` when an active bound such as `Eq[A]` satisfies
-///   `value.equal(...)` and the trait method signature type-checks with the
-///   provided arguments.
-/// - `None` when no active bound applies or the signature does not match.
-///
-/// Transformation:
-/// - Specializes the trait method signature through the active bound's trait
-///   arguments, then runs ordinary function-call inference against that
-///   specialized signature. This does not synthesize a global impl candidate,
-///   so concrete calls without an impl still produce the normal missing-impl
-///   diagnostic.
-pub(crate) fn infer_trait_method_call_from_current_bounds(
-    trait_name: &str,
-    method_name: &str,
-    arg_types: &[Type],
+/// Probe each declared contract independently. Aliases of the same applied
+/// trait supply one witness. Distinct arguments or providers require a
+/// unique match before we record dispatch or commit any substitutions.
+pub(in crate::compiler::typeck) fn unique_bound_method<'a, R>(
+    method: &str,
+    bounds: &'a [FunctionBound],
     ctx: &ExprInferContext<'_>,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<Type> {
-    infer_bound_method(trait_name, method_name, arg_types, &[], ctx, subst).map(|(ty, _)| ty)
+    subst: &HashMap<TypeVarId, Type>,
+    mut probe: impl FnMut(&'a FunctionBound) -> Option<R>,
+) -> Result<Option<(&'a FunctionBound, R)>, String> {
+    let mut selected = None;
+    let mut matches = Vec::new();
+    for bound in bounds {
+        let Some(result) = probe(bound) else { continue };
+        let owner = trait_identity(&bound.trait_name, ctx);
+        let args = bound
+            .trait_args
+            .iter()
+            .map(|arg| apply_subst(arg, subst))
+            .collect::<Vec<_>>();
+        let key = (owner, args);
+        if matches.contains(&key) {
+            continue;
+        }
+        matches.push(key);
+        selected = Some((bound, result));
+    }
+    if matches.len() > 1 {
+        let mut providers = matches
+            .into_iter()
+            .map(|(owner, args)| {
+                let args = args
+                    .iter()
+                    .map(|arg| match arg {
+                        Type::Var(id) if ctx.current_type_parameters.contains_key(id) => {
+                            ctx.current_type_parameters[id].to_owned()
+                        }
+                        _ => pretty_type(arg),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{owner}[{args}]")
+            })
+            .collect::<Vec<_>>();
+        providers.sort_unstable();
+        return Err(format!(
+            "ambiguous trait receiver method `{method}`; matching bounds: {}",
+            providers.join(", ")
+        ));
+    }
+    Ok(selected)
 }
 
 pub(in crate::compiler::typeck) fn infer_bound_method(
-    trait_name: &str,
+    bound: &FunctionBound,
     method_name: &str,
     arg_types: &[Type],
     type_args: &[SyntaxTypeOutput],
@@ -131,7 +154,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<(Type, bool)> {
     let ((result, inferred), mutable) = with_bound_method(
-        trait_name,
+        bound,
         method_name,
         arg_types,
         type_args,
@@ -155,7 +178,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
 }
 
 pub(in crate::compiler::typeck) fn bound_method_parameters(
-    trait_name: &str,
+    bound: &FunctionBound,
     method_name: &str,
     arg_types: &[Type],
     type_args: &[SyntaxTypeOutput],
@@ -163,7 +186,7 @@ pub(in crate::compiler::typeck) fn bound_method_parameters(
     subst: &HashMap<TypeVarId, Type>,
 ) -> Option<Vec<Type>> {
     with_bound_method(
-        trait_name,
+        bound,
         method_name,
         arg_types,
         type_args,
@@ -188,14 +211,15 @@ pub(in crate::compiler::typeck) fn bound_method_parameters(
 /// Instantiate inherited and direct methods once using the caller's bound.
 /// Contextual checks keep substitutions private until normal dispatch succeeds.
 fn with_bound_method<R>(
-    trait_name: &str,
+    bound: &FunctionBound,
     method_name: &str,
     arg_types: &[Type],
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-    mut resolve: impl FnMut(&FunctionScheme, HashMap<TypeVarId, Type>, TypeVarId) -> Option<R>,
+    resolve: impl FnOnce(&FunctionScheme, HashMap<TypeVarId, Type>, TypeVarId) -> Option<R>,
 ) -> Option<(R, bool)> {
+    let trait_name = bound.trait_name.as_str();
     let trait_signature = ctx.trait_signatures.get(trait_name)?;
     let inherited_methods = collect_trait_methods_with_inheritance(
         ctx.trait_signatures,
@@ -205,57 +229,48 @@ fn with_bound_method<R>(
     )?;
     let method_sig = inherited_methods.get(method_name)?;
 
-    for bound in ctx
-        .current_bounds
-        .iter()
-        .filter(|bound| bound.trait_name == trait_name)
-    {
-        let first = call_type_var_floor(arg_types, type_args, ctx, subst);
-        let method = specialize_trait_method(
-            trait_signature,
-            method_sig,
-            &bound.trait_args,
-            ctx.alias_names,
-            first,
-        )?;
-        let mut scheme = method.scheme;
-        let variables = method.variables;
-        ctx.reserve_declared_slots(variables.start, variables.len());
-        scheme.qualify_method_types(ctx);
-        ctx.reserve_fresh_types(
-            scheme
-                .params
-                .iter()
-                .chain(std::iter::once(&scheme.ret))
-                .chain(scheme.bounds.iter().flat_map(|bound| &bound.trait_args)),
-        );
-        if !indexing::accepts_index_arguments(
-            trait_name,
-            Some(method_name),
-            arg_types,
-            &scheme.params,
-            ctx,
-        ) {
-            continue;
-        }
-        let mut trial_subst = subst.clone();
-        if !type_args.is_empty() {
-            explicit_type_args::bind_explicit_variables(
-                &scheme,
-                Some(method_name),
-                type_args,
-                ctx,
-                &mut trial_subst,
-                variables.collect(),
-                method_sig.has_receiver,
-            )
-            .ok()?;
-        }
-        if let Some(result) = resolve(&scheme, trial_subst, first) {
-            return Some((result, method_sig.mutable_receiver()));
-        }
+    let first = call_type_var_floor(arg_types, type_args, ctx, subst);
+    let method = specialize_trait_method(
+        trait_signature,
+        method_sig,
+        &bound.trait_args,
+        ctx.alias_names,
+        first,
+    )?;
+    let mut scheme = method.scheme;
+    let variables = method.variables;
+    ctx.reserve_declared_slots(variables.start, variables.len());
+    scheme.qualify_method_types(ctx);
+    ctx.reserve_fresh_types(
+        scheme
+            .params
+            .iter()
+            .chain(std::iter::once(&scheme.ret))
+            .chain(scheme.bounds.iter().flat_map(|bound| &bound.trait_args)),
+    );
+    if !indexing::accepts_index_arguments(
+        trait_name,
+        Some(method_name),
+        arg_types,
+        &scheme.params,
+        ctx,
+    ) {
+        return None;
     }
-    None
+    let mut trial_subst = subst.clone();
+    if !type_args.is_empty() {
+        explicit_type_args::bind_explicit_variables(
+            &scheme,
+            Some(method_name),
+            type_args,
+            ctx,
+            &mut trial_subst,
+            variables.collect(),
+            method_sig.has_receiver,
+        )
+        .ok()?;
+    }
+    resolve(&scheme, trial_subst, first).map(|result| (result, method_sig.mutable_receiver()))
 }
 
 /// Checks whether a trait bound has a visible implementation.
@@ -333,15 +348,13 @@ pub(super) fn trait_bound_candidates(
     }
     let mut candidates = Vec::new();
     for (name, args) in ctx.trait_bound_impl_type_args {
-        if trait_names_match(trait_name, name) {
+        if trait_names_match(trait_name, name, ctx) {
             candidates.extend(args.iter().cloned());
         }
     }
     if include_imported {
-        let canonical = ctx.imported_traits.get(trait_name).map(|item| {
-            crate::terlan_hir::public_type_path(&item.source_module, &item.source_name)
-        });
-        let name = canonical.as_deref().unwrap_or(trait_name);
+        let canonical = trait_identity(trait_name, ctx);
+        let name = canonical.as_str();
         if candidates.is_empty() || name.contains('.') {
             append_interface_conformances(name, ctx, &mut candidates);
         }
@@ -441,8 +454,7 @@ pub(super) fn current_bounds_satisfy_trait_bound(
     ctx: &ExprInferContext<'_>,
 ) -> bool {
     ctx.current_bounds.iter().any(|bound| {
-        let provider = |name| trait_provider_path(name, ctx.current_module, ctx.imported_traits);
-        if (trait_name != bound.trait_name && provider(trait_name) != provider(&bound.trait_name))
+        if !trait_names_match(trait_name, &bound.trait_name, ctx)
             || bound.trait_args.len() != bound_args.len()
         {
             return false;
@@ -457,14 +469,33 @@ pub(super) fn current_bounds_satisfy_trait_bound(
     })
 }
 
-pub(crate) fn trait_names_match(left: &str, right: &str) -> bool {
-    if left == right {
-        return true;
+/// An interface can spell a primary trait as either Module or Module.Module.
+/// Only collapse a member when its provider declares that exact trait. A
+/// separately declared nested module still owns its own primary trait.
+pub(in crate::compiler::typeck) fn trait_identity(
+    name: &str,
+    ctx: &ExprInferContext<'_>,
+) -> String {
+    let path = trait_provider_path(name, ctx.current_module, ctx.imported_traits);
+    if let Some((module, member)) = path.rsplit_once('.') {
+        if module.rsplit('.').next() == Some(member)
+            && ctx
+                .interface_map
+                .get(module)
+                .is_some_and(|provider| provider.traits.contains_key(member))
+            && !ctx
+                .interface_map
+                .get(&path)
+                .is_some_and(|provider| provider.traits.contains_key(member))
+        {
+            return module.to_owned();
+        }
     }
-    if left.contains('.') && right.contains('.') {
-        return false;
-    }
-    left.rsplit('.').next() == right.rsplit('.').next()
+    path
+}
+
+pub(super) fn trait_names_match(left: &str, right: &str, ctx: &ExprInferContext<'_>) -> bool {
+    left == right || trait_identity(left, ctx) == trait_identity(right, ctx)
 }
 
 /// Collects trait implementation argument shapes from resolved methods.

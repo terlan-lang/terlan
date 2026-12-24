@@ -63,7 +63,8 @@ pub(in crate::compiler::native_ir) fn effect_guard_type(
     lift: Option<&str>,
     declared: &CoreType,
 ) -> Option<CoreType> {
-    (lift == Some(EFFECT_CONTAINER) && is_effect(declared)).then(|| effect(CoreType::Bool))
+    (lift.is_some_and(super::super::standard_abi::effect) && is_effect(declared))
+        .then(|| effect(CoreType::Bool))
 }
 
 fn effect(result: CoreType) -> CoreType {
@@ -75,7 +76,7 @@ fn effect(result: CoreType) -> CoreType {
 
 fn is_effect(ty: &CoreType) -> bool {
     match ty {
-        CoreType::Apply { constructor, .. } => constructor == EFFECT_CONTAINER,
+        CoreType::Apply { constructor, .. } => super::super::standard_abi::effect(constructor),
         CoreType::Union(variants) => variants.iter().any(|variant| {
             let CoreType::Tuple(fields) = variant else {
                 return false;

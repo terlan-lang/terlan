@@ -121,7 +121,12 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
                 names.push(alias.to_owned());
             }
             if let Some(identity) = function.trait_method.as_ref().filter(|_| target.mutable) {
-                names.push(format!("{}.{}", identity.dispatch_owner(), identity.method));
+                names.extend(
+                    identity
+                        .dispatch_owners()
+                        .into_iter()
+                        .map(|owner| format!("{owner}.{}", identity.method)),
+                );
                 names.push(function.name.clone());
             }
             for name in names {

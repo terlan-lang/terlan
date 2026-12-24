@@ -24,9 +24,6 @@ pub struct SyntaxExprOutput {
     pub span: EbnfSourceSpan,
     #[serde(default)]
     pub raw: Option<String>,
-    /// Typechecked unary container that lifts a guarded comprehension.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub comprehension_lift: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub type_args: Vec<SyntaxTypeOutput>,
     pub operator: Option<String>,

@@ -457,7 +457,6 @@ pub(super) fn value_to_expr(value: &ConstValue, span: EbnfSourceSpan) -> SyntaxE
         text,
         span,
         raw: None,
-        comprehension_lift: None,
         type_args: Vec::new(),
         operator: None,
         remote: None,

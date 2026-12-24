@@ -82,17 +82,29 @@ pub(super) fn parameters(
         };
         if !ctx.current_bounds.is_empty() {
             let inputs = actual();
-            for name in visible_receiver_trait_names(method, ctx) {
-                if let Some(parameters) = function_inference::bound_method_parameters(
-                    name,
-                    method,
-                    &inputs,
-                    &expr.type_args,
-                    ctx,
-                    subst,
-                ) {
-                    return Some(parameters.into_iter().skip(1).collect());
-                }
+            let visible = visible_receiver_trait_names(method, ctx);
+            let matched = function_inference::unique_bound_method(
+                method,
+                ctx.current_bounds,
+                ctx,
+                subst,
+                |bound| {
+                    if !visible.contains(&bound.trait_name.as_str()) {
+                        return None;
+                    }
+                    function_inference::bound_method_parameters(
+                        bound,
+                        method,
+                        &inputs,
+                        &expr.type_args,
+                        ctx,
+                        subst,
+                    )
+                },
+            )
+            .ok()?;
+            if let Some((_, parameters)) = matched {
+                return Some(parameters.into_iter().skip(1).collect());
             }
         }
         if let Some(call) = dependent_key_call(expr, method, receiver, arguments, ctx, subst) {

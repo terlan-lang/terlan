@@ -18,45 +18,12 @@ pub(super) fn collect(
                 continue;
             };
             let candidate = candidate.into_trait_method(true);
-            // Bracket syntax carries an implicit trait name without an import.
-            // Match the same IndexGet/IndexSet contracts accepted by typechecking.
-            if let Some(short) = identity.trait_name.rsplit('.').next() {
-                if matches!(
-                    (short, identity.method.as_str()),
-                    ("IndexGet", "get_at") | ("IndexSet", "set_at")
-                ) {
-                    groups
-                        .entry((short.to_string(), identity.method.clone(), function.arity))
-                        .or_default()
-                        .push(candidate.clone());
-                }
-            }
-            if !identity.type_args.is_empty() {
+            for owner in identity.dispatch_owners() {
                 groups
-                    .entry((
-                        identity.dispatch_owner(),
-                        identity.method.clone(),
-                        function.arity,
-                    ))
+                    .entry((owner, identity.method.clone(), function.arity))
                     .or_default()
                     .push(candidate.clone());
             }
-            groups
-                .entry((
-                    identity.trait_name.clone(),
-                    identity.method.clone(),
-                    function.arity,
-                ))
-                .or_default()
-                .push(candidate.clone());
-            groups
-                .entry((
-                    crate::terlan_typeck::bound_trait_dispatch_owner(&identity.trait_name),
-                    identity.method.clone(),
-                    function.arity,
-                ))
-                .or_default()
-                .push(candidate);
         }
 
         collect_declaration_site_methods(core, groups);

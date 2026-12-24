@@ -364,6 +364,14 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     if expected == found || control_join::same_struct_layout(&expected, &found) {
         return Some(expected);
     }
+    // A pattern can project a shared slot into the result of a case.
+    // The local fallback may still carry a narrower scalar witness for
+    // the same domain. Use the same join here and inside products.
+    if let Some(shared) =
+        crate::compiler::native_ir::dynamic_return::shared_open_join(&expected, &found)
+    {
+        return Some(shared);
+    }
     if matches!(expected, CoreType::Int | CoreType::IntLiteral(_))
         && matches!(found, CoreType::Int | CoreType::IntLiteral(_))
     {
@@ -397,6 +405,10 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
         return Some(application);
     }
     if let (CoreType::List(left), CoreType::List(right)) = (&expected, &found) {
+        // A whole list has already committed to its element representation.
+        if super::super::dynamic_return::shared_open_join(left, right).is_some() {
+            return None;
+        }
         return merge_control_types((**left).clone(), (**right).clone())
             .map(|element| CoreType::List(Box::new(element)));
     }

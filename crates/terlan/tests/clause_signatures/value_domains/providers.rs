@@ -86,3 +86,67 @@ pub choose[T](value: Envelope[T]): Bool -> {answer}.
         |_| "let input = if { flag -> a; _ -> b };\n    choose(First.pack(input)) and not choose(Second.pack(input))".into(),
     );
 }
+
+fn primary_trait(import: &str) {
+    run_with_modules(
+        &[
+            (
+                "Source",
+                r#"module provider.Source.
+pub trait Source[P, V, E] { (p: P) get(): V. }.
+"#,
+            ),
+            (
+                "Runner",
+                &format!(
+                    r#"module provider.Runner.
+import {import}.
+pub execute[P: Source[V, E], V, E](p: P): V -> p.get().
+"#
+                ),
+            ),
+            (
+                "Stored",
+                r#"module provider.Stored.
+import provider.Source.
+pub struct Stored[T] { item: T }.
+pub constructor Stored[T] { (value: T): Stored[T] -> Stored {item: value} }.
+pub impl Source[T, Bool] for Stored[T] {
+    (p: Stored[T]) get(): T -> p.item.
+}.
+"#,
+            ),
+        ],
+        r#"import provider.Source.
+import provider.Stored.
+import provider.Runner.{execute}.
+struct Local[T] { item: T }.
+impl Source[T, String] for Local[T] {
+    (p: Local[T]) get(): T -> p.item.
+}.
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let stored = execute(Stored(b));
+    let local = execute(Local {{item: chosen}});
+    Domains.scalar{i}(stored) and stored == b and Domains.scalar{i}(local) and local == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn primary_trait_explicit_member_keeps_private_and_public_providers() {
+    primary_trait("provider.Source.Source");
+}
+
+#[test]
+fn primary_trait_grouped_member_keeps_private_and_public_providers() {
+    primary_trait("provider.Source.{Source}");
+}
+
+#[test]
+fn primary_trait_module_import_keeps_private_and_public_providers() {
+    primary_trait("provider.Source");
+}

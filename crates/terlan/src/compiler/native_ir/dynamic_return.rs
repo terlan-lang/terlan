@@ -87,7 +87,7 @@ mod fields;
 pub(super) use fields::{
     boxed_field, carries_values, is_open_field, prepare_field_storage, prepare_mailbox_payload,
     prepare_mailbox_storage, prepare_nested_record_storage, prepare_open_payload,
-    prepare_record_storage, shared_scalar_storage,
+    prepare_record_storage, prepare_tagged_result, prepare_variant_fields, shared_scalar_storage,
 };
 mod numbers;
 pub(super) use application::{
@@ -115,7 +115,17 @@ pub(super) fn inferred_dynamic_return_type(function: &CoreFunction) -> Option<Co
 /// consumes it. Only a proven witness of the declared domain can close an
 /// open result. Separate input slots may have different storage.
 pub(super) fn close_specialized_return(function: &mut CoreFunction) {
-    let Some(storage) = function.core_return_type.as_ref().and_then(scalar_storage) else {
+    // Only the emitted signature fixes the layout. Substitution also runs
+    // while discovering callback outputs and matching trait arguments.
+    let Some(result) = &mut function.core_return_type else {
+        return;
+    };
+    if matches!(result, CoreType::Union(_) | CoreType::Apply { .. }) {
+        prepare_tagged_result(result);
+        function.return_type = result.contract_text();
+        return;
+    }
+    let Some(storage) = scalar_storage(result) else {
         return;
     };
     let [clause] = function.clauses.as_slice() else {

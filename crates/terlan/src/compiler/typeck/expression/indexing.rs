@@ -142,10 +142,32 @@ pub(super) fn accepts_index_arguments(
     ) {
         return true;
     }
-    actual.iter().zip(declared).all(|(arg, param)| {
-        !matches!(arg, Type::Dynamic)
-            || accepts_dispatch_type(arg, &expand_type_aliases(param, ctx.aliases))
-    })
+    actual
+        .iter()
+        .zip(declared)
+        .enumerate()
+        .all(|(position, (arg, param))| {
+            if !matches!(arg, Type::Dynamic) {
+                return true;
+            }
+            let expected = expand_type_aliases(param, ctx.aliases);
+            if accepts_dispatch_type(arg, &expected) {
+                return true;
+            }
+            // A write may store Dynamic when the receiver itself fixes the
+            // element to Dynamic. Never infer that contract from the write.
+            if position != 2 || !matches!(expected, Type::Var(_)) {
+                return false;
+            }
+            let mut owner = HashMap::new();
+            unify(
+                &expand_type_aliases(&declared[0], ctx.aliases),
+                &expand_type_aliases(&actual[0], ctx.aliases),
+                &mut owner,
+            )
+            .is_ok()
+                && accepts_dispatch_type(arg, &apply_subst(&expected, &owner))
+        })
 }
 
 /// Reads and writes share alias handling, bound precedence and ambiguity
@@ -178,51 +200,61 @@ fn infer_index_operation(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    for ((trait_name, method_name), impls) in ctx.trait_method_calls {
-        if method_name != method || trait_name.rsplit('.').next() != Some(contract) {
-            continue;
+    let bound = unique_bound_method(method, ctx.current_bounds, ctx, subst, |bound| {
+        let owner = trait_identity(&bound.trait_name, ctx);
+        if owner.rsplit('.').next() != Some(contract) {
+            return None;
         }
-        if trait_name.contains('.')
-            && ctx.imported_traits.values().any(|imported| {
-                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-                    == *trait_name
-            })
-        {
-            continue;
+        let mut trial = subst.clone();
+        let (ty, _) = infer_bound_method(bound, method, &arg_types, &[], ctx, &mut trial)?;
+        Some((ty, trial))
+    });
+    match bound {
+        Err(message) => {
+            errors.push(spanned_expression_error(expr.span.into(), message));
+            return Type::Dynamic;
         }
+        Ok(Some((_, result))) => selected = Some(result),
+        Ok(None) => {
+            for ((trait_name, method_name), impls) in ctx.trait_method_calls {
+                if method_name != method || trait_name.rsplit('.').next() != Some(contract) {
+                    continue;
+                }
+                if trait_name.contains('.')
+                    && ctx.imported_traits.values().any(|imported| {
+                        crate::terlan_hir::public_type_path(
+                            &imported.source_module,
+                            &imported.source_name,
+                        ) == *trait_name
+                    })
+                {
+                    continue;
+                }
 
-        if let Some(return_type) = infer_trait_method_call_from_current_bounds(
-            trait_name,
-            method_name,
-            &arg_types,
-            ctx,
-            subst,
-        ) {
-            selected = Some((return_type, subst.clone()));
-            break;
-        }
-
-        for impl_candidate in impls {
-            if !trait_method_candidate_matches_call(impl_candidate, &arg_types, ctx, subst) {
-                continue;
+                for impl_candidate in impls {
+                    if !trait_method_candidate_matches_call(impl_candidate, &arg_types, ctx, subst)
+                    {
+                        continue;
+                    }
+                    let mut trial = subst.clone();
+                    let Ok(result) =
+                        impl_candidate.infer_call(trait_name, None, &arg_types, ctx, &mut trial)
+                    else {
+                        continue;
+                    };
+                    if selected.is_some() {
+                        errors.push(spanned_expression_error(
+                            expr.span.into(),
+                            format!(
+                                "ambiguous {contract}.{method} implementation for [{}]",
+                                describe()
+                            ),
+                        ));
+                        return Type::Dynamic;
+                    }
+                    selected = Some((result, trial));
+                }
             }
-            let mut trial = subst.clone();
-            let Ok(result) =
-                impl_candidate.infer_call(trait_name, None, &arg_types, ctx, &mut trial)
-            else {
-                continue;
-            };
-            if selected.is_some() {
-                errors.push(spanned_expression_error(
-                    expr.span.into(),
-                    format!(
-                        "ambiguous {contract}.{method} implementation for [{}]",
-                        describe()
-                    ),
-                ));
-                return Type::Dynamic;
-            }
-            selected = Some((result, trial));
         }
     }
     let Some((result, trial)) = selected else {

@@ -135,6 +135,8 @@ pub(super) mod inline_html;
 
 #[derive(Eq, Hash, PartialEq)]
 enum ResultSite {
+    Lift(usize, usize),
+    Iterator(usize, usize),
     Primitive(usize, usize, CorePrimitiveIntrinsic),
     Representation(usize, usize, String),
 }
@@ -649,6 +651,71 @@ pub(super) fn builtin_index(expr: &SyntaxExprOutput) -> bool {
             calls.builtin_indices.get(&(expr.span.start, expr.span.end)) == Some(&true)
         })
     })
+}
+
+/// Preserve the selected GuardResult container across syntax rewrites.
+/// Guard expressions need not be named calls, and their names do not
+/// identify a unique provider or overload.
+pub(super) fn record_lift(expr: &SyntaxExprOutput, container: Type, ctx: &ExprInferContext<'_>) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(calls) = active {
+            calls.capture_result(
+                ResultSite::Lift(expr.span.start, expr.span.end),
+                container,
+                ctx,
+            );
+        }
+    });
+}
+
+pub(super) fn comprehension_lift(expr: &SyntaxExprOutput) -> Option<String> {
+    ACTIVE.with_borrow(|active| {
+        match active
+            .as_ref()?
+            .results
+            .get(&ResultSite::Lift(expr.span.start, expr.span.end))?
+            .as_ref()?
+        {
+            CoreType::Named(name) => Some(name.clone()),
+            _ => None,
+        }
+    })
+}
+
+/// Retain the checked payload of an implicit Iterable.iterator call.
+pub(super) fn record_iterator(source: &SyntaxExprOutput, item: Type, ctx: &ExprInferContext<'_>) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some(calls) = active {
+            calls.capture_result(
+                ResultSite::Iterator(source.span.start, source.span.end),
+                item,
+                ctx,
+            );
+        }
+    });
+}
+
+pub(super) fn generator_source(source: &SyntaxExprOutput, value: CoreExpr) -> CoreExpr {
+    let item = ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()?
+            .results
+            .get(&ResultSite::Iterator(source.span.start, source.span.end))?
+            .clone()
+    });
+    let Some(item) = item else { return value };
+    CoreExpr::Cast {
+        expr: Box::new(CoreExpr::RemoteCall {
+            module: bound_trait_dispatch_owner("std.collections.Iterable"),
+            function: "iterator".into(),
+            type_args: Vec::new(),
+            args: vec![value],
+        }),
+        target_type: CoreType::Apply {
+            constructor: "std.collections.Iterator.Iterator".into(),
+            args: vec![item],
+        },
+    }
 }
 
 pub(super) fn record_indexed(

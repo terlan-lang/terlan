@@ -2,7 +2,12 @@ use super::*;
 
 /// Distinct checked alternatives can resolve to the same storage type.
 /// Collapse only identical contracts. Mixed numeric values retain their tags.
-pub(super) fn native_union(mut arms: Vec<CoreType>) -> CoreType {
+pub(super) fn native_union(mut arms: Vec<CoreType>, specialized: bool) -> CoreType {
+    // Structural pattern lowering consults constructor layouts before the
+    // final storage pass. Close explicit open fields once dispatch is fixed.
+    if specialized {
+        super::super::super::dynamic_return::prepare_variant_fields(&mut arms);
+    }
     if arms.len() > 1 {
         let mut seen = HashSet::new();
         arms.retain(|arm| seen.insert(arm.clone()));

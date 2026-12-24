@@ -101,7 +101,6 @@ pub(super) fn expression(kind: SyntaxExprKind, text: Option<String>) -> SyntaxEx
         arity: 0,
         span: Default::default(),
         raw: None,
-        comprehension_lift: None,
         type_args: Vec::new(),
         operator: None,
         remote: None,

@@ -50,7 +50,7 @@ pub(super) fn refine_cast_target(
         .cloned()
         .or_else(|| infer_type(base, variables, templates, module));
     let Some(inferred) = result else { return };
-    if super::super::dynamic_return::matches_scalar_storage(target, &inferred) {
+    if super::super::dynamic_return::matches_open_storage(target, &inferred) {
         *target = inferred;
     } else {
         refine_tagged_payload(target, &inferred);
@@ -58,7 +58,7 @@ pub(super) fn refine_cast_target(
 }
 
 /// A typed constructor literal can retain its source-level payload even
-/// after the producing call has acquired a checked scalar representation.
+/// after the producing call has acquired a checked storage representation.
 /// Refine only matching slots and preserve all declaration labels.
 fn refine_tagged_payload(target: &mut CoreType, inferred: &CoreType) {
     use crate::terlan_typeck::CoreTupleTypeElem::{Field, Type};
@@ -86,7 +86,7 @@ fn refine_tagged_payload(target: &mut CoreType, inferred: &CoreType) {
     for (field, item) in fields.iter_mut().zip(items).skip(1) {
         let (Type(expected) | Field { ty: expected, .. }) = field;
         let (Type(actual) | Field { ty: actual, .. }) = item;
-        if super::super::dynamic_return::matches_scalar_storage(expected, actual) {
+        if super::super::dynamic_return::matches_open_storage(expected, actual) {
             *expected = actual.clone();
         }
     }
@@ -97,7 +97,7 @@ fn refine_tagged_payload(target: &mut CoreType, inferred: &CoreType) {
 /// A stored union or another producer of the same tag must prove its own
 /// representation, even when both branches have the same source type.
 fn complete_unused_variants<'a>(bodies: impl Iterator<Item = &'a mut CoreExpr>) {
-    use super::super::dynamic_return::{is_scalar_storage, matches_scalar_storage};
+    use super::super::dynamic_return::{is_open_storage, matches_open_storage};
     use crate::terlan_typeck::CoreTupleTypeElem::Type;
     let mut exits = Vec::new();
     for body in bodies {
@@ -127,7 +127,7 @@ fn complete_unused_variants<'a>(bodies: impl Iterator<Item = &'a mut CoreExpr>) 
                 continue;
             };
             if !matches!(fields.first(), Some(Type(CoreType::AtomLiteral(key))) if key == tag)
-                || !variant.any_type(is_scalar_storage)
+                || !variant.any_type(is_open_storage)
             {
                 continue;
             }
@@ -135,7 +135,7 @@ fn complete_unused_variants<'a>(bodies: impl Iterator<Item = &'a mut CoreExpr>) 
                 arms.len() == variants.len()
                     && (arms[index] == *variant
                         || (other.as_ref() != Some(tag)
-                            && matches_scalar_storage(&arms[index], variant)))
+                            && matches_open_storage(&arms[index], variant)))
             }) {
                 let witness = variant.clone();
                 for (_, arms) in &mut exits {
@@ -432,7 +432,7 @@ pub(super) fn rewrite(
 fn retain_literal_layout(value: &mut CoreExpr, ty: &CoreType) {
     match value {
         CoreExpr::Cast { target_type, .. }
-            if super::super::dynamic_return::matches_scalar_storage(target_type, ty) =>
+            if super::super::dynamic_return::matches_open_storage(target_type, ty) =>
         {
             *target_type = ty.clone();
         }

@@ -22,9 +22,20 @@ fn default_provider_symbol(owner: &str, method: &str) -> String {
     format!("{DEFAULT_PROVIDER}{owner}${method}")
 }
 
+fn default_provider_parts(symbol: &str) -> Option<(&str, &str)> {
+    symbol.strip_prefix(DEFAULT_PROVIDER)?.split_once('$')
+}
+
+pub(in crate::compiler::typeck) fn callable_label(symbol: &str) -> String {
+    match default_provider_parts(symbol) {
+        Some((owner, method)) => format!("default method {owner}.{method}"),
+        None => format!("function {symbol}"),
+    }
+}
+
 /// Only compiler-generated forwarding calls use this reserved namespace.
 pub(crate) fn default_provider_trait<'a>(symbol: &'a str, method: &str) -> Option<&'a str> {
-    let (owner, name) = symbol.strip_prefix(DEFAULT_PROVIDER)?.split_once('$')?;
+    let (owner, name) = default_provider_parts(symbol)?;
     (name == method).then_some(owner)
 }
 

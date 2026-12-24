@@ -416,3 +416,243 @@ pub impl Another for Parcel[T] {
         "{errors}"
     );
 }
+
+// The two providers deliberately disagree. Renaming an import or swapping
+// bound order must never choose a body for an ambiguous method call.
+fn pick_provider(module: &str, returned: &str) -> String {
+    format!(
+        r#"module provider.{module}.
+pub trait Pick[Owner] {{
+    (value: Owner) select[T](other: Owner, _item: T): Owner -> {returned}.
+}}.
+pub forward[P: Pick, T](left: P, right: P, item: T): P -> left.select(right, item).
+"#
+    )
+}
+
+#[test]
+fn bound_dispatch_preserves_same_named_provider_defaults() {
+    run_with_modules(
+        &[
+            ("First", &pick_provider("First", "value")),
+            ("Second", &pick_provider("Second", "other")),
+            (
+                "Both",
+                r#"import provider.First.{Pick as Earlier}.
+import provider.Second.{Pick as Later}.
+module provider.Both.
+pub struct Parcel[V] { side: Bool, item: V }.
+pub pack[V](side: Bool, item: V): Parcel[V] -> Parcel {side: side, item: item}.
+pub impl Earlier for Parcel[V] {}.
+pub impl Later for Parcel[V] {}.
+"#,
+            ),
+        ],
+        r#"import provider.{First, Second}.
+import provider.Both.{Parcel, pack}.
+"#,
+        |i| {
+            format!(
+                r#"let left = pack(false, a);
+    let right = pack(true, b);
+    let x = First.forward(left, right, if {{flag -> a; _ -> b}});
+    let y = Second.forward(left, right, if {{flag -> b; _ -> a}});
+    not x.side and y.side and x.item == a and y.item == b
+        and Domains.scalar{i}(x.item) and Domains.scalar{i}(y.item)"#
+            )
+        },
+    );
+}
+
+#[test]
+fn bound_dispatch_rejects_competing_providers_independently_of_aliases() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    for (name, body) in [("First", "value"), ("Second", "other")] {
+        super::fs::write(
+            root.join(format!("src/provider/{name}.terl")),
+            pick_provider(name, body),
+        )
+        .unwrap();
+    }
+    for (first, second) in [("Earlier", "Later"), ("ZFirst", "ASecond")] {
+        let mut source = format!(
+            r#"import provider.Domains.
+import provider.First.{{Pick as {first}}}.
+import provider.Second.{{Pick as {second}}}.
+import std.core.Unit.
+"#
+        );
+        for i in 0..super::DOMAINS.len() {
+            let bounds = if i % 2 == 0 {
+                format!("{first} + {second}")
+            } else {
+                format!("{second} + {first}")
+            };
+            source.push_str(&format!(
+                "ambiguous{i}[P: {bounds}](left: P, right: P): P -> left.select(right, Domains.left{i}()).\n"
+            ));
+        }
+        super::fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+        let errors = super::run(root, &["check", "Invalid.terls"], false);
+        assert_eq!(
+            errors
+                .matches("ambiguous trait receiver method `select`")
+                .count(),
+            super::DOMAINS.len(),
+            "{errors}"
+        );
+        assert!(
+            errors.contains("provider.First.Pick") && errors.contains("provider.Second.Pick"),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn bound_dispatch_selects_by_argument_across_overlapping_contracts() {
+    super::run_domains(
+        r#"pub trait ByLeft[P] { (value: P) choose[T](item: T, side: Bool): T -> item. }.
+pub trait ByRight[P] { (value: P) choose[T](item: T, side: String): T -> item. }.
+pub type Picker.
+pub impl ByLeft for Picker {}.
+pub impl ByRight for Picker {}.
+select[P: ByLeft + ByRight, T](p: P, a: T, b: T): {T, T} -> {p.choose(a, true), p.choose(b, "ok")}.
+"#,
+        |i| {
+            format!(
+                r#"let {{x, y}} = select(Picker, a, b);
+    Domains.scalar{i}(x) and Domains.scalar{i}(y) and x == a and y == b"#
+            )
+        },
+    );
+}
+
+// A renamed import and the original name designate one conformance.
+#[test]
+fn bound_dispatch_deduplicates_an_aliased_contract() {
+    run_with_modules(
+        &[("First", &pick_provider("First", "value"))],
+        r#"import provider.First.{Pick, Pick as Earlier}.
+pub struct Carrier[T] { item: T }.
+pub impl Pick for Carrier[T] {}.
+choose[P: Pick + Earlier, V](left: P, right: P, value: V): P -> left.select(right, value).
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let left = Carrier {{item: chosen}};
+    let right = Carrier {{item: b}};
+    let result = choose(left, right, chosen);
+    Domains.scalar{i}(result.item) and result.item == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn bound_dispatch_never_uses_the_expected_result_as_a_tiebreaker() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+import std.vm.{Bytes, BitString}.
+pub trait Read[P, V] { (value: P) load(): V. }.
+pub struct Slot[T] { item: T }.
+"#,
+    );
+    for i in 0..super::DOMAINS.len() {
+        let ty = caller_type(i);
+        source.push_str(&format!(
+            "ambiguous{i}[P: Read[Slot[{ty}]] + Read[Slot[List[{ty}]]]](reader: P): {ty} -> reader.load().item.\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors
+            .matches("ambiguous trait receiver method `load`")
+            .count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+    assert!(!errors.contains("found Dynamic"), "{errors}");
+}
+
+#[test]
+fn bound_dispatch_rejects_defaults_that_assume_the_receivers_payload() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut source = String::from(
+        r#"import provider.Domains.
+import std.core.Unit.
+pub struct Slot[T] { item: T }.
+"#,
+    );
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            "pub trait Wrong{i}[Owner] {{ (_value: Owner) renew(): Owner -> Slot {{item: Domains.left{i}()}}. }}.\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert!(!errors.contains("$trait_default$"), "{errors}");
+    for i in 0..super::DOMAINS.len() {
+        assert!(
+            errors.contains(&format!("default method Wrong{i}.renew")),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn bound_dispatch_cannot_borrow_a_same_named_providers_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    for (name, body) in [("First", "value"), ("Second", "other")] {
+        super::fs::write(
+            root.join(format!("src/provider/{name}.terl")),
+            pick_provider(name, body),
+        )
+        .unwrap();
+    }
+    super::fs::write(
+        root.join("src/provider/One.terl"),
+        r#"import provider.First.{Pick}.
+module provider.One.
+pub struct Parcel[V] { item: V }.
+pub pack[V](item: V): Parcel[V] -> Parcel { item: item }.
+pub impl Pick for Parcel[V] {}.
+"#,
+    )
+    .unwrap();
+    let mut source = String::from(
+        r#"import provider.Domains.
+import provider.First.{Pick}.
+import provider.Second.{forward}.
+import provider.One.{Parcel, pack}.
+import std.core.Unit.
+"#,
+    );
+    for i in 0..super::DOMAINS.len() {
+        source.push_str(&format!(
+            "wrong{i}(): Bool -> let value = Domains.left{i}(); let parcel = pack(value); let _bad = forward(parcel, parcel, value); true.\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), source + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors
+            .matches("expected trait bound `provider.Second.Pick")
+            .count(),
+        super::DOMAINS.len(),
+        "{errors}"
+    );
+}

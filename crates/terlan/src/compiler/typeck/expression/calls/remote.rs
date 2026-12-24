@@ -28,13 +28,12 @@ pub(super) fn infer_syntax_remote_call(
         type_args,
         ..
     } = arguments;
-    let (trait_remote_name, explicit_trait_type_arg) =
-        split_explicit_trait_call_target(module_name, ctx);
+    let trait_remote_name = remote_head(module_name);
     let resolved_module_name = ctx
         .module_aliases
-        .get(&trait_remote_name)
+        .get(trait_remote_name)
         .map(String::as_str)
-        .unwrap_or(trait_remote_name.as_str());
+        .unwrap_or(trait_remote_name);
     if let Err(message) =
         require_explicit_process_value_type(resolved_module_name, function_name, type_args)
     {
@@ -68,168 +67,6 @@ pub(super) fn infer_syntax_remote_call(
         ));
         return Type::Dynamic;
     }
-    if let Some(impls) = ctx.trait_method_calls.get(&trait_key) {
-        let mut inheritance_cache = HashMap::new();
-        let is_receiver_method = collect_trait_methods_with_inheritance(
-            ctx.trait_signatures,
-            resolved_module_name,
-            &mut inheritance_cache,
-            &mut HashSet::new(),
-        )
-        .and_then(|methods| methods.get(function_name).cloned())
-        .is_some_and(|method| method.has_receiver);
-        if is_receiver_method {
-            errors.push(format!(
-                "trait receiver method `{}.{}` must be called with receiver syntax",
-                resolved_module_name, function_name
-            ));
-            return Type::Dynamic;
-        }
-        let lookup_arg_types = arg_types
-            .iter()
-            .map(|arg| apply_subst(arg, subst))
-            .collect::<Vec<_>>();
-        if explicit_trait_type_arg.is_none() {
-            if let Some(ty) = infer_trait_method_call_from_current_bounds(
-                resolved_module_name,
-                function_name,
-                &lookup_arg_types,
-                ctx,
-                subst,
-            ) {
-                return ty;
-            }
-        }
-        let dispatch_arg_types = lookup_arg_types
-            .iter()
-            .map(|arg| qualify_imported_named_heads(arg, ctx))
-            .collect::<Vec<_>>();
-        let cached_lookup_arg_types =
-            canonicalize_trait_lookup_types(dispatch_arg_types.as_slice());
-        let lookup_key = TraitMethodLookupKey {
-            trait_name: resolved_module_name.to_string(),
-            method_name: function_name.to_string(),
-            explicit_target: explicit_trait_type_arg.clone(),
-            arg_types: cached_lookup_arg_types,
-        };
-        let lookup_result = {
-            let cache = ctx.trait_lookup_cache.borrow();
-            if let Some(cached) = cache.method_calls.get(&lookup_key).copied() {
-                Some(cached)
-            } else {
-                drop(cache);
-                let mut matching = None::<usize>;
-                let mut matches = 0usize;
-                for (index, impl_candidate) in impls.iter().enumerate() {
-                    let candidate_subst: HashMap<TypeVarId, Type> = HashMap::new();
-                    let explicit_matches =
-                        explicit_trait_type_arg.as_ref().is_none_or(|expected| {
-                            trait_candidate_matches_explicit_type_arg(
-                                impl_candidate,
-                                expected,
-                                ctx,
-                                &candidate_subst,
-                            )
-                        });
-                    if !explicit_matches {
-                        continue;
-                    }
-                    let candidate_matches = trait_method_candidate_matches_call(
-                        impl_candidate,
-                        &dispatch_arg_types,
-                        ctx,
-                        &candidate_subst,
-                    );
-                    if !candidate_matches {
-                        continue;
-                    }
-                    let mut trial_subst = subst.clone();
-                    let infer_result = impl_candidate.infer_call(
-                        resolved_module_name,
-                        None,
-                        &dispatch_arg_types,
-                        ctx,
-                        &mut trial_subst,
-                    );
-                    if infer_result.is_ok() {
-                        matches += 1;
-                        if matching.is_none() {
-                            matching = Some(index);
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                let resolved = match matching {
-                    None => TraitMethodLookupResult::NoMatch,
-                    Some(index) if matches == 1 => TraitMethodLookupResult::Single(index),
-                    Some(_) => TraitMethodLookupResult::Ambiguous,
-                };
-                ctx.trait_lookup_cache
-                    .borrow_mut()
-                    .method_calls
-                    .insert(lookup_key, resolved);
-                Some(resolved)
-            }
-        };
-
-        let provided_args = arg_types
-            .iter()
-            .map(pretty_type)
-            .collect::<Vec<_>>()
-            .join(", ");
-        match lookup_result {
-            Some(TraitMethodLookupResult::Single(index)) => {
-                let mut inferred_subst = subst.clone();
-                let mut success = None::<(Type, HashMap<TypeVarId, Type>)>;
-                if let Some(impl_candidate) = impls.get(index) {
-                    if let Ok(ty) = impl_candidate.infer_call(
-                        resolved_module_name,
-                        None,
-                        &dispatch_arg_types,
-                        ctx,
-                        &mut inferred_subst,
-                    ) {
-                        success = Some((ty, inferred_subst));
-                    }
-                }
-                if let Some((ty, inferred_subst)) = success {
-                    *subst = inferred_subst;
-                    return ty;
-                }
-                errors.push(format!(
-                    "at `{}.{}` call site: no impl for trait method {}.{} with provided arguments [{}]",
-                    resolved_module_name, function_name, resolved_module_name, function_name, provided_args
-                ));
-                return Type::Dynamic;
-            }
-            Some(TraitMethodLookupResult::Ambiguous) => {
-                errors.push(format!(
-                    "at `{}.{}` call site: ambiguous trait method {}.{}",
-                    resolved_module_name, function_name, resolved_module_name, function_name
-                ));
-                return Type::Dynamic;
-            }
-            _ => {
-                if let Some(ty) = infer_trait_method_call_from_current_bounds(
-                    resolved_module_name,
-                    function_name,
-                    &lookup_arg_types,
-                    ctx,
-                    subst,
-                ) {
-                    return ty;
-                }
-                errors.push(format!(
-                    "at `{}.{}` call site: no impl for trait method {}.{} with provided arguments [{}]",
-                    resolved_module_name, function_name, resolved_module_name, function_name, provided_args
-                ));
-                return Type::Dynamic;
-            }
-        }
-    }
-
     if let Some(interface) = ctx.interface_map.get(resolved_module_name) {
         if let Some(selected) = direct::select(
             Some(resolved_module_name),
@@ -667,115 +504,18 @@ pub(crate) fn trait_method_candidate_matches_call(
     unify(&owner_qualified, &arg_qualified, &mut qualified_subst).is_ok()
 }
 
-/// Splits a possible explicit trait call target.
-///
-/// Inputs:
-/// - `remote`: source remote qualifier such as `Functor[Option]` or `Module`.
-/// - `ctx`: active expression inference context with visible type aliases.
-///
-/// Output:
-/// - Remote head name and optional parsed explicit trait implementation type.
-///
-/// Transformation:
-/// - Recognizes the closed `Trait[Type]` form used for explicit trait dispatch,
-///   parses the first type argument through the normal type parser, and leaves
-///   all ordinary remote qualifiers unchanged.
-fn split_explicit_trait_call_target(
-    remote: &str,
-    ctx: &ExprInferContext<'_>,
-) -> (String, Option<Type>) {
-    let Some((head, raw_args)) = remote.split_once('[') else {
-        return (remote.to_string(), None);
+/// Keep obsolete qualified trait calls on the receiver-only diagnostic path.
+fn remote_head(remote: &str) -> &str {
+    let Some((head, raw)) = remote.split_once('[') else {
+        return remote;
     };
-    let Some(raw_arg) = raw_args.strip_suffix(']') else {
-        return (remote.to_string(), None);
+    let Some(arg) = raw.strip_suffix(']') else {
+        return remote;
     };
-    let head = head.trim();
-    let raw_arg = raw_arg.trim();
-    if head.is_empty() || raw_arg.is_empty() || raw_arg.contains(',') {
-        return (remote.to_string(), None);
+    if head.trim().is_empty() || arg.trim().is_empty() || arg.contains(',') {
+        return remote;
     }
-
-    let mut vars = HashMap::new();
-    let mut next_var = 0usize;
-    let mut alias_names = ctx.aliases.keys().cloned().collect::<HashSet<_>>();
-    alias_names.extend(ctx.imported_type_names.keys().cloned());
-    let parsed = parse_type_expr(raw_arg, &alias_names, &mut vars, &mut next_var);
-    (head.to_string(), parsed)
-}
-
-/// Checks one trait candidate against an explicit implementation type target.
-///
-/// Inputs:
-/// - `candidate`: resolved trait method candidate.
-/// - `expected`: explicit type argument from `Trait[Type].method(...)`.
-/// - `ctx` and `subst`: active type aliases and substitutions.
-///
-/// Output:
-/// - `true` when the candidate's implementation owner matches `expected`.
-///
-/// Transformation:
-/// - Applies current substitutions, tries direct unification, and then retries
-///   after transparent alias expansion so imported aliases such as `Option`
-///   match their provider-qualified implementation type.
-fn trait_candidate_matches_explicit_type_arg(
-    candidate: &ResolvedTraitMethod,
-    expected: &Type,
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-) -> bool {
-    let Some(owner_type) = candidate.owner_type() else {
-        return false;
-    };
-    let owner = apply_subst(owner_type, subst);
-    let expected = apply_subst(expected, subst);
-
-    let mut direct_subst = subst.clone();
-    if unify(&owner, &expected, &mut direct_subst).is_ok() {
-        return true;
-    }
-    if named_type_heads_match(&owner, &expected) {
-        return true;
-    }
-
-    let owner_expanded = expand_type_aliases(&owner, ctx.aliases);
-    let expected_expanded = expand_type_aliases(&expected, ctx.aliases);
-    let mut expanded_subst = subst.clone();
-    if unify(&owner_expanded, &expected_expanded, &mut expanded_subst).is_ok() {
-        return true;
-    }
-
-    let owner_qualified = qualify_imported_named_heads(&owner, ctx);
-    let expected_qualified = qualify_imported_named_heads(&expected, ctx);
-    let mut qualified_subst = subst.clone();
-    unify(&owner_qualified, &expected_qualified, &mut qualified_subst).is_ok()
-}
-
-/// Checks whether two named type heads represent the same source type name.
-///
-/// Inputs:
-/// - `left` and `right`: candidate implementation and explicit target types.
-///
-/// Output:
-/// - `true` when both are named types with the same final type constructor
-///   segment.
-///
-/// Transformation:
-/// - Ignores module qualification for explicit trait target matching so a
-///   consumer import like `Option` can target a provider conformance recorded
-///   as `std.core.Option.Option`.
-fn named_type_heads_match(left: &Type, right: &Type) -> bool {
-    match (left, right) {
-        (
-            Type::Named {
-                name: left_name, ..
-            },
-            Type::Named {
-                name: right_name, ..
-            },
-        ) => left_name == right_name,
-        _ => false,
-    }
+    head.trim()
 }
 
 /// Resolve imported and local identities before comparing call arguments.

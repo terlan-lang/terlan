@@ -37,23 +37,11 @@ pub(super) fn accepts_conditional_unknown_argument(
         && record_payload::raw_value(&structural_evidence_type(actual, ctx, subst), ctx)
 }
 
-/// Cache for repeated trait lookup work during expression inference.
-///
-/// Inputs:
-/// - Trait bound checks and method lookup requests encountered while checking
-///   one module.
-///
-/// Output:
-/// - Memoized lookup results reused by expression inference.
-///
-/// Transformation:
-/// - Avoids recomputing trait conformance and method dispatch searches while
-///   keeping cache scope local to one typecheck pass.
+/// Conformance and candidate caches scoped to one typecheck pass.
 #[derive(Debug, Default)]
 pub(crate) struct TraitLookupCache {
     bound_checks: HashMap<TraitBoundLookupKey, bool>,
     candidates: HashMap<(String, bool), BoundCandidates>,
-    pub(crate) method_calls: HashMap<TraitMethodLookupKey, TraitMethodLookupResult>,
 }
 
 /// Cache key for a trait bound conformance lookup.
@@ -71,43 +59,6 @@ pub(crate) struct TraitLookupCache {
 struct TraitBoundLookupKey {
     trait_name: String,
     bound_args: Vec<Type>,
-}
-
-/// Cache key for a trait method dispatch lookup.
-///
-/// Inputs:
-/// - Trait name, method name, explicit implementation target, and call argument types.
-///
-/// Output:
-/// - Hashable key for trait method call lookup results.
-///
-/// Transformation:
-/// - Records the full method dispatch request so repeated calls can reuse the
-///   previous ambiguity/single-candidate result.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct TraitMethodLookupKey {
-    pub(crate) trait_name: String,
-    pub(crate) method_name: String,
-    pub(crate) explicit_target: Option<Type>,
-    pub(crate) arg_types: Vec<Type>,
-}
-
-/// Cached trait method lookup result.
-///
-/// Inputs:
-/// - Candidate trait methods and call argument types.
-///
-/// Output:
-/// - No match, ambiguous match, or a single selected candidate index.
-///
-/// Transformation:
-/// - Stores dispatch outcome without keeping borrowed candidate data in the
-///   cache.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TraitMethodLookupResult {
-    NoMatch,
-    Ambiguous,
-    Single(usize),
 }
 
 /// Finds a transparent alias name for a concrete type.

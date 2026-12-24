@@ -38,7 +38,12 @@ pub(crate) fn infer_syntax_list_comprehension(
         }
         let before = errors.len();
         let source_type = infer_syntax_expr(source, &item_locals, ctx, &mut item_subst, errors);
-        let element_type = comprehension_element_type(&source_type, ctx, errors);
+        let element_type = comprehension_element_type(
+            source,
+            &apply_subst(&source_type, &item_subst),
+            ctx,
+            errors,
+        );
         let element_type = binding_input(
             element_type,
             errors.len() > before,
@@ -102,11 +107,11 @@ pub(crate) fn infer_syntax_list_comprehension(
             }
         }
     }
-    let item_type = expr
-        .children
-        .first()
-        .map(|item| infer_syntax_expr(item, &item_locals, ctx, &mut item_subst, errors))
-        .unwrap_or(Type::Dynamic);
+    let Some(item) = expr.children.first() else {
+        errors.push("list comprehension requires a yielded value".into());
+        return Type::Dynamic;
+    };
+    let item_type = infer_syntax_expr(item, &item_locals, ctx, &mut item_subst, errors);
 
     super::super::super::binding_type_observations::record(
         &expr.patterns,
@@ -114,17 +119,18 @@ pub(crate) fn infer_syntax_list_comprehension(
         &item_subst,
     );
     let list_type = Type::List(Box::new(apply_subst(&item_type, &item_subst)));
-    match lift_constructor {
-        Some(constructor) => apply_comprehension_lift_constructor(&constructor, list_type)
-            .unwrap_or_else(|| {
-                errors.push(format!(
-                    "list comprehension GuardResult declares unregistered lift container `{}`",
-                    pretty_type(&constructor)
-                ));
-                Type::Dynamic
-            }),
-        None => list_type,
-    }
+    let Some(constructor) = lift_constructor else {
+        return list_type;
+    };
+    let Some(result) = apply_comprehension_lift_constructor(&constructor, list_type) else {
+        errors.push(format!(
+            "list comprehension GuardResult declares unregistered lift container `{}`",
+            pretty_type(&constructor)
+        ));
+        return Type::Dynamic;
+    };
+    crate::terlan_typeck::checked_receiver_calls::record_lift(expr, constructor, ctx);
+    result
 }
 
 /// Resolves the unique `GuardResult[Result, Container]` implementation.
@@ -132,39 +138,24 @@ fn comprehension_guard_lift_constructor(
     guard_type: &Type,
     ctx: &ExprInferContext<'_>,
 ) -> Result<Type, String> {
-    let Some(candidates) = ctx.trait_bound_impl_type_args.get("GuardResult") else {
-        return Err(format!(
-            "list comprehension filter type `{}` does not implement GuardResult",
-            pretty_type(guard_type)
-        ));
-    };
     let mut matches = Vec::new();
-    for args in candidates {
-        let [result, container] = args.as_slice() else {
+    for (name, candidates) in ctx.trait_bound_impl_type_args {
+        let owner = trait_identity(name, ctx);
+        if owner.rsplit('.').next() != Some("GuardResult") {
             continue;
-        };
-        let mut candidate_subst = HashMap::new();
-        let direct_match = unify(result, guard_type, &mut candidate_subst).is_ok();
-        let expanded_match = if direct_match {
-            false
-        } else {
-            candidate_subst.clear();
-            unify(
-                &expand_type_aliases(result, ctx.aliases),
-                &expand_type_aliases(guard_type, ctx.aliases),
-                &mut candidate_subst,
-            )
-            .is_ok()
-        };
-        if direct_match || expanded_match {
-            let container = apply_subst(container, &candidate_subst);
-            if !matches.contains(&container) {
-                matches.push(container);
+        }
+        for args in candidates {
+            let Some((container, _)) = project_item(args, guard_type, ctx) else {
+                continue;
+            };
+            let candidate = (owner.clone(), container);
+            if !matches.contains(&candidate) {
+                matches.push(candidate);
             }
         }
     }
     match matches.as_slice() {
-        [container] => Ok(container.clone()),
+        [(_, container)] => Ok(container.clone()),
         [] => Err(format!(
             "list comprehension filter type `{}` does not implement GuardResult",
             pretty_type(guard_type)
@@ -386,6 +377,7 @@ pub(super) fn clause_references_later_binding(
 
 /// Resolves the item type yielded by one list-comprehension source.
 fn comprehension_element_type(
+    source: &SyntaxExprOutput,
     source_type: &Type,
     ctx: &ExprInferContext,
     errors: &mut Vec<String>,
@@ -394,74 +386,123 @@ fn comprehension_element_type(
     if let Some(element) = crate::compiler::typeck::type_system::portable_list_element(&expanded) {
         return element.clone();
     }
-    match expanded {
-        Type::Named { module, name, args }
-            if module.as_deref() == Some("std.range.Range")
-                && name == "Range"
-                && args.is_empty() =>
-        {
-            Type::Int
-        }
-        Type::Dynamic | Type::Term => Type::Dynamic,
-        other => infer_iterable_comprehension_element_type(&other, ctx).unwrap_or_else(|| {
-            errors.push(format!(
-                "list comprehension source must be List or Iterable, found {}",
-                pretty_type(&other)
-            ));
-            Type::Dynamic
-        }),
+    if matches!(&expanded, Type::Named {module: Some(module),name,args}
+        if module == "std.range.Range" && name == "Range" && args.is_empty())
+    {
+        return Type::Int;
     }
+    let reject = |errors: &mut Vec<String>, message: String| {
+        errors.push(spanned_expression_error(source.span.into(), message));
+        Type::Dynamic
+    };
+    let result = iterable_item(&expanded, ctx);
+    let (owner, item) = match result {
+        Ok(Some(found)) => found,
+        Err(message) => return reject(errors, message),
+        Ok(None) => {
+            return reject(
+                errors,
+                format!(
+                    "list comprehension source must be List or Iterable, found {}",
+                    pretty_type(&expanded)
+                ),
+            )
+        }
+    };
+    // A generic source has no collection opcode yet. Lower its declared
+    // iterator through the same trait dispatch as an explicit receiver.
+    let builtin = matches!(&expanded, Type::Named {module,name,..}
+        if matches!((module.as_deref(), name.as_str()),
+            (None | Some("std.collections" | "std.collections.Set"), "Set")
+            | (None | Some("std.collections" | "std.collections.Map"), "Map")));
+    if !builtin && owner == "std.collections.Iterable" {
+        crate::terlan_typeck::checked_receiver_calls::record_iterator(source, item.clone(), ctx);
+    }
+    item
 }
 
-/// Infers the element type produced by an iterable comprehension source.
-///
-/// Inputs:
-/// - `source_type`: inferred source collection type.
-/// - `ctx`, `subst`, and `errors`: active inference state.
-///
-/// Output:
-/// - Element type yielded by the source.
-///
-/// Transformation:
-/// - Handles built-in list-like sources and delegates target-neutral sources to
-///   visible `Iterable`/`Iterator` trait information.
-fn infer_iterable_comprehension_element_type(
-    source_type: &Type,
-    ctx: &ExprInferContext,
-) -> Option<Type> {
-    let source_type = expand_type_aliases(source_type, ctx.aliases);
-
-    if let Some(impl_args_by_type) = ctx.trait_bound_impl_type_args.get("Iterable") {
-        for impl_args in impl_args_by_type {
-            if impl_args.len() < 2 {
-                continue;
-            }
-
-            let collection_arg = expand_type_aliases(&impl_args[0], ctx.aliases);
-            let item_arg = expand_type_aliases(&impl_args[1], ctx.aliases);
-            let mut local_subst = HashMap::new();
-
-            if unify(&collection_arg, &source_type, &mut local_subst).is_ok() {
-                return Some(apply_subst(&item_arg, &local_subst));
-            }
-        }
+/// A bound belongs to its exact receiver. Implementation binders instead
+/// belong to the provider and must be fresh before matching its owner.
+fn iterable_item(source: &Type, ctx: &ExprInferContext) -> Result<Option<(String, Type)>, String> {
+    let selected = unique_bound_method(
+        "iterator",
+        ctx.current_bounds,
+        ctx,
+        &HashMap::new(),
+        |bound| {
+            let owner = trait_identity(&bound.trait_name, ctx);
+            let [receiver, item] = bound.trait_args.as_slice() else {
+                return None;
+            };
+            (owner.rsplit('.').next() == Some("Iterable")
+                && expand_type_aliases(receiver, ctx.aliases) == *source)
+                .then(|| (owner, item.clone()))
+        },
+    )?;
+    if let Some((_, result)) = selected {
+        return Ok(Some(result));
     }
-
-    for bound in ctx.current_bounds.iter() {
-        if bound.trait_name != "Iterable" || bound.trait_args.len() < 2 {
+    if matches!(source, Type::Var(_) | Type::Dynamic | Type::Term) {
+        return Ok(None);
+    }
+    let mut matched = None;
+    for (name, candidates) in ctx.trait_bound_impl_type_args {
+        let owner = trait_identity(name, ctx);
+        if owner.rsplit('.').next() != Some("Iterable") {
             continue;
         }
-
-        let collection_arg = expand_type_aliases(&bound.trait_args[0], ctx.aliases);
-        let item_arg = expand_type_aliases(&bound.trait_args[1], ctx.aliases);
-        let mut local_subst = HashMap::new();
-
-        if unify(&collection_arg, &source_type, &mut local_subst).is_ok() {
-            return Some(apply_subst(&item_arg, &local_subst));
+        for args in candidates {
+            let Some((item, matched_source)) = project_item(args, source, ctx) else {
+                continue;
+            };
+            // Iteration must follow from the source itself. Never infer a
+            // collection type merely because it has an iterator.
+            if matched_source != *source {
+                continue;
+            }
+            let candidate = (owner.clone(), item);
+            if matched.as_ref().is_some_and(|prior| prior != &candidate) {
+                return Err(format!(
+                    "ambiguous Iterable.iterator implementation for {}",
+                    pretty_type(source)
+                ));
+            }
+            matched = Some(candidate);
         }
     }
+    Ok(matched)
+}
 
-    None
+/// Match a fresh provider without narrowing declared parameters. A guard
+/// may constrain a fresh result (for example the output of Effect.fail),
+/// while an iterator must additionally preserve its entire input type.
+fn project_item(args: &[Type], source: &Type, ctx: &ExprInferContext) -> Option<(Type, Type)> {
+    let [receiver, item] = args else {
+        return None;
+    };
+    let first = ctx.fresh_start(next_function_type_var(
+        std::slice::from_ref(source),
+        &HashMap::new(),
+    ));
+    let mut next = first;
+    let mut remap = HashMap::new();
+    let receiver = remap_type_var_id(receiver, &mut next, &mut remap);
+    let item = remap_type_var_id(item, &mut next, &mut remap);
+    let mut subst = HashMap::new();
+    if unify(&receiver, source, &mut subst).is_err() {
+        subst.clear();
+        unify(
+            &expand_type_aliases(&receiver, ctx.aliases),
+            &expand_type_aliases(source, ctx.aliases),
+            &mut subst,
+        )
+        .ok()?;
+    }
+    check_parameter_independence(ctx.rigid_type_parameters, &subst).ok()?;
+    let item = apply_subst(&item, &subst);
+    max_type_var(&item)
+        .is_none_or(|id| id < first)
+        .then(|| (item, apply_subst(source, &subst)))
 }
 
 /// Infers a syntax-output let expression.

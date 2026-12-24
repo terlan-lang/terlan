@@ -273,12 +273,18 @@ pub(super) fn infer_syntax_field_access(
         return module_member;
     }
 
+    let before = errors.len();
     let receiver = expr
         .children
         .first()
         .map(|value| apply_subst(&infer_syntax_expr(value, locals, ctx, subst, errors), subst))
         .unwrap_or(Type::Dynamic);
     let field = expr.text.as_deref().unwrap_or_default();
+    // A failed call has already diagnosed the receiver. Its recovery value
+    // provides no evidence for a second field lookup.
+    if errors.len() > before && matches!(receiver, Type::Dynamic) {
+        return Type::Dynamic;
+    }
     if let Some(evidence) = structural_implication_field_type(&receiver, field, ctx, subst) {
         return evidence.unwrap_or_else(|message| {
             errors.push(message);

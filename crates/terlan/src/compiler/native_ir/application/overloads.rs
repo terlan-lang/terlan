@@ -227,7 +227,7 @@ fn bind_local_pattern(
         scope.remove(name);
     });
     if let Some(ty) = ty {
-        bind_pattern_types_with_projection(pattern, ty, scope, &|value| {
+        bind_pattern_types_with_projection(pattern, ty, scope, module, &|value| {
             type_scoring::pattern_representation(value, module, aliases)
         });
     }

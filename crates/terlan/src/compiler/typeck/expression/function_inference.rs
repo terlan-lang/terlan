@@ -10,13 +10,12 @@ pub(crate) use explicit_type_args::bind_explicit_call_type_args;
 pub(super) use explicit_type_args::{parse_explicit_call_type_arg, parse_explicit_type};
 pub(crate) use trait_bounds::{
     alias_name_for_type, canonicalize_trait_lookup_types, check_function_bounds,
-    check_function_call_bounds, collect_trait_bound_impl_type_args,
-    infer_trait_method_call_from_current_bounds, is_key_argument, refine_call_local_trait_bounds,
-    structural_implication_field_type, TraitLookupCache,
+    check_function_call_bounds, collect_trait_bound_impl_type_args, is_key_argument,
+    refine_call_local_trait_bounds, structural_implication_field_type, TraitLookupCache,
 };
 pub(super) use trait_bounds::{
-    bound_method_parameters, check_owner_evidence, infer_bound_method, TraitMethodLookupKey,
-    TraitMethodLookupResult,
+    bound_method_parameters, check_owner_evidence, infer_bound_method, remap_type_var_id,
+    trait_identity, unique_bound_method,
 };
 
 /// Infers a function call while checking generic trait bounds.

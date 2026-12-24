@@ -1,6 +1,10 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
-import std.vm.Task.{Task, TaskCommand, TaskReply}.
-import std.vm.{Message, Process, Task}.
+import std.vm.Process.{PeerDown}.
+import std.vm.Supervisor.{OneForOne, Supervisor}.
+import std.vm.Task.{Claim, Running, Task, TaskCommand, TaskReply}.
+import std.vm.{Message, Process, Task, Timeout}.
 
 module std.vm.TaskTest.
 
@@ -85,3 +89,37 @@ pub managed_replies_can_be_awaited_out_of_order(): Bool ->
     _ <- owner.send(Message.wrap[TaskReply[String]](TaskReply(1, "late")));
     let first = Task.await_reply[String](1, "");
     assert_equal("second", second) and assert_equal("first", first).
+
+pub spawn_43(): Unit ->
+    Task.complete[String]("ready").
+
+pub spawn_44(): Unit ->
+    let _parked = Process.receive[Unit]();
+    Task.complete[String]("unreachable").
+
+@test
+pub running_task_delivers_a_managed_result(): Bool ->
+    let root = Supervisor(43, OneForOne, 4, 100);
+    let entry = Process.entry[Claim[String]](43);
+    when {
+        Ok(task) <- Task.start(root, 1, entry);
+        Some(timeout) <- Timeout.milliseconds(5_000);
+        Ok(value) <- task.result_within(timeout)
+    } else {
+        _ -> false
+    };
+    assert_equal("ready", value).
+
+@test
+pub cancelled_task_reports_the_child_exit(): Bool ->
+    let root = Supervisor(44, OneForOne, 4, 100);
+    let entry = Process.entry[Claim[String]](44);
+    when {
+        Ok(task) <- Task.start(root, 1, entry);
+        Ok(_) <- task.cancel();
+        Some(timeout) <- Timeout.milliseconds(5_000);
+        Err(PeerDown) <- task.result_within(timeout)
+    } else {
+        _ -> false
+    };
+    true.

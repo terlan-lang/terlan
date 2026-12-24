@@ -523,3 +523,45 @@ extract[T](value: Unit[T]): T -> case value {Unit(n) -> n}.
         super::run(root, &[mode, "Shadow.terls"], true);
     }
 }
+
+#[test]
+fn nested_join_callback_inputs_in_reverse_match_order() {
+    joined("let opt = if {flag -> Some(a); _ -> None}; let mapped = map_option(opt, (v) -> v); let answer = case mapped {None -> b; Some(v) -> v}");
+}
+
+#[test]
+fn nested_join_success_callback_inputs_after_yield_in_reverse_order() {
+    joined("let res = if {flag -> Ok(a); _ -> Err(false)}; let mapped = map_success(res, (v) -> v); let _pause = Process.yield_now(); let answer = case mapped {None -> b; Some(v) -> v}");
+}
+
+#[test]
+fn declared_tags_preserve_payloads_when_constructor_names_differ() {
+    declared_tag("Delivered");
+}
+
+#[test]
+fn declared_tags_preserve_payloads_when_shadowing_standard_constructors() {
+    declared_tag("Ok");
+}
+
+fn declared_tag(constructor: &str) {
+    super::run_domains(
+        &r#"pub type Delivered[T] = {Atom["received"], value: T}.
+pub type Empty = Atom["empty"].
+pub type Response[T] = Delivered[T] | Empty.
+read[T](ready: Bool, item: T): Response[T] ->
+    if { ready -> Delivered(item); _ -> Empty }.
+"#
+        .replace("Delivered", constructor),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    when {{
+        Empty <- read(false, chosen);
+        {constructor}(value) <- read(true, chosen)
+    }} else {{ _ -> false }};
+    Domains.scalar{i}(value) and value == chosen"#
+            )
+        },
+    );
+}

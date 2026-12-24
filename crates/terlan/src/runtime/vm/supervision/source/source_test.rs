@@ -292,3 +292,88 @@ fn source_errors_preserve_configuration_and_lifecycle_categories() {
 
 #[path = "typed_test.rs"]
 mod typed;
+
+#[test]
+fn temporary_children_release_timers_and_monitors_on_every_exit_path() {
+    enum Finish {
+        Return,
+        Fail,
+        Cancel,
+        ParentExit,
+    }
+    for finish in [
+        Finish::Return,
+        Finish::Fail,
+        Finish::Cancel,
+        Finish::ParentExit,
+    ] {
+        let mut runtime = crate::runtime::vm::actor::VmActorRuntime::default();
+        let source = VmProcessSource::new("fixture.Worker", "spawn_7", 0);
+        let owner = runtime.spawn_root(source.clone());
+        let observer = runtime.spawn_root(source.clone());
+        let policy = policy("one_for_one", 4, 100);
+        let mut declaration = spec(1, 0, 0);
+        let ReplValue::Tuple(fields) = &mut declaration.value else {
+            unreachable!()
+        };
+        fields[3] = ReplValue::Atom("temporary".into());
+        let child = runtime
+            .start_supervised_child(owner, &policy, &declaration, None, source)
+            .unwrap();
+        assert_eq!(runtime.take_supervised_start().unwrap().unwrap().pid, child);
+        let watch = runtime.monitor_actor(observer, child).unwrap();
+        runtime.monitor_actor(owner, child).unwrap();
+        runtime
+            .send_after(child, observer, ReplValue::Int(7), 0, 5)
+            .unwrap();
+        let unrelated = runtime
+            .send_after(observer, observer, ReplValue::Int(8), 0, 9)
+            .unwrap();
+        assert_eq!(runtime.timer_snapshots().len(), 2);
+        assert_eq!(
+            runtime.failure_snapshot(child).unwrap().monitored_by.len(),
+            2
+        );
+        match finish {
+            Finish::Return => {
+                runtime.exit_actor(child, VmExitReason::Normal).unwrap();
+            }
+            Finish::Fail => {
+                runtime
+                    .exit_actor(child, VmExitReason::Error("task".into()))
+                    .unwrap();
+            }
+            Finish::Cancel => {
+                runtime
+                    .stop_supervised_child(owner, &policy, &declaration)
+                    .unwrap();
+            }
+            Finish::ParentExit => {
+                runtime.exit_actor(owner, VmExitReason::Normal).unwrap();
+            }
+        }
+        assert!(!runtime.is_alive(child));
+        assert!(runtime.take_supervised_start().unwrap().is_none());
+        assert!(runtime
+            .failure_snapshot(observer)
+            .unwrap()
+            .monitoring
+            .is_empty());
+        if runtime.is_alive(owner) {
+            assert!(runtime
+                .failure_snapshot(owner)
+                .unwrap()
+                .monitoring
+                .is_empty());
+        }
+        assert!(!runtime
+            .demonitor_actor_by_id(observer, watch.as_u64())
+            .unwrap());
+        runtime.reap_exited_actors().unwrap();
+        assert!(runtime.processes().get(child).is_none());
+        assert_eq!(runtime.timer_snapshots().len(), 1);
+        assert_eq!(runtime.timer_snapshots()[0].id, unrelated);
+        runtime.advance_actor_timers(5);
+        assert_eq!(runtime.processes().get(observer).unwrap().mailbox_len(), 0);
+    }
+}

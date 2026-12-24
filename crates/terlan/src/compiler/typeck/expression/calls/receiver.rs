@@ -63,17 +63,13 @@ pub(super) fn infer_syntax_receiver_method_call(
         .chain(arg_types.iter())
         .map(|arg| apply_subst(arg, subst))
         .collect::<Vec<_>>();
-    for trait_name in visible_receiver_trait_names(method, ctx) {
-        if let Some(ty) = infer_current_bound_receiver_call(
-            expr,
-            trait_name,
-            method,
-            &lookup_arg_types,
-            ctx,
-            subst,
-        ) {
-            return Some(ty);
+    match infer_current_bound_receiver_call(expr, None, method, &lookup_arg_types, ctx, subst) {
+        Ok(Some(ty)) => return Some(ty),
+        Err(message) => {
+            errors.push(spanned_expression_error(expr.span.into(), message));
+            return Some(Type::Dynamic);
         }
+        Ok(None) => {}
     }
     if let Some(call) = dependent_key_call(expr, method, receiver_type, arg_types, ctx, subst) {
         let mut arguments = arg_types.to_vec();
@@ -552,37 +548,6 @@ fn infer_trait_receiver_method_call(
     let mut success = None;
     let mut matches = 0usize;
     let mut visible_trait_names = visible_receiver_trait_names(method, ctx);
-
-    // A receiver constrained by the enclosing callable's generic bounds has
-    // an exact capability contract even when many concrete implementations
-    // are visible. Resolve that contract before considering global concrete
-    // conformances so `value.method(...)` remains parametric rather than
-    // becoming ambiguous as new implementations are loaded.
-    for trait_name in &visible_trait_names {
-        if let Some(ty) = expr.and_then(|expr| {
-            infer_current_bound_receiver_call(
-                expr,
-                trait_name,
-                method,
-                &lookup_arg_types,
-                ctx,
-                subst,
-            )
-        }) {
-            return Some(ty);
-        }
-        if expr.is_none() {
-            if let Some(ty) = infer_trait_method_call_from_current_bounds(
-                trait_name,
-                method,
-                &lookup_arg_types,
-                ctx,
-                subst,
-            ) {
-                return Some(ty);
-            }
-        }
-    }
 
     for (trait_name, impl_candidate) in
         trait_receiver_candidates(method, &dispatch_arg_types, ctx, subst)

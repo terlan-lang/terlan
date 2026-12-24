@@ -52,13 +52,7 @@ impl ResultUse {
             } => (format!("{module}.{function}"), args.len()),
             _ => return,
         };
-        let command = targets.get(&key).is_some_and(|group| {
-            !group.is_empty()
-                && group
-                    .iter()
-                    .all(|target| target.trait_fallback && target.command)
-        });
-        self.project(expr, command);
+        self.project(expr, qualified_command(targets, &key));
     }
 
     /// Keep a call in the execution order even when its updated owner has
@@ -75,6 +69,18 @@ impl ResultUse {
             };
         }
     }
+}
+
+/// A generic owner can still be abstract when we thread its replacement.
+/// Dispatch has already selected a contract. Every implementation must
+/// agree that the first argument receives the replacement before we use it.
+fn qualified_command(targets: &ReceiverTargets, key: &(String, usize)) -> bool {
+    targets.get(key).is_some_and(|group| {
+        !group.is_empty()
+            && group
+                .iter()
+                .all(|target| target.trait_fallback && target.mutable && target.command)
+    })
 }
 
 pub(super) fn binding_receiver(
@@ -147,7 +153,8 @@ pub(super) fn receiver(
             .then(|| (name.clone(), target.command));
     }
     if owner != "__receiver__" {
-        return None;
+        return qualified_command(targets, &(format!("{owner}.{function}"), arity))
+            .then(|| (name.clone(), true));
     }
     receiver_intrinsics::typed_receiver_intrinsic(
         &target_selection::collection_command_type(receiver_type.clone(), function, arity, types),

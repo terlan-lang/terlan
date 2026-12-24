@@ -86,3 +86,94 @@ fn branch_commands_preserve_the_other_result_and_previous_lists() {
         )
     });
 }
+
+const INDEX: &str = r#"import std.collections.Index.{IndexGet, IndexSet}.
+pub struct Slot[V] { item: V }.
+pub impl IndexGet[Int, V] for Slot[V] {
+    (slot: Slot[V]) get_at(_key: Int): V -> slot.item.
+}.
+pub impl IndexSet[Int, V] for Slot[V] {
+    (mut _slot: Slot[V]) set_at(_key: Int, item: V): Unit -> Slot {item: item}.
+}.
+"#;
+
+#[test]
+fn indexed_bound_reads_keep_the_selected_payload() {
+    super::run_domains(
+        &format!("{INDEX}read[P: IndexGet[Int, V], V](slot: P, key: Int): V -> slot[key].\n"),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let slot = Slot {{item: chosen}};
+    let value = read(slot, 0);
+    Domains.scalar{i}(value) and value == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn indexed_bound_writes_preserve_the_old_snapshot() {
+    super::run_domains(
+        &format!("{INDEX}replace[P: IndexSet[Int, V], V](slot: P, value: V): P -> slot[0] = value; slot.\n"),
+        |i| format!(r#"let chosen = if {{flag -> a; _ -> b}};
+    let slot = Slot {{item: b}};
+    let updated = replace(slot, chosen);
+    Domains.scalar{i}(updated.item) and updated.item == chosen and slot.item == b"#),
+    );
+}
+
+#[test]
+fn indexed_bound_commands_rebind_across_suspensions() {
+    super::run_domains(&format!("import std.vm.Process.\n{INDEX}"), |i| {
+        format!(
+            r#"let slot = Slot {{item: b}};
+    let original = slot;
+    let _before = Process.yield_now();
+    slot[0] = a;
+    let first = slot;
+    let _between = Process.yield_now();
+    slot[0] = if {{flag -> b; _ -> a}};
+    let _after = Process.yield_now();
+    Domains.scalar{i}(slot.item) and slot.item == (if {{flag -> b; _ -> a}})
+        and first.item == a and original.item == b"#
+        )
+    });
+}
+
+#[test]
+fn indexed_bound_receiver_and_bracket_commands_share_the_same_contract() {
+    super::run_domains(
+        &format!("{INDEX}replace[P: IndexSet[Int, V], V](slot: P, value: V): P -> slot.set_at(0, value); slot.\n"),
+        |i| format!(r#"let chosen = if {{flag -> a; _ -> b}};
+    let slot = Slot {{item: b}};
+    let updated = replace(slot, chosen);
+    Domains.scalar{i}(updated.item) and updated.item == chosen and slot.item == b"#),
+    );
+}
+
+#[test]
+fn indexed_bound_writes_require_independent_key_and_value_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    super::write_provider(root);
+    let mut invalid = format!(
+        "import provider.Domains.\nimport std.core.Unit.\nimport std.core.Option.{{Option}}.\nimport std.core.Result.{{Result}}.\nimport std.vm.{{Bytes, BitString}}.\n{INDEX}"
+    );
+    for i in 0..super::DOMAINS.len() {
+        let ty = super::caller_type(i);
+        invalid.push_str(&format!(
+            "wrongKey{i}(slot: Slot[{ty}], k: Dynamic, item: {ty}): Unit -> slot[k] = item.\n\
+             wrongValue{i}(slot: Slot[List[{ty}]], item: Dynamic): Unit -> slot[0] = item.\n"
+        ));
+    }
+    super::fs::write(root.join("Invalid.terls"), invalid + "Unit.\n").unwrap();
+    let errors = super::run(root, &["check", "Invalid.terls"], false);
+    assert_eq!(
+        errors
+            .matches("cannot find IndexSet.set_at implementation")
+            .count(),
+        2 * super::DOMAINS.len(),
+        "{errors}"
+    );
+}

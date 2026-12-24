@@ -121,24 +121,36 @@ pub(in crate::compiler::native_ir) fn carries_values(ty: &CoreType) -> bool {
         CoreType::Union(variants) => variants
             .iter()
             .all(super::super::structured_case::is_tagged_variant),
-        CoreType::Apply { constructor, args } => match args.len() {
-            1 => {
-                standard_abi::list(constructor)
-                    || matches!(
-                        constructor.as_str(),
-                        "Option" | "std.core.Option" | "std.core.Option.Option"
-                    )
-            }
-            2 => {
-                standard_abi::map(constructor)
-                    || matches!(
-                        constructor.as_str(),
-                        "Result" | "std.core.Result" | "std.core.Result.Result"
-                    )
-            }
-            _ => false,
-        },
+        CoreType::Apply { constructor, args } => {
+            tagged_application(constructor, args.len())
+                || args.len() == 1 && standard_abi::list(constructor)
+                || args.len() == 2 && standard_abi::map(constructor)
+        }
         _ => false,
+    }
+}
+
+fn tagged_application(constructor: &str, arity: usize) -> bool {
+    matches!(
+        (constructor, arity),
+        ("Option" | "std.core.Option" | "std.core.Option.Option", 1)
+            | ("Result" | "std.core.Result" | "std.core.Result.Result", 2)
+    )
+}
+
+/// Match the layout of a specialized sum before and after alias expansion.
+/// A direct open field has no producer-specific scalar guarantee.
+pub(in crate::compiler::native_ir) fn prepare_tagged_result(result: &mut CoreType) {
+    match result {
+        CoreType::Union(variants) => prepare_variant_fields(variants),
+        CoreType::Apply { constructor, args } if tagged_application(constructor, args.len()) => {
+            for arg in args {
+                if matches!(arg, CoreType::Term | CoreType::Dynamic) {
+                    *arg = field_storage(arg);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -188,22 +200,30 @@ pub(in crate::compiler::native_ir) fn prepare_field_storage(cores: &mut [CoreMod
             Some(CoreType::Struct { fields, .. }) => {
                 *fields = CoreStructTypeField::map_types(fields, field_storage);
             }
-            Some(CoreType::Union(variants))
-                if variants
-                    .iter()
-                    .all(super::super::structured_case::is_tagged_variant) =>
-            {
-                for variant in variants {
-                    if let CoreType::Tuple(fields) = variant {
-                        for field in fields.iter_mut().skip(1) {
-                            let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) =
-                                field;
-                            *ty = field_storage(ty);
-                        }
-                    }
+            Some(CoreType::Union(variants)) => prepare_variant_fields(variants),
+            _ => {}
+        }
+    }
+}
+
+/// A generic tagged value may acquire an explicit open slot only after
+/// substitution. Use the same boxed field layout as a declared variant.
+/// Existing scalar proofs and the tag itself remain unchanged.
+pub(in crate::compiler::native_ir) fn prepare_variant_fields(variants: &mut [CoreType]) {
+    if !variants
+        .iter()
+        .all(super::super::structured_case::is_tagged_variant)
+    {
+        return;
+    }
+    for variant in variants {
+        if let CoreType::Tuple(fields) = variant {
+            for field in fields.iter_mut().skip(1) {
+                let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
+                if matches!(ty, CoreType::Term | CoreType::Dynamic) {
+                    *ty = field_storage(ty);
                 }
             }
-            _ => {}
         }
     }
 }

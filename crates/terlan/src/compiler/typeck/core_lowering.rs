@@ -1,6 +1,5 @@
 use super::*;
 
-mod comprehension_lifts;
 mod constructor_functions;
 pub(super) mod trait_defaults;
 mod trait_types;
@@ -196,7 +195,6 @@ pub(crate) fn lower_with_provider_aliases(
     let receiver_sources = receiver_defaults::materialize(&mut prepared_module);
     let (mut prepared_module, _) =
         super::prepare_syntax_constants_with_interfaces(&prepared_module, &resolved.interface_map);
-    comprehension_lifts::annotate_syntax_comprehension_lifts(&mut prepared_module, resolved);
     let binding_identities = analyze_syntax_bindings(&prepared_module).evidence;
     // Atom lowering adds local aliases on a private copy. Receiver dispatch and
     // nominal qualification must see only the imports of this resolved module.

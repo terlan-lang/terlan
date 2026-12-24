@@ -709,3 +709,278 @@ fn monitored_replies_require_both_sender_and_request_identity() {
     }"#,
     );
 }
+
+// Exercise real process entries. Each worker computes its result before
+// receiving the owner's one-shot claim. No result-shaped witness is supplied.
+fn running_tasks(handler: &str, check: &str) {
+    for start in (0..DOMAINS.len()).step_by(5) {
+        let domains = start..(start + 5).min(DOMAINS.len());
+        let mut source = String::from(
+            r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString, Task, Timeout}.
+import std.vm.Task.{Claim, TaskReply, Running}.
+import std.vm.Process.{Entry, Process, PeerDown, ReplyTimeout}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        );
+        for i in domains.clone() {
+            let tag = 1640 + i;
+            let body = handler
+                .replace("$T", caller_type(i))
+                .replace("$i", &i.to_string());
+            source.push_str(&format!("pub spawn_{tag}(): Unit -> {body}.\n"));
+        }
+        run_domain_range(domains, &[], &source, |i| {
+            let ty = caller_type(i);
+            let tag = 1640 + i;
+            let body = check.replace("$T", ty).replace("$i", &i.to_string());
+            format!(
+                r#"let name = if {{flag -> {tag}; _ -> {tag} + 100}};
+    let root = Supervisor(name, OneForOne, 4, 100);
+    let entry = Process.entry[Claim[{ty}]]({tag});
+    let spec = ChildSpec(1, entry, Temporary, 0, 0, 0, 0);
+    when {{ Ok(task) <- Task.start(root, 1, entry) }} else {{ _ -> false }};
+    {body}"#
+            )
+        });
+    }
+}
+
+#[test]
+fn running_tasks_return_values_and_preserve_unrelated_replies() {
+    running_tasks(
+        "Task.complete[$T](Domains.left$i())",
+        r#"let address = Process.current[TaskReply[$T]]();
+    let _sent = address.send(Message.wrap[TaskReply[$T]](TaskReply(0, b)));
+    when {
+        Some(limit) <- Timeout.milliseconds(5000);
+        Ok(value) <- task.result_within(limit);
+        Err(_) <- root.current_child(spec)
+    } else { _ -> false };
+    let other = Process.receive[TaskReply[$T]]().unwrap();
+    case other {
+        TaskReply(key, saved) -> key == 0 and saved == b and value == a and Domains.scalar$i(value)
+    }"#,
+    );
+}
+
+#[test]
+fn fallible_receive_preserves_a_payload_supplied_only_by_the_mailbox() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+read[T](ready: Bool): Result[T, Bool] ->
+    if { ready -> Ok(Process.receive[T]().unwrap()); _ -> Err(false) }.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let address = Process.current[{ty}]();
+    let _sent = address.send(Message.wrap[{ty}](chosen));
+    when {{
+        Err(false) <- read[{ty}](false);
+        Ok(value) <- read[{ty}](true)
+    }} else {{ _ -> false }};
+    Domains.scalar{i}(value) and value == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn optional_receive_preserves_a_payload_supplied_only_by_the_mailbox() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+read[T](ready: Bool): Option[T] ->
+    if { ready -> Some(Process.receive[T]().unwrap()); _ -> None }.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let address = Process.current[{ty}]();
+    let _sent = address.send(Message.wrap[{ty}](chosen));
+    when {{
+        None <- read[{ty}](false);
+        Some(value) <- read[{ty}](true)
+    }} else {{ _ -> false }};
+    Domains.scalar{i}(value) and value == chosen"#
+            )
+        },
+    );
+}
+
+#[test]
+fn optional_receive_preserves_aliased_payloads_with_and_without_locals() {
+    run_domains(
+        r#"import std.vm.{Message, Process, Bytes, BitString}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+pub type Received[T] = Option[T].
+read[T](ready: Bool): Received[T] ->
+    if { ready -> Some(Process.receive[T]().unwrap()); _ -> None }.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let address = Process.current[{ty}]();
+    let _sent = address.send(Message.wrap[{ty}](chosen));
+    let missing = read[{ty}](false);
+    let next = read[{ty}](true);
+    let _again = address.send(Message.wrap[{ty}](chosen));
+    when {{
+        None <- missing;
+        Some(held) <- next;
+        None <- read[{ty}](false);
+        Some(value) <- read[{ty}](true)
+    }} else {{ _ -> false }};
+    Domains.scalar{i}(held) and Domains.scalar{i}(value) and held == chosen and value == held"#
+            )
+        },
+    );
+}
+
+#[test]
+fn running_tasks_distinguish_typed_failures_from_child_exits() {
+    running_tasks(
+        "Task.complete[$T](Domains.right$i())",
+        r#"when {
+        Some(limit) <- Timeout.milliseconds(5000);
+        Ok(value) <- task.result_within(limit);
+        Err(_) <- root.current_child(spec)
+    } else { _ -> false };
+    Domains.scalar$i(value) and value == b"#,
+    );
+}
+
+#[test]
+fn running_tasks_report_child_exit_without_restarting() {
+    running_tasks(
+        "Process.exit_reason(42).fail()",
+        r#"when {
+        Some(limit) <- Timeout.milliseconds(5000);
+        Err(PeerDown) <- task.result_within(limit);
+        Err(_) <- root.current_child(spec)
+    } else { _ -> false };
+    true"#,
+    );
+}
+
+#[test]
+fn running_tasks_cancel_parked_work_and_expire_deadlines() {
+    running_tasks(
+        "let _blocked = Process.receive[Unit](); Task.complete[$T](Domains.left$i())",
+        r#"when {
+        Some(limit) <- Timeout.milliseconds(2)
+    } else { _ -> false };
+    if {
+        flag -> when {
+            Ok(_) <- task.cancel();
+            Err(PeerDown) <- task.result_within(limit);
+            Err(_) <- root.current_child(spec)
+        } else { _ -> false };
+        true;
+        _ -> when {
+            Err(ReplyTimeout) <- task.result_within(limit);
+            Err(_) <- root.current_child(spec)
+        } else { _ -> false };
+        true
+    }"#,
+    );
+}
+
+#[test]
+fn running_tasks_end_when_their_parent_exits() {
+    for start in (0..DOMAINS.len()).step_by(5) {
+        let cases = start..(start + 5).min(DOMAINS.len());
+        let mut source = String::from(
+            r#"import std.vm.{Message, Process, Supervisor, Bytes, BitString, Task}.
+import std.vm.Task.{Claim}.
+import std.vm.Process.{Entry, Process, PeerDown}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Supervisor, Temporary}.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+"#,
+        );
+        for i in cases.clone() {
+            let ty = caller_type(i);
+            let worker = 1690 + i;
+            let owner = 1740 + i;
+            source.push_str(&format!(
+                r#"pub spawn_{worker}(): Unit -> Task.complete[{ty}](Domains.left{i}()).
+pub spawn_{owner}(): Unit ->
+    let report = Process.receive[Process[Process[Claim[{ty}]]]]().unwrap();
+    let root = Supervisor(1, OneForOne, 4, 100);
+    let entry = Process.entry[Claim[{ty}]]({worker});
+    let spec = ChildSpec(1, entry, Temporary, 0, 0, 0, 0);
+    when {{
+        Ok(_) <- Task.start(root, 1, entry);
+        Ok(child) <- root.current_child(spec)
+    }} else {{ _ -> Process.exit_reason(12).fail() }};
+    let _sent = report.send(Message.wrap[Process[Claim[{ty}]]](child));
+    let _finish = Process.receive[Process[Process[Claim[{ty}]]]]();
+    Unit.
+"#
+            ));
+        }
+        run_domain_range(cases, &[], &source, |i| {
+            let ty = caller_type(i);
+            let owner = 1740 + i;
+            format!(
+                r#"let report = Process.current[Process[Claim[{ty}]]]();
+    let parent = Process.entry[Process[Process[Claim[{ty}]]]]({owner}).spawn();
+    let _sent = parent.send(Message.wrap[Process[Process[Claim[{ty}]]]](report));
+    let child = Process.receive[Process[Claim[{ty}]]]().unwrap();
+    let watch = child.monitor();
+    let _stop = if {{flag -> parent.send(Message.wrap[Process[Process[Claim[{ty}]]]](report)); _ -> parent.cancel()}};
+    case watch.receive_reply[Unit](6, (_value: Unit) -> true) {{
+        Err(PeerDown) -> true;
+        _ -> false
+    }}"#
+            )
+        });
+    }
+}
+
+// A second claim is the barrier. The worker cannot publish the expired
+// reply before its owner starts waiting for a fresh one from the same PID.
+#[test]
+fn running_tasks_skip_late_replies_from_an_expired_claim() {
+    running_tasks(
+        r#"let first = Process.receive[Claim[$T]]().unwrap();
+    let next = Process.receive[Claim[$T]]().unwrap();
+    case first {
+        Claim(old, owner) ->
+            let _late = owner.send(Message.wrap[TaskReply[$T]](TaskReply(old, Domains.right$i())));
+            case next {
+                Claim(key, address) ->
+                    address.send(Message.wrap[TaskReply[$T]](TaskReply(key, Domains.left$i())))
+            }
+    }"#,
+        r#"when {
+        Ok(child) <- root.current_child(spec);
+        Some(limit) <- Timeout.milliseconds(5000)
+    } else { _ -> false };
+    let watch = child.monitor();
+    let old = watch.request_id();
+    let owner = Process.current[TaskReply[$T]]();
+    let _sent = child.send(Message.wrap[Claim[$T]](Claim(old, owner)));
+    when {
+        Err(ReplyTimeout) <- watch.receive_until[TaskReply[$T]](
+            () -> true, (_reply: TaskReply[$T]) -> true
+        );
+        Ok(value) <- task.result_within(limit);
+        Err(_) <- root.current_child(spec)
+    } else { _ -> false };
+    case Process.receive[TaskReply[$T]]().unwrap() {
+        TaskReply(key, saved) ->
+            key == old and saved == b and value == a and Domains.scalar$i(value)
+    }"#,
+    );
+}

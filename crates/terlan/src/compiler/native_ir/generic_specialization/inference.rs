@@ -418,11 +418,14 @@ fn infer_call_type(
         // Output-only parameters can be fixed by declaration-site trait
         // conformance even though no value argument carries their types.
         templates.refine_generic_bounds(template, &mut values);
-        let result = substitute(
+        let mut result = substitute(
             template.core_return_type.as_ref()?,
             &template.generic_params,
             &values,
         );
+        // Pattern bindings need the emitted variant layout even if no
+        // input argument carries the payload (for example a receive).
+        super::super::dynamic_return::prepare_tagged_result(&mut result);
         if matched_return
             .as_ref()
             .is_some_and(|prior| prior != &result)
