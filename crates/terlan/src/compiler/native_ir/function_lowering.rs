@@ -155,14 +155,12 @@ pub(super) fn lower_native_function_with_callables(
         .core_expr
         .as_ref()
         .ok_or_else(|| native_error(function, "has no typed CoreIR body"))?;
-    let dynamic_return_contract = function.core_return_type.as_ref().is_some_and(|ty| {
-        matches!(ty, CoreType::Dynamic) || matches!(ty, CoreType::Named(name) if name == "Dynamic")
-    });
+    let dynamic_return_contract = function
+        .core_return_type
+        .as_ref()
+        .is_some_and(CoreType::is_dynamic_type);
     let structural_dynamic_return =
-        dynamic_return::inferred_dynamic_return_type(function).filter(|ty| {
-            !matches!(ty, CoreType::Dynamic)
-                && !matches!(ty, CoreType::Named(name) if name == "Dynamic")
-        });
+        dynamic_return::inferred_dynamic_return_type(function).filter(|ty| !ty.is_dynamic_type());
     let canonical_return = function
         .core_return_type
         .as_ref()
@@ -217,10 +215,7 @@ pub(super) fn lower_native_function_with_callables(
                 )
             })
             .flatten()
-            .filter(|ty| {
-                !matches!(ty, CoreType::Dynamic)
-                    && !matches!(ty, CoreType::Named(name) if name == "Dynamic")
-            })
+            .filter(|ty| !ty.is_dynamic_type())
     });
     // Control lowering looks up the owning return contract again at each
     // leaf. Use the same representation there as for a direct return.

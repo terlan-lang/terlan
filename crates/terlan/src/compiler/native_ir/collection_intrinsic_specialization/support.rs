@@ -102,9 +102,9 @@ pub(super) fn specialize_intrinsic_arguments(
     }
     if let (CoreIntrinsicId::Primitive(id), Some(Some(actual))) = (&call.id, types.first_mut()) {
         if super::super::empty_list_values::is_bottom_list(actual) {
-            if let Some(element) = list_result_element(id, &call.return_type).filter(|ty| {
-                !ty.contains_dynamic() && !ty.contains_deferred() && **ty != CoreType::Never
-            }) {
+            if let Some(element) = list_result_element(id, &call.return_type)
+                .filter(|ty| !ty.contains_dynamic_or_deferred() && **ty != CoreType::Never)
+            {
                 let expected = CoreType::List(Box::new(element.clone()));
                 super::super::empty_list_values::coerce(&mut call.args[0], actual, &expected);
                 *actual = expected;
@@ -381,16 +381,7 @@ pub(super) use super::super::generic_specialization::bind_pattern_types as bind_
 
 pub(in crate::compiler::native_ir) use standard_abi::list_element;
 
-pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if standard_abi::iterator(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
+pub(super) use standard_abi::iterator_element;
 
 pub(super) fn function_signature<'a>(
     functions: &'a FunctionTypes,

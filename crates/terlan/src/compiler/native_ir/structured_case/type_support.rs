@@ -113,10 +113,7 @@ fn core_expr_type_impl(
             let base = core_expr_type_impl(base, types, functions, constructors)?;
             super::super::collections::projection_type(&base, index).cloned()
         }
-        CoreExpr::Cast { expr, target_type }
-            if matches!(target_type, CoreType::Dynamic)
-                || matches!(target_type, CoreType::Named(name) if name == "Dynamic") =>
-        {
+        CoreExpr::Cast { expr, target_type } if target_type.is_dynamic_type() => {
             core_expr_type_impl(expr, types, functions, constructors)
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
@@ -900,7 +897,7 @@ pub(super) fn list_variant_type(
 pub(super) fn option_element_type(core_type: Option<&CoreType>) -> Option<&CoreType> {
     match core_type {
         Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }

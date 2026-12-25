@@ -1,6 +1,7 @@
 //! Checked aggregate values and contextual collection elements.
 
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 
 /// Attempts type-directed lowering for one concrete aggregate or scalar value.
 ///
@@ -335,10 +336,10 @@ pub(super) fn structural_tagged_tuple_constructor(
     value: &CoreExpr,
     expected: &CoreType,
 ) -> Option<CoreExpr> {
-    let CoreType::Apply { constructor, .. } = expected else {
+    let CoreType::Apply { constructor, args } = expected else {
         return None;
     };
-    if !matches!(constructor.rsplit('.').next(), Some("Option" | "Result")) {
+    if !standard_abi::tagged_application(constructor, args.len()) {
         return None;
     }
     let CoreExpr::Tuple(items) = value else {

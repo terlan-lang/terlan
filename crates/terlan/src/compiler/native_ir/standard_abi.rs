@@ -94,6 +94,30 @@ pub(super) fn effect(name: &str) -> bool {
     )
 }
 
+/// Checked applications can retain a short standard name or either
+/// qualified spelling. A provider's own type always keeps its owner.
+pub(super) fn option(name: &str) -> bool {
+    matches!(
+        name,
+        "Option" | "std.core.Option" | "std.core.Option.Option"
+    )
+}
+
+pub(super) fn result(name: &str) -> bool {
+    matches!(
+        name,
+        "Result" | "std.core.Result" | "std.core.Result.Result"
+    )
+}
+
+pub(super) fn tagged_application(name: &str, arity: usize) -> bool {
+    match arity {
+        1 => option(name),
+        2 => result(name),
+        _ => false,
+    }
+}
+
 pub(super) fn list(name: &str) -> bool {
     matches!(
         name,
@@ -122,6 +146,9 @@ pub(super) fn set(name: &str) -> bool {
 /// Reduce only known standard spellings when interpreting a self-host ABI type.
 /// A qualified application name stays qualified even when its suffix is built in.
 pub(super) fn primitive_name(name: &str) -> &str {
+    if CoreType::is_qualified_string_name(name) {
+        return "String";
+    }
     if bytes(name) {
         return "Bytes";
     }
@@ -133,9 +160,7 @@ pub(super) fn primitive_name(name: &str) -> &str {
         };
     }
     match name.strip_prefix("std.core.") {
-        Some(primitive @ ("Unit" | "Bool" | "Int" | "Float" | "Atom" | "String" | "Never")) => {
-            primitive
-        }
+        Some(primitive @ ("Unit" | "Bool" | "Int" | "Float" | "Atom" | "Never")) => primitive,
         _ => name,
     }
 }
@@ -213,12 +238,84 @@ pub(super) fn iterator(name: &str) -> bool {
     )
 }
 
+pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
+    match ty {
+        CoreType::Apply { constructor, args } if iterator(constructor) && args.len() == 1 => {
+            args.first()
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn set_element(ty: &CoreType) -> Option<&CoreType> {
+    match ty {
+        CoreType::Apply { constructor, args } if set(constructor) && args.len() == 1 => {
+            args.first()
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::compiler::native_ir::{
         native_type, source_constructor_test::check_sources, NativeType,
     };
     use crate::terlan_typeck::CoreType;
+
+    #[test]
+    fn collection_suffixes_cannot_admit_open_user_applications() {
+        for name in [
+            "Array", "List", "Map", "Set", "Option", "Result", "Iterator",
+        ] {
+            let apply = |item| CoreType::Apply {
+                constructor: format!("user.collections.{name}"),
+                args: vec![item],
+            };
+            assert!(matches!(
+                NativeType::from_core(&apply(CoreType::String)),
+                Some(NativeType::ManagedRef(_))
+            ));
+            for unbound in [
+                CoreType::Dynamic,
+                CoreType::Term,
+                CoreType::Named("T".into()),
+            ] {
+                assert_eq!(NativeType::from_core(&apply(unbound)), None);
+            }
+        }
+    }
+
+    #[test]
+    fn standard_sum_identities_require_their_declared_owner_and_arity() {
+        use super::tagged_application;
+        use crate::compiler::native_ir::collection_values::applied_variant_payload;
+        for (short, arity, tag) in [("Option", 1, "some"), ("Result", 2, "ok")] {
+            for name in [
+                short.to_owned(),
+                format!("std.core.{short}"),
+                format!("std.core.{short}.{short}"),
+                format!("provider.{short}"),
+                format!("provider.std.core.{short}.{short}"),
+            ] {
+                let standard = !name.starts_with("provider.");
+                assert_eq!(tagged_application(&name, arity), standard);
+                assert!(!tagged_application(&name, 3 - arity));
+                let ty = CoreType::Apply {
+                    constructor: name,
+                    args: vec![CoreType::String; arity],
+                };
+                assert_eq!(
+                    applied_variant_payload(&ty, tag),
+                    standard.then_some(&CoreType::String)
+                );
+                assert_eq!(
+                    applied_variant_payload(&ty, "error"),
+                    (standard && arity == 2).then_some(&CoreType::String)
+                );
+            }
+        }
+    }
 
     #[test]
     fn only_standard_collections_enforce_collection_arity() {

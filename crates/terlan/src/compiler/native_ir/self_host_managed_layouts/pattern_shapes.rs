@@ -1,74 +1,100 @@
 use super::*;
 
-pub(super) fn pattern_canonical(instruction: &IrInstruction) -> Result<String, NativeIrError> {
-    let source_type = instruction
-        .operand_types
-        .first()
-        .and_then(Option::as_deref)
-        .ok_or_else(|| {
-            "error[self_host.native.pattern_source_type]: prepare-pattern subject has no type"
-                .to_string()
-        })?;
-    let source = type_contract(&parse_type(source_type)?, "")?;
-    let mut canonical = format!("PatternMatch({}:{};", source.len(), source);
-    for operand in &instruction.operands[1..] {
-        canonical.push_str(&format!("{}:{};", operand.len(), operand));
-    }
-    canonical.push(')');
-    Ok(canonical)
+pub(super) struct PreparedPattern<'a> {
+    pub(super) pattern: super::super::self_host_pattern_ir::PatternNode,
+    pub(super) source: AbiType,
+    pub(super) declared_source: &'a str,
+    pub(super) deferred: bool,
+    operands: &'a [String],
 }
 
+impl<'a> PreparedPattern<'a> {
+    pub(super) fn decode(instruction: &'a IrInstruction) -> Result<Self, NativeIrError> {
+        let (_, pattern) = super::super::self_host_pattern_ir::decode_prepare_pattern(instruction)?;
+        let declared_source = instruction
+            .operand_types
+            .first()
+            .and_then(Option::as_deref)
+            .ok_or_else(|| {
+                "error[self_host.native.pattern_source_type]: prepare-pattern subject has no type"
+                    .to_string()
+            })?;
+        Ok(Self {
+            pattern,
+            source: parse_type(declared_source)?,
+            declared_source,
+            deferred: super::super::self_host_pattern_ir::prepare_pattern_deferred(instruction),
+            operands: &instruction.operands[1..],
+        })
+    }
+
+    fn canonical(&self) -> Result<String, NativeIrError> {
+        let source = type_contract(&self.source, "")?;
+        let mut canonical = format!("PatternMatch({}:{};", source.len(), source);
+        for operand in self.operands {
+            canonical.push_str(&format!("{}:{};", operand.len(), operand));
+        }
+        canonical.push(')');
+        Ok(canonical)
+    }
+
+    pub(super) fn layout(
+        &self,
+    ) -> Result<(Arc<ManagedAggregateDescriptor>, Arc<[u8]>), NativeIrError> {
+        let pattern = &self.pattern;
+        let source = &self.source;
+        let mut fields = vec![("matched".into(), ManagedFieldType::Bool)];
+        if self.deferred {
+            fields.push(("subject".into(), managed_field_type_of(source, "")?));
+        } else {
+            fields.extend(
+                pattern
+                    .bindings()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, binding)| {
+                        let field_type = binding_type_at_pattern(
+                            pattern,
+                            source,
+                            self.declared_source,
+                            &binding.path,
+                            None,
+                        )?;
+                        Ok((
+                            format!("binding.{index}.{}", binding.name),
+                            managed_field_type_of(&field_type, "")?,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, NativeIrError>>()?,
+            );
+        }
+        let descriptor = Arc::new(
+            ManagedAggregateDescriptor::record(&self.canonical()?, fields)
+                .map_err(|error| format!("error[self_host.native.pattern_layout]: {error}"))?,
+        );
+        let encoded = Arc::<[u8]>::from(
+            encode_aggregate_layout(&descriptor)
+                .map_err(|error| format!("error[self_host.native.pattern_layout_abi]: {error}"))?,
+        );
+        Ok((descriptor, encoded))
+    }
+}
+
+// Metadata inventory has no declaration catalogs. Deferred patterns store
+// only the subject, so their shape is checked during expression lowering.
 pub(super) fn pattern_layout(
     instruction: &IrInstruction,
 ) -> Result<(Arc<ManagedAggregateDescriptor>, Arc<[u8]>), NativeIrError> {
-    let (_subject, pattern) =
-        super::super::self_host_pattern_ir::decode_prepare_pattern(instruction)?;
-    let source_type = instruction
-        .operand_types
-        .first()
-        .and_then(Option::as_deref)
-        .ok_or_else(|| {
-            "error[self_host.native.pattern_source_type]: prepare-pattern subject has no type"
-                .to_string()
-        })?;
-    let source = parse_type(source_type)?;
-    if !super::super::self_host_pattern_ir::prepare_pattern_deferred(instruction) {
-        validate_pattern_shape(&pattern, &source, source_type, None)?;
+    let prepared = PreparedPattern::decode(instruction)?;
+    if !prepared.deferred {
+        validate_pattern_shape(
+            &prepared.pattern,
+            &prepared.source,
+            prepared.declared_source,
+            None,
+        )?;
     }
-    let mut fields = vec![("matched".into(), ManagedFieldType::Bool)];
-    if super::super::self_host_pattern_ir::prepare_pattern_deferred(instruction) {
-        fields.push(("subject".into(), managed_field_type_of(&source, "")?));
-    } else {
-        fields.extend(
-            pattern
-                .bindings()
-                .into_iter()
-                .enumerate()
-                .map(|(index, binding)| {
-                    let field_type = binding_type_at_pattern(
-                        &pattern,
-                        &source,
-                        source_type,
-                        &binding.path,
-                        None,
-                    )?;
-                    Ok((
-                        format!("binding.{index}.{}", binding.name),
-                        managed_field_type_of(&field_type, "")?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, NativeIrError>>()?,
-        );
-    }
-    let descriptor = Arc::new(
-        ManagedAggregateDescriptor::record(&pattern_canonical(instruction)?, fields)
-            .map_err(|error| format!("error[self_host.native.pattern_layout]: {error}"))?,
-    );
-    let encoded = Arc::<[u8]>::from(
-        encode_aggregate_layout(&descriptor)
-            .map_err(|error| format!("error[self_host.native.pattern_layout_abi]: {error}"))?,
-    );
-    Ok((descriptor, encoded))
+    prepared.layout()
 }
 
 pub(super) fn validate_pattern_shape(
@@ -223,6 +249,11 @@ pub(super) fn structurally_supported(
         ) && pattern.children.iter().all(structurally_supported))
 }
 
+pub(super) fn is_string_type(ty: &AbiType) -> bool {
+    ty.arguments.is_empty()
+        && crate::compiler::native_ir::standard_abi::primitive_name(&ty.constructor) == "String"
+}
+
 pub(super) fn is_list_type(source: &AbiType) -> bool {
     source.arguments.len() == 1
         && crate::compiler::native_ir::standard_abi::list(&source.constructor)
@@ -269,9 +300,7 @@ pub(super) fn validate_string_capture_pattern(
     pattern: &super::super::self_host_pattern_ir::PatternNode,
     source: &AbiType,
 ) -> Result<(), NativeIrError> {
-    if !(source.constructor == "String" || source.constructor.ends_with(".String"))
-        || !source.arguments.is_empty()
-    {
+    if !is_string_type(source) {
         return Err(
             ("error[self_host.native.string_pattern]: string capture requires a String source"
                 .to_string())
@@ -399,7 +428,7 @@ pub(super) fn validate_keyed_pattern_shape(
         );
     }
     let key = &source.arguments[0];
-    if !(key.constructor == "String" || key.constructor.ends_with(".String")) {
+    if !is_string_type(key) {
         return Err(
             ("error[self_host.native.pattern_shape]: keyed container requires a String-keyed Map"
                 .to_string())

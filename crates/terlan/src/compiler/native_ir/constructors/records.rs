@@ -170,7 +170,7 @@ pub(super) fn install_anonymous_record_layout(
         .fields()
         .iter()
         .map(|field| native_field_type(field.field_type()))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     let encoded_layout = encode_aggregate_layout(&descriptor)
         .map_err(|error| format!("error[native_ir.map_record_layout_abi]: {error}"))?
         .into();

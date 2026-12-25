@@ -211,7 +211,7 @@ impl ActorHeap {
             descriptor.captures.iter().zip(capture_words).enumerate()
         {
             validate_scalar_capture(capture_type, *word)?;
-            if let Some(semantic) = managed_semantic_id(capture_type)? {
+            if let Some(semantic) = SemanticTypeId::for_boundary(capture_type) {
                 let encoded = u64::from_ne_bytes(word.to_ne_bytes());
                 references.push((
                     descriptor.encoded_shape.len() + index * size_of::<i64>(),
@@ -353,21 +353,6 @@ fn closure_semantic_id(
         write!(&mut canonical, "{byte:02x}").map_err(|_| ManagedMemoryError::InvalidClosure)?;
     }
     SemanticTypeId::from_canonical(&canonical)
-}
-
-pub(super) fn managed_semantic_id(
-    boundary_type: &TvmBoundaryType,
-) -> Result<Option<SemanticTypeId>, ManagedMemoryError> {
-    let canonical = match boundary_type {
-        TvmBoundaryType::String => Some("std.core.String"),
-        TvmBoundaryType::Bytes => Some("std.binary.Bytes"),
-        TvmBoundaryType::Binary => Some("std.binary.Binary"),
-        TvmBoundaryType::Managed(identity) => {
-            return Ok(Some(SemanticTypeId::from_bytes(*identity)))
-        }
-        _ => None,
-    };
-    canonical.map(SemanticTypeId::from_canonical).transpose()
 }
 
 pub(super) fn validate_scalar_capture(

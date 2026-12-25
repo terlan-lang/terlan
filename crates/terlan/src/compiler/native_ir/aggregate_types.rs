@@ -1,5 +1,6 @@
 //! Canonical managed layouts for structural product types at native boundaries.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::compiler::native_ir::NativeType;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
@@ -157,12 +158,10 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
     if !layouts.seen.insert(ty) {
         return Ok(());
     }
-    if super::union_values::is_boxed(ty) {
-        for (_, descriptor) in super::union_values::layouts(ty)? {
-            layouts
-                .encoded
-                .insert(encode_aggregate_layout(&descriptor).map_err(|error| error.to_string())?);
-        }
+    for (_, descriptor) in super::union_values::layouts(ty)? {
+        layouts
+            .encoded
+            .insert(encode_aggregate_layout(&descriptor).map_err(|error| error.to_string())?);
     }
     match ty {
         CoreType::Tuple(elements) => {
@@ -200,7 +199,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
         }
         CoreType::List(element) => inventory(element, layouts)?,
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             let field_type = NativeType::from_core(&args[0])
                 .ok_or_else(|| {
@@ -231,7 +230,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
             inventory(&args[0], layouts)?;
         }
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
+            if standard_abi::result(constructor) && args.len() == 2 =>
         {
             let fields = [("Ok", "value", &args[0]), ("Err", "reason", &args[1])];
             let canonical = managed_semantic_contract(ty);

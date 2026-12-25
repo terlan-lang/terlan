@@ -18,12 +18,12 @@ pub(super) use pattern_environments::{
 };
 #[path = "self_host_managed_layouts/types.rs"]
 mod types;
+pub(super) use types::native_type;
 use types::*;
 pub(in crate::compiler::native_ir) use types::{
     closed_type_with_nominals, open_type_parameters_with_nominals, qualify_known_nominals,
     substitute_type, unify_type,
 };
-pub(super) use types::{encoded_collection_layouts, native_type};
 #[path = "self_host_managed_layouts/aggregates.rs"]
 mod aggregates;
 use aggregates::*;
@@ -34,7 +34,7 @@ pub(super) use aggregates::{
     managed_instruction_expr_with_variants, map_field_expr,
 };
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
@@ -45,7 +45,7 @@ use crate::runtime::native_image::managed::{
     encode_list_prepend_operation, encode_list_rest_operation, encode_managed_variant_is_operation,
     encode_map_contains_operation, encode_map_get_operation, encode_string_equal_operation,
     encode_string_literal, encode_string_pattern_extract_operation,
-    encode_string_pattern_matches_operation, ManagedAggregateDescriptor, ManagedClosureDescriptor,
+    encode_string_pattern_matches_operation, ManagedAggregateDescriptor,
     ManagedCollectionDescriptor, ManagedFieldType, ManagedStringCaptureKind as StringCaptureKind,
     ManagedStringPatternSegment as StringPatternSegment, SemanticTypeId,
 };
@@ -53,12 +53,33 @@ use crate::self_host_ir::{BackendEnvelope, IrInstruction, IrStructField};
 
 use super::{NativeBinaryOperator, NativeExpr, NativeIrError, NativeType};
 
-/// Lowers application-wide ABI struct declarations into NativeIR image metadata.
-pub(super) fn encoded_struct_layouts(
+#[derive(Debug)]
+pub(super) struct EncodedLayouts {
+    pub(super) aggregates: Vec<Arc<[u8]>>,
+    pub(super) collections: Vec<Arc<[u8]>>,
+}
+
+#[derive(Default)]
+struct LayoutInventory {
+    aggregates: BTreeMap<String, Arc<[u8]>>,
+    collections: BTreeMap<String, Arc<[u8]>>,
+}
+
+fn sorted_layouts(layouts: BTreeMap<String, Arc<[u8]>>) -> Vec<Arc<[u8]>> {
+    let mut layouts = layouts.into_values().collect::<Vec<_>>();
+    layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
+    layouts
+}
+
+/// Inventory each declared type once within its defining module. Identical
+/// spellings in another envelope can resolve to different nominal owners.
+pub(super) fn encoded_layouts(
     envelopes: &[BackendEnvelope],
-) -> Result<Vec<Arc<[u8]>>, NativeIrError> {
-    let mut layouts = BTreeMap::<String, Arc<[u8]>>::new();
+) -> Result<EncodedLayouts, NativeIrError> {
+    let mut layouts = LayoutInventory::default();
     for envelope in envelopes {
+        let module = envelope.module.name.as_str();
+        let mut field_types = HashMap::new();
         for layout in &envelope.module.structs {
             if !layout.type_parameters.is_empty() {
                 continue;
@@ -67,7 +88,7 @@ pub(super) fn encoded_struct_layouts(
             let fields = layout
                 .fields
                 .iter()
-                .map(|field| lower_field(field, &envelope.module.name, &layout.name))
+                .map(|field| layouts.lower_field(field, module, &layout.name, &mut field_types))
                 .collect::<Result<Vec<_>, _>>()?;
             let descriptor =
                 ManagedAggregateDescriptor::record(&canonical, fields).map_err(|error| {
@@ -83,46 +104,32 @@ pub(super) fn encoded_struct_layouts(
                 )
             })?;
             let encoded = Arc::<[u8]>::from(encoded);
-            if let Some(previous) = layouts.insert(canonical.clone(), encoded.clone()) {
+            if let Some(previous) = layouts
+                .aggregates
+                .insert(canonical.clone(), encoded.clone())
+            {
                 if previous.as_ref() != encoded.as_ref() {
                     return Err((format!(
                         "error[self_host.native.conflicting_struct_layout]: semantic type {canonical:?} has multiple physical layouts"
                     )).into());
                 }
             }
-            for field in &layout.fields {
-                if let Some(type_name) = field.type_name() {
-                    inventory_tuple_layouts(
-                        &parse_type(type_name)?,
-                        &envelope.module.name,
-                        &mut layouts,
-                    )?;
-                }
-            }
         }
+        let mut seen: HashSet<&str> = field_types.into_keys().collect();
         for function in &envelope.module.functions {
             for parameter in &function.parameters {
-                inventory_tuple_layouts(
-                    &parse_type(&parameter.type_name)?,
-                    &envelope.module.name,
-                    &mut layouts,
-                )?;
+                layouts.visit(&parameter.type_name, module, &mut seen)?;
             }
-            inventory_tuple_layouts(
-                &parse_type(&function.return_type)?,
-                &envelope.module.name,
-                &mut layouts,
-            )?;
+            layouts.visit(&function.return_type, module, &mut seen)?;
             for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
-                inventory_tuple_layouts(
-                    &parse_type(&instruction.type_name)?,
-                    &envelope.module.name,
-                    &mut layouts,
-                )?;
+                layouts.visit(&instruction.type_name, module, &mut seen)?;
                 if instruction.opcode == "prepare-pattern" {
-                    let (_, encoded) = pattern_layout(instruction)?;
-                    let canonical = pattern_canonical(instruction)?;
-                    if let Some(previous) = layouts.insert(canonical.clone(), encoded.clone()) {
+                    let (descriptor, encoded) = pattern_layout(instruction)?;
+                    let canonical = descriptor.canonical_type().to_owned();
+                    if let Some(previous) = layouts
+                        .aggregates
+                        .insert(canonical.clone(), encoded.clone())
+                    {
                         if previous.as_ref() != encoded.as_ref() {
                             return Err((format!(
                                 "error[self_host.native.conflicting_pattern_layout]: semantic type {canonical:?} has multiple physical layouts"
@@ -132,10 +139,25 @@ pub(super) fn encoded_struct_layouts(
                 }
             }
         }
+        // Operand-only evidence supplies collection schemas, not tuple
+        // declarations. Process it last so it cannot suppress a later result.
+        for operand in envelope
+            .module
+            .functions
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .flat_map(|b| &b.instructions)
+            .flat_map(|i| i.operand_types.iter().flatten())
+        {
+            if seen.insert(operand) {
+                layouts.inventory_type(&parse_type(operand)?, module, false)?;
+            }
+        }
     }
-    let mut layouts = layouts.into_values().collect::<Vec<_>>();
-    layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
-    Ok(layouts)
+    Ok(EncodedLayouts {
+        aggregates: sorted_layouts(layouts.aggregates),
+        collections: sorted_layouts(layouts.collections),
+    })
 }
 
 #[cfg(test)]

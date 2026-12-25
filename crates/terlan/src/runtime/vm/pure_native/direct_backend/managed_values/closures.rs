@@ -4,8 +4,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
-    decode_field_word, field_word, managed_binary_semantic_id, managed_bytes_semantic_id,
-    managed_string_semantic_id, ActorHeap, ManagedClosureDispatchTable, ManagedFieldType,
+    decode_field_word, field_word, ActorHeap, ManagedClosureDispatchTable, ManagedFieldType,
     ManagedLayoutRegistry, ManagedMemoryError, SemanticTypeId, TvmRef,
 };
 use crate::runtime::native_image::TvmBoundaryType;
@@ -105,22 +104,8 @@ pub(super) fn read(
 }
 
 fn field_type(ty: &TvmBoundaryType) -> VmRuntimeResult<ManagedFieldType> {
-    Ok(match ty {
-        TvmBoundaryType::Unit => ManagedFieldType::Unit,
-        TvmBoundaryType::Bool => ManagedFieldType::Bool,
-        TvmBoundaryType::Int => ManagedFieldType::Int,
-        TvmBoundaryType::Float => ManagedFieldType::Float,
-        TvmBoundaryType::Atom => ManagedFieldType::Atom,
-        TvmBoundaryType::String => ManagedFieldType::Reference(managed_string_semantic_id()),
-        TvmBoundaryType::Bytes => ManagedFieldType::Reference(managed_bytes_semantic_id()),
-        TvmBoundaryType::Binary => ManagedFieldType::Reference(managed_binary_semantic_id()),
-        TvmBoundaryType::Managed(id) => {
-            ManagedFieldType::Reference(SemanticTypeId::from_bytes(*id))
-        }
-        TvmBoundaryType::Json | TvmBoundaryType::NativeResource(_) => {
-            return Err(closure_error(ManagedMemoryError::InvalidClosure));
-        }
-    })
+    ManagedFieldType::from_boundary(ty)
+        .ok_or_else(|| closure_error(ManagedMemoryError::InvalidClosure))
 }
 
 fn missing_generation() -> VmRuntimeError {

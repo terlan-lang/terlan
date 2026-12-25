@@ -3,85 +3,56 @@ use std::collections::{BTreeSet, HashSet};
 use super::*;
 use crate::compiler::native_ir::standard_abi;
 
-pub(super) fn inventory_tuple_layouts(
-    ty: &AbiType,
-    module_name: &str,
-    layouts: &mut BTreeMap<String, Arc<[u8]>>,
-) -> Result<(), NativeIrError> {
-    for argument in standard_abi::stored_arguments(&ty.constructor, &ty.arguments) {
-        inventory_tuple_layouts(argument, module_name, layouts)?;
+impl LayoutInventory {
+    pub(super) fn visit<'a>(
+        &mut self,
+        source: &'a str,
+        module: &str,
+        seen: &mut HashSet<&'a str>,
+    ) -> Result<(), NativeIrError> {
+        if seen.insert(source) {
+            self.inventory_type(&parse_type(source)?, module, true)?;
+        }
+        Ok(())
     }
-    if ty.constructor != "$Tuple" {
-        return Ok(());
-    }
-    let canonical = type_contract(ty, module_name)?;
-    let descriptor = ManagedAggregateDescriptor::tuple(
-        &canonical,
-        ty.arguments
-            .iter()
-            .map(|field| managed_field_type_of(field, module_name))
-            .collect::<Result<Vec<_>, _>>()?,
-    )
-    .map_err(|error| format!("error[self_host.native.tuple_layout]: {error}"))?;
-    let encoded = Arc::<[u8]>::from(
-        encode_aggregate_layout(&descriptor)
-            .map_err(|error| format!("error[self_host.native.tuple_layout_abi]: {error}"))?,
-    );
-    if let Some(previous) = layouts.insert(canonical.clone(), encoded.clone()) {
-        if previous.as_ref() != encoded.as_ref() {
-            return Err((format!(
+
+    pub(super) fn inventory_type(
+        &mut self,
+        ty: &AbiType,
+        module_name: &str,
+        include_tuples: bool,
+    ) -> Result<(), NativeIrError> {
+        for argument in standard_abi::stored_arguments(&ty.constructor, ty.type_arguments()) {
+            self.inventory_type(argument, module_name, include_tuples)?;
+        }
+        if ty.constructor != "$Tuple" {
+            return inventory_collection(ty, module_name, &mut self.collections);
+        }
+        if !include_tuples {
+            return Ok(());
+        }
+        let canonical = type_contract(ty, module_name)?;
+        let descriptor = ManagedAggregateDescriptor::tuple(
+            &canonical,
+            ty.arguments
+                .iter()
+                .map(|field| managed_field_type_of(field, module_name))
+                .collect::<Result<Vec<_>, _>>()?,
+        )
+        .map_err(|error| format!("error[self_host.native.tuple_layout]: {error}"))?;
+        let encoded = Arc::<[u8]>::from(
+            encode_aggregate_layout(&descriptor)
+                .map_err(|error| format!("error[self_host.native.tuple_layout_abi]: {error}"))?,
+        );
+        if let Some(previous) = self.aggregates.insert(canonical.clone(), encoded.clone()) {
+            if previous.as_ref() != encoded.as_ref() {
+                return Err((format!(
                 "error[self_host.native.conflicting_tuple_layout]: semantic type {canonical:?} has multiple physical layouts"
             )).into());
+            }
         }
+        Ok(())
     }
-    Ok(())
-}
-
-/// Inventories every concrete collection schema reachable from ABI type positions.
-pub(in crate::compiler::native_ir) fn encoded_collection_layouts(
-    envelopes: &[BackendEnvelope],
-) -> Result<Vec<Arc<[u8]>>, NativeIrError> {
-    let mut layouts = BTreeMap::<String, Arc<[u8]>>::new();
-    for envelope in envelopes {
-        let module_name = envelope.module.name.as_str();
-        for layout in &envelope.module.structs {
-            if !layout.type_parameters.is_empty() {
-                continue;
-            }
-            for field in &layout.fields {
-                if let Some(type_name) = field.type_name() {
-                    inventory_collections(&parse_type(type_name)?, module_name, &mut layouts)?;
-                }
-            }
-        }
-        for function in &envelope.module.functions {
-            for parameter in &function.parameters {
-                inventory_collections(
-                    &parse_type(&parameter.type_name)?,
-                    module_name,
-                    &mut layouts,
-                )?;
-            }
-            inventory_collections(
-                &parse_type(&function.return_type)?,
-                module_name,
-                &mut layouts,
-            )?;
-            for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
-                inventory_collections(
-                    &parse_type(&instruction.type_name)?,
-                    module_name,
-                    &mut layouts,
-                )?;
-                for operand_type in instruction.operand_types.iter().flatten() {
-                    inventory_collections(&parse_type(operand_type)?, module_name, &mut layouts)?;
-                }
-            }
-        }
-    }
-    let mut layouts = layouts.into_values().collect::<Vec<_>>();
-    layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
-    Ok(layouts)
 }
 
 /// Resolves one closed ABI type into its direct NativeIR value kind.
@@ -101,27 +72,17 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
         let (parameters, result) = function_signature(ty)?;
         let parameters = parameters
             .iter()
-            .map(native_type_of)
-            .map(|value| {
-                value.and_then(|value| {
-                    value.ok_or_else(|| "function parameter type is not closed".into())
-                })
+            .map(|parameter| {
+                native_type_of(parameter)?
+                    .map(NativeType::boundary_type)
+                    .ok_or_else(|| NativeIrError::from("function parameter type is not closed"))
             })
             .collect::<Result<Vec<_>, NativeIrError>>()?;
         let result = native_type_of(result)?
             .ok_or_else(|| NativeIrError::from("function result type is not closed"))?;
-        let parameter_boundaries = parameters
-            .iter()
-            .copied()
-            .map(NativeType::boundary_type)
-            .collect::<Vec<_>>();
-        return Ok(Some(NativeType::ManagedRef(
-            ManagedClosureDescriptor::semantic_id_for_signature(
-                &parameter_boundaries,
-                &[result.boundary_type()],
-            )
-            .map_err(|error| error.to_string())?,
-        )));
+        return NativeType::closure_from_boundaries(&parameters, result)
+            .map(Some)
+            .map_err(|error| error.to_string().into());
     }
     if ty.constructor == "$Tuple" {
         return Ok(Some(NativeType::ManagedRef(
@@ -162,66 +123,48 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
     }
 }
 
-pub(super) fn context_free_closed(ty: &AbiType) -> bool {
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
-    if ty.constructor == "Array" {
-        let [length, element] = ty.arguments.as_slice() else {
-            return false;
-        };
-        return length.arguments.is_empty()
-            && !length.constructor.is_empty()
-            && length.constructor.bytes().all(|byte| byte.is_ascii_digit())
-            && context_free_closed(element);
+impl AbiType {
+    /// A concrete array length is a value in the ABI syntax tree. Only the
+    /// element can contribute type parameters or nested storage layouts.
+    fn fixed_array_element(&self) -> Option<&Self> {
+        match self.arguments.as_slice() {
+            [length, element]
+                if self.constructor == "Array"
+                    && length.arguments.is_empty()
+                    && is_array_length(&length.constructor) =>
+            {
+                Some(element)
+            }
+            _ => None,
+        }
     }
-    let constructor_is_closed = ty.constructor == "$Tuple"
-        || ty.constructor == "$Function"
-        || ty.constructor.contains('.')
-        || matches!(
-            short,
-            "Unit"
-                | "Bool"
-                | "Int"
-                | "Float"
-                | "Atom"
-                | "String"
-                | "Bytes"
-                | "Binary"
-                | "BitString"
-                | "Never"
-                | "List"
-                | "Map"
-                | "Set"
-                | "Option"
-                | "Result"
-                | "Iterator"
-                | "Process"
-                | "Message"
-                | "Entry"
-                | "Monitor"
-                | "ResourceKind"
-                | "Resource"
-        );
-    constructor_is_closed && ty.arguments.iter().all(context_free_closed)
+
+    fn type_arguments(&self) -> &[Self] {
+        self.fixed_array_element()
+            .map_or(&self.arguments, std::slice::from_ref)
+    }
+}
+
+fn is_array_length(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub(super) fn context_free_closed(ty: &AbiType) -> bool {
+    closed_with_nominals(ty, &BTreeSet::new())
 }
 
 fn closed_with_nominals(ty: &AbiType, known_nominals: &BTreeSet<String>) -> bool {
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
     if ty.constructor == "Array" {
-        let [length, element] = ty.arguments.as_slice() else {
-            return false;
-        };
-        return length.arguments.is_empty()
-            && !length.constructor.is_empty()
-            && length.constructor.bytes().all(|byte| byte.is_ascii_digit())
-            && closed_with_nominals(element, known_nominals);
+        return ty
+            .fixed_array_element()
+            .is_some_and(|element| closed_with_nominals(element, known_nominals));
     }
     let constructor_is_closed = ty.constructor == "$Tuple"
         || ty.constructor == "$Function"
         || ty.constructor.contains('.')
         || known_nominals.contains(&ty.constructor)
-        || known_nominals.contains(short)
         || matches!(
-            short,
+            ty.constructor.as_str(),
             "Unit"
                 | "Bool"
                 | "Int"
@@ -285,7 +228,7 @@ fn collect_open_parameters_with_nominals(
         }
         return;
     }
-    for argument in &ty.arguments {
+    for argument in ty.type_arguments() {
         collect_open_parameters_with_nominals(argument, known_nominals, output);
     }
 }
@@ -396,32 +339,34 @@ pub(in crate::compiler::native_ir) fn unify_type(
     )
 }
 
-pub(super) fn lower_field(
-    field: &IrStructField,
-    module_name: &str,
-    layout_name: &str,
-) -> Result<(String, ManagedFieldType), NativeIrError> {
-    let IrStructField::Typed { name, type_name } = field else {
-        return Err((format!(
+impl LayoutInventory {
+    pub(super) fn lower_field<'a>(
+        &mut self,
+        field: &'a IrStructField,
+        module_name: &str,
+        layout_name: &str,
+        field_types: &mut HashMap<&'a str, ManagedFieldType>,
+    ) -> Result<(String, ManagedFieldType), NativeIrError> {
+        let IrStructField::Typed { name, type_name } = field else {
+            return Err((format!(
             "error[self_host.native.legacy_struct_layout]: layout {layout_name:?} field {:?} has no ABI-1.2 type",
             field.name()
         )).into());
-    };
-    Ok((
-        name.clone(),
-        managed_field_type(type_name, module_name).map_err(|error| {
+        };
+        if let Some(&field_type) = field_types.get(type_name.as_str()) {
+            return Ok((name.clone(), field_type));
+        }
+        let context = |error: NativeIrError| {
             format!(
-                "error[self_host.native.struct_field_type]: layout {layout_name:?} field {name:?}: {error}"
-            )
-        })?,
-    ))
-}
-
-pub(super) fn managed_field_type(
-    type_name: &str,
-    module_name: &str,
-) -> Result<ManagedFieldType, NativeIrError> {
-    managed_field_type_of(&parse_type(type_name)?, module_name)
+        "error[self_host.native.struct_field_type]: layout {layout_name:?} field {name:?}: {error}"
+    )
+        };
+        let ty = parse_type(type_name).map_err(context)?;
+        let field_type = managed_field_type_of(&ty, module_name).map_err(context)?;
+        self.inventory_type(&ty, module_name, true)?;
+        field_types.insert(type_name, field_type);
+        Ok((name.clone(), field_type))
+    }
 }
 
 pub(super) fn parse_type(source: &str) -> Result<AbiType, NativeIrError> {
@@ -529,11 +474,7 @@ pub(super) fn parse_type_at(source: &str, depth: usize) -> Result<AbiType, Nativ
         .into_iter()
         .enumerate()
         .map(|(index, argument)| {
-            if constructor == "Array"
-                && index == 0
-                && !argument.is_empty()
-                && argument.bytes().all(|byte| byte.is_ascii_digit())
-            {
+            if constructor == "Array" && index == 0 && is_array_length(argument) {
                 Ok(AbiType {
                     constructor: argument.into(),
                     arguments: Vec::new(),
@@ -674,14 +615,11 @@ pub(super) fn type_contract(ty: &AbiType, module_name: &str) -> Result<String, N
     Ok(format!("Apply({};{arguments})", ty.constructor))
 }
 
-pub(super) fn inventory_collections(
+fn inventory_collection(
     ty: &AbiType,
     module_name: &str,
     layouts: &mut BTreeMap<String, Arc<[u8]>>,
 ) -> Result<(), NativeIrError> {
-    for argument in standard_abi::stored_arguments(&ty.constructor, &ty.arguments) {
-        inventory_collections(argument, module_name, layouts)?;
-    }
     use standard_abi::Collection;
     let descriptor = match standard_abi::collection(&ty.constructor, &ty.arguments) {
         Collection::List(element) => ManagedCollectionDescriptor::list(

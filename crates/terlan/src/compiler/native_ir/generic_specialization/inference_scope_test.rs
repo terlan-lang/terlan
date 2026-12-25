@@ -531,3 +531,109 @@ fn contextual_parameters_require_concrete_agreement_for_every_owner() {
     candidates[1].params.clear();
     assert!(common_concrete_parameters(&candidates).is_none());
 }
+
+#[test]
+fn receiver_parameters_stay_local_and_preserve_signature_order() {
+    use super::super::{
+        generic_parameters, has_generic_parameters, materialize_nominal_parameters,
+    };
+    let mut modules = ["Left", "Right"].map(|owner| {
+        let mut core = provider(&format!(
+            "module app.{owner}. pub struct Envelope[{owner}Item] {{ item: {owner}Item }}.
+             pub project(value: String): String -> value."
+        ));
+        let function = core
+            .functions
+            .iter_mut()
+            .find(|f| f.name == "project")
+            .unwrap();
+        let applied = |name: &str, arg: &str| CoreType::Apply {
+            constructor: name.into(),
+            args: vec![CoreType::Named(arg.into())],
+        };
+        function.params[0].core_ty = Some(CoreType::Arrow {
+            params: vec![
+                CoreType::Named("Z".into()),
+                applied("Envelope", &format!("{owner}Item")),
+            ],
+            return_type: Box::new(CoreType::List(Box::new(applied(
+                "app.Left.Envelope",
+                "LeftItem",
+            )))),
+        });
+        function.core_return_type = Some(CoreType::Named("A".into()));
+        assert!(has_generic_parameters(function));
+        assert_eq!(generic_parameters(function), ["A", "Z"]);
+        core
+    });
+    let original = modules.clone();
+    for order in [false, true] {
+        modules.clone_from(&original);
+        if order {
+            modules.reverse();
+        }
+        materialize_nominal_parameters(&mut modules);
+        materialize_nominal_parameters(&mut modules);
+        for core in &modules {
+            let f = core.functions.iter().find(|f| f.name == "project").unwrap();
+            let expected = if core.module == "app.Left" {
+                vec!["A", "Z", "LeftItem"]
+            } else {
+                vec!["A", "Z", "RightItem", "LeftItem"]
+            };
+            assert_eq!(f.generic_params, expected);
+        }
+    }
+}
+
+#[test]
+fn implicit_parameter_search_separates_source_names_from_storage() {
+    use super::super::{generic_parameters, has_generic_parameters};
+    let mut core = provider("module app.Unit. pub echo(item: String): String -> item.");
+    let f = core
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "echo")
+        .unwrap();
+    for (nested, implicit, deferred, dynamic) in [
+        (CoreType::Named("T".into()), true, false, false),
+        (CoreType::Named("Item".into()), false, false, false),
+        (CoreType::Named("Dynamic".into()), false, false, true),
+        (CoreType::Dynamic, false, false, true),
+        (CoreType::Term, false, false, false),
+        (CoreType::Deferred, false, true, false),
+        (
+            CoreType::ValuedUnion {
+                owner: "app.Flags".into(),
+                representation: Box::new(CoreType::Named("T".into())),
+            },
+            false,
+            false,
+            false,
+        ),
+        (
+            CoreType::ValuedUnion {
+                owner: "app.Flags".into(),
+                representation: Box::new(CoreType::Deferred),
+            },
+            false,
+            true,
+            false,
+        ),
+    ] {
+        let ty = CoreType::Tuple(vec![CoreTupleTypeElem::Field {
+            name: "wrap".into(),
+            ty: CoreType::Arrow {
+                params: vec![CoreType::Bool],
+                return_type: Box::new(CoreType::List(Box::new(nested))),
+            },
+        }]);
+        assert_eq!(contains_implicit_generic_type(&ty), implicit || deferred);
+        assert_eq!(ty.contains_dynamic_or_deferred(), dynamic || deferred);
+        assert_eq!(ty.contains_deferred(), deferred);
+        assert_eq!(ty.contains_dynamic(), dynamic);
+        f.core_return_type = Some(ty);
+        assert_eq!(has_generic_parameters(f), implicit);
+        assert_eq!(!generic_parameters(f).is_empty(), implicit);
+    }
+}

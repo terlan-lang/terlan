@@ -67,7 +67,7 @@ fn rewrite_application(
         for function in &mut core.functions {
             // A bound such as Show[T] is evidence of an implementation, not a
             // concrete overload choice. Resolve the instantiated body instead.
-            if !super::super::generic_specialization::generic_parameters(function).is_empty() {
+            if super::super::generic_specialization::has_generic_parameters(function) {
                 continue;
             }
             let mut environment = function

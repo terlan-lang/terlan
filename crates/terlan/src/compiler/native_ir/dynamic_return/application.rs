@@ -9,8 +9,7 @@ use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule, CoreType};
 type Results = super::super::NativeFunctionCoreTypes;
 
 fn open_result(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Dynamic | CoreType::Number | CoreType::Term)
-        || matches!(ty, CoreType::Named(name) if name == "Dynamic")
+    ty.is_dynamic_type() || matches!(ty, CoreType::Number | CoreType::Term)
 }
 
 const INPUT_PREFIX: &str = "$native_input_";

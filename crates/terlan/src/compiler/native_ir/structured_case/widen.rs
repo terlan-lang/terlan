@@ -2,6 +2,7 @@
 
 use super::tagged_union::tagged_union_variant;
 use super::{tuple_element_type, CoreExpr, CorePattern, CoreTupleTypeElem, CoreType};
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::CoreCaseClause;
 
 /// Explicitly imported standard Results can keep their application spelling
@@ -10,10 +11,7 @@ pub(super) fn expand_result(ty: &CoreType) -> Option<CoreType> {
     let CoreType::Apply { constructor, args } = ty else {
         return None;
     };
-    if !matches!(
-        constructor.as_str(),
-        "Result" | "std.core.Result" | "std.core.Result.Result"
-    ) {
+    if !standard_abi::result(constructor) {
         return None;
     }
     let [ok, error] = args.as_slice() else {

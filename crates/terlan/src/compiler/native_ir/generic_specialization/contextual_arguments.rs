@@ -1,4 +1,5 @@
 use super::{contains_generic_parameter, infer_type, substitute, CallableTemplates};
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 use std::collections::HashMap;
 
@@ -12,12 +13,7 @@ pub(super) fn contextual_literal_type(
         // A checked None can reach specialization as a bare atom. It has
         // no payload from which to reconstruct its enclosing Option.
         (CoreExpr::Atom(tag), CoreType::Apply { constructor, args })
-            if tag == "none"
-                && args.len() == 1
-                && matches!(
-                    constructor.as_str(),
-                    "Option" | "std.core.Option" | "std.core.Option.Option"
-                ) =>
+            if tag == "none" && args.len() == 1 && standard_abi::option(constructor) =>
         {
             Some(expected.clone())
         }

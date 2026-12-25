@@ -554,10 +554,8 @@ fn contextualize_constructor_prefix(
         .and_then(|identity| constructors.get(&(identity.clone(), args.len())))
         .or_else(|| constructors.get(&(constructor.clone(), args.len())))
         .or_else(|| {
-            let mut candidates = constructors.iter().filter(|((identity, arity), _)| {
-                *arity == args.len() && identity.rsplit('.').next() == Some(constructor.as_str())
-            });
-            let (_, first) = candidates.next()?;
+            let mut candidates = constructors.name_candidates(constructor, Some(args.len()));
+            let first = candidates.next()?;
             candidates.next().is_none().then_some(first)
         });
     let Some(layout) = layout else {

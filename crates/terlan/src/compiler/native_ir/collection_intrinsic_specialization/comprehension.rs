@@ -2,13 +2,9 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_typeck::{
-    CoreExpr, CoreListComprehensionGenerator, CorePattern, CoreTupleTypeElem, CoreType,
-};
+use crate::terlan_typeck::{CoreExpr, CoreListComprehensionGenerator, CorePattern, CoreType};
 
-use super::{
-    list_element, map_elements, replace_binding_type, set_element, specialize_expr, FunctionTypes,
-};
+use super::{replace_binding_type, specialize_expr, FunctionTypes};
 
 pub(super) fn specialize_comprehension(
     yielded: &mut CoreExpr,
@@ -81,32 +77,11 @@ pub(in crate::compiler::native_ir) fn bind_generator(
     source: Option<&CoreType>,
     locals: &mut HashMap<String, CoreType>,
 ) -> Option<()> {
-    let element = source.and_then(comprehension_element_type);
+    let element = source
+        .and_then(super::super::list_comprehension::generator_type)
+        .map(|(_, item)| item);
     replace_binding_type(pattern, element.as_ref(), locals);
     element.map(|_| ())
-}
-
-fn comprehension_element_type(source: &CoreType) -> Option<CoreType> {
-    if let Some(item) = super::super::list_comprehension::iterator_element(source) {
-        return Some(item.clone());
-    }
-    if let Some(element) = list_element(source).or_else(|| set_element(source)) {
-        return Some(element.clone());
-    }
-    if let Some((key, value)) = map_elements(source) {
-        return Some(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(key.clone()),
-            CoreTupleTypeElem::Type(value.clone()),
-        ]));
-    }
-    match source {
-        CoreType::Named(name)
-        | CoreType::Struct { name, .. }
-        | CoreType::Apply {
-            constructor: name, ..
-        } if name.rsplit('.').next() == Some("Range") => Some(CoreType::Int),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! Nullary Option recognition through checked control wrappers.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CoreExpr, CoreType};
 
 /// Reports whether an atom-form `None` is being lowered as an `Option` value.
@@ -10,7 +11,7 @@ pub(in crate::compiler::native_ir) fn is_none_option_value(
     is_nullary_none_value(value)
         && match expected {
             CoreType::Apply { constructor, args } => {
-                constructor.rsplit('.').next() == Some("Option") && args.len() == 1
+                standard_abi::option(constructor) && args.len() == 1
             }
             CoreType::Union(variants) => {
                 !variants

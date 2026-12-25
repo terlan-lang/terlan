@@ -1,10 +1,10 @@
 //! Checked CoreIR to fixed NativeIR value-kind mapping.
 
 use crate::compiler::native_ir::standard_abi;
-use crate::runtime::native_image::managed::{ManagedClosureDescriptor, SemanticTypeId};
+use crate::runtime::native_image::managed::SemanticTypeId;
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 
-use super::{scalar_types, NativeType};
+use super::{scalar_types, NativeConstructorLayouts, NativeType};
 
 pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeType> {
     if let Some(core) = core {
@@ -23,6 +23,83 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
     }
 }
 
+/// The original checked tree can be mapped directly once its signature has
+/// passed admission. A recovered or widened tree must establish its own proof.
+pub(in crate::compiler::native_ir) struct ResolvedCore<'a> {
+    original: &'a CoreType,
+    dynamic: bool,
+}
+
+impl<'a> ResolvedCore<'a> {
+    pub(in crate::compiler::native_ir) fn check(original: &'a CoreType) -> Option<Self> {
+        // A dynamic slot requires refinement but must not hide a later hole.
+        let dynamic = std::cell::Cell::new(false);
+        if original.any_type(|ty| {
+            if ty.is_dynamic_type() {
+                dynamic.set(true);
+            }
+            matches!(ty, CoreType::Deferred)
+        }) {
+            return None;
+        }
+        Some(Self {
+            original,
+            dynamic: dynamic.get(),
+        })
+    }
+
+    pub(in crate::compiler::native_ir) fn original(&self) -> &'a CoreType {
+        self.original
+    }
+
+    pub(in crate::compiler::native_ir) fn replacing(
+        self,
+        replacement: Option<&'a CoreType>,
+    ) -> Option<Self> {
+        match replacement {
+            Some(ty) => Self::check(ty),
+            None => Some(self),
+        }
+    }
+
+    /// Children of a checked arrow cannot contain deferred slots. A closed
+    /// parent also proves that no child needs textual recovery.
+    pub(in crate::compiler::native_ir) fn closure(
+        self,
+        resolve: impl Fn(Self) -> Option<NativeType>,
+    ) -> Option<NativeType> {
+        let CoreType::Arrow {
+            params,
+            return_type,
+        } = self.original
+        else {
+            return None;
+        };
+        let slot = |original: &'a CoreType| {
+            resolve(Self {
+                original,
+                dynamic: self.dynamic && original.contains_dynamic(),
+            })
+        };
+        let parameters = params
+            .iter()
+            .map(|ty| slot(ty).map(NativeType::boundary_type))
+            .collect::<Option<Vec<_>>>()?;
+        NativeType::closure_from_boundaries(&parameters, slot(return_type)?).ok()
+    }
+
+    pub(in crate::compiler::native_ir) fn needs_refinement(&self) -> bool {
+        self.dynamic
+    }
+
+    pub(in crate::compiler::native_ir) fn native_type(
+        self,
+        constructors: Option<&NativeConstructorLayouts>,
+    ) -> Option<NativeType> {
+        NativeType::map_resolved_core(self.original, constructors)
+    }
+}
+
 impl NativeType {
     /// Resolve checked types without expanding a textual fallback. A fallback
     /// is meaningful only when no Core type was supplied.
@@ -30,15 +107,36 @@ impl NativeType {
         if core.contains_deferred() {
             return None;
         }
+        Self::from_resolved_core(core)
+    }
+
+    /// The root check covers every descendant, including erased process
+    /// arguments. Recursing through the public entry would rescan each suffix.
+    fn from_resolved_core(core: &CoreType) -> Option<Self> {
+        Self::map_resolved_core(core, None)
+    }
+
+    fn map_resolved_core(
+        core: &CoreType,
+        constructors: Option<&NativeConstructorLayouts>,
+    ) -> Option<Self> {
+        // A layout miss and the standard aggregate fallback share the same
+        // normalized identity. Keep physical iterator and handle rules below.
+        let canonical = if let (CoreType::Apply { .. }, Some(layouts)) = (core, constructors) {
+            let contract = managed_semantic_contract(core);
+            if let Some(layout) = layouts.canonical(&contract) {
+                return Some(layout.result);
+            }
+            Some(contract)
+        } else {
+            None
+        };
         match core {
+            ty if ty.is_dynamic_type() => None,
             // A Number whose scalar kind varies at runtime carries its checked
             // Int or Float tag in the same envelope as existential values.
             CoreType::Number => erased_reference(),
-            ty if super::super::dynamic_return::is_scalar_storage(ty)
-                || super::super::dynamic_return::is_open_field(ty) =>
-            {
-                erased_reference()
-            }
+            ty if super::super::dynamic_return::is_open_storage(ty) => erased_reference(),
             CoreType::Named(name) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
                 erased_reference()
             }
@@ -46,7 +144,9 @@ impl NativeType {
             CoreType::AtomLiteral(name) if matches!(name.as_str(), "Unit" | "unit") => {
                 Some(NativeType::Unit)
             }
-            CoreType::ValuedUnion { representation, .. } => NativeType::from_core(representation),
+            CoreType::ValuedUnion { representation, .. } => {
+                Self::from_resolved_core(representation)
+            }
             CoreType::Int | CoreType::IntLiteral(_) => Some(NativeType::Int),
             CoreType::Float => Some(NativeType::Float),
             CoreType::Bool => Some(NativeType::Bool),
@@ -70,12 +170,13 @@ impl NativeType {
             } => {
                 let parameters = params
                     .iter()
-                    .map(|ty| NativeType::from_core(ty).map(NativeType::boundary_type))
+                    .map(|ty| Self::from_resolved_core(ty).map(NativeType::boundary_type))
                     .collect::<Option<Vec<_>>>()?;
-                let result = NativeType::from_core(return_type)?.boundary_type();
-                ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result])
-                    .ok()
-                    .map(NativeType::ManagedRef)
+                NativeType::closure_from_boundaries(
+                    &parameters,
+                    Self::from_resolved_core(return_type)?,
+                )
+                .ok()
             }
             CoreType::Named(name) if standard_abi::bytes(name) => Some(NativeType::BytesRef),
             CoreType::Named(name) if standard_abi::binary(name) => Some(NativeType::BinaryRef),
@@ -87,7 +188,7 @@ impl NativeType {
             CoreType::Apply { constructor, args }
                 if standard_abi::message(constructor) && args.len() == 1 =>
             {
-                NativeType::from_core(&args[0])
+                Self::from_resolved_core(&args[0])
             }
             CoreType::Apply { constructor, args }
                 if standard_abi::iterator(constructor) && args.len() == 1 =>
@@ -102,21 +203,14 @@ impl NativeType {
             | CoreType::Map(_)
             | CoreType::Union(_)
             | CoreType::List(_)) => managed_reference_type(core),
-            core @ CoreType::Apply { constructor, .. }
-                if scalar_types::managed_aggregate_constructor(constructor) =>
+            // A nominal application without a layout needs a qualified
+            // owner and a closed argument graph before it can use a reference.
+            CoreType::Apply { constructor, args }
+                if scalar_types::managed_aggregate_constructor(constructor)
+                    || (constructor.contains('.') && args.iter().all(closed_managed_type)) =>
             {
-                managed_reference_type(core)
-            }
-            // Generic nominal structs are retained as concrete layouts before
-            // native admission. Their checked uses remain `Apply` nodes, including
-            // when transparent Option/Result aliases expose them as nested union
-            // payloads. Admit only qualified applications whose complete argument
-            // graph is closed; unqualified/open applications must still fail rather
-            // than manufacturing a managed identity without a concrete layout.
-            core @ CoreType::Apply { constructor, args }
-                if constructor.contains('.') && args.iter().all(closed_managed_type) =>
-            {
-                managed_reference_type(core)
+                let canonical = canonical.unwrap_or_else(|| managed_semantic_contract(core));
+                managed_reference_contract(&canonical)
             }
             _ => None,
         }
@@ -234,8 +328,11 @@ pub(in crate::compiler::native_ir) fn core_string_runtime_value(
 }
 
 fn managed_reference_type(core: &CoreType) -> Option<NativeType> {
-    let canonical = managed_semantic_contract(core);
-    SemanticTypeId::from_canonical(&canonical)
+    managed_reference_contract(&managed_semantic_contract(core))
+}
+
+fn managed_reference_contract(canonical: &str) -> Option<NativeType> {
+    SemanticTypeId::from_canonical(canonical)
         .ok()
         .map(NativeType::ManagedRef)
 }
@@ -539,6 +636,248 @@ mod empty_literal_test {
                 )
                 .expect("lower typed empty record list");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod signature_tests {
+    use super::*;
+
+    fn message(payload: CoreType) -> CoreType {
+        CoreType::Apply {
+            constructor: "std.vm.Message.Message".into(),
+            args: vec![payload],
+        }
+    }
+
+    fn callback(parameter: CoreType, result: CoreType) -> CoreType {
+        CoreType::Arrow {
+            params: vec![parameter],
+            return_type: Box::new(result),
+        }
+    }
+
+    #[test]
+    fn resolved_signatures_recheck_replacements_and_reject_mixed_deferred_slots() {
+        let closed = message(callback(CoreType::String, CoreType::Bool));
+        let expected = NativeType::from_core(&closed).unwrap();
+        let checked = ResolvedCore::check(&closed).unwrap();
+        assert!(!checked.needs_refinement());
+        assert_eq!(checked.native_type(None), Some(expected));
+        let deferred = message(CoreType::Deferred);
+        assert_eq!(
+            ResolvedCore::check(&closed)
+                .unwrap()
+                .replacing(Some(&deferred))
+                .and_then(|resolved| resolved.native_type(None)),
+            None
+        );
+        for dynamic in [CoreType::Dynamic, CoreType::Named("Dynamic".into())] {
+            let open = message(dynamic.clone());
+            let checked = ResolvedCore::check(&open).unwrap();
+            assert!(checked.needs_refinement());
+            assert_eq!(
+                checked.replacing(Some(&closed)).unwrap().native_type(None),
+                Some(expected)
+            );
+            for mixed in [
+                callback(dynamic.clone(), deferred.clone()),
+                callback(deferred.clone(), dynamic),
+            ] {
+                assert!(ResolvedCore::check(&mixed).is_none());
+                assert_eq!(
+                    NativeType::from_core_with_constructors(&mixed, &Default::default()),
+                    None
+                );
+            }
+        }
+    }
+
+    fn signature_payloads() -> [CoreType; 20] {
+        let process = |payload| CoreType::Apply {
+            constructor: "std.vm.Process.Process".into(),
+            args: vec![payload],
+        };
+        let flags = |representation| CoreType::ValuedUnion {
+            owner: "app.Flags".into(),
+            representation: Box::new(representation),
+        };
+        [
+            CoreType::Int,
+            CoreType::Float,
+            CoreType::Number,
+            CoreType::Bool,
+            CoreType::String,
+            CoreType::Binary,
+            CoreType::Atom,
+            CoreType::Never,
+            CoreType::unit(),
+            CoreType::Named("std.vm.Bytes.Bytes".into()),
+            CoreType::Named("app.Entry".into()),
+            CoreType::AtomLiteral("done".into()),
+            CoreType::IntLiteral(42),
+            flags(CoreType::Int),
+            process(CoreType::String),
+            CoreType::List(Box::new(CoreType::Bool)),
+            CoreType::Tuple(vec![CoreTupleTypeElem::Type(CoreType::Float)]),
+            CoreType::Union(vec![
+                CoreType::AtomLiteral("a".into()),
+                CoreType::AtomLiteral("b".into()),
+            ]),
+            CoreType::Apply {
+                constructor: "app.Wrapper".into(),
+                args: vec![CoreType::Bool],
+            },
+            callback(CoreType::String, CoreType::Float),
+        ]
+    }
+
+    #[test]
+    fn nested_unification_checks_new_evidence_before_binding() {
+        use crate::compiler::native_ir::generic_specialization::{unify, unify_with_aliases};
+        use std::collections::HashMap;
+        let nested = |mut ty| {
+            for _ in 0..16 {
+                ty = CoreType::List(Box::new(ty));
+            }
+            ty
+        };
+        let t = CoreType::Named("T".into());
+        let parameters = ["T".to_string()];
+        let template = nested(callback(t.clone(), t.clone()));
+        let alias = CoreType::Named("other.Callbacks".into());
+        for payload in signature_payloads() {
+            let mut bindings = HashMap::new();
+            let actual = nested(callback(payload.clone(), payload.clone()));
+            unify(&template, &actual, &parameters, &mut bindings).unwrap();
+            assert_eq!(bindings.get("T"), Some(&payload));
+            bindings.clear();
+            let pending = nested(callback(payload.clone(), CoreType::Deferred));
+            for (left, right) in [(&template, &pending), (&pending, &actual)] {
+                assert!(unify(left, right, &parameters, &mut bindings).is_err());
+                assert!(bindings.is_empty());
+            }
+            for (left, right) in [(&template, &alias), (&alias, &actual)] {
+                let error = unify_with_aliases(
+                    left,
+                    right,
+                    &parameters,
+                    &mut bindings,
+                    &|ty| (ty == &alias).then(|| pending.clone()),
+                    2,
+                )
+                .unwrap_err();
+                assert!(error.contains("unresolved intrinsic result"), "{error}");
+                assert!(bindings.is_empty());
+            }
+            bindings.insert("T".to_owned(), pending.clone());
+            assert!(unify(&t, &payload, &parameters, &mut bindings).is_err());
+            assert_eq!(bindings.get("T"), Some(&pending));
+        }
+    }
+
+    fn identity() -> crate::terlan_typeck::CoreFunction {
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+            "module sample.Return. pub identity(value: Int): Int -> value.",
+        )
+        .expect("parse identity");
+        let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+        crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
+            .functions
+            .into_iter()
+            .find(|f| f.name == "identity")
+            .unwrap()
+    }
+
+    #[test]
+    fn deferred_return_evidence_cannot_be_replaced_by_the_first_body() {
+        use crate::compiler::native_ir::{
+            native_return_type, native_return_type_with_constructors,
+        };
+        let mut function = identity();
+        let constructors = Default::default();
+        for payload in signature_payloads() {
+            function.params[0].core_ty = Some(payload.clone());
+            for unresolved in [
+                CoreType::Deferred,
+                callback(payload.clone(), message(CoreType::Deferred)),
+                callback(CoreType::Deferred, payload.clone()),
+                message(callback(CoreType::Dynamic, CoreType::Deferred)),
+            ] {
+                function.core_return_type = Some(unresolved.clone());
+                assert_eq!(
+                    (
+                        native_return_type(&function),
+                        native_return_type_with_constructors(&function, &constructors)
+                    ),
+                    (None, None),
+                    "{payload:?} cannot resolve {unresolved:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_return_spellings_recover_the_same_body_witness() {
+        use crate::compiler::native_ir::{
+            native_return_type, native_return_type_with_constructors,
+        };
+        let mut function = identity();
+        let constructors = Default::default();
+        function.return_type = "Dynamic".into();
+        for payload in signature_payloads() {
+            function.params[0].core_ty = Some(payload.clone());
+            let expected = NativeType::from_core(&payload).expect("closed payload");
+            for dynamic in [CoreType::Dynamic, CoreType::Named("Dynamic".into())] {
+                function.core_return_type = Some(dynamic.clone());
+                assert_eq!(
+                    (
+                        native_return_type(&function),
+                        native_return_type_with_constructors(&function, &constructors)
+                    ),
+                    (Some(expected), Some(expected)),
+                    "{payload:?} under {dynamic:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn nested_messages_preserve_callback_layouts_and_reject_unresolved_slots() {
+        let process = |payload| CoreType::Apply {
+            constructor: "std.vm.Process.Process".into(),
+            args: vec![payload],
+        };
+        let flags = |representation| CoreType::ValuedUnion {
+            owner: "app.Flags".into(),
+            representation: Box::new(representation),
+        };
+        for payload in signature_payloads() {
+            let plain = callback(payload.clone(), payload.clone());
+            let expected = NativeType::from_core(&plain).expect("concrete signature");
+            let wrapped = callback(message(payload.clone()), message(payload));
+            assert_eq!(
+                NativeType::from_core_with_constructors(&wrapped, &Default::default()),
+                Some(expected)
+            );
+            assert_eq!(NativeType::from_core(&message(wrapped)), Some(expected));
+        }
+        // These wrappers can each erase type information during mapping.
+        // A deferred child still invalidates the entire signature.
+        for unresolved in [process(CoreType::Deferred), flags(CoreType::Deferred)] {
+            let mut nested = unresolved;
+            for _ in 0..64 {
+                nested = message(nested);
+            }
+            assert_eq!(
+                NativeType::from_core(&callback(nested.clone(), CoreType::Bool)),
+                None
+            );
+            assert_eq!(
+                NativeType::from_core(&callback(CoreType::Bool, nested)),
+                None
+            );
         }
     }
 }

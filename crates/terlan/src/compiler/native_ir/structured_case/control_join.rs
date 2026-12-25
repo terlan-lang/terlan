@@ -1,6 +1,7 @@
 //! Structural product joins for direct arms and nested alternatives.
 
 use super::{merge_control_types, tuple_element_type, CoreExpr, CoreTupleTypeElem, CoreType};
+use crate::compiler::native_ir::standard_abi;
 
 /// Keep nullary alternatives pending until all exits of one expression
 /// have supplied their evidence. A handler can provide the only Some value.
@@ -193,7 +194,7 @@ pub(super) fn is_nullary_none(expr: &CoreExpr) -> bool {
 fn option_like_type(ty: &CoreType) -> bool {
     match ty {
         CoreType::Apply { constructor, args } => {
-            constructor.rsplit('.').next() == Some("Option") && args.len() == 1
+            standard_abi::option(constructor) && args.len() == 1
         }
         CoreType::Union(variants) => variants
             .iter()

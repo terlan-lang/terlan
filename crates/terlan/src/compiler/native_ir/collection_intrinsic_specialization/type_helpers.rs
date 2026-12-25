@@ -1,3 +1,4 @@
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CoreTupleTypeElem, CoreType};
 
 use super::FunctionTypes;
@@ -53,7 +54,7 @@ pub(in crate::compiler::native_ir) fn positional_map_type(
 pub(in crate::compiler::native_ir) fn option_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }
@@ -176,16 +177,7 @@ pub(in crate::compiler::native_ir) fn map_elements(
     }
 }
 
-pub(super) fn set_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::set(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
+pub(super) use standard_abi::set_element;
 
 pub(super) fn is_deferred_type(ty: &CoreType) -> bool {
     matches!(ty, CoreType::Deferred)

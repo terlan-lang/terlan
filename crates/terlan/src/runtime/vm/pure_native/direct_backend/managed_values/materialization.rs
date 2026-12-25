@@ -197,26 +197,10 @@ fn read_children<'a>(
     remaining: usize,
 ) -> VmRuntimeResult<Children<'a>> {
     if semantic == managed_erased_value_semantic_id().map_err(|error| error.to_string())? {
-        use crate::runtime::native_image::TvmBoundaryType;
         let (ty, word) = heap
             .erased_value(reference.cast())
             .map_err(|error| error.to_string())?;
-        let ty = match ty {
-            TvmBoundaryType::Unit => ManagedFieldType::Unit,
-            TvmBoundaryType::Bool => ManagedFieldType::Bool,
-            TvmBoundaryType::Int => ManagedFieldType::Int,
-            TvmBoundaryType::Float => ManagedFieldType::Float,
-            TvmBoundaryType::Atom => ManagedFieldType::Atom,
-            TvmBoundaryType::String => ManagedFieldType::Reference(managed_string_semantic_id()),
-            TvmBoundaryType::Bytes => ManagedFieldType::Reference(managed_bytes_semantic_id()),
-            TvmBoundaryType::Binary => ManagedFieldType::Reference(managed_binary_semantic_id()),
-            TvmBoundaryType::Managed(identity) => {
-                ManagedFieldType::Reference(SemanticTypeId::from_bytes(identity))
-            }
-            TvmBoundaryType::Json | TvmBoundaryType::NativeResource(_) => {
-                return Err("cannot display this boxed value".into())
-            }
-        };
+        let ty = ManagedFieldType::from_boundary(&ty).ok_or("cannot display this boxed value")?;
         return Ok(Children {
             shape: Shape::Erased,
             fields: vec![(

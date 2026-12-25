@@ -1,5 +1,6 @@
 //! Canonical managed-constructor metadata for direct AOT lowering.
 
+use crate::compiler::native_ir::standard_abi;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -558,7 +559,7 @@ pub(super) fn structural_constructor_fields(
 ) -> Option<(u32, u32, StructuralFields)> {
     match target {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             match name {
                 "None" => Some((0, 2, Vec::new())),
@@ -567,7 +568,7 @@ pub(super) fn structural_constructor_fields(
             }
         }
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
+            if standard_abi::result(constructor) && args.len() == 2 =>
         {
             match name {
                 "Ok" => Some((0, 2, vec![(Some("value".to_string()), args[0].clone())])),
@@ -828,7 +829,7 @@ pub(super) fn lower_record_update(
                 .enumerate()
                 .find(|(_, (source, _))| source.key == field)
             {
-                let expected = native_field_type(expected.field_type())?;
+                let expected = native_field_type(expected.field_type());
                 if *actual != expected {
                     return Err(format!(
                         "error[native_ir.record_update_type]: record `{name}` field `{field}` requires {expected:?}, found {actual:?}"
@@ -838,7 +839,7 @@ pub(super) fn lower_record_update(
                     local_base.saturating_add(1).saturating_add(source_index),
                 ));
             }
-            let encoded = if native_field_type(expected.field_type())?.is_managed_reference() {
+            let encoded = if native_field_type(expected.field_type()).is_managed_reference() {
                 encode_aggregate_field_operation(semantic, index)
             } else {
                 encode_aggregate_scalar_field_operation(semantic, index)
@@ -882,9 +883,8 @@ fn record_update_layout<'a>(
     layouts: &'a NativeConstructorLayouts,
 ) -> Result<&'a NativeConstructorLayout, String> {
     let mut candidates = layouts
-        .iter()
-        .filter(|((identity, _), layout)| identity == name && layout.result == base)
-        .map(|(_, layout)| layout);
+        .entries_for_result(base)
+        .filter_map(|(identity, layout)| (identity == name).then_some(layout));
     let candidate = candidates.next().ok_or_else(|| {
         format!(
             "error[native_ir.record_update_identity]: `{name}` does not identify the receiver layout"
@@ -918,12 +918,7 @@ pub(super) fn record_layout<'a>(
     if let Some(layout) = layouts.get(&(name.to_string(), arity)) {
         return Ok(layout);
     }
-    let mut candidates = layouts
-        .iter()
-        .filter(|((identity, candidate_arity), _)| {
-            *candidate_arity == arity && identity.rsplit('.').next() == Some(name)
-        })
-        .map(|(_, layout)| layout);
+    let mut candidates = layouts.name_candidates(name, Some(arity));
     let candidate = candidates.next().ok_or_else(|| {
         format!("error[native_ir.record_layout]: record `{name}/{arity}` has no admitted layout")
     })?;
@@ -966,7 +961,7 @@ fn ordered_record_fields(
                         "error[native_ir.record_field_missing]: record `{name}` requires field `{field}`"
                     )
                 })?;
-            let expected = native_field_type(expected.field_type())?;
+            let expected = native_field_type(expected.field_type());
             if *actual != expected {
                 return Err(format!(
                     "error[native_ir.record_field_type]: record `{name}` field `{field}` requires {expected:?}, found {actual:?}"

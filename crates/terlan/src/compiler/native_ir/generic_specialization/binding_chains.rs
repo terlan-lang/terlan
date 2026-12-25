@@ -25,15 +25,20 @@ struct Scope {
 const BINDINGS_PER_CONTINUATION: usize = 16;
 
 /// Use the checked application catalog before template and list lowering.
-/// The worklist includes newly created continuations.
-pub(in crate::compiler::native_ir) fn prepare(
+/// Collect downstream work during the mandatory binding scan, including
+/// generated continuations. Splitting can move a subtree to a helper, so the
+/// original function's summary is conservative and each helper gets its own.
+pub(in crate::compiler::native_ir) fn prepare<W: Default>(
     core: &mut CoreModule,
     templates: &CallableTemplates,
-) {
+    mut observe: impl FnMut(&mut W, &CoreExpr),
+) -> Vec<W> {
+    let mut work = Vec::with_capacity(core.functions.len());
     let mut cursor = 0;
     while cursor < core.functions.len() {
         let function = &mut core.functions[cursor];
         let mut helpers = Vec::new();
+        let mut summary = W::default();
         let generics = function.generic_parameter_names();
         for clause in &mut function.clauses {
             let Some(body) = clause.body.core_expr.as_mut() else {
@@ -41,6 +46,7 @@ pub(in crate::compiler::native_ir) fn prepare(
             };
             let mut steps = 0;
             crate::terlan_typeck::visit_core_expr_mut(body, &mut |e| {
+                observe(&mut summary, e);
                 if matches!(e, CoreExpr::Case { clauses, .. } if clauses.first().is_some_and(|c| c.binding_success))
                 {
                     steps += 1;
@@ -70,9 +76,11 @@ pub(in crate::compiler::native_ir) fn prepare(
             }
             context.walk(body, &scope, 0);
         }
+        work.push(summary);
         core.functions.extend(helpers);
         cursor += 1;
     }
+    work
 }
 
 struct Context<'a> {

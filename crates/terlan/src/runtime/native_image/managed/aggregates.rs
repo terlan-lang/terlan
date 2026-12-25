@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::runtime::native_image::TvmBoundaryType;
 use smallvec::SmallVec;
 
 use super::{
@@ -48,6 +49,23 @@ pub enum ManagedFieldType {
 }
 
 impl ManagedFieldType {
+    /// Map only ABI values with a defined aggregate storage representation.
+    /// Resource handles and JSON must go through their own boundary protocols.
+    pub(crate) fn from_boundary(ty: &TvmBoundaryType) -> Option<Self> {
+        Some(match ty {
+            TvmBoundaryType::Unit => Self::Unit,
+            TvmBoundaryType::Bool => Self::Bool,
+            TvmBoundaryType::Int => Self::Int,
+            TvmBoundaryType::Float => Self::Float,
+            TvmBoundaryType::Atom => Self::Atom,
+            TvmBoundaryType::String => Self::Reference(super::managed_string_semantic_id()),
+            TvmBoundaryType::Bytes => Self::Reference(super::managed_bytes_semantic_id()),
+            TvmBoundaryType::Binary => Self::Reference(super::managed_binary_semantic_id()),
+            TvmBoundaryType::Managed(id) => Self::Reference(SemanticTypeId::from_bytes(*id)),
+            TvmBoundaryType::Json | TvmBoundaryType::NativeResource(_) => return None,
+        })
+    }
+
     /// Returns the field's materialized size and target alignment.
     pub(super) fn layout(self) -> (usize, usize) {
         match self {

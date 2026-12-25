@@ -1,5 +1,6 @@
 //! Conservative disjointness proofs for structured pattern alternatives.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CorePattern, CoreType};
 
 use super::type_support::tuple_element_type;
@@ -36,18 +37,15 @@ pub(in crate::compiler::native_ir) fn type_excludes_pattern(
                 ..
             },
             Some(CoreType::Apply { constructor, args }),
-        ) => matches!(
-            (identity.as_str(), constructor.as_str(), args.len()),
-            (
-                "std.core.Result.Err" | "std.core.Result.Ok",
-                "Option" | "std.core.Option" | "std.core.Option.Option",
-                1
-            ) | (
-                "std.core.Option.Some" | "std.core.Option.None",
-                "Result" | "std.core.Result" | "std.core.Result.Result",
-                2
-            )
-        ),
+        ) => match identity.as_str() {
+            "std.core.Result.Err" | "std.core.Result.Ok" => {
+                standard_abi::option(constructor) && args.len() == 1
+            }
+            "std.core.Option.Some" | "std.core.Option.None" => {
+                standard_abi::result(constructor) && args.len() == 2
+            }
+            _ => false,
+        },
         (CorePattern::Atom(expected), Some(CoreType::AtomLiteral(actual))) => expected != actual,
         (CorePattern::Atom(_), Some(CoreType::Tuple(_))) => true,
         // A shared when fallback can match Error in one Result but see

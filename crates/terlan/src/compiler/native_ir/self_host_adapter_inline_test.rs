@@ -243,3 +243,77 @@ fn scalar_moves_match_source_and_execute_in_a_sealed_image() {
     assert_eq!(value, ReplValue::Int(42));
     shard.shutdown().unwrap();
 }
+
+#[test]
+fn callback_type_parsing_matches_call_sites_across_payloads() {
+    for payload in [
+        "Unit",
+        "Bool",
+        "Int",
+        "Float",
+        "Atom",
+        "String",
+        "Binary",
+        "BitString",
+        "Bytes",
+        "List[Never]",
+        "sample.Row",
+        "sample.Ticket[sample.Row]",
+        "sample.Signal",
+        "(Bool, String)",
+        "Option[String]",
+        "Result[Bool, String]",
+        "Set[Atom]",
+        "Map[String, Int]",
+        "Array[2, Bool]",
+        "user.String",
+    ] {
+        let value = native_type(payload).unwrap();
+        let callback = closure_type(&[value, NativeType::Bool], value).unwrap();
+        let signature = format!("({payload}, Bool) -> {payload}");
+        assert_eq!(native_type(&signature).unwrap(), callback, "{payload}");
+        let nested = format!("({signature}, {payload}) -> {signature}");
+        let expected = closure_type(&[callback, value], callback).unwrap();
+        assert_eq!(native_type(&nested).unwrap(), expected, "{payload}");
+
+        // Specialization scans the whole application before conversion of a
+        // single signature. Exercise that path across an import as well.
+        let mut identity = function("provider", "id", vec![], "value");
+        identity.parameters[0].type_name = nested.clone();
+        identity.return_type = nested.clone();
+        let mut call = imported_call("provider");
+        call.operand_types[2] = Some(nested.clone());
+        call.type_name = nested.clone();
+        let mut caller = function("caller", "run", vec![call], "result");
+        caller.parameters[0].type_name = nested.clone();
+        caller.return_type = nested;
+        let application = [envelope("provider", identity), envelope("caller", caller)];
+        let modules = lower_self_hosted_application(&application)
+            .unwrap_or_else(|error| panic!("{payload}: {error}"));
+        for module in modules {
+            assert_eq!(module.functions.len(), 1, "{payload}");
+            assert_eq!(module.functions[0].return_type, expected, "{payload}");
+        }
+    }
+}
+
+#[test]
+fn direct_callbacks_share_abi_size_depth_and_syntax_checks() {
+    let chain = |depth| format!("{}Bool", "() -> ".repeat(depth));
+    assert!(native_type(&chain(63)).is_ok());
+    let overlong = format!("() -> sample.{}", "A".repeat(4096));
+    for (source, reason) in [
+        (chain(64), "64-level"),
+        (overlong, "4096-byte"),
+        ("(String, ) -> Bool".to_owned(), "empty"),
+        ("() ->".to_owned(), "function result type is empty"),
+        ("(Dynamic) -> Int".to_owned(), "not closed"),
+        ("(Int) -> Term".to_owned(), "not closed"),
+    ] {
+        let error = native_type(&source)
+            .expect_err("invalid signature")
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+        assert!(super::super::self_host_managed_layouts::native_type(&source).is_err());
+    }
+}

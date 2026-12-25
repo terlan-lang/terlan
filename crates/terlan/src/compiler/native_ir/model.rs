@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use crate::runtime::native_image::managed::{ManagedAggregateDescriptor, SemanticTypeId};
+use crate::runtime::native_image::managed::{
+    ManagedAggregateDescriptor, ManagedClosureDescriptor, ManagedMemoryError, SemanticTypeId,
+};
+use crate::runtime::native_image::TvmBoundaryType;
 
 /// Closed value representations carried by `terlan-native-v2`.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -27,10 +30,27 @@ impl NativeType {
         )
     }
 
-    /// Projects the compiler representation into its canonical runtime type.
-    pub(crate) fn boundary_type(self) -> crate::runtime::native_image::TvmBoundaryType {
-        use crate::runtime::native_image::TvmBoundaryType;
+    /// Compute the same closure identity for declarations and their call sites.
+    pub(super) fn closure(parameters: &[Self], result: Self) -> Result<Self, ManagedMemoryError> {
+        let parameters = parameters
+            .iter()
+            .copied()
+            .map(Self::boundary_type)
+            .collect::<Vec<_>>();
+        Self::closure_from_boundaries(&parameters, result)
+    }
 
+    /// Parsed signatures can collect boundaries directly in a single pass.
+    pub(super) fn closure_from_boundaries(
+        parameters: &[TvmBoundaryType],
+        result: Self,
+    ) -> Result<Self, ManagedMemoryError> {
+        ManagedClosureDescriptor::semantic_id_for_signature(parameters, &[result.boundary_type()])
+            .map(Self::ManagedRef)
+    }
+
+    /// Projects the compiler representation into its canonical runtime type.
+    pub(crate) fn boundary_type(self) -> TvmBoundaryType {
         match self {
             Self::Unit => TvmBoundaryType::Unit,
             Self::Int => TvmBoundaryType::Int,

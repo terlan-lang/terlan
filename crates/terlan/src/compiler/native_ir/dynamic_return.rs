@@ -104,9 +104,7 @@ pub(super) use numbers::{lower_numbers, mixed_number_result};
 /// whose complete type is recoverable from checked CoreIR without name
 /// resolution or a second typechecker.
 pub(super) fn inferred_dynamic_return_type(function: &CoreFunction) -> Option<CoreType> {
-    if !function.core_return_type.as_ref().is_some_and(|ty| {
-        matches!(ty, CoreType::Dynamic) || matches!(ty, CoreType::Named(name) if name == "Dynamic")
-    }) {
+    if !function.core_return_type.as_ref()?.is_dynamic_type() {
         return None;
     }
     let body = function.clauses.first()?.body.core_expr.as_ref()?;
@@ -259,10 +257,7 @@ fn infer_with_fields(
             left,
             right,
         } => infer_binary_type(operator, infer(left, variables)?, infer(right, variables)?),
-        CoreExpr::Cast { expr, target_type }
-            if matches!(target_type, CoreType::Dynamic)
-                || matches!(target_type, CoreType::Named(name) if name == "Dynamic") =>
-        {
+        CoreExpr::Cast { expr, target_type } if target_type.is_dynamic_type() => {
             infer(expr, variables)
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::runtime::native_image::managed::{encode_closure_allocation, ManagedClosureDescriptor};
+use crate::runtime::native_image::managed::encode_closure_allocation;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreType};
 
 use super::transitions::is_process_transition;
@@ -327,15 +327,7 @@ fn callable_signature(shape: &NativeCallableShape) -> Result<DynamicCallSignatur
 }
 
 pub(super) fn closure_native_type(signature: &DynamicCallSignature) -> Result<NativeType, String> {
-    let parameters = signature
-        .parameters
-        .iter()
-        .copied()
-        .map(NativeType::boundary_type)
-        .collect::<Vec<_>>();
-    let result = signature.result.boundary_type();
-    ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result])
-        .map(NativeType::ManagedRef)
+    NativeType::closure(&signature.parameters, signature.result)
         .map_err(|error| format!("error[native_ir.dynamic_signature]: {error}"))
 }
 fn lower_closure_value(

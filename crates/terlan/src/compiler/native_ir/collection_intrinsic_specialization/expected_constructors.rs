@@ -1,5 +1,6 @@
 //! Expected-result annotations for structural Option, Result, and union constructors.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 
 /// Attaches declared results before transparent aliases erase constructor identity.
@@ -102,12 +103,12 @@ fn structural_constructor_matches(constructor: &str, expected: &CoreType) -> boo
     let name = constructor.rsplit('.').next().unwrap_or(constructor);
     match expected {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             matches!(name, "None" | "Some")
         }
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
+            if standard_abi::result(constructor) && args.len() == 2 =>
         {
             matches!(name, "Ok" | "Err")
         }

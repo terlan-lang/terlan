@@ -1,6 +1,7 @@
 //! Constructor patterns across structural unions and nominal records.
 
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::ManagedAggregateKind;
 
 use super::super::constructors::NativeConstructorLayout;
@@ -126,7 +127,7 @@ pub(super) fn constructor_plan(
 fn result_element_types(core_type: Option<&CoreType>) -> Option<(&CoreType, &CoreType)> {
     match core_type? {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
+            if standard_abi::result(constructor) && args.len() == 2 =>
         {
             Some((&args[0], &args[1]))
         }
@@ -211,10 +212,8 @@ fn constructor_layout<'a>(
     if let Some(layout) = layouts.get(&(name.to_string(), arity)) {
         return Ok(layout);
     }
-    let mut matches = layouts.iter().filter(|((identity, candidate_arity), _)| {
-        *candidate_arity == arity && identity.rsplit('.').next() == Some(name)
-    });
-    let (_, layout) = matches.next().ok_or_else(|| {
+    let mut matches = layouts.name_candidates(name, Some(arity));
+    let layout = matches.next().ok_or_else(|| {
         format!("error[native_ir.constructor_pattern_identity]: `{name}/{arity}` is absent")
     })?;
     if matches.next().is_some() {

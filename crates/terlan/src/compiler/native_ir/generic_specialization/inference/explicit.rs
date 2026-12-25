@@ -1,6 +1,7 @@
 //! Explicit specialization follows the same receiver slots as type checking.
 use super::*;
 use crate::compiler::native_ir::empty_list_values;
+use std::collections::HashSet;
 
 /// Binds declaration-order type arguments before contextual argument inference.
 fn explicit_type_bindings(

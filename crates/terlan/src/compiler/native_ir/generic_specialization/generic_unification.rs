@@ -1,5 +1,6 @@
 //! Structural unification and substitution for generic specialization.
 
+use crate::compiler::native_ir::standard_abi;
 use std::collections::HashMap;
 
 use super::super::expression::structural_option_payload;
@@ -60,15 +61,33 @@ fn unify_inner(
     substitution: &mut HashMap<String, CoreType>,
     expansion: Option<(AliasResolver<'_>, usize)>,
 ) -> Result<(), String> {
+    require_resolved(template)?;
+    require_resolved(concrete)?;
+    unify_resolved(template, concrete, generic_params, substitution, expansion)
+}
+
+fn require_resolved(ty: &CoreType) -> Result<(), String> {
+    if ty.contains_deferred() {
+        return Err("unresolved intrinsic result cannot determine a generic argument".into());
+    }
+    Ok(())
+}
+
+/// Descent through the original types preserves the root check. Recheck
+/// external evidence at alias and substitution boundaries before using it.
+fn unify_resolved(
+    template: &CoreType,
+    concrete: &CoreType,
+    generic_params: &[String],
+    substitution: &mut HashMap<String, CoreType>,
+    expansion: Option<(AliasResolver<'_>, usize)>,
+) -> Result<(), String> {
     let recurse = |left: &CoreType,
                    right: &CoreType,
                    params: &[String],
                    bindings: &mut HashMap<String, CoreType>| {
-        unify_inner(left, right, params, bindings, expansion)
+        unify_resolved(left, right, params, bindings, expansion)
     };
-    if template.contains_deferred() || concrete.contains_deferred() {
-        return Err("unresolved intrinsic result cannot determine a generic argument".into());
-    }
     // Before storage resolution, a checked callback parameter may still
     // be Callable while its value is already an arrow, even inside a tuple.
     // Keep both rows when comparing two declared Callable applications.
@@ -88,12 +107,10 @@ fn unify_inner(
     // Imported standard String identities and the primitive have the same
     // representation. Normalize before recording generic substitutions so
     // later arguments cannot disagree solely because they crossed an interface.
-    if matches!(template, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
-    {
+    if matches!(template, CoreType::Named(name) if CoreType::is_qualified_string_name(name)) {
         return recurse(&CoreType::String, concrete, generic_params, substitution);
     }
-    if matches!(concrete, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
-    {
+    if matches!(concrete, CoreType::Named(name) if CoreType::is_qualified_string_name(name)) {
         return recurse(template, &CoreType::String, generic_params, substitution);
     }
     // State-first inference can see the standard Unit representation before
@@ -118,13 +135,20 @@ fn unify_inner(
             if concrete == template {
                 return Ok(());
             }
-            if let Some(shared) = substitution.get(name).and_then(|previous| {
-                super::super::dynamic_return::shared_open_join(previous, concrete)
-            }) {
-                substitution.insert(name.clone(), shared);
-                return Ok(());
+            let previous = substitution.get(name);
+            if let Some(previous) = previous {
+                if previous == concrete {
+                    return Ok(());
+                }
+                require_resolved(previous)?;
+                if let Some(shared) =
+                    super::super::dynamic_return::shared_open_join(previous, concrete)
+                {
+                    substitution.insert(name.clone(), shared);
+                    return Ok(());
+                }
             }
-            return match substitution.get(name) {
+            return match previous {
                 // An explicit open source argument and its proven storage
                 // representation identify the same specialization.
                 Some(previous) if super::super::dynamic_return::matches_open_storage(previous, concrete) => {
@@ -148,14 +172,14 @@ fn unify_inner(
                     Ok(())
                 }
                 Some(_) if concrete == &CoreType::Never => Ok(()),
-                Some(previous) if accepts_concrete_type(previous, concrete) => Ok(()),
-                Some(previous) if accepts_concrete_type(concrete, previous) => {
+                Some(previous) if accepts_resolved_type(previous, concrete) => Ok(()),
+                Some(previous) if accepts_resolved_type(concrete, previous) => {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
                 }
-                Some(previous)
-                    if !equivalent_concrete_types(previous, concrete)
-                        && !accepts_js_callable(previous, concrete) => Err(format!(
+                // Both directions already failed, so a second equivalence
+                // check cannot recover a match.
+                Some(previous) if !accepts_js_callable(previous, concrete) => Err(format!(
                     "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
                     diagnostic_type(previous),
                     diagnostic_type(concrete)
@@ -232,6 +256,7 @@ fn unify_inner(
             // Explicit type arguments can resolve a projection whose result
             // cannot itself be used to infer those same arguments.
             let expected = substitute(template, generic_params, substitution);
+            require_resolved(&expected)?;
             if !matches!(&expected, CoreType::Apply { constructor: name, .. } if name == constructor)
             {
                 if constructor == crate::support::js_binding_registry::RECORD_WRITE_INDEX
@@ -527,10 +552,12 @@ fn unify_inner(
                 if let Some(budget) = remaining.checked_sub(1) {
                     let next = Some((resolve, budget));
                     if let Some(body) = resolve(template) {
-                        return unify_inner(&body, concrete, generic_params, substitution, next);
+                        require_resolved(&body)?;
+                        return unify_resolved(&body, concrete, generic_params, substitution, next);
                     }
                     if let Some(body) = resolve(concrete) {
-                        return unify_inner(template, &body, generic_params, substitution, next);
+                        require_resolved(&body)?;
+                        return unify_resolved(template, &body, generic_params, substitution, next);
                     }
                 }
             }
@@ -550,11 +577,7 @@ pub(super) fn option_payload(ty: &CoreType) -> Option<&CoreType> {
     let [value] = args.as_slice() else {
         return None;
     };
-    matches!(
-        constructor.as_str(),
-        "Option" | "std.core.Option" | "std.core.Option.Option"
-    )
-    .then_some(value)
+    standard_abi::option(constructor).then_some(value)
 }
 
 pub(super) enum OptionVariant<'a> {
@@ -592,8 +615,8 @@ pub(super) fn option_variant(ty: &CoreType) -> Option<OptionVariant<'_>> {
     }
 }
 
-fn accepts_concrete_type(expected: &CoreType, actual: &CoreType) -> bool {
-    unify(expected, actual, &[], &mut HashMap::new()).is_ok()
+fn accepts_resolved_type(expected: &CoreType, actual: &CoreType) -> bool {
+    unify_resolved(expected, actual, &[], &mut HashMap::new(), None).is_ok()
 }
 
 fn is_bottom_list_argument(ty: &CoreType) -> bool {

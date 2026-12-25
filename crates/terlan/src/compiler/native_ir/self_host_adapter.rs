@@ -30,7 +30,6 @@ use crate::runtime::native_image::managed::{
     encode_list_subtract_operation, encode_managed_value_equal_operation,
     encode_map_from_entry_list_operation, encode_string_append_operation,
     managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id,
-    ManagedClosureDescriptor,
 };
 use crate::self_host_ir::ABI_MINOR;
 use crate::self_host_ir::{
@@ -714,16 +713,14 @@ fn lower_module(
         };
         functions.push(lowered);
     }
+    let layouts =
+        super::self_host_managed_layouts::encoded_layouts(std::slice::from_ref(envelope))?;
     Ok(NativeModule {
         name: envelope.module.name.clone(),
         functions,
         continuations,
-        managed_layouts: super::self_host_managed_layouts::encoded_struct_layouts(
-            std::slice::from_ref(envelope),
-        )?,
-        managed_collections: super::self_host_managed_layouts::encoded_collection_layouts(
-            std::slice::from_ref(envelope),
-        )?,
+        managed_layouts: layouts.aggregates,
+        managed_collections: layouts.collections,
         atoms,
     })
 }

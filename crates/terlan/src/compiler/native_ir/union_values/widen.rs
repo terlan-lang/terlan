@@ -20,12 +20,16 @@ pub(in crate::compiler::native_ir) fn lower_widening(
     };
     let mut origins = Vec::new();
     let mut destinations = Vec::new();
-    for layout in constructors.values() {
-        if layout.result == source && matches!(layout.result_core_type, Some(CoreType::Union(_))) {
+    for layout in constructors.for_result(source) {
+        if matches!(layout.result_core_type, Some(CoreType::Union(_))) {
             origins.push(layout.as_ref());
-        } else if layout.result == target_native && layout.result_core_type.as_ref() == Some(target)
-        {
-            destinations.push(layout.as_ref());
+        }
+    }
+    if source != target_native {
+        for layout in constructors.for_result(target_native) {
+            if layout.result_core_type.as_ref() == Some(target) {
+                destinations.push(layout.as_ref());
+            }
         }
     }
     let Some(original @ CoreType::Union(from)) = origins

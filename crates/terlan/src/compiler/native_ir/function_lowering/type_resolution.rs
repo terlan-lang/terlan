@@ -1,65 +1,56 @@
 //! Resolves checked function and nominal types at the native ABI boundary.
 
 use super::*;
-use crate::compiler::native_ir::expression::infer_native_type;
+use crate::compiler::native_ir::expression::{infer_native_type, ResolvedCore};
 
-/// Resolves the scalar ABI result for a native candidate.
-///
-/// Ordinary functions keep their checked declared type. A `Dynamic` wrapper,
-/// such as the synthetic REPL entry, may narrow only when its typed CoreIR body
-/// is independently scalar and does not need another function's result type.
-/// This preserves the source-facing dynamic contract while allowing the AOT
-/// boundary to carry the concrete `Unit`, `Int`, `Float`, or `Bool` value it
-/// proved.
 pub(in crate::compiler::native_ir) fn native_return_type(
     function: &CoreFunction,
 ) -> Option<NativeType> {
-    native_type(function.core_return_type.as_ref(), &function.return_type)
-        .or_else(|| {
-            let inferred = dynamic_return::inferred_dynamic_return_type(function)?;
-            NativeType::from_core(&inferred)
-        })
-        .or_else(|| {
-            let variables = function
-                .params
-                .iter()
-                .map(|param| {
-                    native_type(param.core_ty.as_ref(), &param.ty)
-                        .map(|ty| (param.name.clone(), ty))
-                })
-                .collect::<Option<HashMap<_, _>>>()?;
-            let body = function.clauses.first()?.body.core_expr.as_ref()?;
-            infer_native_type(body, &variables, &HashMap::new())
-        })
+    resolve_return(function, None)
 }
 
 pub(in crate::compiler::native_ir) fn native_return_type_with_constructors(
     function: &CoreFunction,
     constructors: &NativeConstructorLayouts,
 ) -> Option<NativeType> {
-    native_type_with_constructors(
-        function.core_return_type.as_ref(),
-        &function.return_type,
-        constructors,
-    )
-    .or_else(|| native_return_type(function))
-    .or_else(|| {
-        matches!(
-            function.core_return_type.as_ref(),
-            Some(crate::terlan_typeck::CoreType::Dynamic)
-        )
-        .then_some(())?;
-        let variables = function
-            .params
-            .iter()
-            .map(|param| {
-                native_type_with_constructors(param.core_ty.as_ref(), &param.ty, constructors)
-                    .map(|ty| (param.name.clone(), ty))
-            })
-            .collect::<Option<HashMap<_, _>>>()?;
-        let body = function.clauses.first()?.body.core_expr.as_ref()?;
-        infer_native_type_with_constructors(body, &variables, &HashMap::new(), constructors)
-    })
+    resolve_return(function, Some(constructors))
+}
+
+/// Only a dynamic entry may obtain its result from the checked body. Failure
+/// to admit a declared type is not evidence for a different return contract.
+fn resolve_return(
+    function: &CoreFunction,
+    constructors: Option<&NativeConstructorLayouts>,
+) -> Option<NativeType> {
+    let resolve = |core: Option<&CoreType>, text: &str| match constructors {
+        Some(layouts) => native_type_with_constructors(core, text, layouts),
+        None => native_type(core, text),
+    };
+    let declared = function.core_return_type.as_ref();
+    if !declared.is_some_and(CoreType::is_dynamic_type) {
+        return resolve(declared, &function.return_type);
+    }
+
+    if let Some(inferred) = dynamic_return::inferred_dynamic_return_type(function) {
+        if let Some(native) = match constructors {
+            Some(layouts) => NativeType::from_core_with_constructors(&inferred, layouts),
+            None => NativeType::from_core(&inferred),
+        } {
+            return Some(native);
+        }
+    }
+    let body = function.clauses.first()?.body.core_expr.as_ref()?;
+    let variables = function
+        .params
+        .iter()
+        .map(|param| resolve(param.core_ty.as_ref(), &param.ty).map(|ty| (param.name.clone(), ty)))
+        .collect::<Option<HashMap<_, _>>>()?;
+    match constructors {
+        Some(layouts) => {
+            infer_native_type_with_constructors(body, &variables, &HashMap::new(), layouts)
+        }
+        None => infer_native_type(body, &variables, &HashMap::new()),
+    }
 }
 
 pub(in crate::compiler::native_ir) fn native_type_with_constructors(
@@ -89,11 +80,17 @@ fn resolve_core(
     declared: Option<&str>,
     constructors: &NativeConstructorLayouts,
 ) -> Option<NativeType> {
-    if ty.contains_deferred() {
-        return None;
-    }
-    let refined_core = ty
-        .contains_dynamic()
+    resolve_checked(ResolvedCore::check(ty)?, declared, constructors)
+}
+
+fn resolve_checked(
+    resolved: ResolvedCore<'_>,
+    declared: Option<&str>,
+    constructors: &NativeConstructorLayouts,
+) -> Option<NativeType> {
+    let ty = resolved.original();
+    let refined_core = resolved
+        .needs_refinement()
         .then(|| match declared {
             Some(text) => concrete_textual_core_type(text, constructors),
             None => concrete_textual_core_type(&ty.contract_text(), constructors),
@@ -101,39 +98,20 @@ fn resolve_core(
         .flatten();
     let core = refined_core.as_ref().unwrap_or(ty);
     let canonical_variant = structured_case::canonical_boundary_variant(core, constructors);
-    let core = canonical_variant.as_ref().unwrap_or(core);
-    if let CoreType::Arrow {
-        params,
-        return_type,
-    } = core
-    {
-        use super::super::{
-            call_composition::DynamicCallSignature, closure_invocation::closure_native_type,
-        };
-        let signature = DynamicCallSignature::resolve(params, return_type, constructors).ok()?;
-        return closure_native_type(&signature).ok();
-    }
-    if let CoreType::Apply { .. } = core {
-        let canonical = super::super::expression::managed_semantic_contract(core);
-        if let Some(layout) = constructors
-            .values()
-            .find(|layout| layout.descriptor.canonical_type() == canonical)
-        {
-            return Some(layout.result);
-        }
+    let resolved = resolved.replacing(canonical_variant.as_ref().or(refined_core.as_ref()))?;
+    let core = resolved.original();
+    if matches!(core, CoreType::Arrow { .. }) {
+        return resolved.closure(|child| resolve_checked(child, None, constructors));
     }
     if let CoreType::Named(name) = core {
-        let mut matching = constructors
-            .iter()
-            .filter(|((identity, _), _)| identity == name)
-            .map(|(_, layout)| layout.result);
+        let mut matching = constructors.exact_name(name).map(|layout| layout.result);
         if let Some(result) = matching.next() {
             if matching.all(|candidate| candidate == result) {
                 return Some(result);
             }
         }
     }
-    NativeType::from_core(core)
+    resolved.native_type(Some(constructors))
 }
 
 /// Recovers concrete imported record types erased to `Dynamic` inside a
@@ -208,11 +186,9 @@ fn unique_constructor_core_type(
     name: &str,
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
-    let mut matches = constructors.iter().filter_map(|((identity, _), layout)| {
-        (identity == name || identity.rsplit('.').next() == Some(name))
-            .then_some(layout.result_core_type.as_ref())
-            .flatten()
-    });
+    let mut matches = constructors
+        .name_candidates(name, None)
+        .filter_map(|layout| layout.result_core_type.as_ref());
     let first = matches.next()?.clone();
     matches
         .all(|candidate| candidate == &first)

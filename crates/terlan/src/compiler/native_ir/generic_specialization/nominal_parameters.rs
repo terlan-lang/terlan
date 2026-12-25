@@ -178,131 +178,49 @@ pub(in crate::compiler::native_ir) fn nominal_parameter_catalog(
         .collect()
 }
 
-/// Canonical declaration order shared by contextual inference and instantiation.
-pub(in crate::compiler::native_ir) fn generic_parameters(function: &CoreFunction) -> Vec<String> {
-    if !function.generic_params.is_empty() {
-        return function.generic_parameter_names();
-    }
-    let mut names = HashSet::new();
-    for ty in function
+/// Parameters are discovered in signature order. A valued union's backing
+/// representation has no authority to declare a source type variable.
+fn any_signature_type(function: &CoreFunction, mut test: impl FnMut(&CoreType) -> bool) -> bool {
+    function
         .params
         .iter()
-        .filter_map(|parameter| parameter.core_ty.as_ref())
+        .filter_map(|p| p.core_ty.as_ref())
         .chain(function.core_return_type.as_ref())
-    {
-        collect_implicit_generic_params(ty, &mut names);
-    }
-    let mut names = names.into_iter().collect::<Vec<_>>();
-    names.sort();
-    names
+        .any(|ty| any_parameter_node(ty, &mut test))
 }
 
-/// Recovers implicit receiver generics inherited from a nominal declaration.
-///
-/// Interface receiver methods spell these variables in the receiver type but
-/// do not repeat a method-level generic parameter list. Long names such as
-/// `ModelState` are semantic parameters when they occupy the corresponding
-/// slots of `ModelTransition[ModelState, ModelObservation]`; they are not
-/// ordinary nominal types and must participate in monomorphization.
-pub(in crate::compiler::native_ir) fn generic_parameters_with_nominals(
-    function: &CoreFunction,
-    nominal_parameters: &HashMap<String, Vec<String>>,
-) -> Vec<String> {
-    let mut parameters = generic_parameters(function);
-    for parameter in inherited_nominal_parameters(function, nominal_parameters) {
-        if !parameters.contains(&parameter) {
-            parameters.push(parameter);
-        }
-    }
-    parameters
+fn any_parameter_node(ty: &CoreType, test: &mut impl FnMut(&CoreType) -> bool) -> bool {
+    test(ty)
+        || (!matches!(ty, CoreType::ValuedUnion { .. })
+            && ty.any_child(|child| any_parameter_node(child, test)))
 }
 
-pub(in crate::compiler::native_ir) fn inherited_nominal_parameters(
-    function: &CoreFunction,
-    nominal_parameters: &HashMap<String, Vec<String>>,
-) -> Vec<String> {
-    let mut inherited = Vec::new();
-    for ty in function
-        .params
-        .iter()
-        .filter_map(|parameter| parameter.core_ty.as_ref())
-        .chain(function.core_return_type.as_ref())
-    {
-        collect_nominal_parameters(ty, nominal_parameters, &mut inherited);
-    }
-    inherited
-}
-
-fn collect_nominal_parameters(
-    ty: &CoreType,
-    nominal_parameters: &HashMap<String, Vec<String>>,
-    inherited: &mut Vec<String>,
-) {
+fn implicit_name(ty: &CoreType) -> Option<&str> {
     match ty {
-        CoreType::Apply { constructor, args } => {
-            if let Some(parameters) = nominal_parameters.get(constructor) {
-                for (parameter, argument) in parameters.iter().zip(args) {
-                    if let CoreType::Named(argument) = argument {
-                        let receiver_parameter = argument == parameter
-                            || (argument.len() == 1 && argument.as_bytes()[0].is_ascii_uppercase());
-                        if receiver_parameter && !inherited.contains(argument) {
-                            inherited.push(argument.clone());
-                        }
-                    }
-                }
-            }
-            for argument in args {
-                collect_nominal_parameters(argument, nominal_parameters, inherited);
-            }
-        }
-        CoreType::Union(items) => {
-            for item in items {
-                collect_nominal_parameters(item, nominal_parameters, inherited);
-            }
-        }
-        CoreType::Tuple(elements) => {
-            for element in elements {
-                let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = element;
-                collect_nominal_parameters(ty, nominal_parameters, inherited);
-            }
-        }
-        CoreType::List(element) => {
-            collect_nominal_parameters(element, nominal_parameters, inherited)
-        }
-        CoreType::Struct { fields, .. } => {
-            for field in fields.iter() {
-                collect_nominal_parameters(&field.ty, nominal_parameters, inherited);
-            }
-        }
-        CoreType::Map(fields) => {
-            for field in fields {
-                collect_nominal_parameters(&field.value, nominal_parameters, inherited);
-            }
-        }
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => {
-            for parameter in params {
-                collect_nominal_parameters(parameter, nominal_parameters, inherited);
-            }
-            collect_nominal_parameters(return_type, nominal_parameters, inherited);
-        }
-        CoreType::ValuedUnion { .. }
-        | CoreType::Int
-        | CoreType::IntLiteral(_)
-        | CoreType::Float
-        | CoreType::Number
-        | CoreType::String
-        | CoreType::Binary
-        | CoreType::Atom
-        | CoreType::Bool
-        | CoreType::Term
-        | CoreType::Deferred
-        | CoreType::Dynamic
-        | CoreType::Never
-        | CoreType::AtomLiteral(_)
-        | CoreType::Named(_) => {}
+        CoreType::Named(name) if matches!(name.as_bytes(), [b'A'..=b'Z']) => Some(name),
+        _ => None,
+    }
+}
+
+/// Overload resolution only needs to know whether to defer this declaration.
+pub(in crate::compiler::native_ir) fn has_generic_parameters(function: &CoreFunction) -> bool {
+    !function.generic_params.is_empty()
+        || any_signature_type(function, |ty| implicit_name(ty).is_some())
+}
+
+/// Preserve the distinction between a deferred operand and an implicit
+/// binder. A deferred slot anywhere in the physical layout blocks inference.
+pub(in crate::compiler::native_ir) fn contains_implicit_generic_type(ty: &CoreType) -> bool {
+    any_parameter_node(ty, &mut |node| match node {
+        CoreType::Deferred => true,
+        CoreType::ValuedUnion { representation, .. } => representation.contains_deferred(),
+        _ => implicit_name(node).is_some(),
+    })
+}
+
+fn collect_implicit_name(ty: &CoreType, names: &mut HashSet<String>) {
+    if let Some(name) = implicit_name(ty) {
+        names.insert(name.to_owned());
     }
 }
 
@@ -310,46 +228,84 @@ pub(in crate::compiler::native_ir) fn collect_implicit_generic_params(
     ty: &CoreType,
     names: &mut HashSet<String>,
 ) {
-    match ty {
-        CoreType::Named(name) if name.len() == 1 && name.as_bytes()[0].is_ascii_uppercase() => {
-            names.insert(name.clone());
+    any_parameter_node(ty, &mut |node| {
+        collect_implicit_name(node, names);
+        false
+    });
+}
+
+/// Canonical declaration order shared by contextual inference and instantiation.
+pub(in crate::compiler::native_ir) fn generic_parameters(function: &CoreFunction) -> Vec<String> {
+    if !function.generic_params.is_empty() {
+        return function.generic_parameter_names();
+    }
+    signature_parameters(function, true, |_| None)
+}
+
+pub(in crate::compiler::native_ir) fn generic_parameters_with_nominals(
+    function: &CoreFunction,
+    nominal_parameters: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    signature_parameters(function, true, |name| {
+        nominal_parameters.get(name).map(Vec::as_slice)
+    })
+}
+
+pub(in crate::compiler::native_ir) fn inherited_nominal_parameters(
+    function: &CoreFunction,
+    nominal_parameters: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    signature_parameters(function, false, |name| {
+        nominal_parameters.get(name).map(Vec::as_slice)
+    })
+}
+
+/// Collect both kinds of evidence on one walk. Explicit parameters keep
+/// declaration order. Otherwise implicit names are sorted. Append inherited
+/// names in first-use order, including descriptive receiver parameters.
+fn signature_parameters<'a>(
+    function: &CoreFunction,
+    include_declared: bool,
+    lookup: impl Fn(&str) -> Option<&'a [String]>,
+) -> Vec<String> {
+    let infer = include_declared && function.generic_params.is_empty();
+    let mut names = HashSet::new();
+    let mut inherited = Vec::new();
+    any_signature_type(function, |ty| {
+        if infer {
+            collect_implicit_name(ty, &mut names);
         }
-        CoreType::Apply { args, .. } | CoreType::Union(args) => {
-            for ty in args {
-                collect_implicit_generic_params(ty, names);
-            }
-        }
-        CoreType::Tuple(elements) => {
-            for element in elements {
-                match element {
-                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                        collect_implicit_generic_params(ty, names)
+        if let CoreType::Apply { constructor, args } = ty {
+            if let Some(parameters) = lookup(constructor) {
+                for (parameter, argument) in parameters.iter().zip(args) {
+                    if let CoreType::Named(name) = argument {
+                        if (name == parameter || implicit_name(argument).is_some())
+                            && !inherited.contains(name)
+                        {
+                            inherited.push(name.clone());
+                        }
                     }
                 }
             }
         }
-        CoreType::List(element) => collect_implicit_generic_params(element, names),
-        CoreType::Struct { fields, .. } => {
-            for field in fields.iter() {
-                collect_implicit_generic_params(&field.ty, names);
-            }
-        }
-        CoreType::Map(fields) => {
-            for field in fields {
-                collect_implicit_generic_params(&field.value, names);
-            }
-        }
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => {
-            for ty in params {
-                collect_implicit_generic_params(ty, names);
-            }
-            collect_implicit_generic_params(return_type, names);
-        }
-        _ => {}
+        false
+    });
+    if !include_declared {
+        return inherited;
     }
+    let mut parameters = if infer {
+        let mut implicit = names.into_iter().collect::<Vec<_>>();
+        implicit.sort();
+        implicit
+    } else {
+        function.generic_parameter_names()
+    };
+    for name in inherited {
+        if !parameters.contains(&name) {
+            parameters.push(name);
+        }
+    }
+    parameters
 }
 
 pub(in crate::compiler::native_ir) fn contains_generic_parameter(
@@ -379,17 +335,21 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
 pub(in crate::compiler::native_ir) fn materialize_nominal_parameters(cores: &mut [CoreModule]) {
     let nominal_parameters = nominal_parameter_catalog(cores);
     for core in cores.iter_mut() {
-        let mut scoped_parameters = std::borrow::Cow::Borrowed(&nominal_parameters);
-        for declaration in &core.types {
-            if !declaration.params.is_empty() {
-                scoped_parameters
-                    .to_mut()
-                    .insert(declaration.name.clone(), declaration.parameter_names());
-            }
-        }
+        // Share the qualified catalog. Local spellings are visible only
+        // inside their declaring module and take precedence there.
+        let local: HashMap<_, _> = core
+            .types
+            .iter()
+            .filter(|declaration| !declaration.params.is_empty())
+            .map(|declaration| (declaration.name.as_str(), declaration.parameter_names()))
+            .collect();
         for function in &mut core.functions {
-            function.generic_params =
-                generic_parameters_with_nominals(function, &scoped_parameters);
+            function.generic_params = signature_parameters(function, true, |name| {
+                local
+                    .get(name)
+                    .or_else(|| nominal_parameters.get(name))
+                    .map(Vec::as_slice)
+            });
         }
     }
 }

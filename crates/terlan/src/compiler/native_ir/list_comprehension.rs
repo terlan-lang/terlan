@@ -12,6 +12,7 @@ use super::collection_intrinsic_specialization::map_elements;
 use super::generic_specialization::{
     bind_pattern_types, infer_type, replace_binding_type, CallableTemplates,
 };
+use super::standard_abi::{iterator_element, list_element, set_element};
 use super::NativeIrResult;
 
 mod completed;
@@ -26,9 +27,23 @@ pub(super) use deferred::lower_guards;
 const EFFECT_CONTAINER: &str = "std.core.Effect.Effect";
 const RANGE_CONTAINS: &str = "std.range.Range.contains";
 const RANGE_INCLUSIVE: &str = "std.range.Range.inclusive";
-const RANGE_ITERATOR: &str = "std.range.Range.iterator";
 const RANGE_TYPE: &str = "std.range.Range.Range";
 const MAX_COMPREHENSIONS_PER_MODULE: usize = 128;
+
+#[derive(Default)]
+struct Work {
+    comprehension: bool,
+    completed_effect: bool,
+}
+
+impl Work {
+    fn observe(&mut self, expr: &CoreExpr) {
+        self.comprehension |= matches!(expr, CoreExpr::ListComprehension { .. });
+        if !self.completed_effect && !self.comprehension {
+            self.completed_effect = completed::is_constructor(expr);
+        }
+    }
+}
 
 /// Rewrites every typed comprehension, including nested expressions, into the
 /// portable iterator collector before application admission.
@@ -37,9 +52,20 @@ pub(super) fn lower_list_comprehensions(
     templates: &CallableTemplates,
 ) -> NativeIrResult<()> {
     let mut count = 0usize;
-    let original_len = core.functions.len();
+    let work =
+        super::generic_specialization::binding_chains::prepare(core, templates, Work::observe);
     let mut helpers = Vec::new();
-    for index in 0..original_len {
+    for (index, work) in work.into_iter().enumerate() {
+        if !work.comprehension {
+            if work.completed_effect {
+                for clause in &mut core.functions[index].clauses {
+                    if let Some(body) = &mut clause.body.core_expr {
+                        fold_completed_effect_runs(body);
+                    }
+                }
+            }
+            continue;
+        }
         let owner = core.functions[index].clone();
         let variables = owner
             .params
@@ -62,7 +88,7 @@ pub(super) fn lower_list_comprehensions(
                     &mut helpers,
                     &mut count,
                 )?;
-                fold_completed_effect_runs(body, &HashMap::new());
+                fold_completed_effect_runs(body);
             }
         }
     }
@@ -128,9 +154,14 @@ fn lower_expr(
                     generator.source.contract_text()
                 )
             })?;
-        let element = iterable_element(&source_type)?;
+        let (kind, element) = generator_type(&source_type).ok_or_else(|| {
+            format!(
+                "error[native_ir.comprehension_source]: `{}` is not an admitted Iterable",
+                source_type.contract_text()
+            )
+        })?;
         bind_pattern_types(&generator.pattern, &element, &mut variables);
-        generator_types.push((source_type, element));
+        generator_types.push((kind, element));
     }
     let output_element = cast_type(yielded)
         .or_else(|| infer_type(yielded, &variables, templates, module))
@@ -180,8 +211,9 @@ fn lower_expr(
         },
         None => accepted,
     };
-    for (index, generator) in generators.iter().enumerate().rev() {
-        let (source_type, element) = generator_types[index].clone();
+    for (index, (generator, (kind, element))) in
+        generators.iter().zip(generator_types).enumerate().rev()
+    {
         let item = format!("$comprehension_item_{comprehension_id}_{index}");
         let helper_name = format!(
             "$aot_comprehension_{}_{}_{}_{}",
@@ -210,32 +242,36 @@ fn lower_expr(
                 },
             ),
         };
-        let iterator = if is_range(&source_type) {
-            let (start, stop) = range_bounds(&generator.source)?;
-            let range_helper = format!(
-                "$aot_comprehension_range_{}_{}_{}_{}",
-                owner.name, owner.arity, comprehension_id, index
-            );
-            helpers.push(build_range_helper(owner, range_helper.clone())?);
-            let list_type = CoreType::List(Box::new(CoreType::Int));
-            iterator_expr(
-                CoreExpr::Call {
-                    type_args: Vec::new(),
-                    function: range_helper,
-                    args: vec![
-                        start,
-                        stop,
-                        CoreExpr::Cast {
-                            expr: Box::new(CoreExpr::List(Vec::new())),
-                            target_type: list_type.clone(),
-                        },
-                    ],
-                },
-                &list_type,
-                &element,
-            )?
-        } else {
-            iterator_expr(generator.source.clone(), &source_type, &element)?
+        let iterator = match kind {
+            GeneratorKind::Iterator => generator.source.clone(),
+            GeneratorKind::Collection(primitive) => {
+                iterator_expr(generator.source.clone(), primitive, &element)
+            }
+            GeneratorKind::Range => {
+                let (start, stop) = range_bounds(&generator.source)?;
+                let range_helper = format!(
+                    "$aot_comprehension_range_{}_{}_{}_{}",
+                    owner.name, owner.arity, comprehension_id, index
+                );
+                helpers.push(build_range_helper(owner, range_helper.clone())?);
+                let list_type = CoreType::List(Box::new(CoreType::Int));
+                iterator_expr(
+                    CoreExpr::Call {
+                        type_args: Vec::new(),
+                        function: range_helper,
+                        args: vec![
+                            start.clone(),
+                            stop.clone(),
+                            CoreExpr::Cast {
+                                expr: Box::new(CoreExpr::List(Vec::new())),
+                                target_type: list_type,
+                            },
+                        ],
+                    },
+                    CorePrimitiveIntrinsic::ListIterator,
+                    &element,
+                )
+            }
         };
         expanded = CoreExpr::Cast {
             expr: Box::new(CoreExpr::Call {
@@ -700,55 +736,30 @@ fn build_range_helper(owner: &CoreFunction, name: String) -> NativeIrResult<Core
     )?;
     Ok(helper)
 }
-fn iterator_expr(source: CoreExpr, ty: &CoreType, element: &CoreType) -> NativeIrResult<CoreExpr> {
-    if iterator_element(ty).is_some() {
-        return Ok(source);
-    }
-    let primitive = if list_element(ty).is_some() {
-        Some(CorePrimitiveIntrinsic::ListIterator)
-    } else if set_element(ty).is_some() {
-        Some(CorePrimitiveIntrinsic::SetIterator)
-    } else if map_elements(ty).is_some() {
-        Some(CorePrimitiveIntrinsic::MapIterator)
-    } else {
-        None
-    };
-    if let Some(primitive) = primitive {
-        return Ok(CoreExpr::Intrinsic(CoreIntrinsicCall {
-            id: CoreIntrinsicId::Primitive(primitive),
-            args: vec![source],
-            return_type: iterator_type(element.clone()),
-            effects: CoreEffectSet {
-                effects: Vec::new(),
-            },
-            span: crate::terlan_syntax::span::Span { start: 0, end: 0 },
-        }));
-    }
-    if is_range(ty) {
-        return Ok(CoreExpr::Cast {
-            expr: Box::new(CoreExpr::Call {
-                type_args: Vec::new(),
-                function: RANGE_ITERATOR.to_string(),
-                args: vec![source],
-            }),
-            target_type: iterator_type(element.clone()),
-        });
-    }
-    Err(format!(
-        "error[native_ir.comprehension_source]: `{}` has no admitted iterator lowering",
-        ty.contract_text()
-    )
-    .into())
+fn iterator_expr(
+    source: CoreExpr,
+    primitive: CorePrimitiveIntrinsic,
+    element: &CoreType,
+) -> CoreExpr {
+    CoreExpr::Intrinsic(CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(primitive),
+        args: vec![source],
+        return_type: iterator_type(element.clone()),
+        effects: CoreEffectSet {
+            effects: Vec::new(),
+        },
+        span: crate::terlan_syntax::span::Span { start: 0, end: 0 },
+    })
 }
 
-fn range_bounds(source: &CoreExpr) -> NativeIrResult<(CoreExpr, CoreExpr)> {
+fn range_bounds(source: &CoreExpr) -> NativeIrResult<(&CoreExpr, &CoreExpr)> {
     let source = match source {
         CoreExpr::Cast { expr, .. } => expr.as_ref(),
         source => source,
     };
     if let CoreExpr::Call { function, args, .. } = source {
         if function == RANGE_INCLUSIVE && args.len() == 2 {
-            return Ok((args[0].clone(), args[1].clone()));
+            return Ok((&args[0], &args[1]));
         }
     }
     let CoreExpr::BinaryOp {
@@ -767,7 +778,7 @@ fn range_bounds(source: &CoreExpr) -> NativeIrResult<(CoreExpr, CoreExpr)> {
             "error[native_ir.comprehension_range]: unsupported range source operator".into(),
         );
     }
-    Ok(((**left).clone(), (**right).clone()))
+    Ok((left, right))
 }
 
 fn lower_range_membership(expr: &mut CoreExpr) {
@@ -859,72 +870,39 @@ fn cast_type(expr: &CoreExpr) -> Option<CoreType> {
     }
 }
 
-pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if super::standard_abi::iterator(constructor) && args.len() == 1 =>
-        {
-            args.first()
-        }
-        _ => None,
-    }
+pub(super) enum GeneratorKind {
+    Iterator,
+    Collection(CorePrimitiveIntrinsic),
+    Range,
 }
 
-fn iterable_element(ty: &CoreType) -> NativeIrResult<CoreType> {
+/// Specialization binds the same item type that the emitted iterator produces.
+/// Retain the operation across the reverse walk that constructs nested loops.
+pub(super) fn generator_type(ty: &CoreType) -> Option<(GeneratorKind, CoreType)> {
+    use CorePrimitiveIntrinsic::{ListIterator, MapIterator, SetIterator};
     if let Some(item) = iterator_element(ty) {
-        return Ok(item.clone());
+        return Some((GeneratorKind::Iterator, item.clone()));
     }
-    if let Some(element) = list_element(ty).or_else(|| set_element(ty)) {
-        return Ok(element.clone());
+    if let Some(item) = list_element(ty) {
+        return Some((GeneratorKind::Collection(ListIterator), item.clone()));
+    }
+    if let Some(item) = set_element(ty) {
+        return Some((GeneratorKind::Collection(SetIterator), item.clone()));
     }
     if let Some((key, value)) = map_elements(ty) {
-        return Ok(CoreType::Tuple(vec![
+        let pair = CoreType::Tuple(vec![
             CoreTupleTypeElem::Type(key.clone()),
             CoreTupleTypeElem::Type(value.clone()),
-        ]));
+        ]);
+        return Some((GeneratorKind::Collection(MapIterator), pair));
     }
-    if is_range(ty) {
-        return Ok(CoreType::Int);
-    }
-    Err(format!(
-        "error[native_ir.comprehension_source]: `{}` is not an admitted Iterable",
-        ty.contract_text()
-    )
-    .into())
-}
-
-fn list_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
-
-fn set_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::set(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
-
-fn is_range(ty: &CoreType) -> bool {
-    match ty {
-        CoreType::Named(name)
-        | CoreType::Struct { name, .. }
-        | CoreType::Apply {
-            constructor: name, ..
-        } => name.rsplit('.').next() == Some("Range"),
-        _ => false,
-    }
+    let name = match ty {
+        CoreType::Named(name) | CoreType::Struct { name, .. } => name,
+        CoreType::Apply { constructor, args } if args.is_empty() => constructor,
+        _ => return None,
+    };
+    matches!(name.as_str(), "Range" | "std.range.Range" | RANGE_TYPE)
+        .then_some((GeneratorKind::Range, CoreType::Int))
 }
 
 fn iterator_type(element: CoreType) -> CoreType {
@@ -933,3 +911,7 @@ fn iterator_type(element: CoreType) -> CoreType {
         args: vec![element],
     }
 }
+
+#[cfg(test)]
+#[path = "list_comprehension/generator_test.rs"]
+mod tests;

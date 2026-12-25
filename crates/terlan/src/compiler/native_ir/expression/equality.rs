@@ -163,9 +163,8 @@ fn lower_tagged_tuple_operand(
         return Ok(None);
     };
     let arguments = &items[1..];
-    let mut candidates = constructors.values().filter(|layout| {
-        layout.result == expected
-            && layout.parameters.len() == arguments.len()
+    let mut candidates = constructors.for_result(expected).filter(|layout| {
+        layout.parameters.len() == arguments.len()
             && layout
                 .descriptor
                 .variant_name()

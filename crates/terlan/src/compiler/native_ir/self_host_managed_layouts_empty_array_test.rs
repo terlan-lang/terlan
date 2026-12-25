@@ -56,3 +56,30 @@ fn qualified_array_types_keep_nominal_layout_contracts() {
     );
     assert!(aggregate_expr("put-array", "std.js.Array.Array[2, Int]", vec![]).is_err());
 }
+
+#[test]
+fn array_lengths_never_become_inferred_generic_parameters() {
+    let known = std::collections::BTreeSet::from(["Row".to_owned()]);
+    for (signature, expected) in [
+        ("Array[0, Row]", vec![]),
+        ("List[Array[12, T]]", vec!["T"]),
+        ("(Array[2, T]) -> Array[3, Array[0, U]]", vec!["T", "U"]),
+        ("Array[N, T]", vec!["N", "T"]),
+        ("user.Array[T, U]", vec!["T", "U"]),
+    ] {
+        let mut inferred = std::collections::BTreeSet::new();
+        open_type_parameters_with_nominals(signature, &known, &mut inferred).unwrap();
+        assert_eq!(
+            closed_type_with_nominals(signature, &known).unwrap(),
+            expected.is_empty(),
+            "{signature}"
+        );
+        assert_eq!(
+            inferred.into_iter().collect::<Vec<_>>(),
+            expected,
+            "{signature}"
+        );
+    }
+    assert!(parse_type("2").is_err());
+    assert!(parse_type("user.Array[2, T]").is_err());
+}

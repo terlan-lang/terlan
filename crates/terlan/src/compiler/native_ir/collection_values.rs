@@ -1,5 +1,6 @@
 //! Type-directed lowering of concrete persistent List and Map values.
 
+use crate::compiler::native_ir::standard_abi;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -757,10 +758,11 @@ pub(super) fn applied_variant_payload<'a>(ty: &'a CoreType, tag: &str) -> Option
     let CoreType::Apply { constructor, args } = ty else {
         return None;
     };
-    match (constructor.rsplit('.').next()?, tag, args.as_slice()) {
-        ("Option", "some", [value])
-        | ("Result", "ok", [value, _])
-        | ("Result", "error", [_, value]) => Some(value),
+    match (tag, args.as_slice()) {
+        ("some", [value]) if standard_abi::option(constructor) => Some(value),
+        ("ok", [value, _]) | ("error", [_, value]) if standard_abi::result(constructor) => {
+            Some(value)
+        }
         _ => None,
     }
 }

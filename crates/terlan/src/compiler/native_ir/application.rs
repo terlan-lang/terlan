@@ -275,7 +275,6 @@ impl NativeModule {
         );
         let template_types = super::template_values::application_types(&normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
-            super::generic_specialization::binding_chains::prepare(core, &comprehension_templates);
             super::list_comprehension::lower_list_comprehensions(core, &comprehension_templates)?;
             super::template_values::lower_with_types(core, &template_types)?;
             Ok(())

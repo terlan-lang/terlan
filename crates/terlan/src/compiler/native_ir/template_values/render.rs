@@ -1,5 +1,6 @@
 //! Compile-time lowering of checked template render plans.
 
+use crate::compiler::native_ir::standard_abi;
 use std::collections::BTreeMap;
 
 use crate::terlan_typeck::{CoreExpr, CoreRecordExprField, CoreTemplateRenderPlan, CoreType};
@@ -497,7 +498,7 @@ fn literal_attribute_value(
                 args: values,
                 ..
             },
-        ) if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 => {
+        ) if standard_abi::option(constructor) && args.len() == 1 => {
             match (value_constructor.rsplit('.').next(), values.as_slice()) {
                 (Some("None"), []) => TemplateAttributeValue::Missing,
                 (Some("Some"), [value]) => {
@@ -510,7 +511,7 @@ fn literal_attribute_value(
             }
         }
         (CoreType::Apply { constructor, args }, CoreExpr::Tuple(values))
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             match values.as_slice() {
                 [CoreExpr::Atom(tag), value] if tag.eq_ignore_ascii_case("some") => {
@@ -523,7 +524,7 @@ fn literal_attribute_value(
             }
         }
         (CoreType::Apply { constructor, args }, CoreExpr::Atom(value))
-            if constructor.rsplit('.').next() == Some("Option")
+            if standard_abi::option(constructor)
                 && args.len() == 1
                 && value.eq_ignore_ascii_case("none") =>
         {
@@ -561,7 +562,7 @@ fn render_suffix(ty: &CoreType) -> Option<&'static str> {
         CoreType::Bool => Some("bool"),
         CoreType::List(item) if item.as_ref() == &CoreType::String => Some("string_list"),
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             match args[0] {
                 CoreType::String => Some("optional_string"),

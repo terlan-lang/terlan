@@ -82,13 +82,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn closure_type(
     parameters: &[NativeType],
     result: NativeType,
 ) -> NativeIrResult<NativeType> {
-    let parameters = parameters
-        .iter()
-        .copied()
-        .map(NativeType::boundary_type)
-        .collect::<Vec<_>>();
-    ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result.boundary_type()])
-        .map(NativeType::ManagedRef)
+    NativeType::closure(parameters, result)
         .map_err(|error| adapter_cause("closure_signature", error))
 }
 

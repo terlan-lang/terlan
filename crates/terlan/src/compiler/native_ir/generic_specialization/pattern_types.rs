@@ -513,8 +513,8 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
     }
     if matches!(
         ty,
-        CoreType::Apply { constructor, .. }
-            if matches!(constructor.rsplit('.').next(), Some("Option" | "Result"))
+        CoreType::Apply { constructor, args }
+            if standard_abi::tagged_application(constructor, args.len())
     ) {
         // Keep the checked generic payload application intact. Expanding a
         // Result/Option payload before binding its constructor pattern erases

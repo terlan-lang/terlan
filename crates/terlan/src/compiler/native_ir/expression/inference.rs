@@ -328,20 +328,17 @@ pub(super) fn infer_native_type_impl(
             })
         }
         CoreExpr::Cast { expr, target_type } => {
-            let canonical_target = constructors.map_or_else(
-                || target_type.clone(),
-                |constructors| {
-                    super::super::structured_case::canonical_control_type(
-                        target_type.clone(),
-                        constructors,
-                    )
-                },
-            );
-            let target_type = &canonical_target;
-            if super::super::union_values::is_boxed(target_type) {
-                return NativeType::from_core(target_type);
-            }
+            let canonical_target = constructors.map(|constructors| {
+                super::super::structured_case::canonical_control_type(
+                    target_type.clone(),
+                    constructors,
+                )
+            });
+            let target_type = canonical_target.as_ref().unwrap_or(target_type);
             let target = NativeType::from_core(target_type);
+            if super::super::union_values::is_boxed(target_type) {
+                return target;
+            }
             if let (Some(target), Some(constructors)) = (target, constructors) {
                 match super::super::constructors::zero_field_managed_variant_layout(
                     expr,
@@ -368,19 +365,16 @@ pub(super) fn infer_native_type_impl(
                     constructors?,
                 );
             }
-            if matches!(expr.as_ref(), CoreExpr::Binary(_))
-                && matches!(target_type, CoreType::Binary | CoreType::String)
-            {
-                return NativeType::from_core(target_type);
-            }
             if matches!(
                 expr.as_ref(),
-                CoreExpr::List(_) | CoreExpr::Tuple(_) | CoreExpr::Map(_)
-            ) {
-                return NativeType::from_core(target_type);
-            }
-            if matches!(expr.as_ref(), CoreExpr::ConstructorCall { .. }) {
-                return NativeType::from_core(target_type);
+                CoreExpr::List(_)
+                    | CoreExpr::Tuple(_)
+                    | CoreExpr::Map(_)
+                    | CoreExpr::ConstructorCall { .. }
+            ) || (matches!(expr.as_ref(), CoreExpr::Binary(_))
+                && matches!(target_type, CoreType::Binary | CoreType::String))
+            {
+                return target;
             }
             if let CoreType::Union(variants) = target_type {
                 if super::super::collection_values::projected_tuple(

@@ -15,6 +15,14 @@ pub const MAX_MANAGED_OBJECT_BYTES: usize = 16 * 1024 * 1024;
 pub struct SemanticTypeId([u8; 16]);
 
 impl SemanticTypeId {
+    /// Read the same reference identity used by physical aggregate fields.
+    pub(super) fn for_boundary(ty: &crate::runtime::native_image::TvmBoundaryType) -> Option<Self> {
+        match super::ManagedFieldType::from_boundary(ty)? {
+            super::ManagedFieldType::Reference(id) => Some(id),
+            _ => None,
+        }
+    }
+
     /// Derives a semantic identity from a package-qualified canonical type shape.
     pub fn from_canonical(canonical: &str) -> Result<Self, ManagedMemoryError> {
         if canonical.is_empty() {

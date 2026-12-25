@@ -215,10 +215,8 @@ pub(super) fn instruction_expression(
                     "field result type disagrees with its ABI layout",
                 ));
             }
-            let mut resolved_instruction = instruction.clone();
-            resolved_instruction.operand_types[1] = Some(concrete_source);
             return super::super::self_host_managed_layouts::aggregate_field_expr(
-                &resolved_instruction,
+                &concrete_source,
                 source,
                 source_type,
                 result_type,

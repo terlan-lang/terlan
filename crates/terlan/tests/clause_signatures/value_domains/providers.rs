@@ -378,3 +378,35 @@ impl Labels[T] for Local[T] {
         },
     );
 }
+
+/// Explicit Dynamic admits a checked producer through a provider boundary.
+/// Each path must retain the selected branch, including across suspension.
+#[test]
+fn imported_dynamic_returns_keep_their_checked_payloads() {
+    run_with_modules(
+        &[(
+            "Open",
+            r#"import std.vm.Process.
+module provider.Open.
+struct Boxed[T] { value: T }.
+pub direct[T](x: T): Dynamic -> x.
+pub relay[T](x: T, f: (T) -> T): Dynamic -> f(x).
+pub project[T](x: T): Dynamic -> Boxed { value: x }.value.
+pub delayed[T](x: T): Dynamic ->
+    let _yielded = Process.yield_now();
+    x.
+"#,
+        )],
+        "import provider.Open.\nidentity[T](v: T): T -> v.\n",
+        |i| {
+            format!(
+                r#"let chosen = if {{ flag -> a; _ -> b }};
+    Domains.scalar{i}(chosen)
+        and Open.direct(chosen) == chosen
+        and Open.relay(chosen, identity) == chosen
+        and Open.project(chosen) == chosen
+        and Open.delayed(chosen) == chosen"#
+            )
+        },
+    );
+}

@@ -1,5 +1,6 @@
 //! Shared metadata helpers for managed constructor layouts.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::CoreType;
 
 use super::{NativeConstructorLayouts, NativeType};
@@ -34,7 +35,7 @@ pub(in crate::compiler::native_ir) fn canonical_structural_field_name(
     let option = canonical
         .strip_prefix("Apply(")
         .and_then(|applied| applied.split_once(';'))
-        .is_some_and(|(constructor, _)| constructor.rsplit('.').next() == Some("Option"));
+        .is_some_and(|(constructor, _)| standard_abi::option(constructor));
     if option && variant == "Some" && index == 0 {
         Some("value".to_string())
     } else {
@@ -53,9 +54,10 @@ pub(in crate::compiler::native_ir) fn result_core_type_for_native(
     layouts: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
     let mut matches = layouts
-        .values()
-        .filter(|layout| layout.result == result)
-        .filter_map(|layout| layout.result_core_type.clone());
+        .for_result(result)
+        .filter_map(|layout| layout.result_core_type.as_ref());
     let first = matches.next()?;
-    matches.all(|candidate| candidate == first).then_some(first)
+    matches
+        .all(|candidate| candidate == first)
+        .then(|| first.clone())
 }

@@ -174,40 +174,37 @@ pub(in crate::compiler::native_ir) fn prepare_pattern_expr_with_catalogs(
     structs: Option<&StructPatternCatalog>,
 ) -> Result<(NativeExpr, NativeType), NativeIrError> {
     let catalogs = PatternCatalogs { variants, structs };
-    let (_subject_name, pattern) =
-        super::super::self_host_pattern_ir::decode_prepare_pattern(instruction)?;
-    let declared_source = instruction
-        .operand_types
-        .first()
-        .and_then(Option::as_deref)
-        .ok_or_else(|| {
-            "error[self_host.native.pattern_source_type]: prepare-pattern subject has no type"
-                .to_string()
-        })?;
-    let source = parse_type(declared_source)?;
-    validate_pattern_shape_with_catalogs(&pattern, &source, declared_source, catalogs)?;
-    if native_type(declared_source)? != Some(subject_type) {
+    let prepared = PreparedPattern::decode(instruction)?;
+    let pattern = &prepared.pattern;
+    let source = &prepared.source;
+    let declared_source = prepared.declared_source;
+    validate_pattern_shape_with_catalogs(pattern, source, declared_source, catalogs)?;
+    if native_type_of(source)? != Some(subject_type) {
         return Err("error[self_host.native.pattern_source_type]: pattern type evidence disagrees with its SSA producer"
                 .into());
     }
     let matched = pattern_predicate_with_catalogs(
-        &pattern,
+        pattern,
         subject.clone(),
-        &source,
+        source,
         declared_source,
         catalogs,
     )?;
-    let (descriptor, encoded_layout) = pattern_layout(instruction)?;
+    // Eager layouts must also be valid without application catalogs.
+    if !prepared.deferred && (variants.is_some() || structs.is_some()) {
+        validate_pattern_shape(pattern, source, declared_source, None)?;
+    }
+    let (descriptor, encoded_layout) = prepared.layout()?;
     let semantic = descriptor.managed().semantic_id();
-    let fields = if super::super::self_host_pattern_ir::prepare_pattern_deferred(instruction) {
+    let fields = if prepared.deferred {
         vec![matched, subject]
     } else {
         let binding_guard = matched.clone();
         let mut fields = vec![matched];
         for binding in pattern.bindings() {
             let binding_type = binding_type_at_pattern_with_catalogs(
-                &pattern,
-                &source,
+                pattern,
+                source,
                 declared_source,
                 &binding.path,
                 catalogs,
@@ -217,14 +214,14 @@ pub(in crate::compiler::native_ir) fn prepare_pattern_expr_with_catalogs(
                     .to_string()
             })?;
             let projected = project_pattern_binding_path_with_catalogs(
-                &pattern,
-                &source,
+                pattern,
+                source,
                 declared_source,
                 subject.clone(),
                 &binding.path,
                 catalogs,
             )?;
-            fields.push(if binding_path_crosses_list(&pattern, &binding.path) {
+            fields.push(if binding_path_crosses_list(pattern, &binding.path) {
                 guarded_binding(
                     binding_guard.clone(),
                     projected,

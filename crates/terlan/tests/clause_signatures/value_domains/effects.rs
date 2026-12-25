@@ -804,3 +804,68 @@ choose[T](flag: Bool, a: T, b: T): {T, T} ->
         },
     );
 }
+
+fn scoped_completed_effect(expression: &str) {
+    run_domains("import std.core.Effect.\n", |i| {
+        format!(
+            r#"let first = if {{flag -> a; _ -> b}};
+    let other = if {{flag -> b; _ -> a}};
+    let plan = Effect.succeed(first);
+    let nested = Effect.succeed(other);
+    let result = {expression};
+    let original = plan.run();
+    Domains.scalar{i}(result) and result == other
+        and Domains.scalar{i}(original) and original == first"#
+        )
+    });
+}
+
+#[test]
+fn completed_effect_case_patterns_shadow_outer_plans() {
+    scoped_completed_effect(
+        "case {flag, nested} {{true, plan} -> plan.run(); {false, plan} -> plan.run()}",
+    );
+}
+
+#[test]
+fn completed_effect_protected_patterns_shadow_outer_plans() {
+    scoped_completed_effect("try nested {plan -> plan.run() catch _ -> first}");
+}
+
+#[test]
+fn completed_effect_lambda_parameters_shadow_outer_plans() {
+    scoped_completed_effect("let run = ((plan) -> plan.run()); run(nested)");
+}
+
+#[test]
+fn completed_effect_comprehensions_survive_binding_continuations() {
+    run_domains("import std.core.Effect.\n", |i| {
+        let checks =
+            format!("when {{true <- Domains.scalar{i}(a)}} else {{_ -> false}};\n    ").repeat(19);
+        format!(
+            r#"{checks}let chosen = if {{flag -> a; _ -> b}};
+    let values = [Effect.succeed(item).run() | item <- [chosen, a]];
+    Domains.items{i}(values) and values == [chosen, a]"#
+        )
+    });
+}
+
+#[test]
+fn traversal_uses_a_user_range_iterator_for_each_payload_type() {
+    run_domains(
+        r#"import std.collections.{Iterable, Iterator}.
+pub struct Range[T] { contents: List[T] }.
+pub impl Iterable[T] for Range[T] {
+    (range: Range[T]) iterator(): Iterator[T] -> range.contents.iterator().
+}.
+read[T](source: Range[T]): List[T] -> [v | v <- source].
+"#,
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let output = read(Range {{contents: [chosen, a]}});
+    Domains.items{i}(output) and output == [chosen, a]"#
+            )
+        },
+    );
+}

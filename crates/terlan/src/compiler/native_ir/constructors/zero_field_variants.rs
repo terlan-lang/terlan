@@ -43,9 +43,8 @@ pub(in crate::compiler::native_ir) fn zero_field_managed_variant_layout<'a>(
         return Ok(Some(layout));
     }
     let identity = identity.rsplit('.').next().unwrap_or(identity);
-    let mut candidates = layouts.values().filter(|layout| {
-        layout.result == expected
-            && layout.parameters.is_empty()
+    let mut candidates = layouts.for_result(expected).filter(|layout| {
+        layout.parameters.is_empty()
             && layout
                 .descriptor
                 .variant_name()

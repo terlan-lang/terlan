@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::runtime::native_image::{TvmBoundaryType, TvmCallableDescriptor};
 
 use super::closures::{
-    managed_semantic_id, validate_scalar_capture, MAX_CLOSURE_CAPTURES, MAX_CLOSURE_PARAMETERS,
-    MAX_CLOSURE_RESULTS,
+    validate_scalar_capture, MAX_CLOSURE_CAPTURES, MAX_CLOSURE_PARAMETERS, MAX_CLOSURE_RESULTS,
 };
 use super::{
     ActorHeap, ManagedClosure, ManagedClosureDescriptor, ManagedClosureImageGeneration,
@@ -257,7 +256,7 @@ impl ActorHeap {
         word: i64,
     ) -> Result<(), ManagedMemoryError> {
         validate_scalar_capture(boundary_type, word)?;
-        if let Some(semantic) = managed_semantic_id(boundary_type)? {
+        if let Some(semantic) = SemanticTypeId::for_boundary(boundary_type) {
             self.validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)?;
         }
         Ok(())

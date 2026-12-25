@@ -18,8 +18,8 @@ use super::ManagedRoot;
 use super::{
     ActorHeap, ActorId, AtomIndex, HeapLimits, ManagedAggregateDescriptor, ManagedBinary,
     ManagedBytes, ManagedClosure, ManagedClosureDispatchTable, ManagedClosureImageGeneration,
-    ManagedContinuation, ManagedLayoutRegistry, ManagedMailboxFragment, ManagedString, TvmRef,
-    MANAGED_ALLOCATION_FAILED_STATUS, MAX_MANAGED_AGGREGATE_ABI_BYTES,
+    ManagedContinuation, ManagedLayoutRegistry, ManagedMailboxFragment, ManagedString,
+    SemanticTypeId, TvmRef, MANAGED_ALLOCATION_FAILED_STATUS, MAX_MANAGED_AGGREGATE_ABI_BYTES,
 };
 
 #[path = "execution/actor_transfer.rs"]
@@ -28,8 +28,7 @@ pub(crate) use actor_transfer::ManagedActorTransfer;
 #[path = "execution/abi_types.rs"]
 mod abi_types;
 use abi_types::{
-    managed_semantic_id, reference_word, ManagedAllocator, ManagedCallableRecorder,
-    ManagedClosureResolver,
+    reference_word, ManagedAllocator, ManagedCallableRecorder, ManagedClosureResolver,
 };
 #[path = "execution/hibernation.rs"]
 mod hibernation;
@@ -320,7 +319,7 @@ impl ManagedExecutionRuntime {
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<ManagedMailboxFragment, String> {
-        let semantic_id = managed_semantic_id(boundary_type)?.ok_or_else(|| {
+        let semantic_id = SemanticTypeId::for_boundary(boundary_type).ok_or_else(|| {
             "error[managed_execution.mailbox_type]: mailbox graph type is not managed".to_string()
         })?;
         let root = self.boundary_reference(sender_id, boundary_type, value)?;
@@ -509,7 +508,7 @@ impl ManagedExecutionRuntime {
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<(), String> {
-        let semantic_id = managed_semantic_id(boundary_type)?.ok_or_else(|| {
+        let semantic_id = SemanticTypeId::for_boundary(boundary_type).ok_or_else(|| {
             "error[managed_execution.reference_type]: boundary type is not managed".to_string()
         })?;
         if is_immediate_union_word(value) {
@@ -687,7 +686,7 @@ impl ManagedExecutionRuntime {
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<TvmRef<()>, String> {
-        let semantic_id = managed_semantic_id(boundary_type)?.ok_or_else(|| {
+        let semantic_id = SemanticTypeId::for_boundary(boundary_type).ok_or_else(|| {
             "error[managed_execution.reference_type]: boundary type is not managed".to_string()
         })?;
         let heap = self.heap_ref(owner_id)?;
@@ -777,7 +776,7 @@ impl ManagedExecutionRuntime {
         let mut references = Vec::new();
         let mut positions = Vec::new();
         for (position, (boundary_type, value)) in types.iter().zip(values).enumerate() {
-            let Some(semantic_id) = managed_semantic_id(boundary_type)? else {
+            let Some(semantic_id) = SemanticTypeId::for_boundary(boundary_type) else {
                 transported.push(*value);
                 continue;
             };
@@ -934,7 +933,7 @@ impl ManagedExecutionRuntime {
         for (position, boundary_type) in types.iter().enumerate() {
             if managed_positions.peek().copied() != Some(position) {
                 let value = scalar_values.next().expect("transport arity checked above");
-                if let Some(semantic_id) = managed_semantic_id(boundary_type)? {
+                if let Some(semantic_id) = SemanticTypeId::for_boundary(boundary_type) {
                     immediate_variant(&self.layouts, semantic_id, value).map_err(|error| {
                         format!(
                             "error[managed_execution.capture]: continuation {continuation_id} capture {position} has an invalid immediate value for {boundary_type:?}: {error}"
@@ -945,7 +944,7 @@ impl ManagedExecutionRuntime {
                 continue;
             }
             managed_positions.next();
-            let Some(semantic_id) = managed_semantic_id(boundary_type)? else {
+            let Some(semantic_id) = SemanticTypeId::for_boundary(boundary_type) else {
                 return Err(format!(
                     "error[managed_execution.capture_shape]: continuation {continuation_id} retained a managed root for scalar capture {position}"
                 ));

@@ -524,3 +524,41 @@ reordered(): Bool -> case Pair(7, 9) {
 pub check(): Bool -> defaulted() and reordered().
 "#]);
 }
+
+#[test]
+fn nested_projections_report_the_inner_receiver_failure_first() {
+    for (name, code) in [
+        (Some("unrelated.Pair"), "native_ir.record_identity"),
+        (None, "native_ir.field_missing"),
+    ] {
+        let mut core = projection_core();
+        let body = core
+            .functions
+            .iter_mut()
+            .find(|function| function.name == "read_record")
+            .and_then(|function| function.clauses.first_mut())
+            .and_then(|clause| clause.body.core_expr.as_mut())
+            .unwrap();
+        let CoreExpr::FieldAccess { base, field } = body else {
+            panic!("expected a field read");
+        };
+        let receiver = base.clone();
+        *field = "outer_missing".into();
+        **base = match name {
+            Some(name) => CoreExpr::RecordAccess {
+                base: receiver,
+                name: name.into(),
+                field: "left".into(),
+            },
+            None => CoreExpr::FieldAccess {
+                base: receiver,
+                field: "inner_missing".into(),
+            },
+        };
+        let error = NativeModule::lower_application(&[&core]).unwrap_err();
+        assert!(error.starts_with(&format!("error[{code}]")), "{error}");
+        if name.is_none() {
+            assert!(error.contains("field `inner_missing`"), "{error}");
+        }
+    }
+}

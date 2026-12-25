@@ -21,9 +21,7 @@ pub(super) fn union_record_plan(
             // The retained instance, unlike the declaration, contains the
             // concrete payload types in physical field order.
             let canonical = super::super::expression::managed_semantic_contract(variant);
-            let layout = constructors
-                .iter()
-                .find_map(|((key, _), layout)| (key == &canonical).then_some(layout));
+            let layout = constructors.exact_name(&canonical).next();
             let Some(CoreType::Struct {
                 name: identity,
                 fields,
@@ -44,9 +42,10 @@ pub(super) fn union_record_plan(
     };
     let union_semantic = managed_semantic(subject.native_type)?;
     let (discriminant, record_value, record_semantic) =
-        if super::super::union_values::is_boxed(union) {
+        if let Some(boxed) = super::super::union_values::BoxedUnion::resolve(union) {
             let record_native = native_core_type(variant)?;
-            let (_, layout) = super::super::union_values::layouts(union)?
+            let (_, layout) = boxed
+                .layouts()?
                 .into_iter()
                 .find(|(candidate, _)| *candidate == record_native)
                 .ok_or_else(|| {

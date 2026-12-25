@@ -11,15 +11,15 @@ pub(super) use widen::lower_widening;
 pub(super) const VARIANT_PREFIX: &str = "$native.union.";
 
 /// Tagged sums retain their established constructor ABI; enum-only unions stay atoms.
-pub(super) fn is_boxed(ty: &CoreType) -> bool {
+fn candidate_members(ty: &CoreType) -> Option<&[CoreType]> {
     let CoreType::Union(variants) = ty else {
-        return false;
+        return None;
     };
     if variants
         .iter()
         .all(|v| matches!(v, CoreType::Atom | CoreType::AtomLiteral(_)))
     {
-        return false;
+        return None;
     }
     // A union of opaque references and recursive lists has a transparent
     // reference ABI. Record members instead need a checked discriminant
@@ -30,19 +30,9 @@ pub(super) fn is_boxed(ty: &CoreType) -> bool {
                 || super::application::is_native_handle(member)
         })
     {
-        return false;
+        return None;
     }
-    // Algebraic constructor applications without a concrete native member
-    // layout retain their established tagged-sum path. A nominal list
-    // element is resolved when descending into that list, so it need not
-    // suppress the discriminant of the enclosing union.
-    if variants
-        .iter()
-        .any(|member| NativeType::from_core(member).is_none())
-    {
-        return false;
-    }
-    !variants.iter().all(|v| match v {
+    (!variants.iter().all(|v| match v {
         CoreType::AtomLiteral(_) => true,
         CoreType::Tuple(items) => matches!(
             items.first(),
@@ -53,51 +43,75 @@ pub(super) fn is_boxed(ty: &CoreType) -> bool {
                 })
         ),
         _ => false,
+    }))
+    .then_some(variants)
+}
+
+/// Test representation eligibility without allocating layout descriptors.
+pub(super) fn is_boxed(ty: &CoreType) -> bool {
+    candidate_members(ty).is_some_and(|members| {
+        members
+            .iter()
+            .all(|member| NativeType::from_core(member).is_some())
     })
 }
 
-/// One payload layout per physical member kind, preserving the union's identity.
+/// A concrete union and its distinct physical kinds in first-declaration order.
+pub(super) struct BoxedUnion<'a> {
+    ty: &'a CoreType,
+    kinds: Vec<NativeType>,
+}
+
+impl<'a> BoxedUnion<'a> {
+    pub(super) fn resolve(ty: &'a CoreType) -> Option<Self> {
+        let mut kinds = Vec::new();
+        // An unresolved member keeps the entire union on the tagged-sum path.
+        for member in candidate_members(ty)? {
+            let kind = NativeType::from_core(member)?;
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        Some(Self { ty, kinds })
+    }
+
+    /// Build descriptors only after the caller selects the boxed storage path.
+    pub(super) fn layouts(
+        self,
+    ) -> Result<Vec<(NativeType, Arc<ManagedAggregateDescriptor>)>, String> {
+        let Self { ty, kinds } = self;
+        let count =
+            u32::try_from(kinds.len()).map_err(|_| "union has too many native member kinds")?;
+        let canonical = super::expression::managed_semantic_contract(ty);
+        kinds
+            .into_iter()
+            .enumerate()
+            .map(|(index, kind)| {
+                let descriptor = ManagedAggregateDescriptor::constructor(
+                    &canonical,
+                    &format!("{VARIANT_PREFIX}{index}"),
+                    index as u32,
+                    count,
+                    vec![(
+                        Some("value".to_string()),
+                        super::constructors::managed_field_type(kind)?,
+                    )],
+                )
+                .map_err(|error| error.to_string())?;
+                Ok((kind, Arc::new(descriptor)))
+            })
+            .collect()
+    }
+}
+
+/// Non-boxed unions have no physical variant descriptors to register.
 pub(super) fn layouts(
     ty: &CoreType,
 ) -> Result<Vec<(NativeType, Arc<ManagedAggregateDescriptor>)>, String> {
-    if !is_boxed(ty) {
-        return Ok(Vec::new());
+    match BoxedUnion::resolve(ty) {
+        Some(boxed) => boxed.layouts(),
+        None => Ok(Vec::new()),
     }
-    let CoreType::Union(members) = ty else {
-        unreachable!()
-    };
-    let mut kinds = Vec::new();
-    for member in members {
-        let kind = NativeType::from_core(member).ok_or_else(|| {
-            format!(
-                "error[native_ir.union_member]: unsupported {}",
-                member.contract_text()
-            )
-        })?;
-        if !kinds.contains(&kind) {
-            kinds.push(kind);
-        }
-    }
-    let count = u32::try_from(kinds.len()).map_err(|_| "union has too many native member kinds")?;
-    let canonical = super::expression::managed_semantic_contract(ty);
-    kinds
-        .into_iter()
-        .enumerate()
-        .map(|(index, kind)| {
-            let descriptor = ManagedAggregateDescriptor::constructor(
-                &canonical,
-                &format!("{VARIANT_PREFIX}{index}"),
-                index as u32,
-                count,
-                vec![(
-                    Some("value".to_string()),
-                    super::constructors::managed_field_type(kind)?,
-                )],
-            )
-            .map_err(|error| error.to_string())?;
-            Ok((kind, Arc::new(descriptor)))
-        })
-        .collect()
 }
 
 pub(super) fn lower(
@@ -109,9 +123,9 @@ pub(super) fn lower(
     function_types: &HashMap<(String, usize), NativeType>,
     constructors: &NativeConstructorLayouts,
 ) -> Result<Option<NativeExpr>, String> {
-    if !is_boxed(target) {
+    let Some(boxed) = BoxedUnion::resolve(target) else {
         return Ok(None);
-    }
+    };
     // A nested list literal may already carry its inferred, narrower
     // element type. Rebuild only literals with a unique list alternative,
     // leaving non-literal casts and other union members intact.
@@ -175,7 +189,8 @@ pub(super) fn lower(
         if let [member] = candidates.as_slice() {
             let kind = NativeType::from_core(member)
                 .ok_or("union aggregate has no native representation")?;
-            let (_, descriptor) = layouts(target)?
+            let (_, descriptor) = boxed
+                .layouts()?
                 .into_iter()
                 .find(|(candidate, _)| *candidate == kind)
                 .ok_or("union aggregate layout is missing")?;
@@ -225,7 +240,8 @@ pub(super) fn lower(
         )
         .map(Some);
     }
-    let Some((_, descriptor)) = layouts(target)?
+    let Some((_, descriptor)) = boxed
+        .layouts()?
         .into_iter()
         .find(|(kind, _)| *kind == source)
     else {
@@ -333,6 +349,55 @@ pub(super) fn record_variant<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boxed_layouts_follow_first_appearance_and_exclude_unresolved_and_tagged_sums() {
+        let union = CoreType::Union(vec![
+            CoreType::String,
+            CoreType::IntLiteral(9),
+            CoreType::Int,
+            CoreType::Bool,
+            CoreType::String,
+            CoreType::Float,
+        ]);
+        let expected = [
+            NativeType::StringRef,
+            NativeType::Int,
+            NativeType::Bool,
+            NativeType::Float,
+        ];
+        assert!(is_boxed(&union));
+        let resolved = layouts(&union).unwrap();
+        assert_eq!(resolved.len(), expected.len());
+        for (index, (kind, layout)) in resolved.iter().enumerate() {
+            assert_eq!(*kind, expected[index]);
+            assert_eq!(layout.discriminant(), Some(index as u32));
+        }
+        for other in [
+            CoreType::Union(vec![
+                CoreType::Bool,
+                CoreType::List(Box::new(CoreType::Deferred)),
+            ]),
+            CoreType::Union(vec![
+                CoreType::AtomLiteral("none".into()),
+                CoreType::Tuple(vec![
+                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                    CoreTupleTypeElem::Type(CoreType::String),
+                ]),
+            ]),
+            CoreType::Union(vec![
+                CoreType::AtomLiteral("a".into()),
+                CoreType::AtomLiteral("b".into()),
+            ]),
+            CoreType::Union(vec![
+                CoreType::Named("app.Leaf".into()),
+                CoreType::List(Box::new(CoreType::Named("app.Tree".into()))),
+            ]),
+        ] {
+            assert!(!is_boxed(&other));
+            assert!(layouts(&other).unwrap().is_empty());
+        }
+    }
 
     #[test]
     fn applied_record_variants_require_a_unique_provider_and_layout() {

@@ -1,6 +1,5 @@
 //! Schema-directed structural equality for actor-owned managed values.
 
-use super::super::closures::managed_semantic_id;
 use super::super::{
     managed_binary_semantic_id, managed_bytes_semantic_id, managed_erased_value_semantic_id,
     managed_string_semantic_id, ActorHeap, ManagedAggregate, ManagedBinary, ManagedBytes,
@@ -113,7 +112,7 @@ fn references_equal(
         if left_type != right_type {
             return Ok(false);
         }
-        if let Some(payload) = managed_semantic_id(&left_type)? {
+        if let Some(payload) = SemanticTypeId::for_boundary(&left_type) {
             return references_equal(
                 heap,
                 layouts,

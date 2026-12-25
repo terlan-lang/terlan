@@ -1,4 +1,5 @@
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 
 #[path = "empty_mutation.rs"]
 mod empty_mutation;
@@ -164,7 +165,7 @@ pub(super) fn specialize_expected_collection_new(
             let Some((length, element)) = super::super::collections::fixed_array(expected) else {
                 return;
             };
-            if length != items.len() || element.contains_deferred() || element.contains_dynamic() {
+            if length != items.len() || element.contains_dynamic_or_deferred() {
                 return;
             }
             specialize_literal_elements(items, element, functions, module);
@@ -425,10 +426,7 @@ fn union_list(ty: &CoreType) -> bool {
     match list_element(ty) {
         Some(CoreType::Union(arms)) => arms.len() > 1,
         Some(CoreType::Apply { constructor, args }) => {
-            matches!(
-                constructor.as_str(),
-                "Option" | "std.core.Option" | "std.core.Option.Option"
-            ) && args.len() == 1
+            standard_abi::option(constructor) && args.len() == 1
         }
         _ => false,
     }

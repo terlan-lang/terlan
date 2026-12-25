@@ -3,246 +3,225 @@
 use std::collections::HashMap;
 
 use crate::terlan_typeck::{
-    CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CorePattern, CorePrimitiveIntrinsic,
-    CoreTupleTypeElem, CoreType,
+    visit_core_expr_children_mut, CoreCaseClause, CoreExpr, CoreIntrinsicId, CoreLetBinding,
+    CorePattern, CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
 };
 
-use super::super::NativeIrResult;
+use super::super::{standard_abi::list_element, NativeIrResult};
 
 const EFFECT_CONTAINER: &str = "std.core.Effect.Effect";
 const EFFECT_SUCCEED: &str = "std.core.Effect.succeed";
 
 /// Eliminates scheduler crossings for values proven to be completed effects.
-pub(super) fn fold_completed_effect_runs(
-    expr: &mut CoreExpr,
-    completed: &HashMap<String, CoreExpr>,
-) {
-    if let CoreExpr::Let { bindings, body } = expr {
-        let mut scoped = completed.clone();
-        let mut rebuilt = Vec::with_capacity(bindings.len());
-        let mut completed_bindings = Vec::new();
-        for mut binding in std::mem::take(bindings) {
-            fold_completed_effect_runs(&mut binding.value, &scoped);
-            if let CorePattern::Var(name) = &binding.pattern {
-                if let Some(value) = completed_effect_value(&binding.value) {
-                    let alias = format!("$completed_effect_{name}");
-                    rebuilt.push(crate::terlan_typeck::CoreLetBinding {
-                        pattern: CorePattern::Var(alias.clone()),
-                        value,
-                    });
-                    replace_completed_effect_value(
-                        &mut binding.value,
-                        CoreExpr::Var(alias.clone()),
-                    );
-                    scoped.insert(name.clone(), CoreExpr::Var(alias));
-                    completed_bindings.push((name.clone(), rebuilt.len()));
-                } else {
-                    scoped.remove(name);
+pub(super) fn fold_completed_effect_runs(expr: &mut CoreExpr) {
+    CompletedEffects::default().fold(expr);
+}
+
+/// Track reads by binding identity so escaping plans keep their wrapper, even
+/// when a nested pattern temporarily shadows a plan with the same spelling.
+#[derive(Default)]
+struct CompletedEffects {
+    active: HashMap<String, usize>,
+    changes: Vec<(String, Option<usize>)>,
+    plans: Vec<Plan>,
+}
+
+struct Plan {
+    alias: String,
+    binding: usize,
+    retained: bool,
+}
+
+impl CompletedEffects {
+    fn hide(&mut self, pattern: &CorePattern) {
+        if !self.active.is_empty() {
+            pattern.visit_bindings(|name, _| {
+                if let Some((key, id)) = self.active.remove_entry(name) {
+                    self.changes.push((key, Some(id)));
                 }
+            });
+        }
+    }
+
+    fn restore(&mut self, mark: usize) {
+        for (name, previous) in self.changes.drain(mark..).rev() {
+            if let Some(id) = previous {
+                self.active.insert(name, id);
+            } else {
+                self.active.remove(&name);
+            }
+        }
+    }
+
+    fn clauses(&mut self, clauses: &mut [CoreCaseClause]) {
+        for clause in clauses {
+            let mark = self.changes.len();
+            self.hide(&clause.pattern);
+            if let Some(guard) = &mut clause.guard {
+                self.fold(guard);
+            }
+            self.fold(&mut clause.body);
+            self.restore(mark);
+        }
+    }
+
+    fn bindings(&mut self, bindings: &mut Vec<CoreLetBinding>, body: &mut CoreExpr) {
+        let mark = self.changes.len();
+        let first = self.plans.len();
+        let mut rebuilt = Vec::with_capacity(bindings.len());
+        for mut binding in std::mem::take(bindings) {
+            // The initializer still sees the preceding binding of this name.
+            self.fold(&mut binding.value);
+            if let (CorePattern::Var(name), Some(payload)) =
+                (&binding.pattern, completed_payload(&mut binding.value))
+            {
+                let id = self.plans.len();
+                let alias = format!("$completed_effect_{id}_{name}");
+                // Evaluate the payload once, including when its plan also escapes.
+                rebuilt.push(CoreLetBinding {
+                    pattern: CorePattern::Var(alias.clone()),
+                    value: std::mem::replace(payload, CoreExpr::Var(alias.clone())),
+                });
+                self.plans.push(Plan {
+                    alias,
+                    binding: rebuilt.len(),
+                    retained: false,
+                });
+                let previous = self.active.insert(name.clone(), id);
+                self.changes.push((name.clone(), previous));
+            } else {
+                self.hide(&binding.pattern);
             }
             rebuilt.push(binding);
         }
-        fold_completed_effect_runs(body, &scoped);
-        for (name, index) in completed_bindings {
-            let referenced_later = rebuilt[index + 1..].iter().any(|binding| {
-                super::super::expression::free_variables(&binding.value).contains(&name)
-            }) || super::super::expression::free_variables(body)
-                .contains(&name);
-            if !referenced_later {
-                rebuilt[index].value = CoreExpr::Atom("Unit".to_string());
+        self.fold(body);
+        self.restore(mark);
+        for plan in self.plans.drain(first..) {
+            if !plan.retained {
+                rebuilt[plan.binding].value = CoreExpr::Atom("Unit".into());
             }
         }
         *bindings = rebuilt;
-        return;
     }
-    match expr {
+
+    fn fold(&mut self, expr: &mut CoreExpr) {
+        if let Some(argument) = run_argument(expr) {
+            if let CoreExpr::Var(name) = argument {
+                if let Some(&id) = self.active.get(name) {
+                    *expr = CoreExpr::Var(self.plans[id].alias.clone());
+                }
+            } else {
+                self.fold(argument);
+                if let Some(payload) = completed_payload(argument) {
+                    *expr = std::mem::replace(payload, CoreExpr::Atom(String::new()));
+                }
+            }
+            return;
+        }
+        match expr {
+            CoreExpr::Var(name) => {
+                if let Some(&id) = self.active.get(name) {
+                    self.plans[id].retained = true;
+                }
+            }
+            CoreExpr::Let { bindings, body } => self.bindings(bindings, body),
+            CoreExpr::Lam { params, body, .. } => {
+                let mark = self.changes.len();
+                for param in params {
+                    self.hide(param);
+                }
+                self.fold(body);
+                self.restore(mark);
+            }
+            CoreExpr::Case { scrutinee, clauses } => {
+                self.fold(scrutinee);
+                self.clauses(clauses);
+            }
+            CoreExpr::Try {
+                body,
+                of_clauses,
+                catch_clauses,
+                after_clause,
+            } => {
+                self.fold(body);
+                self.clauses(of_clauses);
+                self.clauses(catch_clauses);
+                if let Some(after) = after_clause {
+                    self.fold(&mut after.trigger);
+                    self.fold(&mut after.body);
+                }
+            }
+            CoreExpr::ListComprehension {
+                expr,
+                generators,
+                guards,
+                ..
+            } => {
+                let mark = self.changes.len();
+                for generator in generators {
+                    self.fold(&mut generator.source);
+                    self.hide(&generator.pattern);
+                }
+                for guard in guards {
+                    self.fold(guard);
+                }
+                self.fold(expr);
+                self.restore(mark);
+            }
+            _ => visit_core_expr_children_mut(expr, &mut |child| self.fold(child)),
+        }
+    }
+}
+
+fn run_argument(expr: &mut CoreExpr) -> Option<&mut CoreExpr> {
+    let args = match expr {
         CoreExpr::Intrinsic(call)
             if matches!(
                 call.id,
                 CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmEffectRun)
-            ) && call.args.len() == 1 =>
+            ) =>
         {
-            fold_completed_effect_runs(&mut call.args[0], completed);
-            let replacement = match &call.args[0] {
-                CoreExpr::Var(name) => completed.get(name).cloned(),
-                argument => completed_effect_value(argument),
-            };
-            if let Some(replacement) = replacement {
-                *expr = replacement;
-            }
+            &mut call.args
         }
-        CoreExpr::Call { function, args, .. }
-            if function == "std.core.Effect.run" && args.len() == 1 =>
-        {
-            fold_completed_effect_runs(&mut args[0], completed);
-            let replacement = match &args[0] {
-                CoreExpr::Var(name) => completed.get(name).cloned(),
-                argument => completed_effect_value(argument),
-            };
-            if let Some(replacement) = replacement {
-                *expr = replacement;
-            }
-        }
+        CoreExpr::Call { function, args, .. } if function == "std.core.Effect.run" => args,
         CoreExpr::RemoteCall {
             module,
             function,
             args,
             ..
-        } if module == "std.core.Effect" && function == "run" && args.len() == 1 => {
-            fold_completed_effect_runs(&mut args[0], completed);
-            let replacement = match &args[0] {
-                CoreExpr::Var(name) => completed.get(name).cloned(),
-                argument => completed_effect_value(argument),
-            };
-            if let Some(replacement) = replacement {
-                *expr = replacement;
-            }
-        }
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            for item in items {
-                fold_completed_effect_runs(item, completed);
-            }
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
-        } => {
-            fold_completed_effect_runs(head, completed);
-            fold_completed_effect_runs(tail, completed);
-        }
-        CoreExpr::Map(fields) => {
-            for field in fields {
-                fold_completed_effect_runs(&mut field.value, completed);
-            }
-        }
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            for field in fields {
-                fold_completed_effect_runs(&mut field.value, completed);
-            }
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            fold_completed_effect_runs(base, completed);
-            for field in fields {
-                fold_completed_effect_runs(&mut field.value, completed);
-            }
-        }
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. }
-        | CoreExpr::Lam { body: base, .. } => fold_completed_effect_runs(base, completed),
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            for arg in args {
-                fold_completed_effect_runs(arg, completed);
-            }
-            fold_completed_effect_runs(record, completed);
-        }
-        CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::ConstructorCall { args, .. }
-        | CoreExpr::Call { args, .. }
-        | CoreExpr::Intrinsic(CoreIntrinsicCall { args, .. }) => {
-            for arg in args {
-                fold_completed_effect_runs(arg, completed);
-            }
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. }
-        | CoreExpr::FunctionCall {
-            callee: receiver,
+        } if module == "std.core.Effect" && function == "run" => args,
+        _ => return None,
+    };
+    let [arg] = args.as_mut_slice() else {
+        return None;
+    };
+    Some(arg)
+}
+
+/// Only the checked standard constructor can introduce a completed plan.
+pub(super) fn is_constructor(expr: &CoreExpr) -> bool {
+    match expr {
+        CoreExpr::Call { function, args, .. } => function == EFFECT_SUCCEED && args.len() == 1,
+        CoreExpr::RemoteCall {
+            module,
+            function,
             args,
-        } => {
-            fold_completed_effect_runs(receiver, completed);
-            for arg in args {
-                fold_completed_effect_runs(arg, completed);
-            }
-        }
-        CoreExpr::SqlQuery { parameters, .. } => {
-            for parameter in parameters {
-                fold_completed_effect_runs(parameter, completed);
-            }
-        }
-        CoreExpr::Case { scrutinee, clauses } => {
-            fold_completed_effect_runs(scrutinee, completed);
-            for clause in clauses {
-                if let Some(guard) = clause.guard.as_mut() {
-                    fold_completed_effect_runs(guard, completed);
-                }
-                fold_completed_effect_runs(&mut clause.body, completed);
-            }
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            fold_completed_effect_runs(body, completed);
-            for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                if let Some(guard) = clause.guard.as_mut() {
-                    fold_completed_effect_runs(guard, completed);
-                }
-                fold_completed_effect_runs(&mut clause.body, completed);
-            }
-            if let Some(after) = after_clause {
-                fold_completed_effect_runs(&mut after.trigger, completed);
-                fold_completed_effect_runs(&mut after.body, completed);
-            }
-        }
-        CoreExpr::If { clauses } => {
-            for clause in clauses {
-                fold_completed_effect_runs(&mut clause.condition, completed);
-                fold_completed_effect_runs(&mut clause.body, completed);
-            }
-        }
-        CoreExpr::Let { .. } => unreachable!("let expressions return after scoped folding"),
-        CoreExpr::ListComprehension { .. }
-        | CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_)
-        | CoreExpr::RemoteFunRef { .. } => {}
+            ..
+        } => module == "std.core.Effect" && function == "succeed" && args.len() == 1,
+        _ => false,
     }
 }
 
-fn completed_effect_value(expr: &CoreExpr) -> Option<CoreExpr> {
+fn completed_payload(mut expr: &mut CoreExpr) -> Option<&mut CoreExpr> {
+    while let CoreExpr::Cast { expr: inner, .. } = expr {
+        expr = inner;
+    }
+    if !is_constructor(expr) {
+        return None;
+    }
     match expr {
-        CoreExpr::Call { function, args, .. } if function == EFFECT_SUCCEED && args.len() == 1 => {
-            Some(args[0].clone())
-        }
-        CoreExpr::RemoteCall {
-            module,
-            function,
-            args,
-            ..
-        } if module == "std.core.Effect" && function == "succeed" && args.len() == 1 => {
-            Some(args[0].clone())
-        }
-        CoreExpr::Cast { expr, .. } => completed_effect_value(expr),
+        CoreExpr::Call { args, .. } | CoreExpr::RemoteCall { args, .. } => args.first_mut(),
         _ => None,
-    }
-}
-
-fn replace_completed_effect_value(expr: &mut CoreExpr, replacement: CoreExpr) {
-    match expr {
-        CoreExpr::Call { function, args, .. } if function == EFFECT_SUCCEED && args.len() == 1 => {
-            args[0] = replacement;
-        }
-        CoreExpr::RemoteCall {
-            module,
-            function,
-            args,
-            ..
-        } if module == "std.core.Effect" && function == "succeed" && args.len() == 1 => {
-            args[0] = replacement;
-        }
-        CoreExpr::Cast { expr, .. } => replace_completed_effect_value(expr, replacement),
-        _ => unreachable!("completed effect value was recognized before replacement"),
     }
 }
 
@@ -279,7 +258,7 @@ fn completed_guard_decision(expr: &CoreExpr) -> Option<CoreExpr> {
 /// A stored or computed completed guard is a tagged value, not a scalar
 /// condition. Destructure it once, at the point where this guard runs.
 fn completed_decision_value(expr: &CoreExpr, ty: &CoreType) -> Option<CoreExpr> {
-    use crate::terlan_typeck::{CoreLetBinding, COMPLETED_GUARD_RESULT_TAG};
+    use crate::terlan_typeck::COMPLETED_GUARD_RESULT_TAG;
 
     match ty {
         CoreType::Tuple(items)
@@ -369,14 +348,56 @@ fn find_list_payload(ty: &CoreType) -> Option<CoreType> {
     }
 }
 
-fn list_element(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
-        {
-            Some(&args[0])
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(function: &str, value: CoreExpr) -> CoreExpr {
+        CoreExpr::Call {
+            function: function.into(),
+            type_args: vec![],
+            args: vec![value],
         }
-        _ => None,
+    }
+
+    #[test]
+    fn completed_plans_keep_only_escaping_wrappers_in_long_chains() {
+        let mut bindings = Vec::new();
+        let mut reads = Vec::new();
+        for i in 0..4096 {
+            let name = format!("p{i}");
+            bindings.push(CoreLetBinding {
+                pattern: CorePattern::Var(name.clone()),
+                value: call(EFFECT_SUCCEED, CoreExpr::Int(i)),
+            });
+            reads.push(call("std.core.Effect.run", CoreExpr::Var(name)));
+        }
+        reads.push(CoreExpr::Var("p1".into()));
+        let mut expr = CoreExpr::Let {
+            bindings,
+            body: Box::new(CoreExpr::Tuple(reads)),
+        };
+        fold_completed_effect_runs(&mut expr);
+        let CoreExpr::Let { bindings, body } = expr else {
+            panic!()
+        };
+        let CoreExpr::Tuple(reads) = *body else {
+            panic!()
+        };
+        assert_eq!(bindings.len(), 8192);
+        assert_eq!(reads.last(), Some(&CoreExpr::Var("p1".into())));
+        for (i, pair) in bindings.chunks_exact(2).enumerate() {
+            let CorePattern::Var(alias) = &pair[0].pattern else {
+                panic!()
+            };
+            assert_eq!(pair[0].value, CoreExpr::Int(i as i64));
+            assert_eq!(reads[i], CoreExpr::Var(alias.clone()));
+            let expected = if i == 1 {
+                call(EFFECT_SUCCEED, reads[i].clone())
+            } else {
+                CoreExpr::Atom("Unit".into())
+            };
+            assert_eq!(pair[1].value, expected);
+        }
     }
 }

@@ -124,7 +124,8 @@ pub(super) fn lower_map_intrinsic(
             )
         }
         CorePrimitiveIntrinsic::MapIterator if lowered.len() == 1 => {
-            let pair = iterator_element(&call.return_type)?;
+            let pair = standard_abi::iterator_element(&call.return_type)
+                .ok_or("error[native_ir.map_intrinsic]: iterator result is not concrete")?;
             // `Iterator[T]` is opaque at the source boundary but its AOT
             // representation is the immutable managed `List[T]` selected by
             // `type_mapping::native_type`.  The runtime operation must receive
@@ -203,16 +204,5 @@ fn take_option_type(ty: &CoreType) -> Result<&CoreType, String> {
             }
         },
         _ => Err("error[native_ir.map_intrinsic]: take result is not concrete".to_string()),
-    }
-}
-
-fn iterator_element(ty: &CoreType) -> Result<&CoreType, String> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if standard_abi::iterator(constructor) && args.len() == 1 =>
-        {
-            Ok(&args[0])
-        }
-        _ => Err("error[native_ir.map_intrinsic]: iterator result is not concrete".to_string()),
     }
 }

@@ -1,4 +1,5 @@
 //! Existential fields of fixed-layout source declarations.
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{
     CoreExpr, CoreModule, CoreStructTypeField, CoreTupleTypeElem, CoreType,
 };
@@ -115,27 +116,18 @@ pub(in crate::compiler::native_ir) fn shared_scalar_storage(ty: &CoreType) -> Op
 /// arbitrary nominal application may be phantom or describe a capability.
 /// Standard tagged sums can appear before or after alias expansion.
 pub(in crate::compiler::native_ir) fn carries_values(ty: &CoreType) -> bool {
-    use super::super::standard_abi;
     match ty {
         CoreType::List(_) | CoreType::Tuple(_) | CoreType::Map(_) => true,
         CoreType::Union(variants) => variants
             .iter()
             .all(super::super::structured_case::is_tagged_variant),
         CoreType::Apply { constructor, args } => {
-            tagged_application(constructor, args.len())
+            standard_abi::tagged_application(constructor, args.len())
                 || args.len() == 1 && standard_abi::list(constructor)
                 || args.len() == 2 && standard_abi::map(constructor)
         }
         _ => false,
     }
-}
-
-fn tagged_application(constructor: &str, arity: usize) -> bool {
-    matches!(
-        (constructor, arity),
-        ("Option" | "std.core.Option" | "std.core.Option.Option", 1)
-            | ("Result" | "std.core.Result" | "std.core.Result.Result", 2)
-    )
 }
 
 /// Match the layout of a specialized product or sum across alias expansion.
@@ -144,7 +136,9 @@ pub(in crate::compiler::native_ir) fn prepare_aggregate_result(result: &mut Core
     match result {
         CoreType::Tuple(fields) => prepare_product_fields(fields),
         CoreType::Union(variants) => prepare_variant_fields(variants),
-        CoreType::Apply { constructor, args } if tagged_application(constructor, args.len()) => {
+        CoreType::Apply { constructor, args }
+            if standard_abi::tagged_application(constructor, args.len()) =>
+        {
             for arg in args {
                 if matches!(arg, CoreType::Term | CoreType::Dynamic) {
                     *arg = field_storage(arg);

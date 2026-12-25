@@ -4,7 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::runtime::native_image::TvmBoundaryType;
 
-use super::closures::{managed_semantic_id, validate_scalar_capture};
+use super::closures::validate_scalar_capture;
 use super::{
     ActorHeap, AllocationClass, ManagedMemoryError, ManagedTypeDescriptor, SemanticTypeId, TvmRef,
 };
@@ -39,7 +39,7 @@ impl ActorHeap {
     ) -> Result<TvmRef<ManagedErasedValue>, ManagedMemoryError> {
         validate_value_type(ty)?;
         validate_word(ty, word)?;
-        let references = match managed_semantic_id(ty)? {
+        let references = match SemanticTypeId::for_boundary(ty) {
             Some(semantic) => vec![(
                 VALUE_OFFSET,
                 self.validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)?,
@@ -93,7 +93,7 @@ impl ActorHeap {
                 .map_err(|_| ManagedMemoryError::InvalidManagedOperation)?,
         );
         validate_word(&ty, word)?;
-        if let Some(semantic) = managed_semantic_id(&ty)? {
+        if let Some(semantic) = SemanticTypeId::for_boundary(&ty) {
             self.validate_abi_reference(u64::from_ne_bytes(word.to_ne_bytes()), semantic)?;
         }
         Ok((ty, word))

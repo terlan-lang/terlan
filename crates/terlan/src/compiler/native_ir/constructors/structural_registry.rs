@@ -1,5 +1,6 @@
 //! Concrete structural-union layouts retained after transparent alias expansion.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::compiler::native_ir::NativeType;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -218,13 +219,10 @@ fn install_root_layouts(
     ty: &CoreType,
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
-    if crate::compiler::native_ir::union_values::is_boxed(ty) {
+    if let Some(boxed) = crate::compiler::native_ir::union_values::BoxedUnion::resolve(ty) {
         let result = NativeType::from_core(ty).ok_or("closed union has no native identity")?;
         let canonical = managed_semantic_contract(ty);
-        for (index, (kind, descriptor)) in crate::compiler::native_ir::union_values::layouts(ty)?
-            .into_iter()
-            .enumerate()
-        {
+        for (index, (kind, descriptor)) in boxed.layouts()?.into_iter().enumerate() {
             let encoded_layout = encode_aggregate_layout(&descriptor)
                 .map_err(|error| error.to_string())?
                 .into();
@@ -239,10 +237,7 @@ fn install_root_layouts(
                 })
             });
         }
-    }
-    if let Some(variants) =
-        structural_variants(ty).filter(|_| !crate::compiler::native_ir::union_values::is_boxed(ty))
-    {
+    } else if let Some(variants) = structural_variants(ty) {
         install_variant_layouts(ty, ty, variants, layouts)?;
     }
     Ok(())
@@ -311,12 +306,12 @@ pub(super) fn install_type<'a>(
 fn structural_variants(ty: &CoreType) -> Option<Vec<String>> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Option") && args.len() == 1 =>
+            if standard_abi::option(constructor) && args.len() == 1 =>
         {
             Some(vec!["None".to_string(), "Some".to_string()])
         }
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
+            if standard_abi::result(constructor) && args.len() == 2 =>
         {
             Some(vec!["Ok".to_string(), "Err".to_string()])
         }

@@ -11,7 +11,7 @@ pub(super) fn trait_dispatch_argument(ty: &CoreType) -> String {
 
 fn normalize_dispatch_strings(ty: &mut CoreType) {
     if matches!(ty, CoreType::String)
-        || matches!(ty, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
+        || matches!(ty, CoreType::Named(name) if CoreType::is_qualified_string_name(name))
     {
         *ty = CoreType::Binary;
         return;
@@ -49,6 +49,11 @@ fn normalize_dispatch_strings(ty: &mut CoreType) {
 }
 
 impl CoreType {
+    /// Bare names still require lexical resolution in source signatures.
+    pub(crate) fn is_qualified_string_name(name: &str) -> bool {
+        matches!(name, "std.core.String" | "std.core.String.String")
+    }
+
     /// The checker erases String to Binary. Restore only leaves proven by
     /// the signature, retaining inferred arguments in every other position.
     /// A declaration variable cannot prove the layout of its substitution.
@@ -130,9 +135,17 @@ impl CoreType {
 
 impl CoreType {
     pub(crate) fn contains_dynamic(&self) -> bool {
-        self.any_type(|ty| {
-            matches!(ty, Self::Dynamic) || matches!(ty, Self::Named(name) if name == "Dynamic")
-        })
+        self.any_type(Self::is_dynamic_type)
+    }
+
+    pub(crate) fn is_dynamic_type(&self) -> bool {
+        matches!(self, Self::Dynamic) || matches!(self, Self::Named(name) if name == "Dynamic")
+    }
+
+    /// A concrete storage witness excludes both explicit dynamic values
+    /// and slots for which operand inference has yet to supply evidence.
+    pub(crate) fn contains_dynamic_or_deferred(&self) -> bool {
+        self.any_type(|ty| ty.is_dynamic_type() || matches!(ty, Self::Deferred))
     }
 
     pub(crate) fn contains_deferred(&self) -> bool {
@@ -141,36 +154,40 @@ impl CoreType {
 
     /// Test the entire signature, including types nested in callbacks and fields.
     pub(crate) fn any_type(&self, predicate: impl Fn(&Self) -> bool + Copy) -> bool {
-        let nested = |ty: &Self| ty.any_type(predicate);
-        predicate(self)
-            || match self {
-                Self::ValuedUnion { representation, .. } => nested(representation),
-                Self::Apply { args, .. } | Self::Union(args) => args.iter().any(nested),
-                Self::List(item) => nested(item),
-                Self::Tuple(items) => items.iter().any(|item| match item {
-                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => nested(ty),
-                }),
-                Self::Struct { fields, .. } => fields.iter().any(|field| nested(&field.ty)),
-                Self::Map(fields) => fields.iter().any(|field| nested(&field.value)),
-                Self::Arrow {
-                    params,
-                    return_type,
-                } => params.iter().any(nested) || nested(return_type),
-                Self::Int
-                | Self::IntLiteral(_)
-                | Self::Float
-                | Self::Number
-                | Self::String
-                | Self::Binary
-                | Self::Atom
-                | Self::Bool
-                | Self::Term
-                | Self::Dynamic
-                | Self::Deferred
-                | Self::Never
-                | Self::AtomLiteral(_)
-                | Self::Named(_) => false,
-            }
+        predicate(self) || self.any_child(|ty| ty.any_type(predicate))
+    }
+
+    /// Visit direct children in declaration order. The caller decides
+    /// whether to descend through physical layouts such as valued unions.
+    pub(crate) fn any_child(&self, mut nested: impl FnMut(&Self) -> bool) -> bool {
+        match self {
+            Self::ValuedUnion { representation, .. } => nested(representation),
+            Self::Apply { args, .. } | Self::Union(args) => args.iter().any(nested),
+            Self::List(item) => nested(item),
+            Self::Tuple(items) => items.iter().any(|item| match item {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => nested(ty),
+            }),
+            Self::Struct { fields, .. } => fields.iter().any(|field| nested(&field.ty)),
+            Self::Map(fields) => fields.iter().any(|field| nested(&field.value)),
+            Self::Arrow {
+                params,
+                return_type,
+            } => params.iter().any(&mut nested) || nested(return_type),
+            Self::Int
+            | Self::IntLiteral(_)
+            | Self::Float
+            | Self::Number
+            | Self::String
+            | Self::Binary
+            | Self::Atom
+            | Self::Bool
+            | Self::Term
+            | Self::Dynamic
+            | Self::Deferred
+            | Self::Never
+            | Self::AtomLiteral(_)
+            | Self::Named(_) => false,
+        }
     }
 }
 

@@ -111,7 +111,8 @@ pub(super) fn lower_set_intrinsic(
             encode_set_clear_operation(set_semantic)
         }
         CorePrimitiveIntrinsic::SetIterator if lowered.len() == 1 => {
-            let element = iterator_element(&call.return_type)?;
+            let element = standard_abi::iterator_element(&call.return_type)
+                .ok_or("error[native_ir.set_intrinsic]: iterator result is not concrete")?;
             let list = CoreType::List(Box::new(element.clone()));
             encode_set_iterator_operation(set_semantic, semantic(&list)?)
         }
@@ -155,17 +156,6 @@ fn set_semantic(
         return Err("error[native_ir.set_intrinsic]: set type is not managed".into());
     };
     Ok(semantic)
-}
-
-fn iterator_element(ty: &CoreType) -> super::super::NativeIrResult<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if standard_abi::iterator(constructor) && args.len() == 1 =>
-        {
-            Ok(&args[0])
-        }
-        _ => Err("error[native_ir.set_intrinsic]: iterator result is not concrete".into()),
-    }
 }
 
 fn semantic(ty: &CoreType) -> super::super::NativeIrResult<SemanticTypeId> {

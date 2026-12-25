@@ -1,5 +1,6 @@
 //! Type-directed closure of mutable receiver calls.
 
+use crate::compiler::native_ir::standard_abi;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -860,8 +861,8 @@ fn case_pattern_type(scrutinee_type: &CoreType, types: &NominalTypes) -> CoreTyp
     // shape here to expose aliased atom discriminants.
     let pattern_type = if matches!(
         scrutinee_type,
-        CoreType::Apply { constructor, .. }
-            if matches!(constructor.rsplit('.').next(), Some("Option" | "Result"))
+        CoreType::Apply { constructor, args }
+            if standard_abi::tagged_application(constructor, args.len())
     ) {
         scrutinee_type.clone()
     } else {

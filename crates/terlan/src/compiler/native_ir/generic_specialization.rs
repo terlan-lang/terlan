@@ -48,16 +48,15 @@ use contextual_arguments::{
 };
 pub(super) use generic_unification::substitute;
 pub(super) use generic_unification::{unify, unify_with_aliases};
-pub(super) use inference::contains_implicit_generic_type;
 use inference::{
     common_concrete_parameters, const_method_widened_fields, infer_generic_argument_types,
 };
 pub(super) use inference::{concrete_callable_signature, infer_match_results, infer_type};
 use nominal_parameters::collect_conformances;
 pub(super) use nominal_parameters::{
-    collect_implicit_generic_params, contains_generic_parameter, generic_parameters,
-    generic_parameters_with_nominals, inherited_nominal_parameters, materialize_nominal_parameters,
-    nominal_parameter_catalog,
+    collect_implicit_generic_params, contains_generic_parameter, contains_implicit_generic_type,
+    generic_parameters, generic_parameters_with_nominals, has_generic_parameters,
+    inherited_nominal_parameters, materialize_nominal_parameters, nominal_parameter_catalog,
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{

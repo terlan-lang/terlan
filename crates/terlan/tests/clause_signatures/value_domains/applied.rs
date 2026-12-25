@@ -813,3 +813,79 @@ fn call_evidence_retains_input_only_callback_parameter() {
         "let box = mapped(chosen); assert(box.rest == []); let answer = box.first",
     );
 }
+
+const LOCAL_OPTION: &str = r#"module provider.Higher.
+pub struct Option[T] { payload: T }.
+pub pack[T](value: T): Option[T] -> Option {payload: value}.
+pub unpack[T](wrapped: Option[T]): T -> wrapped.payload.
+"#;
+
+#[test]
+fn local_declaration_shadows_standard_option() {
+    check(
+        LOCAL_OPTION,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}
+
+const LOCAL_RESULT: &str = r#"module provider.Higher.
+pub struct Result[T, E] { payload: T, note: E }.
+pub pack[T](value: T): Result[T, String] -> Result {payload: value, note: "saved"}.
+pub unpack[T](wrapped: Result[T, String]): T -> wrapped.payload.
+"#;
+
+#[test]
+fn local_declaration_shadows_standard_result() {
+    check(
+        LOCAL_RESULT,
+        "pack, unpack",
+        "let answer = unpack(pack(chosen))",
+    );
+}
+
+#[test]
+fn nested_standard_option_keeps_the_provider_payload() {
+    check(
+        LOCAL_OPTION,
+        "pack, unpack",
+        "let saved = if {flag -> Some(pack(a)); _ -> None}; let answer = case saved {Some(item) -> unpack(item); None -> b}",
+    );
+}
+
+#[test]
+fn nested_standard_result_keeps_the_provider_payload() {
+    check(
+        LOCAL_RESULT,
+        "pack, unpack",
+        "let saved = if {flag -> Ok(pack(a)); _ -> Err(pack(b))}; let answer = case saved {Ok(item) -> unpack(item); Err(other) -> unpack(other)}",
+    );
+}
+
+#[test]
+fn chained_projections_keep_each_generic_owner_and_field_position() {
+    check(
+        HIGHER,
+        "box_item, entry",
+        r#"let left = entry(box_item(entry("left", chosen)), b);
+        let right = entry(a, box_item(entry(chosen, "right")));
+        let nested = box_item(entry(left, right));
+        let answer = if {
+            flag -> nested.value.key.key.value.value;
+            _ -> nested.value.value.value.value.key
+        }"#,
+    );
+}
+
+#[test]
+fn captured_record_fields_retain_their_types_across_invocations() {
+    check(
+        &format!(r#"{HIGHER}
+pub selector[T](left: T, right: T): ((Bool) -> T) ->
+    let pair = entry(box_item(left), box_item(right));
+    ((pick_left: Bool) -> if {{pick_left -> pair.key.value; _ -> pair.value.value}}).
+"#),
+        "selector",
+        "let select = selector(a, b); assert(select(true) == a); assert(select(false) == b); let answer = select(flag)",
+    );
+}

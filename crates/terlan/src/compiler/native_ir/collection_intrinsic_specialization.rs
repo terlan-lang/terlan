@@ -805,14 +805,12 @@ pub(super) fn specialize_expr(
                     .clone();
             }
             let unresolved_list = super::empty_list_values::is_bottom_list(target_type)
-                || list_element(target_type)
-                    .is_some_and(|ty| ty.contains_dynamic() || ty.contains_deferred());
+                || list_element(target_type).is_some_and(|ty| ty.contains_dynamic_or_deferred());
             if unresolved_list
                 && inferred.as_ref().is_some_and(|inferred| {
                     matches!(inferred, CoreType::List(_))
                         && !super::empty_list_values::is_bottom_list(inferred)
-                        && !inferred.contains_dynamic()
-                        && !inferred.contains_deferred()
+                        && !inferred.contains_dynamic_or_deferred()
                 })
             {
                 *target_type = inferred.expect("guard requires an inferred concrete list");

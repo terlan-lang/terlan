@@ -46,7 +46,7 @@ pub(super) fn tagged_union_constructor_plan(
     // Mixed unions store a whole tuple in field zero. Its physical tag is
     // chosen by native layout, which can coalesce several source alternatives.
     if let Some(union @ CoreType::Union(variants)) = core_type {
-        if super::super::union_values::is_boxed(union) {
+        if let Some(boxed) = super::super::union_values::BoxedUnion::resolve(union) {
             let variant = variants.get(discriminant as usize).ok_or_else(|| {
                 format!("error[native_ir.union_pattern_arity]: missing variant for `{name}`")
             })?;
@@ -54,7 +54,8 @@ pub(super) fn tagged_union_constructor_plan(
                 format!("error[native_ir.union_pattern_arity]: `{name}` is not a tagged tuple")
             })?;
             let native = native_core_type(variant)?;
-            let physical = super::super::union_values::layouts(union)?
+            let physical = boxed
+                .layouts()?
                 .into_iter()
                 .find(|(kind, _)| *kind == native)
                 .and_then(|(_, layout)| layout.discriminant())

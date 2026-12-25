@@ -1,5 +1,17 @@
 use super::*;
 
+/// A projection uses the same semantic identity that matched the SSA producer.
+/// Keep the owner check even when the physical field representations agree.
+fn checked_owner(
+    ty: &AbiType,
+    producer: NativeType,
+) -> Result<Option<SemanticTypeId>, NativeIrError> {
+    Ok(match native_type_of(ty)? {
+        Some(actual @ NativeType::ManagedRef(semantic)) if actual == producer => Some(semantic),
+        _ => None,
+    })
+}
+
 /// Lowers a string-keyed map field projection using ABI-1.3 operand evidence.
 pub(in crate::compiler::native_ir) fn map_field_expr(
     instruction: &IrInstruction,
@@ -35,17 +47,17 @@ pub(in crate::compiler::native_ir) fn map_field_expr(
         )).into());
     }
     let key = &map.arguments[0];
-    if !(key.constructor == "String" || key.constructor.ends_with(".String")) {
+    if !is_string_type(key) {
         return Err(
             ("error[self_host.native.map_field]: field projection requires a String-keyed Map"
                 .to_string())
             .into(),
         );
     }
-    if native_type(declared_source)? != Some(source_type) {
+    let Some(semantic) = checked_owner(&map, source_type)? else {
         return Err(("error[self_host.native.map_field]: map type evidence disagrees with its SSA producer"
                 .to_string()).into());
-    }
+    };
     let value_type = native_type_of(&map.arguments[1])?.ok_or_else(|| {
         "error[self_host.native.map_field]: map value type is not native".to_string()
     })?;
@@ -56,8 +68,6 @@ pub(in crate::compiler::native_ir) fn map_field_expr(
             .into(),
         );
     }
-    let semantic = SemanticTypeId::from_canonical(&type_contract(&map, "")?)
-        .map_err(|error| format!("error[self_host.native.map_field_abi]: {error}"))?;
     let encoded_key = encode_string_literal(field_name)
         .map_err(|error| format!("error[self_host.native.map_field_key]: {error}"))?;
     Ok((
@@ -79,27 +89,17 @@ pub(in crate::compiler::native_ir) fn map_field_expr(
 
 /// Lowers a named struct field after the application catalog resolves its index.
 pub(in crate::compiler::native_ir) fn aggregate_field_expr(
-    instruction: &IrInstruction,
+    declared_source: &str,
     source: NativeExpr,
     source_type: NativeType,
     result_type: NativeType,
     field: usize,
 ) -> Result<(NativeExpr, NativeType), NativeIrError> {
-    let declared_source = instruction
-        .operand_types
-        .get(1)
-        .and_then(Option::as_deref)
-        .ok_or_else(|| {
-            "error[self_host.native.struct_field]: struct source has no ABI type evidence"
-                .to_string()
-        })?;
     let aggregate = parse_type(declared_source)?;
-    if native_type(declared_source)? != Some(source_type) {
+    let Some(semantic) = checked_owner(&aggregate, source_type)? else {
         return Err(("error[self_host.native.struct_field]: struct type evidence disagrees with its SSA producer"
                 .to_string()).into());
-    }
-    let semantic = SemanticTypeId::from_canonical(&type_contract(&aggregate, "")?)
-        .map_err(|error| format!("error[self_host.native.struct_field_abi]: {error}"))?;
+    };
     let encoded = if result_type.is_managed_reference() {
         encode_aggregate_field_operation(semantic, field)
     } else {
@@ -135,10 +135,12 @@ pub(in crate::compiler::native_ir) fn aggregate_replace_field_expr(
                 .to_string()
         })?;
     let aggregate = parse_type(declared_source)?;
-    if native_type(declared_source)? != Some(source_type) || result_type != source_type {
+    let Some(semantic) =
+        checked_owner(&aggregate, source_type)?.filter(|_| result_type == source_type)
+    else {
         return Err(("error[self_host.native.struct_update]: struct source, result, and ABI type evidence disagree"
                 .to_string()).into());
-    }
+    };
     let declared_replacement = instruction
         .operand_types
         .get(2)
@@ -148,13 +150,12 @@ pub(in crate::compiler::native_ir) fn aggregate_replace_field_expr(
                 .to_string()
         })?;
     if native_type(declared_replacement)? != Some(replacement_type)
-        || native_type(expected_field_type)? != Some(replacement_type)
+        || (expected_field_type != declared_replacement
+            && native_type(expected_field_type)? != Some(replacement_type))
     {
         return Err(("error[self_host.native.struct_update]: replacement type disagrees with the struct field"
                 .to_string()).into());
     }
-    let semantic = SemanticTypeId::from_canonical(&type_contract(&aggregate, "")?)
-        .map_err(|error| format!("error[self_host.native.struct_update_abi]: {error}"))?;
     let encoded = encode_aggregate_replace_field_operation(semantic, field)
         .map_err(|error| format!("error[self_host.native.struct_update_abi]: {error}"))?;
     Ok((
@@ -533,7 +534,7 @@ pub(super) fn validate_managed_instruction_types(
                 require_operand_type(
                     instruction,
                     1,
-                    native_type(&instruction.type_name)?.ok_or_else(|| {
+                    native_type_of(&list)?.ok_or_else(|| {
                         "error[self_host.native.list_type]: list type is not native".to_string()
                     })?,
                 )?;

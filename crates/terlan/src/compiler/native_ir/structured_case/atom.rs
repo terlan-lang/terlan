@@ -58,8 +58,8 @@ pub(super) fn atom_plan(
         }
     }
     if let NativeType::ManagedRef(semantic) = value_type {
-        let discriminant = constructors.values().find_map(|layout| {
-            if layout.result != value_type || !layout.parameters.is_empty() {
+        let discriminant = constructors.for_result(value_type).find_map(|layout| {
+            if !layout.parameters.is_empty() {
                 return None;
             }
             let variant = layout.descriptor.variant_name()?;

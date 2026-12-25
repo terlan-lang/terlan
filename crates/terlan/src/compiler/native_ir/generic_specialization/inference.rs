@@ -1,6 +1,6 @@
 //! Contextual expression inference for generic specialization.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::compiler::native_ir::expression::contextual_literal;
 use crate::compiler::native_ir::standard_abi;
@@ -11,7 +11,7 @@ use crate::terlan_typeck::{
 
 use super::generic_unification::contextual_union_argument;
 use super::{
-    callable_templates, collect_implicit_generic_params, contains_generic_parameter,
+    callable_templates, contains_generic_parameter, contains_implicit_generic_type,
     contextual_binding_literal_type, contextual_literal_type, record_key_literal,
     record_key_parameter, substitute, unify, CallableTemplates,
 };
@@ -939,13 +939,4 @@ pub(super) fn common_concrete_parameters(
         }
     }
     Some(&first.params)
-}
-
-pub(in crate::compiler::native_ir) fn contains_implicit_generic_type(ty: &CoreType) -> bool {
-    if ty.contains_deferred() {
-        return true;
-    }
-    let mut names = HashSet::new();
-    collect_implicit_generic_params(ty, &mut names);
-    !names.is_empty()
 }

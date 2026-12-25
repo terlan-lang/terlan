@@ -20,11 +20,12 @@ fn envelope(field: IrStructField) -> BackendEnvelope {
 
 #[test]
 fn typed_layout_lowers_to_decodable_managed_metadata() {
-    let layouts = encoded_struct_layouts(&[envelope(IrStructField::Typed {
+    let layouts = encoded_layouts(&[envelope(IrStructField::Typed {
         name: "x".into(),
         type_name: "Int".into(),
     })])
-    .expect("typed struct layout");
+    .expect("typed struct layout")
+    .aggregates;
 
     let descriptor = crate::runtime::native_image::managed::decode_aggregate_layout(&layouts[0])
         .expect("decode struct layout");
@@ -34,7 +35,7 @@ fn typed_layout_lowers_to_decodable_managed_metadata() {
 
 #[test]
 fn legacy_layout_is_rejected_by_native_lowering() {
-    let error = encoded_struct_layouts(&[envelope(IrStructField::Legacy("x".into()))])
+    let error = encoded_layouts(&[envelope(IrStructField::Legacy("x".into()))])
         .expect_err("legacy layout must not reach current native lowering");
 
     assert!(error.contains("legacy_struct_layout"), "{error}");
@@ -51,7 +52,7 @@ fn conflicting_application_layouts_are_rejected() {
         type_name: "Float".into(),
     });
 
-    let error = encoded_struct_layouts(&[left, right])
+    let error = encoded_layouts(&[left, right])
         .expect_err("conflicting semantic layouts must not be admitted");
 
     assert!(error.contains("conflicting_struct_layout"), "{error}");
@@ -84,7 +85,9 @@ fn nested_collection_types_emit_each_required_schema() {
             native_symbol: Some("sample_index".into()),
         });
 
-    let layouts = encoded_collection_layouts(&[source]).expect("collection layouts");
+    let layouts = encoded_layouts(&[source])
+        .expect("collection layouts")
+        .collections;
     let mut canonical = layouts
         .iter()
         .map(|layout| {
@@ -145,7 +148,9 @@ fn declared_call_operand_collections_enter_the_layout_inventory() {
             native_symbol: None,
         });
 
-    let layouts = encoded_collection_layouts(&[source]).expect("declared operand layouts");
+    let layouts = encoded_layouts(&[source])
+        .expect("declared operand layouts")
+        .collections;
     let canonical = layouts
         .iter()
         .map(|layout| {
@@ -227,7 +232,9 @@ fn tuple_types_are_admitted_to_native_image_metadata() {
     });
     source.module.structs[0].name = "sample.geometry.Box".into();
 
-    let layouts = encoded_struct_layouts(&[source]).expect("aggregate layouts");
+    let layouts = encoded_layouts(&[source])
+        .expect("aggregate layouts")
+        .aggregates;
     let canonical = layouts
         .iter()
         .map(|layout| {
@@ -423,12 +430,16 @@ fn application_types_named_like_standard_values_keep_their_abi_identity() {
 fn collection_layout_inventory_respects_the_declaring_module() {
     for (name, args) in [("List", "Int"), ("Set", "Int"), ("Map", "Int, String")] {
         let user = format!("sample.geometry.{name}[{args}]");
-        let mut layouts = BTreeMap::new();
-        inventory_collections(&parse_type(&user).unwrap(), "", &mut layouts).unwrap();
-        assert!(layouts.is_empty());
+        let mut layouts = LayoutInventory::default();
+        layouts
+            .inventory_type(&parse_type(&user).unwrap(), "", true)
+            .unwrap();
+        assert!(layouts.collections.is_empty());
         let standard = format!("std.collections.{name}.{name}[{args}]");
-        inventory_collections(&parse_type(&standard).unwrap(), "", &mut layouts).unwrap();
-        assert_eq!(layouts.len(), 1);
+        layouts
+            .inventory_type(&parse_type(&standard).unwrap(), "", true)
+            .unwrap();
+        assert_eq!(layouts.collections.len(), 1);
     }
     assert!(collection_expr("put-list", "sample.geometry.List[Int]", vec![]).is_err());
 }
@@ -466,11 +477,162 @@ fn handle_protocols_are_distinct_from_stored_message_layouts() {
         ("user.Entry", 1),
     ] {
         let ty = parse_type(&format!("{owner}[(String, List[Bool])]")).unwrap();
-        let mut tuples = BTreeMap::new();
-        let mut collections = BTreeMap::new();
-        inventory_tuple_layouts(&ty, "", &mut tuples).unwrap();
-        inventory_collections(&ty, "", &mut collections).unwrap();
-        assert_eq!(tuples.len(), expected, "{owner}");
-        assert_eq!(collections.len(), expected, "{owner}");
+        let mut layouts = LayoutInventory::default();
+        layouts.inventory_type(&ty, "", true).unwrap();
+        assert_eq!(layouts.aggregates.len(), expected, "{owner}");
+        assert_eq!(layouts.collections.len(), expected, "{owner}");
+    }
+}
+
+#[test]
+fn shared_layout_inventory_resolves_each_module_and_keeps_nested_types() {
+    use crate::runtime::native_image::managed::{
+        decode_aggregate_layout, decode_collection_layout,
+    };
+    for payload in [
+        "Unit",
+        "Bool",
+        "Int",
+        "Float",
+        "Atom",
+        "String",
+        "Binary",
+        "BitString",
+        "Bytes",
+        "Number",
+        "List[Never]",
+        "Row",
+        "Ticket[Row]",
+        "Signal",
+        "(Bool, String)",
+        "Option[String]",
+        "Result[Bool, String]",
+        "Set[Atom]",
+        "Map[String, Int]",
+        "Array[2, Bool]",
+    ] {
+        let field = IrStructField::Typed {
+            name: "values".into(),
+            type_name: format!("List[(Owner, {payload})]"),
+        };
+        let left = envelope(field.clone());
+        let mut right = envelope(field);
+        right.module.name = "other".into();
+        right.module.structs[0].name = "other.Box".into();
+        let layouts = encoded_layouts(&[left, right]).unwrap();
+        let tuples = layouts
+            .aggregates
+            .iter()
+            .map(|layout| {
+                decode_aggregate_layout(layout)
+                    .unwrap()
+                    .canonical_type()
+                    .to_owned()
+            })
+            .collect::<Vec<_>>();
+        let lists = layouts
+            .collections
+            .iter()
+            .map(|layout| {
+                decode_collection_layout(layout)
+                    .unwrap()
+                    .canonical_type()
+                    .to_owned()
+            })
+            .collect::<Vec<_>>();
+        for module in ["sample.geometry", "other"] {
+            let element = type_contract(&parse_type(payload).unwrap(), module).unwrap();
+            let pair = format!("Tuple(Named({module}.Owner),{element})");
+            assert!(tuples.contains(&pair), "{payload}: {tuples:?}");
+            assert!(
+                lists.contains(&format!("Apply(List;{pair})")),
+                "{payload}: {lists:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn operand_evidence_does_not_suppress_tuple_declarations() {
+    let mut layouts = LayoutInventory::default();
+    let ty = parse_type("List[(Int, String)]").unwrap();
+    layouts.inventory_type(&ty, "app", false).unwrap();
+    assert_eq!(layouts.collections.len(), 1);
+    assert!(layouts.aggregates.is_empty());
+    layouts.inventory_type(&ty, "app", true).unwrap();
+    assert_eq!(layouts.collections.len(), 1);
+    assert_eq!(layouts.aggregates.len(), 1);
+}
+
+#[test]
+fn field_operations_reuse_only_the_checked_owner_across_payloads() {
+    for payload in [
+        "Unit",
+        "Bool",
+        "Int",
+        "Float",
+        "Atom",
+        "String",
+        "Binary",
+        "BitString",
+        "Bytes",
+        "List[Never]",
+        "sample.Row",
+        "sample.Ticket[sample.Row]",
+        "sample.Signal",
+        "(Bool, String)",
+        "Option[String]",
+        "Result[Bool, String]",
+        "Set[Atom]",
+        "Map[String, Int]",
+        "Array[2, Bool]",
+        "user.String",
+    ] {
+        let name = format!("sample.Box[{payload}]");
+        let owner = native_type(&name).unwrap().unwrap();
+        let other = native_type(&format!("other.Box[{payload}]"))
+            .unwrap()
+            .unwrap();
+        let field = native_type(payload).unwrap().unwrap();
+        let read = |source| aggregate_field_expr(&name, NativeExpr::Param(0), source, field, 0);
+        let instruction = IrInstruction {
+            opcode: "update-struct-field".into(),
+            result: Some("updated".into()),
+            operands: vec!["box".into(), "value".into(), "replacement".into()],
+            operand_types: vec![Some(name.clone()), None, Some(payload.into())],
+            type_name: name.clone(),
+            continuation_ordinal: None,
+            try_region: None,
+        };
+        let write = |source, result, expected: &str| {
+            aggregate_replace_field_expr(
+                &instruction,
+                (NativeExpr::Param(0), source),
+                (NativeExpr::Param(1), field),
+                result,
+                0,
+                expected,
+            )
+        };
+        let NativeType::ManagedRef(semantic) = owner else {
+            panic!("{name}")
+        };
+        let expected_read = if field.is_managed_reference() {
+            encode_aggregate_field_operation(semantic, 0)
+        } else {
+            encode_aggregate_scalar_field_operation(semantic, 0)
+        }
+        .unwrap();
+        let expected_write = encode_aggregate_replace_field_operation(semantic, 0).unwrap();
+        assert!(
+            matches!(read(owner).unwrap().0, NativeExpr::ManagedOperation { encoded, .. } if encoded.as_ref() == expected_read)
+        );
+        assert!(
+            matches!(write(owner, owner, payload).unwrap().0, NativeExpr::ManagedOperation { encoded, .. } if encoded.as_ref() == expected_write)
+        );
+        assert!(read(other).is_err(), "{payload}");
+        assert!(write(other, other, payload).is_err(), "{payload}");
+        assert!(write(owner, other, payload).is_err(), "{payload}");
+        assert!(write(owner, owner, "other.Row").is_err(), "{payload}");
     }
 }

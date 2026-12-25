@@ -69,19 +69,28 @@ pub dispatch[T](value: T): Dispatch[Bool, Operand[T]] -> send(true, pack(value))
 
 #[test]
 fn same_named_generic_receivers_dispatch_by_owner() {
-    fn provider(name: &str, body: &str) -> String {
+    local_receiver_parameters("T", "T");
+}
+
+#[test]
+fn same_named_generic_receivers_keep_distinct_parameter_names() {
+    local_receiver_parameters("FirstItem", "SecondItem");
+}
+
+fn local_receiver_parameters(first: &str, second: &str) {
+    fn provider(name: &str, parameter: &str, body: &str) -> String {
         format!(
             r#"module provider.{name}.
-pub struct Envelope[T] {{ value: T }}.
-pub pack[T](value: T): Envelope[T] -> Envelope {{value: value}}.
-pub (item: Envelope[T]) pick(other: T): T -> {body}.
+pub struct Envelope[{parameter}] {{ value: {parameter} }}.
+pub pack[{parameter}](value: {parameter}): Envelope[{parameter}] -> Envelope {{value: value}}.
+pub (item: Envelope[{parameter}]) pick(other: {parameter}): {parameter} -> {body}.
 "#
         )
     }
     run_with_modules(
         &[
-            ("First", &provider("First", "item.value")),
-            ("Second", &provider("Second", "other")),
+            ("First", &provider("First", first, "item.value")),
+            ("Second", &provider("Second", second, "other")),
         ],
         "import provider.{First, Second}.\n",
         |i| {
@@ -633,6 +642,40 @@ fn selected_receiver_under_generators_uses_each_local_owner() {
     let inputs = [pack(item) | item <- values];
     let results = [entry.combine(a) | entry <- inputs];
     Domains.items{i}(results) and results == values"#
+            )
+        },
+    );
+}
+
+#[test]
+fn same_named_records_keep_distinct_field_positions_across_providers() {
+    run_with_modules(
+        &[
+            (
+                "Left",
+                r#"module provider.Left.
+pub struct Envelope[T] { value: T, mark: Bool }.
+pub pack[T](v: T): Envelope[T] -> Envelope {value: v, mark: true}.
+"#,
+            ),
+            (
+                "Right",
+                r#"module provider.Right.
+pub struct Envelope[T] { mark: Bool, value: T }.
+pub pack[T](v: T): Envelope[T] -> Envelope {mark: false, value: v}.
+"#,
+            ),
+        ],
+        "import provider.{Left, Right}.\n",
+        |i| {
+            format!(
+                r#"let input = if {{flag -> a; _ -> b}};
+    let other = if {{flag -> b; _ -> a}};
+    let left = Left.pack(input);
+    let right = Right.pack(other);
+    left.mark and right.mark == false
+        and Domains.scalar{i}(left.value) and left.value == input
+        and Domains.scalar{i}(right.value) and right.value == other"#
             )
         },
     );
