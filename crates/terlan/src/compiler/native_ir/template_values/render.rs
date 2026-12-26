@@ -586,7 +586,7 @@ fn substitute_expression(
     types: &TemplateTypes<'_>,
 ) -> Result<CoreExpr, String> {
     Ok(match expr {
-        CoreExpr::Var(name) if values.contains_key(name) => values[name].expr.clone(),
+        CoreExpr::Var(name) => values.get(name).map_or_else(|| expr.clone(), |value| value.expr.clone()),
         CoreExpr::FieldAccess { base, field } => {
             project_inline_record_field(substitute_expression(base, values, types)?, field, types)?
         }
@@ -648,8 +648,7 @@ fn substitute_expression(
         CoreExpr::Int(_)
         | CoreExpr::Float(_)
         | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_) => expr.clone(),
+        | CoreExpr::Atom(_) => expr.clone(),
         _ => {
             return Err(format!(
                 "error[native_ir.template_expression_shape]: checked expression `{}` is not admitted for substitution",

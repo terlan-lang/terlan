@@ -525,8 +525,10 @@ pub(super) fn lower_owned_expr_with_yields(
             right,
         } = &first.condition
         {
-            if matches!(operator.as_str(), "and" | "or") && !expr_is_scalar(&first.condition) {
-                require_eager_expression(left, suspending_functions, "lexical expression")?;
+            if matches!(operator.as_str(), "and" | "or")
+                && !expr_is_scalar(&first.condition)
+                && !may_suspend(left, suspending_functions)
+            {
                 let left = lower_eager(left)?;
                 let mut right_clauses = Vec::with_capacity(clauses.len());
                 right_clauses.push(CoreIfClause {
@@ -648,40 +650,12 @@ pub(super) fn lower_owned_expr_with_yields(
         }
 
         if may_suspend(&first.condition, suspending_functions) {
-            // A nested control expression can suspend only in a selected
-            // branch, so neither direct yield-region extraction nor direct
-            // call-region extraction can flatten it safely. Bind its Boolean
-            // result through the ordinary suspension-aware let path, then
-            // evaluate the original conditional with that resumed value.
-            let condition_name = (0usize..)
-                .map(|index| format!("$native_if_condition_{index}"))
-                .find(|name| !params.contains_key(name))
-                .expect("generated condition name space is unbounded");
-            let mut resumed_clauses = clauses.to_vec();
-            resumed_clauses[0].condition = CoreExpr::Var(condition_name.clone());
-            return lower_owned_expr_with_yields(
-                CoreExpr::Let {
-                    bindings: vec![crate::terlan_typeck::CoreLetBinding {
-                        pattern: crate::terlan_typeck::CorePattern::Var(condition_name),
-                        value: first.condition.clone(),
-                    }],
-                    body: Box::new(CoreExpr::If {
-                        clauses: resumed_clauses,
-                    }),
-                },
-                YieldLoweringScope {
-                    param_names,
-                    params,
-                    param_types,
-                    param_core_types,
-                    completion,
-                },
-                environment,
-                &mut YieldLoweringState {
-                    ordinal,
-                    stable_ids,
-                },
-            );
+            let resumed = eager::bind_condition(&first.condition, params, |value| {
+                let mut clauses = clauses.to_vec();
+                clauses[0].condition = value;
+                CoreExpr::If { clauses }
+            });
+            return lower_owned_expr_with_yields(resumed, scope, environment, state);
         }
 
         let condition = lower_eager(&first.condition)?;
@@ -805,7 +779,14 @@ pub(super) fn lower_owned_expr_with_yields(
                     },
                 );
             }
-            require_eager_expression(left, suspending_functions, "lexical expression")?;
+            if may_suspend(left, suspending_functions) {
+                let resumed = eager::bind_condition(left, params, |value| CoreExpr::BinaryOp {
+                    operator: operator.clone(),
+                    left: Box::new(value),
+                    right: right.clone(),
+                });
+                return lower_owned_expr_with_yields(resumed, scope, environment, state);
+            }
             let left = lower_eager(left)?;
             let (right, continuations) = lower_owned_expr_with_yields(
                 right.as_ref().clone(),

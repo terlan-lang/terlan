@@ -64,43 +64,42 @@ pub(super) fn recursive_union(
     crate::compiler::native_ir::constructors::has_recursive_payload(&key, &body).then_some(body)
 }
 
+/// A reference is recursive only if it stays inside a strongly connected
+/// component. This covers self references without marking callers that
+/// merely lead into a cycle. Resolve each alias in its own lexical scope.
 pub(super) fn mark_recursive_aliases(aliases: &mut AliasInventory) {
-    let graph = aliases
+    let indices = aliases
         .entries
-        .iter()
-        .map(|(key, alias)| {
-            let mut references = HashSet::new();
-            collect_alias_references(
-                &alias.body,
-                &alias.module,
-                &alias.imports,
-                &AliasScope {
-                    inventory: aliases,
-                    parameters: &alias.params,
-                    defer_inferred_constructors: false,
-                },
-                &mut references,
-            );
-            (key.clone(), references)
-        })
-        .collect::<HashMap<_, _>>();
-    let recursive = graph
         .keys()
-        .filter(|start| {
-            let mut pending = graph[*start].iter().collect::<Vec<_>>();
-            let mut visited = HashSet::new();
-            while let Some(candidate) = pending.pop() {
-                if candidate == *start {
-                    return true;
-                }
-                if visited.insert(candidate) {
-                    pending.extend(graph.get(candidate).into_iter().flatten());
-                }
-            }
-            false
+        .enumerate()
+        .map(|(index, key)| (key.as_str(), index))
+        .collect::<HashMap<_, _>>();
+    let mut graph = vec![Vec::new(); indices.len()];
+    let mut references = HashSet::new();
+    for (key, alias) in &aliases.entries {
+        collect_alias_references(
+            &alias.body,
+            &alias.module,
+            &alias.imports,
+            &AliasScope {
+                inventory: aliases,
+                parameters: &alias.params,
+                defer_inferred_constructors: false,
+            },
+            &mut references,
+        );
+        graph[indices[key.as_str()]].extend(references.drain().map(|name| indices[name.as_str()]));
+    }
+    let components = crate::terlan_typeck::call_graph::strongly_connected_components(&graph);
+    let recursive = indices
+        .into_iter()
+        .filter(|&(_, source)| {
+            graph[source]
+                .iter()
+                .any(|&target| components[source] == components[target])
         })
-        .cloned()
-        .collect::<HashSet<_>>();
+        .map(|(key, _)| key.to_owned())
+        .collect::<Vec<_>>();
     for key in recursive {
         if let Some(alias) = aliases.entries.get_mut(&key) {
             alias.recursive = true;
@@ -218,10 +217,11 @@ pub(super) fn find_alias<'a>(
     let mut matches = imports
         .iter()
         .map(|import| format!("{import}.{name}"))
-        .filter_map(|key| aliases.get(&key).map(|alias| (key, alias)))
-        .collect::<Vec<_>>();
-    if matches.len() == 1 {
-        return matches.pop();
+        .filter_map(|key| aliases.get(&key).map(|alias| (key, alias)));
+    if let Some(first) = matches.next() {
+        if matches.next().is_none() {
+            return Some(first);
+        }
     }
     let key = scope.inventory.suffixes.get(name)?.as_ref()?;
     Some((key.clone(), aliases.get(key)?))

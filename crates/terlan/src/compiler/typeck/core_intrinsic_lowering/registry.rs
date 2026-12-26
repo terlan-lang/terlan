@@ -618,6 +618,7 @@ fn core_vm_bytes_primitive_intrinsic(
     arity: usize,
 ) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
+        ("utf8_prefix", 1) => Some(CorePrimitiveIntrinsic::VmBytesUtf8Prefix),
         ("from_utf8_native", 1) => Some(CorePrimitiveIntrinsic::VmBytesFromUtf8),
         ("from_list", 1) => Some(CorePrimitiveIntrinsic::VmBytesFromList),
         ("to_list", 1) => Some(CorePrimitiveIntrinsic::VmBytesToList),

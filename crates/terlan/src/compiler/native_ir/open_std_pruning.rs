@@ -7,7 +7,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use terlan_native_planning::ProviderIndex;
+mod provider_index;
+
+use provider_index::ProviderIndex;
 
 use super::QualifiedFunctionIdentity as FunctionKey;
 use crate::terlan_typeck::{

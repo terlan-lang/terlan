@@ -884,6 +884,8 @@ mod commands;
 #[path = "value_domains/handlers.rs"]
 mod handlers;
 
+#[path = "value_domains/open_results.rs"]
+mod open_results;
 #[path = "value_domains/patterns.rs"]
 mod patterns;
 #[path = "value_domains/phantoms.rs"]

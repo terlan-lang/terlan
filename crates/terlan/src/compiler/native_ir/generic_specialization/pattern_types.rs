@@ -109,6 +109,49 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
     bind_pattern_types_with_projection(pattern, ty, variables, "", &|_| None);
 }
 
+/// Follow only the outer declaration required by a destructuring pattern.
+/// Projection enforces visibility at each step. Never descend into payloads
+/// here: variables must keep their checked nominal types and generic slots.
+fn pattern_head(
+    ty: &CoreType,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) -> Option<CoreType> {
+    let mut head = project(ty)?;
+    let mut active = HashMap::new();
+    while let CoreType::Named(name)
+    | CoreType::Apply {
+        constructor: name, ..
+    } = &head
+    {
+        // A repeated owner is safe only when peeling a strict subterm of
+        // the earlier application, as in Id[Id[T]]. Never chase growing
+        // substitutions or a cycle through a different identity alias.
+        if let Some(previous) = active.get(name) {
+            if !matches!(previous, CoreType::Apply { args, .. }
+                if args.iter().any(|arg| arg.any_type(|ty| ty == &head)))
+            {
+                return None;
+            }
+        }
+        let Some(next) = project(&head) else {
+            break;
+        };
+        active.insert(name.clone(), head);
+        head = next;
+    }
+    Some(head)
+}
+
+/// Both constructor inference and destructuring must recognize the same
+/// checked tag without expanding any of the tuple's payload fields.
+pub(in crate::compiler::native_ir) fn literal_tag(
+    ty: &CoreType,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) -> bool {
+    matches!(ty, CoreType::AtomLiteral(_))
+        || matches!(pattern_head(ty, project), Some(CoreType::AtomLiteral(_)))
+}
+
 /// A tagged pattern may see the alias of a whole sum or an application of
 /// one variant. Only project the outer tag, retaining its payload's owner.
 fn tagged_representation(
@@ -161,12 +204,7 @@ fn declared_constructor_payload(
     let CoreType::Tuple(fields) = project(selected)? else {
         return None;
     };
-    if fields.len() != arity + 1
-        || !matches!(
-            tuple_element_type(fields.first()?),
-            Some(CoreType::AtomLiteral(_))
-        )
-    {
+    if fields.len() != arity + 1 || !literal_tag(tuple_element_type(fields.first()?)?, project) {
         return None;
     }
     Some(fields)
@@ -219,6 +257,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_projection(
     let bind = |pattern: &CorePattern, ty: &CoreType, scope: &mut HashMap<String, CoreType>| {
         bind_pattern_types_with_projection(pattern, ty, scope, module, project);
     };
+    let project = &|value: &CoreType| pattern_head(value, project);
     let ty = match ty {
         CoreType::Apply { constructor, args }
             if standard_abi::message(constructor) && args.len() == 1 =>
@@ -430,9 +469,20 @@ pub(in crate::compiler::native_ir) fn replace_binding_type(
     ty: Option<&CoreType>,
     variables: &mut HashMap<String, CoreType>,
 ) {
+    replace_binding_type_with_projection(pattern, ty, variables, "", &|_| None);
+}
+
+/// Clear shadowed names even if only part of the pattern can be projected.
+pub(in crate::compiler::native_ir) fn replace_binding_type_with_projection(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+    module: &str,
+    project: &dyn Fn(&CoreType) -> Option<CoreType>,
+) {
     prepare_binding(pattern, ty, variables);
     if let Some(ty) = ty {
-        bind_pattern_types(pattern, ty, variables);
+        bind_pattern_types_with_projection(pattern, ty, variables, module, project);
     }
 }
 
@@ -458,6 +508,34 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
     templates: &super::CallableTemplates,
     module: &str,
 ) {
+    // Expanded aliases use tagged tuples. Keep the module context through
+    // each payload so a nested record selects its own union member.
+    if let CorePattern::Tuple(items) = pattern {
+        let variant = applied_tuple_variant(items, ty);
+        if let CoreType::Tuple(fields) = variant.as_ref().unwrap_or(ty) {
+            for (item, field) in items.iter().zip(fields) {
+                if let Some(payload) = tuple_element_type(field) {
+                    bind_pattern_types_with_templates(item, payload, variables, templates, module);
+                }
+            }
+            return;
+        }
+    }
+    if let CorePattern::Constructor {
+        name,
+        constructor_identity,
+        args,
+    } = pattern
+    {
+        if let Some(types) =
+            constructor_argument_types(ty, constructor_identity.as_deref().unwrap_or(name))
+        {
+            for (arg, payload) in args.iter().zip(types) {
+                bind_pattern_types_with_templates(arg, payload, variables, templates, module);
+            }
+            return;
+        }
+    }
     if let CorePattern::Record { name, fields } = pattern {
         let structural = templates.pattern_type(ty, module);
         let candidates = match &structural {

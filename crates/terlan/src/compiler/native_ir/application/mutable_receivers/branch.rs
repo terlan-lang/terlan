@@ -12,10 +12,14 @@ pub(in crate::compiler::native_ir) fn thread_owners(
     locals: &HashMap<String, CoreType>,
     receiver: impl Fn(&CoreExpr) -> Option<String>,
 ) {
-    if !matches!(binding.value, CoreExpr::If { .. } | CoreExpr::Case { .. }) {
+    let mut branch = &binding.value;
+    while let CoreExpr::Cast { expr, .. } = branch {
+        branch = expr;
+    }
+    if !matches!(branch, CoreExpr::If { .. } | CoreExpr::Case { .. }) {
         return;
     }
-    let mut owners = writes(&binding.value, &receiver);
+    let mut owners = writes(branch, &receiver);
     remove_bound(&mut owners, &binding.pattern);
     if owners.is_empty() {
         return;
@@ -39,7 +43,7 @@ pub(in crate::compiler::native_ir) fn thread_owners(
         outputs.push(CoreExpr::Var(local));
     }
     let mut branch = rename_free_variables(&binding.value, &renames, &mut HashSet::new());
-    return_owners(&mut branch, &outputs);
+    return_owners(&mut branch, &outputs, &mut Vec::new());
     binding.value = CoreExpr::Let {
         bindings: copies,
         body: Box::new(branch),
@@ -56,6 +60,7 @@ pub(in crate::compiler::native_ir) fn thread_owners(
 /// captures. Pattern bindings and ordinary let bindings start a new scope.
 fn writes(expr: &CoreExpr, receiver: &impl Fn(&CoreExpr) -> Option<String>) -> BTreeSet<String> {
     match expr {
+        CoreExpr::Cast { expr, .. } => writes(expr, receiver),
         CoreExpr::If { clauses } => clauses
             .iter()
             .flat_map(|clause| writes(&clause.body, receiver))
@@ -90,23 +95,44 @@ fn remove_bound(owners: &mut BTreeSet<String>, pattern: &CorePattern) {
 
 /// Keep each replacement inside the arm's lexical scope until its value
 /// has been evaluated exactly once, including across suspension.
-fn return_owners(expr: &mut CoreExpr, outputs: &[CoreExpr]) {
+fn return_owners(expr: &mut CoreExpr, outputs: &[CoreExpr], casts: &mut Vec<CoreType>) {
     match expr {
+        // Checked conversions describe only the source result. Carry them
+        // down to that field, leaving the private owner slots unconverted.
+        CoreExpr::Cast {
+            expr: inner,
+            target_type,
+        } => {
+            casts.push(target_type.clone());
+            return_owners(inner, outputs, casts);
+            casts.pop();
+            *expr = std::mem::replace(inner.as_mut(), CoreExpr::Atom("Unit".into()));
+        }
         CoreExpr::If { clauses } => {
             for clause in clauses {
-                return_owners(&mut clause.body, outputs);
+                return_owners(&mut clause.body, outputs, casts);
             }
         }
         CoreExpr::Case { clauses, .. } => {
             for clause in clauses {
-                return_owners(&mut clause.body, outputs);
+                return_owners(&mut clause.body, outputs, casts);
             }
         }
-        CoreExpr::Let { body, .. } => return_owners(body, outputs),
+        CoreExpr::Let { body, .. } => return_owners(body, outputs, casts),
         _ => {
             let value = std::mem::replace(expr, CoreExpr::Atom("Unit".into()));
             let result = "$branch_result".to_string();
-            let mut fields = vec![CoreExpr::Var(result.clone())];
+            let checked =
+                casts
+                    .iter()
+                    .rev()
+                    .fold(CoreExpr::Var(result.clone()), |expr, target_type| {
+                        CoreExpr::Cast {
+                            expr: Box::new(expr),
+                            target_type: target_type.clone(),
+                        }
+                    });
+            let mut fields = vec![checked];
             fields.extend_from_slice(outputs);
             *expr = CoreExpr::Let {
                 bindings: vec![CoreLetBinding {

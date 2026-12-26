@@ -297,23 +297,22 @@ fn unify_resolved(
     // A provider head and an imported field may expose opposite sides of
     // the same transparent alias. Unify their payloads in the original
     // direction so only the template supplies generic binders.
-    if let (Some(left), Some(right)) = (
-        option_payload(template),
-        structural_option_payload(concrete),
-    ) {
-        return recurse(left, right, generic_params, substitution);
-    }
-    if let (Some(left), Some(right)) = (
-        structural_option_payload(template),
-        option_payload(concrete),
-    ) {
-        return recurse(left, right, generic_params, substitution);
-    }
-    if let (Some(payload), Some(variant)) = (option_payload(template), option_variant(concrete)) {
-        return match variant {
-            OptionVariant::Present(value) => recurse(payload, value, generic_params, substitution),
-            OptionVariant::Absent => Ok(()),
-        };
+    if let Some(payload) = option_payload(template) {
+        if let Some(value) = structural_option_payload(concrete) {
+            return recurse(payload, value, generic_params, substitution);
+        }
+        if let Some(variant) = option_variant(concrete) {
+            return match variant {
+                OptionVariant::Present(value) => {
+                    recurse(payload, value, generic_params, substitution)
+                }
+                OptionVariant::Absent => Ok(()),
+            };
+        }
+    } else if let Some(payload) = option_payload(concrete) {
+        if let Some(value) = structural_option_payload(template) {
+            return recurse(value, payload, generic_params, substitution);
+        }
     }
     match (template, concrete) {
         (_, CoreType::Never) => Ok(()),
@@ -340,34 +339,19 @@ fn unify_resolved(
             Ok(())
         }
         (CoreType::Apply { constructor, args }, concrete)
-            if erased_message_payload(constructor, args).is_some() =>
+            if let Some(payload) = erased_message_payload(constructor, args) =>
         {
-            recurse(
-                erased_message_payload(constructor, args).expect("checked message payload"),
-                concrete,
-                generic_params,
-                substitution,
-            )
+            recurse(payload, concrete, generic_params, substitution)
         }
         (concrete, CoreType::Apply { constructor, args })
-            if erased_message_payload(constructor, args).is_some() =>
+            if let Some(payload) = erased_message_payload(constructor, args) =>
         {
-            recurse(
-                concrete,
-                erased_message_payload(constructor, args).expect("checked message payload"),
-                generic_params,
-                substitution,
-            )
+            recurse(concrete, payload, generic_params, substitution)
         }
         (CoreType::Apply { .. }, CoreType::Arrow { return_type, .. })
-            if js_variadic_result(template).is_some() =>
+            if let Some(result) = js_variadic_result(template) =>
         {
-            recurse(
-                js_variadic_result(template).expect("checked JavaScript function"),
-                return_type,
-                generic_params,
-                substitution,
-            )
+            recurse(result, return_type, generic_params, substitution)
         }
         (CoreType::List(left), CoreType::List(right)) => {
             recurse(left, right, generic_params, substitution)
@@ -435,15 +419,16 @@ fn unify_resolved(
             {
                 return Ok(());
             }
-            let mut trial = substitution.clone();
-            if left.len() == right.len()
-                && left
+            if left.len() == right.len() {
+                let mut trial = substitution.clone();
+                if left
                     .iter()
                     .zip(right)
                     .all(|(left, right)| recurse(left, right, generic_params, &mut trial).is_ok())
-            {
-                *substitution = trial;
-                return Ok(());
+                {
+                    *substitution = trial;
+                    return Ok(());
+                }
             }
             let mut trial = substitution.clone();
             for arm in right {
@@ -453,19 +438,24 @@ fn unify_resolved(
             Ok(())
         }
         (CoreType::Union(variants), concrete) => {
+            // Earlier arms win ties. Once a match introduces no new
+            // bindings, no later arm can improve on it.
             let mut best = None;
-            for (index, variant) in variants.iter().enumerate() {
+            let mut fewest = usize::MAX;
+            for variant in variants {
                 let mut trial = substitution.clone();
                 if recurse(variant, concrete, generic_params, &mut trial).is_ok() {
                     let added = trial.len().saturating_sub(substitution.len());
-                    if best.as_ref().is_none_or(|(best_added, best_index, _)| {
-                        (added, index) < (*best_added, *best_index)
-                    }) {
-                        best = Some((added, index, trial));
+                    if added < fewest {
+                        best = Some(trial);
+                        fewest = added;
+                        if added == 0 {
+                            break;
+                        }
                     }
                 }
             }
-            let Some((_, _, selected)) = best else {
+            let Some(selected) = best else {
                 return Err(format!(
                     "error[native_ir.generic_unification]: `{}` does not contain `{}`",
                     template.contract_text(),
@@ -738,14 +728,8 @@ fn same_constructor(left: &str, right: &str) -> bool {
 /// Reuses ordinary unification equivalence for repeated generic witnesses.
 /// In particular, a recursive type's nominal anchor and its one-layer struct
 /// view are the same concrete type even though their CoreIR trees differ.
-fn equivalent_concrete_types(left: &CoreType, right: &CoreType) -> bool {
-    if left == right {
-        return true;
-    }
-    let mut left_to_right = HashMap::new();
-    let mut right_to_left = HashMap::new();
-    unify(left, right, &[], &mut left_to_right).is_ok()
-        && unify(right, left, &[], &mut right_to_left).is_ok()
+fn equivalent_resolved_types(left: &CoreType, right: &CoreType) -> bool {
+    accepts_resolved_type(left, right) && accepts_resolved_type(right, left)
 }
 
 fn equivalent_union_arms(left: &[CoreType], right: &[CoreType]) -> bool {
@@ -753,7 +737,7 @@ fn equivalent_union_arms(left: &[CoreType], right: &[CoreType]) -> bool {
     for arm in left {
         let Some(index) = unmatched
             .iter()
-            .position(|candidate| equivalent_concrete_types(arm, candidate))
+            .position(|&candidate| arm == candidate || equivalent_resolved_types(arm, candidate))
         else {
             return false;
         };
@@ -790,9 +774,12 @@ pub(super) fn contextual_union_argument(
         _ => std::slice::from_ref(&actual),
     };
     if actual_arms.iter().all(|actual| {
-        expected_arms
-            .iter()
-            .any(|expected| equivalent_concrete_types(expected, actual))
+        expected_arms.iter().any(|expected| {
+            expected == actual
+                || (!expected.contains_deferred()
+                    && !actual.contains_deferred()
+                    && equivalent_resolved_types(expected, actual))
+        })
     }) {
         projected
     } else {

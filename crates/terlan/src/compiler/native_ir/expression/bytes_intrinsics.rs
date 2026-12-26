@@ -9,7 +9,8 @@ use crate::runtime::native_image::managed::{
     encode_bytes_read_int_be_operation, encode_bytes_read_int_le_operation,
     encode_bytes_read_uint_be_operation, encode_bytes_read_uint_le_operation,
     encode_bytes_slice_operation, encode_bytes_starts_with_operation,
-    encode_bytes_to_list_operation, encode_list_from_elements_operation, SemanticTypeId,
+    encode_bytes_to_list_operation, encode_bytes_utf8_prefix_operation,
+    encode_list_from_elements_operation, SemanticTypeId,
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
@@ -77,6 +78,13 @@ pub(super) fn lower_bytes_intrinsic(
         lowered.push(value);
     }
     let encoded = match intrinsic {
+        CorePrimitiveIntrinsic::VmBytesUtf8Prefix => {
+            let Some(NativeType::ManagedRef(pair)) = NativeType::from_core(&call.return_type)
+            else {
+                return Err("error[native_ir.bytes_intrinsic]: missing UTF-8 prefix layout".into());
+            };
+            encode_bytes_utf8_prefix_operation(pair)
+        }
         CorePrimitiveIntrinsic::VmBytesFromUtf8 => encode_bytes_from_utf8_operation(),
         CorePrimitiveIntrinsic::VmBytesFromList => encode_bytes_from_list_operation(list_semantic),
         CorePrimitiveIntrinsic::VmBytesToList => encode_bytes_to_list_operation(list_semantic),
@@ -128,6 +136,7 @@ pub(super) fn infer_bytes_intrinsic_type(call: &CoreIntrinsicCall) -> Option<Nat
     match call.id {
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::VmBytesFromUtf8
+            | CorePrimitiveIntrinsic::VmBytesUtf8Prefix
             | CorePrimitiveIntrinsic::VmBytesFromList
             | CorePrimitiveIntrinsic::VmBytesToList
             | CorePrimitiveIntrinsic::VmBytesLength

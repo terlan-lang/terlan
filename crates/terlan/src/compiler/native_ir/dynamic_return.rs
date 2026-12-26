@@ -38,24 +38,23 @@ pub(super) fn is_open_storage(ty: &CoreType) -> bool {
 /// An explicit argument can describe a container holding open source
 /// domains. Only adopt a checked storage witness when replacing its tags
 /// reproduces the entire declared shape, including nominal identities.
-pub(super) fn matches_scalar_storage(declared: &CoreType, witness: &CoreType) -> bool {
-    witness.any_type(is_scalar_storage) && source_type(witness, false) == *declared
-}
-
 pub(super) fn matches_open_storage(declared: &CoreType, witness: &CoreType) -> bool {
-    witness.any_type(is_open_storage) && source_type(witness, true) == *declared
+    if !witness.any_type(is_open_storage) || declared.any_type(is_open_storage) {
+        return false;
+    }
+    source_type(witness) == source_type(declared)
 }
 
-fn source_type(ty: &CoreType, allow_fields: bool) -> CoreType {
+fn source_type(ty: &CoreType) -> CoreType {
+    // A provider signature may retain the qualified list application
+    // while the caller has the intrinsic List. Normalize only standard
+    // lists, never an unrelated nominal owner with the same layout.
+    if let Some(item) = super::standard_abi::list_element(ty) {
+        return CoreType::List(Box::new(source_type(item)));
+    }
     scalar_domain(ty)
-        .or_else(|| {
-            if allow_fields {
-                fields::field_domain(ty)
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(|| ty.map_children(|child| source_type(child, allow_fields)))
+        .or_else(|| fields::field_domain(ty))
+        .unwrap_or_else(|| ty.map_children(source_type))
 }
 
 /// Only the same source domain may join a proven local scalar with a
@@ -94,7 +93,7 @@ pub(super) use fields::{
 mod numbers;
 pub(super) use application::{
     callable_results, close_application_returns, declared_parameters, propagate_scalar_returns,
-    specialize_open_inputs, visible_results,
+    specialize_open_inputs, VisibleResults,
 };
 pub(super) use numbers::{lower_numbers, mixed_number_result};
 
@@ -117,18 +116,10 @@ pub(super) fn inferred_dynamic_return_type(function: &CoreFunction) -> Option<Co
 pub(super) fn close_specialized_return(function: &mut CoreFunction) {
     // Only the emitted signature fixes the layout. Substitution also runs
     // while discovering callback outputs and matching trait arguments.
-    let Some(result) = &mut function.core_return_type else {
-        return;
-    };
-    if matches!(
-        result,
-        CoreType::Tuple(_) | CoreType::Union(_) | CoreType::Apply { .. }
-    ) {
-        prepare_aggregate_result(result);
-        function.return_type = result.contract_text();
-        return;
-    }
-    let Some(storage) = scalar_storage(result) else {
+    let Some(storage) = function.core_return_type.as_ref().and_then(scalar_storage) else {
+        if application::constructs_result(function) {
+            close_aggregate_return(function);
+        }
         return;
     };
     let [clause] = function.clauses.as_slice() else {
@@ -140,6 +131,17 @@ pub(super) fn close_specialized_return(function: &mut CoreFunction) {
     if infer_body_type(function, body).as_ref() == Some(&storage) {
         function.return_type = storage.contract_text();
         function.core_return_type = Some(storage);
+    }
+}
+
+/// A function with concrete parameters and a generic instantiation both
+/// publish their result before callers select layouts for projections.
+fn close_aggregate_return(function: &mut CoreFunction) {
+    let Some(result) = &mut function.core_return_type else {
+        return;
+    };
+    if prepare_aggregate_result(result) {
+        function.return_type = result.contract_text();
     }
 }
 
@@ -193,6 +195,9 @@ fn infer_with_fields(
             .map(|item| infer(item, variables).map(CoreTupleTypeElem::Type))
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
+        CoreExpr::Map(fields) => {
+            super::aggregate_types::infer_record_literal(fields, |field| infer(field, variables))
+        }
         CoreExpr::List(items) => {
             let item = common_type(items.iter().map(|item| infer(item, variables)))?;
             Some(CoreType::List(Box::new(item)))

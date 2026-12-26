@@ -320,15 +320,6 @@
       ]
     },
     {
-      "name": "terlan-native-planning",
-      "responsibility": "Own deterministic reachable-source and native-callable planning plus bounded planning progress telemetry outside the compiler monolith.",
-      "top_level_feature_modules": [
-        "lib",
-        "progress",
-        "source_closure"
-      ]
-    },
-    {
       "name": "terlan-http-native",
       "responsibility": "Own HTTP host request/response adapters, maintained HTTP/cookie codecs, their argument contracts, and shared HTTP errors inside std.http without compiler or VM dependencies.",
       "top_level_feature_modules": [

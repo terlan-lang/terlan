@@ -286,7 +286,10 @@ impl NativeModule {
         transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores)?;
         timings.mark("generated-alias-expansion");
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
-        super::dynamic_return::propagate_scalar_returns(&mut normalized_cores);
+        super::dynamic_return::propagate_scalar_returns(
+            &mut normalized_cores,
+            &comprehension_templates,
+        );
         timings.mark("pre-specialization");
         let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
         // Monomorphization must observe typed constructor patterns before
@@ -355,6 +358,7 @@ impl NativeModule {
             super::higher_order_context::specialize_higher_order_contexts(
                 core,
                 &mut specialization_budget,
+                qualified.as_ref(),
             )?;
         }
         super::nested_closure_lifting::lift_nested_closure_arguments(&mut normalized_cores)?;
@@ -422,6 +426,7 @@ impl NativeModule {
         )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
         timings.mark("second-scalar-case-lowering");
+        let before_projections = specialization_budget.consumed();
         if !preserve_calls {
             super::callee_scalar_replacement::specialize_projection_callees_with_budget(
                 &mut normalized_cores,
@@ -454,7 +459,19 @@ impl NativeModule {
             core.termination = crate::terlan_typeck::analyze_core_termination(core);
             Ok(())
         })?;
-        struct_instances::retain(&mut normalized_cores, &mut specialization_budget)?;
+        let before_layouts = specialization_budget.consumed();
+        let layouts = struct_instances::retain(&mut normalized_cores, &mut specialization_budget);
+        if timings.enabled {
+            eprintln!(
+                "terlc native-aot: specialization-budget: before-projections={} projections={} layouts={} total={} limit={}",
+                before_projections,
+                before_layouts - before_projections,
+                specialization_budget.consumed() - before_layouts,
+                specialization_budget.consumed(),
+                super::specialization_budget::MAX_APPLICATION_SPECIALIZATIONS,
+            );
+        }
+        layouts?;
         persistence::seal(&mut normalized_cores)?;
         timings.mark("late-normalization-and-struct-retention");
         timings.inventory("late-normalization-and-struct-retention", &normalized_cores);

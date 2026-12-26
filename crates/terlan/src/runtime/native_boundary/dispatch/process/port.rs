@@ -90,11 +90,11 @@ pub(in super::super) fn open(
     let [NativeBoundaryValue::Record { fields, .. }] = args else {
         return Ok(failure("invalid_command", "Expected a port command".into()));
     };
-    let command = match command(fields) {
+    let mut command = match command(fields) {
         Ok(command) => command,
         Err((message, _)) => return Ok(failure("invalid_command", message)),
     };
-    let child = match OwnedChild::spawn(command).and_then(ChildPipes::new) {
+    let child = match super::spawn_request(&mut command, false).and_then(ChildPipes::new) {
         Ok(child) => child,
         Err(error) => return Ok(failure("port_spawn_failed", error.to_string())),
     };

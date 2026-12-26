@@ -104,15 +104,15 @@ dependency_names(lines: List[String], output: List[String]): List[String] ->
             dependency_names(rest, [first(nonempty(String.split(line, " "), [])) | output])
     }.
 
-command(arguments: List[String]): Command ->
-    Process.command("cargo")
+command(program: String, arguments: List[String]): Command ->
+    Process.command(program)
         .with_arguments(arguments)
         .with_working_directory(root())
         .with_timeout_ms(120_000)
         .with_output_limit_bytes(16_777_216).
 
-run(arguments: List[String]): Option[Output] ->
-    case command(arguments).run() {
+execute(program: String, arguments: List[String]): Option[Output] ->
+    case command(program, arguments).run() {
         Err(reason) ->
             let _reported = failure(reason.message);
             None;
@@ -125,7 +125,7 @@ run(arguments: List[String]): Option[Output] ->
     }.
 
 dependency_tree(package: String): Option[DependencyTree] ->
-    case run(["tree", "-p", package, "--edges", "normal", "--prefix", "none"]) {
+    case execute("cargo", ["tree", "-p", package, "--edges", "normal", "--prefix", "none"]) {
         None -> None;
         Some(output) ->
             let lines = sort_unique(nonempty(String.split(output.stdout, "\n"), []), []);
@@ -178,28 +178,30 @@ excluded_packages(): List[String] ->
         "tokio",
     ].
 
-all_contract_files_exist(files: List[String]): Bool ->
-    case files {
-        [] -> true;
-        [relative | rest] ->
-            let summary =
-                String.concat(
-                    [
-                        "std/summaries/",
-                        String.replace(String.replace(relative, ".terl", ""), "/", "."),
-                        ".typi",
-                    ],
-                );
-            if {
-                not File.exists(child(root(), relative)) -> failure(String.append("missing ", relative));
-                not File.exists(child(root(), summary)) -> failure(String.append("missing ", summary));
-                _ -> all_contract_files_exist(rest)
-            }
+/**
+ * Check each public module against the shared interface database.
+ * Only the explicit generation step may create or update it.
+ */
+interfaces(check: Bool): Bool ->
+    let compiler =
+        case Environment.get("TERLC") {
+            Some(path) -> path;
+            None -> child(root(), "target/debug/terlc")
+        };
+    let paths = public_modules().concat(["--out-dir", "target/quality/web-service-interfaces"]);
+    let arguments =
+        if {
+            check -> ["--check" | paths];
+            _ -> paths
+        };
+    case execute(compiler, ["interface" | arguments]) {
+        Some(_) -> true;
+        None -> false
     }.
 
 check_contract(): Bool ->
     when {
-        true <- all_contract_files_exist(public_modules());
+        true <- interfaces(true);
         Some(field_source) <- read("std/log/Field.terl");
         Some(rust_source) <- read("crates/terlan-service-foundation/src/lib.rs")
     } else {
@@ -522,22 +524,23 @@ write_report(): Bool ->
     when {
         Some(report) <- build_report();
         Ok(rendered) <- Json.stringify_pretty(report);
-        Ok(Unit) <- Directory.create_all(child(root(), "docs/runtime"));
+        Ok(Unit) <- Directory.create_all(child(root(), "target/quality"));
         Ok(Unit) <-
             File.write_text(
-                child(root(), "docs/runtime/web-service-foundation-report.json"),
+                child(root(), "target/quality/web-service-foundation-report.json"),
                 String.append(rendered, "\n"),
             )
     } else {
         _ -> failure("cannot build service-foundation report")
     };
-    let _printed = println("wrote docs/runtime/web-service-foundation-report.json");
+    let _printed = println("wrote target/quality/web-service-foundation-report.json");
     true.
 
 pub run(): Bool ->
     let mode = Arguments.get(0);
     let valid =
         case mode {
+            Some("interfaces") -> interfaces(false);
             Some("contract") -> check_contract();
             Some("runtime") -> check_runtime();
             Some("adapter") ->
@@ -552,7 +555,7 @@ pub run(): Bool ->
                 };
             Some("report") -> write_report();
             Some(value) -> failure(String.append("unknown mode: ", value));
-            None -> failure("expected contract, runtime, adapter, pruning, or report")
+            None -> failure("expected interfaces, contract, runtime, adapter, pruning, or report")
         };
     if {
         valid -> let _printed =

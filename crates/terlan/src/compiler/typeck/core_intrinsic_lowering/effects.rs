@@ -212,6 +212,7 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | SetClear
         | TaskDone
         | TaskFailed
+        | VmBytesUtf8Prefix
         | VmBytesFromUtf8
         | VmBytesFromList
         | VmBytesToList

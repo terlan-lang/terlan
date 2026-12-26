@@ -156,18 +156,26 @@ pub(crate) fn visit_declaration_exprs_mut(
             walk(&mut clause.body, visit);
         }
     }
+    visit_declaration_expr_roots_mut(payload, |expr| walk(expr, &mut visit));
+}
+
+/// Visit the roots so callers can control descent through expression trees.
+pub(crate) fn visit_declaration_expr_roots_mut(
+    payload: &mut SyntaxDeclarationPayload,
+    mut visit: impl FnMut(&mut SyntaxExprOutput),
+) {
     match payload {
         SyntaxDeclarationPayload::Constant { value, .. }
-        | SyntaxDeclarationPayload::ConstFunction { body: value, .. } => walk(value, &mut visit),
+        | SyntaxDeclarationPayload::ConstFunction { body: value, .. } => visit(value),
         SyntaxDeclarationPayload::Type { valued_arms, .. } => {
             for arm in valued_arms {
-                walk(&mut arm.value, &mut visit);
+                visit(&mut arm.value);
             }
         }
         SyntaxDeclarationPayload::Struct { fields, .. } => {
             for field in fields {
                 if let Some(default) = &mut field.default {
-                    walk(default, &mut visit);
+                    visit(default);
                 }
             }
         }
@@ -175,10 +183,10 @@ pub(crate) fn visit_declaration_exprs_mut(
             for clause in clauses {
                 for param in &mut clause.params {
                     if let Some(default) = &mut param.default {
-                        walk(default, &mut visit);
+                        visit(default);
                     }
                 }
-                walk(&mut clause.body, &mut visit);
+                visit(&mut clause.body);
             }
         }
         SyntaxDeclarationPayload::Function {
@@ -189,14 +197,14 @@ pub(crate) fn visit_declaration_exprs_mut(
         } => {
             for param in params {
                 if let Some(default) = &mut param.default {
-                    walk(default, &mut visit);
+                    visit(default);
                 }
             }
             for clause in clauses {
                 if let Some(guard) = &mut clause.guard {
-                    walk(guard, &mut visit);
+                    visit(guard);
                 }
-                walk(&mut clause.body, &mut visit);
+                visit(&mut clause.body);
             }
         }
         SyntaxDeclarationPayload::Trait {
@@ -204,12 +212,12 @@ pub(crate) fn visit_declaration_exprs_mut(
         } => {
             for constant in constants {
                 if let Some(default) = &mut constant.default {
-                    walk(default, &mut visit);
+                    visit(default);
                 }
             }
             for method in methods {
                 if let Some(body) = &mut method.default_body {
-                    walk(body, &mut visit);
+                    visit(body);
                 }
             }
         }
@@ -217,21 +225,21 @@ pub(crate) fn visit_declaration_exprs_mut(
             methods, constants, ..
         } => {
             for constant in constants {
-                walk(&mut constant.value, &mut visit);
+                visit(&mut constant.value);
             }
             for method in methods {
                 for clause in &mut method.clauses {
                     if let Some(guard) = &mut clause.guard {
-                        walk(guard, &mut visit);
+                        visit(guard);
                     }
-                    walk(&mut clause.body, &mut visit);
+                    visit(&mut clause.body);
                 }
             }
         }
         SyntaxDeclarationPayload::Template { props, .. } => {
             for prop in props {
                 if let Some(default) = &mut prop.default {
-                    walk(default, &mut visit);
+                    visit(default);
                 }
             }
         }

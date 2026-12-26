@@ -1,0 +1,37 @@
+module tests.language.StructFieldDefaultsTest.
+
+struct Size { value: Int = 4 }.
+struct Options {
+    title: String,
+    size: Size = Size(),
+    enabled: Bool = enabled_by_default(),
+}.
+
+enabled_by_default(): Bool -> true.
+
+/** Omitted fields use their declarations. Explicit values take precedence. */
+@test
+pub named_defaults(): Bool ->
+    let basic = Options(title = "a");
+    let other = Options(enabled = false, size = Size(value = 8), title = "b");
+    basic.size.value == 4 and basic.enabled and other.size.value == 8 and not other.enabled.
+
+struct Explicit { value: Int = 1 }.
+constructor Explicit {
+    (value: Int = 2): Explicit -> Explicit(value = value)
+}.
+
+/** Explicit construction retains its own defaults. */
+@test
+pub explicit_constructor_wins(): Bool ->
+    Explicit().value == 2.
+
+struct Choice[T] { item: T, active: Bool = true }.
+
+choose(make: () -> Choice[Int]): Choice[Int] -> make().
+
+/** A delayed constructor still infers the supplied field's type. */
+@test
+pub defaults_inside_a_callback(): Bool ->
+    let choice = choose(() -> Choice[Int](item = 5));
+    choice.active and choice.item == 5.

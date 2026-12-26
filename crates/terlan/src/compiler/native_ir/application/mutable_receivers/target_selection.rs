@@ -16,28 +16,27 @@ pub(in crate::compiler::native_ir) fn receiver_callable(
     receiver: &CoreType,
     caller: &str,
 ) -> Option<String> {
-    let target = receiver_target(method, arity, receiver, caller, targets)?;
-    Some(format!("{}.{}", target.module, target.function))
+    receiver_target(method, arity, receiver, caller, targets).map(ReceiverTarget::qualified_name)
 }
 
-/// Returns the selected receiver declaration's checked generic signature.
-/// Generic specialization uses this alongside the callable identity because
-/// transparent storage expansion can erase nominal parameters from the copied
-/// `CoreFunction` while the receiver index still retains them.
-pub(in crate::compiler::native_ir) fn receiver_signature(
-    targets: &ReceiverTargets,
-    method: &str,
-    arity: usize,
-    receiver: &CoreType,
-    caller: &str,
-) -> Option<(CoreType, Option<CoreType>, CoreType, Vec<String>)> {
-    let target = receiver_target(method, arity, receiver, caller, targets)?;
-    Some((
-        target.receiver.clone(),
-        target.receiver_storage.clone(),
-        target.result.clone()?,
-        target.generic_params.clone(),
-    ))
+impl ReceiverTarget {
+    /// Uses the selected declaration even when its result needs argument inference.
+    pub(in crate::compiler::native_ir) fn qualified_name(&self) -> String {
+        format!("{}.{}", self.module, self.function)
+    }
+
+    /// The declaration retains nominal parameters after the callable body
+    /// has expanded to storage. Borrow its signature until specialization.
+    pub(in crate::compiler::native_ir) fn signature(
+        &self,
+    ) -> Option<(&CoreType, Option<&CoreType>, &CoreType, &[String])> {
+        Some((
+            &self.receiver,
+            self.receiver_storage.as_ref(),
+            self.result.as_ref()?,
+            &self.generic_params,
+        ))
+    }
 }
 
 /// Captures a receiver declaration's storage shape while its nominal catalog
@@ -66,7 +65,7 @@ pub(super) fn receiver_storage_type(receiver: &CoreType, types: &NominalTypes) -
     ))
 }
 
-pub(super) fn receiver_target<'a>(
+pub(in crate::compiler::native_ir) fn receiver_target<'a>(
     method: &str,
     arity: usize,
     receiver_type: &CoreType,
@@ -74,22 +73,15 @@ pub(super) fn receiver_target<'a>(
     targets: &'a HashMap<(String, usize), Vec<ReceiverTarget>>,
 ) -> Option<&'a ReceiverTarget> {
     let identity = (method.to_string(), arity);
-    let matches = targets
+    let candidates = targets
         .get(&identity)
-        .into_iter()
-        .flatten()
-        .filter(|target| {
-            receiver_matches(target, receiver_type)
-                && (target.public || target.module == caller_module)
-        });
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
         eprintln!(
             "[native-aot receiver] module={caller_module} method={method}/{arity} receiver={} candidates={:?}",
             receiver_type.contract_text(),
-            targets
-                .get(&identity)
-                .into_iter()
-                .flatten()
+            candidates.iter()
                 .map(|target| (
                     target.module.as_str(),
                     target.function.as_str(),
@@ -105,53 +97,73 @@ pub(super) fn receiver_target<'a>(
                 .collect::<Vec<_>>(),
         );
     }
-    // Declared receiver methods take precedence over trait fallback, matching
-    // frontend dispatch. Generated aliases can expose the same host operation.
-    for trait_fallback in [false, true] {
-        let mut tier = matches
-            .clone()
-            .filter(|target| target.trait_fallback == trait_fallback)
-            .collect::<Vec<_>>();
-        if !trait_fallback
-            && !matches!(receiver_type, CoreType::Union(_))
-            && tier
-                .iter()
-                .any(|target| !matches!(target.receiver, CoreType::Union(_)))
-        {
-            tier.retain(|target| !matches!(target.receiver, CoreType::Union(_)));
-        }
-        let preferred = tier
-            .iter()
-            .copied()
-            .filter(|target| target.scope_preferred_by.contains(caller_module))
-            .collect::<Vec<_>>();
-        let exact = tier
-            .iter()
-            .copied()
-            .filter(|target| receiver_types_match(&target.receiver, receiver_type))
-            .collect::<Vec<_>>();
-        let selected = if trait_fallback && !preferred.is_empty() {
-            preferred
-        } else if !trait_fallback && !exact.is_empty() {
-            exact
-        } else {
-            tier
-        };
-        if !selected.is_empty() {
-            return match selected.as_slice() {
-                [target] => Some(*target),
-                [first, rest @ ..] if !trait_fallback => {
-                    if arity == 1 {
-                        if let Some(target) = equivalent_unary_receiver(first, rest, caller_module)
-                        {
-                            return Some(target);
-                        }
-                    }
-                    equivalent_receiver_alias(first, rest, arity, caller_module)
-                }
-                _ => None,
+    select_receiver(
+        candidates,
+        arity,
+        receiver_type,
+        caller_module,
+        receiver_match,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReceiverMatch {
+    Direct,
+    Specialized,
+}
+
+/// Check only visible methods in the active tier. Keep ties in declaration
+/// order because only equivalent aliases may share a successful resolution.
+fn select_receiver<'a>(
+    candidates: &'a [ReceiverTarget],
+    arity: usize,
+    receiver_type: &CoreType,
+    caller: &str,
+    mut classify: impl FnMut(&ReceiverTarget, &CoreType) -> Option<ReceiverMatch>,
+) -> Option<&'a ReceiverTarget> {
+    let mut rest = Vec::new();
+    for fallback in [false, true] {
+        let mut first = None;
+        let mut best = (false, false);
+        for target in candidates {
+            if target.trait_fallback != fallback || !(target.public || target.module == caller) {
+                continue;
+            }
+            let Some(matched) = classify(target, receiver_type) else {
+                continue;
             };
+            // For concrete receivers a non-union method wins before exactness
+            // is considered. Trait fallback uses import scope alone.
+            let rank = if fallback {
+                (target.scope_preferred_by.contains(caller), false)
+            } else {
+                (
+                    matches!(receiver_type, CoreType::Union(_))
+                        || !matches!(target.receiver, CoreType::Union(_)),
+                    matched == ReceiverMatch::Direct,
+                )
+            };
+            if first.is_none() || rank > best {
+                first = Some(target);
+                best = rank;
+                rest.clear();
+            } else if rank == best {
+                rest.push(target);
+            }
         }
+        let Some(first) = first else { continue };
+        if rest.is_empty() {
+            return Some(first);
+        }
+        if fallback {
+            return None;
+        }
+        if arity == 1 {
+            if let Some(target) = equivalent_unary_receiver(first, &rest, caller) {
+                return Some(target);
+            }
+        }
+        return equivalent_receiver_alias(first, &rest, arity, caller);
     }
     None
 }
@@ -461,10 +473,18 @@ pub(super) fn callable_identity(target: &ReceiverTarget, caller_module: &str) ->
 
 /// Instantiates only declared generic parameters, then checks the full receiver identity.
 pub(super) fn receiver_matches(target: &ReceiverTarget, actual: &CoreType) -> bool {
-    receiver_signature_matches(&target.receiver, actual, &target.generic_params)
+    receiver_match(target, actual).is_some()
+}
+
+fn receiver_match(target: &ReceiverTarget, actual: &CoreType) -> Option<ReceiverMatch> {
+    if receiver_types_match(&target.receiver, actual) {
+        return Some(ReceiverMatch::Direct);
+    }
+    let specialized = matches_after_substitution(&target.receiver, actual, &target.generic_params)
         || target.receiver_storage.as_ref().is_some_and(|storage| {
             receiver_signature_matches(storage, actual, &target.generic_params)
-        })
+        });
+    specialized.then_some(ReceiverMatch::Specialized)
 }
 
 pub(super) fn receiver_signature_matches(
@@ -472,12 +492,92 @@ pub(super) fn receiver_signature_matches(
     actual: &CoreType,
     generic_params: &[String],
 ) -> bool {
+    receiver_types_match(expected, actual)
+        || matches_after_substitution(expected, actual, generic_params)
+}
+
+fn matches_after_substitution(
+    expected: &CoreType,
+    actual: &CoreType,
+    generic_params: &[String],
+) -> bool {
     use super::super::super::generic_specialization::{substitute, unify};
 
-    if receiver_types_match(expected, actual) {
-        return true;
-    }
     let mut substitution = HashMap::new();
     unify(expected, actual, generic_params, &mut substitution).is_ok()
         && receiver_types_match(&substitute(expected, generic_params, &substitution), actual)
+}
+
+#[test]
+fn receiver_selection_checks_only_visible_candidates_in_the_active_tier_once() {
+    let actual = CoreType::List(Box::new(CoreType::Named("model.Item".into())));
+    let direct = ReceiverTarget {
+        module: "app.Methods".into(),
+        function: "direct".into(),
+        receiver: actual.clone(),
+        receiver_storage: None,
+        result: Some(actual.clone()),
+        public: true,
+        generic_params: vec![],
+        callback_parameters: vec![],
+        field_type_bounds: vec![],
+        field_key_parameters: vec![],
+        trait_fallback: false,
+        scope_preferred_by: Default::default(),
+        mutable: false,
+        command: false,
+    };
+    let generic = ReceiverTarget {
+        function: "generic".into(),
+        receiver: CoreType::List(Box::new(CoreType::Named("T".into()))),
+        generic_params: vec!["T".into()],
+        ..direct.clone()
+    };
+    let hidden = ReceiverTarget {
+        public: false,
+        function: "private".into(),
+        ..direct.clone()
+    };
+    let fallback = ReceiverTarget {
+        trait_fallback: true,
+        function: "default".into(),
+        ..direct.clone()
+    };
+    let storage = ReceiverTarget {
+        receiver: CoreType::Named("app.Items".into()),
+        receiver_storage: Some(actual.clone()),
+        function: "storage".into(),
+        ..direct.clone()
+    };
+    let check = |candidates: &[ReceiverTarget], expected: Option<&str>, visited: &[&str]| {
+        let mut seen = Vec::new();
+        let selected = select_receiver(candidates, 2, &actual, "app.Caller", |target, ty| {
+            seen.push(target.function.clone());
+            receiver_match(target, ty)
+        });
+        assert_eq!(selected.map(|target| target.function.as_str()), expected);
+        assert_eq!(seen, visited);
+    };
+    check(
+        &[hidden.clone(), fallback.clone()],
+        Some("default"),
+        &["default"],
+    );
+    check(
+        &[generic.clone(), storage.clone(), fallback.clone()],
+        None,
+        &["generic", "storage"],
+    );
+    let mut candidates = [fallback, generic, direct, hidden, storage];
+    check(
+        &candidates,
+        Some("direct"),
+        &["generic", "direct", "storage"],
+    );
+    candidates.reverse();
+    check(
+        &candidates,
+        Some("direct"),
+        &["storage", "direct", "generic"],
+    );
 }

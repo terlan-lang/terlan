@@ -48,6 +48,122 @@ pub check(): Bool ->
 }
 
 #[test]
+fn named_alias_supplies_concrete_generic_result_before_overload_selection() {
+    let kind = |arg| CoreType::Apply {
+        constructor: "probe.Kind".into(),
+        args: vec![arg],
+    };
+    let parameter = CoreType::Named("T".into());
+    let text = CoreType::Named("probe.Text".into());
+    let aliases = AliasBodies::from([(
+        "probe.Text".into(),
+        AliasBody {
+            opaque: false,
+            params: vec![],
+            body: kind(CoreType::String),
+        },
+    )]);
+    let infer = |input| {
+        specialize_callable_result(
+            &[input],
+            &parameter,
+            &["T".into()],
+            &[],
+            &[Some(text.clone())],
+            &aliases,
+        )
+    };
+    assert_eq!(infer(kind(parameter.clone())), CoreType::String);
+    assert_eq!(infer(parameter.clone()), text);
+}
+
+#[test]
+fn nested_receiver_alias_keeps_model_and_predicate_through_filtering() {
+    let named = |name: &str| CoreType::Named(name.into());
+    let apply = |name: &str, args| CoreType::Apply {
+        constructor: name.into(),
+        args,
+    };
+    let filter = |model| apply("probe.Filter", vec![model]);
+    let rows = |model, predicate| apply("probe.Rows", vec![model, predicate]);
+    let aliases = AliasBodies::from([
+        (
+            "probe.Products".into(),
+            AliasBody {
+                opaque: false,
+                params: vec![],
+                body: apply("probe.Table", vec![named("Product")]),
+            },
+        ),
+        (
+            "probe.Table".into(),
+            AliasBody {
+                opaque: false,
+                params: vec!["Item".into()],
+                body: rows(named("Item"), filter(named("Item"))),
+            },
+        ),
+        (
+            "probe.ProductFilter".into(),
+            AliasBody {
+                opaque: false,
+                params: vec![],
+                body: filter(named("Product")),
+            },
+        ),
+    ]);
+    let generic = rows(named("M"), named("P"));
+    let infer = |predicate| {
+        specialize_callable_result(
+            &[generic.clone(), named("P")],
+            &generic,
+            &["M".into(), "P".into()],
+            &[],
+            &[Some(named("probe.Products")), Some(predicate)],
+            &aliases,
+        )
+    };
+    assert_eq!(
+        infer(named("probe.ProductFilter")),
+        rows(named("Product"), filter(named("Product")))
+    );
+    assert_eq!(infer(filter(named("Warehouse"))), generic);
+}
+
+#[test]
+fn union_member_argument_preserves_the_receiver_for_chained_overloads() {
+    let rows = |model, order| CoreType::Apply {
+        constructor: "probe.Rows".into(),
+        args: vec![model, order],
+    };
+    let order = CoreType::Named("Direction".into());
+    let atom = |name: &str| CoreType::AtomLiteral(name.into());
+    let aliases = AliasBodies::from([(
+        "Direction".into(),
+        AliasBody {
+            opaque: false,
+            params: Vec::new(),
+            body: CoreType::Union(vec![atom("ascending"), atom("descending")]),
+        },
+    )]);
+    let direction = CoreType::Named("O".into());
+    let generic = rows(CoreType::Named("M".into()), direction.clone());
+    let concrete = rows(CoreType::Named("Product".into()), order);
+    let infer = |argument| {
+        specialize_callable_result(
+            &[generic.clone(), direction.clone()],
+            &generic,
+            &["M".into(), "O".into()],
+            &[],
+            &[Some(concrete.clone()), Some(argument)],
+            &aliases,
+        )
+    };
+    assert_eq!(infer(atom("descending")), concrete);
+    assert_eq!(infer(atom("unrelated")), generic);
+}
+
+#[test]
 fn unresolved_trait_argument_preserves_independent_receiver_result() {
     let pair = |left, right| CoreType::Apply {
         constructor: "projection.Pair".into(),
@@ -85,6 +201,36 @@ fn conflicting_generic_arguments_still_prevent_result_specialization() {
         &AliasBodies::new(),
     );
     assert_eq!(result, parameter);
+}
+
+#[test]
+fn unresolved_callee_parameter_is_not_a_nominal_overload_argument() {
+    let field = |filter| CoreType::Apply {
+        constructor: "projection.Field".into(),
+        args: vec![filter],
+    };
+    let parameter = CoreType::Named("F".into());
+    let signature = callable_lookup::CallableSignature {
+        bound: None,
+        parameters: vec![field(parameter.clone())],
+        result: parameter,
+        generic_params: vec!["F".into()],
+    };
+    let infer = |argument| {
+        resolve_call_result(
+            Some(&signature),
+            &[],
+            &mut [CoreExpr::Var("field".into())],
+            &mut [argument],
+            "projection.Caller",
+            &HashMap::new(),
+            &AliasBodies::new(),
+        )
+        .expect("infer receiver result")
+    };
+    assert_eq!(infer(None), None);
+    let filter = CoreType::Named("projection.Filter".into());
+    assert_eq!(infer(Some(field(filter.clone()))), Some(filter));
 }
 
 #[test]
@@ -828,5 +974,24 @@ letters(text: String): Bool ->
     let local = Batch { #rest: rest, #first: first };
     local.sample(1).matches("a") and Batch(first).including(rest).sample(2).matches("a").
 pub check(): Bool -> letters("abc").
+"#]);
+}
+
+/// Generic overloads can depend on a constructor inside a receiver alias.
+/// The argument can then be one member of the union bound by that constructor.
+#[test]
+fn nested_receiver_alias_selects_generic_overload_with_union_argument() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module samples.Policies.
+type All.
+struct Required[T] { initial: T }.
+struct Optional[T] { initial: T }.
+struct Reader[Policy] { policy: Policy }.
+type Choice = Optional[String | All].
+type Names = Reader[Choice].
+(reader: Reader[Optional[T]]) select(value: T): Int -> 1.
+(reader: Reader[Required[T]]) select(value: T): Int -> 2.
+read(names: Names): Bool -> names.select("one") == 1 and names.select(All) == 1.
+pub check(): Bool -> read(Reader {policy: Optional {initial: All}}).
 "#]);
 }

@@ -41,7 +41,8 @@ browser-toolchain-test:
 web-service-foundation-contract-check: terlan-compiler-bootstrap
 	$(CARGO) test -p terlan-service-foundation
 	target/debug/terlc check std/service/ServiceFoundationTest.terl
-	target/debug/terlc run scripts/self_validation/WebServiceFoundation.terls -- contract
+	TERLC=target/debug/terlc target/debug/terlc run scripts/self_validation/WebServiceFoundation.terls -- interfaces
+	TERLC=target/debug/terlc target/debug/terlc run scripts/self_validation/WebServiceFoundation.terls -- contract
 
 
 # Validates the web service foundation's runtime behavior
@@ -63,6 +64,6 @@ web-service-foundation-pruning-check: terlan-compiler-bootstrap
 
 # Runs all web service foundation checks, then reports the combined result
 web-service-foundation-check: web-service-foundation-contract-check web-service-foundation-runtime-check web-service-foundation-adapter-check web-service-foundation-pruning-check
-	target/debug/terlc run scripts/self_validation/WebServiceFoundation.terls -- report
+	TERLC=target/debug/terlc target/debug/terlc run scripts/self_validation/WebServiceFoundation.terls -- report
 
 

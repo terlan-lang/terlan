@@ -1,8 +1,9 @@
 //! Disjointness must prove every closed alternative impossible before pruning.
 
+use super::core_expr_type;
 use super::type_support::{
     canonical_alias_union, canonical_control_type, canonical_scrutinee_type, control_type_covers,
-    core_expr_type, type_excludes_pattern,
+    type_excludes_pattern,
 };
 use crate::compiler::native_ir::constructors::NativeConstructorLayouts;
 use crate::terlan_typeck::{CoreExpr, CoreIfClause, CorePattern, CoreTupleTypeElem, CoreType};
@@ -488,7 +489,7 @@ fn nested_case_projects_only_the_exact_instantiated_record() {
         }],
     };
     let infer = |ty| {
-        super::type_support::core_expr_type_with_constructors(
+        super::core_expr_type_with_constructors(
             &expr,
             &HashMap::from([("page".into(), page(ty))]),
             &HashMap::new(),
@@ -849,5 +850,48 @@ fn keyed_alternatives_preserve_open_fields_and_runtime_keys() {
         CoreType::Deferred,
     ] {
         assert!(!type_excludes_pattern(&pattern, Some(&input)), "{input:?}");
+    }
+}
+
+#[test]
+fn stored_slots_share_only_their_own_open_domain() {
+    use super::type_support::control_types_equivalent as equivalent;
+    use crate::compiler::native_ir::dynamic_return::{scalar_storage, shared_scalar_storage};
+    for (own, other) in [
+        (CoreType::Term, CoreType::Dynamic),
+        (CoreType::Dynamic, CoreType::Term),
+    ] {
+        let scalar = scalar_storage(&own).unwrap();
+        let field = shared_scalar_storage(&scalar).unwrap();
+        let different = shared_scalar_storage(&scalar_storage(&other).unwrap()).unwrap();
+        assert!(!equivalent(&scalar, &field));
+        for (source, stored) in [(&scalar, &field), (&field, &scalar)] {
+            let make =
+                |value: &CoreType| tagged("selected", CoreType::List(Box::new(value.clone())));
+            assert!(equivalent(&make(source), &make(stored)));
+            assert!(!equivalent(&make(source), &make(&different)));
+            assert!(!equivalent(&make(source), &make(&CoreType::Deferred)));
+            assert!(!equivalent(&make(source), &make(&own)));
+        }
+    }
+}
+
+#[test]
+fn shared_fields_cover_scalar_producers_in_only_one_direction() {
+    use crate::compiler::native_ir::dynamic_return::{scalar_storage, shared_scalar_storage};
+    for domain in [CoreType::Term, CoreType::Dynamic] {
+        let scalar = scalar_storage(&domain).unwrap();
+        let field = shared_scalar_storage(&scalar).unwrap();
+        assert!(!control_type_covers(&field, &scalar));
+        for wrap in [
+            |value| tagged("selected", value),
+            |value| tagged("selected", CoreType::List(Box::new(value))),
+        ] {
+            let local = wrap(scalar.clone());
+            let shared = wrap(field.clone());
+            assert!(control_type_covers(&shared, &local));
+            assert!(!control_type_covers(&local, &shared));
+            assert!(!control_type_covers(&shared, &wrap(domain.clone())));
+        }
     }
 }

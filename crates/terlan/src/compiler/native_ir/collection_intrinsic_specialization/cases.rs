@@ -44,7 +44,7 @@ pub(super) fn specialize(
         }
         let (success, failures) = clauses.split_first_mut().expect("checked binding success");
         exits.push(failures.iter_mut().map(branch).collect::<Vec<_>>());
-        replace_binding_type(&success.pattern, ty.as_ref(), &mut scope);
+        replace_binding_type(&success.pattern, ty.as_ref(), &mut scope, functions, module);
         if let Some(guard) = &mut success.guard {
             specialize_expr(guard, &scope, functions, module);
         }
@@ -68,7 +68,7 @@ fn specialize_arm(
     module: &str,
 ) -> Option<CoreType> {
     let mut arm = variables.clone();
-    replace_binding_type(&clause.pattern, subject, &mut arm);
+    replace_binding_type(&clause.pattern, subject, &mut arm, functions, module);
     if let Some(guard) = &mut clause.guard {
         specialize_expr(guard, &arm, functions, module);
     }

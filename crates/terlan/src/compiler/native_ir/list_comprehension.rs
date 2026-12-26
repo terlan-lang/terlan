@@ -9,9 +9,7 @@ use crate::terlan_typeck::{
 };
 
 use super::collection_intrinsic_specialization::map_elements;
-use super::generic_specialization::{
-    bind_pattern_types, infer_type, replace_binding_type, CallableTemplates,
-};
+use super::generic_specialization::{bind_pattern_types_with_templates, infer_type, CallableTemplates};
 use super::standard_abi::{iterator_element, list_element, set_element};
 use super::NativeIrResult;
 
@@ -29,6 +27,12 @@ const RANGE_CONTAINS: &str = "std.range.Range.contains";
 const RANGE_INCLUSIVE: &str = "std.range.Range.inclusive";
 const RANGE_TYPE: &str = "std.range.Range.Range";
 const MAX_COMPREHENSIONS_PER_MODULE: usize = 128;
+
+#[derive(Default)]
+struct Expansion {
+    count: usize,
+    helpers: Vec<CoreFunction>,
+}
 
 #[derive(Default)]
 struct Work {
@@ -51,10 +55,9 @@ pub(super) fn lower_list_comprehensions(
     core: &mut CoreModule,
     templates: &CallableTemplates,
 ) -> NativeIrResult<()> {
-    let mut count = 0usize;
+    let mut expansion = Expansion::default();
     let work =
         super::generic_specialization::binding_chains::prepare(core, templates, Work::observe);
-    let mut helpers = Vec::new();
     for (index, work) in work.into_iter().enumerate() {
         if !work.comprehension {
             if work.completed_effect {
@@ -81,31 +84,31 @@ pub(super) fn lower_list_comprehensions(
             if let Some(body) = clause.body.core_expr.as_mut() {
                 lower_expr(
                     body,
+                    None,
                     &core.module,
                     &owner,
                     templates,
                     &variables,
-                    &mut helpers,
-                    &mut count,
+                    &mut expansion,
                 )?;
                 fold_completed_effect_runs(body);
             }
         }
     }
-    core.functions.extend(helpers);
+    core.functions.extend(expansion.helpers);
     Ok(())
 }
 
 fn lower_expr(
     expr: &mut CoreExpr,
+    expected: Option<&CoreType>,
     module: &str,
     owner: &CoreFunction,
     templates: &CallableTemplates,
     variables: &HashMap<String, CoreType>,
-    helpers: &mut Vec<CoreFunction>,
-    count: &mut usize,
+    expansion: &mut Expansion,
 ) -> NativeIrResult<()> {
-    visit_children(expr, module, owner, templates, variables, helpers, count)?;
+    visit_children(expr, module, owner, templates, variables, expansion)?;
     let CoreExpr::ListComprehension {
         expr: yielded,
         generators,
@@ -115,14 +118,14 @@ fn lower_expr(
     else {
         return Ok(());
     };
-    if *count >= MAX_COMPREHENSIONS_PER_MODULE {
+    if expansion.count >= MAX_COMPREHENSIONS_PER_MODULE {
         return Err(format!(
             "error[native_ir.comprehension_budget]: module `{module}` exceeds {MAX_COMPREHENSIONS_PER_MODULE} comprehensions"
         )
         .into());
     }
-    let comprehension_id = *count;
-    *count += 1;
+    let comprehension_id = expansion.count;
+    expansion.count += 1;
     let completed_effect = lift.as_deref().is_some_and(super::standard_abi::effect);
     if lift.is_some() && !completed_effect {
         return Err(format!(
@@ -160,7 +163,7 @@ fn lower_expr(
                 source_type.contract_text()
             )
         })?;
-        bind_pattern_types(&generator.pattern, &element, &mut variables);
+        bind_pattern_types_with_templates(&generator.pattern, &element, &mut variables, templates, module);
         generator_types.push((kind, element));
     }
     let output_element = cast_type(yielded)
@@ -171,6 +174,14 @@ fn lower_expr(
             yielded.contract_text()
         )
     })?;
+    // Choose the element layout before creating the callback and collector.
+    // After suspension the comparison cannot reinterpret an already built
+    // list of exact variants as a list of the corresponding unions.
+    let output_element = expected
+        .and_then(list_element)
+        .filter(|target| super::structured_case::control_type_covers(target, &output_element))
+        .cloned()
+        .unwrap_or(output_element);
     let output_type = CoreType::List(Box::new(output_element));
     let output_type = if completed_effect {
         completed_effect_list_type(&CoreType::Apply {
@@ -253,7 +264,9 @@ fn lower_expr(
                     "$aot_comprehension_range_{}_{}_{}_{}",
                     owner.name, owner.arity, comprehension_id, index
                 );
-                helpers.push(build_range_helper(owner, range_helper.clone())?);
+                expansion
+                    .helpers
+                    .push(build_range_helper(owner, range_helper.clone())?);
                 let list_type = CoreType::List(Box::new(CoreType::Int));
                 iterator_expr(
                     CoreExpr::Call {
@@ -292,7 +305,7 @@ fn lower_expr(
             }),
             target_type: output_type.clone(),
         };
-        helpers.push(build_collector_helper(
+        expansion.helpers.push(build_collector_helper(
             owner,
             helper_name,
             element,
@@ -313,17 +326,49 @@ fn visit_children(
     owner: &CoreFunction,
     templates: &CallableTemplates,
     variables: &HashMap<String, CoreType>,
-    helpers: &mut Vec<CoreFunction>,
-    count: &mut usize,
+    expansion: &mut Expansion,
 ) -> NativeIrResult<()> {
     let mut visit = |child: &mut CoreExpr| {
-        lower_expr(child, module, owner, templates, variables, helpers, count)
+        lower_expr(child, None, module, owner, templates, variables, expansion)
     };
     match expr {
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
             for item in items {
                 visit(item)?;
             }
+        }
+        CoreExpr::BinaryOp {
+            operator,
+            left,
+            right,
+        } if matches!(operator.as_str(), "==" | "!=") => {
+            let context = |operand: &CoreExpr, other: &CoreExpr| {
+                if matches!(operand, CoreExpr::ListComprehension { lift: None, .. }) {
+                    infer_type(other, variables, templates, module)
+                } else {
+                    None
+                }
+            };
+            let lhs = context(left, right);
+            let rhs = context(right, left);
+            lower_expr(
+                left,
+                lhs.as_ref(),
+                module,
+                owner,
+                templates,
+                variables,
+                expansion,
+            )?;
+            lower_expr(
+                right,
+                rhs.as_ref(),
+                module,
+                owner,
+                templates,
+                variables,
+                expansion,
+            )?;
         }
         CoreExpr::ListCons { head, tail }
         | CoreExpr::Index {
@@ -371,16 +416,16 @@ fn visit_children(
                 .or(before);
                 lower_expr(
                     &mut binding.value,
+                    None,
                     module,
                     owner,
                     templates,
                     &locals,
-                    helpers,
-                    count,
+                    expansion,
                 )?;
-                replace_binding_type(&binding.pattern, ty.as_ref(), &mut locals);
+                bind_local_pattern(&binding.pattern, ty.as_ref(), &mut locals, templates, module);
             }
-            lower_expr(body, module, owner, templates, &locals, helpers, count)?;
+            lower_expr(body, None, module, owner, templates, &locals, expansion)?;
         }
         CoreExpr::Map(fields) => {
             for field in fields {
@@ -400,8 +445,19 @@ fn visit_children(
         }
         CoreExpr::FieldAccess { base, .. }
         | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
         | CoreExpr::UnaryOp { operand: base, .. } => visit(base)?,
+        CoreExpr::Cast {
+            expr: base,
+            target_type,
+        } => lower_expr(
+            base,
+            Some(target_type),
+            module,
+            owner,
+            templates,
+            variables,
+            expansion,
+        )?,
         CoreExpr::Lam {
             params,
             parameter_types,
@@ -409,13 +465,15 @@ fn visit_children(
         } => {
             let mut locals = variables.clone();
             for (index, pattern) in params.iter().enumerate() {
-                replace_binding_type(
+                bind_local_pattern(
                     pattern,
                     parameter_types.get(index).and_then(Option::as_ref),
                     &mut locals,
+                    templates,
+                    module,
                 );
             }
-            lower_expr(body, module, owner, templates, &locals, helpers, count)?;
+            lower_expr(body, None, module, owner, templates, &locals, expansion)?;
         }
         CoreExpr::ConstructorChain { args, record, .. } => {
             for arg in args {
@@ -451,18 +509,18 @@ fn visit_children(
             visit(scrutinee)?;
             for clause in clauses {
                 let mut locals = variables.clone();
-                replace_binding_type(&clause.pattern, ty.as_ref(), &mut locals);
+                bind_local_pattern(&clause.pattern, ty.as_ref(), &mut locals, templates, module);
                 if let Some(guard) = clause.guard.as_mut() {
-                    lower_expr(guard, module, owner, templates, &locals, helpers, count)?;
+                    lower_expr(guard, None, module, owner, templates, &locals, expansion)?;
                 }
                 lower_expr(
                     &mut clause.body,
+                    None,
                     module,
                     owner,
                     templates,
                     &locals,
-                    helpers,
-                    count,
+                    expansion,
                 )?;
             }
         }
@@ -498,6 +556,21 @@ fn visit_children(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
+}
+
+fn bind_local_pattern(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) {
+    for name in super::expression::free_variable_analysis::pattern_bound_names(pattern) {
+        variables.remove(&name);
+    }
+    if let Some(ty) = ty {
+        bind_pattern_types_with_templates(pattern, ty, variables, templates, module);
+    }
 }
 
 fn build_collector_helper(

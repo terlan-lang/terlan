@@ -819,6 +819,12 @@ fn indexed_aliases_preserve_ambiguity_imports_and_shadowing_after_reuse() {
     };
     assert_eq!(lookup("Value", &[], &[]), CoreType::Named("Value".into()));
     assert_eq!(lookup("Value", &["app.Second".into()], &[]), CoreType::Bool);
+    for imports in [["app.First", "app.Second"], ["app.Second", "app.First"]] {
+        assert_eq!(
+            lookup("Value", &imports.map(String::from), &[]),
+            CoreType::Named("Value".into())
+        );
+    }
     assert_eq!(lookup("First.Value", &[], &[]), CoreType::Int);
     assert_eq!(lookup("Wrapper", &[], &[]), CoreType::Int);
     assert_eq!(
@@ -826,4 +832,51 @@ fn indexed_aliases_preserve_ambiguity_imports_and_shadowing_after_reuse() {
         CoreType::Named("Value".into())
     );
     assert_eq!(lookup("Wrapper", &[], &[]), CoreType::Int);
+}
+
+#[test]
+fn only_aliases_with_a_path_back_to_themselves_are_recursive() {
+    let named = |name: &str| CoreType::Named(name.to_owned());
+    let mut entries = HashMap::new();
+    let mut insert = |module: &str, name: &str, body, params| {
+        entries.insert(
+            format!("{module}.{name}"),
+            Alias {
+                module: module.into(),
+                imports: vec![],
+                params,
+                body,
+                recursive: false,
+                resolved: Default::default(),
+                record_pattern_keys: None,
+            },
+        );
+    };
+    insert("left", "Node", named("right.Node"), vec![]);
+    insert(
+        "right",
+        "Node",
+        CoreType::List(Box::new(named("left.Node"))),
+        vec![],
+    );
+    insert("app", "SelfLoop", named("SelfLoop"), vec![]);
+    insert("app", "Shadow", named("Shadow"), vec!["Shadow".into()]);
+    insert("app", "Ambiguous", named("Node"), vec![]);
+    let mut previous = "left.Node".to_owned();
+    for i in 0..384 {
+        let name = format!("Via{i}");
+        insert("app", &name, named(&previous), vec![]);
+        previous = name;
+    }
+    let inventory = AliasInventory::new(entries);
+    let recursive = inventory
+        .entries
+        .iter()
+        .filter(|(_, alias)| alias.recursive)
+        .map(|(name, _)| name.as_str())
+        .collect::<HashSet<_>>();
+    assert_eq!(
+        recursive,
+        HashSet::from(["left.Node", "right.Node", "app.SelfLoop"])
+    );
 }

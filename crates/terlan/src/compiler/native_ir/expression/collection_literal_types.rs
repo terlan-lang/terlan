@@ -31,25 +31,38 @@ pub(in crate::compiler::native_ir) fn needs_contextual_type(expr: &CoreExpr) -> 
     )
 }
 
-pub(super) fn inferred_collection_literal_type(
-    expr: &CoreExpr,
-    mut infer: impl FnMut(&CoreExpr) -> Option<NativeType>,
-    mut infer_managed: impl FnMut(&CoreExpr) -> Option<CoreType>,
-) -> Option<CoreType> {
-    infer_collection(expr, &mut infer, &mut infer_managed)
+/// A fresh product can use checked boxes for its open slots. A cast of a
+/// variable, call or projection already has storage and cannot be relabeled.
+/// Check keys independent of evaluation order. The typed constructor checks
+/// every field against its destination before emitting the aggregate.
+pub(in crate::compiler::native_ir) fn open_literal(expr: &CoreExpr, expected: &CoreType) -> bool {
+    use super::super::dynamic_return::is_open_field;
+    match (expr, expected) {
+        (CoreExpr::List(_), CoreType::List(element)) => element.any_type(is_open_field),
+        (CoreExpr::Map(values), CoreType::Map(fields)) => {
+            values.len() == fields.len()
+                && expected.any_type(is_open_field)
+                && values.iter().all(|value| {
+                    value.required && fields.iter().any(|field| field.key == value.key)
+                })
+        }
+        _ => false,
+    }
 }
 
-fn infer_collection(
+/// Resolve managed layouts from the native witness already inferred for
+/// this element. A declaration-specific constructor still takes precedence.
+pub(super) fn inferred_collection_literal_type(
     expr: &CoreExpr,
+    constructors: Option<&super::NativeConstructorLayouts>,
     infer: &mut dyn FnMut(&CoreExpr) -> Option<NativeType>,
-    infer_managed: &mut dyn FnMut(&CoreExpr) -> Option<CoreType>,
 ) -> Option<CoreType> {
     let CoreExpr::List(items) = expr else {
         return None;
     };
     homogeneous_list_type(items, |item| {
         if matches!(item, CoreExpr::List(_)) {
-            return infer_collection(item, infer, infer_managed);
+            return inferred_collection_literal_type(item, constructors, infer);
         }
         infer(item).and_then(|ty| match ty {
             NativeType::Unit => Some(CoreType::unit()),
@@ -60,7 +73,12 @@ fn infer_collection(
             NativeType::StringRef => Some(CoreType::String),
             NativeType::BytesRef => Some(CoreType::Named("Bytes".into())),
             NativeType::BinaryRef => Some(CoreType::Named("BitString".into())),
-            NativeType::ManagedRef(_) => infer_managed(item),
+            NativeType::ManagedRef(_) => {
+                let layouts = constructors?;
+                super::constructor_result_core_type(item, layouts).or_else(|| {
+                    super::super::constructors::result_core_type_for_native(ty, layouts)
+                })
+            }
         })
     })
 }

@@ -123,13 +123,9 @@ impl CallableTemplates {
         // collapse to the same declaration.
         let mut identities = self
             .functions
-            .values()
-            .flatten()
-            .filter(|candidate| candidate.arity == arity)
+            .implementations(method, arity)
             .filter_map(|candidate| candidate.trait_method.as_ref())
-            .filter(|id| {
-                id.trait_name == owner && id.method == method && id.type_args.len() == args.len()
-            })
+            .filter(|id| id.trait_name == owner && id.type_args.len() == args.len())
             .filter(|id| {
                 args.iter().zip(&id.type_args).all(|(left, right)| {
                     unify(left, right, &[], &mut HashMap::new()).is_ok()

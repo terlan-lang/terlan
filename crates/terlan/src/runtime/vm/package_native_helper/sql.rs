@@ -174,9 +174,11 @@ fn decoded_term(value: VmPostgresDecodedValue) -> NativeBoundaryTerm {
             name: "None".to_string(),
             fields: Vec::new(),
         },
-        VmPostgresDecodedValue::String(value) | VmPostgresDecodedValue::Json(value) => {
-            NativeBoundaryTerm::Text(value)
-        }
+        VmPostgresDecodedValue::String(value) => NativeBoundaryTerm::Text(value),
+        VmPostgresDecodedValue::Json(value) => NativeBoundaryTerm::Record {
+            name: crate::terlan_native_boundary::term::SQL_JSON_CELL.into(),
+            fields: vec![("value".into(), NativeBoundaryTerm::Text(value))],
+        },
         VmPostgresDecodedValue::Int(value) => NativeBoundaryTerm::Int(value),
         VmPostgresDecodedValue::Bool(value) => NativeBoundaryTerm::Bool(value),
     }

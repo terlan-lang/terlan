@@ -130,13 +130,13 @@ pub(super) fn specialize_core(
     }
     if trace && cache.len() >= MAX_GENERIC_SPECIALIZATIONS {
         eprintln!(
-            "terlc native-aot: generic-specialization-budget.{}: bodies={} providers={} largest={}",
+            "terlc native-aot: generic-specialization-budget.{}: bodies={} templates={} largest={}",
             core.module,
             cache.len(),
-            cache.history.providers.len(),
+            cache.history.templates.len(),
             cache
                 .history
-                .providers
+                .templates
                 .values()
                 .max()
                 .copied()
@@ -200,7 +200,7 @@ impl Specializations {
     fn resume<'a>(history: GenericHistory, earlier: impl Iterator<Item = &'a str>) -> Self {
         // Preserve charges even if an intervening pass dropped a function.
         // Unknown pre-existing symbols are conservatively charged to every
-        // provider. Never infer ownership by parsing a generated symbol.
+        // template. Never infer ownership by parsing a generated symbol.
         let previous = history.parents.len()
             + earlier
                 .filter(|name| !history.parents.contains_key(*name))
@@ -234,21 +234,21 @@ impl Specializations {
         key: Key,
         budget: &mut SpecializationBudget,
     ) -> Result<String, String> {
-        // application_callable_templates qualifies each source declaration
-        // before any consumer can request a body. Independent providers
-        // share the application ceiling, but have separate local quotas.
-        let owner = key.0.rsplit_once('.').map_or(module, |(owner, _)| owner);
+        // A qualified declaration owns its instantiations across lowering passes.
+        // Independent methods of a single provider share only the application
+        // and chain limits, so reorganizing modules cannot exhaust a local quota.
+        let template = key.0.as_str();
         let unknown = self.len() - self.history.parents.len();
         let count = unknown
             + self
                 .history
-                .providers
-                .get(owner)
+                .templates
+                .get(template)
                 .copied()
                 .unwrap_or_default();
         if count >= MAX_GENERIC_SPECIALIZATIONS {
             return Err(format!(
-                "{}. Provider `{owner}` has {count} charges",
+                "{}. Template `{template}` has {count} charges",
                 self.limit_error(module, &key)
             ));
         }
@@ -260,7 +260,11 @@ impl Specializations {
         }
         budget.reserve(SpecializationKind::Generic, module, 1)?;
         let name = format!("$aot_generic_{}_{}", key.0, self.len());
-        *self.history.providers.entry(owner.to_owned()).or_default() += 1;
+        *self
+            .history
+            .templates
+            .entry(template.to_owned())
+            .or_default() += 1;
         self.history
             .parents
             .insert(name.clone(), self.caller.clone());
@@ -304,7 +308,7 @@ impl Specializations {
             types.push('…');
         }
         format!(
-            "error[native_ir.generic_budget]: module `{module}` exceeds {MAX_GENERIC_SPECIALIZATIONS} generic specializations per provider or chain. \
+            "error[native_ir.generic_budget]: module `{module}` exceeds {MAX_GENERIC_SPECIALIZATIONS} generic specializations per template or chain. \
              {} earlier bodies, {} distinct keys across {} templates. Largest counts [{}]. \
              Instantiation chain {}. Requested key [{}]. Prior keys for this template {prior_keys}",
             self.previous, self.entries.len(), counts.len(), largest, chain.join(" -> "), types.trim_end()
@@ -320,7 +324,9 @@ mod tests {
     fn generic_budget_reports_first_caller_across_nested_instantiations() {
         let mut budget = SpecializationBudget::default();
         let mut cache = Specializations {
-            previous: MAX_GENERIC_SPECIALIZATIONS - 2,
+            // Untracked bodies count against each template. The outer and
+            // inner calls can each consume their own final slot.
+            previous: MAX_GENERIC_SPECIALIZATIONS - 1,
             caller: "root".into(),
             ..Default::default()
         };
@@ -344,7 +350,8 @@ mod tests {
         let error = cache.admit("sample", key.clone(), &mut budget).unwrap_err();
         assert_eq!(cache.admit("sample", key, &mut budget).unwrap_err(), error);
         assert_eq!(budget.consumed(), 2);
-        assert_eq!(cache.len(), MAX_GENERIC_SPECIALIZATIONS);
+        assert_eq!(cache.len(), MAX_GENERIC_SPECIALIZATIONS + 1);
+        assert!(error.contains("Template `sample.inner` has 128 charges"));
         assert!(error.contains("2 distinct keys across 2 templates"));
         assert!(error.contains(&format!("root -> {outer} -> {inner} -> sample.inner")));
         assert!(error.contains("sample.inner=1, sample.outer=1"));

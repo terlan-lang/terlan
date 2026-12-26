@@ -1,6 +1,7 @@
 //! Infer literal argument types for const and conditional method parameters.
 
 use super::*;
+use crate::terlan_typeck::CoreMapTypeField;
 
 pub(in crate::compiler::native_ir::generic_specialization) fn const_method_widened_fields(
     template: &CoreFunction,

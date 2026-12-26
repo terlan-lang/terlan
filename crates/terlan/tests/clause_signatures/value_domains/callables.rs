@@ -42,6 +42,20 @@ fn matched_factories_preserve_value_domains() {
 fn repeated_callbacks_preserve_value_domains() {
     let source = format!("{FACTORY}twice[T](value: T, f: (T) -> T): T -> f(f(value)).\n");
     check(&[], &source, "let answer = twice(a, keep(selected))");
+    // Calls inside lambda bodies used to spend the expansion budget twice
+    // at every level. Eight calls must remain eight for every payload.
+    run_domains(
+        "import std.vm.{Bytes, BitString}.\nimport std.core.Option.Option.\nimport std.core.Result.Result.\n",
+        |i| {
+            let ty = super::caller_type(i);
+            let mut nested = "v7".to_string();
+            for depth in (0..8).rev() {
+                let input = if depth == 0 { "selected".to_string() } else {format!("v{}", depth-1)};
+                nested = format!("((v{depth}: {ty}) -> {nested})({input})");
+            }
+            format!("let selected = if {{flag -> a; _ -> b}};\n    let answer = {nested};\n    Domains.scalar{i}(answer) and answer == selected")
+        },
+    );
 }
 
 #[test]

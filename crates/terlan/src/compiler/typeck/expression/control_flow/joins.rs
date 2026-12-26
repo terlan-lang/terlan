@@ -9,22 +9,26 @@ pub(super) fn join(
     ctx: &ExprInferContext<'_>,
     errors: &mut Vec<String>,
 ) -> Type {
-    // Record a conversion only when the join has an actual open producer
-    // and another value-producing arm. An unknown by itself supplies no ABI.
-    let mixed = branches
-        .iter()
-        .any(|ty| matches!(ty, Type::Term | Type::Dynamic))
-        && branches.iter().any(|ty| match ty {
-            Type::Term | Type::Dynamic | Type::Never | Type::Placeholder => false,
-            // A declared parameter is an independent producer. Its concrete
-            // layout will be supplied by specialization.
-            Type::Var(id) => ctx.current_type_parameters.contains_key(id),
-            _ => true,
-        });
+    // Two open branches can specialize to different layouts, for example
+    // a projected field and its enclosing record. Keep the checked join
+    // whenever an open producer shares an exit with another value.
+    let mut has_open = false;
+    let mut has_value = false;
+    let needs_storage = branches.iter().any(|ty| {
+        match ty {
+            Type::Never | Type::Placeholder => return false,
+            Type::Var(id) if !ctx.current_type_parameters.contains_key(id) => return false,
+            Type::Term | Type::Dynamic => has_open = true,
+            _ => {}
+        }
+        let shared = has_value && has_open;
+        has_value = true;
+        shared
+    });
     let result = normalize_union(branches);
     let target = match result {
-        Type::Term if mixed => Some(crate::terlan_typeck::CoreType::Term),
-        Type::Dynamic if mixed => Some(crate::terlan_typeck::CoreType::Dynamic),
+        Type::Term if needs_storage => Some(crate::terlan_typeck::CoreType::Term),
+        Type::Dynamic if needs_storage => Some(crate::terlan_typeck::CoreType::Dynamic),
         _ => None,
     };
     crate::terlan_typeck::checked_receiver_calls::record_control(expr, target);

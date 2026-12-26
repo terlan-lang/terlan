@@ -58,7 +58,7 @@ pub(super) struct NativeConstructorLayout {
 }
 
 mod layouts;
-pub(super) use layouts::{LayoutMap, NativeConstructorLayouts};
+pub(super) use layouts::{ControlShape, LayoutMap, NativeConstructorLayouts};
 
 /// All consumers start with the same qualified layouts. Only a consumer
 /// admitting local records or short constructor names needs a private map.

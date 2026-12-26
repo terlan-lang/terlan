@@ -5,9 +5,7 @@ use std::collections::HashMap;
 use crate::compiler::native_ir::expression::contextual_literal;
 use crate::compiler::native_ir::standard_abi;
 use crate::support::js_binding_registry::{self, RecordFieldBound};
-use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreIntrinsicId, CoreMapTypeField, CoreTupleTypeElem, CoreType,
-};
+use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreIntrinsicId, CoreTupleTypeElem, CoreType};
 
 use super::generic_unification::contextual_union_argument;
 use super::{
@@ -119,20 +117,11 @@ pub(in crate::compiler::native_ir) fn infer_type(
             .map(|item| infer_type(item, variables, templates, module).map(CoreTupleTypeElem::Type))
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .map(|field| {
-                infer_type(&field.value, variables, templates, module).map(|value| {
-                    CoreMapTypeField {
-                        key: field.key.clone(),
-                        operator: ":".to_string(),
-                        readonly: false,
-                        value,
-                    }
-                })
+        CoreExpr::Map(fields) => {
+            super::super::aggregate_types::infer_record_literal(fields, |field| {
+                infer_type(field, variables, templates, module)
             })
-            .collect::<Option<Vec<_>>>()
-            .map(CoreType::Map),
+        }
         CoreExpr::RecordConstruct { name, fields } => {
             super::constructor_signatures::infer_record(name, fields, variables, templates, module)
         }
@@ -196,7 +185,8 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 })
                 .or_else(|| {
                     let receiver = infer_type(receiver, variables, templates, module)?;
-                    templates.receiver_result(method, arity, &receiver, module)
+                    let selected = templates.select_receiver(method, arity, &receiver, module)?;
+                    templates.receiver_result(selected, method, arity, &receiver, module)
                 })
         }
         CoreExpr::RemoteCall {
@@ -212,10 +202,10 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 args.len(),
             )
             .map(|(_, result)| result)
-            .or_else(|| templates.receiver_result(function, args.len(), &receiver, module))
             .or_else(|| {
-                let callable = templates.receiver_callable(function, args.len(), &receiver, module)?;
-                infer_call_type(&callable, args, type_args, variables, templates, module)
+                let selected = templates.select_receiver(function, args.len(), &receiver, module)?;
+                templates.receiver_result(selected, function, args.len(), &receiver, module)
+                    .or_else(|| infer_call_type(&selected.qualified_name(), args, type_args, variables, templates, module))
             })
         }
         CoreExpr::UnaryOp { operator, .. } if matches!(operator.as_str(), "not" | "!") => {
@@ -273,38 +263,31 @@ pub(in crate::compiler::native_ir) fn infer_type(
             let ty = infer_type(callee, variables, templates, module)?;
             standard_abi::invocation_result(&ty, args.len())
         }
-        CoreExpr::Call { function, args, .. } if variables.contains_key(function) => {
-            standard_abi::invocation_result(variables.get(function)?, args.len())
-        }
         CoreExpr::Call {
             function,
             args,
             type_args,
-        } if function == "IndexGet.get_at" && args.len() == 2 => {
-            let ty = infer_type(&args[0], variables, templates, module)?;
-            super::super::collections::projection_type(&ty, &args[1])
-                .cloned()
-                .or_else(|| {
-                    infer_call_type(function, args, type_args, variables, templates, module)
-                })
-        }
-        CoreExpr::Call { function, args, .. }
-            if function.rsplit('.').next() == Some("unwrap") && args.len() == 1 =>
-        {
-            match infer_type(&args[0], variables, templates, module)? {
-                CoreType::Apply { constructor, args }
-                    if standard_abi::message(&constructor) && args.len() == 1 =>
-                {
-                    args.into_iter().next()
-                }
-                _ => None,
+        } => {
+            if let Some(local) = variables.get(function) {
+                return standard_abi::invocation_result(local, args.len());
             }
+            if function == "IndexGet.get_at" && args.len() == 2 {
+                let ty = infer_type(&args[0], variables, templates, module)?;
+                if let Some(result) = super::super::collections::projection_type(&ty, &args[1]) {
+                    return Some(result.clone());
+                }
+            } else if function.rsplit('.').next() == Some("unwrap") && args.len() == 1 {
+                return match infer_type(&args[0], variables, templates, module)? {
+                    CoreType::Apply { constructor, args }
+                        if standard_abi::message(&constructor) && args.len() == 1 =>
+                    {
+                        args.into_iter().next()
+                    }
+                    _ => None,
+                };
+            }
+            infer_call_type(function, args, type_args, variables, templates, module)
         }
-        CoreExpr::Call {
-            type_args,
-            function,
-            args,
-        } => infer_call_type(function, args, type_args, variables, templates, module),
         _ => None,
     }
 }
@@ -358,14 +341,7 @@ fn infer_call_type(
             args.len(),
         ));
         if bound.is_none() && fallback.is_empty() {
-            let suffix = format!(".{method}");
-            fallback.extend(
-                templates
-                    .functions
-                    .iter()
-                    .filter(|((name, arity), _)| *arity == args.len() && name.ends_with(&suffix))
-                    .flat_map(|(_, candidates)| candidates),
-            );
+            fallback.extend(templates.functions.suffix(method, args.len()).flatten());
         }
     }
     // Inference only reads signatures. Borrow candidates so a fallback
@@ -486,7 +462,7 @@ pub(super) fn scalar_cast_target(
     module: &str,
 ) -> Option<CoreType> {
     let payload = infer_generic_argument_type(expr, &[], variables, templates, module)?;
-    templates.scalar_application(target, &payload, module)
+    templates.open_application(target, &payload, module)
 }
 
 fn infer_generic_argument_type(
@@ -724,6 +700,9 @@ fn infer_prepared_argument_types(
                 && conditional_field
                 && matches!(&contextual_expected, CoreType::Named(name)
                     if matches!(name.as_str(), "std.js.Unknown" | "std.js.Unknown.Unknown"));
+            let generic_context = std::cell::LazyCell::new(|| {
+                contains_generic_parameter(&contextual_expected, &template.generic_params)
+            });
             let inferred = conditional_unknown
                 .then(|| contextual_expected.clone())
                 .or_else(|| concrete[index].clone())
@@ -759,11 +738,8 @@ fn infer_prepared_argument_types(
                         // A source annotation supplies a domain, not the
                         // runtime storage of an open field in the literal.
                         && !contextual_expected.any_type(|ty| matches!(ty, CoreType::Term | CoreType::Dynamic))
-                        && !contains_generic_parameter(
-                            &contextual_expected,
-                            &template.generic_params,
-                        ))
-                    .then_some(contextual_expected.clone())
+                        && !*generic_context)
+                    .then(|| contextual_expected.clone())
                 })
                 .or_else(|| {
                     observed[index].clone().unwrap_or_else(|| {
@@ -777,15 +753,12 @@ fn infer_prepared_argument_types(
                     })
                     .filter(|inferred| {
                         !super::contains_implicit_generic_type(inferred)
-                            || super::contains_generic_parameter(
-                                &contextual_expected,
-                                &template.generic_params,
-                            )
+                            || *generic_context
                     })
                 })
                 .or_else(|| {
-                    (!contains_generic_parameter(&contextual_expected, &template.generic_params))
-                        .then_some(contextual_expected.clone())
+                    (!*generic_context)
+                        .then(|| contextual_expected.clone())
                 });
             let Some(inferred) = inferred else {
                 deferred.push(index);
@@ -803,24 +776,14 @@ fn infer_prepared_argument_types(
             let inferred =
                 contextual_union_argument(contextual_expected, inferred, &template.generic_params);
             let inferred = with_receiver(index, inferred);
-            let mut refined = substitution.clone();
-            let direct = unify(expected, &inferred, &template.generic_params, &mut refined);
-            let incomplete = template.generic_params.iter().any(|parameter| {
-                contains_generic_parameter(expected, std::slice::from_ref(parameter))
-                    && !refined.contains_key(parameter)
-            });
-            let result = if direct.is_err() || incomplete {
-                // Checked generic values can reach native specialization in
-                // their transparent storage form. Unify that storage against
-                // the declaration's equally expanded shape so nominal type
-                // parameters remain available to a receiver result.
-                refined = substitution.clone();
-                let expanded = templates.pattern_type(expected, module);
-                unify(&expanded, &inferred, &template.generic_params, &mut refined)
-            } else {
-                direct
-            };
-            result.map_err(|error| {
+            substitution = super::templates::unify_with_storage(
+                expected,
+                &inferred,
+                &template.generic_params,
+                &substitution,
+                || templates.pattern_type(expected, module),
+            )
+            .map_err(|error| {
                 format!(
                     "{error}; while specializing argument {} of `{}/{}` from `{}`",
                     index + 1,
@@ -829,7 +792,6 @@ fn infer_prepared_argument_types(
                     argument.contract_text()
                 )
             })?;
-            substitution = refined;
             concrete[index] = Some(inferred);
             if index == 0
                 && template.generic_bounds.iter().any(|bound| {

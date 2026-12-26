@@ -126,12 +126,12 @@ pub(super) fn lower(
     let Some(boxed) = BoxedUnion::resolve(target) else {
         return Ok(None);
     };
-    // A nested list literal may already carry its inferred, narrower
-    // element type. Rebuild only literals with a unique list alternative,
-    // leaving non-literal casts and other union members intact.
+    // A nested collection literal can carry a narrower, provisional type.
+    // Rebuild it only for a unique alternative of the same collection kind.
     let mut value = value;
     while let CoreExpr::Cast { expr, target_type } = value {
-        if super::collection_intrinsic_specialization::list_element(target_type).is_none()
+        if !super::collection_values::collection_literal_matches(expr, target_type)
+            || target_type.contains_deferred()
             || super::collection_values::transparent_collection_variant(target, expr).is_none()
         {
             break;

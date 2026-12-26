@@ -73,7 +73,11 @@ impl VmPostgresDispatcher {
         if matches!(pending.projection, super::postgres::Projection::Typed) {
             return Ok(Some((
                 pending.owner,
-                super::postgres::typed_reply(completion.reply),
+                super::postgres::typed_reply(
+                    pending.owner.as_u64(),
+                    &mut helpers.direct_std_resources,
+                    completion.reply,
+                )?,
             )));
         }
         let reply = helpers

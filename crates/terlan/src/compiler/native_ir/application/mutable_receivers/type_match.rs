@@ -11,13 +11,11 @@ pub(in crate::compiler::native_ir::application) fn receiver_types_match(
     if expected == actual {
         return true;
     }
-    // A tagged scalar is evidence of exactly one checked open domain.
+    // A storage witness identifies exactly one checked open domain.
     // Compare each leaf separately so qualification of sibling nominal
     // arguments still follows the ordinary receiver identity rules.
     if matches!(expected, CoreType::Dynamic | CoreType::Term) {
-        return crate::compiler::native_ir::dynamic_return::matches_scalar_storage(
-            expected, actual,
-        );
+        return crate::compiler::native_ir::dynamic_return::matches_open_storage(expected, actual);
     }
     if let (
         CoreType::Apply {

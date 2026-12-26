@@ -11,9 +11,10 @@ use crate::terlan_typeck::{
 };
 
 use super::super::super::generic_specialization::{
-    contains_generic_parameter, declared_record_field_type, declared_value_type, indexed_union,
-    infer_record_application, projection_field, projection_type, record_index_key_with,
-    record_key_literal, refine_record_field_bound, substitute, unify,
+    contains_generic_parameter, contains_unbound_parameter, declared_record_field_type,
+    declared_value_type, indexed_union, infer_record_application, projection_field,
+    projection_type, record_index_key_with, record_key_literal, refine_record_field_bound,
+    substitute, unify,
 };
 use super::{
     callable_identity, fixed_key_target, projected_key_target, receiver_target, NominalTypes,
@@ -781,10 +782,7 @@ fn specialized_call_result(
     // A callee binder is not a nominal type in the caller. If this
     // partial inference cannot close the result, let specialization bind
     // the remaining parameters before resolving downstream receivers.
-    if target.generic_params.iter().any(|name| {
-        !substitution.contains_key(name)
-            && contains_generic_parameter(result, std::slice::from_ref(name))
-    }) {
+    if contains_unbound_parameter(result, &target.generic_params, &substitution) {
         return None;
     }
     Some(substitute(result, &target.generic_params, &substitution))

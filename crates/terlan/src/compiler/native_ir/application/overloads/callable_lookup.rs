@@ -3,7 +3,7 @@ use super::*;
 use crate::compiler::native_ir::generic_specialization::{self, CallableTemplates};
 use std::rc::Rc;
 
-struct BoundSignature {
+pub(super) struct BoundSignature {
     templates: Rc<CallableTemplates>,
     name: String,
     bounds: Vec<CoreType>,
@@ -13,7 +13,7 @@ pub(super) struct CallableSignature {
     pub(super) parameters: Vec<CoreType>,
     pub(super) result: CoreType,
     pub(super) generic_params: Vec<String>,
-    bound: Option<BoundSignature>,
+    pub(super) bound: Option<BoundSignature>,
 }
 
 pub(super) type CallableSignatures = HashMap<OverloadKey, CallableSignature>;
@@ -147,6 +147,22 @@ pub(super) fn specialize_callable_result(
                 && contains_generic_parameter(result, binder)
         }) {
             continue;
+        }
+        // Infer chained calls with the same alias expansion used for overload selection.
+        // A named receiver may itself denote a specialized generic alias.
+        let expanded = selection::expose_applied_alias(parameter, argument, aliases, 0);
+        let argument = expanded.as_ref().unwrap_or(argument);
+        // A receiver can already bind T to a named union. A later argument
+        // such as an atom literal checks membership without narrowing T or
+        // discarding the other receiver bindings needed by the next call.
+        if let CoreType::Named(name) = parameter {
+            if let Some(bound @ (CoreType::Named(_) | CoreType::Apply { .. })) =
+                substitution.get(name)
+            {
+                if type_match_score(bound, argument, aliases).is_some() {
+                    continue;
+                }
+            }
         }
         if type_scoring::infer_argument(
             parameter,
@@ -370,14 +386,22 @@ pub(super) fn resolve_call_result(
     {
         return Ok(signature.bound_result(types, aliases));
     }
-    Ok(Some(specialize_callable_result(
+    let result = specialize_callable_result(
         &signature.parameters,
         &signature.result,
         &signature.generic_params,
         type_args,
         types,
         aliases,
-    )))
+    );
+    // A missing receiver (for example a trait-provided calculation in a
+    // let binding) can leave a bare return parameter unresolved. It belongs
+    // to the callee, not to the caller's nominal types. Let the other
+    // arguments select a unique overload, or report ambiguity as usual.
+    if matches!(&result, CoreType::Named(name) if signature.generic_params.contains(name)) {
+        return Ok(None);
+    }
+    Ok(Some(result))
 }
 
 /// Collapses only a repeated default nominal segment in a qualified callable

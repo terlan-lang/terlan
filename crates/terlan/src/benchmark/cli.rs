@@ -3,9 +3,8 @@ use super::*;
 pub(super) const POSTGRES_COMMAND: &str = "native-boundary-postgres-baseline";
 pub(super) const VM_COMMAND: &str = "vm-performance-baseline";
 pub(super) const DEFAULT_OUTPUT: &str =
-    "../benchmarks/results/native-boundary-postgres-baseline.latest.json";
-pub(super) const DEFAULT_VM_OUTPUT: &str =
-    "../benchmarks/results/vm-performance-baseline.latest.json";
+    "target/quality/native-boundary-postgres-baseline.latest.json";
+pub(super) const DEFAULT_VM_OUTPUT: &str = "target/quality/vm-performance-baseline.latest.json";
 pub(super) const DEFAULT_ITERATIONS: usize = 100;
 pub(super) const DEFAULT_VM_ITERATIONS: usize = 3;
 pub(super) const DEFAULT_CONCURRENCY: usize = 8;
@@ -215,7 +214,7 @@ impl BenchmarkOptions {
     /// Reads benchmark options from the process environment.
     ///
     /// Inputs:
-    /// - Environment variables documented in `../benchmarks/README.md`.
+    /// - Optional database URL, output path, iteration count and concurrency.
     ///
     /// Output:
     /// - Complete benchmark options with conservative defaults.

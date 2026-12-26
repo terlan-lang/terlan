@@ -1,4 +1,6 @@
 import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.{Result, String, Unit}.
 
 /**
  * Terlan VM byte buffer contract.
@@ -48,6 +50,91 @@ pub from_utf8(text: String): Bytes ->
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
 from_utf8_native(text: String): Bytes.
+
+/**
+ * The input contains a byte sequence that cannot form a UTF-8 scalar.
+ */
+pub type InvalidUtf8.
+
+/**
+ * The input ended partway through a UTF-8 scalar.
+ */
+pub type TruncatedUtf8.
+
+/**
+ * Strict decoding distinguishes malformed data from an incomplete final scalar.
+ */
+pub type Utf8Error = InvalidUtf8 | TruncatedUtf8.
+
+/**
+ * Keeps at most three bytes of an unfinished scalar between chunks.
+ * Use a separate decoder for each stream.
+ */
+pub opaque type Utf8Decoder = Bytes.
+
+@pure
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+utf8_prefix(bytes: Bytes): {String, Bool}.
+
+/**
+ * Decodes the entire buffer, preserving NULs and line endings.
+ * Returns an error instead of inserting replacement characters.
+ */
+@pure
+@target.vm {process_mailbox: true}
+pub (bytes: Bytes) to_utf8(): Result[String, Utf8Error] ->
+    let {text, valid} = utf8_prefix(bytes);
+    if {
+        not valid -> Err(InvalidUtf8);
+        text.byte_size() != bytes.length() -> Err(TruncatedUtf8);
+        _ -> Ok(text)
+    }.
+
+/**
+ * Starts a strict UTF-8 stream with no pending bytes.
+ */
+@pure
+@target.vm {process_mailbox: true}
+pub utf8_decoder(): Utf8Decoder ->
+    Utf8Decoder(from_list([])).
+
+/**
+ * Returns all complete text and the decoder for the next chunk.
+ * An empty input leaves a pending scalar intact. Call finish at EOF.
+ */
+@pure
+@target.vm {process_mailbox: true}
+pub (decoder: Utf8Decoder) feed(chunk: Bytes): Result[{String, Utf8Decoder}, Utf8Error] ->
+    let pending = pending_bytes(decoder);
+    let bytes =
+        if {
+            pending.length() == 0 -> chunk;
+            _ -> pending.concat(chunk)
+        };
+    let {text, valid} = utf8_prefix(bytes);
+    let used = text.byte_size();
+    if {
+        not valid -> Err(InvalidUtf8);
+        used == bytes.length() -> Ok({text, utf8_decoder()});
+        _ -> Ok({text, Utf8Decoder(bytes.slice(used, bytes.length() - used))})
+    }.
+
+/**
+ * Checks the final chunk ended at a scalar boundary.
+ */
+@pure
+@target.vm {process_mailbox: true}
+pub (decoder: Utf8Decoder) finish(): Result[Unit, Utf8Error] ->
+    if {
+        pending_bytes(decoder).length() == 0 -> Ok(Unit);
+        _ -> Err(TruncatedUtf8)
+    }.
+
+@pure
+@target.vm {process_mailbox: true}
+pending_bytes(decoder: Utf8Decoder): Bytes ->
+    decoder.
 
 /**
  * Builds a byte buffer from unsigned octets.

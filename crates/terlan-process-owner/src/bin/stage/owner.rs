@@ -1,17 +1,14 @@
 //! The supervisor stays single-threaded and has no unrelated children.
 
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
-use rustix::io::Errno;
-use rustix::process::{
-    kill_process, pidfd_open, set_child_subreaper, setsid, wait, Pid, PidfdFlags, Signal,
-    WaitOptions,
-};
+use rustix::process::{pidfd_open, setsid, PidfdFlags};
 use std::fs;
 use std::io::{self, Write};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+use terlan_process_owner::Subreaper;
 
 #[path = "publication.rs"]
 mod publication;
@@ -26,41 +23,6 @@ fn cancelled(caller: &OwnedFd, delay: Duration) -> io::Result<bool> {
     ];
     let timeout = Timespec::try_from(delay).map_err(io::Error::other)?;
     Ok(poll(&mut fds, Some(&timeout))? != 0)
-}
-
-/// A child stays ours until this thread waits for it. Kill only direct
-/// children, then repeat as the kernel reparents the next generation to us.
-/// A process-group scan would miss workers that called setsid().
-fn drain() -> io::Result<bool> {
-    let mut strays = false;
-    loop {
-        match wait(WaitOptions::NOHANG) {
-            Err(Errno::CHILD) => return Ok(strays),
-            Err(Errno::INTR) => continue,
-            Err(error) => return Err(error.into()),
-            Ok(Some(_)) => {
-                strays = true;
-                continue;
-            }
-            Ok(None) => strays = true,
-        }
-        for id in fs::read_to_string("/proc/thread-self/children")?.split_whitespace() {
-            let pid = parse_pid(id)?;
-            match kill_process(pid, Signal::KILL) {
-                Ok(()) | Err(Errno::SRCH) => (),
-                Err(error) => return Err(error.into()),
-            }
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-}
-
-fn parse_pid(text: &str) -> io::Result<Pid> {
-    text.parse::<i32>()
-        .ok()
-        .filter(|id| *id > 0)
-        .and_then(Pid::from_raw)
-        .ok_or_else(|| io::Error::other("invalid process identity"))
 }
 
 fn monitor(child: &mut Child, caller: &OwnedFd, interval: Duration) -> io::Result<u8> {
@@ -94,9 +56,15 @@ pub(super) fn run() -> io::Result<u8> {
         ));
     };
     setsid()?;
-    set_child_subreaper(Some(Pid::INIT))?;
-    fs::read_to_string("/proc/thread-self/children")?;
-    let caller = pidfd_open(parse_pid(&parent.to_string_lossy())?, PidfdFlags::empty())?;
+    let owner = Subreaper::establish()?;
+    let parent = parent
+        .to_string_lossy()
+        .parse::<i32>()
+        .ok()
+        .filter(|id| *id > 0)
+        .and_then(rustix::process::Pid::from_raw)
+        .ok_or_else(|| io::Error::other("invalid stage caller"))?;
+    let caller = pidfd_open(parent, PidfdFlags::empty())?;
     let interval = heartbeat
         .to_string_lossy()
         .parse::<u64>()
@@ -119,7 +87,7 @@ pub(super) fn run() -> io::Result<u8> {
         .stdin(Stdio::null())
         .spawn()?;
     let status = monitor(&mut child, &caller, Duration::from_secs(interval));
-    let strays = drain()?;
+    let strays = owner.drain()?;
     let code = status?;
     if code != 0 {
         return Ok(code);

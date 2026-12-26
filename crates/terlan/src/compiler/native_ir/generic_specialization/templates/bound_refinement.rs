@@ -130,10 +130,10 @@ impl CallableTemplates {
                     .then(|| known(&trial));
                 // Explicit source arguments may describe open payloads.
                 // Keep their binders visible when a concrete implementation
-                // supplies checked storage, so unification can refine the
+                // supplies scalar or shared field storage. Refine the
                 // output as well as the receiver.
                 let required = if instantiated
-                    .any_type(crate::compiler::native_ir::dynamic_return::is_scalar_storage)
+                    .any_type(crate::compiler::native_ir::dynamic_return::is_open_storage)
                 {
                     bound
                 } else {

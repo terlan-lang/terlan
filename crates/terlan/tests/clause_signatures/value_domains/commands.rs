@@ -87,6 +87,26 @@ fn branch_commands_preserve_the_other_result_and_previous_lists() {
     });
 }
 
+#[test]
+fn nested_case_commands_preserve_separate_owners_and_the_checked_result() {
+    super::run_domains("", |i| {
+        format!(
+            r#"let left = [a];
+    let right = [b];
+    let prior_left = left;
+    let prior_right = right;
+    let result = case flag {{
+        true -> if {{ flag -> let _added = right.push(a); a; _ -> b }};
+        false -> let _added = left.push(b); b
+    }};
+    Domains.items{i}(left) and Domains.items{i}(right) and Domains.scalar{i}(result)
+        and left == (if {{flag -> [a]; _ -> [a,b]}})
+        and right == (if {{flag -> [b,a]; _ -> [b]}})
+        and prior_left == [a] and prior_right == [b] and result == (if {{flag -> a; _ -> b}})"#
+        )
+    });
+}
+
 const INDEX: &str = r#"import std.collections.Index.{IndexGet, IndexSet}.
 pub struct Slot[V] { item: V }.
 pub impl IndexGet[Int, V] for Slot[V] {

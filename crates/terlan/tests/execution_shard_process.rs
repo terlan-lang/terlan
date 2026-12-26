@@ -789,3 +789,7 @@ Unit.
 #[cfg(target_os = "linux")]
 #[path = "execution_shard_process/output_test.rs"]
 mod output_test;
+
+#[cfg(target_os = "linux")]
+#[path = "execution_shard_process/command_timeout_test.rs"]
+mod command_timeout_test;

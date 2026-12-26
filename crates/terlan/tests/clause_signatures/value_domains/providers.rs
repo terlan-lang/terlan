@@ -76,6 +76,9 @@ fn same_named_records_keep_distinct_owners_across_selected_imports() {
             r#"module provider.{name}.
 pub struct Envelope[T] {{ value: T }}.
 pub pack[T](value: T): Envelope[T] -> Envelope {{value: value}}.
+pub relay[T](value: T): Envelope[T] -> pack(value).
+pub shared[T](value: T): Envelope[T] -> relay(value).
+pub sibling[T](value: T): Envelope[T] -> relay(value).
 pub choose[T](value: Envelope[T]): Bool -> {answer}.
 "#
         )
@@ -83,7 +86,7 @@ pub choose[T](value: Envelope[T]): Bool -> {answer}.
     run_with_modules(
         &[("First", &provider("First",true)), ("Second", &provider("Second",false))],
         "import provider.{First, Second}.\nimport provider.First.{choose}.\nimport provider.Second.{choose}.\n",
-        |_| "let input = if { flag -> a; _ -> b };\n    choose(First.pack(input)) and not choose(Second.pack(input))".into(),
+        |_| "let input = if { flag -> a; _ -> b };\n    choose(First.pack(input)) and not choose(Second.pack(input))\n        and choose(First.shared(input)) and not choose(Second.sibling(input))\n        and First.sibling(input).value == input and Second.shared(input).value == input".into(),
     );
 }
 
@@ -405,7 +408,55 @@ pub delayed[T](x: T): Dynamic ->
         and Open.direct(chosen) == chosen
         and Open.relay(chosen, identity) == chosen
         and Open.project(chosen) == chosen
-        and Open.delayed(chosen) == chosen"#
+        and Open.delayed(chosen) == chosen
+        and forwarded{i}(flag) == chosen.
+forwarded{i}(flag: Bool): Dynamic ->
+    if {{flag -> first{i}(); _ -> second{i}()}}.
+first{i}(): Dynamic -> Domains.left{i}().
+second{i}(): Dynamic -> last{i}().
+last{i}(): Dynamic -> Domains.right{i}()"#
+            )
+        },
+    );
+}
+
+#[test]
+fn overloaded_declarations_keep_their_owner_and_arity_in_either_order() {
+    let family = |module: &str, reverse: bool| {
+        let mut text = format!(
+            r#"module provider.{module}.
+pub struct First[T] {{value: T}}.
+pub struct Middle[T] {{value: T}}.
+pub struct Last[T] {{value: T}}.
+pub first[T](v: T): First[T] -> First {{value: v}}.
+pub middle[T](v: T): Middle[T] -> Middle {{value: v}}.
+pub last[T](v: T): Last[T] -> Last {{value: v}}.
+pub pick(key: String, ok: Bool): Bool -> key == "key" and ok.
+"#
+        );
+        let mut rows = [
+            "pub pick[T](x: First[T]): T -> x.value.\n",
+            "pub pick[T](x: Middle[T]): T -> x.value.\n",
+            "pub pick[T](x: Last[T]): T -> x.value.\n",
+        ];
+        if reverse {
+            rows.reverse();
+        }
+        text.push_str(&rows.concat());
+        text
+    };
+    let normal = family("Normal", false);
+    let reversed = family("Reversed", true);
+    run_with_modules(
+        &[("Normal", &normal), ("Reversed", &reversed)],
+        "import provider.{Normal, Reversed}.\n",
+        |i| {
+            format!(
+                r#"let input = if {{flag -> a; _ -> b}};
+    let first = Normal.pick(Normal.first(input));
+    let middle = Reversed.pick(Reversed.middle(first));
+    let result = Normal.pick(Normal.last(middle));
+    Reversed.pick("key", Domains.scalar{i}(result) and result == input)"#
             )
         },
     );

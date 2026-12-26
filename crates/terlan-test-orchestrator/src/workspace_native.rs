@@ -19,7 +19,7 @@ struct ExpectedOwner {
 
 // The two compiler CLI targets use separate temporary projects and child
 // processes. Library and support tests may mutate process-wide state.
-const MAX_CLI_THREADS: usize = 3;
+const MAX_CLI_THREADS: usize = 6;
 
 fn cli_threads(environment: &ExecutionEnvironment, threads: usize, available: usize) -> usize {
     if environment.value("TERLAN_TEST_THREADS").is_some() || threads != 1 {
@@ -32,7 +32,10 @@ fn cli_threads(environment: &ExecutionEnvironment, threads: usize, available: us
             _ => return threads,
         },
     };
-    (available / jobs).clamp(1, MAX_CLI_THREADS)
+    // Keep small hosts at their existing limit. Larger hosts can run
+    // more isolated CLI projects with headroom for compiler workers.
+    let slots = available / jobs;
+    slots.clamp(1, 3).max((slots / 2).min(MAX_CLI_THREADS))
 }
 
 /// Use the same target identity and bounds at launch, closeout and replay.

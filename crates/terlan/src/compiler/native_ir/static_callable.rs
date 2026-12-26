@@ -9,7 +9,6 @@ use super::expression::free_variables;
 #[path = "static_callable/preflight.rs"]
 mod preflight;
 mod renaming;
-use preflight::reject_deep_immediate_callable_chain;
 use renaming::bind_static_pattern;
 pub(super) use renaming::{
     protect_suspending_scopes, rename_free_variables, resolve_named_values, resolve_open_aliases,
@@ -83,7 +82,7 @@ struct StaticCallableNormalizer<'a> {
 pub(super) fn normalize_static_callables(expr: &CoreExpr) -> Result<CoreExpr, String> {
     let mut budget = super::specialization_budget::SpecializationBudget::default();
     let mut output = expr.clone();
-    normalize_expression(&mut output, "<expression>", &mut budget, None, 0)?;
+    normalize_expression(&mut output, "<expression>", &mut budget, false, 0)?;
     Ok(output)
 }
 
@@ -106,11 +105,10 @@ impl LocalExpansions {
                 let Some(expr) = clause.body.core_expr.as_mut() else {
                     continue;
                 };
-                let names = preflight::invoked_lambdas(expr);
-                if names.is_empty() {
+                let used = normalize_expression(expr, &core.module, budget, true, 0)?;
+                if used == 0 {
                     continue;
                 }
-                let used = normalize_expression(expr, &core.module, budget, Some(names), 0)?;
                 if let Some(source) = &function.source {
                     self.counts.insert(
                         (
@@ -151,7 +149,7 @@ impl LocalExpansions {
                     })
                     .copied()
                     .unwrap_or_default();
-                normalize_expression(expr, &core.module, budget, None, used)?;
+                normalize_expression(expr, &core.module, budget, false, used)?;
             }
         }
         Ok(())
@@ -162,12 +160,15 @@ fn normalize_expression(
     expr: &mut CoreExpr,
     module: &str,
     budget: &mut super::specialization_budget::SpecializationBudget,
-    early: Option<HashSet<String>>,
+    before_specialization: bool,
     expansions: usize,
 ) -> Result<usize, String> {
+    let early = preflight::inspect(expr, before_specialization)?;
+    if before_specialization && early.is_none() {
+        return Ok(expansions);
+    }
     let coverage = super::lowering_coverage::expression_coverage(expr);
     debug_assert!(!coverage.node.is_empty());
-    reject_deep_immediate_callable_chain(expr)?;
     let mut normalizer = StaticCallableNormalizer {
         early,
         capture_ordinal: 0,
@@ -220,23 +221,24 @@ impl StaticCallableNormalizer<'_> {
                 })
             }
             CoreExpr::Map(fields) => Ok(CoreExpr::Map(self.rewrite_map_fields(fields, callables)?)),
-            CoreExpr::Call { function, args, .. } if callables.contains_key(function) => {
-                self.reserve_static_expansion()?;
-                self.rewrite_function_call(&CoreExpr::Var(function.clone()), args, callables)
-            }
             CoreExpr::Call {
                 function,
                 args,
                 type_args,
-            } => Ok(CoreExpr::Call {
-                type_args: if self.early.is_some() {
-                    type_args.clone()
-                } else {
-                    Vec::new()
-                },
-                function: function.clone(),
-                args: self.rewrite_many(args, callables)?,
-            }),
+            } => {
+                if let Some(callable) = callables.get(function) {
+                    return self.rewrite_function_call(callable.clone(), args, callables);
+                }
+                Ok(CoreExpr::Call {
+                    type_args: if self.early.is_some() {
+                        type_args.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    function: function.clone(),
+                    args: self.rewrite_many(args, callables)?,
+                })
+            }
             CoreExpr::RemoteCall {
                 module,
                 function,
@@ -369,17 +371,20 @@ impl StaticCallableNormalizer<'_> {
                 })
             }
             CoreExpr::FunctionCall { callee, args } => {
-                if (self.early.is_none() || matches!(callee.as_ref(), CoreExpr::Var(_)))
-                    && self.static_callable(callee, callables)?.is_some()
+                // Resolving a lambda normalizes its body and spends the
+                // expansion budget. Pass that result through exactly once.
+                if self.early.is_none()
+                    || matches!(callee.as_ref(), CoreExpr::Var(_))
+                    || preflight::simple_lambda(callee)
                 {
-                    self.reserve_static_expansion()?;
-                    self.rewrite_function_call(callee, args, callables)
-                } else {
-                    Ok(CoreExpr::FunctionCall {
-                        callee: Box::new(self.rewrite(callee, callables)?),
-                        args: self.rewrite_many(args, callables)?,
-                    })
+                    if let Some(callable) = self.static_callable(callee, callables)? {
+                        return self.rewrite_function_call(callable, args, callables);
+                    }
                 }
+                Ok(CoreExpr::FunctionCall {
+                    callee: Box::new(self.rewrite(callee, callables)?),
+                    args: self.rewrite_many(args, callables)?,
+                })
             }
             CoreExpr::Cast { expr, target_type } => Ok(CoreExpr::Cast {
                 expr: Box::new(self.rewrite(expr, callables)?),
@@ -420,13 +425,16 @@ impl StaticCallableNormalizer<'_> {
             // A direct argument or field initializer keeps its original
             // capture snapshot. Its receiving signature can then supply
             // missing parameter types before generic specialization.
-            CoreExpr::Var(name) if self.early.is_some() && callables.contains_key(name) => {
-                self.reserve_static_expansion()?;
-                retain_terminal_callable(callables[name].clone(), Vec::new())
-            }
-            CoreExpr::Var(name) if callables.contains_key(name) => Err(format!(
-                "error[native_ir.function_value_escape]: `{name}` escapes static native lowering"
-            )),
+            CoreExpr::Var(name) => match callables.get(name) {
+                Some(callable) if self.early.is_some() => {
+                    self.reserve_static_expansion()?;
+                    retain_terminal_callable(callable.clone(), Vec::new())
+                }
+                Some(_) => Err(format!(
+                    "error[native_ir.function_value_escape]: `{name}` escapes static native lowering"
+                )),
+                None => Ok(expr.clone()),
+            },
             _ => Ok(expr.clone()),
         }
     }
@@ -565,14 +573,11 @@ impl StaticCallableNormalizer<'_> {
     /// Resolves and expands one function-value invocation.
     fn rewrite_function_call(
         &mut self,
-        callee: &CoreExpr,
+        callable: StaticCallable,
         args: &[CoreExpr],
         callables: &HashMap<String, StaticCallable>,
     ) -> Result<CoreExpr, String> {
-        let callable = self.static_callable(callee, callables)?.ok_or_else(|| {
-            "error[native_ir.dynamic_call]: unresolved function value cannot enter the native image"
-                .to_string()
-        })?;
+        self.reserve_static_expansion()?;
         let args = self.rewrite_many(args, callables)?;
         match callable {
             StaticCallable::Remote { function, arity } => {
@@ -807,3 +812,7 @@ fn static_arity_error(expected: usize, actual: usize) -> String {
         "error[native_ir.function_value_arity]: expected {expected} arguments but received {actual}"
     )
 }
+
+#[cfg(test)]
+#[path = "static_callable/expansion_test.rs"]
+mod expansion_test;

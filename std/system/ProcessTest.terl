@@ -5,6 +5,7 @@ import std.core.String.
 import std.system.Process.
 import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, Stream, TimedOut}.
 import std.vm.Bytes.
+import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
 
 /**
  * Executable contracts for bounded child-process orchestration.
@@ -282,3 +283,43 @@ pub child_working_directory_is_scoped_to_the_command(): Bool ->
             original.working_directory == None and output.status == 0 and output.stdout == "/\n";
         Err(_reason) -> false
     }.
+
+/**
+ * Decode diagnostics one byte at a time without treating the stdout receipt as text.
+ */
+drain_diagnostics(stream: Stream, decoder: Utf8Decoder, receipt: Bytes, text: String): Bool ->
+    when {
+        Ok(chunk) <- stream.next_chunk();
+        true <- chunk.data.length() <= 1
+    } else {
+        _ -> false
+    };
+    case chunk.source {
+        "pending" -> drain_diagnostics(stream, decoder, receipt, text);
+        "stdout" -> drain_diagnostics(stream, decoder, receipt.concat(chunk.data), text);
+        "stderr" ->
+            case decoder.feed(chunk.data) {
+                Ok({part, next}) -> drain_diagnostics(stream, next, receipt, text.append(part));
+                Err(_) -> false
+            };
+        "exit" ->
+            chunk.status == 7
+                and decoder.finish() == Ok(Unit)
+                and receipt == Bytes.from_list([255, 0, 65])
+                and text == "é🔥\r\nlast";
+        _ -> false
+    }.
+
+@test
+pub streamed_diagnostics_preserve_binary_stdout_and_exit_status(): Bool ->
+    let request =
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf '\\377\\000A'; printf 'é🔥\\r\\nlast' >&2; exit 7"]);
+    when {
+        Ok(stream) <- request.stream(1)
+    } else {
+        _ -> false
+    };
+    let passed = drain_diagnostics(stream, utf8_decoder(), Bytes.from_list([]), "");
+    let closed = stream.close();
+    passed and closed == Ok(Unit).

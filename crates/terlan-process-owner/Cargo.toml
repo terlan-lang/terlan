@@ -15,7 +15,7 @@ serde_json.workspace = true
 sha2.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rustix = { version = "1.1.4", features = ["event", "fs", "process"] }
+rustix = { version = "1.1.4", features = ["event", "fs", "net", "process", "thread"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libproc = "0.15.0"

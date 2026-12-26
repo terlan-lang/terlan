@@ -245,14 +245,7 @@ impl Adapter {
             (Projection::Bool, Term::Bool(value)) => ReplValue::Bool(value),
             (Projection::String, Term::Text(value)) => ReplValue::String(value),
             (Projection::Unit, Term::Unit) => ReplValue::Unit,
-            (Projection::Json, Term::Text(value)) => {
-                let value = json::parse(&value)
-                    .map_err(|_| "error[postgres.protocol]: worker returned malformed JSON")?;
-                let handle = json_store
-                    .insert_for_owner(owner, ResourceValue::Json(value))
-                    .map_err(resource_error)?;
-                native_handle_value(owner, handle, "std.data.Json.Json")?
-            }
+            (Projection::Json, Term::Text(value)) => json_value(owner, json_store, &value)?,
             _ => {
                 return Err(
                     "error[postgres.protocol]: worker returned an incompatible value".into(),
@@ -300,21 +293,79 @@ impl Adapter {
         self.resources.dispose_owner(owner);
     }
 }
+
+/// Decode JSON using the same owner registry as the standard JSON API.
+fn json_value(owner: u64, store: &mut ResourceStore, text: &str) -> VmRuntimeResult<ReplValue> {
+    let value = json::parse(text)
+        .map_err(|_| "error[postgres.protocol]: worker returned malformed JSON")?;
+    let handle = store
+        .insert_for_owner(owner, ResourceValue::Json(value))
+        .map_err(resource_error)?;
+    native_handle_value(owner, handle, "std.data.Json.Json")
+}
+
+/// Hydrate JSON only inside successful SQL results. SQL NULL stays None,
+/// while JSON null receives an ordinary owner-scoped Json handle.
+pub(super) fn hydrate(
+    owner: u64,
+    store: &mut ResourceStore,
+    mut reply: Reply,
+) -> VmRuntimeResult<Reply> {
+    fn visit(owner: u64, store: &mut ResourceStore, value: &mut Term) -> VmRuntimeResult<()> {
+        match value {
+            Term::Record { name, fields }
+                if name == crate::terlan_native_boundary::term::SQL_JSON_CELL =>
+            {
+                let [(_, Term::Text(text))] = fields.as_slice() else {
+                    return Err("error[postgres.protocol]: malformed JSON cell".into());
+                };
+                *value = crate::runtime::vm::pure_native::repl_value_to_boundary_term(json_value(
+                    owner, store, text,
+                )?)?;
+            }
+            Term::Record { fields, .. } => {
+                for (_, field) in fields {
+                    visit(owner, store, field)?;
+                }
+            }
+            Term::List(rows) => {
+                for row in rows {
+                    visit(owner, store, row)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    if let Reply::Ok(term) = &mut reply {
+        visit(owner, store, term)?;
+    }
+    Ok(reply)
+}
+
 /// Keep SQL rows as boundary terms until the shard can restore nullable cells.
-pub(super) fn typed_reply(reply: Reply) -> Reply {
+pub(super) fn typed_reply(
+    owner: u64,
+    store: &mut ResourceStore,
+    reply: Reply,
+) -> VmRuntimeResult<Reply> {
     use super::sql_values;
     use crate::runtime::native_image::control::sql_error;
-    Reply::Ok(match reply {
-        Reply::Ok(rows) => sql_values::result_ok(rows),
-        Reply::Error { code, message, .. } => {
-            let kind = match code.as_str() {
-                "postgres.transaction_required" => sql_error::TRANSACTION_REQUIRED,
-                "postgres.driver_unavailable" => sql_error::DATABASE_UNAVAILABLE,
-                _ => sql_error::QUERY_FAILED,
-            };
-            sql_values::sql_error(kind, &message)
-        }
-    })
+    hydrate(
+        owner,
+        store,
+        Reply::Ok(match reply {
+            Reply::Ok(rows) => sql_values::result_ok(rows),
+            Reply::Error { code, message, .. } => {
+                let kind = match code.as_str() {
+                    "postgres.transaction_required" => sql_error::TRANSACTION_REQUIRED,
+                    "postgres.driver_unavailable" => sql_error::DATABASE_UNAVAILABLE,
+                    _ => sql_error::QUERY_FAILED,
+                };
+                sql_values::sql_error(kind, &message)
+            }
+        }),
+    )
 }
 
 fn source_handle(owner: u64, value: &ReplValue, expected_type: &str) -> VmRuntimeResult<Handle> {

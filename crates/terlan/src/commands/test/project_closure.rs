@@ -8,9 +8,9 @@ use std::time::Instant;
 use crate::commands::build::vm_artifact::parallel_compile::{
     bounded_worker_limit, run_indexed_with_worker_states, ParallelTaskError,
 };
+use crate::commands::source_closure::{SourceModule, SourceModuleIndex};
 use crate::terlan_typeck::CoreModule;
 use crate::CliState;
-use terlan_native_planning::{SourceModule, SourceModuleIndex};
 
 use super::execution::{TestCompiledModule, TestProjectContext};
 use super::project_context::test_target_profile_options;

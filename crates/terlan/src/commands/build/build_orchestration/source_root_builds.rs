@@ -1,9 +1,9 @@
 use super::*;
+use crate::commands::source_closure::{SourceModule, SourceModuleIndex};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
-use terlan_native_planning::{SourceModule, SourceModuleIndex};
 
 const MAX_BUILD_OUTPUT_TEMPORARY_ATTEMPTS: usize = 64;
 static NEXT_BUILD_OUTPUT_TEMPORARY_ID: AtomicU64 = AtomicU64::new(0);

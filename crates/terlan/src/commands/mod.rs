@@ -27,6 +27,8 @@ pub(crate) mod debug;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod deploy;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+mod source_closure;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use terlan_dev_dependencies as dev_dependencies;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod doc;

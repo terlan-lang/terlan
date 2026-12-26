@@ -12,13 +12,10 @@ pub(super) fn trait_candidates<'a>(
 ) -> impl Iterator<Item = &'a CoreFunction> {
     templates
         .functions
-        .iter()
-        .filter(move |((_, count), _)| *count == arity)
-        .flat_map(|(_, candidates)| candidates)
+        .implementations(method, arity)
         .filter(move |candidate| {
             candidate.trait_method.as_ref().is_some_and(|identity| {
-                identity.method == method
-                    && (identity.trait_name == owner || identity.dispatch_owner() == owner)
+                identity.trait_name == owner || identity.dispatch_owner() == owner
             })
         })
 }
@@ -26,25 +23,13 @@ pub(super) fn trait_candidates<'a>(
 /// Resolves a checked qualified trait-operation placeholder to its one
 /// declaration-site implementation after generic arguments become concrete.
 pub(in crate::compiler::native_ir) fn qualified_trait_callable(
-    function: &str,
+    (owner, method): (&str, &str),
     args: &[CoreExpr],
     type_args: &[CoreType],
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<String> {
-    if !function.contains('.') {
-        return None;
-    }
-    let method = function.rsplit('.').next()?;
-    let owner = function.strip_suffix(&format!(".{method}"))?;
-    let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
-    if checked_trait_owner.is_none()
-        && callable_templates(templates, module, function, args.len()).is_some()
-    {
-        return None;
-    }
-    let owner = checked_trait_owner.unwrap_or(owner);
     let accepts_arguments = |candidate: &&CoreFunction| {
         infer_generic_argument_types(
             candidate,
@@ -59,10 +44,10 @@ pub(in crate::compiler::native_ir) fn qualified_trait_callable(
     };
     let mut checked_trait_matches = trait_candidates(templates, owner, method, args.len())
         .filter(accepts_arguments)
-        .map(|candidate| candidate.name.clone());
+        .map(|candidate| &candidate.name);
     if let Some(candidate) = checked_trait_matches.next() {
         if checked_trait_matches.next().is_none() {
-            return Some(candidate);
+            return Some(candidate.clone());
         }
         return None;
     }
@@ -70,14 +55,12 @@ pub(in crate::compiler::native_ir) fn qualified_trait_callable(
     if let Some(callable) = templates.receiver_callable(method, args.len(), &receiver, module) {
         return Some(callable);
     }
-    let suffix = format!(".{method}");
     let mut matched = templates
         .functions
-        .iter()
-        .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
-        .flat_map(|(_, candidates)| candidates)
+        .suffix(method, args.len())
+        .flatten()
         .filter(accepts_arguments)
-        .map(|candidate| candidate.name.clone());
+        .map(|candidate| &candidate.name);
     let candidate = matched.next()?;
-    matched.next().is_none().then_some(candidate)
+    matched.next().is_none().then(|| candidate.clone())
 }

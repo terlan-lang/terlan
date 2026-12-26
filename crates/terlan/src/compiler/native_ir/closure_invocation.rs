@@ -291,7 +291,7 @@ fn closure_value_signature(
     callable_shapes: &HashMap<(String, usize), NativeCallableShape>,
 ) -> Result<Option<DynamicCallSignature>, String> {
     match value {
-        CoreExpr::Var(name) if signatures.contains_key(name) => Ok(signatures.get(name).cloned()),
+        CoreExpr::Var(name) => Ok(signatures.get(name).cloned()),
         CoreExpr::RemoteFunRef {
             module,
             function,
@@ -309,7 +309,7 @@ fn closure_value_signature(
             };
             let Some(first) = first else { return Ok(None) };
             for shape in shapes {
-                if shape? != Some(first.clone()) {
+                if shape?.as_ref() != Some(&first) {
                     return Err("error[native_ir.dynamic_branch_abi]: closure branches have incompatible signatures".to_string());
                 }
             }

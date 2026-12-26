@@ -45,6 +45,9 @@ fn receiver_chains_keep_the_returned_provider() {
 pub struct Dispatch[S, T] { state: S, result: T }.
 pub send[S, T](state: S, result: T): Dispatch[S, T] -> Dispatch {state: state, result: result}.
 pub (dispatch: Dispatch[S, T]) output(): T -> dispatch.result.
+pub trait Choose[Owner] { (value: Owner) choose(other: Owner): Owner -> other. }.
+pub impl Choose for Dispatch[S, T] {}.
+pub (value: Dispatch[S, T]) choose(_other: Dispatch[S, T]): Dispatch[S, T] -> value.
 "#,
             ),
             (
@@ -56,12 +59,14 @@ pub dispatch[T](value: T): Dispatch[Bool, Operand[T]] -> send(true, pack(value))
 "#,
             ),
         ],
-        "import provider.Service.{dispatch}.\n",
+        "import provider.Dispatch.{Choose}.\nimport provider.Service.{dispatch}.\n",
         |i| {
             format!(
                 r#"let selected = if {{ flag -> a; _ -> b }};
+    let other = if {{ flag -> b; _ -> a }};
     let answer = dispatch(selected).output().combine(b);
-    Domains.scalar{i}(answer) and answer == selected"#
+    let chosen = dispatch(selected).choose(dispatch(other)).output().combine(other);
+    Domains.scalar{i}(answer) and answer == selected and chosen == selected"#
             )
         },
     );
@@ -221,7 +226,17 @@ import std.core.Result.{Result, Ok, Err}.
     let _sent = owner.send(Message.wrap[{ty}](selected));
     let _parked = Process.yield_now();
     let result = Process.receive[{ty}]().unwrap();
-    Domains.scalar{i}(result) and result == selected"#
+    let pair = Process.current[{{Bool, {ty}}}]();
+    let _seed = pair.send(Message.wrap[{{Bool, {ty}}}]({{flag, selected}}));
+    let {{stored, saved}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    let first = if {{ flag -> {{flag, Domains.left{i}()}}; _ -> {{stored, saved}} }};
+    let second = if {{ flag -> {{stored, saved}}; _ -> {{flag, Domains.right{i}()}} }};
+    let _first = pair.send(Message.wrap[{{Bool, {ty}}}](first));
+    let _second = pair.send(Message.wrap[{{Bool, {ty}}}](second));
+    let {{tag1, one}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    let {{tag2, two}} = Process.receive[{{Bool, {ty}}}]().unwrap();
+    Domains.scalar{i}(result) and result == selected
+        and flag == tag1 and flag == tag2 and one == selected and two == selected"#
             )
         },
     );
@@ -656,6 +671,8 @@ fn same_named_records_keep_distinct_field_positions_across_providers() {
                 r#"module provider.Left.
 pub struct Envelope[T] { value: T, mark: Bool }.
 pub pack[T](v: T): Envelope[T] -> Envelope {value: v, mark: true}.
+pub struct Pair[T] { first: Envelope[T], second: Envelope[T] }.
+pub pair[T](a: T, b: T): Pair[T] -> Pair {first: pack(a), second: pack(b)}.
 "#,
             ),
             (
@@ -673,9 +690,42 @@ pub pack[T](v: T): Envelope[T] -> Envelope {mark: false, value: v}.
     let other = if {{flag -> b; _ -> a}};
     let left = Left.pack(input);
     let right = Right.pack(other);
+    let pair = Left.pair(List(input), List(other));
     left.mark and right.mark == false
+        and pair.first.value == List(input) and pair.second.value == List(other)
         and Domains.scalar{i}(left.value) and left.value == input
         and Domains.scalar{i}(right.value) and right.value == other"#
+            )
+        },
+    );
+}
+
+#[test]
+fn receiver_and_function_inference_agree_on_nested_union_payloads() {
+    run_with_modules(
+        &[(
+            "Entry",
+            r#"module provider.Entry.
+pub type Selected[V] = {Atom["selected"], value: V}.
+pub type Choice[V] = Selected[V] | Atom["absent"].
+pub struct Entry[K, V] { key: K, choice: Choice[V] }.
+pub store[K, V](key: K, choice: Choice[V]): Entry[K, V] ->
+    Entry {key: key, choice: choice}.
+pub (entry: Entry[K, V]) read(other: V): V ->
+    case entry.choice { Selected(v) -> v; _ -> other }.
+pub unpack[K, V](entry: Entry[K, V], other: V): {K, V} ->
+    {entry.key, entry.read(other)}.
+"#,
+        )],
+        "import provider.Entry.{Entry, Selected, store, unpack}.\n",
+        |i| {
+            format!(
+                r#"let choice = if {{flag -> Selected(a); _ -> Atom["absent"]}};
+    let entry = store("key", choice);
+    let direct = entry.read(b);
+    let {{key, result}} = unpack(entry, b);
+    key == "key" and Domains.scalar{i}(result) and result == direct
+        and direct == (if {{flag -> a; _ -> b}})"#
             )
         },
     );

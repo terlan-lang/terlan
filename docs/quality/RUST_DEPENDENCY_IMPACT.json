@@ -57,6 +57,16 @@
       ]
     },
     {
+      "domain": "compiler_timings",
+      "reference_sites": 39,
+      "source_domains": [
+        "commands",
+        "compiler",
+        "formal_pipeline",
+        "root:cli_dispatch"
+      ]
+    },
+    {
       "domain": "formal_pipeline",
       "reference_sites": 141,
       "source_domains": [
@@ -203,7 +213,7 @@
     },
     {
       "domain": "runtime",
-      "reference_sites": 114,
+      "reference_sites": 113,
       "source_domains": [
         "commands",
         "compiler",
@@ -235,7 +245,7 @@
     },
     {
       "domain": "support",
-      "reference_sites": 197,
+      "reference_sites": 198,
       "source_domains": [
         "commands",
         "compiler",
@@ -321,6 +331,23 @@
         "vm"
       ],
       "domain": "compiler"
+    },
+    {
+      "dependent_count": 11,
+      "dependent_domains": [
+        "commands",
+        "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
+        "root:cli_dispatch",
+        "root:cli_usage",
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
+      ],
+      "domain": "compiler_timings"
     },
     {
       "dependent_count": 9,
@@ -712,7 +739,7 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 16,
+      "reference_sites": 17,
       "to": "compiler_timings"
     },
     {
@@ -722,7 +749,7 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 24,
+      "reference_sites": 23,
       "to": "runtime"
     },
     {
@@ -732,7 +759,7 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 61,
+      "reference_sites": 62,
       "to": "support"
     },
     {
@@ -844,7 +871,7 @@
     },
     {
       "name": "benchmark",
-      "physical_lines": 10895,
+      "physical_lines": 10894,
       "rust_files": 34
     },
     {
@@ -859,13 +886,18 @@
     },
     {
       "name": "commands",
-      "physical_lines": 174828,
-      "rust_files": 503
+      "physical_lines": 175022,
+      "rust_files": 504
     },
     {
       "name": "compiler",
-      "physical_lines": 237358,
-      "rust_files": 680
+      "physical_lines": 238725,
+      "rust_files": 685
+    },
+    {
+      "name": "compiler_timings",
+      "physical_lines": 237,
+      "rust_files": 1
     },
     {
       "name": "formal_pipeline",
@@ -889,7 +921,7 @@
     },
     {
       "name": "native_worker",
-      "physical_lines": 2335,
+      "physical_lines": 2338,
       "rust_files": 10
     },
     {
@@ -904,8 +936,8 @@
     },
     {
       "name": "root:",
-      "physical_lines": 166262,
-      "rust_files": 743
+      "physical_lines": 166992,
+      "rust_files": 745
     },
     {
       "name": "root:accelerator_contract",
@@ -929,7 +961,7 @@
     },
     {
       "name": "root:compiler_timings",
-      "physical_lines": 277,
+      "physical_lines": 279,
       "rust_files": 1
     },
     {
@@ -954,7 +986,7 @@
     },
     {
       "name": "root:main",
-      "physical_lines": 5,
+      "physical_lines": 8,
       "rust_files": 1
     },
     {
@@ -1004,8 +1036,8 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 152498,
-      "rust_files": 528
+      "physical_lines": 152616,
+      "rust_files": 529
     },
     {
       "name": "self_host_ir",
@@ -1014,7 +1046,7 @@
     },
     {
       "name": "serve_runtime",
-      "physical_lines": 16,
+      "physical_lines": 22,
       "rust_files": 2
     },
     {
@@ -1034,7 +1066,7 @@
     },
     {
       "name": "vm",
-      "physical_lines": 4810,
+      "physical_lines": 4813,
       "rust_files": 17
     }
   ],
@@ -1386,8 +1418,8 @@
     },
     {
       "name": "compiler",
-      "physical_lines": 70123,
-      "rust_files": 272
+      "physical_lines": 71135,
+      "rust_files": 274
     },
     {
       "name": "compiler_timings",
@@ -1471,7 +1503,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87398,
+      "physical_lines": 87513,
       "rust_files": 370
     },
     {
@@ -2112,14 +2144,6 @@
           "features": [],
           "kind": "normal",
           "name": "terlan-migrations",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": false,
-          "features": [],
-          "kind": "normal",
-          "name": "terlan-native-planning",
           "optional": false
         },
         {
@@ -3175,10 +3199,6 @@
       "package": "terlan-migrations"
     },
     {
-      "dependencies": [],
-      "package": "terlan-native-planning"
-    },
-    {
       "dependencies": [
         {
           "default_features": true,
@@ -3289,7 +3309,9 @@
           "features": [
             "event",
             "fs",
-            "process"
+            "net",
+            "process",
+            "thread"
           ],
           "kind": "normal",
           "name": "rustix",
@@ -3887,7 +3909,6 @@
         "terlan-lexer",
         "terlan-libpq",
         "terlan-migrations",
-        "terlan-native-planning",
         "terlan-net-native",
         "terlan-process-owner",
         "terlan-project-manifest",
@@ -4041,13 +4062,6 @@
         "terlan-runtime-abi"
       ],
       "name": "terlan-migrations",
-      "reverse_dependents": [
-        "terlan"
-      ]
-    },
-    {
-      "direct_dependencies": [],
-      "name": "terlan-native-planning",
       "reverse_dependents": [
         "terlan"
       ]

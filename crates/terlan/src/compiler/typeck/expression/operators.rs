@@ -331,8 +331,17 @@ fn unify_equality_types(
         if are_broadly_equal(left, right) {
             return Ok(());
         }
+        // A local can already carry the unfolded body of a call's
+        // declared alias. Compare each expansion with the checked peer
+        // before opening its recursive references another level.
         let left_expanded = expand_type_aliases(left, aliases);
+        if left_expanded == *right {
+            return Ok(());
+        }
         let right_expanded = expand_type_aliases(right, aliases);
+        if right_expanded == *left {
+            return Ok(());
+        }
         if unify_equality_either_direction(&left_expanded, &right_expanded, subst).is_err()
             && !are_broadly_equal(&left_expanded, &right_expanded)
         {

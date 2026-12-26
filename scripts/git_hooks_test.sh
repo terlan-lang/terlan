@@ -724,8 +724,11 @@ refresh_early_toolchain
     RUST_TEST_THREADS=2 TERLAN_BUILD_JOBS=3 TERLAN_TEST_FORCE_RERUN=1 \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/compiler-heavy-rust.log" 2>&1
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::build::vm_artifact:::tests=2:builds=3' "$calls"
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
+  for owner in commands::build::vm_artifact:: compiler_timings::progress:: \
+    commands::build::build_test::tests::artifact_test::vm_artifacts::; do
+    grep -F 'cargo:test --profile dev --locked -p terlan --lib --features validation-union ' "$calls" \
+      | grep -F " $owner" | grep -Fq ':tests=2:builds=3'
+  done
   grep -Fq 'compiler-heavy Rust shape: tests=2 builds=3' \
     "$temporary/compiler-heavy-rust.log"
 )

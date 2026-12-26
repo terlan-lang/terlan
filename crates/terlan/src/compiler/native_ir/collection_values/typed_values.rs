@@ -214,9 +214,12 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
     )? {
         return Ok(Some(value));
     }
-    if let Some(value) = lower_boundary_collection_value(
+    if let Some(value) = lower_collection_body(
         value,
-        Some(expected),
+        CollectionBoundary {
+            expected,
+            recursive_element: None,
+        },
         params,
         param_types,
         functions,

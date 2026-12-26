@@ -378,10 +378,10 @@ pub(super) fn local_call(
         return Ok(expression);
     }
     invoke_call(
-        module_name,
+        Owner::Local(module_name),
         callee,
         arguments,
-        result_type,
+        CallResult::Value(result_type),
         values,
         functions,
     )
@@ -432,61 +432,9 @@ pub(super) fn empty_collection_call(
     }
 }
 
-pub(super) fn invoke_call(
-    module_name: &str,
-    callee: &str,
-    arguments: &[String],
-    result_type: NativeType,
-    values: &ValueCatalog,
-    functions: &FunctionCatalog,
-) -> NativeIrResult<NativeExpr> {
-    let target = functions
-        .get(&(module_name.to_owned(), callee.to_owned(), arguments.len()))
-        .ok_or_else(|| {
-            adapter_error(
-                "call",
-                format!(
-                    "local callable `{callee}/{}` is not in this ABI module",
-                    arguments.len()
-                ),
-            )
-        })?;
-    if target.result != result_type {
-        return Err(adapter_error(
-            "call",
-            format!(
-                "local call `{callee}/{}` has the wrong result type",
-                arguments.len()
-            ),
-        ));
-    }
-    let typed_args = arguments
-        .iter()
-        .map(|argument| value_operand(argument, values))
-        .collect::<Result<Vec<_>, _>>()?;
-    let actual_parameters = typed_args
-        .iter()
-        .map(|(_, value_type)| *value_type)
-        .collect::<Vec<_>>();
-    if actual_parameters != target.parameters {
-        return Err(adapter_error(
-            "call",
-            format!(
-                "local call `{callee}/{}` has incompatible arguments: expected {:?}, found {:?}",
-                arguments.len(),
-                target.parameters,
-                actual_parameters,
-            ),
-        ));
-    }
-    Ok(NativeExpr::Call {
-        function: target.index,
-        args: typed_args
-            .into_iter()
-            .map(|(expression, _)| expression)
-            .collect(),
-    })
-}
+#[path = "expressions/direct_calls.rs"]
+mod direct_calls;
+use direct_calls::{invoke_call, CallResult, Owner};
 
 pub(super) fn imported_call(
     instruction: &IrInstruction,
@@ -518,20 +466,14 @@ pub(super) fn imported_call(
                 }
                 return Ok(expression);
             }
-            let module_name = resolve_import_module(
-                module_name,
-                current_module,
-                callee,
-                arguments,
-                result_type,
-                values,
-                functions,
-            )?;
             invoke_call(
-                &module_name,
+                Owner::Import {
+                    requested: module_name,
+                    current: current_module,
+                },
                 callee,
                 arguments,
-                result_type,
+                CallResult::Value(result_type),
                 values,
                 functions,
             )
@@ -686,11 +628,11 @@ pub(super) fn local_mutable_call(
     functions: &FunctionCatalog,
 ) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
-        [callee, _place, arguments @ ..] => invoke_mutable_call(
-            module_name,
+        [callee, _place, arguments @ ..] => invoke_call(
+            Owner::Local(module_name),
             callee,
             arguments,
-            result_type,
+            CallResult::Mutable(result_type),
             values,
             functions,
         ),
@@ -709,279 +651,22 @@ pub(super) fn imported_mutable_call(
     functions: &FunctionCatalog,
 ) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
-        [module_name, callee, _place, arguments @ ..] => {
-            let module_name = resolve_import_mutable_module(
-                module_name,
-                current_module,
-                callee,
-                arguments,
-                result_type,
-                values,
-                functions,
-            )?;
-            invoke_mutable_call(
-                &module_name,
-                callee,
-                arguments,
-                result_type,
-                values,
-                functions,
-            )
-        }
+        [module_name, callee, _place, arguments @ ..] => invoke_call(
+            Owner::Import {
+                requested: module_name,
+                current: current_module,
+            },
+            callee,
+            arguments,
+            CallResult::Mutable(result_type),
+            values,
+            functions,
+        ),
         _ => Err(adapter_error(
             "call",
             "imported mutable call has no module, callable, place, or receiver operand",
         )),
     }
-}
-
-fn invoke_mutable_call(
-    module_name: &str,
-    callee: &str,
-    arguments: &[String],
-    receiver_type: NativeType,
-    values: &ValueCatalog,
-    functions: &FunctionCatalog,
-) -> NativeIrResult<NativeExpr> {
-    let target = functions
-        .get(&(module_name.to_owned(), callee.to_owned(), arguments.len()))
-        .ok_or_else(|| {
-            adapter_error(
-                "call",
-                format!(
-                    "local callable `{callee}/{}` is not in this ABI module",
-                    arguments.len()
-                ),
-            )
-        })?;
-    if target.result == receiver_type {
-        return invoke_call(
-            module_name,
-            callee,
-            arguments,
-            receiver_type,
-            values,
-            functions,
-        );
-    }
-    if target.result != NativeType::Unit {
-        return Err(adapter_error(
-            "call",
-            format!(
-                "mutable call `{callee}/{}` returns neither its receiver nor Unit",
-                arguments.len()
-            ),
-        ));
-    }
-    let receiver_name = arguments.first().ok_or_else(|| {
-        adapter_error(
-            "call",
-            format!("mutable call `{callee}/0` has no receiver argument"),
-        )
-    })?;
-    let (receiver, actual_receiver_type) = value_operand(receiver_name, values)?;
-    if actual_receiver_type != receiver_type {
-        return Err(adapter_error(
-            "call",
-            format!(
-                "mutable call `{callee}/{}` continuation does not preserve its receiver type",
-                arguments.len()
-            ),
-        ));
-    }
-    let command = invoke_call(
-        module_name,
-        callee,
-        arguments,
-        NativeType::Unit,
-        values,
-        functions,
-    )?;
-    Ok(NativeExpr::Let {
-        bindings: vec![command],
-        body: Box::new(receiver),
-    })
-}
-
-fn resolve_import_mutable_module(
-    requested_module: &str,
-    current_module: &str,
-    callee: &str,
-    arguments: &[String],
-    receiver_type: NativeType,
-    values: &ValueCatalog,
-    functions: &FunctionCatalog,
-) -> NativeIrResult<String> {
-    let argument_types = arguments
-        .iter()
-        .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
-        .collect::<Result<Vec<_>, _>>()?;
-    let matches_signature = |target: &LocalFunction| {
-        (target.result == receiver_type || target.result == NativeType::Unit)
-            && target.parameters == argument_types
-    };
-    if !requested_module.is_empty()
-        && functions
-            .get(&(
-                requested_module.to_owned(),
-                callee.to_owned(),
-                arguments.len(),
-            ))
-            .is_some_and(matches_signature)
-    {
-        return Ok(requested_module.to_owned());
-    }
-    if requested_module.is_empty()
-        && functions
-            .get(&(
-                current_module.to_owned(),
-                callee.to_owned(),
-                arguments.len(),
-            ))
-            .is_some_and(matches_signature)
-    {
-        return Ok(current_module.to_owned());
-    }
-    let mut candidates = functions
-        .iter()
-        .filter(|((module, name, arity), target)| {
-            import_module_matches(module, requested_module)
-                && name == callee
-                && *arity == arguments.len()
-                && matches_signature(target)
-        })
-        .map(|((module, _, _), _)| module)
-        .collect::<Vec<_>>();
-    if candidates.is_empty() {
-        candidates = functions
-            .iter()
-            .filter(|((_module, name, arity), target)| {
-                name == callee && *arity == arguments.len() && matches_signature(target)
-            })
-            .map(|((module, _, _), _)| module)
-            .collect();
-    }
-    match candidates.as_slice() {
-        [module] => Ok((*module).clone()),
-        [] => Err(adapter_error(
-            "call",
-            format!(
-                "mutable callable `{callee}/{}` has no signature-compatible owner",
-                arguments.len()
-            ),
-        )),
-        _ => Err(adapter_error(
-            "call",
-            format!(
-                "mutable callable `{callee}/{}` has ambiguous signature-compatible owners: {}",
-                arguments.len(),
-                candidates
-                    .into_iter()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        )),
-    }
-}
-
-fn resolve_import_module(
-    requested_module: &str,
-    current_module: &str,
-    callee: &str,
-    arguments: &[String],
-    result_type: NativeType,
-    values: &ValueCatalog,
-    functions: &FunctionCatalog,
-) -> NativeIrResult<String> {
-    let argument_types = arguments
-        .iter()
-        .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
-        .collect::<Result<Vec<_>, _>>()?;
-    let matches_signature = |target: &LocalFunction| {
-        target.result == result_type && target.parameters == argument_types
-    };
-    if !requested_module.is_empty()
-        && functions
-            .get(&(
-                requested_module.to_owned(),
-                callee.to_owned(),
-                arguments.len(),
-            ))
-            .is_some_and(matches_signature)
-    {
-        return Ok(requested_module.to_owned());
-    }
-    if requested_module.is_empty()
-        && functions
-            .get(&(
-                current_module.to_owned(),
-                callee.to_owned(),
-                arguments.len(),
-            ))
-            .is_some_and(matches_signature)
-    {
-        return Ok(current_module.to_owned());
-    }
-    let mut candidates = functions
-        .iter()
-        .filter(|((module, name, arity), target)| {
-            import_module_matches(module, requested_module)
-                && name == callee
-                && *arity == arguments.len()
-                && matches_signature(target)
-        })
-        .map(|((module, _, _), _)| module)
-        .collect::<Vec<_>>();
-    if candidates.is_empty() {
-        candidates = functions
-            .iter()
-            .filter(|((_module, name, arity), target)| {
-                name == callee && *arity == arguments.len() && matches_signature(target)
-            })
-            .map(|((module, _, _), _)| module)
-            .collect::<Vec<_>>();
-    }
-    match candidates.as_slice() {
-        [module] => Ok((*module).clone()),
-        [] => {
-            let available = functions
-                .iter()
-                .filter(|((_module, name, arity), _target)| {
-                    name == callee && *arity == arguments.len()
-                })
-                .map(|((module, _, _), target)| {
-                    format!("{module}({:?}) -> {:?}", target.parameters, target.result)
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            Err(adapter_error(
-                "call",
-                format!(
-                    "callable `{callee}/{}` has no signature-compatible owner for ({argument_types:?}) -> {result_type:?}; available: {available}",
-                    arguments.len()
-                ),
-            ))
-        }
-        _ => Err(adapter_error(
-            "call",
-            format!(
-                "callable `{callee}/{}` has ambiguous signature-compatible owners: {}",
-                arguments.len(),
-                candidates
-                    .into_iter()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        )),
-    }
-}
-
-fn import_module_matches(module: &str, requested_module: &str) -> bool {
-    requested_module.is_empty()
-        || module == requested_module
-        || module.rsplit('.').next() == Some(requested_module)
 }
 
 #[path = "expressions/call_values.rs"]

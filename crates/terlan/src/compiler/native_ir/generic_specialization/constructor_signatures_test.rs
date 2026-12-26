@@ -116,3 +116,30 @@ pub type Command[T] =
         ]))
     );
 }
+
+#[test]
+fn constructor_candidates_follow_only_their_own_transparent_names() {
+    let provider = crate::compiler::native_ir::source_constructor_test::checked_provider;
+    let cores = [
+        provider(
+            r#"module app.Values.
+pub type Leaf = {Atom["saved"], value: Bool}.
+pub type Entry = Leaf.
+pub type Alias = Entry.
+pub opaque type Private = Leaf.
+"#,
+        ),
+        provider("module app.Other. pub type Leaf = Bool. pub type Entry = Leaf."),
+    ];
+    let templates = CallableTemplates::declarations(&cores);
+    let mut known = HashMap::new();
+    let mut candidate = |owner: &str, name: &str| {
+        templates.may_form_tagged_tuple(&CoreType::Named(name.into()), owner, &mut known)
+    };
+    assert!(candidate("app.Values", "Alias"));
+    assert!(!candidate("app.Other", "Entry"));
+    assert!(candidate("app.Other", "app.Values.Entry"));
+    assert!(!candidate("app.Values", "Private"));
+    assert!(!candidate("app.Other", "Leaf"));
+    assert_eq!(known.len(), 6);
+}

@@ -1,19 +1,10 @@
-//! Bounded, independently testable compiler planning primitives.
-
 use std::collections::{HashMap, HashSet};
 
-mod progress;
-mod source_closure;
-
-pub use progress::{process_memory, ProcessMemory, ProgressEvent, ProgressWatch};
-pub use source_closure::{DuplicateSourceModule, SourceModule, SourceModuleIndex};
-
-/// Canonical module, function name, and arity for one callable provider.
-pub type FunctionKey = (String, String, usize);
+use super::FunctionKey;
 
 /// Precomputed provider lookups used during native reachability planning.
 #[derive(Default)]
-pub struct ProviderIndex {
+pub(super) struct ProviderIndex {
     providers: Vec<FunctionKey>,
     exact: HashSet<FunctionKey>,
     remote: HashMap<String, HashMap<String, HashMap<usize, usize>>>,
@@ -25,7 +16,7 @@ pub struct ProviderIndex {
 
 impl ProviderIndex {
     /// Adds providers without duplicating an existing callable identity.
-    pub fn extend(&mut self, providers: Vec<FunctionKey>) {
+    pub(super) fn extend(&mut self, providers: Vec<FunctionKey>) {
         for provider in providers {
             if !self.exact.insert(provider.clone()) {
                 continue;
@@ -62,12 +53,12 @@ impl ProviderIndex {
     }
 
     /// Reports whether the exact callable identity is indexed.
-    pub fn contains(&self, provider: &FunctionKey) -> bool {
+    pub(super) fn contains(&self, provider: &FunctionKey) -> bool {
         self.exact.contains(provider)
     }
 
     /// Resolves a local, imported, qualified, or canonical callable in scope.
-    pub fn resolve_scoped(
+    pub(super) fn resolve_scoped(
         &self,
         caller_module: &str,
         imported: &HashSet<&str>,
@@ -102,7 +93,7 @@ impl ProviderIndex {
     }
 
     /// Resolves an exact module-qualified callable.
-    pub fn resolve_remote(
+    pub(super) fn resolve_remote(
         &self,
         module: &str,
         function: &str,
@@ -116,7 +107,10 @@ impl ProviderIndex {
     }
 
     /// Iterates every provider that exposes the requested value name.
-    pub fn value_candidates<'a>(&'a self, name: &str) -> impl Iterator<Item = &'a FunctionKey> {
+    pub(super) fn value_candidates<'a>(
+        &'a self,
+        name: &str,
+    ) -> impl Iterator<Item = &'a FunctionKey> {
         self.values
             .get(name)
             .into_iter()

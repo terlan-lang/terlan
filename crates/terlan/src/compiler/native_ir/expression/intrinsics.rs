@@ -119,6 +119,7 @@ pub(super) fn lower_intrinsic(
         }
         CoreIntrinsicId::Primitive(
             CorePrimitiveIntrinsic::VmBytesFromUtf8
+            | CorePrimitiveIntrinsic::VmBytesUtf8Prefix
             | CorePrimitiveIntrinsic::VmBytesFromList
             | CorePrimitiveIntrinsic::VmBytesToList
             | CorePrimitiveIntrinsic::VmBytesLength

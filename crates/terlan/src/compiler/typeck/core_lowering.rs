@@ -70,6 +70,7 @@ pub(crate) fn lower_with_provider_aliases(
     let mut normalized =
         crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
     trait_defaults::providers(&mut normalized);
+    super::struct_defaults::materialize(&mut normalized);
     let module = &normalized;
     let (macro_expanded_module, _) = super::expand_syntax_raw_macros(module.clone());
     let (mut prepared_module, _) = super::prepare_syntax_constants_with_interfaces(

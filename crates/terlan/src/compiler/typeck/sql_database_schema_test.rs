@@ -37,7 +37,8 @@ fn snapshot_with_columns(columns: Vec<SchemaColumn>) -> DatabaseSchemaSnapshot {
         schema: DATABASE_SCHEMA_SNAPSHOT_SCHEMA.to_string(),
         database_product: "PostgreSQL".to_string(),
         migration_snapshot_id: "sha256:migrations".to_string(),
-        schema_fingerprint: schema_fingerprint(&relations, &enums).expect("fingerprint"),
+        schema_fingerprint: schema_fingerprint(&relations, &enums, None).expect("fingerprint"),
+        provider_metadata: None,
         relations,
         enums,
     }

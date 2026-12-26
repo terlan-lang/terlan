@@ -5,24 +5,24 @@ use std::path::PathBuf;
 
 /// One source module available to a compiler planning operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SourceModule {
+pub(super) struct SourceModule {
     /// Canonical source-level module identity.
-    pub identity: String,
+    pub(super) identity: String,
     /// Source root used to validate the module layout.
-    pub root: PathBuf,
+    pub(super) root: PathBuf,
     /// Concrete implementation or interface source path.
-    pub path: PathBuf,
+    pub(super) path: PathBuf,
 }
 
 /// Two distinct source paths declared the same module identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DuplicateSourceModule {
+pub(super) struct DuplicateSourceModule {
     /// Conflicting canonical module identity.
-    pub identity: String,
+    pub(super) identity: String,
     /// First path indexed for the identity.
-    pub first: PathBuf,
+    pub(super) first: PathBuf,
     /// Later conflicting path.
-    pub second: PathBuf,
+    pub(super) second: PathBuf,
 }
 
 impl Display for DuplicateSourceModule {
@@ -41,13 +41,13 @@ impl Error for DuplicateSourceModule {}
 
 /// Deterministic lookup and transitive traversal for source modules.
 #[derive(Debug, Clone, Default)]
-pub struct SourceModuleIndex {
+pub(super) struct SourceModuleIndex {
     modules: BTreeMap<String, SourceModule>,
 }
 
 impl SourceModuleIndex {
     /// Indexes module sources and rejects duplicate module identities.
-    pub fn new(modules: Vec<SourceModule>) -> Result<Self, DuplicateSourceModule> {
+    pub(super) fn new(modules: Vec<SourceModule>) -> Result<Self, DuplicateSourceModule> {
         let mut indexed = BTreeMap::<String, SourceModule>::new();
         for module in modules {
             let Some(previous) = indexed.get(&module.identity) else {
@@ -64,12 +64,13 @@ impl SourceModuleIndex {
     }
 
     /// Returns the number of unique indexed module identities.
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.modules.len()
     }
 
     /// Reports whether the index contains no module identities.
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    pub(super) fn is_empty(&self) -> bool {
         self.modules.is_empty()
     }
 
@@ -78,7 +79,7 @@ impl SourceModuleIndex {
     /// Missing imports are external to this index and are deliberately
     /// ignored. `imports` is invoked once for each reachable indexed module,
     /// so callers never need to parse or load unreachable source files.
-    pub fn transitive_closure(
+    pub(super) fn transitive_closure(
         &self,
         initial: Vec<String>,
         imports: &mut dyn FnMut(&SourceModule) -> Result<Vec<String>, String>,

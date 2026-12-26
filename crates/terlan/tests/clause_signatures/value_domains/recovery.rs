@@ -257,3 +257,32 @@ recover[T](divisor: Int, a: T, b: T): T ->
         "recover(divisor, a, b)",
     );
 }
+
+#[test]
+fn mixed_short_circuit_when_keeps_both_typed_exits() {
+    check(
+        r#"import std.system.Arguments.
+choose[T](n: Int, a: T, b: T): T ->
+    when {
+        true <- (n != 0 and Arguments.count() == 0)
+            or (n == 0 and Arguments.count() > 0)
+    } else { _ -> b };
+    a.
+"#,
+        "choose(divisor, a, b)",
+    );
+}
+
+#[test]
+fn mixed_short_circuit_if_keeps_both_typed_exits() {
+    check(
+        r#"import std.system.Arguments.
+choose[T](n: Int, a: T, b: T): T ->
+    if {
+        (n != 0 or Arguments.count() > 0) and Arguments.count() == 0 -> a;
+        _ -> b
+    }.
+"#,
+        "choose(divisor, a, b)",
+    );
+}

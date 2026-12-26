@@ -417,21 +417,19 @@ fn killed_native_aot_builder_releases_cache_ownership() {
 
 #[test]
 fn vm_aot_timings_report_compile_and_native_artifact_phases() {
-    let root = std::env::temp_dir().join(format!(
-        "terlan-direct-aot-timings-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time")
-            .as_nanos()
-    ));
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // Checked implementations are shared by repository, independently of
+    // --cache-dir. A TMPDIR inside a checkout must also start cold here.
+    fs::create_dir(root.join(".git")).unwrap();
     let source = root.join("cache_probe.terl");
     let output_dir = root.join("build");
-    fs::create_dir_all(&root).expect("create timing fixture root");
     fs::write(&source, SOURCE_41).expect("write timing fixture source");
 
     let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
         .arg("--incremental")
+        .arg("--cache-dir")
+        .arg(root.join("cache"))
         .arg("--timings")
         .arg("build")
         .arg(&source)
@@ -463,8 +461,6 @@ fn vm_aot_timings_report_compile_and_native_artifact_phases() {
     ] {
         assert!(stderr.contains(phase), "missing `{phase}`:\n{stderr}");
     }
-
-    fs::remove_dir_all(&root).expect("remove timing fixture root");
 }
 
 #[cfg(unix)]

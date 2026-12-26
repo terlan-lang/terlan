@@ -197,3 +197,118 @@ fn unwinding_owner_reaps_child_without_killing_another_owner() {
     assert!(other.try_wait().unwrap().is_none());
     other.finish().unwrap();
 }
+
+#[cfg(target_os = "linux")]
+pub(super) mod detached {
+    use super::*;
+    use std::path::Path;
+
+    pub(in super::super) fn start(dir: &Path, script: &str) -> ProcessRequest {
+        let mut job = request(&format!(
+            "setsid /bin/sh -c 'echo $$ > worker; exec sleep 8' & while [ ! -s worker ]; do sleep 0.01; done; {script}"
+        ));
+        job.working_directory = Some(dir.to_string_lossy().into_owned());
+        job.timeout = Duration::from_secs(5);
+        job
+    }
+
+    pub(in super::super) fn worker(dir: &Path) -> u32 {
+        let started = Instant::now();
+        loop {
+            if let Some(pid) = std::fs::read_to_string(dir.join("worker"))
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+            {
+                return pid;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(3),
+                "worker never started"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub(in super::super) fn reaped(pid: u32) {
+        assert!(
+            !Path::new(&format!("/proc/{pid}")).exists(),
+            "unreaped worker {pid}"
+        );
+    }
+
+    #[test]
+    fn cancellation_reaps_a_new_session_before_returning_and_preserves_a_sibling() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let mut sibling =
+            spawn_request(&mut configured_command(&start(other.path(), "wait")), true).unwrap();
+        let active = worker(other.path());
+        let cancellation = NativeBoundaryCancellationToken::new();
+        std::thread::scope(|scope| {
+            let job =
+                scope.spawn(|| execute(start(dir.path(), "wait"), Some(&cancellation)).unwrap());
+            let pid = worker(dir.path());
+            cancellation.cancel();
+            assert_eq!(code(&job.join().unwrap()), "cancelled");
+            reaped(pid);
+        });
+        assert!(sibling.try_wait().unwrap().is_none());
+        assert!(Path::new(&format!("/proc/{active}")).exists());
+        sibling.finish().unwrap();
+        reaped(active);
+    }
+
+    #[test]
+    fn exit_and_output_limit_drain_detached_workers_and_inherited_pipes() {
+        for (script, expected) in [
+            ("exit 7", "ok"),
+            ("while :; do echo overflow; done", "output_limit_exceeded"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let result = execute(start(dir.path(), script), None).unwrap();
+            assert_eq!(code(&result), expected);
+            reaped(worker(dir.path()));
+        }
+    }
+
+    #[test]
+    fn stream_close_and_actor_exit_wait_for_detached_workers() {
+        use crate::terlan_native_boundary::resource::{ResourceStore, ResourceValue};
+        for actor_exit in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let stream =
+                stream::start(start(dir.path(), "while :; do echo data; done"), 1).unwrap();
+            let mut store = ResourceStore::new();
+            let handle = store
+                .insert_for_owner(7, ResourceValue::ProcessStream(stream))
+                .unwrap();
+            let pid = worker(dir.path());
+            assert_eq!(store.dispose_owner(8), 0);
+            if actor_exit {
+                assert_eq!(store.dispose_owner(7), 1);
+            } else {
+                let close = NativeBoundaryValue::Record {
+                    name: "StreamAction".into(),
+                    fields: vec![
+                        ("id".into(), NativeBoundaryValue::Int(handle.id as i64)),
+                        (
+                            "generation".into(),
+                            NativeBoundaryValue::Int(handle.generation as i64),
+                        ),
+                        ("close".into(), NativeBoundaryValue::Bool(true)),
+                    ],
+                };
+                let result = stream::dispatch(
+                    &mut store,
+                    7,
+                    "std.system.process.read_stream",
+                    &[close],
+                    None,
+                )
+                .unwrap();
+                assert_eq!(code(&result), "ok");
+            }
+            reaped(pid);
+        }
+    }
+}

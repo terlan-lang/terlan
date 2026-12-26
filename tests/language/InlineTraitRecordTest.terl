@@ -1,0 +1,35 @@
+module tests.language.InlineTraitRecordTest.
+import std.collections.List.
+import std.time.Clock.
+
+struct Deferred { build: (Int) -> Int }.
+struct Format[T] { label: String, read: (Int) -> T }.
+struct Signature[A, B, C] { a: Format[A], b: Format[B], c: Format[C] }.
+struct Operand { number: Int }.
+type Argument = {value: Deferred, label: String}.
+
+trait Render[Source] {
+    (source: Source) render(): Deferred.
+}.
+
+impl Render for Operand {
+    (source: Operand) render(): Deferred ->
+        let _slept = Clock.sleep_ms(1);
+        Deferred(build = (n: Int) -> source.number + n).
+}.
+
+read(args: List[Argument]): Bool ->
+    when { [a, b] <- args } else { _ -> false };
+    let first = a.value.build;
+    let second = b.value.build;
+    a.label == "left" and b.label == "right" and first(1) == 3 and second(2) == 6.
+
+/** Preserve the first record and its nested label while the second trait call suspends. */
+combine[A, B, C](sig: Signature[A, B, C], left: Render, right: Render): Bool ->
+    read([{value: left.render(), label: sig.b.label}, {value: right.render(), label: sig.c.label}]).
+
+@test
+pub keep_record_across_call(): Bool ->
+    let t = Format[Int](label = "left", read = (n: Int) -> n);
+    let u = Format[Int](label = "right", read = (n: Int) -> n);
+    combine(Signature(a = t, b = t, c = u), Operand(number = 2), Operand(number = 4)).

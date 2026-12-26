@@ -254,8 +254,12 @@ pub count(limit: Int): Int -> fetch(0, 3, 4, ((n: Int) -> n < limit), 0, 1).
         &Default::default(),
     )
     .expect("preserve recursion for context specialization");
-    super::higher_order_context::specialize_higher_order_contexts(&mut core, &mut budget)
-        .expect("specialize the forwarded closure");
+    super::higher_order_context::specialize_higher_order_contexts(
+        &mut core,
+        &mut budget,
+        Some(&Default::default()),
+    )
+    .expect("specialize the forwarded closure");
     for prefix in ["$aot_hof_context_fetch_6_", "$aot_hof_context_deliver_3_"] {
         let count = core
             .functions
@@ -297,8 +301,12 @@ fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
         &Default::default(),
     )
     .expect("leave forwarding recursion for context specialization");
-    super::higher_order_context::specialize_higher_order_contexts(&mut core, &mut budget)
-        .expect("specialize recursive callsite contexts");
+    super::higher_order_context::specialize_higher_order_contexts(
+        &mut core,
+        &mut budget,
+        Some(&Default::default()),
+    )
+    .expect("specialize recursive callsite contexts");
 
     let entry_target = |name: &str| {
         let function = core
@@ -464,4 +472,38 @@ pub check(): Bool -> Wrapper(item = 1).adjust(2) == 5.
         ],
         &[1],
     );
+}
+
+#[test]
+fn monomorphized_callback_chain_reuses_only_an_isolated_context() {
+    let source = r#"
+module isolated_callbacks.
+apply[T](value: T, callback: (T) -> T): T -> callback(value).
+relay[T](value: T, callback: (T) -> T): T -> apply(value, callback).
+pub first(): Int -> relay(1, ((n: Int) -> n + 1)).
+"#;
+    let second = "pub second(): Int -> relay(2, ((n: Int) -> n + 2)).";
+    for (extra, coverage, clones) in [("", false, 0), ("", true, 2), (second, false, 4)] {
+        let mut core = core(&format!("{source}{extra}"));
+        let mut budget = super::specialization_budget::SpecializationBudget::default();
+        super::generic_specialization::specialize_application_generics_with_budget(
+            std::slice::from_mut(&mut core),
+            &mut budget,
+        )
+        .expect("specialize callback chain");
+        let before = budget.consumed();
+        assert_eq!(before, 2);
+        let qualified = Default::default();
+        super::higher_order_context::specialize_higher_order_contexts(
+            &mut core,
+            &mut budget,
+            (!coverage).then_some(&qualified),
+        )
+        .expect("specialize call sites");
+        assert_eq!(
+            budget.consumed() - before,
+            clones,
+            "{extra} coverage={coverage}"
+        );
+    }
 }

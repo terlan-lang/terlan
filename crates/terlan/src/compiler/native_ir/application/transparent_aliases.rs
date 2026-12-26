@@ -647,6 +647,10 @@ fn resolve_expr(
             type_args.iter_mut().for_each(&mut resolve_type);
             args.iter_mut().for_each(resolve_field);
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            let Some((canonical, alias)) = find_alias(identity, module, imports, aliases) else {
+                return;
+            };
+            let tag = transparent_alias_constructor_tag(alias, args.len(), aliases);
             // The first alias pass runs before application-wide generic
             // specialization. Expanding an inferred generic constructor here
             // erases its declared result and leaves only the literal's narrow
@@ -656,65 +660,55 @@ fn resolve_expr(
             // contextual cast without inventing a second managed identity.
             if aliases.defer_inferred_constructors
                 && type_args.is_empty()
-                && find_alias(identity, module, imports, aliases).is_some_and(
-                    |(identity, alias)| {
-                        !alias.params.is_empty()
-                            && !alias_is_union_variant(&identity, aliases)
-                            && alias_constructor_needs_context(&identity, aliases)
-                    },
-                )
-                && transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
-                    .is_some()
+                && tag.is_some()
+                && !alias.params.is_empty()
+                && !alias_is_union_variant(&canonical, aliases)
+                && alias_constructor_needs_context(&canonical, aliases)
             {
                 return;
             }
             if let Some(record) = explicit_struct_constructor(
-                identity,
+                &canonical,
+                alias,
                 type_args,
                 args,
-                module,
-                imports,
                 aliases,
                 expand_recursive,
             ) {
                 *expr = record;
                 return;
             }
-            if let Some((canonical, alias)) = find_alias(identity, module, imports, aliases) {
-                if matches!(
-                    canonical.as_str(),
-                    "std.core.Effect.Mapped" | "std.core.Effect.FlatMap"
-                ) {
-                    // Retain the canonical checked storage witness even for
-                    // these non-generic aliases. Effect callback admission must
-                    // not depend on which helper constructed the descriptor.
-                    let target_type = resolve(
-                        &alias.body,
-                        &alias.module,
-                        &alias.imports,
-                        aliases,
-                        &mut HashSet::new(),
-                        expand_recursive,
-                    );
-                    let tag = if canonical == "std.core.Effect.Mapped" {
-                        "mapped"
-                    } else {
-                        "flat_map"
-                    };
-                    let mut items = vec![CoreExpr::Atom(tag.to_string())];
-                    items.append(args);
-                    *expr = CoreExpr::Cast {
-                        expr: Box::new(CoreExpr::Tuple(items)),
-                        target_type,
-                    };
-                    return;
-                }
+            if matches!(
+                canonical.as_str(),
+                "std.core.Effect.Mapped" | "std.core.Effect.FlatMap"
+            ) {
+                // Retain the canonical checked storage witness even for
+                // these non-generic aliases. Effect callback admission must
+                // not depend on which helper constructed the descriptor.
+                let target_type = resolve(
+                    &alias.body,
+                    &alias.module,
+                    &alias.imports,
+                    aliases,
+                    &mut HashSet::new(),
+                    expand_recursive,
+                );
+                let tag = if canonical == "std.core.Effect.Mapped" {
+                    "mapped"
+                } else {
+                    "flat_map"
+                };
+                let mut items = vec![CoreExpr::Atom(tag.to_string())];
+                items.append(args);
+                *expr = CoreExpr::Cast {
+                    expr: Box::new(CoreExpr::Tuple(items)),
+                    target_type,
+                };
+                return;
             }
-            if let Some(tag) =
-                transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
-            {
+            if let Some(tag) = tag {
                 if expand_recursive {
-                    constructors::type_recursive_children(identity, args, module, imports, aliases);
+                    constructors::type_recursive_children(alias, args, aliases);
                 }
                 let target_type = (!type_args.is_empty()).then(|| {
                     resolve(
@@ -932,15 +926,17 @@ fn resolve_pattern(
                 resolve_pattern(arg, module, imports, aliases);
             }
             let identity = constructor_identity.as_deref().unwrap_or(name);
-            if let Some(tag) =
-                transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
-            {
+            let Some((_, alias)) = find_alias(identity, module, imports, aliases) else {
+                return;
+            };
+            if let Some(tag) = transparent_alias_constructor_tag(alias, args.len(), aliases) {
                 let mut items = Vec::with_capacity(args.len().saturating_add(1));
                 items.push(CorePattern::Atom(tag));
                 items.append(args);
                 *pattern = CorePattern::Tuple(items);
-            } else if let Some(keys) = find_alias(identity, module, imports, aliases)
-                .and_then(|(_, alias)| alias.record_pattern_keys.as_ref())
+            } else if let Some(keys) = alias
+                .record_pattern_keys
+                .as_ref()
                 .filter(|keys| keys.len() == args.len())
             {
                 *pattern = CorePattern::Map(

@@ -249,3 +249,30 @@ take_left[T](pair: {T, Int}): T -> let {value, _} = pair; value.
         },
     );
 }
+
+#[test]
+fn local_tuples_preserve_the_layout_and_contents_of_list_fields() {
+    run_domains("import std.vm.Process.\n", |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let left = [chosen];
+    let right = [b];
+    let snapshot = {{left, right}};
+    let _yielded = Process.yield_now();
+    let _added = left.push(a);
+    Domains.items{i}(left) and left == [chosen, a]
+        and snapshot == {{[chosen], [b]}} and {{[chosen], [b]}} == snapshot"#
+        )
+    });
+}
+
+#[test]
+fn local_tuples_preserve_list_layouts_in_eager_comparisons() {
+    run_domains("", |_| {
+        r#"let left = [a];
+    let right = [b];
+    let snapshot = {left, right};
+    snapshot == {[a], [b]} and {[a], [b]} == snapshot"#
+            .to_string()
+    });
+}

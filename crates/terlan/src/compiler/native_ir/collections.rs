@@ -2,7 +2,7 @@
 
 use crate::compiler::native_ir::standard_abi;
 use crate::compiler::native_ir::NativeType;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
@@ -13,6 +13,7 @@ use crate::terlan_typeck::{
 };
 
 use super::{
+    aggregate_types::RecordLayout,
     constructors::managed_field_type,
     expression::{managed_semantic_contract, normalize_recursive_managed_type},
 };
@@ -23,6 +24,7 @@ use super::{
 #[derive(Default)]
 pub(super) struct CollectionInventory<'a> {
     constructors: Option<&'a super::NativeConstructorLayouts>,
+    records: HashSet<RecordLayout>,
     encoded: BTreeSet<Vec<u8>>,
 }
 
@@ -30,7 +32,7 @@ impl<'a> CollectionInventory<'a> {
     pub(super) fn new(constructors: &'a super::NativeConstructorLayouts) -> Self {
         Self {
             constructors: Some(constructors),
-            encoded: BTreeSet::new(),
+            ..Self::default()
         }
     }
 
@@ -178,9 +180,14 @@ fn inventory_type(ty: &CoreType, layouts: &mut CollectionInventory<'_>) -> Resul
                 }
             }
         }
-        CoreType::Struct { fields, .. } => {
-            for field in fields.iter() {
-                inventory_type(&field.ty, layouts)?;
+        CoreType::Struct { name, fields } => {
+            let record = RecordLayout::new(name, fields);
+            if !layouts.records.contains(&record) {
+                for field in fields.iter() {
+                    inventory_type(&field.ty, layouts)?;
+                }
+                // A failed pass must not certify an incomplete record.
+                layouts.records.insert(record);
             }
         }
         CoreType::Map(fields) => {

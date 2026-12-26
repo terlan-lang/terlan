@@ -154,10 +154,16 @@ fn type_match_score_at(
     }
     if depth < MAX_ALIAS_DEPTH {
         if let Some(body) = expand_alias(expected, aliases) {
+            if body.contains_deferred() {
+                return None;
+            }
             return type_match_score_at(&body, actual, aliases, depth + 1)
                 .map(|score| score.saturating_sub(1));
         }
         if let Some(body) = expand_alias(actual, aliases) {
+            if body.contains_deferred() {
+                return None;
+            }
             return type_match_score_at(expected, &body, aliases, depth + 1)
                 .map(|score| score.saturating_sub(1));
         }
@@ -373,11 +379,18 @@ pub(super) fn tagged_constructor(
     let CoreType::Tuple(fields) = &declaration.body else {
         return None;
     };
-    let (CoreTupleTypeElem::Type(CoreType::AtomLiteral(_)), payload) = fields.split_first()? else {
+    let (CoreTupleTypeElem::Type(tag), payload) = fields.split_first()? else {
         return None;
     };
     let params = &declaration.params;
     if params.is_empty() || payload.len() != arguments.len() || explicit.len() > params.len() {
+        return None;
+    }
+    if matches!(tag, CoreType::Named(name) if params.contains(name))
+        || !crate::compiler::native_ir::generic_specialization::literal_tag(tag, &|ty| {
+            expand_alias(ty, aliases)
+        })
+    {
         return None;
     }
     let mut values = params

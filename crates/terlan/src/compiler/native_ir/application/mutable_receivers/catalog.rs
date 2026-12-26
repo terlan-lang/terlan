@@ -1,6 +1,8 @@
 //! Build the receiver catalog from checked declarations.
 
 use super::*;
+use crate::support::js_binding_registry::Registry;
+use crate::terlan_typeck::CoreFunction;
 
 pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> ReceiverTargets {
     let mut targets = ReceiverTargets::new();
@@ -32,29 +34,13 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
     let registry = crate::support::js_binding_registry::registry().ok();
     for core in cores {
         for function in &core.functions {
-            let method = if function.receiver_method {
-                &function.name
-            } else if let Some(identity) = &function.trait_method {
-                &identity.method
-            } else {
+            let Some(method) = target_method(function) else {
                 continue;
             };
-            let method = source_receiver_method_name(method);
-            let Some(receiver) = function.params.first().and_then(|parameter| {
-                parameter
-                    .core_ty
-                    .clone()
-                    .or_else(|| core_type_from_text(&parameter.ty))
-            }) else {
+            let Some(receiver) = checked_receiver(function) else {
                 continue;
             };
-            // Dispatch on the checked receiver. Its synthetic storage binders
-            // are meaningful only after an implementation has been selected.
-            let receiver = function
-                .trait_method
-                .as_ref()
-                .and_then(|method| method.receiver_domain.clone())
-                .unwrap_or(receiver);
+            let receiver = receiver.into_owned();
             let receiver_storage = receiver_storage_type(&receiver, types);
             let target = ReceiverTarget {
                 module: core.module.clone(),
@@ -108,27 +94,7 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
                         .then(|| (index, name.clone()))
                 }).collect(),
             };
-            let alias = registry
-                .filter(|_| function.receiver_method)
-                .and_then(|registry| {
-                    registry.receiver_method_alias(&core.module, method, function.arity)
-                });
-            // The checker qualifies trait calls by the applied trait. After
-            // linking, the very same call names the concrete implementation.
-            // Keep both identities so write-back survives either pass order.
-            let mut names = vec![method.to_owned()];
-            if let Some(alias) = alias {
-                names.push(alias.to_owned());
-            }
-            if let Some(identity) = function.trait_method.as_ref().filter(|_| target.mutable) {
-                names.extend(
-                    identity
-                        .dispatch_owners()
-                        .into_iter()
-                        .map(|owner| format!("{owner}.{}", identity.method)),
-                );
-                names.push(function.name.clone());
-            }
+            let names = target_names(&core.module, function, method, registry);
             for name in names {
                 let candidates = targets.entry((name, function.arity)).or_default();
                 if !candidates.contains(&target) {
@@ -138,4 +104,89 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
         }
     }
     targets
+}
+
+// A trait receiver can have a more precise checked domain than its
+// storage parameter. Both discovery and dispatch require a real first
+// parameter even if a separate domain is present.
+fn checked_receiver(function: &CoreFunction) -> Option<std::borrow::Cow<'_, CoreType>> {
+    use std::borrow::Cow;
+    let first = function.params.first()?;
+    let receiver = match &first.core_ty {
+        Some(ty) => Cow::Borrowed(ty),
+        None => Cow::Owned(core_type_from_text(&first.ty)?),
+    };
+    Some(
+        function
+            .trait_method
+            .as_ref()
+            .and_then(|id| id.receiver_domain.as_ref())
+            .map(Cow::Borrowed)
+            .unwrap_or(receiver),
+    )
+}
+
+fn target_method(function: &CoreFunction) -> Option<&str> {
+    let method = if function.receiver_method {
+        &function.name
+    } else {
+        &function.trait_method.as_ref()?.method
+    };
+    Some(source_receiver_method_name(method))
+}
+
+fn target_names(
+    module: &str,
+    function: &CoreFunction,
+    method: &str,
+    registry: Option<&Registry>,
+) -> Vec<String> {
+    let alias = registry
+        .filter(|_| function.receiver_method)
+        .and_then(|registry| registry.receiver_method_alias(module, method, function.arity));
+    // The checker qualifies trait calls by the applied trait. After
+    // linking, the very same call names the concrete implementation.
+    // Keep both identities so write-back survives either pass order.
+    let mut names = vec![method.to_owned()];
+    if let Some(alias) = alias {
+        names.push(alias.to_owned());
+    }
+    if let Some(identity) = function
+        .trait_method
+        .as_ref()
+        .filter(|_| function.receiver_mutable)
+    {
+        names.extend(
+            identity
+                .dispatch_owners()
+                .into_iter()
+                .map(|owner| format!("{owner}.{}", identity.method)),
+        );
+        names.push(function.name.clone());
+    }
+    names
+}
+
+/// Collect just the names that can trigger command write-back. Keep alias
+/// and trait spellings in lockstep with full target selection.
+pub(super) fn mutable_names(cores: &[CoreModule]) -> HashMap<String, Vec<usize>> {
+    let mut names = HashMap::<String, Vec<usize>>::new();
+    let registry = crate::support::js_binding_registry::registry().ok();
+    for core in cores {
+        for function in core.functions.iter().filter(|f| f.receiver_mutable) {
+            let Some(method) = target_method(function) else {
+                continue;
+            };
+            if checked_receiver(function).is_none() {
+                continue;
+            }
+            for name in target_names(&core.module, function, method, registry) {
+                let arities = names.entry(name).or_default();
+                if !arities.contains(&function.arity) {
+                    arities.push(function.arity);
+                }
+            }
+        }
+    }
+    names
 }

@@ -99,7 +99,24 @@ pub(super) fn managed_allocate_inner(
                 projection,
                 fields,
             )
-            .map_err(|error| format!("error[managed_execution.allocate]: {error}"))
+            .map_err(|error| {
+                // Identify the projection without exposing the record's contents.
+                let (expected, index) = projection;
+                let actual = fields.first().and_then(|word| {
+                    heap.abi_reference_semantic_id(u64::from_ne_bytes(word.to_ne_bytes()))
+                        .ok()
+                        .map(|(_, semantic)| semantic)
+                });
+                let describe = |id: SemanticTypeId| {
+                    runtime.layouts.layouts(id).first().map_or_else(
+                        || format!("{:x?}", id.bytes()),
+                        |layout| layout.canonical_type().to_string(),
+                    )
+                };
+                let expected = describe(expected);
+                let actual = actual.map(describe).unwrap_or_else(|| "unknown".to_owned());
+                format!("error[managed_execution.allocate]: {error}; field {index} of {expected}, received {actual}")
+            })
         });
         return match projected {
             Ok(projected) => {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::compiler::native_ir::lowering_test_support::signature_payloads;
 use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField};
 
 #[test]
@@ -541,11 +542,11 @@ fn default_export_paths_preserve_the_trait_output_witness() {
         name: name.into(),
         fields: std::sync::Arc::from([]),
     };
-    assert!(equivalent_concrete_types(
+    assert!(equivalent_resolved_types(
         &record("input.Event.Event"),
         &record("input.Event")
     ));
-    assert!(!equivalent_concrete_types(
+    assert!(!equivalent_resolved_types(
         &record("input.Event.Event"),
         &record("other.Event")
     ));
@@ -649,4 +650,80 @@ fn inferred_constructor_retains_owner_and_fixed_prefix() {
         &mut bindings,
     )
     .unwrap();
+}
+
+#[test]
+fn union_search_stops_only_after_a_winning_arm() {
+    let parameters = ["T".to_string(), "U".to_string()];
+    let t = CoreType::Named("T".into());
+    let u = CoreType::Named("U".into());
+    for payload in signature_payloads() {
+        let value = CoreType::Apply {
+            constructor: "app.Box".into(),
+            args: vec![payload],
+        };
+        let alias = CoreType::Named("app.Later".into());
+        let choices = CoreType::Union(vec![t.clone(), value.clone(), alias.clone()]);
+        let mut bindings = HashMap::new();
+        let resolve = |ty: &CoreType| {
+            assert_ne!(ty, &alias, "expanded a lower-priority arm");
+            None
+        };
+        unify_with_aliases(&choices, &value, &parameters, &mut bindings, &resolve, 2).unwrap();
+        assert!(bindings.is_empty(), "a generic arm displaced an exact arm");
+        let tie = CoreType::Union(vec![t.clone(), u.clone()]);
+        unify(&tie, &value, &parameters, &mut bindings).unwrap();
+        assert_eq!(bindings, HashMap::from([("T".to_owned(), value.clone())]));
+        bindings.insert("T".into(), CoreType::Never);
+        unify_with_aliases(&choices, &value, &parameters, &mut bindings, &resolve, 2).unwrap();
+        assert_eq!(bindings.get("T"), Some(&value));
+        // A deferred sibling invalidates the input even if the first arm wins.
+        let pending = CoreType::Union(vec![value.clone(), CoreType::Deferred]);
+        assert!(unify(&pending, &value, &parameters, &mut bindings).is_err());
+    }
+}
+
+#[test]
+fn storage_retry_preserves_the_original_bindings_across_payloads() {
+    use crate::compiler::native_ir::generic_specialization::templates::unify_with_storage;
+    let parameters = ["T".to_string(), "U".to_string(), "F".to_string()];
+    let pair = |a, b| CoreType::Tuple(vec![CoreTupleTypeElem::Type(a), CoreTupleTypeElem::Type(b)]);
+    let template = pair(CoreType::Named("T".into()), CoreType::Bool);
+    let storage = pair(CoreType::Named("U".into()), CoreType::String);
+    let bindings = HashMap::from([("Outer".to_owned(), CoreType::Float)]);
+    for payload in signature_payloads() {
+        let value = CoreType::List(Box::new(payload));
+        let actual = pair(value.clone(), CoreType::String);
+        let found = unify_with_storage(&template, &actual, &parameters, &bindings, || {
+            storage.clone()
+        })
+        .unwrap();
+        assert_eq!(
+            found,
+            HashMap::from([
+                ("Outer".into(), CoreType::Float),
+                ("U".into(), value.clone())
+            ])
+        );
+        assert!(
+            unify_with_storage(&template, &actual, &parameters, &bindings, || template
+                .clone())
+            .is_err()
+        );
+        let applied = CoreType::Apply {
+            constructor: "F".into(),
+            args: vec![CoreType::Named("T".into())],
+        };
+        let result = unify_with_storage(&applied, &value, &parameters, &bindings, || {
+            panic!("expanded a complete signature")
+        })
+        .unwrap();
+        assert!(result.contains_key("T") && result.contains_key("F"));
+        let partial =
+            unify_with_storage(&applied, &CoreType::Never, &parameters, &bindings, || {
+                CoreType::Named("U".into())
+            })
+            .unwrap();
+        assert_eq!(partial.get("U"), Some(&CoreType::Never));
+    }
 }

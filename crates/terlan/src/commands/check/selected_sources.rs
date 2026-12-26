@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use terlan_native_planning::{SourceModule, SourceModuleIndex};
+use crate::commands::source_closure::{SourceModule, SourceModuleIndex};
 use terlan_source_cache::{CacheStatus, DiskSourceCache};
 
 use crate::commands::source_layout::{

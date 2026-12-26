@@ -390,3 +390,139 @@ fn dynamic_return_requires_one_storage_origin_across_arms() {
         Some(CoreType::List(Box::new(CoreType::Term)))
     );
 }
+
+/// An ordinary wrapper cannot assume its argument is empty merely because a
+/// generic identity function returns its own input unchanged.
+#[test]
+fn forwarded_empty_lists_require_evidence_for_each_argument() {
+    let mut core = checked_core(
+        "module app.Forward. pub keep(xs: List[Int]): List[Int] -> xs. pub wrapper(xs: List[Int]): List[Int] -> keep(xs). pub full(): List[Int] -> keep([1]).",
+    );
+    let open = CoreType::List(Box::new(CoreType::Dynamic));
+    for function in &mut core.functions {
+        function.core_return_type = Some(open.clone());
+        function.return_type = open.contract_text();
+    }
+    let templates =
+        super::generic_specialization::application_callable_templates(std::slice::from_ref(&core));
+    super::dynamic_return::propagate_scalar_returns(std::slice::from_mut(&mut core), &templates);
+    assert!(core
+        .functions
+        .iter()
+        .all(|function| function.core_return_type.as_ref() == Some(&open)));
+}
+
+/// Qualified declarations must survive short-name collisions, generated
+/// helpers and multiple shadowings without copying other modules' entries.
+#[test]
+fn visible_return_bindings_restore_shadowed_names_and_share_other_modules() {
+    use super::dynamic_return::VisibleResults;
+    use std::sync::Arc;
+    let mut core = checked_core("module app.Scope. pub answer(): Bool -> true.");
+    let mut dotted = core.functions[0].clone();
+    dotted.name = "app.Scope.answer".into();
+    core.functions.insert(0, dotted);
+    let local = ("answer".to_owned(), 0);
+    let qualified = ("app.Scope.answer".to_owned(), 0);
+    let other = Arc::new(CoreType::Float);
+    let mut results = HashMap::from([
+        (qualified.clone(), Arc::new(CoreType::Bool)),
+        (
+            ("app.Scope.app.Scope.answer".to_owned(), 0),
+            Arc::new(CoreType::Int),
+        ),
+        (("other.answer".to_owned(), 0), other.clone()),
+    ]);
+    let before = results.clone();
+    let count = Arc::strong_count(&other);
+    {
+        let mut visible = VisibleResults::new(&core, &mut results);
+        assert_eq!(*visible[&local], CoreType::Bool);
+        assert_eq!(*visible[&qualified], CoreType::Int);
+        assert_eq!(Arc::strong_count(&other), count);
+        visible.insert(qualified.clone(), other.clone());
+        visible.insert(qualified, Arc::new(CoreType::Dynamic));
+        visible.insert(("temporary".into(), 0), other.clone());
+    }
+    assert_eq!(results, before);
+}
+
+/// An unresolved overload blocks publication until the full group agrees,
+/// including when the last witness arrives several passes later.
+#[test]
+fn return_propagation_waits_for_unanimous_late_declarations() {
+    for (second, expected) in [
+        (CoreType::Bool, CoreType::Bool),
+        (CoreType::Int, CoreType::Dynamic),
+    ] {
+        let mut core = checked_core("module app.Late. pub leaf(): Bool -> true. pub step(): Bool -> leaf(). pub relay(): Bool -> step(). pub main(): Bool -> relay().");
+        for function in &mut core.functions {
+            if function.name != "leaf" {
+                function.core_return_type = Some(CoreType::Dynamic);
+                function.return_type = "Dynamic".into();
+            }
+        }
+        let mut duplicate = core
+            .functions
+            .iter()
+            .find(|f| f.name == "relay")
+            .unwrap()
+            .clone();
+        duplicate.return_type = second.contract_text();
+        duplicate.core_return_type = Some(second);
+        core.functions.push(duplicate);
+        core.functions.reverse();
+        super::dynamic_return::close_application_returns(std::slice::from_mut(&mut core));
+        let main = core.functions.iter().find(|f| f.name == "main").unwrap();
+        assert_eq!(main.core_return_type, Some(expected));
+    }
+}
+
+/// A leaf result must wake only its dependents. The unrelated cycle has
+/// no new evidence, so neither of its bodies should run a second time.
+#[test]
+fn return_resolution_revisits_only_pending_callees_dependents() {
+    let mut source = String::from("module app.Forwarding. pub leaf(): Bool -> true. ");
+    let mut previous = String::from("leaf");
+    let depth = 64;
+    for i in 0..depth {
+        source.push_str(&format!("pub pass{i}(): Bool -> {previous}(). "));
+        previous = format!("pass{i}");
+    }
+    source.push_str("pub left(): Bool -> leaf(). pub right(): Bool -> leaf().");
+    let mut core = checked_core(&source);
+    for function in &mut core.functions {
+        if function.name == "leaf" {
+            continue;
+        }
+        function.core_return_type = Some(CoreType::Dynamic);
+        function.return_type = "Dynamic".into();
+        if matches!(function.name.as_str(), "left" | "right") {
+            function.clauses[0].body.core_expr = Some(CoreExpr::Call {
+                function: if function.name == "left" {
+                    "right"
+                } else {
+                    "left"
+                }
+                .into(),
+                args: Vec::new(),
+                type_args: Vec::new(),
+            });
+        }
+    }
+    core.functions.reverse();
+    let visits = super::dynamic_return::close_application_returns(std::slice::from_mut(&mut core));
+    assert_eq!(visits, 2 * depth - 1 + 2);
+    for function in &core.functions {
+        let expected = match function.name.as_str() {
+            "left" | "right" => CoreType::Dynamic,
+            _ => CoreType::Bool,
+        };
+        assert_eq!(
+            function.core_return_type.as_ref(),
+            Some(&expected),
+            "{}",
+            function.name
+        );
+    }
+}

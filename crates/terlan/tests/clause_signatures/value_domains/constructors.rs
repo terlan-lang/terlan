@@ -134,15 +134,46 @@ import std.core.Result.Result.
 keep[T](values: List[T]): List[T] -> values.
 empty[T](): List[T] -> [].
 forward[T](): List[T] -> empty[T]().
+bottom(): List[Never] -> [].
+adapt[T](): List[T] -> bottom().
+after_call[T](): List[T] -> let _prior = bottom(); [].
+choose_empty[T](): List[T] -> if {true -> []; _ -> []}.
 "#,
         |i| {
             let ty = caller_type(i);
             format!(
                 r#"let explicit = if {{flag -> keep[{ty}]([]); _ -> forward[{ty}]()}};
     let declared = declared{i}();
+    let adapted = if {{flag -> adapt[{ty}](); _ -> adapt{i}()}};
+    let bound = if {{flag -> after_call[{ty}](); _ -> after_call{i}()}};
+    let chosen = if {{flag -> choose_empty[{ty}](); _ -> choose_empty{i}()}};
     Domains.items{i}(explicit) and Domains.items{i}(declared)
-        and explicit.length() == 0 and declared.length() == 0.
-declared{i}(): List[{ty}] -> []"#
+        and Domains.items{i}(adapted) and Domains.items{i}(bound) and Domains.items{i}(chosen)
+        and explicit.length() == 0 and declared.length() == 0
+        and adapted.length() == 0 and bound.length() == 0 and chosen.length() == 0.
+declared{i}(): List[{ty}] -> [].
+adapt{i}(): List[{ty}] -> bottom().
+after_call{i}(): List[{ty}] -> let _prior = bottom(); [].
+choose_empty{i}(): List[{ty}] -> if {{false -> []; _ -> []}}"#
+            )
+        },
+    );
+    // Exercise the constructor adapter in its own program so all domains
+    // fit within the same per-provider specialization limit as user code.
+    run_domains(
+        r#"import std.vm.{Bytes, BitString}.
+import std.core.Option.Option.
+import std.core.Result.Result.
+import std.collections.List.
+construct[T](): List[T] -> List[T]().
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let constructed = if {{flag -> construct[{ty}](); _ -> relay{i}()}};
+    Domains.items{i}(constructed) and constructed.length() == 0.
+relay{i}(): List[{ty}] -> construct{i}().
+construct{i}(): List[{ty}] -> List[{ty}]()"#
             )
         },
     );
@@ -545,25 +576,30 @@ fn declared_tags_preserve_payloads_when_shadowing_standard_constructors() {
 }
 
 fn declared_tag(constructor: &str) {
-    super::run_domains(
-        &r#"pub type Delivered[T] = {Atom["received"], value: T}.
+    for tag in [r#"Atom["received"]"#, "WireTag"] {
+        super::run_domains(
+            &r#"pub type ReceivedTag = Atom["received"].
+pub type WireTag = ReceivedTag.
+pub type Delivered[T] = {ActualTag, value: T}.
 pub type Empty = Atom["empty"].
 pub type Response[T] = Delivered[T] | Empty.
 read[T](ready: Bool, item: T): Response[T] ->
     if { ready -> Delivered(item); _ -> Empty }.
 "#
-        .replace("Delivered", constructor),
-        |i| {
-            format!(
-                r#"let chosen = if {{flag -> a; _ -> b}};
+            .replace("ActualTag", tag)
+            .replace("Delivered", constructor),
+            |i| {
+                format!(
+                    r#"let chosen = if {{flag -> a; _ -> b}};
     when {{
         Empty <- read(false, chosen);
         {constructor}(value) <- read(true, chosen)
     }} else {{ _ -> false }};
     Domains.scalar{i}(value) and value == chosen"#
-            )
-        },
-    );
+                )
+            },
+        );
+    }
 }
 
 fn compare_empty(expression: &str) {

@@ -2,6 +2,24 @@ use super::super::source_constructor_test::{check_sources, checked_source_cores}
 use super::super::NativeModule;
 
 #[test]
+fn direct_generic_getter_keeps_the_receiver_and_coverage_boundary() {
+    let source = r#"module inference.GenericReadTest.
+struct Entry[T] { value: T }.
+read[T](entry: Entry[T]): T -> entry.value.
+pub check(): Bool ->
+    read(Entry { value: 7 }) == 7 and read(Entry { value: "x" }) == "x".
+"#;
+    for (coverage, expected) in [(false, 0), (true, 2)] {
+        let mut cores = checked_source_cores(&[source]);
+        let mut budget = super::super::specialization_budget::SpecializationBudget::default();
+        super::specialize_application_generics(&mut cores, &mut budget, false, coverage, None)
+            .expect("specialize direct field reads");
+        assert_eq!(budget.consumed(), expected);
+    }
+    check_sources(&[source]);
+}
+
+#[test]
 fn overloaded_receivers_use_sequential_generator_bindings() {
     check_sources(&[r#"module inference.SequentialPathsTest.
 import std.collections.List.

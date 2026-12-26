@@ -15,6 +15,12 @@ terlan-migrations snapshot [directory] --capture FILE|- [--output FILE] [--check
 
 The default directory is `db/migrations`. History defaults to an empty array. `--history -` reads JSON from standard input, allowing an adapter to supply history from its active transaction without a temporary file. History may appear before or after the directory.
 
+`new` checks the existing filenames and assigns the later of the current
+UTC second and the second after the last migration. It fails if the history
+has duplicate versions or the next timestamp cannot be represented. On
+Unix it locks the directory during discovery and creation so concurrent
+invocations receive distinct versions.
+
 `init` defaults to the current project and requires `terlan.toml`. It creates
 `scripts/Migrate.terls` importing `MODULE.run` and asserting the runner's Boolean
 result. For PostgreSQL use `--adapter postgres.Commands` after pinning and
@@ -34,14 +40,18 @@ Rust adapters can call `pending_migration_inputs` with the complete local input 
 
 The library also owns the version-one schema snapshot contract in `schema`
 and its persistence, drift checks, and migration identity in `snapshot`.
-These APIs preserve the existing `terlan.db-schema-snapshot.v1` JSON and
-fingerprint rules. Version one accepts PostgreSQL catalogs; catalog capture
+The `terlan.db-schema-snapshot.v1` contract accepts PostgreSQL catalogs. Catalog capture
 and database connections remain adapter responsibilities. The compiler uses
 the same library to load and verify offline snapshots for SQL analysis.
 
 `snapshot` consumes a `terlan.schema-capture.v1` object containing `catalog`
 and `history`. The catalog contains `databaseProduct`, `relations`, and `enums`
-using the version-one snapshot field shapes. History uses the same rows as
+using the version-one snapshot field shapes. A provider may include
+`providerMetadata` for additional catalog evidence. The tool preserves
+that JSON value for the selected verifier and includes it as the third
+element of the fingerprint input. When absent, the fingerprint covers
+only the ordered relations and enums. Providers must supply stable array
+ordering and avoid database-local identifiers. History uses the same rows as
 `plan`. The database adapter must capture both while holding its migration lock
 and keep that lock until the tool finishes. Pending or mismatched migrations
 prevent output. The default destination is `schema.snapshot.json` beside the

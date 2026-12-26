@@ -137,6 +137,24 @@ pub(super) fn specialize_expected_collection_new(
         _ => nominal_type(functions, module, expected),
     };
     let expected = resolved.as_deref().unwrap_or(expected);
+    // Keep anonymous record fields in source order while using the
+    // consumer's layout for construction, including either side of equality.
+    if matches!(expected, CoreType::Map(_)) {
+        match expr {
+            CoreExpr::Cast { expr, target_type }
+                if matches!(target_type, CoreType::Map(_))
+                    && super::super::expression::open_literal(expr, expected) =>
+            {
+                *target_type = expected.clone();
+                return;
+            }
+            _ if super::super::expression::open_literal(expr, expected) => {
+                super::super::aggregate_types::retain_record_layout(expr, expected);
+                return;
+            }
+            _ => {}
+        }
+    }
     match expr {
         CoreExpr::Intrinsic(call)
             if matches!(
@@ -171,8 +189,7 @@ pub(super) fn specialize_expected_collection_new(
             specialize_literal_elements(items, element, functions, module);
             *expr = array_literal(items, element.clone()).0;
         }
-        CoreExpr::List(items) if list_element(expected).is_some() => {
-            let element = list_element(expected).expect("guard requires list element");
+        CoreExpr::List(items) if let Some(element) = list_element(expected) => {
             specialize_literal_elements(items, element, functions, module);
             let list = std::mem::replace(expr, CoreExpr::List(Vec::new()));
             *expr = CoreExpr::Cast {
@@ -180,8 +197,7 @@ pub(super) fn specialize_expected_collection_new(
                 target_type: expected.clone(),
             };
         }
-        CoreExpr::ListCons { head, tail } if list_element(expected).is_some() => {
-            let element = list_element(expected).expect("guard requires list element");
+        CoreExpr::ListCons { head, tail } if let Some(element) = list_element(expected) => {
             specialize_expected_collection_new(head, element, functions, module);
             annotate_expected_structural_constructors(head, element);
             // A record literal has no standalone native layout when its
@@ -202,8 +218,7 @@ pub(super) fn specialize_expected_collection_new(
             expr: yielded,
             lift: None,
             ..
-        } if list_element(expected).is_some() => {
-            let element = list_element(expected).expect("guard requires list element");
+        } if let Some(element) = list_element(expected) => {
             specialize_expected_collection_new(yielded, element, functions, module);
             annotate_expected_structural_constructors(yielded, element);
         }
@@ -213,9 +228,8 @@ pub(super) fn specialize_expected_collection_new(
             constructor_identity,
             args,
         } if is_std_list_constructor(constructor, constructor_identity.as_deref())
-            && list_element(expected).is_some() =>
+            && let Some(element) = list_element(expected) =>
         {
-            let element = list_element(expected).expect("guard requires list element");
             for item in args {
                 specialize_expected_collection_new(item, element, functions, module);
                 annotate_expected_structural_constructors(item, element);
@@ -564,13 +578,11 @@ fn contextualize_call_arguments(
         // A result type can determine only some of the callee's binders.
         // Leave argument-only binders to specialization. Copying one into an
         // empty tail would turn its symbolic name into a runtime layout.
-        if signature.generic_params.iter().any(|name| {
-            !values.contains_key(name)
-                && super::super::generic_specialization::contains_generic_parameter(
-                    parameter,
-                    std::slice::from_ref(name),
-                )
-        }) {
+        if super::super::generic_specialization::contains_unbound_parameter(
+            parameter,
+            &signature.generic_params,
+            &values,
+        ) {
             continue;
         }
         // Instantiate callback signatures in the callee's scope before
@@ -750,12 +762,25 @@ pub(super) fn specialize_collection_new_bindings(
         let binding = &mut bindings[index];
         let unit_result_pattern = functionalize_collection_receiver_binding(binding, &variables);
         let ty = specialize_expr(&mut binding.value, &variables, functions, module);
-        replace_binding_type(&binding.pattern, ty.as_ref(), &mut variables);
+        // Keep the product witness only for a stored tuple. Destructuring
+        // patterns consume the individual fields directly.
+        if let (CorePattern::Var(_), CoreExpr::Tuple(_), Some(layout @ CoreType::Tuple(_))) =
+            (&binding.pattern, &binding.value, &ty)
+        {
+            super::super::aggregate_types::retain_literal_layout(&mut binding.value, layout);
+        }
+        replace_binding_type(
+            &binding.pattern,
+            ty.as_ref(),
+            &mut variables,
+            functions,
+            module,
+        );
         index += 1;
         if let Some(pattern) = unit_result_pattern {
             let mut value = CoreExpr::Atom("Unit".into());
             let ty = specialize_expr(&mut value, &variables, functions, module);
-            replace_binding_type(&pattern, ty.as_ref(), &mut variables);
+            replace_binding_type(&pattern, ty.as_ref(), &mut variables, functions, module);
             bindings.insert(index, CoreLetBinding { pattern, value });
             index += 1;
         }

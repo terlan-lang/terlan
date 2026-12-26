@@ -37,7 +37,7 @@ impl SpecializationKind {
 /// names are local to a consuming module, including imported instantiations.
 #[derive(Debug, Default)]
 pub(super) struct GenericHistory {
-    pub(super) providers: BTreeMap<String, usize>,
+    pub(super) templates: BTreeMap<String, usize>,
     pub(super) parents: BTreeMap<String, String>,
 }
 

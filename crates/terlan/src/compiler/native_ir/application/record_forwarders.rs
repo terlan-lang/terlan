@@ -2,9 +2,15 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::super::QualifiedFunctionIdentity;
 use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreModule, CorePattern, CoreRecordExprField, CoreType,
+    visit_core_expr_mut, CoreExpr, CoreFunction, CoreModule, CorePattern, CoreRecordExprField,
+    CoreType,
 };
+
+#[cfg(test)]
+#[path = "record_forwarders_test.rs"]
+mod tests;
 
 #[derive(Clone)]
 pub(in crate::compiler::native_ir) struct RecordForwarder {
@@ -13,7 +19,6 @@ pub(in crate::compiler::native_ir) struct RecordForwarder {
     record: String,
 }
 
-#[derive(Clone)]
 enum DirectForwarder {
     Identity,
     Record(RecordForwarder),
@@ -43,25 +48,20 @@ pub(super) fn inline_record_forwarders(cores: &mut [CoreModule]) {
             })
         })
         .collect::<HashMap<_, _>>();
-    let forwarders = forwarders
-        .keys()
-        .filter_map(|target| {
-            resolved_forwarder(target.clone(), &forwarders)
-                .cloned()
-                .map(|resolved| (target.clone(), resolved))
-        })
-        .collect::<HashMap<_, _>>();
+    let resolved = resolve_forwarders(&forwarders);
+    if resolved.is_empty() {
+        return;
+    }
     for core in cores {
-        let module = core.module.clone();
         for function in &mut core.functions {
             for clause in &mut function.clauses {
                 if let Some(guard) = &mut clause.guard {
                     if let Some(expr) = &mut guard.core_expr {
-                        rewrite(expr, &module, &forwarders);
+                        rewrite(expr, &core.module, &resolved);
                     }
                 }
                 if let Some(expr) = &mut clause.body.core_expr {
-                    rewrite(expr, &module, &forwarders);
+                    rewrite(expr, &core.module, &resolved);
                 }
             }
         }
@@ -105,25 +105,38 @@ fn call_forwarder(function: &CoreFunction) -> Option<String> {
     .then(|| target.clone())
 }
 
-fn resolved_forwarder(
-    mut target: (String, String, usize),
-    forwarders: &HashMap<(String, String, usize), DirectForwarder>,
-) -> Option<&DirectForwarder> {
-    let mut visited = HashSet::new();
-    loop {
-        if !visited.insert(target.clone()) {
-            return None;
-        }
-        match forwarders.get(&target)? {
+type Target<'a> = (&'a str, &'a str, usize);
+
+/// Walk backwards from proven values. Each exact call has one successor,
+/// so it can be reached at most once. Cycles and chains ending at unknown
+/// functions have no seed and keep their original calls.
+fn resolve_forwarders(
+    forwarders: &HashMap<QualifiedFunctionIdentity, DirectForwarder>,
+) -> HashMap<Target<'_>, &DirectForwarder> {
+    let mut callers = HashMap::<Target<'_>, Vec<Target<'_>>>::new();
+    let mut work = Vec::new();
+    for ((module, function, arity), forwarder) in forwarders {
+        let target = (module.as_str(), function.as_str(), *arity);
+        match forwarder {
             DirectForwarder::Call(next) => {
-                let (module, name) = next
-                    .rsplit_once('.')
-                    .map_or((target.0.as_str(), next.as_str()), |pair| pair);
-                target = (module.to_string(), name.to_string(), target.2);
+                let (owner, name) = next.rsplit_once('.').unwrap_or((module, next));
+                callers
+                    .entry((owner, name, *arity))
+                    .or_default()
+                    .push(target);
             }
-            resolved => return Some(resolved),
+            value => work.push((target, value)),
         }
     }
+    let mut resolved = HashMap::new();
+    while let Some((target, value)) = work.pop() {
+        let previous = resolved.insert(target, value);
+        debug_assert!(previous.is_none());
+        if let Some(incoming) = callers.remove(&target) {
+            work.extend(incoming.into_iter().map(|caller| (caller, value)));
+        }
+    }
+    resolved
 }
 
 /// An exact unary identity wrapper may be erased without changing argument
@@ -223,155 +236,26 @@ impl RecordForwarder {
     }
 }
 
-fn rewrite(
-    expr: &mut CoreExpr,
-    module: &str,
-    forwarders: &HashMap<(String, String, usize), DirectForwarder>,
-) {
-    match expr {
-        CoreExpr::Call { function, args, .. } => {
-            for arg in args.iter_mut() {
-                rewrite(arg, module, forwarders);
+fn rewrite(expr: &mut CoreExpr, module: &str, forwarders: &HashMap<Target<'_>, &DirectForwarder>) {
+    // The shared postorder visitor rewrites each argument before its caller.
+    visit_core_expr_mut(expr, &mut |node| {
+        let CoreExpr::Call { function, args, .. } = node else {
+            return;
+        };
+        let (owner, name) = function.rsplit_once('.').unwrap_or((module, function));
+        let Some(forwarder) = forwarders.get(&(owner, name, args.len())) else {
+            return;
+        };
+        let values = std::mem::take(args);
+        *node = match forwarder {
+            DirectForwarder::Identity => values
+                .into_iter()
+                .next()
+                .expect("identity forwarders have exactly one argument"),
+            DirectForwarder::Record(forwarder) => {
+                forwarder.instantiate(values.into_iter(), CoreType::clone)
             }
-            let target = function
-                .rsplit_once('.')
-                .map(|(module, function)| (module.to_string(), function.to_string(), args.len()))
-                .unwrap_or_else(|| (module.to_string(), function.clone(), args.len()));
-            let Some(forwarder) = forwarders.get(&target) else {
-                return;
-            };
-            let values = std::mem::take(args);
-            *expr = match forwarder {
-                DirectForwarder::Identity => values
-                    .into_iter()
-                    .next()
-                    .expect("identity forwarders have exactly one argument"),
-                DirectForwarder::Record(forwarder) => {
-                    forwarder.instantiate(values.into_iter(), CoreType::clone)
-                }
-                DirectForwarder::Call(_) => unreachable!("resolved forwarders terminate at values"),
-            };
-        }
-        CoreExpr::RemoteCall { args, .. } | CoreExpr::ConstructorCall { args, .. } => {
-            rewrite_many(args, module, forwarders)
-        }
-        CoreExpr::Intrinsic(call) => rewrite_many(&mut call.args, module, forwarders),
-        CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            rewrite_many(items, module, forwarders)
-        }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
-            base: head,
-            index: tail,
-        }
-        | CoreExpr::BinaryOp {
-            left: head,
-            right: tail,
-            ..
-        } => {
-            rewrite(head, module, forwarders);
-            rewrite(tail, module, forwarders);
-        }
-        CoreExpr::ListComprehension {
-            expr,
-            generators,
-            guards,
-            ..
-        } => {
-            rewrite(expr, module, forwarders);
-            for generator in generators {
-                rewrite(&mut generator.source, module, forwarders);
-            }
-            rewrite_many(guards, module, forwarders);
-        }
-        CoreExpr::Map(fields) => {
-            for field in fields {
-                rewrite(&mut field.value, module, forwarders);
-            }
-        }
-        CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
-            for field in fields {
-                rewrite(&mut field.value, module, forwarders);
-            }
-        }
-        CoreExpr::RecordUpdate { base, fields, .. } => {
-            rewrite(base, module, forwarders);
-            for field in fields {
-                rewrite(&mut field.value, module, forwarders);
-            }
-        }
-        CoreExpr::FieldAccess { base, .. }
-        | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. }
-        | CoreExpr::Lam { body: base, .. } => rewrite(base, module, forwarders),
-        CoreExpr::Let { bindings, body } => {
-            for binding in bindings {
-                rewrite(&mut binding.value, module, forwarders);
-            }
-            rewrite(body, module, forwarders);
-        }
-        CoreExpr::If { clauses } => {
-            for clause in clauses {
-                rewrite(&mut clause.condition, module, forwarders);
-                rewrite(&mut clause.body, module, forwarders);
-            }
-        }
-        CoreExpr::Case { scrutinee, clauses } => {
-            rewrite(scrutinee, module, forwarders);
-            for clause in clauses {
-                if let Some(guard) = &mut clause.guard {
-                    rewrite(guard, module, forwarders);
-                }
-                rewrite(&mut clause.body, module, forwarders);
-            }
-        }
-        CoreExpr::Try {
-            body,
-            of_clauses,
-            catch_clauses,
-            after_clause,
-        } => {
-            rewrite(body, module, forwarders);
-            for clause in of_clauses.iter_mut().chain(catch_clauses) {
-                if let Some(guard) = &mut clause.guard {
-                    rewrite(guard, module, forwarders);
-                }
-                rewrite(&mut clause.body, module, forwarders);
-            }
-            if let Some(after) = after_clause {
-                rewrite(&mut after.trigger, module, forwarders);
-                rewrite(&mut after.body, module, forwarders);
-            }
-        }
-        CoreExpr::ConstructorChain { args, record, .. } => {
-            rewrite_many(args, module, forwarders);
-            rewrite(record, module, forwarders);
-        }
-        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
-            rewrite(receiver, module, forwarders);
-            rewrite_many(args, module, forwarders);
-        }
-        CoreExpr::FunctionCall { callee, args } => {
-            rewrite(callee, module, forwarders);
-            rewrite_many(args, module, forwarders);
-        }
-        CoreExpr::SqlQuery { parameters, .. } => rewrite_many(parameters, module, forwarders),
-        CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_)
-        | CoreExpr::RemoteFunRef { .. } => {}
-    }
-}
-
-fn rewrite_many(
-    expressions: &mut [CoreExpr],
-    module: &str,
-    forwarders: &HashMap<(String, String, usize), DirectForwarder>,
-) {
-    for expression in expressions {
-        rewrite(expression, module, forwarders);
-    }
+            DirectForwarder::Call(_) => unreachable!("resolved forwarders terminate at values"),
+        };
+    });
 }

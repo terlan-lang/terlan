@@ -50,13 +50,22 @@ fn recursive_tagged_values_keep_their_payload_layouts() {
         source.push_str(&format!(
             r#"type Chain{i} = Atom["empty"] | {{Atom["link"], {ty}, Chain{i}}}.
 link{i}(value: {ty}): Chain{i} -> {{Atom["link"], value, Atom["empty"]}}.
+type LinkView{i} = Chain{i}.
+type LinkResult{i} = LinkView{i}.
+view{i}(value: {ty}): LinkResult{i} -> link{i}(value).
 "#
         ));
     }
     run_domains(&source, |i| {
         format!(
             r#"let input = if {{ flag -> a; _ -> b }};
-    case link{i}(input) {{
+    let direct = case link{i}(input) {{
+        {{Atom["link"], item, Atom["empty"]}} -> Domains.scalar{i}(item) and item == input;
+        _ -> false
+    }};
+    let wrapped = view{i}(input);
+    direct and wrapped == link{i}(input) and link{i}(input) == wrapped
+        and case wrapped {{
         {{Atom["link"], item, Atom["empty"]}} -> Domains.scalar{i}(item) and item == input;
         _ -> false
     }}"#
@@ -516,4 +525,119 @@ fn non_tail_recursive_calls_preserve_nested_variants_on_both_sides() {
         "Result[Option[T], Int]",
         "Ok(Some($))",
     );
+}
+
+/// A single local can feed both a concrete call and a union parameter.
+/// Only the union argument should acquire a discriminant in either order.
+fn shared_local(recursive: bool, reversed: bool) {
+    let mut source = declarations();
+    for i in 0..DOMAINS.len() {
+        let ty = caller_type(i);
+        let (alternative, wrapped, comparison) = if recursive {
+            (
+                format!("List[Tree{i}]"),
+                "[[leaf]]",
+                "case tree { [[item]] -> item == expected; _ -> false }",
+            )
+        } else {
+            ("String".to_owned(), "leaf", "tree == expected")
+        };
+        source.push_str(&format!(
+            r#"struct Leaf{i} {{ value: {ty} }}.
+type Tree{i} = Leaf{i} | {alternative}.
+wrap{i}(leaf: Leaf{i}): Tree{i} -> {wrapped}.
+read{i}(tree: Tree{i}, expected: Tree{i}): Bool ->
+    let _yielded = Process.yield_now();
+    {comparison}.
+reverse{i}(expected: Tree{i}, tree: Tree{i}): Bool -> read{i}(tree, expected).
+"#
+        ));
+    }
+    run_domains(&("import std.vm.Process.\n".to_owned() + &source), |i| {
+        let call = if reversed {
+            format!("reverse{i}(leaf, wrap{i}(leaf))")
+        } else {
+            format!("read{i}(wrap{i}(leaf), leaf)")
+        };
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let leaf = Leaf{i} {{value: chosen}};
+    Domains.scalar{i}(chosen) and {call}"#
+        )
+    });
+}
+
+#[test]
+fn nested_call_and_recursive_union_reuse_one_record() {
+    shared_local(true, false);
+}
+
+#[test]
+fn recursive_union_and_nested_call_reuse_one_record() {
+    shared_local(true, true);
+}
+
+#[test]
+fn nested_call_and_closed_union_reuse_one_record() {
+    shared_local(false, false);
+}
+
+#[test]
+fn closed_union_and_nested_call_reuse_one_record() {
+    shared_local(false, true);
+}
+
+/// A recursive list element is another union value. Equality must widen
+/// the other operand even when a nested pattern supplied the only witness.
+fn recursive_member_comparison(pattern: &str, wrapped: &str, reverse: bool) {
+    let mut source = declarations();
+    let (left, right) = if reverse {
+        ("expected", "item")
+    } else {
+        ("item", "expected")
+    };
+    for i in 0..DOMAINS.len() {
+        let ty = caller_type(i);
+        source.push_str(&format!(
+            r#"struct Leaf{i} {{ value: {ty}, present: Bool }}.
+type Tree{i} = Leaf{i} | List[Tree{i}].
+wrap{i}(leaf: Leaf{i}): Tree{i} -> {wrapped}.
+read{i}(tree: Tree{i}, expected: Leaf{i}, same: Bool): Bool ->
+    let _yielded = Process.yield_now();
+    case tree {{
+        {pattern} -> ({left} == {right}) == same and ({left} != {right}) != same;
+        _ -> false
+    }}.
+"#
+        ));
+    }
+    run_domains(&("import std.vm.Process.\n".to_owned() + &source), |i| {
+        format!(
+            r#"let chosen = if {{flag -> a; _ -> b}};
+    let leaf = Leaf{i} {{value: chosen, present: true}};
+    let other = Leaf{i} {{value: chosen, present: false}};
+    let tree = wrap{i}(leaf);
+    Domains.scalar{i}(chosen) and read{i}(tree, leaf, true) and read{i}(tree, other, false)"#
+        )
+    });
+}
+
+#[test]
+fn recursive_member_comparison_uses_one_list_projection() {
+    recursive_member_comparison("[item]", "[leaf]", false);
+}
+
+#[test]
+fn recursive_member_comparison_uses_cons_projection_in_reverse() {
+    recursive_member_comparison("[item | _]", "[leaf]", true);
+}
+
+#[test]
+fn recursive_member_comparison_descends_nested_lists() {
+    recursive_member_comparison("[[item]]", "[[leaf]]", false);
+}
+
+#[test]
+fn recursive_member_comparison_descends_nested_lists_in_reverse() {
+    recursive_member_comparison("[[item]]", "[[leaf]]", true);
 }

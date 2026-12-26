@@ -4087,7 +4087,6 @@ dependencies = [
  "terlan-lexer",
  "terlan-libpq",
  "terlan-migrations",
- "terlan-native-planning",
  "terlan-net-native",
  "terlan-process-owner",
  "terlan-project-manifest",
@@ -4282,10 +4281,6 @@ dependencies = [
  "terlan-runtime-abi",
  "time",
 ]
-
-[[package]]
-name = "terlan-native-planning"
-version = "0.0.11"
 
 [[package]]
 name = "terlan-net-native"

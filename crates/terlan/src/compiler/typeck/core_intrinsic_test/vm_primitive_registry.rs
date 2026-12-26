@@ -31,6 +31,12 @@ pub(super) fn core_primitive_intrinsic_resolves_vm_library_primitives() {
     let cases = [
         (
             "std.vm.Bytes",
+            "utf8_prefix",
+            1,
+            CorePrimitiveIntrinsic::VmBytesUtf8Prefix,
+        ),
+        (
+            "std.vm.Bytes",
             "from_utf8_native",
             1,
             CorePrimitiveIntrinsic::VmBytesFromUtf8,
@@ -220,6 +226,10 @@ pub(super) fn vm_library_primitive_registry_keys_are_stable() {
             "vm.bytes.from_utf8",
         ),
         (
+            CorePrimitiveIntrinsic::VmBytesUtf8Prefix,
+            "vm.bytes.utf8_prefix",
+        ),
+        (
             CorePrimitiveIntrinsic::VmBytesFromList,
             "vm.bytes.from_list",
         ),
@@ -281,6 +291,13 @@ pub(super) fn vm_library_primitive_registry_keys_are_stable() {
 ///   specific target backend.
 #[test]
 pub(super) fn vm_library_primitive_return_types_are_registered() {
+    assert_eq!(
+        core_primitive_intrinsic_return_type(&CorePrimitiveIntrinsic::VmBytesUtf8Prefix),
+        CoreType::Tuple(vec![
+            crate::terlan_typeck::CoreTupleTypeElem::Type(CoreType::String),
+            crate::terlan_typeck::CoreTupleTypeElem::Type(CoreType::Bool),
+        ])
+    );
     assert_eq!(
         core_primitive_intrinsic_return_type(&CorePrimitiveIntrinsic::VmBytesFromUtf8),
         CoreType::Named("Bytes".to_string())

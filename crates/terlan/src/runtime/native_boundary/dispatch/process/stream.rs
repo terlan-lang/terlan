@@ -36,6 +36,12 @@ struct Reader {
 
 impl Drop for Reader {
     fn drop(&mut self) {
+        self.stop_and_join();
+    }
+}
+
+impl Reader {
+    fn stop_and_join(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -52,11 +58,9 @@ fn expired() -> Failure {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn start(request: ProcessRequest, size: usize) -> Result<ProcessStream, Failure> {
+pub(super) fn start(request: ProcessRequest, size: usize) -> Result<ProcessStream, Failure> {
     let deadline = Instant::now() + request.timeout;
-    let mut child = OwnedChild::spawn_optional_command(&mut configured_command(&request))
-        .map_err(failed)?
-        .ok_or_else(|| failed("executable not found"))?;
+    let mut child = spawn_request(&mut configured_command(&request), true).map_err(failed)?;
     let input = child.take_stdin().ok_or_else(|| failed("missing stdin"))?;
     let mut stdout = child
         .take_stdout()
@@ -203,6 +207,7 @@ fn chunk(source: &str, data: Vec<u8>, status: i64) -> Value {
 impl Reader {
     fn next(&mut self) -> Result<Value, Failure> {
         if Instant::now() >= self.deadline {
+            self.stop_and_join();
             return Err(expired());
         }
         match self.output.recv_timeout(Duration::from_millis(10)) {
@@ -290,4 +295,17 @@ pub(in super::super) fn dispatch(
         .dispose_for_owner(handle, owner)
         .map_err(|e| DispatchError::new(e.code(), e.message(), 0))?;
     Ok(chunk("closed", vec![], 0))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn expired_reader_waits_for_cleanup_before_reporting_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let command = super::owned_child_test::detached::start(dir.path(), "wait");
+    let stream = start(command, 1).unwrap();
+    let pid = super::owned_child_test::detached::worker(dir.path());
+    let mut reader = stream.0.lock().unwrap();
+    reader.deadline = Instant::now();
+    assert_eq!(reader.next().unwrap_err().0, "timed_out");
+    super::owned_child_test::detached::reaped(pid);
 }

@@ -129,6 +129,9 @@ fn specialize_collection_intrinsic_results_selected(
                 let Some((module, function)) = pending.lock().unwrap().next() else {
                     break;
                 };
+                let open_list = function.clauses.len() == 1
+                    && function.source.is_some()
+                    && function.native_operation.is_none();
                 let parameter_variables = function
                     .params
                     .iter()
@@ -155,6 +158,23 @@ fn specialize_collection_intrinsic_results_selected(
                                 module,
                             );
                             annotate_expected_structural_constructors(body, return_type);
+                            // Only after contextualization are bottom-list calls
+                            // represented by their evaluation and empty tail.
+                            if open_list {
+                                if let Some(result) = super::empty_list_values::empty_result_storage(
+                                    body,
+                                    return_type,
+                                ) {
+                                    specialize_expected_collection_new(
+                                        body,
+                                        &result,
+                                        &function_types,
+                                        module,
+                                    );
+                                    function.return_type = result.contract_text();
+                                    function.core_return_type = Some(result);
+                                }
+                            }
                         }
                         specialize_expr(body, &variables, &function_types, module);
                     }
@@ -179,7 +199,7 @@ pub(super) fn specialize_expr(
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Atom(value) => Some(CoreType::atom_value(value)),
-        CoreExpr::Var(_) => specialize_variable(expr, variables),
+        CoreExpr::Var(_) => specialize_variable(expr, variables, functions, module),
         // A callback can supply the only witness for a collection element.
         // Use the exact overload picked before this pass so a case scrutinee
         // never captures the writer's type parameter as a local type name.
@@ -207,11 +227,7 @@ pub(super) fn specialize_expr(
             // A literal has no parameter or return signature to carry its layout.
             // Preserve the full product so every field is evaluated exactly once.
             if matches!(base.as_ref(), CoreExpr::Map(_)) && matches!(base_type, CoreType::Map(_)) {
-                let literal = std::mem::replace(base.as_mut(), CoreExpr::Map(Vec::new()));
-                **base = CoreExpr::Cast {
-                    expr: Box::new(literal),
-                    target_type: base_type.clone(),
-                };
+                super::aggregate_types::retain_literal_layout(base, &base_type);
             }
             named_field_type_with_nominals(&base_type, field, functions, module)
         }
@@ -787,7 +803,7 @@ pub(super) fn specialize_expr(
             // Dynamic fields. Adopt it only if every source position agrees.
             if let Some(storage) = inferred
                 .as_ref()
-                .filter(|ty| super::dynamic_return::matches_scalar_storage(target_type, ty))
+                .filter(|ty| super::dynamic_return::matches_open_storage(target_type, ty))
             {
                 *target_type = storage.clone();
             }

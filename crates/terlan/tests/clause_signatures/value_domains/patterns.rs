@@ -232,6 +232,57 @@ fn open_projection_keeps_the_list_payload_in_dynamic() {
     open_pattern("Dynamic", "[value]", "[chosen]");
 }
 
+// Both exits are open in the checker. A single specialization can return
+// either the projected payload or its enclosing value, even after yielding.
+fn open_projection_result(domain: &str, pattern: &str, pack: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+extract(item: {domain}, project: Bool): {domain} ->
+    let _yielded = Process.yield_now();
+    case item {{ {pattern} where project -> value; _ -> item }}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let packed = {pack};
+    Domains.scalar{i}(chosen) and extract(packed, true) == chosen and extract(packed, false) == packed"#
+            )
+        },
+    );
+}
+
+#[test]
+fn open_return_tuple_projection_or_input_in_term() {
+    open_projection_result("Term", "{_, value}", "{flag, chosen}");
+}
+
+#[test]
+fn open_return_tuple_projection_or_input_in_dynamic() {
+    open_projection_result("Dynamic", "{_, value}", "{flag, chosen}");
+}
+
+#[test]
+fn open_return_list_projection_or_input_in_term() {
+    open_projection_result("Term", "[value]", "[chosen]");
+}
+
+#[test]
+fn open_return_list_projection_or_input_in_dynamic() {
+    open_projection_result("Dynamic", "[value]", "[chosen]");
+}
+
+#[test]
+fn open_return_record_projection_or_input_in_term() {
+    open_projection_result("Term", "{field: value}", "{field: chosen}");
+}
+
+#[test]
+fn open_return_record_projection_or_input_in_dynamic() {
+    open_projection_result("Dynamic", "{field: value}", "{field: chosen}");
+}
+
 fn reject_unproven_projection(pattern: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

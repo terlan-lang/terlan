@@ -252,3 +252,114 @@ pub(super) fn same_struct_layout(left: &CoreType, right: &CoreType) -> bool {
                     == normalize_recursive_managed_type(&b.ty)
         })
 }
+
+/// A producer can prove that a Term or Dynamic payload is scalar. Once
+/// stored, the slot has the same layout as that domain's shared field.
+/// Keep top-level scalar proofs and different source domains distinct.
+fn same_slot(left: &CoreType, right: &CoreType) -> bool {
+    control_types_equivalent(left, right)
+        || (matches!((left, right), (CoreType::Named(_), CoreType::Named(_)))
+            && crate::compiler::native_ir::dynamic_return::shared_open_join(left, right).is_some())
+}
+
+pub(in crate::compiler::native_ir) fn control_types_equivalent(
+    left: &CoreType,
+    right: &CoreType,
+) -> bool {
+    match (left, right) {
+        (CoreType::Tuple(left), CoreType::Tuple(right)) => {
+            left.len() == right.len()
+                && left.iter().zip(right).all(|(left, right)| {
+                    same_slot(tuple_element_type(left), tuple_element_type(right))
+                })
+        }
+        (CoreType::Union(left), CoreType::Union(right)) => {
+            left.len() == right.len()
+                && left.iter().all(|left| {
+                    right
+                        .iter()
+                        .any(|right| control_types_equivalent(left, right))
+                })
+        }
+        (CoreType::List(left), CoreType::List(right)) => same_slot(left, right),
+        (CoreType::Named(left), CoreType::Struct { name: right, .. })
+        | (CoreType::Struct { name: left, .. }, CoreType::Named(right)) => left == right,
+        _ => left == right,
+    }
+}
+
+/// Equal physical slots need not carry the same proof. A shared field can
+/// receive a proven scalar, but a scalar result cannot promise that every
+/// value read from a shared field is scalar. Keep this direction at every
+/// nesting level when choosing the result of a branch.
+fn slot_covers(cover: &CoreType, inferred: &CoreType) -> bool {
+    use crate::compiler::native_ir::dynamic_return::{is_open_field, shared_scalar_storage};
+    control_type_covers(cover, inferred)
+        || (is_open_field(cover) && shared_scalar_storage(inferred).as_ref() == Some(cover))
+}
+
+/// Checks directional coverage, including `Option[T]` covering `Some[T]`.
+pub(in crate::compiler::native_ir) fn control_type_covers(
+    cover: &CoreType,
+    inferred: &CoreType,
+) -> bool {
+    match (cover, inferred) {
+        (CoreType::Named(left), CoreType::Struct { name: right, .. })
+        | (CoreType::Struct { name: left, .. }, CoreType::Named(right)) => left == right,
+        (CoreType::Union(variants), CoreType::Union(inferred_variants)) => {
+            inferred_variants.iter().all(|inferred| {
+                variants
+                    .iter()
+                    .any(|cover| control_type_covers(cover, inferred))
+            })
+        }
+        (CoreType::Union(variants), inferred) => variants
+            .iter()
+            .any(|cover| control_type_covers(cover, inferred)),
+        (CoreType::Tuple(cover), CoreType::Tuple(inferred)) => {
+            cover.len() == inferred.len()
+                && cover.iter().zip(inferred).all(|(cover, inferred)| {
+                    slot_covers(tuple_element_type(cover), tuple_element_type(inferred))
+                })
+        }
+        // A checked empty list contributes no element constraints. Keep
+        // coverage directional so it cannot erase a populated arm's type.
+        (CoreType::List(cover), CoreType::List(inferred)) => {
+            **inferred == CoreType::Never || slot_covers(cover, inferred)
+        }
+        (
+            CoreType::Apply {
+                constructor: cover_constructor,
+                args: cover_args,
+            },
+            CoreType::Apply {
+                constructor: inferred_constructor,
+                args: inferred_args,
+            },
+        ) => {
+            cover_constructor == inferred_constructor
+                && cover_args.len() == inferred_args.len()
+                && cover_args
+                    .iter()
+                    .zip(inferred_args)
+                    .all(|(cover, inferred)| control_type_covers(cover, inferred))
+        }
+        (cover, inferred) => {
+            let Some(element) = super::option_element_type(Some(cover)) else {
+                return cover == inferred;
+            };
+            match inferred {
+                CoreType::AtomLiteral(atom) => atom == "none",
+                CoreType::Tuple(elements) => {
+                    matches!(elements.as_slice(), [tag, value]
+                        if matches!(tuple_element_type(tag), CoreType::AtomLiteral(atom) if atom == "some")
+                            && control_type_covers(element, tuple_element_type(value)))
+                }
+                CoreType::Union(variants) => variants
+                    .iter()
+                    .all(|variant| control_type_covers(cover, variant)),
+                _ => false,
+            }
+        }
+    }
+}

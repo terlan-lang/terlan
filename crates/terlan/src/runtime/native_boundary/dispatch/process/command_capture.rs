@@ -120,5 +120,13 @@ fn capture_tool(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    capture_command(command, Vec::new(), timeout, output_limit, None, launched)
+    capture_command(
+        command,
+        Vec::new(),
+        timeout,
+        output_limit,
+        None,
+        super::OwnedChild::spawn_optional_command,
+        launched,
+    )
 }

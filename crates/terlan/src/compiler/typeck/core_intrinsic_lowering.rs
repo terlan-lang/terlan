@@ -742,6 +742,10 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         | CorePrimitiveIntrinsic::VmBytesFromList
         | CorePrimitiveIntrinsic::VmBytesConcat
         | CorePrimitiveIntrinsic::VmBytesSlice => CoreType::Named("Bytes".to_string()),
+        CorePrimitiveIntrinsic::VmBytesUtf8Prefix => CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::String),
+            CoreTupleTypeElem::Type(CoreType::Bool),
+        ]),
         CorePrimitiveIntrinsic::VmBytesToList => CoreType::List(Box::new(CoreType::Int)),
         CorePrimitiveIntrinsic::VmBytesStartsWith | CorePrimitiveIntrinsic::VmBytesContains => {
             CoreType::Bool

@@ -5,28 +5,51 @@ use std::collections::{HashMap, HashSet};
 
 use super::MAX_STATIC_CALL_EXPANSIONS;
 
-/// Rejects an immediate-call bomb before recursive substitution can consume
-/// the compiler thread's stack.
-pub(super) fn reject_deep_immediate_callable_chain(expr: &CoreExpr) -> Result<(), String> {
+/// Check the expansion bound and decide whether early normalization has
+/// any work in one iterative walk. An empty name set still requires a pass
+/// when a lambda is applied directly, without a local binding.
+pub(super) fn inspect(expr: &CoreExpr, early: bool) -> Result<Option<HashSet<String>>, String> {
     let mut pending = vec![expr];
     let mut immediate = 0usize;
-    while let Some(expr) = pending.pop() {
-        if let CoreExpr::FunctionCall { callee, .. } = expr {
-            if matches!(
-                callee.as_ref(),
-                CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. }
-            ) {
+    let mut direct = false;
+    let mut stored = false;
+    while let Some(node) = pending.pop() {
+        match node {
+            CoreExpr::FunctionCall { callee, .. }
+                if matches!(
+                    callee.as_ref(),
+                    CoreExpr::Lam { .. } | CoreExpr::RemoteFunRef { .. }
+                ) =>
+            {
                 immediate = immediate.saturating_add(1);
-                if immediate > MAX_STATIC_CALL_EXPANSIONS {
-                    return Err(format!(
-                        "error[native_ir.specialization_limit]: static function-value expansion exceeds {MAX_STATIC_CALL_EXPANSIONS} calls"
-                    ));
+                if early && !direct {
+                    direct = simple_lambda(callee);
+                }
+                if immediate > MAX_STATIC_CALL_EXPANSIONS && (!early || direct) {
+                    break;
                 }
             }
+            CoreExpr::Let { bindings, .. } if early && !stored => {
+                stored = bindings.iter().any(|binding| simple_lambda(&binding.value));
+            }
+            _ => {}
         }
-        push_children(expr, &mut pending);
+        push_children(node, &mut pending);
     }
-    Ok(())
+    let names = if stored && !(direct && immediate > MAX_STATIC_CALL_EXPANSIONS) {
+        invoked_lambdas(expr)
+    } else {
+        HashSet::new()
+    };
+    if early && !direct && names.is_empty() {
+        return Ok(None);
+    }
+    if immediate > MAX_STATIC_CALL_EXPANSIONS {
+        return Err(format!(
+            "error[native_ir.specialization_limit]: static function-value expansion exceeds {MAX_STATIC_CALL_EXPANSIONS} calls"
+        ));
+    }
+    Ok(early.then_some(names))
 }
 
 fn push_children<'a>(expr: &'a CoreExpr, pending: &mut Vec<&'a CoreExpr>) {
@@ -147,22 +170,8 @@ pub(super) fn simple_lambda(value: &CoreExpr) -> bool {
 /// A struct field supplies the same callback contract as a call parameter.
 /// Other escapes keep the whole alias chain available for closure conversion.
 /// Name collisions can only defer work. The rewriter tracks lexical scope.
-pub(super) fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
+fn invoked_lambdas(expr: &CoreExpr) -> HashSet<String> {
     let mut pending = vec![expr];
-    // Most expressions contain no stored lambda. Avoid constructing a
-    // use index for ordinary code and for immediate callback arguments.
-    while let Some(node) = pending.pop() {
-        if matches!(node, CoreExpr::Let {bindings,..} if bindings.iter().any(|b| simple_lambda(&b.value)))
-        {
-            pending.clear();
-            pending.push(expr);
-            break;
-        }
-        push_children(node, &mut pending);
-    }
-    if pending.is_empty() {
-        return HashSet::new();
-    }
     let mut lambdas = HashSet::new();
     let mut calls = HashSet::new();
     let mut escapes = HashSet::new();

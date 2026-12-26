@@ -205,7 +205,6 @@ terlan-std-native = { path = "../../std" }
 terlan-data-native = { path = "../../std/data/native" }
 terlan-http-native = { path = "../../std/http/native" }
 terlan-net-native = { path = "../../std/net/native" }
-terlan-native-planning.workspace = true
 terlan-storage.workspace = true
 terlan-dev-dependencies.workspace = true
 terlan-process-owner.workspace = true

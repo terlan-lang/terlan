@@ -7,6 +7,9 @@ use crate::terlan_native::postgres;
 use crate::terlan_native_boundary::dispatch::{DispatchError, NativeBoundaryBridgeValue};
 use crate::terlan_native_boundary::handle::NativeBoundaryHandle;
 
+/// Private SQL cell tag. Only the receiving VM may allocate a Json handle.
+pub(crate) const SQL_JSON_CELL: &str = "$sql.json";
+
 /// Stable term shape accepted by the NativeBoundary bridge.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NativeBoundaryTerm {

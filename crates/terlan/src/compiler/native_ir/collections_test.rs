@@ -281,3 +281,109 @@ fn handle_protocols_do_not_create_layouts_until_payloads_are_stored() {
         assert_eq!(collections.len(), expected, "{owner}");
     }
 }
+
+fn record(name: &str, fields: &[(&str, CoreType)]) -> CoreType {
+    CoreType::Struct {
+        name: name.into(),
+        fields: fields
+            .iter()
+            .map(|(name, ty)| crate::terlan_typeck::CoreStructTypeField {
+                name: (*name).into(),
+                ty: ty.clone(),
+                is_private: false,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn shared_layout_queries_visit_each_field_set_once_and_check_every_owner() {
+    use super::super::aggregate_types::managed_aggregate_layouts;
+
+    let mut tree = CoreType::List(Box::new(CoreType::Bool));
+    let depth = 16;
+    for level in 0..depth {
+        tree = record(
+            &format!("model.Node{level}"),
+            &[("left", tree.clone()), ("right", tree)],
+        );
+    }
+    let mut visited = 0;
+    assert!(!tree.any_type(|_| {
+        visited += 1;
+        false
+    }));
+    assert_eq!(visited, 2 * depth + 3);
+    let mut collections = super::CollectionInventory::default();
+    collections.types([&tree, &tree]).unwrap();
+    assert_eq!(collections.records.len(), depth);
+    assert_eq!(collections.finish().len(), 1);
+    assert_eq!(
+        managed_aggregate_layouts([&tree, &tree]).unwrap().len(),
+        depth
+    );
+    let CoreType::Struct { fields, .. } = &tree else {
+        unreachable!()
+    };
+    let other = CoreType::Struct {
+        name: "model.Other".into(),
+        fields: fields.clone(),
+    };
+    assert_eq!(
+        managed_aggregate_layouts([&tree, &other]).unwrap().len(),
+        depth + 1
+    );
+    let pair = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(tree),
+        CoreTupleTypeElem::Type(other),
+    ]);
+    assert!(pair.any_type(|part| matches!(part,CoreType::Struct {name,..} if name=="model.Other")));
+}
+
+#[test]
+fn changed_and_rejected_record_fields_never_reuse_an_earlier_layout() {
+    let mut value = record(
+        "model.Payload",
+        &[("values", CoreType::List(Box::new(CoreType::Bool)))],
+    );
+    let mut collections = super::CollectionInventory::default();
+    collections.types([&value]).unwrap();
+    let first = value.clone();
+    let CoreType::Struct { fields, .. } = &mut value else {
+        unreachable!()
+    };
+    std::sync::Arc::make_mut(fields)[0].ty = CoreType::List(Box::new(CoreType::String));
+    collections.types([&value]).unwrap();
+    assert_eq!(collections.finish().len(), 2);
+    assert_eq!(
+        super::super::aggregate_types::managed_aggregate_layouts([&first, &value])
+            .unwrap()
+            .len(),
+        2
+    );
+
+    let malformed = record(
+        "model.Payload",
+        &[(
+            "values",
+            CoreType::Apply {
+                constructor: "Array".into(),
+                args: vec![],
+            },
+        )],
+    );
+    let mut retry = super::CollectionInventory::default();
+    for _ in 0..2 {
+        assert!(retry
+            .types([&malformed])
+            .unwrap_err()
+            .contains("native_ir.array_size"));
+    }
+    let open = record("model.Payload", &[("values", CoreType::Deferred)]);
+    let siblings = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(value),
+        CoreTupleTypeElem::Type(open),
+    ]);
+    assert!(siblings.contains_deferred());
+    assert!(super::NativeType::from_core(&siblings).is_none());
+}

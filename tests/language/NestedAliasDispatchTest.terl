@@ -1,0 +1,27 @@
+module tests.language.NestedAliasDispatchTest.
+
+type North.
+type South.
+type Direction = North | South.
+struct Row { id: Int }.
+struct Predicate[T] { value: T }.
+struct Rows[T, P, D] { item: T, filter: P, direction: D }.
+type Table[T] = Rows[T, Predicate[T], Direction].
+type Items = Table[Row].
+type ItemFilter = Predicate[Row].
+
+items(): Items ->
+    let row = Row(id = 7);
+    Rows[Row, ItemFilter, Direction](item = row, filter = Predicate[Row](value = row), direction = North).
+(rows: Rows[T, P, D]) select(filter: P): Rows[T, P, D] ->
+    Rows[T, P, D](item = rows.item, filter = filter, direction = rows.direction).
+(rows: Rows[T, P, D]) ordered(direction: D): Rows[T, P, D] ->
+    Rows[T, P, D](item = rows.item, filter = rows.filter, direction = direction).
+(rows: Items) read(): Int -> rows.filter.value.id.
+(item: Row) read(): Int -> item.id.
+pick(): ItemFilter -> Predicate[Row](value = Row(id = 42)).
+
+/** Preserve the model and predicate through a nested alias and a direction literal. */
+@test
+pub chained_receiver_keeps_its_arguments(): Bool ->
+    items().select(pick()).ordered(South).read() == 42.

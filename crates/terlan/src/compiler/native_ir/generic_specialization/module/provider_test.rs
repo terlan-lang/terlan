@@ -5,12 +5,12 @@ use crate::compiler::native_ir::specialization_budget::{
 };
 
 #[test]
-fn independent_providers_keep_separate_limits_across_passes() {
+fn independent_templates_keep_separate_limits_across_passes() {
     let mut budget = SpecializationBudget::default();
     let mut cache = Specializations::default();
     for index in 0..MAX_GENERIC_SPECIALIZATIONS {
-        for provider in ["app.Client", "a.Producer", "b.Producer"] {
-            let key = (format!("{provider}.use_{index}"), vec!["Int".into()]);
+        for template in ["a.Producer.map", "a.Producer.filter", "b.Producer.map"] {
+            let key = (template.into(), vec![format!("Type{index}")]);
             cache.admit("app.Client", key, &mut budget).unwrap();
         }
     }
@@ -18,15 +18,15 @@ fn independent_providers_keep_separate_limits_across_passes() {
     assert_eq!(cache.len(), count);
     let names = cache.entries.values().map(String::as_str);
     let mut resumed = Specializations::resume(cache.history, names);
-    for provider in ["app.Client", "a.Producer", "b.Producer"] {
-        let key = (format!("{provider}.one_more"), vec!["Bool".into()]);
+    for template in ["a.Producer.map", "a.Producer.filter", "b.Producer.map"] {
+        let key = (template.into(), vec!["Bool".into()]);
         let err = resumed.admit("app.Client", key, &mut budget).unwrap_err();
         assert!(err.starts_with("error[native_ir.generic_budget]"));
-        assert!(err.contains(&format!("Provider `{provider}`")));
+        assert!(err.contains(&format!("Template `{template}`")));
         assert_eq!(resumed.len(), count);
         assert_eq!(budget.consumed(), count);
     }
-    let key = ("c.Producer.fresh".into(), vec!["Int".into()]);
+    let key = ("a.Producer.fresh".into(), vec!["Int".into()]);
     resumed.admit("app.Client", key, &mut budget).unwrap();
     assert_eq!(budget.consumed(), count + 1);
 }
@@ -67,7 +67,7 @@ fn provider_slots_cannot_bypass_the_application_ceiling() {
     let err = cache.admit("client", key, &mut budget).unwrap_err();
     assert!(err.starts_with("error[native_ir.application_specialization_budget]"));
     assert_eq!(cache.len(), 0);
-    assert!(cache.history.providers.is_empty());
+    assert!(cache.history.templates.is_empty());
     assert_eq!(budget.consumed(), MAX_APPLICATION_SPECIALIZATIONS);
 }
 

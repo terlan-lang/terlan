@@ -130,3 +130,36 @@ fn transparent_generic_tuple_alias_binds_concrete_pattern_fields() {
         ]))
     );
 }
+
+#[test]
+fn pattern_heads_preserve_nested_arguments_and_stop_on_cycles() {
+    let named = |name: &str| CoreType::Named(name.into());
+    let identity = |arg| CoreType::Apply {
+        constructor: "Id".into(),
+        args: vec![arg],
+    };
+    let field = named("private.Token");
+    let list = CoreType::List(Box::new(field.clone()));
+    let project = |ty: &CoreType| match ty {
+        CoreType::Named(name) if name == "View" => Some(named("Items")),
+        CoreType::Named(name) if name == "Items" => Some(list.clone()),
+        CoreType::Named(name) if name == "Growth" => Some(identity(named("Growth"))),
+        CoreType::Named(name) if name == "Cycle" => Some(named("Other")),
+        CoreType::Named(name) if name == "Other" => Some(named("Cycle")),
+        CoreType::Apply { constructor, args } if constructor == "Id" => Some(args[0].clone()),
+        _ => None,
+    };
+    let mut variables = HashMap::new();
+    let pattern = CorePattern::List(vec![CorePattern::Var("item".into())]);
+    bind_pattern_types_with_projection(
+        &pattern,
+        &identity(identity(identity(named("View")))),
+        &mut variables,
+        "app",
+        &project,
+    );
+    assert_eq!(variables.get("item"), Some(&field));
+    assert_eq!(pattern_head(&named("Cycle"), &project), None);
+    assert_eq!(pattern_head(&named("Growth"), &project), None);
+    assert_eq!(pattern_head(&field, &project), None);
+}

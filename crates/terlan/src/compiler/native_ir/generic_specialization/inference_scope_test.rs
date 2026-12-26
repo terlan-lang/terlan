@@ -637,3 +637,102 @@ fn implicit_parameter_search_separates_source_names_from_storage() {
         assert_eq!(!generic_parameters(f).is_empty(), implicit);
     }
 }
+
+#[test]
+fn indexed_fallback_keeps_qualified_suffixes_arity_and_provider_order() {
+    let modules = [
+        provider("module z.pkg. pub pick(x: Bool): Bool -> x."),
+        provider("module a.pkg. pub pick(x: Int): Int -> x."),
+        provider("module otherpkg. pub pick(x: String): String -> x."),
+        provider("module b.pkg. pub pick(x: Int, y: Int): Int -> x."),
+    ];
+    let mut templates = super::super::application_callable_templates(&modules);
+    for name in ["pick", "pkg.pick", "otherpkg.pick", "kg.pick", "missing"] {
+        for arity in 0..=2 {
+            let suffix = format!(".{name}");
+            let expected = templates
+                .functions
+                .iter()
+                .filter(|((key, n), _)| *n == arity && key.ends_with(&suffix))
+                .map(|(_, group)| group.as_slice())
+                .collect::<Vec<_>>();
+            let actual = templates.functions.suffix(name, arity).collect::<Vec<_>>();
+            assert_eq!(actual, expected, "{name}/{arity}");
+        }
+    }
+    assert!(callable_templates(&templates, "app", "pkg.pick", 1).is_none());
+    let key = ("z.pkg.pick".to_owned(), 1);
+    let removed = templates.functions.remove(&key).unwrap();
+    let [local] = callable_templates(&templates, "app", "pkg.pick", 1).unwrap() else {
+        panic!("expected the remaining provider");
+    };
+    assert_eq!(local.name, "a.pkg.pick");
+    templates.functions.insert(key, removed);
+    assert!(callable_templates(&templates, "app", "pkg.pick", 1).is_none());
+}
+
+#[test]
+fn indexed_trait_lookup_keeps_each_checked_declaration_exactly_once() {
+    let modules = [provider(
+        "module traits.Owner.
+         pub trait Mapper[T] { (value: T) mapper(): Bool. }.
+         pub impl Mapper for Bool { (value: Bool) mapper(): Bool -> value. }.",
+    )];
+    let mut templates = super::super::application_callable_templates(&modules);
+    let methods =
+        |catalog: &CallableTemplates| catalog.functions.implementations("mapper", 1).count();
+    assert_eq!(methods(&templates), 1);
+    let method = templates
+        .functions
+        .implementations("mapper", 1)
+        .next()
+        .unwrap()
+        .clone();
+    let key = (method.name.clone(), method.arity);
+    let mut ordinary = method.clone();
+    ordinary.trait_method = None;
+    templates
+        .functions
+        .insert(key.clone(), vec![method.clone(), ordinary, method]);
+    assert_eq!(methods(&templates), 2);
+    assert_eq!(templates.functions.implementations("mapper", 2).count(), 0);
+    templates.functions.remove(&key);
+    assert_eq!(methods(&templates), 0);
+}
+
+/// A forwarding proof is conditional on the exact provider, arity and
+/// revision. Both successful and unsuccessful lookups must be invalidated.
+#[test]
+fn empty_producer_proofs_follow_the_active_declarations() {
+    let modules = [
+        provider("module a.Open. pub leaf(): List[Int] -> []. pub middle(): List[Int] -> leaf(). pub run(): List[Int] -> middle()."),
+        provider("module b.Open. pub leaf(): List[Int] -> [1]. pub middle(): List[Int] -> leaf(). pub run(): List[Int] -> middle()."),
+    ];
+    let mut templates = super::super::application_callable_templates(&modules);
+    let proves = |templates: &CallableTemplates, name: &str| {
+        let entry = &templates.functions[&(name.to_owned(), 0)][0];
+        templates.returns_empty_list(entry, "host")
+    };
+    for _ in 0..2 {
+        assert!(proves(&templates, "a.Open.run"));
+        assert!(!proves(&templates, "b.Open.run"));
+    }
+    let key = ("a.Open.leaf".to_owned(), 0);
+    let leaf = templates.functions.get_mut(&key).unwrap();
+    leaf[0].clauses[0].body.core_expr = Some(CoreExpr::List(vec![CoreExpr::Int(1)]));
+    assert!(!proves(&templates, "a.Open.run"));
+    let leaf = templates.functions.get_mut(&key).unwrap();
+    leaf[0].clauses[0].body.core_expr = Some(CoreExpr::List(Vec::new()));
+    assert!(proves(&templates, "a.Open.run"));
+    let leaf = templates.functions.get_mut(&key).unwrap();
+    leaf.push(leaf[0].clone());
+    assert!(!proves(&templates, "a.Open.run"));
+    let leaf = templates.functions.get_mut(&key).unwrap();
+    leaf.pop();
+    leaf[0].clauses[0].body.core_expr = Some(CoreExpr::Call {
+        function: "a.Open.middle".into(),
+        args: vec![],
+        type_args: vec![],
+    });
+    assert!(!proves(&templates, "a.Open.run"));
+}

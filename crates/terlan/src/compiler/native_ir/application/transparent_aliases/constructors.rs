@@ -8,15 +8,10 @@ use super::{
 /// A recursive product stored in a local must keep its declared child
 /// layouts even when every child happens to be the same narrow variant.
 pub(super) fn type_recursive_children(
-    identity: &str,
+    alias: &super::Alias,
     args: &mut [CoreExpr],
-    module: &str,
-    imports: &[String],
     aliases: &AliasScope<'_>,
 ) {
-    let Some((_, alias)) = find_alias(identity, module, imports, aliases) else {
-        return;
-    };
     if !alias.recursive || !alias.params.is_empty() {
         return;
     }
@@ -61,9 +56,10 @@ pub(super) fn resolve_cast_constructor(
         return false;
     };
     let identity = constructor_identity.as_deref().unwrap_or(constructor);
-    if let Some(tag) =
-        transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
-    {
+    let Some((canonical, alias)) = find_alias(identity, module, imports, aliases) else {
+        return false;
+    };
+    if let Some(tag) = transparent_alias_constructor_tag(alias, args.len(), aliases) {
         for ty in type_args {
             *ty = resolve(
                 ty,
@@ -98,9 +94,6 @@ pub(super) fn resolve_cast_constructor(
     else {
         return false;
     };
-    let Some((canonical, alias)) = find_alias(identity, module, imports, aliases) else {
-        return false;
-    };
     if &canonical != constructor {
         return false;
     }
@@ -117,30 +110,18 @@ pub(super) fn resolve_cast_constructor(
 /// Materializes a generic struct with its nominal application and checked
 /// field witnesses, rather than the declaration's unresolved layout template.
 pub(super) fn explicit_struct_constructor(
-    identity: &str,
+    canonical: &str,
+    alias: &super::Alias,
     type_args: &[CoreType],
-    args: &[CoreExpr],
-    module: &str,
-    imports: &[String],
+    args: &mut Vec<CoreExpr>,
     aliases: &AliasScope<'_>,
     expand_recursive: bool,
 ) -> Option<CoreExpr> {
-    if type_args.is_empty() {
-        return None;
-    }
-    let (canonical, alias) = find_alias(identity, module, imports, aliases)?;
-    let record = struct_value(
-        &canonical,
-        alias,
-        type_args,
-        args,
-        aliases,
-        expand_recursive,
-    )?;
+    let record = struct_value(canonical, alias, type_args, args, aliases, expand_recursive)?;
     Some(CoreExpr::Cast {
         expr: Box::new(record),
         target_type: CoreType::Apply {
-            constructor: canonical,
+            constructor: canonical.to_owned(),
             args: type_args.to_vec(),
         },
     })
@@ -150,7 +131,7 @@ fn struct_value(
     canonical: &str,
     alias: &super::Alias,
     type_args: &[CoreType],
-    args: &[CoreExpr],
+    args: &mut Vec<CoreExpr>,
     aliases: &AliasScope<'_>,
     expand_recursive: bool,
 ) -> Option<CoreExpr> {
@@ -168,12 +149,12 @@ fn struct_value(
         .collect();
     let fields = fields
         .iter()
-        .zip(args)
+        .zip(std::mem::take(args))
         .map(|(field, value)| CoreRecordExprField {
             key: field.name.clone(),
             required: true,
             value: CoreExpr::Cast {
-                expr: Box::new(value.clone()),
+                expr: Box::new(value),
                 target_type: resolve(
                     &substitute(&field.ty, &values),
                     &alias.module,
@@ -192,13 +173,10 @@ fn struct_value(
 }
 
 pub(super) fn transparent_alias_constructor_tag(
-    identity: &str,
+    alias: &super::Alias,
     arity: usize,
-    module: &str,
-    imports: &[String],
     aliases: &AliasScope<'_>,
 ) -> Option<String> {
-    let (_, alias) = find_alias(identity, module, imports, aliases)?;
     let CoreType::Tuple(elements) = &alias.body else {
         return None;
     };

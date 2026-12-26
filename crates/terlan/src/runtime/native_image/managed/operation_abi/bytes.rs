@@ -24,6 +24,12 @@ const STARTS_WITH: u8 = 10;
 const CONTAINS: u8 = 11;
 const FIRST_NON_ASCII_WHITESPACE: u8 = 12;
 const FROM_UTF8: u8 = 13;
+const UTF8_PREFIX: u8 = 14;
+
+/// Encodes a checked prefix and whether any trailing bytes can still be completed.
+pub fn encode_bytes_utf8_prefix_operation(pair: SemanticTypeId) -> Vec<u8> {
+    operation(UTF8_PREFIX, pair, true)
+}
 
 /// Encodes conversion from the identified managed byte list into immutable bytes.
 pub fn encode_bytes_from_list_operation(list_semantic: SemanticTypeId) -> Vec<u8> {
@@ -103,6 +109,33 @@ pub(super) fn execute_bytes_operation(
 ) -> Result<u64, ManagedMemoryError> {
     let (operation, list_semantic) = decode(encoded)?;
     match operation {
+        UTF8_PREFIX => {
+            let [input] = words else {
+                return Err(ManagedMemoryError::InvalidAggregateArity);
+            };
+            let bytes = heap.read_bytes(reference_word(*input)?.cast::<ManagedBytes>())?;
+            let (prefix, valid) = match std::str::from_utf8(bytes) {
+                Ok(text) => (text, true),
+                Err(error) if error.error_len().is_none() => {
+                    let prefix = std::str::from_utf8(&bytes[..error.valid_up_to()])
+                        .map_err(|_| ManagedMemoryError::InvalidAggregateField)?;
+                    (prefix, true)
+                }
+                Err(_) => ("", false),
+            };
+            let pair = super::unique_layout(layouts, list_semantic, 2)?;
+            // End the borrow of the input before growing the same heap.
+            let prefix = prefix.to_owned();
+            let text = heap.allocate_string(&prefix)?;
+            heap.allocate_aggregate_ref(
+                pair,
+                &[
+                    ManagedFieldValue::Reference(text.erase()),
+                    ManagedFieldValue::Bool(valid),
+                ],
+            )
+            .map(TvmRef::encoded_abi_word)
+        }
         FROM_UTF8 => {
             let [text] = words else {
                 return Err(ManagedMemoryError::InvalidAggregateArity);

@@ -36,6 +36,21 @@ analysis. PostgreSQL is the current supported target.
 | `affected_rows` | `Result[Int, Error]` |
 | `ambiguous` | No wrapper |
 
+## Recoverable execution errors
+
+The native SQL capability returns an `Error` with a stable atom in `code`.
+The image includes these atoms whenever it contains a typed SQL expression,
+even when the caller only handles `Err(reason)` generically.
+
+| Code | Meaning |
+| --- | --- |
+| `transaction_required` | The package requires transaction control that the standalone SQL expression cannot provide. The statement has not run. |
+| `database_unavailable` | The VM could not initialize its database client. |
+| `query_failed` | The client failed to execute the statement. This includes errors opening a pooled connection on first use. |
+
+Use the code for branching and the message for diagnostics. A transaction
+requirement applies even when only a nested query takes a row lock.
+
 ## Verification
 
 The [compiler tests](../sql_forms_test.rs) can load a PostgreSQL verifier

@@ -244,30 +244,32 @@ fn scalar_moves_match_source_and_execute_in_a_sealed_image() {
     shard.shutdown().unwrap();
 }
 
+const CALL_PAYLOADS: [&str; 20] = [
+    "Unit",
+    "Bool",
+    "Int",
+    "Float",
+    "Atom",
+    "String",
+    "Binary",
+    "BitString",
+    "Bytes",
+    "List[Never]",
+    "sample.Row",
+    "sample.Ticket[sample.Row]",
+    "sample.Signal",
+    "(Bool, String)",
+    "Option[String]",
+    "Result[Bool, String]",
+    "Set[Atom]",
+    "Map[String, Int]",
+    "Array[2, Bool]",
+    "user.String",
+];
+
 #[test]
 fn callback_type_parsing_matches_call_sites_across_payloads() {
-    for payload in [
-        "Unit",
-        "Bool",
-        "Int",
-        "Float",
-        "Atom",
-        "String",
-        "Binary",
-        "BitString",
-        "Bytes",
-        "List[Never]",
-        "sample.Row",
-        "sample.Ticket[sample.Row]",
-        "sample.Signal",
-        "(Bool, String)",
-        "Option[String]",
-        "Result[Bool, String]",
-        "Set[Atom]",
-        "Map[String, Int]",
-        "Array[2, Bool]",
-        "user.String",
-    ] {
+    for payload in CALL_PAYLOADS {
         let value = native_type(payload).unwrap();
         let callback = closure_type(&[value, NativeType::Bool], value).unwrap();
         let signature = format!("({payload}, Bool) -> {payload}");
@@ -316,4 +318,109 @@ fn direct_callbacks_share_abi_size_depth_and_syntax_checks() {
         assert!(error.contains(reason), "{error}");
         assert!(super::super::self_host_managed_layouts::native_type(&source).is_err());
     }
+}
+
+#[test]
+fn mutable_calls_retain_the_receiver_only_for_unit_commands() {
+    for payload in CALL_PAYLOADS {
+        let ty = native_type(payload).unwrap();
+        let values = ValueCatalog::from([("value".into(), (7, ty))]);
+        for result in [ty, NativeType::Unit] {
+            let mut functions = FunctionCatalog::new();
+            functions.insert(
+                ("app.Store".into(), "id".into(), 1),
+                LocalFunction {
+                    index: 12,
+                    capture_count: 0,
+                    parameters: vec![ty],
+                    result,
+                },
+            );
+            let mut call = imported_call("Store");
+            call.opcode = "call-import-mut-receiver".into();
+            call.type_name = payload.into();
+            call.operands.insert(2, "place".into());
+            call.operand_types[2] = Some(payload.into());
+            call.operand_types.insert(2, None);
+            let imported = imported_mutable_call(&call, "test", ty, &values, &functions).unwrap();
+            call.opcode = "call-local-mut-receiver".into();
+            call.operands.remove(0);
+            call.operand_types.remove(0);
+            let local = local_mutable_call(&call, "app.Store", ty, &values, &functions).unwrap();
+            for expr in [imported, local] {
+                let call = if result == ty {
+                    &expr
+                } else {
+                    let NativeExpr::Let { bindings, body } = &expr else {
+                        panic!("lost {payload} receiver")
+                    };
+                    assert!(matches!(**body, NativeExpr::Param(7)));
+                    assert_eq!(bindings.len(), 1);
+                    &bindings[0]
+                };
+                assert!(
+                    matches!(call,NativeExpr::Call {function:12,args} if matches!(args.as_slice(),[NativeExpr::Param(7)])),
+                    "{payload}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn imported_calls_respect_scope_ambiguity_and_receiver_ownership() {
+    let ty = NativeType::Bool;
+    let values = ValueCatalog::from([("value".into(), (1, ty))]);
+    let mut functions = FunctionCatalog::new();
+    let target = |index| LocalFunction {
+        index,
+        capture_count: 0,
+        parameters: vec![ty],
+        result: ty,
+    };
+    let key = |name: &str| (name.to_owned(), "id".to_owned(), 1);
+    let resolve = |name: &str, functions: &FunctionCatalog| {
+        let mut call = imported_call(name);
+        call.type_name = "Bool".into();
+        call.operand_types[2] = Some("Bool".into());
+        expressions::imported_call(&call, "app.Store", NativeType::Bool, &values, functions)
+    };
+    functions.insert(key("other.Library"), target(1));
+    assert!(matches!(
+        resolve("Store", &functions).unwrap(),
+        NativeExpr::Call { function: 1, .. }
+    ));
+    functions.insert(key("app.Store"), target(2));
+    assert!(matches!(
+        resolve("Store", &functions).unwrap(),
+        NativeExpr::Call { function: 2, .. }
+    ));
+    functions.insert(key("other.Store"), target(3));
+    assert!(resolve("Store", &functions)
+        .unwrap_err()
+        .to_string()
+        .contains("ambiguous signature-compatible owners"));
+    for name in ["", "app.Store"] {
+        assert!(matches!(
+            resolve(name, &functions).unwrap(),
+            NativeExpr::Call { function: 2, .. }
+        ));
+    }
+    functions.insert(
+        key("app.Store"),
+        LocalFunction {
+            result: NativeType::Unit,
+            ..target(2)
+        },
+    );
+    let mut command = imported_call("app.Store");
+    command.opcode = "call-import-mut-receiver".into();
+    command.operands.insert(2, "place".into());
+    command.operand_types[2] = Some("Bool".into());
+    command.operand_types.insert(2, None);
+    let error =
+        imported_mutable_call(&command, "test", NativeType::Int, &values, &functions).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("continuation does not preserve its receiver type"));
 }

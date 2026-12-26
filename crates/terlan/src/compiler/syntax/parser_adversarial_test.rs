@@ -4,6 +4,29 @@ mod tests {
     use crate::terlan_syntax::{parse_module, parse_terlan_expr};
 
     #[test]
+    fn formal_typed_sql_module_keeps_declaration_checks_outside_payloads() {
+        let source = r#"module reports.
+flags(pattern: String, enabled: Bool): Dynamic ->
+    sql[Flags] {
+        SELECT 'café' AS label,
+            ((description LIKE ${pattern}) IS TRUE AND ${enabled}) AS matched,
+            (quantity + 1) AS units
+        FROM products
+    }.
+labels(): Dynamic -> sql[Label] { SELECT '.*.' AS label, '=> Dynamic' AS hint }.
+"#;
+        parse_module(source).expect("SQL rows and text must not trigger declaration diagnostics");
+
+        let invalid = format!("{source}(self: User) Rename(): User -> self.");
+        let error = parse_module(&invalid)
+            .err()
+            .expect("invalid receiver must still fail");
+        assert_eq!(error.message, "expected lower-case method name");
+        assert_eq!(error.span.start, source.len());
+        assert_eq!(error.span.end, invalid.len());
+    }
+
+    #[test]
     fn formal_typed_sql_raw_macro_expr_ignores_dollar_quoted_interpolation_text() {
         let expr =
             parse_terlan_expr("sql[UserRow] {select $body$${ignored}$body$ where id = ${user.id}}")

@@ -29,6 +29,7 @@ struct Catalog {
     database_product: String,
     relations: Vec<SchemaRelation>,
     enums: Vec<SchemaEnum>,
+    provider_metadata: Option<serde_json::Value>,
 }
 
 struct Arguments<'a> {
@@ -120,7 +121,12 @@ fn snapshot(args: Arguments<'_>) -> Result<(), String> {
         schema: DATABASE_SCHEMA_SNAPSHOT_SCHEMA.into(),
         database_product: capture.catalog.database_product,
         migration_snapshot_id: migration_snapshot_id(&migration_engine_inputs(&migrations)),
-        schema_fingerprint: schema_fingerprint(&capture.catalog.relations, &capture.catalog.enums)?,
+        schema_fingerprint: schema_fingerprint(
+            &capture.catalog.relations,
+            &capture.catalog.enums,
+            capture.catalog.provider_metadata.as_ref(),
+        )?,
+        provider_metadata: capture.catalog.provider_metadata,
         relations: capture.catalog.relations,
         enums: capture.catalog.enums,
     };

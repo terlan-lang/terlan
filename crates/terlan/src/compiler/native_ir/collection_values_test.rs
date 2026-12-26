@@ -341,6 +341,45 @@ fn contains_collection_tag(expr: &NativeExpr, tag: u8) -> bool {
 }
 
 #[test]
+fn comparison_context_reaches_both_collector_and_callback() {
+    use crate::terlan_typeck::CoreType;
+    for (comparison, target) in [
+        ("rows == [item | item <- items]", 0),
+        ("[item | item <- items] != rows", 0),
+        ("other == [item | item <- items]", 1),
+    ] {
+        let source = format!(
+            r#"module comparison_context.
+            import std.core.Option.{{Option}}.
+            pub compare(rows: List[{{String, Option[Int]}}],
+                        items: List[{{String, {{Atom["some"], Int}}}}],
+                        other: List[{{String, Option[String]}}]): Bool ->
+                {comparison}."#
+        );
+        let syntax = parse_module_as_syntax_output(&source).expect("comparison");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        let mut core = lower_syntax_module_output_to_core(&syntax, &resolved);
+        let templates = super::generic_specialization::application_callable_templates(
+            std::slice::from_ref(&core),
+        );
+        super::list_comprehension::lower_list_comprehensions(&mut core, &templates)
+            .expect("expand list comparison");
+        let expected = core.functions[0].params[target].core_ty.as_ref().unwrap();
+        let collector = &core.functions[1];
+        assert_eq!(
+            collector.core_return_type.as_ref(),
+            Some(expected),
+            "{comparison}"
+        );
+        assert_eq!(collector.params[1].core_ty.as_ref(), Some(expected));
+        let Some(CoreType::Arrow { return_type, .. }) = &collector.params[2].core_ty else {
+            panic!("missing collector callback");
+        };
+        assert_eq!(return_type.as_ref(), expected);
+    }
+}
+
+#[test]
 fn pure_single_generator_comprehension_expands_to_private_native_recursion() {
     let modules = lower(
         "module native_comprehension.\n\n\

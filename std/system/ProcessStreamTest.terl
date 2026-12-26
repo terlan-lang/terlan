@@ -1,6 +1,7 @@
 import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
 import std.system.Process.{InvalidRequest, Stream, command}.
-import std.vm.Process.Process.
+import std.vm.Process.{PeerDown, Process}.
 import std.vm.{Message, Process}.
 
 /**
@@ -42,3 +43,56 @@ pub foreign_actor_cannot_read_or_close_stream(): Bool ->
     let denied = Message.unwrap[Bool](Process.receive[Bool]());
     let closed = stream.close();
     denied and closed == Ok(Unit).
+
+await_output(stream: Stream): Bool ->
+    case stream.next_chunk() {
+        Ok(chunk) ->
+            if {
+                chunk.source == "pending" -> await_output(stream);
+                _ -> chunk.source == "stdout"
+            };
+        Err(_) -> false
+    }.
+
+/**
+ * Leave an active stream to the actor's exit cleanup. The child publishes
+ * its PID before emitting a byte so the parent can verify actual execution.
+ */
+pub spawn_722(): Unit ->
+    let path = Message.unwrap[String](Process.receive[String]());
+    let args = ["-c", "printf %s $$ > \"$1\" && printf x && exec sleep 8", "worker", path];
+    when {
+        Ok(stream) <- command("/bin/sh").with_arguments(args).stream(1)
+    } else {
+        _ -> Unit
+    };
+    let _ready = await_output(stream);
+    Unit.
+
+exited_and_reaped(path: String): Bool ->
+    let peer = Process.entry[String](722).spawn();
+    let watch = peer.monitor();
+    _ <- peer.send(Message.wrap[String](path));
+    when {
+        Err(PeerDown) <- watch.receive_reply[Bool](2_000, (_value: Bool) -> false);
+        Ok(pid) <- File.read_text(path);
+        true <- pid != "";
+        Ok(result) <- command("/bin/kill").with_arguments(["-0", pid]).run()
+    } else {
+        _ -> false
+    };
+    result.status == 1.
+
+/**
+ * A monitor observing actor exit must also observe that the child was reaped.
+ */
+@test
+pub actor_exit_reaps_an_unclosed_stream(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-stream-test.")
+    } else {
+        _ -> false
+    };
+    let reaped = exited_and_reaped(root + "/pid");
+    let cleaned = Directory.remove_all(root);
+    reaped and cleaned == Ok(Unit).

@@ -107,6 +107,7 @@ fn imported_trait_signature(
                     .params
                     .iter()
                     .map(|param| TraitMethodParamSignature {
+                        name: param.name.clone(),
                         ty: normalize_trait_type_text(
                             &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                                 &param.annotation,

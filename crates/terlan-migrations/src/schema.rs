@@ -18,6 +18,9 @@ pub struct DatabaseSchemaSnapshot {
     pub schema_fingerprint: String,
     pub relations: Vec<SchemaRelation>,
     pub enums: Vec<SchemaEnum>,
+    /// Opaque catalog evidence supplied and interpreted by the selected verifier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_metadata: Option<serde_json::Value>,
 }
 
 /// One user-visible table or view.
@@ -166,7 +169,11 @@ impl DatabaseSchemaSnapshot {
                 unsupported_snapshot_contract_message(path, "database product"),
             ));
         }
-        let actual = schema_fingerprint(&self.relations, &self.enums)?;
+        let actual = schema_fingerprint(
+            &self.relations,
+            &self.enums,
+            self.provider_metadata.as_ref(),
+        )?;
         if self.schema_fingerprint != actual {
             return Err(database_schema_error(
                 "DatabaseSchemaSnapshot::validate_integrity",
@@ -180,13 +187,18 @@ impl DatabaseSchemaSnapshot {
     }
 }
 
-/// Hashes the ordered relation and enum definitions using their JSON serialization.
+/// Hashes the ordered definitions and any additional provider evidence.
 /// Serialization failures retain a typed database-snapshot boundary error.
 pub fn schema_fingerprint(
     relations: &[SchemaRelation],
     enums: &[SchemaEnum],
+    provider_metadata: Option<&serde_json::Value>,
 ) -> Result<String, terlan_runtime_abi::BoundaryError> {
-    let canonical = serde_json::to_vec(&(relations, enums)).map_err(|error| {
+    let canonical = match provider_metadata {
+        Some(metadata) => serde_json::to_vec(&(relations, enums, metadata)),
+        None => serde_json::to_vec(&(relations, enums)),
+    }
+    .map_err(|error| {
         terlan_runtime_abi::BoundaryError::sourced(
             terlan_runtime_abi::ErrorDomain::CompilerPhase,
             "db.snapshot.canonicalize",

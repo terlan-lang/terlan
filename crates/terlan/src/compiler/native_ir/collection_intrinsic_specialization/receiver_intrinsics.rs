@@ -112,7 +112,9 @@ pub(super) fn bytes_receiver_intrinsic(
     .filter(|intrinsic| {
         !matches!(
             intrinsic,
-            CorePrimitiveIntrinsic::VmBytesFromList | CorePrimitiveIntrinsic::VmBytesFromUtf8
+            CorePrimitiveIntrinsic::VmBytesFromList
+                | CorePrimitiveIntrinsic::VmBytesFromUtf8
+                | CorePrimitiveIntrinsic::VmBytesUtf8Prefix
         )
     })
 }

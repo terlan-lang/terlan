@@ -458,3 +458,82 @@ fn same_layout_source_cannot_borrow_another_implementation() {
         "Other {item: original.item, visited: false} as {target}",
     );
 }
+
+/// Casts in a collection must run before the field is stored. Read the
+/// result after a suspension so both the writer and reader use its ABI.
+fn stored_cast(ty: &str, expression: &str, pattern: &str, domain: &str) {
+    super::run_domains(
+        &format!(
+            r#"import std.vm.Process.
+import std.core.Option.{{Some, None, Option}}.
+publish(input: {domain}): {ty} -> {expression}.
+read(saved: {ty}, original: {domain}): Bool ->
+    let _yielded = Process.yield_now();
+    case saved {{ {pattern} -> value == original; _ -> false }}.
+"#
+        ),
+        |i| {
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let stored = publish(chosen);
+    Domains.scalar{i}(chosen) and read(stored, chosen)"#
+            )
+        },
+    );
+}
+
+#[test]
+fn dynamic_cast_in_term_list_survives_suspension() {
+    stored_cast("List[Term]", "[input as Dynamic]", "[value]", "Term");
+}
+
+#[test]
+fn term_cast_in_dynamic_list_survives_suspension() {
+    stored_cast("List[Dynamic]", "[input as Term]", "[value]", "Dynamic");
+}
+
+#[test]
+fn nested_cast_in_tagged_list_survives_suspension() {
+    stored_cast(
+        "List[Option[Term]]",
+        "[Some(input as Dynamic)]",
+        "[Some(value)]",
+        "Term",
+    );
+}
+
+#[test]
+fn nested_cast_in_record_list_survives_suspension() {
+    stored_cast(
+        "List[{entry: Dynamic}]",
+        "[{entry: input as Term}]",
+        "[{entry: value}]",
+        "Dynamic",
+    );
+}
+
+/// Check a recursive collection through its declared record variant, not
+/// just the presence of a list-construction operation in native IR.
+#[test]
+fn recursive_list_cast_preserves_nested_record_payloads() {
+    super::run_domains(
+        r#"import std.vm.{Bytes, BitString, Process}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
+"#,
+        |i| {
+            let ty = caller_type(i);
+            format!(
+                r#"let chosen = if {{flag -> a; _ -> b}};
+    let leaf = Leaf{i} {{value: chosen}};
+    Domains.scalar{i}(chosen) and read{i}(wrap{i}(leaf), leaf).
+struct Leaf{i} {{ value: {ty} }}.
+type Node{i} = Leaf{i} | List[Node{i}].
+wrap{i}(leaf: Leaf{i}): Node{i} -> [[leaf] as List[Leaf{i}]].
+read{i}(input: Node{i}, expected: Leaf{i}): Bool ->
+    let _yielded = Process.yield_now();
+    case input {{ [[Leaf{i} {{value: payload}}]] -> payload == expected.value; _ -> false }}"#
+            )
+        },
+    );
+}

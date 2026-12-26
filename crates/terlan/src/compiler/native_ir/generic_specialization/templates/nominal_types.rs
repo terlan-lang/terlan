@@ -162,8 +162,8 @@ impl CallableTemplates {
         inferred: CoreType,
         module: &str,
     ) -> CoreType {
-        if matches!(inferred, CoreType::Apply { .. }) {
-            return inferred;
+        if let CoreType::Apply { constructor, args } = inferred {
+            return self.inferred_application(constructor, args, module);
         }
         let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
         let identity = qualified.as_deref().unwrap_or(constructor);
@@ -213,15 +213,40 @@ impl CallableTemplates {
         else {
             return inferred;
         };
-        CoreType::Apply {
-            constructor: identity.to_string(),
-            // A field may bind a parameter to another expanded record. Preserve
-            // its arguments before the managed ABI erases its field layout.
-            args: args
-                .into_iter()
-                .map(|arg| self.nominal_inferred_type(arg, module))
-                .collect(),
+        // A field may bind a parameter to another expanded record. Preserve
+        // its arguments before the managed ABI erases its field layout.
+        self.inferred_application(identity.to_owned(), args, module)
+    }
+
+    /// Constructor calls and record literals write the same slots. Only
+    /// the declaration can identify which parameters are actually stored.
+    fn inferred_application(
+        &self,
+        constructor: String,
+        args: Vec<CoreType>,
+        module: &str,
+    ) -> CoreType {
+        use crate::compiler::native_ir::dynamic_return;
+        let mut args = args
+            .into_iter()
+            .map(|arg| self.nominal_inferred_type(arg, module))
+            .collect::<Vec<_>>();
+        if args.iter().any(dynamic_return::is_scalar_storage) {
+            let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
+            if let Some(decl) = self
+                .nominal_types
+                .get(qualified.as_deref().unwrap_or(&constructor))
+            {
+                if let CoreType::Struct { fields, .. } = &decl.body {
+                    dynamic_return::prepare_stored_arguments(
+                        fields.iter().map(|field| &field.ty),
+                        &decl.params,
+                        &mut args,
+                    );
+                }
+            }
         }
+        CoreType::Apply { constructor, args }
     }
 
     fn owner_template(
@@ -271,9 +296,9 @@ impl CallableTemplates {
         Some(substitute(&decl.body, &decl.params, &values))
     }
 
-    /// Retain the checked owner when scalar arguments acquire tagged storage.
+    /// Retain the checked owner when open arguments acquire storage.
     /// Phantom arguments still come from the declaration, never the payload.
-    pub(in crate::compiler::native_ir::generic_specialization) fn scalar_application(
+    pub(in crate::compiler::native_ir::generic_specialization) fn open_application(
         &self,
         target: &CoreType,
         payload: &CoreType,
@@ -294,7 +319,7 @@ impl CallableTemplates {
                 .map(|(name, arg)| values.remove(name).unwrap_or_else(|| arg.clone()))
                 .collect(),
         };
-        crate::compiler::native_ir::dynamic_return::matches_scalar_storage(target, &inferred)
+        crate::compiler::native_ir::dynamic_return::matches_open_storage(target, &inferred)
             .then_some(inferred)
     }
 
@@ -359,13 +384,9 @@ impl CallableTemplates {
                 let constructor = name.clone();
                 self.nominal_constructor_result(&constructor, inferred, module)
             }
-            CoreType::Apply { constructor, args } => CoreType::Apply {
-                constructor,
-                args: args
-                    .into_iter()
-                    .map(|arg| self.nominal_inferred_type(arg, module))
-                    .collect(),
-            },
+            CoreType::Apply { constructor, args } => {
+                self.inferred_application(constructor, args, module)
+            }
             CoreType::List(element) => {
                 CoreType::List(Box::new(self.nominal_inferred_type(*element, module)))
             }
@@ -392,6 +413,58 @@ impl CallableTemplates {
         }
     }
 
+    fn transparent_pattern_template(
+        &self,
+        identity: &str,
+        constructor: &str,
+        arity: usize,
+    ) -> Option<&NominalTypeTemplate> {
+        self.nominal_types
+            .get(identity)
+            .or_else(|| self.nominal_types.get(constructor))
+            .filter(|template| template.transparent && template.params.len() == arity)
+    }
+
+    /// A synthesized tagged constructor requires an outer tuple. Rule out
+    /// other shapes before expanding any fields. Cache only this decision
+    /// for the current catalog, never a recursively expanded payload.
+    pub(in crate::compiler::native_ir::generic_specialization) fn may_form_tagged_tuple<'a>(
+        &'a self,
+        mut body: &'a CoreType,
+        mut module: &'a str,
+        known: &mut HashMap<String, bool>,
+    ) -> bool {
+        let mut path = Vec::new();
+        let possible = loop {
+            let CoreType::Named(name) = body else {
+                // Applied aliases still need substitution in the full resolver.
+                break matches!(body, CoreType::Tuple(_) | CoreType::Apply { .. });
+            };
+            let identity = if name.contains('.') {
+                name.clone()
+            } else {
+                format!("{module}.{name}")
+            };
+            if let Some(&possible) = known.get(&identity) {
+                break possible;
+            }
+            // A cycle of bare names cannot introduce a tuple.
+            known.insert(identity.clone(), false);
+            let Some(template) = self.transparent_pattern_template(&identity, name, 0) else {
+                break false;
+            };
+            path.push(identity);
+            body = &template.body;
+            module = &template.module;
+        };
+        if possible {
+            for identity in path {
+                known.insert(identity, true);
+            }
+        }
+        possible
+    }
+
     fn pattern_type_inner(
         &self,
         ty: &CoreType,
@@ -411,11 +484,8 @@ impl CallableTemplates {
         if let Some((constructor, args)) = nominal {
             let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
             let identity = qualified.as_deref().unwrap_or(constructor);
-            if let Some(template) = self
-                .nominal_types
-                .get(identity)
-                .or_else(|| self.nominal_types.get(constructor))
-                .filter(|template| template.transparent && template.params.len() == args.len())
+            if let Some(template) =
+                self.transparent_pattern_template(identity, constructor, args.len())
             {
                 if preserve_records
                     && !args.is_empty()
@@ -479,12 +549,23 @@ impl CallableTemplates {
         if declaration.params.len() != args.len() || !active.insert(identity.to_string()) {
             return None;
         }
-        let values = declaration
-            .params
-            .iter()
-            .cloned()
-            .zip(args.iter().cloned())
-            .collect();
+        // A forwarded generic result can still spell a stored slot as
+        // Term or Dynamic. Use the same declaration as record construction
+        // before passing a projected field to another specialization.
+        let mut arguments = args.to_vec();
+        if let CoreType::Struct { fields, .. } = &declaration.body {
+            if args
+                .iter()
+                .any(|arg| matches!(arg, CoreType::Term | CoreType::Dynamic))
+            {
+                crate::compiler::native_ir::dynamic_return::prepare_record_storage(
+                    fields,
+                    &declaration.params,
+                    &mut arguments,
+                );
+            }
+        }
+        let values = declaration.params.iter().cloned().zip(arguments).collect();
         let body = substitute(&declaration.body, &declaration.params, &values);
         let projected = self.field_type_inner(&body, field, module, active);
         active.remove(identity);

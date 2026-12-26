@@ -55,15 +55,16 @@ pub(super) use inference::{concrete_callable_signature, infer_match_results, inf
 use nominal_parameters::collect_conformances;
 pub(super) use nominal_parameters::{
     collect_implicit_generic_params, contains_generic_parameter, contains_implicit_generic_type,
-    generic_parameters, generic_parameters_with_nominals, has_generic_parameters,
-    inherited_nominal_parameters, materialize_nominal_parameters, nominal_parameter_catalog,
+    contains_unbound_parameter, generic_parameters, generic_parameters_with_nominals,
+    has_generic_parameters, inherited_nominal_parameters, materialize_nominal_parameters,
+    nominal_parameter_catalog,
 };
-use pattern_types::bind_pattern_types_with_templates;
+pub(super) use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{
     bind_pattern_types, bind_pattern_types_with_projection, callback_output,
     constructor_argument_types, constructor_payload_type, infer_returned_callback,
-    lambda_signature, lambda_type_scope, list_variant, rebind_pattern, replace_binding_type,
-    resolve_returned_callback,
+    lambda_signature, lambda_type_scope, list_variant, literal_tag, rebind_pattern,
+    replace_binding_type, replace_binding_type_with_projection, resolve_returned_callback,
 };
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
@@ -250,16 +251,36 @@ fn rewrite_expr(
             // receiver type for argument inference, but never interpret its
             // private evidence marker as an explicit function type argument.
             let receiver_type_evidence = super::application::take_receiver_type_evidence(type_args);
-            if let Some(resolved) = inference::qualified_trait_callable(
-                function, args, type_args, variables, templates, module,
-            ) {
+            let operation = function.rsplit_once('.');
+            let bound = operation
+                .and_then(|(owner, _)| crate::terlan_typeck::bound_trait_dispatch_name(owner));
+            // A bound trait operation must select its witness even when a
+            // same-named free function exists. Other exact hits are final.
+            let mut candidates = if bound.is_none() {
+                callable_templates(templates, module, function, args.len())
+            } else {
+                None
+            };
+            if let Some(resolved) =
+                operation
+                    .filter(|_| candidates.is_none())
+                    .and_then(|(owner, method)| {
+                        inference::qualified_trait_callable(
+                            (bound.unwrap_or(owner), method),
+                            args,
+                            type_args,
+                            variables,
+                            templates,
+                            module,
+                        )
+                    })
+            {
+                candidates = callable_templates(templates, module, &resolved, args.len());
                 // A checked trait witness can belong to the caller of an
                 // imported generic, not to the module holding its clone.
                 // Specialize that exact private body locally. Ordinary calls
                 // must still pass the normal module visibility checks.
-                if let Some(witness) =
-                    private_trait_witness(templates, module, function, &resolved, args.len())
-                {
+                if let Some(witness) = private_trait_witness(candidates, module, function) {
                     let key = (resolved.clone(), vec![format!("arity:{}", args.len())]);
                     let local = if let Some(local) = cache.lookup(&key) {
                         local.clone()
@@ -273,12 +294,11 @@ fn rewrite_expr(
                         local
                     };
                     *function = local;
+                    candidates = callable_templates(templates, module, function, args.len());
                 } else {
                     *function = resolved;
                 }
-            } else if let Some(method) = function.rsplit_once('.').and_then(|(owner, method)| {
-                crate::terlan_typeck::bound_trait_dispatch_name(owner).map(|_| method.to_string())
-            }) {
+            } else if let (Some(_), Some((_, method))) = (bound, operation) {
                 for argument in args.iter_mut() {
                     rewrite_expr(
                         argument, variables, templates, cache, generated, module, budget,
@@ -287,12 +307,11 @@ fn rewrite_expr(
                 *expr = CoreExpr::RemoteCall {
                     type_args: std::mem::take(type_args),
                     module: "__receiver__".to_string(),
-                    function: method,
+                    function: method.to_owned(),
                     args: std::mem::take(args),
                 };
                 return Ok(());
             }
-            let candidates = callable_templates(templates, module, function, args.len());
             let contextual_parameters = candidates.and_then(common_concrete_parameters);
             if let Some(parameters) = contextual_parameters {
                 for (argument, parameter) in args.iter_mut().zip(parameters) {
@@ -850,15 +869,13 @@ fn function_is_generic(function: &CoreFunction) -> bool {
 /// Only a resolved, compiler-checked trait operation carries this evidence.
 /// A qualified free function with the same spelling grants no access.
 fn private_trait_witness<'a>(
-    templates: &'a CallableTemplates,
+    candidates: Option<&'a [CoreFunction]>,
     module: &str,
     operation: &str,
-    resolved: &str,
-    arity: usize,
 ) -> Option<&'a CoreFunction> {
     let (owner, method) = operation.rsplit_once('.')?;
     let bound = crate::terlan_typeck::bound_trait_dispatch_name(owner);
-    let [candidate] = callable_templates(templates, module, resolved, arity)? else {
+    let [candidate] = candidates? else {
         return None;
     };
     let identity = candidate.trait_method.as_ref()?;
@@ -889,38 +906,7 @@ fn first_generic(candidates: &[CoreFunction]) -> Option<&CoreFunction> {
         .find(|function| function_is_generic(function))
 }
 
-fn callable_templates<'a>(
-    templates: &'a CallableTemplates,
-    module: &str,
-    function: &str,
-    arity: usize,
-) -> Option<&'a [CoreFunction]> {
-    if let Some(candidates) = templates
-        .functions
-        .get(&(function.to_string(), arity))
-        .or_else(|| {
-            templates
-                .functions
-                .get(&(format!("{module}.{function}"), arity))
-        })
-    {
-        return Some(candidates.as_slice());
-    }
-
-    // Checked local function references can survive module normalization in
-    // their source spelling while the callable inventory is fully qualified.
-    // Accept that spelling only when it identifies one callable unambiguously.
-    let suffix = format!(".{function}");
-    let mut matches = templates
-        .functions
-        .iter()
-        .filter(|((candidate, candidate_arity), _)| {
-            *candidate_arity == arity && candidate.ends_with(&suffix)
-        })
-        .map(|(_, candidates)| candidates.as_slice());
-    let candidate = matches.next()?;
-    matches.next().is_none().then_some(candidate)
-}
+use templates::callable_templates;
 
 mod call_qualification;
 
@@ -990,7 +976,8 @@ fn private_trait_witness_requires_exact_checked_dispatch() {
         ("app.Owner.label", false),
         (&target, false),
     ] {
-        let witness = private_trait_witness(&templates, "app.Consumer", operation, &target, 1);
+        let candidates = callable_templates(&templates, "app.Consumer", &target, 1);
+        let witness = private_trait_witness(candidates, "app.Consumer", operation);
         assert_eq!(witness.is_some(), visible, "{operation}");
     }
 }

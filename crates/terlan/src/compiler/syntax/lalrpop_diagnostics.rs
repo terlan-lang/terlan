@@ -1,6 +1,6 @@
 //! Preflight checks and stable diagnostics for generated parser entry points.
 
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 use super::{
     lalrpop_boundary::LalrpopBoundaryError,
@@ -95,7 +95,32 @@ pub(super) fn module_diagnostic(
     fallback
 }
 
+/// Text-based migration checks only inspect Terlan declarations. Keep byte
+/// offsets and line boundaries intact for diagnostics after a raw SQL body.
+fn declaration_source<'a>(source: &'a str, tokens: &[Token]) -> Cow<'a, str> {
+    let mut masked = None;
+    for token in tokens
+        .iter()
+        .filter(|token| token.kind == TokenKind::SqlRawText)
+    {
+        let bytes = masked.get_or_insert_with(|| source.as_bytes().to_vec());
+        for byte in &mut bytes[token.start..token.end] {
+            if !matches!(*byte, b'\n' | b'\r') {
+                *byte = b' ';
+            }
+        }
+    }
+    match masked {
+        Some(bytes) => {
+            Cow::Owned(String::from_utf8(bytes).expect("SQL spans cover whole characters"))
+        }
+        None => Cow::Borrowed(source),
+    }
+}
+
 pub(super) fn module_preflight(source: &str, tokens: &[Token]) -> Option<LalrpopBoundaryError> {
+    let declarations = declaration_source(source, tokens);
+    let source = declarations.as_ref();
     let trivia = trivia_spans(tokens);
     let significant: Vec<_> = tokens
         .iter()
@@ -284,7 +309,7 @@ pub(super) fn module_preflight(source: &str, tokens: &[Token]) -> Option<Lalrpop
     }
     if let Some((start, end)) = significant
         .iter()
-        .find(|token| token.text == "derives")
+        .find(|token| token.kind != TokenKind::SqlRawText && token.text == "derives")
         .map(|token| (token.start, token.end))
     {
         return Some(diagnostic("expected LBrace", start, end));

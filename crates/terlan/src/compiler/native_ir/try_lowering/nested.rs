@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use super::super::{
     application_calls::any_expression,
-    dynamic_return::{callable_results, visible_results},
+    dynamic_return::{callable_results, VisibleResults},
     expression::free_variable_analysis::lexical_captures,
     generated_function::{parameter, Helper},
     generic_specialization::replace_binding_type,
     structured_case::core_expr_type,
-    NativeFunctionCoreTypes, VariableTypes,
+    VariableTypes,
 };
 use crate::terlan_typeck::{
     visit_core_expr_children_mut, CoreCaseClause, CoreExpr, CoreFunction, CoreFunctionSource,
@@ -34,7 +34,7 @@ pub(in crate::compiler::native_ir) fn outline_nested(cores: &mut [CoreModule]) {
         let results =
             results.get_or_insert_with(|| callable_results(cores, |f| f.core_return_type.clone()));
         let core = &mut cores[i];
-        let mut visible = visible_results(core, results);
+        let mut visible = VisibleResults::new(core, results);
         let mut generated = Vec::new();
         for index in indices {
             let function = &mut core.functions[index];
@@ -70,15 +70,15 @@ fn needs_wrapper(function: &CoreFunction) -> bool {
     })
 }
 
-struct Outline<'a> {
+struct Outline<'a, 'scope> {
     owner: &'a str,
     arity: usize,
     source: Option<&'a CoreFunctionSource>,
-    visible: &'a mut NativeFunctionCoreTypes,
+    visible: &'a mut VisibleResults<'scope>,
     generated: &'a mut Vec<CoreFunction>,
 }
 
-impl Outline<'_> {
+impl Outline<'_, '_> {
     fn walk(&mut self, value: &mut CoreExpr, scope: &VariableTypes, root: bool) {
         match value {
             CoreExpr::Let { bindings, body } => {

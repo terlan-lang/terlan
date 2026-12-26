@@ -300,8 +300,7 @@ pub workspace(paths: List[String]): Bool ->
     general_fixtures(paths) or non_owned_rust(paths).
 
 focused_manifest(path: String): Bool ->
-    path == "crates/terlan-native-planning/Cargo.toml"
-        or path == "crates/terlan-process-owner/Cargo.toml"
+    path == "crates/terlan-process-owner/Cargo.toml"
         or path == "crates/terlan-project-manifest/Cargo.toml"
         or path == "crates/terlan-type-fuzz/Cargo.toml"
         or path == "crates/terlan-test-orchestrator/Cargo.toml"
@@ -338,13 +337,6 @@ compiler_bootstrap_source(paths: List[String]): Bool ->
 pub test_orchestrator(paths: List[String]): Bool ->
     affected(paths, "crates/terlan-test-orchestrator/", ".rs")
         or affected(paths, "crates/terlan-test-orchestrator/Cargo.toml", "").
-
-pub native_planning(paths: List[String]): Bool ->
-    affected(paths, "crates/terlan-native-planning/", ".rs")
-        or affected(paths, "crates/terlan-native-planning/Cargo.toml", "")
-        or affected(paths, "crates/terlan/src/commands/build/vm_artifact/low_memory.rs", "")
-        or affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning.rs", "")
-        or affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs", "").
 
 pub native_reachability(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning.rs", "")
@@ -404,7 +396,6 @@ non_owned_rust(paths: List[String]): Bool ->
                 and not String.starts_with(path, "crates/terlan/src/quality/")
                 and path != "crates/terlan/build.rs"
                 and not String.starts_with(path, "crates/terlan-test-orchestrator/")
-                and not String.starts_with(path, "crates/terlan-native-planning/")
                 and not String.starts_with(path, "crates/terlan-process-owner/")
                 and not String.starts_with(path, "crates/terlan-project-manifest/")
                 and not String.starts_with(path, "crates/terlan-type-fuzz/")
@@ -438,13 +429,11 @@ pub commands_run(paths: List[String]): Bool ->
 pub commands_build(paths: List[String]): Bool ->
     manifest_implementation(paths)
         or affected(paths, "crates/terlan/src/commands/build/", ".rs")
-            and not affected(paths, "crates/terlan/src/commands/build/vm_artifact/low_memory.rs", "")
             and not commands_build_cache(paths)
             and not commands_vm_artifact(paths).
 
 pub commands_vm_artifact(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/vm_artifact/", ".rs")
-        and not affected(paths, "crates/terlan/src/commands/build/vm_artifact/low_memory.rs", "")
         and not commands_build_cache(paths)
         and not non_vm_artifact_build(paths).
 
@@ -531,7 +520,6 @@ other_commands(paths: List[String]): Bool ->
             String.starts_with(path, "crates/terlan/src/commands/")
                 and String.ends_with(path, ".rs")
                 and path != "crates/terlan/src/commands/mod.rs"
-                and path != "crates/terlan/src/commands/build/vm_artifact/low_memory.rs"
                 and not String.starts_with(path, "crates/terlan/src/commands/fuzz/")
                 and not String.starts_with(path, "crates/terlan/src/commands/build/")
                 and not String.starts_with(path, "crates/terlan/src/commands/test/")
@@ -794,8 +782,7 @@ focused_clippy_sources(paths: List[String]): Bool ->
         [path | rest] ->
             if {
                 not RustFormatting.is_source(path) -> focused_clippy_sources(rest);
-                String.starts_with(path, "crates/terlan-native-planning/")
-                    or String.starts_with(path, "crates/terlan-process-owner/")
+                String.starts_with(path, "crates/terlan-process-owner/")
                     or String.starts_with(path, "crates/terlan-project-manifest/")
                     or String.starts_with(path, "crates/terlan-type-fuzz/")
                     or String.starts_with(path, "crates/terlan-test-orchestrator/")
@@ -915,28 +902,18 @@ pub lanes(paths: List[String]): List[String] ->
             _ -> List[String]()
         };
     let focused_crates =
-        append(
-            if {
-                native_reachability(paths) -> ["native-reachability"];
-                _ -> List[String]()
-            },
-            append(
-                if {
-                    native_planning(paths) -> ["native-planning"];
-                    _ -> List[String]()
-                },
-                append(
-                    if {
-                        process_owner(paths) -> ["process-owner"];
-                        _ -> List[String]()
-                    },
-                    selected(
-                        project_manifest(paths)
-                            and not commands_build(paths)
-                            and not other_commands(paths),
-                        "project-manifest",
-                        selected(type_fuzz(paths), "type-fuzz", List[String]()),
-                    ),
+        selected(
+            native_reachability(paths),
+            "native-reachability",
+            selected(
+                process_owner(paths),
+                "process-owner",
+                selected(
+                    project_manifest(paths)
+                        and not commands_build(paths)
+                        and not other_commands(paths),
+                    "project-manifest",
+                    selected(type_fuzz(paths), "type-fuzz", List[String]()),
                 ),
             ),
         );
@@ -1143,7 +1120,6 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "quality"
         or lane == "cli-integration"
         or lane == "native-reachability"
-        or lane == "native-planning"
         or lane == "process-owner"
         or lane == "project-manifest"
         or lane == "type-fuzz"
@@ -1198,7 +1174,6 @@ test_lane_priority(): List[String] ->
         "quality",
         "workspace",
         "native-reachability",
-        "native-planning",
         "process-owner",
         "project-manifest",
         "type-fuzz",

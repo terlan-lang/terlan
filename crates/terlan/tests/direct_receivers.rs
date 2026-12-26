@@ -1102,3 +1102,59 @@ pub verify(): Bool ->
         assert_eq!(report.matches("error[").count(), 2, "{report}");
     }
 }
+
+#[test]
+fn named_arguments_on_transitive_generic_receivers_ignore_unrelated_modules() {
+    let root = tempfile::tempdir().unwrap();
+    let src = project(root.path());
+    fs::write(
+        src.join("Rows.terl"),
+        r#"module provider.Rows.
+pub struct Rows[T] { item: T }.
+pub constructor Rows[T] { (value: T): Rows[T] -> Rows {item: value} }.
+pub (rows: Rows[T]) take(limit: Int, offset: Int = 0): Int -> limit + offset.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("Reads.terl"),
+        r#"module provider.Reads.
+import provider.Rows.Rows.
+pub type Selection = Rows[Int].
+pub selected(): Selection -> Rows[Int](42).
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("Other.terl"),
+        r#"module provider.Other.
+pub struct Other { id: Int }.
+pub (other: Other) take(limit: Int, count: Int): Int -> limit + count.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("ReadTest.terl"),
+        r#"module provider.ReadTest.
+import provider.Other.Other.
+import provider.Reads.{Selection, selected}.
+@test
+pub read(): Bool ->
+    let rows = selected();
+    rows.take(2, offset = 1) == 3 and rows.take(2) == 2.
+"#,
+    )
+    .unwrap();
+    run(root.path(), "check", true);
+    assert!(run(root.path(), "test", true).contains("test read ... ok"));
+    fs::write(
+        src.join("ReadTest.terl"),
+        r#"module provider.ReadTest.
+import provider.Other.Other.
+import provider.Reads.{Selection, selected}.
+pub read(): Int -> selected().take(2, count = 1).
+"#,
+    )
+    .unwrap();
+    assert!(run(root.path(), "check", false).contains("no receiver method `take`"));
+}

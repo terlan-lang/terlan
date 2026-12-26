@@ -70,7 +70,9 @@ mod value_intrinsics;
 
 pub(super) use casts::collection_cast_source;
 pub(super) use collection_literal_types::{checked_list_type, homogeneous_list_type};
-pub(super) use collection_literal_types::{contextual_literal, needs_contextual_type};
+pub(super) use collection_literal_types::{
+    contextual_literal, needs_contextual_type, open_literal,
+};
 use equality::{lower_equality_operand, managed_equality_semantic};
 use field_access::lower_managed_field_access;
 pub(crate) use free_variable_analysis::{free_clause_variables, pattern_bound_names};
@@ -147,37 +149,10 @@ pub(super) fn lower_expr_with_constructors(
             .map(NativeExpr::Param)
             .ok_or_else(|| format!("error[native_ir.variable]: unknown scalar variable `{name}`")),
         CoreExpr::List(_) => {
-            let expected = literal_collection_type(expr)
-                .or_else(|| {
-                    collection_literal_types::inferred_collection_literal_type(expr, |item| {
-                        infer_native_type_impl(
-                            item,
-                            param_types,
-                            function_types,
-                            Some(constructors),
-                        )
-                    }, |item| {
-                        constructor_result_core_type(item, constructors).or_else(|| {
-                            infer_native_type_impl(
-                                item,
-                                param_types,
-                                function_types,
-                                Some(constructors),
-                            )
-                            .and_then(|native| {
-                                super::constructors::result_core_type_for_native(
-                                    native,
-                                    constructors,
-                                )
-                            })
-                        })
-                    })
-                })
-                .ok_or_else(|| {
-                format!(
+            let expected = infer_list_literal_type(expr, param_types, function_types, Some(constructors))
+                .ok_or_else(|| format!(
                     "error[native_ir.list_literal_type]: cannot infer a homogeneous native list literal from {expr:?}"
-                )
-            })?;
+                ))?;
             super::collection_values::lower_boundary_collection_value(
                 expr,
                 Some(&expected),

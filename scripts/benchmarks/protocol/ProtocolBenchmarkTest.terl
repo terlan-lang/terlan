@@ -85,7 +85,7 @@ baseline_json_path(): String ->
 
 baseline_tsv_path(): String -> "../docs/benchmark_reports/protocol/protocol-stack-baseline.v1.tsv".
 
-legacy_http_path(): String -> "../benchmarks/results/http-vm-vs-rust.latest.json".
+legacy_http_path(): String -> "../docs/benchmark_reports/protocol/http-concurrency-baseline.json".
 
 pub scales(): List[Int] -> [1, 10, 100, 1_000].
 

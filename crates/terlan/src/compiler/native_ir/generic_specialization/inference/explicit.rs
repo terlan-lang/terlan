@@ -1,7 +1,6 @@
 //! Explicit specialization follows the same receiver slots as type checking.
 use super::*;
 use crate::compiler::native_ir::empty_list_values;
-use std::collections::HashSet;
 
 /// Binds declaration-order type arguments before contextual argument inference.
 fn explicit_type_bindings(
@@ -73,49 +72,13 @@ fn explicit_type_bindings(
         .get(name)
         .and_then(crate::compiler::native_ir::dynamic_return::scalar_storage)
     {
-        if arguments.iter().all(empty_list_values::is_literal)
-            && returns_empty_list(template, templates, module)
+        if arguments.iter().all(empty_list_values::returns_empty)
+            && templates.returns_empty_list(template, module)
         {
             bindings.insert(name.clone(), storage);
         }
     }
     Ok(bindings)
-}
-
-/// Follow unambiguous forwarding calls, including a variadic adapter
-/// passing an empty argument pack. Stop at recursion or unknown producers.
-fn returns_empty_list<'a>(
-    mut producer: &'a CoreFunction,
-    templates: &'a CallableTemplates,
-    module: &str,
-) -> bool {
-    let mut visited = HashSet::new();
-    loop {
-        if !visited.insert((&producer.name, producer.arity)) {
-            return false;
-        }
-        let [clause] = producer.clauses.as_slice() else {
-            return false;
-        };
-        let Some(body) = clause.body.core_expr.as_ref() else {
-            return false;
-        };
-        match empty_list_values::without_list_casts(body) {
-            CoreExpr::List(items) => return items.is_empty(),
-            CoreExpr::Var(name) => return producer.params.iter().any(|p| p.name == *name),
-            CoreExpr::Call { function, args, .. }
-                if args.iter().all(empty_list_values::is_literal) =>
-            {
-                let owner = producer.name.rsplit_once('.').map_or(module, |(m, _)| m);
-                let Some([next]) = callable_templates(templates, owner, function, args.len())
-                else {
-                    return false;
-                };
-                producer = next;
-            }
-            _ => return false,
-        }
-    }
 }
 
 /// Keep inferred argument layouts and the substitutions which proved them

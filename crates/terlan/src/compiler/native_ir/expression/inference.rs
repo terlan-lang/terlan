@@ -101,6 +101,22 @@ pub(in crate::compiler::native_ir) fn infer_native_type_for_lowering(
     }
 }
 
+/// Lowering and expression inference must choose the same list layout.
+pub(super) fn infer_list_literal_type(
+    expr: &CoreExpr,
+    variables: &HashMap<String, NativeType>,
+    functions: &HashMap<(String, usize), NativeType>,
+    constructors: Option<&NativeConstructorLayouts>,
+) -> Option<CoreType> {
+    literal_collection_type(expr).or_else(|| {
+        collection_literal_types::inferred_collection_literal_type(
+            expr,
+            constructors,
+            &mut |item| infer_native_type_impl(item, variables, functions, constructors),
+        )
+    })
+}
+
 /// Shared recursive native-type inference implementation.
 pub(super) fn infer_native_type_impl(
     expr: &CoreExpr,
@@ -145,24 +161,7 @@ pub(super) fn infer_native_type_impl(
         }
         CoreExpr::Atom(_) => Some(NativeType::Atom),
         CoreExpr::List(_) => {
-            let ty = literal_collection_type(expr).or_else(|| {
-                collection_literal_types::inferred_collection_literal_type(
-                    expr,
-                    |item| infer_native_type_impl(item, variables, functions, constructors),
-                    |item| {
-                        constructors.and_then(|layouts| {
-                            constructor_result_core_type(item, layouts).or_else(|| {
-                                infer_native_type_impl(item, variables, functions, constructors)
-                                    .and_then(|native| {
-                                        super::super::constructors::result_core_type_for_native(
-                                            native, layouts,
-                                        )
-                                    })
-                            })
-                        })
-                    },
-                )
-            })?;
+            let ty = infer_list_literal_type(expr, variables, functions, constructors)?;
             NativeType::from_core(&ty)
         }
         CoreExpr::ListCons { tail, .. } => {
@@ -359,11 +358,7 @@ pub(super) fn infer_native_type_impl(
                 return target;
             }
             if matches!(expr.as_ref(), CoreExpr::RecordConstruct { .. }) {
-                return super::super::native_type_with_constructors(
-                    Some(target_type),
-                    &target_type.contract_text(),
-                    constructors?,
-                );
+                return NativeType::from_core_with_constructors(target_type, constructors?);
             }
             if matches!(
                 expr.as_ref(),
@@ -391,9 +386,7 @@ pub(super) fn infer_native_type_impl(
             }
             let source = infer_native_type_impl(expr, variables, functions, constructors)?;
             let target = target?;
-            let erased = crate::runtime::native_image::managed::managed_erased_value_semantic_id()
-                .ok()
-                .map(NativeType::ManagedRef);
+            let erased = super::type_mapping::erased_reference();
             (source == target || Some(source) == erased || Some(target) == erased).then_some(target)
         }
         _ => None,

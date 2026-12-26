@@ -24,9 +24,9 @@ use type_inference::{
 mod target_selection;
 use target_selection::{
     callable_identity, checked_receiver_call_target, fixed_key_target, projected_key_target,
-    receiver_call_target, receiver_storage_type, receiver_target, seed_receiver_callbacks,
+    receiver_call_target, receiver_storage_type, seed_receiver_callbacks,
 };
-pub(in crate::compiler::native_ir) use target_selection::{receiver_callable, receiver_signature};
+pub(in crate::compiler::native_ir) use target_selection::{receiver_callable, receiver_target};
 #[cfg(test)]
 use target_selection::{receiver_matches, receiver_signature_matches};
 
@@ -66,31 +66,38 @@ pub(in crate::compiler::native_ir) struct ReceiverTarget {
 pub(crate) fn resolve_typed_mutable_receiver_calls(
     cores: &mut [CoreModule],
 ) -> super::super::NativeIrResult<()> {
+    let plan = resolution::scan(cores);
+    if crate::compiler_timings::native_enabled() {
+        eprintln!(
+            "terlc native-aot: receiver-resolution: expressions={} revisited={}",
+            plan.visited,
+            plan.selected.len()
+        );
+    }
+    if plan.selected.is_empty() {
+        return Ok(());
+    }
     let types = nominal_types(cores);
     let targets = collect_targets(cores, &types);
-    // The binding rewrite can also act on already qualified commands.
-    // Include registry aliases, which share the same target metadata.
-    let mutable = targets
-        .iter()
-        .filter(|(_, candidates)| candidates.iter().any(|target| target.mutable))
-        .map(|((name, arity), _)| (name.as_str(), *arity))
-        .collect::<HashSet<_>>();
     // Split immutable signatures from mutable bodies. Later specialization
     // may change either, so the index lives for exactly one resolution pass.
     let mut index = ResultIndex::default();
     index
         .declarations
         .reserve(cores.iter().map(|core| core.functions.len()).sum());
-    let mut modules = Vec::with_capacity(cores.len());
+    let mut modules = Vec::new();
+    let mut pending = plan.selected.as_slice();
     for core in cores {
         let module = core.module.as_str();
-        let mut local = HashMap::with_capacity(core.functions.len());
-        let mut bodies = Vec::with_capacity(core.functions.len());
+        let end = index.declarations.len() + core.functions.len();
+        let active = pending.first().is_some_and(|site| site.function < end);
+        let mut local = HashMap::new();
+        let mut bodies = Vec::new();
         for function in &mut core.functions {
-            local.insert(
-                (function.name.as_str(), function.arity),
-                index.declarations.len(),
-            );
+            let position = index.declarations.len();
+            if active {
+                local.insert((function.name.as_str(), function.arity), position);
+            }
             index.declarations.push(Signature {
                 module,
                 name: &function.name,
@@ -101,96 +108,50 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
                 concrete: Default::default(),
                 parsed: Default::default(),
             });
-            bodies.push((
-                &function.params,
-                function.receiver_command,
-                &mut function.clauses,
-            ));
+            if pending
+                .first()
+                .is_some_and(|site| site.function == position)
+            {
+                let count = pending
+                    .iter()
+                    .take_while(|site| site.function == position)
+                    .count();
+                let (sites, remaining) = pending.split_at(count);
+                pending = remaining;
+                bodies.push((
+                    &function.params,
+                    function.receiver_command,
+                    &mut function.clauses,
+                    sites,
+                ));
+            }
         }
-        modules.push((module, local, bodies));
+        if active {
+            modules.push((module, local, bodies));
+        }
     }
-    let mut visited = 0;
-    let mut resolved = 0;
+    debug_assert!(pending.is_empty());
     for (module, local, bodies) in modules {
         let results = FunctionResults {
             index: &index,
             local,
         };
-        for (params, command, clauses) in bodies {
-            let variables = std::cell::OnceCell::new();
-            for clause in clauses {
-                // A command implementation returns the next receiver internally,
-                // including when it delegates its final update to another method.
-                let body_use = if command {
-                    ResultUse::WriteBack
-                } else {
-                    ResultUse::Value
-                };
-                for (expression, usage) in clause
-                    .guard
-                    .iter_mut()
-                    .map(|guard| (guard, ResultUse::Value))
-                    .chain(std::iter::once((&mut clause.body, body_use)))
-                {
-                    let Some(expr) = &mut expression.core_expr else {
-                        continue;
-                    };
-                    visited += 1;
-                    if !needs_resolution(expr, &results, &mutable) {
-                        continue;
-                    }
-                    resolved += 1;
-                    let variables = variables.get_or_init(|| {
-                        params
-                            .iter()
-                            .filter_map(|parameter| {
-                                Some((parameter.name.clone(), parameter.core_ty.clone()?))
-                            })
-                            .collect::<HashMap<_, _>>()
-                    });
-                    resolve_result(expr, module, variables, &results, &targets, &types, usage)?;
-                }
+        for (params, command, clauses, sites) in bodies {
+            let variables = params
+                .iter()
+                .filter_map(|parameter| Some((parameter.name.clone(), parameter.core_ty.clone()?)))
+                .collect::<HashMap<_, _>>();
+            for site in sites {
+                let (expr, usage) = site.expression(clauses, command);
+                resolve_result(expr, module, &variables, &results, &targets, &types, usage)?;
             }
         }
-    }
-    if crate::compiler_timings::native_enabled() {
-        eprintln!(
-            "terlc native-aot: receiver-resolution: expressions={visited} revisited={resolved}"
-        );
     }
     Ok(())
 }
 
-/// Skip lexical type reconstruction only when neither dispatch nor receiver
-/// rebinding can change the tree. Rescan after each specialization pass:
-/// generated callbacks and newly qualified commands may introduce new work.
-fn needs_resolution(
-    expr: &CoreExpr,
-    functions: &FunctionResults<'_>,
-    mutable: &HashSet<(&str, usize)>,
-) -> bool {
-    super::super::application_calls::any_expression(expr, &mut |item| match item {
-        CoreExpr::MutableReceiverCall { .. } => true,
-        CoreExpr::RemoteCall {
-            module,
-            function,
-            args,
-            ..
-        } => module == "__receiver__" || mutable.contains(&(function.as_str(), args.len())),
-        CoreExpr::Call { function, args, .. } if !args.is_empty() => {
-            match function.rsplit_once('.') {
-                Some((owner, method)) => {
-                    owner == "__receiver__" || mutable.contains(&(method, args.len()))
-                }
-                None => {
-                    mutable.contains(&(function.as_str(), args.len()))
-                        || !functions.contains(function, args.len())
-                }
-            }
-        }
-        _ => false,
-    })
-}
+#[path = "mutable_receivers/resolution.rs"]
+mod resolution;
 
 fn nominal_types(cores: &[CoreModule]) -> NominalTypes {
     let mut types = HashMap::new();

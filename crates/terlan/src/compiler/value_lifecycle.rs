@@ -832,8 +832,8 @@ mod substitution;
 mod validation;
 
 use checked_conversion::*;
-pub(crate) use const_generics::visit_declaration_exprs_mut;
 use const_generics::*;
+pub(crate) use const_generics::{visit_declaration_expr_roots_mut, visit_declaration_exprs_mut};
 use substitution::*;
 use validation::{
     associated_constant_owner, validate_constant_namespaces, validate_forbidden_constant_contexts,

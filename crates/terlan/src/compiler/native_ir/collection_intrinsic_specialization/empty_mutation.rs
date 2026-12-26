@@ -38,14 +38,20 @@ pub(super) fn infer_binding_use(
         return None;
     }
     let witness = inference.sequence(later, body, variables)?;
-    // Only an actual witness could pin a polymorphic bottom list. Do not
-    // recursively specialize a cloned initializer merely to discard it.
-    if inference.collection.is_none()
-        && specialize_expr(&mut binding.value.clone(), variables, functions, module)
-            .as_ref()
-            .is_some_and(super::super::super::empty_list_values::is_bottom_list)
-    {
-        return None;
+    if inference.collection.is_none() {
+        if let Some(actual) =
+            specialize_expr(&mut binding.value.clone(), variables, functions, module)
+        {
+            // A bottom list remains polymorphic. A concrete union member
+            // keeps its own layout until each consumer requests widening.
+            if super::super::super::empty_list_values::is_bottom_list(&actual)
+                || (!matches!(actual, CoreType::Union(_))
+                    && super::super::super::union_values::is_boxed(&witness)
+                    && super::super::super::structured_case::control_type_covers(&witness, &actual))
+            {
+                return None;
+            }
+        }
     }
     Some(witness)
 }
@@ -224,7 +230,13 @@ impl UseInference<'_> {
                 self.functions,
                 self.module,
             );
-            replace_binding_type(&binding.pattern, ty.as_ref(), &mut variables);
+            replace_binding_type(
+                &binding.pattern,
+                ty.as_ref(),
+                &mut variables,
+                self.functions,
+                self.module,
+            );
         }
         self.expression(body, &variables)
     }
@@ -312,7 +324,13 @@ impl UseInference<'_> {
                         return None;
                     }
                     let mut locals = variables.clone();
-                    replace_binding_type(&clause.pattern, ty.as_ref(), &mut locals);
+                    replace_binding_type(
+                        &clause.pattern,
+                        ty.as_ref(),
+                        &mut locals,
+                        self.functions,
+                        self.module,
+                    );
                     clause
                         .guard
                         .as_ref()

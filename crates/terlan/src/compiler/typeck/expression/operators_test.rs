@@ -123,3 +123,29 @@ pub liquidity(flag: Bool): Bool ->
     )
     .is_err());
 }
+
+/// Locals and calls can expose different depths of the same recursive type.
+#[test]
+fn recursive_equality_preserves_each_operands_checked_shape() {
+    let prefix = r#"module recursive.Equality.
+type Chain = Atom["empty"] | {Atom["link"], String, Chain}.
+type Other = Atom["empty"] | {Atom["link"], Bool, Other}.
+type View = Chain.
+link(input: String): Chain -> {Atom["link"], input, Atom["empty"]}.
+view(input: String): View -> link(input).
+other(): Other -> {Atom["link"], true, Atom["empty"]}.
+pub check(input: String): Bool ->
+    let saved = view(input);
+"#;
+    for (body, valid) in [
+        ("link(input) == saved", true),
+        ("saved == link(input)", true),
+        ("other() == saved", false),
+        ("saved == other()", false),
+    ] {
+        let diagnostics = crate::terlan_typeck::test_support::check_syntax_output(&format!(
+            "{prefix}    {body}."
+        ));
+        assert_eq!(diagnostics.is_empty(), valid, "{body}: {diagnostics:?}");
+    }
+}

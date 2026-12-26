@@ -200,10 +200,8 @@ pub(super) fn infer_syntax_receiver_method_call(
             RequiredArguments::Receiver(candidate),
             &mut argument_errors,
         ) {
-            if !has_overloads {
-                errors.extend(argument_errors);
-                return Some(Type::Dynamic);
-            }
+            // Different receiver types can declare the same method independently.
+            // Check the other candidates before rejecting a parameter name.
             named_errors.get_or_insert(argument_errors);
             continue;
         }
@@ -417,6 +415,28 @@ pub(super) fn infer_syntax_receiver_method_call(
         return Some(Type::Dynamic);
     }
     if let Some(messages) = named_errors.filter(|messages| !messages.is_empty()) {
+        // A trait default can share its name and arity with a receiver whose
+        // parameter labels differ. Try an exact, in-order trait call before
+        // reporting the original receiver diagnostics.
+        if expr.arg_names.iter().any(Option::is_some) {
+            let mut trial = subst.clone();
+            let mut diagnostics = Vec::new();
+            if let Some(ty) = infer_trait_receiver_method_call(
+                Some(expr),
+                true,
+                method,
+                receiver_type,
+                arg_types,
+                ctx,
+                &mut trial,
+                &mut diagnostics,
+            ) {
+                if diagnostics.is_empty() {
+                    *subst = trial;
+                    return Some(ty);
+                }
+            }
+        }
         errors.extend(messages);
         return Some(Type::Dynamic);
     }
@@ -440,6 +460,7 @@ pub(super) fn infer_syntax_receiver_method_call(
 
     if let Some(ty) = infer_trait_receiver_method_call(
         Some(expr),
+        false,
         method,
         receiver_type,
         arg_types,
@@ -507,6 +528,7 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
 
     infer_trait_receiver_method_call(
         Some(expr),
+        false,
         method,
         receiver_type,
         arg_types,
@@ -534,6 +556,7 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
 ///   plus ordinary arguments and selects a matching trait implementation.
 fn infer_trait_receiver_method_call(
     expr: Option<&SyntaxExprOutput>,
+    named_fallback: bool,
     method: &str,
     receiver_type: &Type,
     arg_types: &[Type],
@@ -558,6 +581,26 @@ fn infer_trait_receiver_method_call(
     for (trait_name, impl_candidate) in
         trait_receiver_candidates(method, &dispatch_arg_types, ctx, subst)
     {
+        if named_fallback
+            && !expr.is_some_and(|call| {
+                call.arg_names.iter().enumerate().all(|(index, name)| {
+                    name.as_ref().is_none_or(|name| {
+                        ctx.trait_signatures
+                            .get(
+                                impl_candidate
+                                    .inherited_from
+                                    .as_deref()
+                                    .unwrap_or(trait_name),
+                            )
+                            .and_then(|owner| owner.methods.get(method))
+                            .and_then(|signature| signature.params.get(index + 1))
+                            .is_some_and(|param| &param.name == name)
+                    })
+                })
+            })
+        {
+            continue;
+        }
         let mut trial_subst = subst.clone();
         let ty = match impl_candidate.infer_call(
             trait_name,
@@ -584,7 +627,14 @@ fn infer_trait_receiver_method_call(
     if matches == 1 {
         if let Some((ty, inferred_subst, selected)) = success {
             if let Some(expr) = expr {
-                record_trait_dispatch(expr, selected, method, arg_types, &inferred_subst);
+                record_selected_trait_dispatch(
+                    expr,
+                    selected,
+                    method,
+                    arg_types,
+                    &inferred_subst,
+                    named_fallback,
+                );
             }
             *subst = inferred_subst;
             if let Some(expr) = expr {
@@ -646,11 +696,22 @@ pub(in crate::compiler::typeck::expression) fn record_trait_dispatch(
     arg_types: &[Type],
     inferred_subst: &HashMap<TypeVarId, Type>,
 ) -> Option<()> {
+    record_selected_trait_dispatch(expr, selected, method, arg_types, inferred_subst, false)
+}
+
+fn record_selected_trait_dispatch(
+    expr: &SyntaxExprOutput,
+    selected: &ResolvedTraitMethod,
+    method: &str,
+    arg_types: &[Type],
+    inferred_subst: &HashMap<TypeVarId, Type>,
+    named_fallback: bool,
+) -> Option<()> {
     let provider_module = selected.provider_module.as_str();
 
     crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
     crate::terlan_typeck::checked_receiver_calls::record_trait_provider(expr, provider_module);
-    if !expr.arg_names.iter().any(Option::is_some) {
+    if named_fallback || !expr.arg_names.iter().any(Option::is_some) {
         // Name the selected declaration before instantiating the caller.
         // An impl binder may have the same ID as an unrelated caller type.
         let binders = selected

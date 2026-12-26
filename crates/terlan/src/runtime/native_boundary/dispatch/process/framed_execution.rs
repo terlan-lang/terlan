@@ -12,8 +12,8 @@ pub(super) fn execute_length_framed(
     if let Some((code, message)) = pipes.failure() {
         return Ok(process_error(code, message, request.command.program));
     }
-    let command = configured_command(&request.command);
-    let mut child = match OwnedChild::spawn(command) {
+    let mut command = configured_command(&request.command);
+    let mut child = match spawn_request(&mut command, true) {
         Ok(child) => child,
         Err(error) => {
             return Ok(process_error(

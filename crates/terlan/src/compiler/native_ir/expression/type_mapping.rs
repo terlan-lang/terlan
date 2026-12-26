@@ -224,23 +224,26 @@ pub(super) fn erased_reference() -> Option<NativeType> {
 }
 
 fn closed_managed_type(core: &CoreType) -> bool {
-    match core {
-        CoreType::ValuedUnion { representation, .. } => closed_managed_type(representation),
+    !core.any_type(|part| match part {
         CoreType::Int
         | CoreType::IntLiteral(_)
         | CoreType::Float
+        | CoreType::Number
         | CoreType::String
         | CoreType::Binary
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Never
-        | CoreType::AtomLiteral(_) => true,
-        // Number has a fixed tagged representation. An enclosing record
-        // can use it even before the nested record descriptor is installed.
-        CoreType::Number => true,
-        CoreType::Term | CoreType::Dynamic | CoreType::Deferred => false,
+        | CoreType::AtomLiteral(_)
+        | CoreType::ValuedUnion { .. }
+        | CoreType::List(_)
+        | CoreType::Tuple(_)
+        | CoreType::Map(_)
+        | CoreType::Arrow { .. }
+        | CoreType::Union(_) => false,
+        CoreType::Term | CoreType::Dynamic | CoreType::Deferred => true,
         CoreType::Named(name) => {
-            name.contains('.')
+            !(name.contains('.')
                 || name.starts_with('$')
                 || matches!(
                     name.as_str(),
@@ -252,32 +255,16 @@ fn closed_managed_type(core: &CoreType) -> bool {
                         | "Timer"
                         | "ExitReason"
                         | "SchedulingClass"
-                )
+                ))
         }
-        CoreType::Apply { constructor, args } => {
-            (constructor.contains('.')
+        CoreType::Apply { constructor, .. } => {
+            !(constructor.contains('.')
                 || scalar_types::managed_aggregate_constructor(constructor)
                 || standard_abi::process_handle(constructor)
                 || standard_abi::message(constructor))
-                && args.iter().all(closed_managed_type)
         }
-        CoreType::List(element) => closed_managed_type(element),
-        CoreType::Tuple(elements) => elements.iter().all(|element| match element {
-            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                closed_managed_type(ty)
-            }
-        }),
-        CoreType::Struct { name, fields } => {
-            (name.contains('.') || name.starts_with("Apply("))
-                && fields.iter().all(|field| closed_managed_type(&field.ty))
-        }
-        CoreType::Map(fields) => fields.iter().all(|field| closed_managed_type(&field.value)),
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => params.iter().all(closed_managed_type) && closed_managed_type(return_type),
-        CoreType::Union(variants) => variants.iter().all(closed_managed_type),
-    }
+        CoreType::Struct { name, .. } => !(name.contains('.') || name.starts_with("Apply(")),
+    })
 }
 
 /// Recovers the payload from the transparent representation of `Option[T]`.
@@ -643,6 +630,7 @@ mod empty_literal_test {
 #[cfg(test)]
 mod signature_tests {
     use super::*;
+    use crate::compiler::native_ir::lowering_test_support::signature_payloads;
 
     fn message(payload: CoreType) -> CoreType {
         CoreType::Apply {
@@ -692,45 +680,6 @@ mod signature_tests {
                 );
             }
         }
-    }
-
-    fn signature_payloads() -> [CoreType; 20] {
-        let process = |payload| CoreType::Apply {
-            constructor: "std.vm.Process.Process".into(),
-            args: vec![payload],
-        };
-        let flags = |representation| CoreType::ValuedUnion {
-            owner: "app.Flags".into(),
-            representation: Box::new(representation),
-        };
-        [
-            CoreType::Int,
-            CoreType::Float,
-            CoreType::Number,
-            CoreType::Bool,
-            CoreType::String,
-            CoreType::Binary,
-            CoreType::Atom,
-            CoreType::Never,
-            CoreType::unit(),
-            CoreType::Named("std.vm.Bytes.Bytes".into()),
-            CoreType::Named("app.Entry".into()),
-            CoreType::AtomLiteral("done".into()),
-            CoreType::IntLiteral(42),
-            flags(CoreType::Int),
-            process(CoreType::String),
-            CoreType::List(Box::new(CoreType::Bool)),
-            CoreType::Tuple(vec![CoreTupleTypeElem::Type(CoreType::Float)]),
-            CoreType::Union(vec![
-                CoreType::AtomLiteral("a".into()),
-                CoreType::AtomLiteral("b".into()),
-            ]),
-            CoreType::Apply {
-                constructor: "app.Wrapper".into(),
-                args: vec![CoreType::Bool],
-            },
-            callback(CoreType::String, CoreType::Float),
-        ]
     }
 
     #[test]

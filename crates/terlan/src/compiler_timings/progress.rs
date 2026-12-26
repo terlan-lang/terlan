@@ -4,23 +4,23 @@ use std::time::{Duration, Instant};
 
 /// One bounded progress observation emitted by a native planning operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProgressEvent {
-    pub operation: String,
-    pub phase: String,
-    pub elapsed_ms: u128,
-    pub resident_bytes: Option<u64>,
-    pub peak_resident_bytes: Option<u64>,
+pub(crate) struct ProgressEvent {
+    pub(crate) operation: String,
+    pub(crate) phase: String,
+    pub(crate) elapsed_ms: u128,
+    pub(crate) resident_bytes: Option<u64>,
+    pub(crate) peak_resident_bytes: Option<u64>,
 }
 
 /// Process memory sampled from one host snapshot.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ProcessMemory {
-    pub resident_bytes: Option<u64>,
-    pub peak_resident_bytes: Option<u64>,
+pub(crate) struct ProcessMemory {
+    pub(crate) resident_bytes: Option<u64>,
+    pub(crate) peak_resident_bytes: Option<u64>,
 }
 
 /// Background progress reporter stopped and joined automatically on drop.
-pub struct ProgressWatch {
+pub(crate) struct ProgressWatch {
     shared: Arc<(Mutex<ProgressState>, Condvar)>,
     worker: Option<JoinHandle<()>>,
 }
@@ -32,7 +32,7 @@ struct ProgressState {
 
 impl ProgressWatch {
     /// Starts a reporter that emits the latest phase at each positive interval.
-    pub fn spawn(
+    pub(crate) fn spawn(
         operation: impl Into<String>,
         phase: impl Into<String>,
         interval: Duration,
@@ -81,14 +81,14 @@ impl ProgressWatch {
     }
 
     /// Replaces the phase attached to subsequent progress observations.
-    pub fn phase(&self, phase: impl Into<String>) {
+    pub(crate) fn phase(&self, phase: impl Into<String>) {
         self.shared.0.lock().expect("progress state lock").phase = phase.into();
     }
 }
 
 #[cfg(target_os = "linux")]
 /// Samples current and peak resident memory from the host process.
-pub fn process_memory() -> ProcessMemory {
+pub(crate) fn process_memory() -> ProcessMemory {
     process_memory_from_path(std::path::Path::new("/proc/self/status"))
 }
 
@@ -103,7 +103,7 @@ fn process_memory_from_path(path: &std::path::Path) -> ProcessMemory {
 
 #[cfg(not(target_os = "linux"))]
 /// Samples current and peak resident memory from the host process.
-pub fn process_memory() -> ProcessMemory {
+pub(crate) fn process_memory() -> ProcessMemory {
     ProcessMemory::default()
 }
 

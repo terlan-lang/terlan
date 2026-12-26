@@ -311,3 +311,101 @@ Unit.
         }
     }
 }
+
+/// An effect in a gated right operand cannot be lifted out of its branch.
+/// The enclosing opposite operator must wait for the Boolean result.
+#[test]
+fn mixed_short_circuits_resume_when_bindings_in_both_modes() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.core.Option.{Some}.
+import std.core.Unit.
+import std.system.Arguments.
+
+valid(): Bool ->
+    let first = Arguments.get(0) == Some("first");
+    when {
+        Some(_) <- Arguments.get(1);
+        true <- (first and Arguments.count() == 20)
+            or (Arguments.get(0) == Some("second") and Arguments.count() == 14)
+    } else { _ -> false };
+    true.
+
+let expected = Arguments.get(1) == Some("accept");
+assert(valid() == expected);
+Unit.
+"#;
+    fs::write(dir.path().join("Modes.terls"), script).unwrap();
+    for (mode, count, accepted) in [
+        ("first", 20, true),
+        ("second", 14, true),
+        ("first", 14, false),
+        ("second", 20, false),
+        ("unknown", 14, false),
+        ("first", 1, false),
+    ] {
+        let mut args = vec![mode];
+        if count > 1 {
+            args.push(if accepted { "accept" } else { "reject" });
+            args.resize(count, "x");
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["--cache-dir", "cache", "run", "Modes.terls", "--"])
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{mode}/{count}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn mixed_short_circuits_preserve_effect_order_and_skip_unselected_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = r#"import std.core.Option.{Some}.
+import std.core.Unit.
+import std.io.Console.{eprintln}.
+import std.system.Arguments.
+
+seen(tag: String, result: Bool): Bool ->
+    let _printed = eprintln(tag);
+    result.
+
+check(): Bool ->
+    let first = Arguments.get(0) == Some("first");
+    if {
+        (first or seen("visit:left", Arguments.count() == 2))
+            and seen("visit:right", Arguments.count() == 1) -> first;
+        _ -> not first
+    }.
+
+assert(check());
+Unit.
+"#;
+    fs::write(dir.path().join("Trace.terls"), script).unwrap();
+    for (args, visits) in [
+        (&["first"][..], &["visit:right"][..]),
+        (&["second", "x"][..], &["visit:left", "visit:right"][..]),
+        (&[][..], &["visit:left"][..]),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["--cache-dir", "cache", "run", "Trace.terls", "--"])
+            .args(args)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{args:?}: {stderr}");
+        assert_eq!(
+            stderr
+                .lines()
+                .filter(|line| line.starts_with("visit:"))
+                .collect::<Vec<_>>(),
+            visits,
+            "{args:?}"
+        );
+    }
+}

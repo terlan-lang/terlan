@@ -2,8 +2,10 @@
 
 #[path = "control_join.rs"]
 mod control_join;
-pub(in crate::compiler::native_ir) use control_join::canonical_boundary_variant;
 pub(in crate::compiler::native_ir) use control_join::ControlResult;
+pub(in crate::compiler::native_ir) use control_join::{
+    canonical_boundary_variant, control_type_covers, control_types_equivalent,
+};
 use control_join::{option_control_variant_tree, tagged_some_tuple};
 
 use std::collections::HashMap;
@@ -32,18 +34,12 @@ pub(super) fn native_core_type(
     })?)
 }
 
-pub(super) fn core_expr_type(
-    expr: &CoreExpr,
-    types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
-) -> Option<CoreType> {
-    core_expr_type_impl(expr, types, functions, None)
-}
+type Lookup<'a> = dyn FnMut(super::super::LocalFunctionIdentity) -> Option<CoreType> + 'a;
 
-fn core_expr_type_impl(
+pub(super) fn core_expr_type_impl(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
+    functions: &mut Lookup<'_>,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<CoreType> {
     let inferred = match expr {
@@ -55,9 +51,7 @@ fn core_expr_type_impl(
             .get(name)
             .cloned()
             .or_else(|| CoreType::implicit_value(name)),
-        CoreExpr::Call { function, args, .. } => functions
-            .get(&(function.clone(), args.len()))
-            .map(|core_type| core_type.as_ref().clone()),
+        CoreExpr::Call { function, args, .. } => functions((function.clone(), args.len())),
         CoreExpr::FunctionCall { callee, args } => {
             let CoreType::Arrow {
                 params,
@@ -216,18 +210,6 @@ fn core_expr_type_impl(
     inferred.map(normalize_inferred_type)
 }
 
-/// Recovers fields projected from recursive nominal struct anchors. Alias
-/// expansion deliberately retains those anchors to keep recursive Core types
-/// finite; constructor metadata owns the corresponding one-layer declaration.
-pub(super) fn core_expr_type_with_constructors(
-    expr: &CoreExpr,
-    types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
-    constructors: &NativeConstructorLayouts,
-) -> Option<CoreType> {
-    core_expr_type_impl(expr, types, functions, Some(constructors))
-}
-
 /// Resolve a retained nominal anchor at the projection itself, including
 /// projections nested in a case scrutinee or a clause body.
 fn nominal_field_type(
@@ -256,7 +238,7 @@ fn case_result_type(
     scrutinee: &CoreExpr,
     clauses: &[crate::terlan_typeck::CoreCaseClause],
     types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
+    functions: &mut Lookup<'_>,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<CoreType> {
     let scrutinee_type = core_expr_type_impl(scrutinee, types, functions, constructors);
@@ -287,7 +269,7 @@ fn join_clauses(
     scrutinee_type: Option<CoreType>,
     clauses: &[crate::terlan_typeck::CoreCaseClause],
     types: &HashMap<String, CoreType>,
-    functions: &super::super::NativeFunctionCoreTypes,
+    functions: &mut Lookup<'_>,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<()> {
     let mut list_coverage = super::list_coverage::ListCoverage::default();
@@ -320,7 +302,7 @@ fn join_clauses(
 /// has exposed the positional tuple. Payloads use the caller's lexical scope.
 pub(in crate::compiler::native_ir) fn product_type(
     expr: &CoreExpr,
-    infer: impl Fn(&CoreExpr) -> Option<CoreType>,
+    mut infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
 ) -> Option<CoreType> {
     let (tag, values) = match expr {
         CoreExpr::ConstructorCall {
@@ -432,12 +414,13 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     // Constructor expressions recover positional payloads, while checked
     // signatures retain payload labels. Prefer the covering signature's
     // layout instead of manufacturing duplicate variants with different IDs.
-    if union_covers(&found, &expected)
-        && (!union_covers(&expected, &found) || payload_labels(&found) > payload_labels(&expected))
+    let expected_covers = union_covers(&expected, &found);
+    if (!expected_covers || payload_labels(&found) > payload_labels(&expected))
+        && union_covers(&found, &expected)
     {
         return Some(found);
     }
-    if union_covers(&expected, &found) {
+    if expected_covers {
         return Some(expected);
     }
     // Alias expansion keeps Unit as a native singleton. Join all singleton
@@ -577,18 +560,19 @@ fn canonical_control_type_at_boundary(
     if super::super::union_values::is_boxed(&ty) {
         return ty;
     }
+    use super::super::constructors::ControlShape;
+    let shape = match &ty {
+        CoreType::Union(arms) => ControlShape::Union(arms.len()),
+        CoreType::Tuple(items) if items.len() == 2 && tagged_some_tuple(&ty) => {
+            ControlShape::Option
+        }
+        _ => return ty,
+    };
     constructors
-        .values()
-        .filter_map(|layout| layout.result_core_type.as_ref())
-        .filter(|candidate| match &ty {
-            CoreType::Union(_) => {
-                matches!(candidate, CoreType::Union(_)) && control_types_equivalent(&ty, candidate)
-            }
-            CoreType::Tuple(_) => {
-                option_element_type(Some(candidate)).is_some()
-                    && control_type_covers(candidate, &ty)
-            }
-            _ => false,
+        .control_results(shape)
+        .filter(|candidate| match shape {
+            ControlShape::Union(_) => control_types_equivalent(&ty, candidate),
+            ControlShape::Option => control_type_covers(candidate, &ty),
         })
         .max_by(|left, right| {
             payload_labels(left)
@@ -597,99 +581,6 @@ fn canonical_control_type_at_boundary(
         })
         .cloned()
         .unwrap_or(ty)
-}
-
-/// Checks directional coverage, including `Option[T]` covering `Some[T]`.
-pub(in crate::compiler::native_ir) fn control_type_covers(
-    cover: &CoreType,
-    inferred: &CoreType,
-) -> bool {
-    if control_types_equivalent(cover, inferred) {
-        return true;
-    }
-    match (cover, inferred) {
-        (CoreType::Union(variants), CoreType::Union(inferred_variants)) => {
-            inferred_variants.iter().all(|inferred| {
-                variants
-                    .iter()
-                    .any(|cover| control_type_covers(cover, inferred))
-            })
-        }
-        (CoreType::Union(variants), inferred) => variants
-            .iter()
-            .any(|cover| control_type_covers(cover, inferred)),
-        (CoreType::Tuple(cover), CoreType::Tuple(inferred)) => {
-            cover.len() == inferred.len()
-                && cover.iter().zip(inferred).all(|(cover, inferred)| {
-                    control_type_covers(tuple_element_type(cover), tuple_element_type(inferred))
-                })
-        }
-        // A checked empty list contributes no element constraints. Keep
-        // coverage directional so it cannot erase a populated arm's type.
-        (CoreType::List(cover), CoreType::List(inferred)) => {
-            **inferred == CoreType::Never || control_type_covers(cover, inferred)
-        }
-        (
-            CoreType::Apply {
-                constructor: cover_constructor,
-                args: cover_args,
-            },
-            CoreType::Apply {
-                constructor: inferred_constructor,
-                args: inferred_args,
-            },
-        ) => {
-            cover_constructor == inferred_constructor
-                && cover_args.len() == inferred_args.len()
-                && cover_args
-                    .iter()
-                    .zip(inferred_args)
-                    .all(|(cover, inferred)| control_type_covers(cover, inferred))
-        }
-        (cover, inferred) if option_element_type(Some(cover)).is_some() => {
-            let element = option_element_type(Some(cover))
-                .expect("option coverage guard established the element type");
-            match inferred {
-                CoreType::AtomLiteral(atom) => atom == "none",
-                CoreType::Tuple(elements) => {
-                    matches!(elements.as_slice(), [tag, value]
-                        if matches!(tuple_element_type(tag), CoreType::AtomLiteral(atom) if atom == "some")
-                            && control_type_covers(element, tuple_element_type(value)))
-                }
-                CoreType::Union(variants) => variants
-                    .iter()
-                    .all(|variant| control_type_covers(cover, variant)),
-                _ => false,
-            }
-        }
-        _ => false,
-    }
-}
-
-pub(in crate::compiler::native_ir) fn control_types_equivalent(
-    left: &CoreType,
-    right: &CoreType,
-) -> bool {
-    match (left, right) {
-        (CoreType::Tuple(left), CoreType::Tuple(right)) => {
-            left.len() == right.len()
-                && left.iter().zip(right).all(|(left, right)| {
-                    control_types_equivalent(tuple_element_type(left), tuple_element_type(right))
-                })
-        }
-        (CoreType::Union(left), CoreType::Union(right)) => {
-            left.len() == right.len()
-                && left.iter().all(|left| {
-                    right
-                        .iter()
-                        .any(|right| control_types_equivalent(left, right))
-                })
-        }
-        (CoreType::List(left), CoreType::List(right)) => control_types_equivalent(left, right),
-        (CoreType::Named(left), CoreType::Struct { name: right, .. })
-        | (CoreType::Struct { name: left, .. }, CoreType::Named(right)) => left == right,
-        _ => left == right,
-    }
 }
 
 /// Expand transparent alternatives within a single representation family.
@@ -894,7 +785,9 @@ pub(super) fn list_variant_type(
     .into())
 }
 
-pub(super) fn option_element_type(core_type: Option<&CoreType>) -> Option<&CoreType> {
+pub(in crate::compiler::native_ir) fn option_element_type(
+    core_type: Option<&CoreType>,
+) -> Option<&CoreType> {
     match core_type {
         Some(CoreType::Apply { constructor, args })
             if standard_abi::option(constructor) && args.len() == 1 =>

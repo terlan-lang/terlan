@@ -28,12 +28,18 @@ pub(super) fn retain_record_layout(value: &mut CoreExpr, expected: &CoreType) ->
     ) {
         return false;
     }
+    retain_literal_layout(value, expected);
+    true
+}
+
+/// Materialize a fresh product with the layout already established for its
+/// producer. Later scalar lowering sees only native references for its fields.
+pub(super) fn retain_literal_layout(value: &mut CoreExpr, expected: &CoreType) {
     let literal = std::mem::replace(value, CoreExpr::Map(Vec::new()));
     *value = CoreExpr::Cast {
         expr: Box::new(literal),
         target_type: expected.clone(),
     };
-    true
 }
 
 /// Result branches own their layouts individually. Leave control flow,
@@ -57,11 +63,43 @@ pub(super) fn retain_record_result(value: &mut CoreExpr, expected: &CoreType) {
     }
 }
 
-// Expanded aliases can repeat the same large subtree hundreds of times.
-// Share only within one inventory. Full structural equality includes every
-// field and its order, even when two nominal contracts have the same name.
+/// One module can expose multiple layouts under the same nominal name.
+/// Retain the shared fields while this inventory exists, so even a synthetic
+/// type that goes out of scope cannot leave a reusable address behind.
+pub(super) struct RecordLayout {
+    owner: String,
+    fields: Arc<[crate::terlan_typeck::CoreStructTypeField]>,
+}
+
+impl RecordLayout {
+    pub(super) fn new(
+        name: &str,
+        fields: &Arc<[crate::terlan_typeck::CoreStructTypeField]>,
+    ) -> Self {
+        Self {
+            owner: name.to_owned(),
+            fields: Arc::clone(fields),
+        }
+    }
+}
+
+impl std::hash::Hash for RecordLayout {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.owner.hash(state);
+        std::ptr::hash(Arc::as_ptr(&self.fields), state);
+    }
+}
+
+impl PartialEq for RecordLayout {
+    fn eq(&self, other: &Self) -> bool {
+        self.owner == other.owner && Arc::ptr_eq(&self.fields, &other.fields)
+    }
+}
+impl Eq for RecordLayout {}
+
 #[derive(Default)]
 struct Inventory<'a> {
+    records: HashSet<RecordLayout>,
     seen: HashSet<&'a CoreType>,
     encoded: BTreeSet<Vec<u8>>,
 }
@@ -155,7 +193,15 @@ pub(super) fn map_record_descriptor(
 }
 
 fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), String> {
-    if !layouts.seen.insert(ty) {
+    // Hashing an expanded record recursively would walk every path to
+    // its shared children before the inventory could recognize a repeat.
+    if let CoreType::Struct { name, fields } = ty {
+        if !layouts.records.insert(RecordLayout::new(name, fields)) {
+            return Ok(());
+        }
+    } else if !ty.any_type(|part| matches!(part, CoreType::Struct { .. }))
+        && !layouts.seen.insert(ty)
+    {
         return Ok(());
     }
     for (_, descriptor) in super::union_values::layouts(ty)? {
@@ -260,8 +306,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                 inventory(field, layouts)?;
             }
         }
-        CoreType::Union(args) if tagged_union_variants(args).is_some() => {
-            let variants = tagged_union_variants(args).expect("tagged union checked above");
+        CoreType::Union(args) if let Some(variants) = tagged_union_variants(args) => {
             let canonical = managed_semantic_contract(ty);
             for (discriminant, (variant_name, fields)) in variants.iter().enumerate() {
                 let discriminant = u32::try_from(discriminant).map_err(|_| {

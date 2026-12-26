@@ -207,3 +207,35 @@ pub check(): Bool ->
         and choose(empty, "ok") == "ok".
     "#]);
 }
+
+#[test]
+fn empty_result_evidence_requires_every_arm_and_retains_effects() {
+    use crate::terlan_typeck::CoreIfClause;
+    let mut adapted = CoreExpr::Call {
+        function: "producer".into(),
+        type_args: vec![],
+        args: vec![],
+    };
+    let bottom = CoreType::List(Box::new(CoreType::Never));
+    let open = CoreType::List(Box::new(CoreType::Term));
+    coerce(&mut adapted, &bottom, &open);
+    assert!(returns_empty(&adapted));
+    assert!(!is_literal(&adapted));
+    let branch = |body| CoreIfClause {
+        condition: CoreExpr::Atom("true".into()),
+        body,
+    };
+    let empty = CoreExpr::List(vec![]);
+    let both = CoreExpr::If {
+        clauses: vec![branch(adapted.clone()), branch(empty)],
+    };
+    assert!(returns_empty(&both));
+    let populated = CoreExpr::List(vec![CoreExpr::Int(1)]);
+    for clauses in [
+        vec![branch(adapted.clone()), branch(populated.clone())],
+        vec![branch(populated), branch(adapted)],
+        vec![],
+    ] {
+        assert!(!returns_empty(&CoreExpr::If { clauses }));
+    }
+}

@@ -323,28 +323,51 @@ pub(in crate::compiler::native_ir) fn collection_cast_source<'a>(
     let CoreExpr::Cast { expr, target_type } = value else {
         return None;
     };
-    let target = super::super::native_type_with_constructors(
-        Some(target_type),
-        &target_type.contract_text(),
-        constructors,
-    );
-    let source =
-        super::infer_native_type_with_constructors(expr, variables, functions, constructors);
-    let erased = managed_erased_value_semantic_id()
-        .ok()
-        .map(NativeType::ManagedRef);
-    if target == erased || source == erased {
+    use super::super::collection_values::{
+        collection_literal_matches, transparent_collection_variant,
+    };
+
+    // Missing or deferred types cannot establish a representation match,
+    // even when both sides contain the same unresolved slot.
+    let target = NativeType::from_core_with_constructors(target_type, constructors)?;
+    let erased = super::type_mapping::erased_reference()?;
+    if target == erased {
         return None;
     }
-    let expected_native = super::super::native_type_with_constructors(
-        Some(expected),
-        &expected.contract_text(),
-        constructors,
-    );
-    // Branch literals may carry a provisional layout from before the join.
-    // Rebuild their fields under the covering type just as specialization does.
-    (target_type == expected
-        || expected_native == target
-        || super::contextual_literal(value, expected))
-    .then_some(expr)
+    if expected != target_type {
+        let destination = NativeType::from_core_with_constructors(expected, constructors)?;
+        if destination == erased {
+            return None;
+        }
+        // Only a new literal can be rebuilt under a wider result contract.
+        // For recursive unions the provisional cast must itself be a
+        // collection of the literal's kind. A unique alternative alone
+        // cannot justify throwing away a conversion.
+        let contextual = || {
+            (collection_literal_matches(expr, target_type)
+                && transparent_collection_variant(expected, expr).is_some())
+                || (matches!(
+                    (target_type, expected),
+                    (CoreType::List(_), CoreType::List(_)) | (CoreType::Map(_), CoreType::Map(_))
+                ) && super::open_literal(expr, expected))
+                || super::contextual_literal(value, expected)
+        };
+        if destination != target
+            && !super::super::structured_case::control_types_equivalent(target_type, expected)
+            && !contextual()
+        {
+            return None;
+        }
+    }
+    // A literal has no pre-existing envelope. Stored values and calls
+    // can require a checked unbox even when the target matches the slot.
+    if !matches!(
+        expr.as_ref(),
+        CoreExpr::List(_) | CoreExpr::Tuple(_) | CoreExpr::Map(_)
+    ) && super::infer_native_type_with_constructors(expr, variables, functions, constructors)
+        == Some(erased)
+    {
+        return None;
+    }
+    Some(expr)
 }

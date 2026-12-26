@@ -1,5 +1,6 @@
 //! Callable and conformance templates used during monomorphization.
 
+use super::super::application::mutable_receivers::{receiver_target, ReceiverTarget};
 use super::*;
 use crate::support::js_binding_registry::{
     self, RecordFieldBound, RecordKeys, TypeScriptValueShape,
@@ -7,6 +8,8 @@ use crate::support::js_binding_registry::{
 
 mod bound_dispatch;
 mod bound_refinement;
+mod callables;
+pub(super) use callables::callable_templates;
 mod constructor_parameters;
 mod nominal_types;
 use crate::support::record_property_projection::{
@@ -20,7 +23,7 @@ use bound_refinement::canonical_binding_types;
 #[derive(Default)]
 pub(in crate::compiler::native_ir) struct CallableTemplates {
     pub(super) preserve_calls: bool,
-    pub(in crate::compiler::native_ir) functions: BTreeMap<(String, usize), Vec<CoreFunction>>,
+    pub(in crate::compiler::native_ir) functions: callables::Callables,
     receivers: super::super::application::mutable_receivers::ReceiverTargets,
     conformances: HashMap<String, Vec<nominal_parameters::GenericConformance>>,
     nominal_types: HashMap<String, NominalTypeTemplate>,
@@ -70,40 +73,39 @@ impl CallableTemplates {
         )
     }
 
-    /// Specializes a receiver result from the receiver index's preserved
-    /// nominal parameters. This remains authoritative after transparent type
-    /// expansion has converted the value itself to structural storage.
-    pub(super) fn receiver_result(
+    pub(super) fn select_receiver(
         &self,
         method: &str,
         arity: usize,
         receiver: &CoreType,
         caller: &str,
+    ) -> Option<&ReceiverTarget> {
+        receiver_target(method, arity, receiver, caller, &self.receivers)
+    }
+
+    /// Specialize the preserved declaration, sharing selection with the
+    /// callable fallback when argument inference is still needed.
+    pub(super) fn receiver_result(
+        &self,
+        target: &ReceiverTarget,
+        method: &str,
+        arity: usize,
+        receiver: &CoreType,
+        caller: &str,
     ) -> Option<CoreType> {
-        let (expected, expected_storage, result, generics) =
-            super::super::application::mutable_receivers::receiver_signature(
-                &self.receivers,
-                method,
-                arity,
-                receiver,
-                caller,
-            )?;
+        let (expected, expected_storage, result, generics) = target.signature()?;
         if generics.is_empty() {
-            return Some(result);
+            return Some(result.clone());
         }
         let receiver = self.nominal_inferred_type(receiver.clone(), caller);
-        let mut substitution = HashMap::new();
-        let direct = unify(&expected, &receiver, &generics, &mut substitution);
-        let incomplete = generics.iter().any(|parameter| {
-            contains_generic_parameter(&expected, std::slice::from_ref(parameter))
-                && !substitution.contains_key(parameter)
-        });
-        if direct.is_err() || incomplete {
-            substitution.clear();
-            let expanded = expected_storage.unwrap_or_else(|| self.pattern_type(&expected, caller));
-            unify(&expanded, &receiver, &generics, &mut substitution).ok()?;
-        }
-        let specialized = substitute(&result, &generics, &substitution);
+        let substitution =
+            unify_with_storage(expected, &receiver, generics, &HashMap::new(), || {
+                expected_storage
+                    .cloned()
+                    .unwrap_or_else(|| self.pattern_type(expected, caller))
+            })
+            .ok()?;
+        let specialized = substitute(result, generics, &substitution);
         if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
             eprintln!(
                 "[native-aot receiver-result] module={caller} method={method}/{arity} receiver={} expected={} generics={generics:?} substitution={substitution:?} result={}",
@@ -114,6 +116,29 @@ impl CallableTemplates {
         }
         Some(specialized)
     }
+}
+
+/// Prefer the nominal signature. A checked value may instead expose its
+/// storage, so retry with a different layout from the original bindings.
+pub(super) fn unify_with_storage(
+    expected: &CoreType,
+    actual: &CoreType,
+    parameters: &[String],
+    bindings: &HashMap<String, CoreType>,
+    storage: impl FnOnce() -> CoreType,
+) -> Result<HashMap<String, CoreType>, String> {
+    let mut trial = bindings.clone();
+    let direct = unify(expected, actual, parameters, &mut trial);
+    if direct.is_err() || contains_unbound_parameter(expected, parameters, &trial) {
+        let expanded = storage();
+        if expanded != *expected {
+            trial.clone_from(bindings);
+            unify(&expanded, actual, parameters, &mut trial)?;
+            return Ok(trial);
+        }
+    }
+    direct?;
+    Ok(trial)
 }
 
 /// Carries checked indexed-type evidence into type-directed Core lowering.

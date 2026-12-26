@@ -45,7 +45,7 @@ fn resource_budget_reports_attributed_timeout_and_memory_failures() {
         max_rss_mib: Some(256),
         progress_interval_seconds: 10,
     };
-    let below = terlan_native_planning::ProcessMemory {
+    let below = super::progress::ProcessMemory {
         resident_bytes: Some(255 * 1_048_576),
         peak_resident_bytes: Some(255 * 1_048_576),
     };
@@ -61,7 +61,7 @@ fn resource_budget_reports_attributed_timeout_and_memory_failures() {
     assert!(timeout.contains("phase=typecheck.after.context"));
     assert!(timeout.contains("hard-timeout=15s"));
 
-    let memory = terlan_native_planning::ProcessMemory {
+    let memory = super::progress::ProcessMemory {
         resident_bytes: Some(257 * 1_048_576),
         peak_resident_bytes: Some(300 * 1_048_576),
     };
@@ -81,14 +81,14 @@ fn resource_budget_reports_attributed_timeout_and_memory_failures() {
 #[test]
 fn memory_fields_are_stable_for_available_and_missing_samples() {
     assert_eq!(
-        super::memory_fields_for(terlan_native_planning::ProcessMemory {
+        super::memory_fields_for(super::progress::ProcessMemory {
             resident_bytes: Some(2_621_440),
             peak_resident_bytes: Some(5_242_880),
         }),
         "rss=2MiB peak-rss=5MiB"
     );
     assert_eq!(
-        super::memory_fields_for(terlan_native_planning::ProcessMemory::default()),
+        super::memory_fields_for(super::progress::ProcessMemory::default()),
         "rss=unknownMiB peak-rss=unknownMiB"
     );
     assert!(super::memory_fields().starts_with("rss="));

@@ -23,6 +23,8 @@ pub(crate) use command_capture::{
     ToolCommandError,
 };
 mod pipe_scope;
+mod request_owner;
+use request_owner::spawn_request;
 pub(super) mod port;
 mod response;
 pub(super) mod stream;
@@ -403,6 +405,7 @@ fn capture(
         request.timeout,
         request.output_limit,
         cancellation,
+        |command| spawn_request(command, true).map(Some),
         |_| Ok(()),
     )
 }
@@ -413,6 +416,7 @@ fn capture_command(
     timeout: Duration,
     output_limit: usize,
     cancellation: Option<&NativeBoundaryCancellationToken>,
+    spawn: impl FnOnce(&mut Command) -> std::io::Result<Option<OwnedChild>>,
     launched: impl FnOnce(u32) -> Result<(), String>,
 ) -> Result<std::process::Output, CaptureFailure> {
     let started = Instant::now();
@@ -420,7 +424,7 @@ fn capture_command(
     if let Some((code, message)) = pipes.failure() {
         return Err(CaptureFailure::Process(code, message));
     }
-    let mut child = OwnedChild::spawn_optional_command(command)
+    let mut child = spawn(command)
         .map_err(|error| {
             CaptureFailure::Process("spawn_failed", format!("cannot spawn child: {error}"))
         })?

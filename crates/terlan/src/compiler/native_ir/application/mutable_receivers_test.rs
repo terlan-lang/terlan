@@ -20,13 +20,19 @@ fn receiver_scan_keeps_commands_and_nested_unresolved_calls() {
         index: &index,
         local: HashMap::from([(("local", 1), 0)]),
     };
-    let mutable = std::collections::HashSet::from([("change", 1)]);
+    let mutable = HashMap::from([("change".to_owned(), vec![1])]);
     let call = |name: &str| CoreExpr::Call {
         function: name.into(),
         args: vec![CoreExpr::Var("data".into())],
         type_args: vec![],
     };
-    let scan = |expr| super::needs_resolution(&expr, &results, &mutable);
+    let scan = |expr| {
+        super::resolution::needs_resolution(
+            &expr,
+            &|name, arity| results.contains(name, arity),
+            &mutable,
+        )
+    };
     assert!(!scan(call("local")));
     assert!(!scan(call("app.Provider.read")));
     assert!(scan(call("app.Provider.change")));
@@ -558,4 +564,76 @@ fn distinct_qualified_receiver_names_do_not_match_by_leaf() {
     };
 
     assert!(!receiver_types_match(&expected, &actual));
+}
+
+fn checked_module(source: &str) -> crate::terlan_typeck::CoreModule {
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+    let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+    crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
+}
+
+#[test]
+fn receiver_plan_tracks_guard_body_and_new_local_declarations() {
+    let idle = checked_module("module app.Idle. pub ping(value: Bool): Bool -> value.");
+    let mut app = checked_module(
+        "module app.Client. pub identity(value: Bool): Bool -> value.
+         pub check(value: Bool): Bool -> identity(value).",
+    );
+    let mut cores = vec![idle.clone(), app.clone(), idle];
+    let initial = super::resolution::scan(&cores);
+    assert!(initial.selected.is_empty());
+    assert_eq!(initial.visited, 4);
+    let call = |name: &str| CoreExpr::Call {
+        function: name.to_owned(),
+        args: vec![CoreExpr::Var("value".to_owned())],
+        type_args: vec![],
+    };
+    let clause = &mut cores[1].functions[1].clauses[0];
+    clause.guard = Some(clause.body.clone());
+    clause.guard.as_mut().unwrap().core_expr = Some(call("pending"));
+    clause.body.core_expr = Some(call("__receiver__.pending"));
+    let plan = super::resolution::scan(&cores);
+    assert_eq!(plan.visited, 5);
+    let [guard, body] = plan.selected.as_slice() else {
+        panic!("expected guard and body");
+    };
+    assert_eq!((guard.function, body.function), (2, 2));
+    let clauses = &mut cores[1].functions[1].clauses;
+    let (expr, usage) = guard.expression(clauses, true);
+    assert_eq!(*expr, call("pending"));
+    assert!(matches!(usage, super::ResultUse::Value));
+    let (expr, usage) = body.expression(clauses, true);
+    assert_eq!(*expr, call("__receiver__.pending"));
+    assert!(matches!(usage, super::ResultUse::WriteBack));
+    let mut added = app.functions.remove(0);
+    added.name = "pending".to_owned();
+    cores[1].functions.push(added);
+    assert_eq!(super::resolution::scan(&cores).selected.len(), 1);
+}
+
+#[test]
+fn receiver_plan_matches_mutable_target_names_after_overload_renaming() {
+    let mut owner = checked_module(
+        "module app.Owner. pub struct Counter { count: Int }.
+         pub (mut counter: Counter) add(value: Int): Unit -> Counter { count: counter.count + value }.",
+    );
+    let method = owner
+        .functions
+        .iter_mut()
+        .find(|f| f.receiver_mutable)
+        .unwrap();
+    method.name = "add__terlan_overload_0".into();
+    let cores = [owner];
+    let names = super::catalog::mutable_names(&cores);
+    assert_eq!(names.get("add"), Some(&vec![2]));
+    let expected = super::receiver_targets(&cores)
+        .into_iter()
+        .filter(|(_, targets)| targets.iter().any(|target| target.mutable))
+        .map(|(key, _)| key)
+        .collect::<std::collections::HashSet<_>>();
+    let actual = names
+        .into_iter()
+        .flat_map(|(name, arities)| arities.into_iter().map(move |arity| (name.clone(), arity)))
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(actual, expected);
 }

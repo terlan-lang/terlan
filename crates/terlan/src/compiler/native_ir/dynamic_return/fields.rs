@@ -112,6 +112,12 @@ pub(in crate::compiler::native_ir) fn shared_scalar_storage(ty: &CoreType) -> Op
     super::scalar_domain(ty).map(|domain| field_storage(&domain))
 }
 
+fn stores_arguments(constructor: &str, arity: usize) -> bool {
+    standard_abi::tagged_application(constructor, arity)
+        || arity == 1 && standard_abi::list(constructor)
+        || arity == 2 && standard_abi::map(constructor)
+}
+
 /// Only follow positions that store values. A type argument on an
 /// arbitrary nominal application may be phantom or describe a capability.
 /// Standard tagged sums can appear before or after alias expansion.
@@ -121,31 +127,43 @@ pub(in crate::compiler::native_ir) fn carries_values(ty: &CoreType) -> bool {
         CoreType::Union(variants) => variants
             .iter()
             .all(super::super::structured_case::is_tagged_variant),
-        CoreType::Apply { constructor, args } => {
-            standard_abi::tagged_application(constructor, args.len())
-                || args.len() == 1 && standard_abi::list(constructor)
-                || args.len() == 2 && standard_abi::map(constructor)
+        CoreType::Apply { constructor, args } => stores_arguments(constructor, args.len()),
+        _ => false,
+    }
+}
+
+/// A specialized result must agree with its readers before branch literals
+/// acquire producer-specific layouts. Visit only value-bearing slots. Opaque
+/// arguments, callable signatures and existing storage proofs stay intact.
+/// Report changes during the walk so callers need no preliminary type
+/// scan and only render a new signature when a slot actually changed.
+pub(in crate::compiler::native_ir) fn prepare_aggregate_result(result: &mut CoreType) -> bool {
+    match result {
+        CoreType::List(element) => prepare_result_slot(element),
+        CoreType::Map(fields) => prepare_slots(fields.iter_mut().map(|field| &mut field.value)),
+        CoreType::Tuple(fields) => prepare_product_fields(fields),
+        CoreType::Union(variants) => prepare_variant_fields(variants),
+        CoreType::Apply { constructor, args } if stores_arguments(constructor, args.len()) => {
+            prepare_slots(args.iter_mut())
         }
         _ => false,
     }
 }
 
-/// Match the layout of a specialized product or sum across alias expansion.
-/// A direct open field has no producer-specific scalar guarantee.
-pub(in crate::compiler::native_ir) fn prepare_aggregate_result(result: &mut CoreType) {
-    match result {
-        CoreType::Tuple(fields) => prepare_product_fields(fields),
-        CoreType::Union(variants) => prepare_variant_fields(variants),
-        CoreType::Apply { constructor, args }
-            if standard_abi::tagged_application(constructor, args.len()) =>
-        {
-            for arg in args {
-                if matches!(arg, CoreType::Term | CoreType::Dynamic) {
-                    *arg = field_storage(arg);
-                }
-            }
-        }
-        _ => {}
+fn prepare_slots<'a>(slots: impl Iterator<Item = &'a mut CoreType>) -> bool {
+    let mut changed = false;
+    for slot in slots {
+        changed |= prepare_result_slot(slot);
+    }
+    changed
+}
+
+fn prepare_result_slot(ty: &mut CoreType) -> bool {
+    if matches!(ty, CoreType::Term | CoreType::Dynamic) {
+        *ty = field_storage(ty);
+        true
+    } else {
+        prepare_aggregate_result(ty)
     }
 }
 
@@ -178,7 +196,14 @@ pub(in crate::compiler::native_ir) fn prepare_record_storage(
     parameters: &[String],
     args: &mut [CoreType],
 ) {
-    prepare_arguments(fields.iter().map(|field| &field.ty), parameters, args);
+    for (param, arg) in parameters.iter().zip(args) {
+        if fields
+            .iter()
+            .any(|field| stores_parameter(&field.ty, param))
+        {
+            prepare_shared_payload(arg, |_, _| {});
+        }
+    }
 }
 
 /// An inferred literal and a declared application must give each stored
@@ -189,23 +214,20 @@ pub(in crate::compiler::native_ir) fn prepare_stored_arguments<'a>(
     parameters: &[String],
     args: &mut [CoreType],
 ) {
-    // Before specialization only a stored callable fixes a new invocation
-    // layout. Preserve the checked types of existing collection producers.
-    prepare_arguments(
-        fields.filter(|ty| matches!(ty, CoreType::Arrow { .. })),
-        parameters,
-        args,
-    );
-}
-
-fn prepare_arguments<'a>(
-    fields: impl Iterator<Item = &'a CoreType> + Clone,
-    parameters: &[String],
-    args: &mut [CoreType],
-) {
     for (param, arg) in parameters.iter().zip(args) {
-        if fields.clone().any(|ty| stores_parameter(ty, param)) {
+        // A stored callable fixes its entire invocation layout. A direct
+        // parameter only fixes the slot being written. Do not reinterpret
+        // elements of an existing collection or specialize a phantom.
+        if fields
+            .clone()
+            .any(|ty| matches!(ty, CoreType::Arrow { .. }) && stores_parameter(ty, param))
+        {
             prepare_shared_payload(arg, |_, _| {});
+        } else if fields
+            .clone()
+            .any(|ty| matches!(ty, CoreType::Named(name) if name == param))
+        {
+            prepare_open_payload(arg);
         }
     }
 }
@@ -223,7 +245,9 @@ pub(in crate::compiler::native_ir) fn prepare_field_storage(cores: &mut [CoreMod
             Some(CoreType::Struct { fields, .. }) => {
                 *fields = CoreStructTypeField::map_types(fields, field_storage);
             }
-            Some(CoreType::Union(variants)) => prepare_variant_fields(variants),
+            Some(CoreType::Union(variants)) => {
+                prepare_variant_fields(variants);
+            }
             _ => {}
         }
     }
@@ -232,29 +256,28 @@ pub(in crate::compiler::native_ir) fn prepare_field_storage(cores: &mut [CoreMod
 /// A generic tagged value may acquire an explicit open slot only after
 /// substitution. Use the same boxed field layout as a declared variant.
 /// Existing scalar proofs and the tag itself remain unchanged.
-pub(in crate::compiler::native_ir) fn prepare_variant_fields(variants: &mut [CoreType]) {
+pub(in crate::compiler::native_ir) fn prepare_variant_fields(variants: &mut [CoreType]) -> bool {
     if !variants
         .iter()
         .all(super::super::structured_case::is_tagged_variant)
     {
-        return;
+        return false;
     }
+    let mut changed = false;
     for variant in variants {
         if let CoreType::Tuple(fields) = variant {
             if let Some((_, payload)) = fields.split_first_mut() {
-                prepare_product_fields(payload);
+                changed |= prepare_product_fields(payload);
             }
         }
     }
+    changed
 }
 
-fn prepare_product_fields(fields: &mut [CoreTupleTypeElem]) {
-    for field in fields {
-        let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
-        if matches!(ty, CoreType::Term | CoreType::Dynamic) {
-            *ty = field_storage(ty);
-        }
-    }
+fn prepare_product_fields(fields: &mut [CoreTupleTypeElem]) -> bool {
+    prepare_slots(fields.iter_mut().map(|field| match field {
+        CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+    }))
 }
 
 /// Makes field erasure explicit so the ordinary checked-cast lowerer owns it.

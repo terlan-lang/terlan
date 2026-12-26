@@ -72,6 +72,18 @@ pub(super) fn execute_target_call(
     execute_root(shard, &mut *resources.helpers, owner, execution)
 }
 
+fn dispatch_owned(
+    helpers: &mut VmPackageNativeHelpers,
+    owner: VmProcessId,
+    request: &crate::runtime::vm::pure_native::PureNativeCapabilityRequest,
+) -> VmRuntimeResult<crate::terlan_native_boundary::term::NativeBoundaryReplyTerm> {
+    let reply = dispatch_vm_capability_with_program_arguments(request, &helpers.program_arguments)?;
+    if request.operation == "std.db.sql.query" {
+        return postgres::hydrate(owner.as_u64(), &mut helpers.direct_std_resources, reply);
+    }
+    Ok(reply)
+}
+
 /// Drives the root while its helper-resource lifetime is guarded by the caller.
 fn execute_root(
     shard: &mut PureNativeExecutionShard,
@@ -98,7 +110,14 @@ fn execute_root(
         if let Some(completion) = completion {
             let pending = completion.pending;
             if matches!(pending.projection, postgres::Projection::Typed) {
-                let reply = postgres::typed_reply(completion.reply);
+                let reply = match postgres::typed_reply(
+                    pending.owner.as_u64(),
+                    &mut helpers.direct_std_resources,
+                    completion.reply,
+                ) {
+                    Ok(reply) => reply,
+                    Err(error) => return cancel_with_error(shard, owner, error),
+                };
                 let payload = pending.payload;
                 if pending.owner == owner {
                     execution = Some(shard.resume_capability_call(
@@ -332,10 +351,7 @@ fn execute_root(
                     continue;
                 }
                 if wait.request().package_arguments.is_none() {
-                    let reply = match dispatch_vm_capability_with_program_arguments(
-                        wait.request(),
-                        &helpers.program_arguments,
-                    ) {
+                    let reply = match dispatch_owned(helpers, owner, wait.request()) {
                         Ok(reply) => reply,
                         Err(error) => return cancel_with_error(shard, owner, error),
                     };
@@ -446,11 +462,8 @@ fn service_resident_capability(
         return Ok(true);
     }
     let completed = if wait.request().package_arguments.is_none() {
-        let reply = dispatch_vm_capability_with_program_arguments(
-            wait.request(),
-            &helpers.program_arguments,
-        )
-        .map_err(|error| fail_resident_capability(shard, helpers, owner, error))?;
+        let reply = dispatch_owned(helpers, owner, wait.request())
+            .map_err(|error| fail_resident_capability(shard, helpers, owner, error))?;
         shard
             .resume_resident_capability_call(owner, suspension, wait, reply)
             .map_err(|error| fail_resident_capability(shard, helpers, owner, error))?

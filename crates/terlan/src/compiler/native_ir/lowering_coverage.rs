@@ -468,6 +468,7 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         P::SetAdd => LoweringCoverage::native("Intrinsic.collections.set.add"),
         P::SetRemove => LoweringCoverage::native("Intrinsic.collections.set.remove"),
         P::SetClear => LoweringCoverage::native("Intrinsic.collections.set.clear"),
+        P::VmBytesUtf8Prefix => LoweringCoverage::native("Intrinsic.vm.bytes.utf8_prefix"),
         P::VmBytesFromUtf8 => LoweringCoverage::native("Intrinsic.vm.bytes.from_utf8"),
         P::VmBytesFromList => LoweringCoverage::native("Intrinsic.vm.bytes.from_list"),
         P::VmBytesToList => LoweringCoverage::native("Intrinsic.vm.bytes.to_list"),

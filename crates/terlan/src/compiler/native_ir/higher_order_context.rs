@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule, CoreType};
 use terlan_runtime_abi::{BoundaryError, ErrorDomain};
 
+use super::application::dynamic_targets::{walk_expressions, QualifiedReferences};
 use super::LocalFunctionIdentity as FunctionIdentity;
 
 fn specialization_error(rendered: impl Into<String>) -> BoundaryError {
@@ -27,8 +28,9 @@ fn specialization_error(rendered: impl Into<String>) -> BoundaryError {
 pub(super) fn specialize_higher_order_contexts(
     core: &mut CoreModule,
     budget: &mut super::specialization_budget::SpecializationBudget,
+    qualified: Option<&QualifiedReferences>,
 ) -> Result<(), BoundaryError> {
-    let helpers = core
+    let mut helpers = core
         .functions
         .iter()
         .filter(|function| !function.public && has_callable_parameter(function))
@@ -36,6 +38,12 @@ pub(super) fn specialize_higher_order_contexts(
         .collect::<HashMap<_, _>>();
     if helpers.is_empty() {
         return Ok(());
+    }
+    if let Some(qualified) = qualified {
+        reuse_single_contexts(core, qualified, &mut helpers);
+        if helpers.is_empty() {
+            return Ok(());
+        }
     }
     let mut specializer = ContextSpecializer {
         module: core.module.clone(),
@@ -56,6 +64,64 @@ pub(super) fn specialize_higher_order_contexts(
     }
     core.functions.extend(specializer.generated);
     Ok(())
+}
+
+/// A monomorphized callback helper with one direct caller already has an
+/// isolated context when its caller cannot be cloned. Keep the original body
+/// and process its outgoing calls normally. A shared caller, an escaping value
+/// or a cycle must never propagate this property to a child.
+fn reuse_single_contexts(
+    core: &CoreModule,
+    qualified: &QualifiedReferences,
+    helpers: &mut HashMap<FunctionIdentity, CoreFunction>,
+) {
+    let mut callers = HashMap::new();
+    let mut escaped = std::collections::HashSet::new();
+    for (index, function) in core.functions.iter().enumerate() {
+        for clause in &function.clauses {
+            let guard = clause
+                .guard
+                .as_ref()
+                .and_then(|guard| guard.core_expr.as_ref());
+            for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+                walk_expressions(expr, &mut |node| match node {
+                    CoreExpr::Call { function, args, .. }
+                        if function.starts_with("$aot_generic_") =>
+                    {
+                        callers
+                            .entry((function.clone(), args.len()))
+                            .and_modify(|owner| *owner = None)
+                            .or_insert(Some(index));
+                    }
+                    CoreExpr::Var(name) if name.starts_with("$aot_generic_") => {
+                        escaped.insert(name.clone());
+                    }
+                    _ => {}
+                });
+            }
+        }
+    }
+    let mut children = vec![Vec::new(); core.functions.len()];
+    let mut roots = Vec::new();
+    for (index, function) in core.functions.iter().enumerate() {
+        let id = (function.name.clone(), function.arity);
+        if !helpers.contains_key(&id) {
+            roots.push(index);
+        } else if let Some(Some(owner)) = callers.get(&id) {
+            if !escaped.contains(&id.0)
+                && !qualified.contains(&format!("{}.{}", core.module, id.0), id.1)
+            {
+                children[*owner].push(index);
+            }
+        }
+    }
+    while let Some(parent) = roots.pop() {
+        for &index in &children[parent] {
+            let function = &core.functions[index];
+            helpers.remove(&(function.name.clone(), function.arity));
+            roots.push(index);
+        }
+    }
 }
 
 struct ContextSpecializer<'a> {

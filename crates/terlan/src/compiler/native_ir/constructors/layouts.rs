@@ -20,6 +20,13 @@ struct ResultLayouts {
 }
 type NameIndex = HashMap<Box<str>, Vec<NamedLayout>>;
 type CanonicalIndex = HashMap<Box<str>, Layout>;
+type ControlIndex = HashMap<ControlShape, Vec<Layout>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(in crate::compiler::native_ir) enum ControlShape {
+    Union(usize),
+    Option,
+}
 
 #[derive(Debug)]
 struct NamedLayout {
@@ -35,6 +42,7 @@ struct Table {
     by_result: OnceLock<Arc<ResultIndex>>,
     by_name: OnceLock<Arc<NameIndex>>,
     by_canonical: OnceLock<Arc<CanonicalIndex>>,
+    by_control: OnceLock<Arc<ControlIndex>>,
 }
 
 // Lookup history does not participate in the identity of a layout table.
@@ -86,6 +94,49 @@ impl Table {
                 Arc::new(index)
             })
             .get(contract)
+    }
+
+    // A join can restore labels only from an equally sized union.
+    // An exact Some tuple instead needs the declared Option signatures.
+    fn control_results(&self, shape: ControlShape) -> &[Layout] {
+        use crate::compiler::native_ir::structured_case::option_element_type;
+        if self.entries.is_empty() {
+            return &[];
+        }
+        self.by_control
+            .get_or_init(|| {
+                let mut index = ControlIndex::new();
+                let mut seen = HashSet::new();
+                for layout in self.entries.values() {
+                    let Some(ty) = layout.result_core_type.as_ref() else {
+                        continue;
+                    };
+                    let option = option_element_type(Some(ty)).is_some();
+                    if !option && !matches!(ty, CoreType::Union(_)) {
+                        continue;
+                    }
+                    // All constructors and aliases of one checked signature
+                    // supply identical evidence. Different labels remain distinct.
+                    if !seen.insert(ty) {
+                        continue;
+                    }
+                    if let CoreType::Union(arms) = ty {
+                        index
+                            .entry(ControlShape::Union(arms.len()))
+                            .or_default()
+                            .push(Arc::clone(layout));
+                    }
+                    if option {
+                        index
+                            .entry(ControlShape::Option)
+                            .or_default()
+                            .push(Arc::clone(layout));
+                    }
+                }
+                Arc::new(index)
+            })
+            .get(&shape)
+            .map_or(&[], Vec::as_slice)
     }
 
     fn group(&self, result: NativeType) -> Option<&ResultLayouts> {
@@ -227,6 +278,21 @@ impl NativeConstructorLayouts {
         self.iter().map(|(_, value)| value)
     }
 
+    pub(in crate::compiler::native_ir) fn control_results(
+        &self,
+        shape: ControlShape,
+    ) -> impl Iterator<Item = &CoreType> {
+        let shared = self
+            .shared
+            .as_ref()
+            .map_or(&[][..], |table| table.control_results(shape));
+        self.local
+            .control_results(shape)
+            .iter()
+            .chain(shared)
+            .filter_map(|layout| layout.result_core_type.as_ref())
+    }
+
     /// Cache a physical projection only after the caller has checked the
     /// receiver name. A local variant makes the full result family private.
     /// Insertion invalidates the local index, including these slots.
@@ -298,6 +364,7 @@ impl NativeConstructorLayouts {
         self.local.by_result.take();
         self.local.by_name.take();
         self.local.by_canonical.take();
+        self.local.by_control.take();
         if self.shared().is_some_and(|base| base.contains_key(&key)) {
             let base = self.shared.take().expect("checked shared identity");
             self.local.entries.extend(base.entries.clone());
@@ -461,6 +528,65 @@ mod tests {
             0
         );
         assert_eq!(layouts.name_candidates("absent.Item", None).count(), 0);
+    }
+
+    #[test]
+    fn control_index_shares_only_identical_results_and_tracks_private_replacements() {
+        use crate::compiler::native_ir::lowering_test_support::signature_payloads;
+        use crate::terlan_typeck::CoreTupleTypeElem::{Field, Type};
+        let mut cores = checked_source_cores(&[
+            "module layout.Test. pub struct Item { first: String }. pub check(): Bool -> true.",
+        ]);
+        qualify_application_nominal_types(&mut cores);
+        let tables = native_application_constructor_layouts(&mut cores).unwrap();
+        let item = &tables["layout.Test"][&("layout.Test.Item".into(), 1)];
+        let layout = |result| {
+            let mut entry = item.as_ref().clone();
+            entry.result_core_type = Some(result);
+            Arc::new(entry)
+        };
+        for payload in signature_payloads() {
+            let choice = |label: &str| {
+                CoreType::Union(vec![
+                    CoreType::AtomLiteral("none".into()),
+                    CoreType::Tuple(vec![
+                        Type(CoreType::AtomLiteral("some".into())),
+                        Field {
+                            name: label.into(),
+                            ty: payload.clone(),
+                        },
+                    ]),
+                ])
+            };
+            let first = choice("value");
+            let second = choice("other");
+            let key = ("original".to_owned(), 1);
+            let alias = ("alias".to_owned(), 1);
+            let mut layouts = NativeConstructorLayouts::new();
+            layouts.insert(key.clone(), layout(first.clone()));
+            layouts.insert(alias.clone(), layout(first.clone()));
+            let frozen = layouts.freeze();
+            let mut private = frozen.clone();
+            let pair = ControlShape::Union(2);
+            assert_eq!(frozen.control_results(pair).collect::<Vec<_>>(), [&first]);
+            assert_eq!(frozen.control_results(ControlShape::Option).count(), 1);
+            assert_eq!(private.control_results(ControlShape::Union(3)).count(), 0);
+            private.insert(alias, layout(second.clone()));
+            assert_eq!(
+                private.control_results(pair).collect::<HashSet<_>>(),
+                HashSet::from([&first, &second])
+            );
+            private.insert(
+                key,
+                layout(CoreType::Apply {
+                    constructor: "Option".into(),
+                    args: vec![payload.clone()],
+                }),
+            );
+            assert_eq!(private.control_results(pair).collect::<Vec<_>>(), [&second]);
+            assert_eq!(private.control_results(ControlShape::Option).count(), 2);
+            assert_eq!(frozen.control_results(pair).collect::<Vec<_>>(), [&first]);
+        }
     }
 
     #[test]

@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::compiler::native_ir::{ApplicationReachabilityGraph, NativeCodegenPolicy};
+use crate::compiler_timings::progress::ProgressWatch;
 use crate::terlan_typeck::{CoreExport, CoreExportKind, CoreModule};
 use crate::CliState;
-use terlan_native_planning::ProgressWatch;
 
 use super::super::BuildOneError;
 use super::compile::{compile_vm_module, CompiledVmModule};

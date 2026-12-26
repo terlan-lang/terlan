@@ -719,3 +719,28 @@ pub check(box: Box[Int]): Box[String] -> box.transform[String](convert).
         assert!(!check_syntax_output_with_interface(&incompatible, provider).is_empty());
     }
 }
+
+/// Receiver labels must not hide a matching trait default of the same arity.
+#[test]
+fn receiver_and_trait_default_accept_their_own_named_arguments() {
+    let source = r#"
+module selection.Named.
+struct Box { n: Int }.
+trait Reads[Self] {
+    (reader: Self) read(target: String): Int -> 4.
+}.
+impl Reads for Box {}.
+(reader: Box) read(only: Int): Int -> only.
+pub check(): Bool ->
+    let reader = Box(n = 0);
+    reader.read(only = 3) == 3 and reader.read(target = "main") == 4.
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let invalid = source.replace("target =", "missing =");
+    let diagnostics = check_syntax_output(&invalid);
+    assert!(diagnostics.iter().any(|diag| diag
+        .message
+        .contains("unknown named argument `missing` for call to `read`")));
+}

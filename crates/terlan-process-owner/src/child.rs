@@ -4,6 +4,10 @@ use std::io;
 use std::process::{Child, Command, ExitStatus};
 
 use crate::inventory::Inventory;
+#[cfg(target_os = "linux")]
+mod pipes;
+#[cfg(target_os = "linux")]
+pub(crate) mod tree;
 
 // Keep observation I/O errors distinct from the operating system's spawn result.
 enum SpawnFailure {
@@ -25,6 +29,8 @@ use rustix::process::{kill_process_group, waitid, Pid, Signal, WaitId, WaitIdOpt
 /// Owns a child until termination and reaping, including cleanup on unwinding.
 pub struct OwnedChild {
     child: Child,
+    #[cfg(target_os = "linux")]
+    tree: Option<tree::Tree>,
     finished: bool,
     inventory: Inventory,
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -34,7 +40,38 @@ pub struct OwnedChild {
 impl OwnedChild {
     /// Returns the direct child's operating-system identifier for attribution.
     pub fn id(&self) -> u32 {
+        #[cfg(target_os = "linux")]
+        if let Some(tree) = &self.tree {
+            return tree.pid;
+        }
         self.child.id()
+    }
+
+    /// Launch a piped VM command through a dedicated copy of the same
+    /// executable. The builder inherits the current environment with explicit
+    /// overrides. Stdin and stdout are pipes, stderr is captured or discarded.
+    #[cfg(target_os = "linux")]
+    pub fn spawn_tree(
+        command: &mut Command,
+        helper: Command,
+        capture_stderr: bool,
+    ) -> io::Result<Self> {
+        tree::Tree::launch(command, helper, capture_stderr)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn wait_tree(&mut self, cancel: bool) -> io::Result<Option<ExitStatus>> {
+        let Some(tree) = self.tree.as_mut() else {
+            return Err(io::Error::other("missing command tree"));
+        };
+        let status = tree.wait(&mut self.child, cancel)?;
+        if let Some(status) = status {
+            if !self.finished {
+                self.finished = true;
+                self.inventory.reaped(status)?;
+            }
+        }
+        Ok(status)
     }
 
     /// Spawns a command in its own group on Linux/macOS.
@@ -104,6 +141,8 @@ impl OwnedChild {
         let _ = owns_group;
         let mut owner = Self {
             child,
+            #[cfg(target_os = "linux")]
+            tree: None,
             finished: false,
             inventory,
             #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -133,6 +172,10 @@ impl OwnedChild {
 
     /// Observes exit, performs the owned scope's cleanup, and reaps the retained child.
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        #[cfg(target_os = "linux")]
+        if self.tree.is_some() {
+            return self.wait_tree(false);
+        }
         if self.finished {
             return self.child.try_wait();
         }
@@ -165,6 +208,12 @@ impl OwnedChild {
 
     /// Terminates remaining owned processes before reaping the direct child.
     pub fn finish(&mut self) -> io::Result<ExitStatus> {
+        #[cfg(target_os = "linux")]
+        if self.tree.is_some() {
+            return self
+                .wait_tree(true)?
+                .ok_or_else(|| io::Error::other("command was not reaped"));
+        }
         if !self.finished {
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             let group_result = if self.owns_group {

@@ -58,11 +58,11 @@ pub(super) use type_support::{
     canonical_alias_union, canonical_atom_union, canonical_boundary_variant,
     canonical_control_type, canonical_scrutinee_type, compatible_tagged_branches,
     control_type_covers, control_types_equivalent, is_tagged_variant, merge_control_types,
-    product_type, ControlResult,
+    option_element_type, product_type, ControlResult,
 };
 use type_support::{
-    list_element_type, list_variant_type, map_key, map_types, native_core_type,
-    option_element_type, struct_field_type, tuple_element_type,
+    list_element_type, list_variant_type, map_key, map_types, native_core_type, struct_field_type,
+    tuple_element_type,
 };
 
 const MAX_STRUCTURED_PATTERN_DEPTH: usize = 64;
@@ -73,7 +73,19 @@ pub(super) fn core_expr_type(
     types: &HashMap<String, CoreType>,
     functions: &super::NativeFunctionCoreTypes,
 ) -> Option<CoreType> {
-    type_support::core_expr_type(expr, types, functions)
+    core_expr_type_with_lookup(expr, types, &mut |key| {
+        functions.get(&key).map(|ty| ty.as_ref().clone())
+    })
+}
+
+/// Resolve calls as inference actually visits them. A deferred return can
+/// then subscribe to a missing callee without scanning unrelated expressions.
+pub(super) fn core_expr_type_with_lookup(
+    expr: &CoreExpr,
+    types: &HashMap<String, CoreType>,
+    lookup: &mut dyn FnMut(super::LocalFunctionIdentity) -> Option<CoreType>,
+) -> Option<CoreType> {
+    type_support::core_expr_type_impl(expr, types, lookup, None)
 }
 
 pub(super) fn core_expr_type_with_constructors(
@@ -82,7 +94,12 @@ pub(super) fn core_expr_type_with_constructors(
     functions: &super::NativeFunctionCoreTypes,
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
-    type_support::core_expr_type_with_constructors(expr, types, functions, constructors)
+    type_support::core_expr_type_impl(
+        expr,
+        types,
+        &mut |key| functions.get(&key).map(|ty| ty.as_ref().clone()),
+        Some(constructors),
+    )
 }
 
 /// Keep the checked control result and its native identity together. A join

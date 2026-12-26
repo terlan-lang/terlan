@@ -412,6 +412,28 @@ declarations need neither an arrow nor a `native.` body.
 
 ## Structs
 
+Within the declaring module, an implicit struct constructor fills omitted
+fields from their declared defaults. A named argument overrides its field's
+default. Fields without defaults remain required.
+A default may read an earlier field using `self.name` or `self.#name` for
+a private field. It sees the supplied value when the caller overrides that
+field. The initializer runs once even if multiple defaults read it. Local
+record literals inside explicit constructors also fill omitted fields.
+
+```terlan
+struct Page {
+    number: Int,
+    size: Int = 20,
+}.
+
+first(): Page -> Page(number = 1).
+large(): Page -> Page(number = 1, size = 100).
+```
+
+An explicit constructor controls its own parameter defaults. Imported
+implicit constructors still require all fields. Export a constructor when
+callers in other modules need to omit fields.
+
 Struct inclusion is compile-time expansion, not class inheritance. Inclusion
 copies fields and eligible receiver functions from included parent structs. It
 does not create subtyping, runtime parent objects, implicit coercions, virtual

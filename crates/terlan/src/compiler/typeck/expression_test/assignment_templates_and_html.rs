@@ -325,6 +325,63 @@ pub make(name: Binary): User ->\n\
 }
 
 #[test]
+fn omitted_struct_defaults_are_checked_like_explicit_fields() {
+    let source = r#"
+module example.FieldDefaults.
+struct Item { key: Int, visible: Bool = true }.
+pub make(): Item -> Item(key = 3).
+"#;
+    let errors = check_syntax_output(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    for invalid in [
+        source.replace("Item(key = 3)", "Item()"),
+        source.replace("key = 3", "key = 3, visible = 1"),
+        source.replace("key = 3", "key = 3, key = 4"),
+        source.replace("Bool = true", "Bool = 1"),
+        source.replace("Bool = true", "Bool = Item(key = 4).visible"),
+    ] {
+        assert!(
+            !check_syntax_output(&invalid).is_empty(),
+            "accepted {invalid}"
+        );
+    }
+}
+
+#[test]
+fn local_defaults_project_earlier_fields_only() {
+    let source = r#"
+module example.DerivedFields.
+struct Point {
+    #x: Int,
+    y: Int = self.#x + 1,
+    sum: Int = self.#x + self.y,
+}.
+constructor Point {
+    (x: Int): Point -> Point { #x: x }
+}.
+struct Pair { a: Int, b: Int = self.a }.
+pub named(): Pair -> Pair(a = 7).
+pub overridden(): Point -> Point { #x: 4, y: 20 }.
+pub read(): Int -> Point(3).sum.
+"#;
+    let errors = check_syntax_output(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    for invalid in [
+        source.replace("self.#x + 1", "self.sum"),
+        source.replace("self.#x + 1", "self.y"),
+        source.replace("self.#x + 1", "self.x"),
+        source.replace("self.#x + 1", "self.#absent"),
+        source.replace("b: Int = self.a", "b: Bool = self.a"),
+        source.replace("Point { #x: x }", "Point { y: x }"),
+    ] {
+        assert!(
+            !check_syntax_output(&invalid).is_empty(),
+            "accepted {invalid}"
+        );
+    }
+}
+
+#[test]
 fn generic_struct_constructor_respects_explicit_arguments() {
     let source = r#"
 module example.Events.

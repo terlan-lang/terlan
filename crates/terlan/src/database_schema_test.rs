@@ -30,7 +30,8 @@ fn fixture_snapshot() -> DatabaseSchemaSnapshot {
         schema: DATABASE_SCHEMA_SNAPSHOT_SCHEMA.to_string(),
         database_product: "PostgreSQL".to_string(),
         migration_snapshot_id: "sha256:migrations".to_string(),
-        schema_fingerprint: schema_fingerprint(&relations, &enums).expect("fingerprint"),
+        schema_fingerprint: schema_fingerprint(&relations, &enums, None).expect("fingerprint"),
+        provider_metadata: None,
         relations,
         enums,
     }
@@ -103,7 +104,7 @@ fn sql_schema_discovery_reloads_changed_snapshot_instead_of_using_stale_cache() 
         generation_expression: None,
     });
     changed.schema_fingerprint =
-        schema_fingerprint(&changed.relations, &changed.enums).expect("changed fingerprint");
+        schema_fingerprint(&changed.relations, &changed.enums, None).expect("changed fingerprint");
     fs::write(
         &snapshot_path,
         serde_json::to_string_pretty(&changed).expect("serialize changed snapshot"),

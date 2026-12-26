@@ -102,7 +102,11 @@ fn cli_budget_respects_nested_builds_and_explicit_thread_settings() {
     };
     assert_eq!(budget(1, None, None), 1);
     assert_eq!(budget(2, None, None), 2);
-    assert_eq!(budget(32, None, None), 3);
+    assert_eq!(budget(4, None, None), 3);
+    assert_eq!(budget(8, None, None), 4);
+    assert_eq!(budget(12, None, None), 6);
+    assert_eq!(budget(32, None, None), 6);
+    assert_eq!(budget(24, None, Some("3")), 4);
     assert_eq!(budget(4, None, Some("2")), 2);
     assert_eq!(budget(2, None, Some("8")), 1);
     for invalid in ["", "bad", "0"] {
@@ -116,19 +120,19 @@ fn cli_budget_respects_nested_builds_and_explicit_thread_settings() {
 #[test]
 fn automatic_threads_are_exclusive_to_the_compiler_cli_targets() {
     for (package, kind, name, expected) in [
-        ("terlan", "test", "integration", 3),
-        ("terlan", "test", "integration_types", 3),
+        ("terlan", "test", "integration", 6),
+        ("terlan", "test", "integration_types", 6),
         ("terlan", "test", "other", 1),
         ("support", "test", "integration", 1),
         ("terlan", "lib", "integration", 1),
     ] {
         let target = json!({"package":package,"kind":kind,"target":name});
         assert_eq!(
-            target_threads(&target, &json!(1), &json!(3)).unwrap(),
+            target_threads(&target, &json!(1), &json!(6)).unwrap(),
             expected
         );
         assert_eq!(target_threads(&target, &json!(4), &json!(4)).unwrap(), 4);
-        for invalid in [Value::Null, json!(0), json!(4)] {
+        for invalid in [Value::Null, json!(0), json!(7)] {
             assert!(target_threads(&target, &json!(1), &invalid).is_err());
         }
     }

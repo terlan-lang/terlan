@@ -74,8 +74,11 @@ impl Driver {
                             VmPostgresDecodedValue::Null => none(),
                             VmPostgresDecodedValue::Int(value) => Value::Int(value),
                             VmPostgresDecodedValue::Bool(value) => Value::Bool(value),
-                            VmPostgresDecodedValue::String(value)
-                            | VmPostgresDecodedValue::Json(value) => Value::Text(value),
+                            VmPostgresDecodedValue::String(value) => Value::Text(value),
+                            VmPostgresDecodedValue::Json(value) => Value::Record {
+                                name: crate::terlan_native_boundary::term::SQL_JSON_CELL.into(),
+                                fields: vec![("value".into(), Value::Text(value))],
+                            },
                         };
                         Ok(((*column).to_owned(), value))
                     })

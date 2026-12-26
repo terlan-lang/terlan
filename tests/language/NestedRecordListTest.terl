@@ -1,0 +1,33 @@
+module tests.language.NestedRecordListTest.
+
+import std.collections.List.
+import std.core.{Error, Result}.
+import std.core.Result.Err.
+
+struct Issue { field: String }.
+struct Report { errors: List[Issue] }.
+type Failure = Report | Error.
+
+report(): Result[Bool, Failure] ->
+    Err(Report(errors = [Issue(field = "label"), Issue(field = "excluded")])).
+
+@test
+pub nested_error_list(): Bool ->
+    when {
+        Err(Report {errors: missing}) <- report();
+        true <- [issue.field | issue <- missing] == ["label", "excluded"]
+    } else { _ -> false };
+    true.
+
+struct Counts { errors: List[Int] }.
+
+mixed(): Result[Bool, Counts | Report] ->
+    Err(Counts(errors = [1, 2])).
+
+@test
+pub select_list_from_named_variant(): Bool ->
+    when {
+        Err(Counts {errors: counts}) <- mixed();
+        true <- [count + 1 | count <- counts] == [2, 3]
+    } else { _ -> false };
+    true.

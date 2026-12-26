@@ -101,6 +101,7 @@ pub(in crate::compiler::native_ir) fn infer_record_application<'a>(
 
 /// Adds checked field signatures to inference, without generating executable bodies.
 pub(super) fn collect(cores: &[CoreModule], templates: &mut CallableTemplates) {
+    let mut tuple_candidates = HashMap::new();
     for core in cores {
         let nominal_parameters = core
             .types
@@ -190,6 +191,9 @@ pub(super) fn collect(cores: &[CoreModule], templates: &mut CallableTemplates) {
             let resolved_body = declaration
                 .core_body
                 .as_ref()
+                .filter(|body| {
+                    templates.may_form_tagged_tuple(body, &core.module, &mut tuple_candidates)
+                })
                 .map(|body| templates.pattern_type(body, &core.module));
             if let Some(fields) = resolved_body
                 .as_ref()

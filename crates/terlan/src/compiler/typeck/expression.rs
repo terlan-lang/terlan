@@ -407,6 +407,10 @@ fn infer_expression(
         }
         SyntaxExprKind::Var => {
             let name = expr.text.as_deref().unwrap_or_default();
+            if let Some(field) = name.strip_prefix("$unavailable_field_") {
+                errors.push(format!("struct default can only read an earlier field with its declared visibility, found `self.{field}`"));
+                return Type::Dynamic;
+            }
             if name == "true" || name == "false" {
                 return Type::Bool;
             }

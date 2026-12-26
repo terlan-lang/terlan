@@ -74,6 +74,7 @@ use signature_loading::*;
 
 mod trait_conformance;
 use trait_conformance::*;
+mod struct_defaults;
 mod struct_includes;
 
 mod html_typecheck;
@@ -532,6 +533,7 @@ pub(crate) fn type_check_with_sql_verifier(
         return missing;
     }
     core_lowering::trait_defaults::providers(&mut normalized);
+    struct_defaults::materialize(&mut normalized);
     let module = &normalized;
     let mut timings = phase_timings::TypeCheckTimings::new(&resolved.name);
     let (binding_module, _) =

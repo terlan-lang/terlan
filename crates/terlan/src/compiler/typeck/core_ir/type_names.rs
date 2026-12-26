@@ -153,8 +153,43 @@ impl CoreType {
     }
 
     /// Test the entire signature, including types nested in callbacks and fields.
-    pub(crate) fn any_type(&self, predicate: impl Fn(&Self) -> bool + Copy) -> bool {
-        predicate(self) || self.any_child(|ty| ty.any_type(predicate))
+    pub(crate) fn any_type(&self, predicate: impl FnMut(&Self) -> bool) -> bool {
+        self.any_type_within(predicate, |_| true)
+    }
+
+    /// Visit each owner, expanding shared fields once per query. A query can
+    /// stop at a declaration boundary such as a valued union's representation.
+    /// The immutable root keeps all field allocations alive for this walk.
+    pub(crate) fn any_type_within(
+        &self,
+        mut predicate: impl FnMut(&Self) -> bool,
+        descend: impl Fn(&Self) -> bool,
+    ) -> bool {
+        fn visit(
+            ty: &CoreType,
+            predicate: &mut impl FnMut(&CoreType) -> bool,
+            descend: &impl Fn(&CoreType) -> bool,
+            expanded: &mut std::collections::HashSet<*const CoreStructTypeField>,
+        ) -> bool {
+            if predicate(ty) {
+                return true;
+            }
+            if !descend(ty) {
+                return false;
+            }
+            if let CoreType::Struct { fields, .. } = ty {
+                if !expanded.insert(fields.as_ptr()) {
+                    return false;
+                }
+            }
+            ty.any_child(|child| visit(child, predicate, descend, expanded))
+        }
+        visit(
+            self,
+            &mut predicate,
+            &descend,
+            &mut std::collections::HashSet::new(),
+        )
     }
 
     /// Visit direct children in declaration order. The caller decides

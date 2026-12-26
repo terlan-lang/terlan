@@ -1,0 +1,32 @@
+module tests.language.BindingCaptureTest.
+
+import std.collections.List.
+
+/** Cross the 16-binding continuation boundary with a comprehension whose
+ * destructured element type is available only after collection lowering. */
+matches(specs: List[String]): Bool ->
+    let names = [name | spec <- specs, [name, _] <- [spec.split("=")]];
+    when {
+        true <- specs.length() != 3;
+        true <- specs.length() != 4;
+        true <- specs.length() != 5;
+        true <- specs.length() != 6;
+        true <- specs.length() != 7;
+        true <- specs.length() != 8;
+        true <- specs.length() != 9;
+        true <- specs.length() != 10;
+        true <- specs.length() != 11;
+        true <- specs.length() != 12;
+        true <- specs.length() != 13;
+        true <- specs.length() != 14;
+        true <- specs.length() != 15;
+        true <- specs.length() != 16;
+        true <- specs.length() != 17;
+        true <- specs.length() != 18;
+        true <- names == ["first", "last"]
+    } else { _ -> false };
+    true.
+
+@test
+pub keep_list_across_binding_boundary(): Bool ->
+    matches(["first=1", "last=2"]) and not matches(["last=2", "first=1"]).

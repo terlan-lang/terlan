@@ -56,6 +56,9 @@ pub(super) fn lower_boundary_collection_value(
     function_types: &HashMap<(String, usize), NativeType>,
     constructors: &NativeConstructorLayouts,
 ) -> Result<Option<NativeExpr>, String> {
+    let Some(expected) = expected else {
+        return Ok(None);
+    };
     lower_boundary_collection_value_with_recursive_element(
         body,
         CollectionBoundary {
@@ -73,7 +76,7 @@ pub(super) fn lower_boundary_collection_value(
 /// Expected physical collection and its optional recursive union element contract.
 #[derive(Clone, Copy)]
 struct CollectionBoundary<'a> {
-    expected: Option<&'a CoreType>,
+    expected: &'a CoreType,
     recursive_element: Option<&'a CoreType>,
 }
 
@@ -89,13 +92,7 @@ fn lower_boundary_collection_value_with_recursive_element(
     function_types: &HashMap<(String, usize), NativeType>,
     constructors: &NativeConstructorLayouts,
 ) -> Result<Option<NativeExpr>, String> {
-    let CollectionBoundary {
-        expected,
-        recursive_element,
-    } = boundary;
-    let Some(expected) = expected else {
-        return Ok(None);
-    };
+    let expected = boundary.expected;
     if super::union_values::is_boxed(expected) {
         return try_lower_typed_value(
             body,
@@ -107,6 +104,42 @@ fn lower_boundary_collection_value_with_recursive_element(
             constructors,
         );
     }
+    let mut body = body;
+    while let Some(source) = super::expression::collection_cast_source(
+        body,
+        expected,
+        param_types,
+        function_types,
+        constructors,
+    ) {
+        body = source;
+    }
+    lower_collection_body(
+        body,
+        boundary,
+        params,
+        param_types,
+        functions,
+        function_types,
+        constructors,
+    )
+}
+
+/// Both typed fields and top-level returns have classified their casts.
+/// A remaining cast is executable or carries a projection witness.
+fn lower_collection_body(
+    body: &CoreExpr,
+    boundary: CollectionBoundary<'_>,
+    params: &HashMap<String, usize>,
+    param_types: &HashMap<String, NativeType>,
+    functions: &HashMap<(String, usize), usize>,
+    function_types: &HashMap<(String, usize), NativeType>,
+    constructors: &NativeConstructorLayouts,
+) -> Result<Option<NativeExpr>, String> {
+    let CollectionBoundary {
+        expected,
+        recursive_element,
+    } = boundary;
     if let Some(adapted) =
         adapt_empty_list(body, expected, param_types, function_types, constructors)
     {
@@ -120,24 +153,6 @@ fn lower_boundary_collection_value_with_recursive_element(
             constructors,
         );
     }
-    // A checked literal may carry the narrower type inferred before its
-    // enclosing recursive union supplied the collection element contract.
-    if let CoreExpr::Cast { expr, .. } = body {
-        if transparent_collection_variant(expected, expr).is_some() {
-            return lower_boundary_collection_value_with_recursive_element(
-                expr,
-                CollectionBoundary {
-                    expected: Some(expected),
-                    recursive_element,
-                },
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            );
-        }
-    }
     if let Some(collection_type) = transparent_collection_variant(expected, body) {
         if matches!(
             collection_shape(collection_type),
@@ -147,7 +162,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             return lower_boundary_collection_value_with_recursive_element(
                 body,
                 CollectionBoundary {
-                    expected: Some(&physical),
+                    expected: &physical,
                     recursive_element: Some(expected),
                 },
                 params,
@@ -160,7 +175,7 @@ fn lower_boundary_collection_value_with_recursive_element(
         return lower_boundary_collection_value_with_recursive_element(
             body,
             CollectionBoundary {
-                expected: Some(collection_type),
+                expected: collection_type,
                 recursive_element: None,
             },
             params,
@@ -169,27 +184,6 @@ fn lower_boundary_collection_value_with_recursive_element(
             function_types,
             constructors,
         );
-    }
-    if let CoreExpr::Cast { expr, target_type } = body {
-        let expected_native = NativeType::from_core_with_constructors(expected, constructors);
-        let target_native = NativeType::from_core_with_constructors(target_type, constructors);
-        if target_type == expected
-            || super::structured_case::control_types_equivalent(target_type, expected)
-            || expected_native == target_native
-        {
-            return lower_boundary_collection_value_with_recursive_element(
-                expr,
-                CollectionBoundary {
-                    expected: Some(expected),
-                    recursive_element,
-                },
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            );
-        }
     }
     if matches!(body, CoreExpr::RecordConstruct { .. }) {
         return record_values::lower(
@@ -209,23 +203,6 @@ fn lower_boundary_collection_value_with_recursive_element(
         {
             return Ok(Some(value));
         }
-    }
-    if let Some(expr) = super::expression::collection_cast_source(
-        body,
-        expected,
-        param_types,
-        function_types,
-        constructors,
-    ) {
-        return lower_boundary_collection_value(
-            expr,
-            Some(expected),
-            params,
-            param_types,
-            functions,
-            function_types,
-            constructors,
-        );
     }
     if let (CoreExpr::Map(fields), CoreType::Map(field_types)) = (body, expected) {
         return structural_maps::lower(
@@ -533,10 +510,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             )?;
             let lowered_tail = lower_boundary_collection_value_with_recursive_element(
                 tail,
-                CollectionBoundary {
-                    expected: Some(expected),
-                    recursive_element,
-                },
+                boundary,
                 params,
                 param_types,
                 functions,
@@ -811,16 +785,8 @@ fn collection_shape(ty: &CoreType) -> Option<CollectionShape<'_>> {
         .or_else(|| map_elements(ty).map(|(key, value)| CollectionShape::Map(key, value)))
 }
 
-/// Selects the sole concrete collection variant represented transparently by
-/// one structural union for a literal collection value.
-pub(super) fn transparent_collection_variant<'a>(
-    target: &'a CoreType,
-    value: &CoreExpr,
-) -> Option<&'a CoreType> {
-    let CoreType::Union(variants) = target else {
-        return None;
-    };
-    let matches_value = |variant: &&CoreType| match (value, collection_shape(variant)) {
+pub(super) fn collection_literal_matches(value: &CoreExpr, variant: &CoreType) -> bool {
+    match (value, collection_shape(variant)) {
         (CoreExpr::List(_), Some(CollectionShape::List(_))) => true,
         (CoreExpr::Map(_), Some(CollectionShape::Map(_, _))) => true,
         (CoreExpr::ConstructorCall { constructor, .. }, Some(CollectionShape::List(_))) => {
@@ -830,8 +796,21 @@ pub(super) fn transparent_collection_variant<'a>(
             super::standard_abi::map(constructor)
         }
         _ => false,
+    }
+}
+
+/// Selects the sole concrete collection variant represented transparently by
+/// one structural union for a literal collection value.
+pub(super) fn transparent_collection_variant<'a>(
+    target: &'a CoreType,
+    value: &CoreExpr,
+) -> Option<&'a CoreType> {
+    let CoreType::Union(variants) = target else {
+        return None;
     };
-    let mut matching = variants.iter().filter(matches_value);
+    let mut matching = variants
+        .iter()
+        .filter(|variant| collection_literal_matches(value, variant));
     let selected = matching.next()?;
     matching.next().is_none().then_some(selected)
 }

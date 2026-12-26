@@ -190,9 +190,7 @@ fn any_signature_type(function: &CoreFunction, mut test: impl FnMut(&CoreType) -
 }
 
 fn any_parameter_node(ty: &CoreType, test: &mut impl FnMut(&CoreType) -> bool) -> bool {
-    test(ty)
-        || (!matches!(ty, CoreType::ValuedUnion { .. })
-            && ty.any_child(|child| any_parameter_node(child, test)))
+    ty.any_type_within(test, |ty| !matches!(ty, CoreType::ValuedUnion { .. }))
 }
 
 fn implicit_name(ty: &CoreType) -> Option<&str> {
@@ -312,16 +310,32 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
     ty: &CoreType,
     parameters: &[String],
 ) -> bool {
-    if parameters.is_empty() {
-        return false;
-    }
-    ty.any_type(|ty| match ty {
-        CoreType::Named(name)
-        | CoreType::Apply {
-            constructor: name, ..
-        } => parameters.contains(name),
-        _ => false,
-    })
+    any_parameter(ty, parameters, |_| true)
+}
+
+/// Only parameters mentioned by this type require a binding. Visit the
+/// signature once even when a declaration has several independent binders.
+pub(in crate::compiler::native_ir) fn contains_unbound_parameter(
+    ty: &CoreType,
+    parameters: &[String],
+    bindings: &HashMap<String, CoreType>,
+) -> bool {
+    any_parameter(ty, parameters, |name| !bindings.contains_key(name))
+}
+
+fn any_parameter(
+    ty: &CoreType,
+    parameters: &[String],
+    include: impl Fn(&str) -> bool + Copy,
+) -> bool {
+    !parameters.is_empty()
+        && ty.any_type(|ty| match ty {
+            CoreType::Named(name)
+            | CoreType::Apply {
+                constructor: name, ..
+            } => parameters.contains(name) && include(name),
+            _ => false,
+        })
 }
 
 /// Persists receiver-owned nominal parameters before transparent aliases erase

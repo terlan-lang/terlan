@@ -26,7 +26,7 @@
     "unsupported-backend-paths"
   ],
   "legacy_lanes": [
-    {"lane": "axum-tokio", "workload": "http-crud-host-socket-reference", "status": "comparable-cached", "scales": [100, 1000], "artifact": "benchmarks/results/http-vm-vs-rust.latest.json"},
+    {"lane": "axum-tokio", "workload": "http-crud-host-socket-reference", "status": "comparable-cached", "scales": [100, 1000], "artifact": "docs/benchmark_reports/protocol/http-concurrency-baseline.json"},
     {"lane": "axum-tokio", "workload": "adversarial-protocol", "status": "unsupported", "reason": "The cached HTTP framework report does not expose the same typed protocol failure taxonomy."}
   ]
 }

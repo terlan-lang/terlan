@@ -27,6 +27,27 @@ pub(super) fn is_literal(value: &CoreExpr) -> bool {
     matches!(without_list_casts(value), CoreExpr::List(items) if items.is_empty())
 }
 
+/// Evidence for storage selection, never permission to discard an expression.
+/// A checked bottom-list coercion evaluates its source in a binding before
+/// producing the empty value. Only the tail contributes to its layout.
+pub(super) fn returns_empty(value: &CoreExpr) -> bool {
+    match without_list_casts(value) {
+        CoreExpr::List(items) => items.is_empty(),
+        CoreExpr::Intrinsic(call) => {
+            call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
+                && call.args.is_empty()
+        }
+        CoreExpr::Let { body, .. } => returns_empty(body),
+        CoreExpr::If { clauses } => {
+            !clauses.is_empty() && clauses.iter().all(|clause| returns_empty(&clause.body))
+        }
+        CoreExpr::Case { clauses, .. } => {
+            !clauses.is_empty() && clauses.iter().all(|clause| returns_empty(&clause.body))
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn is_bottom_list(ty: &CoreType) -> bool {
     matches!(ty, CoreType::List(element) if element.as_ref() == &CoreType::Never)
 }
@@ -130,4 +151,13 @@ pub(super) fn coerce(expr: &mut CoreExpr, actual: &CoreType, expected: &CoreType
             body: Box::new(empty),
         };
     }
+}
+
+/// Close an open-domain list only when its body proves no payload exists.
+pub(super) fn empty_result_storage(body: &CoreExpr, expected: &CoreType) -> Option<CoreType> {
+    let CoreType::List(element) = expected else {
+        return None;
+    };
+    let storage = super::dynamic_return::scalar_storage(element)?;
+    returns_empty(body).then(|| CoreType::List(Box::new(storage)))
 }

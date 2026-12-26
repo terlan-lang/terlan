@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+pub(crate) mod progress;
+
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod test;
 
@@ -103,7 +105,7 @@ fn parse_positive(name: &'static str, value: Option<&str>) -> Result<Option<u64>
 /// Keeps command-line timing enabled for one dispatcher invocation.
 pub(crate) struct TimingScope {
     active: bool,
-    monitor: Option<terlan_native_planning::ProgressWatch>,
+    monitor: Option<progress::ProgressWatch>,
 }
 
 impl Drop for TimingScope {
@@ -164,17 +166,17 @@ fn current_phase() -> String {
         .clone()
 }
 
-fn start_monitor(budget: ResourceBudget) -> terlan_native_planning::ProgressWatch {
+fn start_monitor(budget: ResourceBudget) -> progress::ProgressWatch {
     ACTIVE_MONITORS.fetch_add(1, Ordering::Relaxed);
     phase_completed("cli.dispatch");
     let mut next_progress = budget.progress_interval_seconds.saturating_mul(1000) as u128;
-    terlan_native_planning::ProgressWatch::spawn(
+    progress::ProgressWatch::spawn(
         "compiler",
         "cli.dispatch",
         Duration::from_millis(RESOURCE_SAMPLE_INTERVAL_MILLISECONDS),
         move |event| {
             let phase = current_phase();
-            let memory = terlan_native_planning::ProcessMemory {
+            let memory = progress::ProcessMemory {
                 resident_bytes: event.resident_bytes,
                 peak_resident_bytes: event.peak_resident_bytes,
             };
@@ -200,7 +202,7 @@ fn start_monitor(budget: ResourceBudget) -> terlan_native_planning::ProgressWatc
 fn budget_violation(
     budget: ResourceBudget,
     elapsed_ms: u128,
-    memory: terlan_native_planning::ProcessMemory,
+    memory: progress::ProcessMemory,
     phase: &str,
 ) -> Option<(i32, String)> {
     if budget
@@ -239,7 +241,7 @@ fn budget_violation(
 
 /// Renders current and process-peak resident memory for phase diagnostics.
 pub(crate) fn memory_fields() -> String {
-    memory_fields_for(terlan_native_planning::process_memory())
+    memory_fields_for(progress::process_memory())
 }
 
 /// Formats one optional compiler phase boundary with stable resource fields.
@@ -258,7 +260,7 @@ pub(crate) fn timing_line(
     })
 }
 
-fn memory_fields_for(memory: terlan_native_planning::ProcessMemory) -> String {
+fn memory_fields_for(memory: progress::ProcessMemory) -> String {
     let mib = |bytes: Option<u64>| {
         bytes.map_or_else(
             || "unknown".to_string(),

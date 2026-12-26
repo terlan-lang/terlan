@@ -66,7 +66,7 @@ pub use bytes::{
     encode_bytes_read_int_be_operation, encode_bytes_read_int_le_operation,
     encode_bytes_read_uint_be_operation, encode_bytes_read_uint_le_operation,
     encode_bytes_slice_operation, encode_bytes_starts_with_operation,
-    encode_bytes_to_list_operation,
+    encode_bytes_to_list_operation, encode_bytes_utf8_prefix_operation,
 };
 pub use collections::{
     encode_iterator_next_operation, encode_list_append_operation, encode_list_clear_operation,

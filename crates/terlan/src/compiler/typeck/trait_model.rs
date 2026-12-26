@@ -126,6 +126,7 @@ impl TraitMethodSignature {
 ///   receiver methods.
 #[derive(Debug, Clone)]
 pub(super) struct TraitMethodParamSignature {
+    pub(super) name: String,
     pub(super) ty: String,
     pub(super) is_mutable: bool,
 }
@@ -222,6 +223,7 @@ pub(super) fn collect_syntax_trait_signatures(
                         .params
                         .iter()
                         .map(|param| TraitMethodParamSignature {
+                            name: param.name.clone(),
                             ty: normalize_trait_type_text(
                                 &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                                     &param.annotation.text,

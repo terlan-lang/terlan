@@ -188,3 +188,39 @@ fn scalar_sizes_fold_while_managed_sizes_use_heap_operations() {
             if args == vec![NativeExpr::Param(0)]
     ));
 }
+
+/// Nested lists of descriptor values recover the declared record identity
+/// from each variable's first native type lookup, including under nesting.
+#[test]
+fn managed_list_elements_reuse_the_first_native_witness() {
+    let layouts = constructors();
+    let element = CoreType::Named("std.core.Memory.Layout".into());
+    let native = super::native_type(Some(&element), &element.contract_text()).unwrap();
+    let expr = CoreExpr::List(vec![CoreExpr::List(vec![
+        CoreExpr::Var("left".into()),
+        CoreExpr::Var("right".into()),
+    ])]);
+    let mut visits = Vec::new();
+    let inferred = super::collection_literal_types::inferred_collection_literal_type(
+        &expr,
+        Some(&layouts),
+        &mut |item| {
+            let CoreExpr::Var(name) = item else {
+                return None;
+            };
+            visits.push(name.clone());
+            Some(native)
+        },
+    );
+    assert_eq!(visits, ["left", "right"]);
+    assert_eq!(
+        inferred,
+        Some(CoreType::List(Box::new(CoreType::List(Box::new(element)))))
+    );
+    assert_eq!(
+        super::collection_literal_types::inferred_collection_literal_type(&expr, None, &mut |_| {
+            Some(native)
+        }),
+        None
+    );
+}

@@ -534,7 +534,7 @@ fn non_scalar_control(expr: &CoreExpr) -> bool {
         CoreExpr::If { clauses } => {
             !clauses.is_empty()
                 && clauses.iter().all(|clause| {
-                    expr_is_native_clause_condition(&clause.condition)
+                    expr_is_native_condition(&clause.condition)
                         && expr_is_native_control(&clause.body)
                 })
         }
@@ -667,27 +667,9 @@ fn non_scalar_condition(expr: &CoreExpr, depth: usize) -> bool {
         CoreExpr::BinaryOp { operator, left, right }
             if matches!(operator.as_str(), "and" | "or")
                 && depth < MAX_NATIVE_CONDITION_COMPOSITION_DEPTH
-                && expr_is_scalar(left)
+                && expr_is_native_condition_at_depth(left, depth + 1)
                 && expr_is_native_condition_at_depth(right, depth + 1)
     )
-}
-
-fn expr_is_native_clause_condition(condition: &CoreExpr) -> bool {
-    if expr_is_scalar(condition) {
-        return true;
-    }
-    if let CoreExpr::BinaryOp {
-        operator,
-        left,
-        right,
-    } = condition
-    {
-        if operator == "or" && expr_is_scalar(left) && expr_is_native_condition(right) {
-            // The enclosing clause checks its body for every accepted condition.
-            return true;
-        }
-    }
-    non_scalar_condition(condition, 0)
 }
 
 #[cfg(test)]

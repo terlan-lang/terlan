@@ -9,6 +9,8 @@ use crate::terlan_typeck::{core_type_contract_text, CoreTupleTypeElem};
 mod alias_scope;
 mod callable_lookup;
 mod callback_inputs;
+mod declarations;
+use declarations::{collect_overload_groups, rename_overload_declarations};
 mod selection;
 use selection::select_candidate;
 mod selected_imports;
@@ -127,90 +129,6 @@ fn rewrite_application(
                 }
             }
             environment.clear();
-        }
-    }
-    Ok(())
-}
-
-/// Collects only callable groups that contain multiple distinct type vectors.
-fn collect_overload_groups(cores: &[CoreModule]) -> HashMap<OverloadKey, Vec<OverloadCandidate>> {
-    let mut groups = HashMap::<OverloadKey, Vec<OverloadCandidate>>::new();
-    for core in cores {
-        for function in &core.functions {
-            let Some(candidate) = OverloadCandidate::from_function(&core.module, function) else {
-                continue;
-            };
-            groups
-                .entry((core.module.clone(), function.name.clone(), function.arity))
-                .or_default()
-                .push(candidate);
-        }
-    }
-
-    groups.retain(|(_, name, _), candidates| {
-        if candidates.len() < 2 {
-            return false;
-        }
-        candidates.sort_by_key(|candidate| parameter_contract(&candidate.parameters));
-        // Preserve duplicate declarations for the ordinary admission diagnostic.
-        if candidates
-            .windows(2)
-            .any(|pair| pair[0].parameters == pair[1].parameters)
-        {
-            return false;
-        }
-        for (index, candidate) in candidates.iter_mut().enumerate() {
-            candidate.internal_name = format!("{name}__terlan_overload_{index}");
-        }
-        true
-    });
-    groups
-}
-
-/// Renames declarations by matching their complete parameter contracts.
-fn rename_overload_declarations(
-    cores: &mut [CoreModule],
-    groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
-) -> Result<(), String> {
-    for core in cores {
-        let occupied = core
-            .functions
-            .iter()
-            .map(|function| (function.name.clone(), function.arity))
-            .collect::<HashSet<_>>();
-        for function in &mut core.functions {
-            let Some(candidates) =
-                groups.get(&(core.module.clone(), function.name.clone(), function.arity))
-            else {
-                continue;
-            };
-            let parameters = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    format!(
-                        "error[native_ir.overload_type]: `{}` has an untyped overload parameter",
-                        function.name
-                    )
-                })?;
-            let candidate = candidates
-                .iter()
-                .find(|candidate| candidate.parameters == parameters)
-                .ok_or_else(|| {
-                    format!(
-                        "error[native_ir.overload_identity]: `{}` has no retained typed overload identity",
-                        function.name
-                    )
-                })?;
-            if occupied.contains(&(candidate.internal_name.clone(), candidate.arity)) {
-                return Err(format!(
-                    "error[native_ir.overload_name_collision]: generated identity `{}` collides with a source function",
-                    candidate.internal_name
-                ));
-            }
-            function.name.clone_from(&candidate.internal_name);
         }
     }
     Ok(())
@@ -974,15 +892,6 @@ pub(in crate::compiler::native_ir) fn take_receiver_type_evidence(
         unreachable!("checked receiver evidence shape changed")
     };
     args.pop()
-}
-
-/// Renders one deterministic parameter-vector contract for sorting/errors.
-fn parameter_contract(parameters: &[CoreType]) -> String {
-    parameters
-        .iter()
-        .map(|parameter| core_type_contract_text(Some(parameter)))
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 #[cfg(test)]

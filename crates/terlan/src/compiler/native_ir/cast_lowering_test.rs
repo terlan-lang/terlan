@@ -423,3 +423,62 @@ fn erased_nullary_union_survives_a_native_call_and_scheduler_continuation() {
     );
     assert!(run_erased_cast(source, body, vec![], status::OK, Some(1)) > 0);
 }
+
+/// A missing layout cannot be evidence for stripping a cast. Deferred
+/// operands exist only inside the compiler, never in a source program.
+#[test]
+fn collection_cast_needs_positive_layout_evidence() {
+    use std::collections::HashMap;
+    let layouts = super::NativeConstructorLayouts::new();
+    for (target, expected) in [
+        (CoreType::Dynamic, CoreType::Deferred),
+        (CoreType::Deferred, CoreType::Term),
+        (CoreType::Deferred, CoreType::Deferred),
+        (
+            CoreType::List(Box::new(CoreType::Deferred)),
+            CoreType::List(Box::new(CoreType::Deferred)),
+        ),
+    ] {
+        let cast = unboxed(CoreExpr::Int(1), target.clone());
+        assert!(
+            super::expression::collection_cast_source(
+                &cast,
+                &expected,
+                &HashMap::new(),
+                &HashMap::new(),
+                &layouts,
+            )
+            .is_none(),
+            "{target:?} to {expected:?} has no layout evidence",
+        );
+    }
+}
+
+/// A unique list alternative does not authorize discarding the checked
+/// envelope. The boundary must defer to ordinary executable cast lowering.
+#[test]
+fn transparent_collection_preserves_executable_casts() {
+    use std::collections::HashMap;
+    let list = CoreType::List(Box::new(CoreType::Named("Node".into())));
+    let union = CoreType::Union(vec![CoreType::Named("Leaf".into()), list.clone()]);
+    let literal = CoreExpr::List(Vec::new());
+    let lower = |value: &CoreExpr| {
+        super::collection_values::lower_boundary_collection_value(
+            value,
+            Some(&union),
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+            &super::NativeConstructorLayouts::new(),
+        )
+    };
+    assert!(lower(&unboxed(literal.clone(), list)).unwrap().is_some());
+    for value in [
+        boxed(literal.clone()),
+        unboxed(literal.clone(), CoreType::Deferred),
+        unboxed(literal, CoreType::Bool),
+    ] {
+        assert!(!matches!(lower(&value), Ok(Some(_))), "lost cast {value:?}");
+    }
+}

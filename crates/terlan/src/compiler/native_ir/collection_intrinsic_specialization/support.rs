@@ -169,7 +169,31 @@ pub(super) fn refine_mutating_receiver(
     }
 }
 
-pub(super) use super::super::generic_specialization::replace_binding_type;
+/// Follow only a checked recursive anchor, one layer per pattern or read.
+/// Ordinary nominal types keep their own identity, even with identical fields.
+fn recursive_payload(ty: &CoreType, functions: &FunctionTypes, module: &str) -> Option<CoreType> {
+    let CoreType::Named(owner) = ty else {
+        return None;
+    };
+    let body = nominal_type(functions, module, ty)?;
+    super::super::constructors::has_recursive_payload(owner, &body).then(|| body.into_owned())
+}
+
+pub(super) fn replace_binding_type(
+    pattern: &CorePattern,
+    ty: Option<&CoreType>,
+    variables: &mut HashMap<String, CoreType>,
+    functions: &FunctionTypes,
+    module: &str,
+) {
+    super::super::generic_specialization::replace_binding_type_with_projection(
+        pattern,
+        ty,
+        variables,
+        module,
+        &|ty| recursive_payload(ty, functions, module),
+    );
+}
 
 /// A checked List[Never] can contain no values. Materialize its empty value at
 /// each read so independent consumers can supply independent concrete schemas.
@@ -177,13 +201,15 @@ pub(super) use super::super::generic_specialization::replace_binding_type;
 pub(super) fn specialize_variable(
     expr: &mut CoreExpr,
     variables: &HashMap<String, CoreType>,
+    functions: &FunctionTypes,
+    module: &str,
 ) -> Option<CoreType> {
     let CoreExpr::Var(name) = expr else {
         return None;
     };
     let ty = variables
         .get(name)
-        .cloned()
+        .map(|ty| recursive_payload(ty, functions, module).unwrap_or_else(|| ty.clone()))
         .or_else(|| CoreType::implicit_value(name))?;
     if super::super::empty_list_values::is_bottom_list(&ty) {
         *expr = CoreExpr::Cast {
@@ -329,9 +355,9 @@ pub(super) fn specialize_argument(
                 {
                     for (input, param) in parameter_types.iter_mut().zip(params) {
                         if param == return_type.as_ref()
-                            && input.as_ref().is_some_and(|ty| {
-                                dynamic_return::matches_scalar_storage(ty, &output)
-                            })
+                            && input
+                                .as_ref()
+                                .is_some_and(|ty| dynamic_return::matches_open_storage(ty, &output))
                         {
                             *input = Some(output.clone());
                         }
@@ -468,6 +494,9 @@ pub(super) fn instantiated_result_type(
         if type_args.is_empty() && values.get(name) == Some(&CoreType::Never) && supplied(parameter)
         {
             values.remove(name);
+            // The argument already proved this symbolic parameter belongs
+            // to the caller, including when the result is not a list.
+            continue;
         }
         if values.contains_key(name) || !contains_generic_parameter(&signature.result, parameter) {
             continue;

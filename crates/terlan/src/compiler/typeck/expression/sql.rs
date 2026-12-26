@@ -189,26 +189,20 @@ pub(super) fn validate_sql_form_row_type(
             ctx,
             errors,
         ),
-        Type::Named { module, name, .. }
+        Type::Named { module, name, args }
             if sql_row_type_is_visible(module.as_deref(), &name, ctx) =>
         {
-            validate_sql_form_row_projection(
-                expr,
-                row_type,
-                module.as_deref(),
-                &name,
-                selected_fields,
-                ctx,
-                errors,
-            );
+            let fields = match sql_struct_fields(module.as_deref(), &name, &args, ctx) {
+                Ok(Some(fields)) => fields,
+                Ok(None) => return,
+                Err(message) => {
+                    errors.push(spanned_expression_error(expr.span.into(), message));
+                    return;
+                }
+            };
+            validate_sql_form_row_projection(expr, row_type, &fields, selected_fields, errors);
             validate_sql_struct_row_field_types(
-                expr,
-                row_type,
-                module.as_deref(),
-                &name,
-                database_projection.as_deref(),
-                ctx,
-                errors,
+                expr, row_type, &fields, database_projection.as_deref(), ctx, errors,
             );
         }
         Type::Named { .. } => errors.push(spanned_expression_error(
@@ -287,21 +281,63 @@ fn validate_sql_tuple_row_descriptor(
     }
 }
 
+/// Use the declaring module's field names and the same type substitution
+/// and privacy checks as ordinary field access. An imported row may have
+/// the same short name as a different struct in the calling module.
+fn sql_struct_fields(
+    module: Option<&str>,
+    name: &str,
+    args: &[Type],
+    ctx: &ExprInferContext,
+) -> Result<Option<HashMap<String, Type>>, String> {
+    let owner = module.filter(|owner| *owner != ctx.current_module);
+    let mut names = if let Some(owner) = owner {
+        let Some(fields) = ctx
+            .interface_map
+            .get(owner)
+            .and_then(|interface| interface.struct_fields.get(name))
+        else {
+            return Ok(None);
+        };
+        fields
+            .iter()
+            .map(|field| field.name.clone())
+            .collect::<Vec<_>>()
+    } else {
+        let Some(fields) = ctx.struct_fields.get(name) else {
+            return Ok(None);
+        };
+        fields.keys().cloned().collect()
+    };
+    names.sort();
+    let mut fields = HashMap::with_capacity(names.len());
+    for field in names {
+        let local_private = owner.is_none()
+            && !ctx.imported_type_names.contains_key(name)
+            && ctx
+                .struct_field_visibility
+                .get(name)
+                .and_then(|fields| fields.get(&field))
+                .is_some_and(|field| field.is_private);
+        let spelling = if local_private {
+            format!("#{field}")
+        } else {
+            field.clone()
+        };
+        let ty = checked_struct_field(module, name, args, &spelling, None, ctx)?;
+        fields.insert(field, ty);
+    }
+    Ok(Some(fields))
+}
+
 fn validate_sql_struct_row_field_types(
     expr: &SyntaxExprOutput,
     row_type: &str,
-    module: Option<&str>,
-    name: &str,
+    row_fields: &HashMap<String, Type>,
     database_projection: Option<&[SqlDatabaseProjectionColumn]>,
     ctx: &ExprInferContext,
     errors: &mut Vec<String>,
 ) {
-    if module.is_some() {
-        return;
-    }
-    let Some(row_fields) = ctx.struct_fields.get(name) else {
-        return;
-    };
     let mut fields = row_fields.iter().collect::<Vec<_>>();
     fields.sort_by_key(|(left, _)| *left);
     for (field, ty) in fields {
@@ -420,41 +456,33 @@ fn sql_json_type_is_visible(ty: &Type, ctx: &ExprInferContext) -> bool {
     }
 }
 
-/// Validates simple SQL projections against local row struct fields.
-///
-/// Inputs:
-/// - `expr`: SQL raw macro expression.
-/// - `row_type`: source row type text used in diagnostics.
-/// - `module`: optional module path from the row type.
-/// - `name`: base row type name.
-/// - `selected_fields`: compiler-visible output names derived from the SQL AST.
-/// - `ctx`: expression inference context containing local struct fields.
-/// - `errors`: mutable expression error sink.
-///
-/// Output:
-/// - No direct return value.
-///
-/// Transformation:
-/// - For visible local struct row types and simple `SELECT` / `RETURNING`
-///   projections, compares selected field names with declared struct fields.
-///   Complex SQL, imported row types, and alias-backed rows are left for the
-///   Postgres-backed validation path.
+/// Compare the package's output names with the resolved row contract.
 fn validate_sql_form_row_projection(
     expr: &SyntaxExprOutput,
     row_type: &str,
-    module: Option<&str>,
-    name: &str,
+    row_fields: &HashMap<String, Type>,
     selected_fields: Option<&[String]>,
-    ctx: &ExprInferContext,
     errors: &mut Vec<String>,
 ) {
-    if module.is_some() {
-        return;
-    }
-    let Some(row_fields) = ctx.struct_fields.get(name) else {
-        return;
-    };
     let Some(selected_fields) = selected_fields else {
+        // A dialect can classify a row query without resolving its output
+        // names (e.g. a wildcard over a table function). The runtime decodes
+        // a named record by field, so retain its requested keys for lowering.
+        // This does not invent schema types or change affected-row writes.
+        use crate::terlan_typeck::{checked_lowering, sql_forms::SqlCardinality};
+        if let (Some(raw), Some(mut shape)) =
+            (expr.raw.as_deref(), checked_lowering::statement(expr))
+        {
+            if matches!(
+                shape.cardinality,
+                SqlCardinality::ManyRows | SqlCardinality::OptionalOne
+            ) {
+                let mut fields = row_fields.keys().cloned().collect::<Vec<_>>();
+                fields.sort();
+                shape.projection_fields = Some(fields);
+                checked_lowering::record(expr, raw, shape);
+            }
+        }
         return;
     };
 
@@ -529,7 +557,16 @@ fn parse_sql_row_descriptor(row_type: &str, ctx: &ExprInferContext) -> Option<(T
     let row_type_name = sql_row_type_reference(row_type)
         .map(|(_, name)| name)
         .unwrap_or_default();
-    let parsed = parse_sql_row_type(row_type, ctx, &row_type_name)?;
+    let mut parsed = parse_sql_row_type(row_type, ctx, &row_type_name)?;
+    if let Type::Named {
+        module: Some(owner),
+        ..
+    } = &mut parsed
+    {
+        if let Some(canonical) = ctx.module_aliases.get(owner) {
+            *owner = canonical.clone();
+        }
+    }
     let resolved = expand_type_aliases(&parsed, ctx.aliases);
     Some((parsed, resolved))
 }
@@ -703,8 +740,14 @@ fn sql_row_type_is_visible(module: Option<&str>, name: &str, ctx: &ExprInferCont
     }
 
     module.is_some_and(|module| {
-        ctx.imported_type_names
-            .values()
-            .any(|imported| imported.module.as_deref() == Some(module) && imported.name == name)
+        (ctx.module_aliases.values().any(|owner| owner == module)
+            && ctx
+                .interface_map
+                .get(module)
+                .is_some_and(|interface| interface.struct_fields.contains_key(name)))
+            || ctx
+                .imported_type_names
+                .values()
+                .any(|imported| imported.module.as_deref() == Some(module) && imported.name == name)
     })
 }

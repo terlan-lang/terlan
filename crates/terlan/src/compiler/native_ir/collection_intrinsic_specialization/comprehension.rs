@@ -18,7 +18,14 @@ pub(super) fn specialize_comprehension(
     let mut scoped = variables.clone();
     for generator in generators {
         let source_type = specialize_expr(&mut generator.source, &scoped, functions, module)?;
-        bind_generator(&generator.pattern, Some(&source_type), &mut scoped)?;
+        let element = generator_element(Some(&source_type))?;
+        replace_binding_type(
+            &generator.pattern,
+            Some(&element),
+            &mut scoped,
+            functions,
+            module,
+        );
         if !matches!(generator.source, CoreExpr::Cast { .. }) {
             generator.source = CoreExpr::Cast {
                 expr: Box::new(generator.source.clone()),
@@ -77,11 +84,15 @@ pub(in crate::compiler::native_ir) fn bind_generator(
     source: Option<&CoreType>,
     locals: &mut HashMap<String, CoreType>,
 ) -> Option<()> {
-    let element = source
-        .and_then(super::super::list_comprehension::generator_type)
-        .map(|(_, item)| item);
-    replace_binding_type(pattern, element.as_ref(), locals);
+    let element = generator_element(source);
+    super::super::generic_specialization::replace_binding_type(pattern, element.as_ref(), locals);
     element.map(|_| ())
+}
+
+fn generator_element(source: Option<&CoreType>) -> Option<CoreType> {
+    source
+        .and_then(super::super::list_comprehension::generator_type)
+        .map(|(_, item)| item)
 }
 
 #[cfg(test)]
