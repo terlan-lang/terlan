@@ -171,7 +171,10 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
             let setup = TestSetup.start(worker, launch, 3000000, 410000);
             let ready = fixtures.ready;
             let result = case setup.result {
-                Ok(value) -> Ok(value.store(keep and value.inspected >= 65536));
+                Ok(saved) where keep and not saved.packed() ->
+                    when { Some(value) <- saved.open() } else { _ -> Err(invalid(address)) };
+                    Ok(value.store(value.inspected >= 65536));
+                Ok(saved) -> Ok(saved);
                 Err(issue) -> Err(issue)
             };
             let _saved = if { keep -> ready.put(address, result); _ -> Unit };

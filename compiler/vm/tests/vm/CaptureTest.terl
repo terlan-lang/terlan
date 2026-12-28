@@ -199,9 +199,20 @@ pub handoff_references_are_local_to_the_checked_prefix(): Bool ->
         Some(d) <- items.get(3);
         Some(again) <- next.emit(Writer(), copy);
         Some({third, _}) <- next.restore(Reader(again.finish()));
+        prefix <- Reader(full.finish());
+        partial <- Reader(data.slice(0, data.length() - 1));
+        None <- empty.restore_frames([]);
+        None <- empty.restore_frames([Reader(data), prefix]);
+        None <- empty.restore_frames([prefix, partial, Reader(again.finish())]);
+        Some({restored, _}) <- empty.restore_frames([prefix, Reader(data), Reader(again.finish())]);
+        Some(ListValue(replayed)) <- restored.captures.get(3);
+        Some(x) <- replayed.get(0);
+        Some(y) <- replayed.get(2);
+        Some(z) <- replayed.get(3);
         Some(left) <- copy.captures.get(3);
         Some(right) <- third.captures.get(3)
     } else { _ -> false };
-    copy == second and third == second and Ownership.shared(a, saved)
+    restored == third and Ownership.shared(x, z) and not Ownership.shared(x, y)
+        and copy == second and third == second and Ownership.shared(a, saved)
         and Ownership.shared(b, child) and Ownership.shared(a, d)
         and not Ownership.shared(a, c) and Ownership.shared(left, right).

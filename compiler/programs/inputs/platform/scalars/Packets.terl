@@ -1,0 +1,5 @@
+module std.scalars.Packets.
+
+pub struct Header[T] {value: T}.
+
+pub struct Packet[T] includes Header[T] {id: Int}.

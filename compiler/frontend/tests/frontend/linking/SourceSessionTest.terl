@@ -923,3 +923,23 @@ pub staged_adapters_keep_original_sources_across_graph_changes(): Bool ->
         and three.sources[1].doc.tree.nodes == reference.sources[1].doc.tree.nodes
         and restored.calls == reference.calls and three.calls == reference.calls
         and runs(one, 9) and runs(two, 7) and runs(three, 13) and runs(restored, 13).
+
+@test
+pub detached_layouts_retain_only_library_owners(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let root = "import std.scalars.Packets.{Packet}. ";
+    let original = root + "module app.First. struct Local {secret: Int = 9}.";
+    let path = "app/Other.terl";
+    let model = root + "module app.Other. struct Local {label: Bool = true}. ";
+    let body = "pub main(): Int -> let p = Packet {id: 3, value: 7}; if { Local().label -> p.value; _ -> 0 }.";
+    when {
+        Ok({first, before}) <- session.link("app/First.terl", original);
+        Ok({warm, package, program}) <- CompilerSession(first.library(), Mode.RUN).compile(path, model + body);
+        Ok({_, reference, cold}) <- CompilerSession(session, Mode.RUN).compile(path, model + body)
+    } else {
+        _ -> false
+    };
+    before.layouts.size() == 2 and warm.sources().files_read == 0 and warm.sources().resolved == 1
+        and package.linked_modules == 1 and package.layouts == reference.layouts and package.layouts.size() == 2
+        and package.calls == reference.calls and package.scopes == reference.scopes
+        and returns(program, IntValue(7)) and same_image(program, cold).

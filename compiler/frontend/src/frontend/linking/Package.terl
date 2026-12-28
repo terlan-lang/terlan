@@ -3,23 +3,12 @@ import frontend.linking.DeclarationReuse.{translations}.
 import frontend.linking.Declarations.{Layout}.
 import frontend.linking.Imports.{Dependencies, link}.
 import frontend.linking.Layouts.{link_layouts, local_layouts, prepare_defaults}.
-import frontend.linking.LibraryFile.
-import frontend.linking.LibraryIndex.
-import frontend.linking.LibraryInputs.
-import frontend.linking.LibraryPlan.
-import frontend.linking.LibrarySnapshot.
-import frontend.linking.LinkedLibrary.
 import frontend.linking.Modules.{Catalog, Failure, Source, index_modules, read}.
-import frontend.linking.NamedArguments.
-import frontend.linking.Platform.
-import frontend.linking.ProjectFiles.
-import frontend.linking.Relocation.
 import frontend.linking.Scopes.{Scope, build}.
-import frontend.linking.SourcePath.
 import frontend.linking.TraitParameters.{link_parameters, link_scope}.
+import frontend.linking.{LibraryFile, LibraryIndex, LibraryInputs, LibraryPlan, LibrarySnapshot, LinkedLibrary, NamedArguments, Platform, ProjectFiles, Relocation, SourcePath}.
 import frontend.lowering.Expectations.{SavedPlan}.
-import frontend.packages.Discovery.
-import frontend.packages.SourceRoot.
+import frontend.packages.{Discovery, SourceRoot}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits}.
 import frontend.syntax.Tag.{Tag}.
@@ -224,11 +213,12 @@ library_for(sources: List[Source], platform_start: Option[Int], prior: Option[Pa
         Some(platform) <- platform_start;
         Some(previous) <- prior;
         true <- platform < sources.length() and previous.platform_start == platform;
-        true <- previous.layouts.size() == 0 and independent(sources, previous.sources, platform)
+        true <- independent(sources, previous.sources, platform)
     } else {
         _ -> LinkedLibrary(sources.length())
     };
-    suffix(platform, platform, previous.outgoing, previous.scopes, previous.calls).
+    let library = suffix(platform, platform, previous.outgoing, previous.scopes, previous.calls);
+    library.with_layouts(previous.layouts.iterator()).
 
 pub (package: Package) detach(snapshot: LibrarySnapshot): LibrarySnapshot ->
     when {
@@ -301,7 +291,7 @@ connect(sources: List[Source], index: Int, library: LinkedLibrary, catalog: Cata
     if {
         index >= sources.length() -> when {
             Ok(named) <- if { stop < sources.length() -> Ok(sources); _ -> NamedArguments.prepare(sources, scopes) };
-            Ok(layouts) <- link_layouts(named, scopes, 0, stop, Map[{Int, Int}, Layout]());
+            Ok(layouts) <- link_layouts(named, scopes, 0, stop, library.layouts);
             Ok(prepared) <- prepare_defaults(named, layouts);
             Ok(linked) <- link_parameters(prepared, scopes, layouts, 0, stop, []);
             platform <- case platform_start { Some(n) -> n; None -> sources.length() }

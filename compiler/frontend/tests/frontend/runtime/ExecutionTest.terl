@@ -1,5 +1,5 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, buffers, floats, lists, mapping, scalar, text_library}.
+import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, effects, file_bytes, files, floats, generators, lists, mapping, objects, options, ranges, results, scalar, text_library, units}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
 import frontend.linking.Package.{assemble, link_source, load_with_std}.
@@ -223,19 +223,19 @@ pub when_scopes_success_and_failure_independently(): Bool ->
 
 @test
 pub result_and_option_patterns_use_imported_declarations(): Bool ->
-    let imports = "import std.core.Result.{Result, Ok as Pass, Err}. import std.core.Option.{Option, Some, None}. module app.Main. ";
-    let functions = "fetch(x: Int): Result[Int, String] -> Pass(x). label(n: Int): Option[Int] -> Some(n). ";
-    let run = "pub main(): Bool -> when { Pass(n) <- fetch(5); Some(m) <- label(n) } else { _ -> false }; m == 5.";
-    when {
-        Ok(source) <- read("app/Main.terl", imports + functions + run, defaults());
-        Ok(package) <- link_source(source, "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
-        [entry] <- program.entries;
-        Ok(result) <- program.execute(entry.address, 100, 30, 1024)
-    } else {
-        _ -> false
-    };
-    result.value == BoolValue(true).
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.core.Result.{Result, Ok as Pass, Err}. import std.core.Option.{Option, Some, None}. module app.Main. ";
+        let functions = "fetch(x: Int): Result[Int, String] -> Pass(x). label(n: Int): Option[Int] -> Some(n). ";
+        let run = "pub main(): Bool -> when { Pass(n) <- fetch(5); Some(m) <- label(n) } else { _ -> false }; m == 5.";
+        when {
+            Ok(program) <- library.program(imports + functions + run);
+            [entry] <- program.entries;
+            Ok(result) <- program.execute(entry.address, 100, 30, 1024)
+        } else {
+            _ -> false
+        };
+        result.value == BoolValue(true)).
 
 @test
 pub wrong_variant_payload_and_missing_cases_are_rejected(): Bool ->
@@ -461,16 +461,18 @@ pub empty_collections_observe_without_choosing_an_element_type(): Bool ->
 
 @test
 pub empty_cursor_observations_keep_element_types_abstract(): Bool ->
-    let head = "import std.collections.{Iterator, List}. import std.core.Option.{Some, None}. module app.Main. ";
-    let make = "pub main(): Bool -> let xs = []; let it = xs.iterator(); ";
-    let read = "case it.next() { None -> true; Some(_step) -> false }.";
-    let wrong = "case it.next() { None -> true; Some(step) -> step.value }.";
-    when {
-        Err(bad) <- platform_program(head + make + wrong)
-    } else {
-        _ -> false
-    };
-    bad.issue.code == DiagnosticCode.LOWER_TYPE and platform_runs(head + make + read).
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.{Iterator, List}. import std.core.Option.{Some, None}. module app.Main. ";
+        let make = "pub main(): Bool -> let xs = []; let it = xs.iterator(); ";
+        let read = "case it.next() { None -> true; Some(_step) -> false }.";
+        let wrong = "case it.next() { None -> true; Some(step) -> step.value }.";
+        when {
+            Err(bad) <- library.program(head + make + wrong)
+        } else {
+            _ -> false
+        };
+        bad.issue.code == DiagnosticCode.LOWER_TYPE and library.executes(head + make + read)).
 
 @test
 pub empty_collection_writes_preserve_alias_snapshots_and_prior_reads(): Bool ->
@@ -820,23 +822,27 @@ pub sibling_union_context_reaches_nested_case_arms(): Bool ->
 
 @test
 pub nested_alternatives_cover_only_their_own_constructor(): Bool ->
-    let head = "import std.core.Option.{Option, Some, None}. import std.core.Result.{Result, Ok, Err}. module app.Main. ";
-    let check = "read(v: Result[Option[Bool], Int]): Int -> case v { Err(n) -> n; Ok(Some(true)) -> 1; Ok(Some(false)) -> 2; Ok(None) -> 3 }. ";
-    let run = "pub main(): Bool -> read(Err(4)) == 4 and read(Ok(Some(true))) == 1 and read(Ok(Some(false))) == 2 and read(Ok(None)) == 3.";
-    platform_runs(head + check + run).
+    verify(options(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Option.{Option, Some, None}. import std.core.Result.{Result, Ok, Err}. module app.Main. ";
+        let check = "read(v: Result[Option[Bool], Int]): Int -> case v { Err(n) -> n; Ok(Some(true)) -> 1; Ok(Some(false)) -> 2; Ok(None) -> 3 }. ";
+        let run = "pub main(): Bool -> read(Err(4)) == 4 and read(Ok(Some(true))) == 1 and read(Ok(Some(false))) == 2 and read(Ok(None)) == 3.";
+        library.executes(head + check + run)).
 
 @test
 pub nested_matches_reject_missing_payloads_and_crossed_tags(): Bool ->
-    let head = "import std.core.Option.{Option, Some, None}. import std.core.Result.{Result, Ok, Err}. module app.Main. ";
-    let check = "read(v: Result[Option[Bool], Option[Bool]]): Bool -> case v { ";
-    let run = " }. pub main(): Bool -> read(Ok(Some(true))).";
-    when {
-        Err(partial) <- platform_program(head + check + "Err(_) -> false; Ok(Some(true)) -> true; Ok(None) -> false" + run);
-        Err(crossed) <- platform_program(head + check + "Ok(Some(_)) -> true; Err(None) -> false" + run)
-    } else {
-        _ -> false
-    };
-    partial.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE and crossed.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE.
+    verify(options(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Option.{Option, Some, None}. import std.core.Result.{Result, Ok, Err}. module app.Main. ";
+        let check = "read(v: Result[Option[Bool], Option[Bool]]): Bool -> case v { ";
+        let run = " }. pub main(): Bool -> read(Ok(Some(true))).";
+        when {
+            Err(partial) <- library.program(head + check + "Err(_) -> false; Ok(Some(true)) -> true; Ok(None) -> false" + run);
+            Err(crossed) <- library.program(head + check + "Ok(Some(_)) -> true; Err(None) -> false" + run)
+        } else {
+            _ -> false
+        };
+        partial.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE and crossed.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE).
 
 @test
 pub generic_records_infer_fields_before_receiver_calls_and_updates(): Bool ->
@@ -998,16 +1004,18 @@ pub only_mut_receivers_write_through_to_the_caller(): Bool ->
 
 @test
 pub generic_field_writes_check_the_applied_field_and_lexical_root(): Bool ->
-    let head = "module app.Main. struct Box[T] {value: T}. make(value: Bool): Box[Bool] -> Box {value}. pub main(): Bool -> ";
-    let valid = "let b = make(true); let old = b; b.value = false; old.value and not b.value.";
-    when {
-        Err(bad) <- platform_program(head + "let b = make(true); b.value = 3; true.");
-        Err(temporary) <- platform_program(head + "make(true).value = false; true.")
-    } else {
-        _ -> false
-    };
-    bad.issue.code == DiagnosticCode.LOWER_TYPE and temporary.issue.code == DiagnosticCode.LOWER_BINDING
-        and platform_runs(head + valid).
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Box[T] {value: T}. make(value: Bool): Box[Bool] -> Box {value}. pub main(): Bool -> ";
+        let valid = "let b = make(true); let old = b; b.value = false; old.value and not b.value.";
+        when {
+            Err(bad) <- library.program(head + "let b = make(true); b.value = 3; true.");
+            Err(temporary) <- library.program(head + "make(true).value = false; true.")
+        } else {
+            _ -> false
+        };
+        bad.issue.code == DiagnosticCode.LOWER_TYPE and temporary.issue.code == DiagnosticCode.LOWER_BINDING
+            and library.executes(head + valid)).
 
 @test
 pub utf8_reads_count_bytes_and_slice_at_scalar_boundaries(): Bool ->
@@ -1225,23 +1233,27 @@ pub fresh_results_can_feed_mutable_trait_methods(): Bool ->
 
 @test
 pub projections_and_unit_commands_require_a_destination(): Bool ->
-    let head = "struct Flag {ok:Bool}. ";
-    let projection = "struct Box {child:Flag}. (mut f:Flag) flip():Flag -> Flag(not f.ok). ";
-    let command = "import std.core.Unit. module app.Main. " + head + "(mut f:Flag) flip():Unit -> Flag(not f.ok). ";
-    when {
-        Err(issue) <- platform_program(command + "pub main():Bool -> Flag(true).flip(); true.")
-    } else {
-        _ -> false
-    };
-    issue.issue.code == DiagnosticCode.LOWER_BINDING and rejected(head + projection
-        + "pub main():Bool -> let b=Box(Flag(true)); b.child.flip().ok.", DiagnosticCode.LOWER_BINDING).
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "struct Flag {ok:Bool}. ";
+        let projection = "struct Box {child:Flag}. (mut f:Flag) flip():Flag -> Flag(not f.ok). ";
+        let command = "import std.core.Unit. module app.Main. " + head + "(mut f:Flag) flip():Unit -> Flag(not f.ok). ";
+        when {
+            Err(issue) <- library.program(command + "pub main():Bool -> Flag(true).flip(); true.")
+        } else {
+            _ -> false
+        };
+        issue.issue.code == DiagnosticCode.LOWER_BINDING and rejected(head + projection
+            + "pub main():Bool -> let b=Box(Flag(true)); b.child.flip().ok.", DiagnosticCode.LOWER_BINDING)).
 
 @test
 pub unit_returning_bounds_also_rebind_the_receiver(): Bool ->
-    let head = "import std.core.Unit.{Unit}. module app.Main. trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. ";
-    let method = "impl Flip for Flag { (mut v: Flag) flip(): Unit -> Flag {ok: not v.ok}. }. ";
-    let run = "run[T: Flip](x:T): T -> let y = x.flip(); x. pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
-    platform_runs(head + method + run).
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Unit.{Unit}. module app.Main. trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. ";
+        let method = "impl Flip for Flag { (mut v: Flag) flip(): Unit -> Flag {ok: not v.ok}. }. ";
+        let run = "run[T: Flip](x:T): T -> let y = x.flip(); x. pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+        library.executes(head + method + run)).
 
 @test
 pub trait_parameters_only_inherit_exported_implementations_from_the_contract_module(): Bool ->
@@ -1761,10 +1773,12 @@ pub independent_union_parameters_keep_their_own_constraints(): Bool ->
 
 @test
 pub imported_union_inference_uses_original_symbols_and_both_slots(): Bool ->
-    let head = "import std.core.Result.{Result, Ok as Pass, Err as Fail}. import std.core.Option.{Option, Some, None}. module app.Main. ";
-    let branch = "select(flag: Bool): Bool -> let {label, status} = case flag { true -> {Some(\"ok\"), Pass(1)}; _ -> {None, Fail(false)} }; ";
-    let check = "case status { Pass(n) -> label == Some(\"ok\") and n == 1; Fail(b) -> label == None and not b }. ";
-    platform_runs(head + branch + check + "pub main(): Bool -> select(true) and select(false).").
+    verify(results(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Result.{Result, Ok as Pass, Err as Fail}. import std.core.Option.{Option, Some, None}. module app.Main. ";
+        let branch = "select(flag: Bool): Bool -> let {label, status} = case flag { true -> {Some(\"ok\"), Pass(1)}; _ -> {None, Fail(false)} }; ";
+        let check = "case status { Pass(n) -> label == Some(\"ok\") and n == 1; Fail(b) -> label == None and not b }. ";
+        library.executes(head + branch + check + "pub main(): Bool -> select(true) and select(false).")).
 
 @test
 pub concrete_trait_calls_require_the_declared_receiver(): Bool ->
@@ -1908,33 +1922,39 @@ pub repeated_generic_parameters_widen_only_with_an_atom_context(): Bool ->
 
 @test
 pub file_reads_and_directory_lists_use_typed_results(): Bool ->
-    let imports = "import std.io.{Directory, File}. import std.core.Result.{Ok, Err}. module app.Main. ";
-    let paths = "pub main(): Bool -> let root = \"src/frontend/lexing\"; let path = root + \"/ByteClass.terl\"; ";
-    let load = "when { true <- File.exists(path); Ok(text) <- File.read_text_bounded(path, 4096); ";
-    let list = "Ok(entries) <- Directory.entries(root); Ok(files) <- Directory.files_recursive(root) } else { _ -> false }; ";
-    platform_runs(imports + paths + load + list + "text.byte_size() > 0 and not entries.is_empty() and not files.is_empty().").
+    verify(directories(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.io.{Directory, File}. import std.core.Result.{Ok, Err}. module app.Main. ";
+        let paths = "pub main(): Bool -> let root = \"src/frontend/lexing\"; let path = root + \"/ByteClass.terl\"; ";
+        let load = "when { true <- File.exists(path); Ok(text) <- File.read_text_bounded(path, 4096); ";
+        let list = "Ok(entries) <- Directory.entries(root); Ok(files) <- Directory.files_recursive(root) } else { _ -> false }; ";
+        library.executes(imports + paths + load + list + "text.byte_size() > 0 and not entries.is_empty() and not files.is_empty().")).
 
 @test
 pub file_and_directory_errors_share_declared_codes_and_preserve_fields(): Bool ->
-    let imports = "import std.io.{Directory, File}. import std.io.Directory.{NotFound as Missing}. import std.io.File.{NotFound, InvalidLimit, LimitExceeded}. ";
-    let head = "import std.core.Result.{Err}. module app.Main. pub main(): Bool -> let path = \"src/frontend/lexing/ByteClass.terl\"; ";
-    let load = "let missing = path + \".missing\"; when { Err(small) <- File.read_text_bounded(path, 1); Err(bad) <- File.read_text_bounded(path, -1); ";
-    let absent = "Err(file) <- File.read_text_bounded(missing, 10); Err(dir) <- Directory.entries(missing) } else { _ -> false }; ";
-    let check = "small.code == LimitExceeded and bad.code == InvalidLimit and file.code == Missing and dir.code == NotFound ";
-    platform_runs(imports + head + load + absent + check + "and file.message != \"\" and dir.message != \"\" and file.path == missing and dir.path == missing.").
+    verify(directories(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.io.{Directory, File}. import std.io.Directory.{NotFound as Missing}. import std.io.File.{NotFound, InvalidLimit, LimitExceeded}. ";
+        let head = "import std.core.Result.{Err}. module app.Main. pub main(): Bool -> let path = \"src/frontend/lexing/ByteClass.terl\"; ";
+        let load = "let missing = path + \".missing\"; when { Err(small) <- File.read_text_bounded(path, 1); Err(bad) <- File.read_text_bounded(path, -1); ";
+        let absent = "Err(file) <- File.read_text_bounded(missing, 10); Err(dir) <- Directory.entries(missing) } else { _ -> false }; ";
+        let check = "small.code == LimitExceeded and bad.code == InvalidLimit and file.code == Missing and dir.code == NotFound ";
+        library.executes(imports + head + load + absent + check + "and file.message != \"\" and dir.message != \"\" and file.path == missing and dir.path == missing.")).
 
 @test
 pub file_reads_stop_at_the_execution_budget(): Bool ->
-    let imports = "import std.io.File. import std.core.Result.{Ok, Err}. module app.Main. ";
-    let code = "pub main(): Bool -> case File.read_text_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(_) -> true; Err(_) -> false }.";
-    when {
-        Ok(program) <- platform_program(imports + code);
-        [entry] <- program.entries;
-        Err(problem) <- program.execute(entry.address, 500, 60, 2)
-    } else {
-        _ -> false
-    };
-    problem.issue.code == TrapCode.LIMIT.
+    verify(files(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.io.File. import std.core.Result.{Ok, Err}. module app.Main. ";
+        let code = "pub main(): Bool -> case File.read_text_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(_) -> true; Err(_) -> false }.";
+        when {
+            Ok(program) <- library.program(imports + code);
+            [entry] <- program.entries;
+            Err(problem) <- program.execute(entry.address, 500, 60, 2)
+        } else {
+            _ -> false
+        };
+        problem.issue.code == TrapCode.LIMIT).
 
 @test
 pub interpolation_dispatches_show_and_preserves_expression_order(): Bool ->
@@ -2004,31 +2024,35 @@ pub length_coverage_excludes_guards_and_refutable_parts(): Bool ->
 
 @test
 pub scalar_encoding_and_strict_utf8_decoding_preserve_byte_boundaries(): Bool ->
-    let imports = "import std.vm.{BitString, Bytes}. import std.vm.Bytes.{InvalidUtf8, TruncatedUtf8}. import std.core.Result.{Ok, Err}. ";
-    let head = "module app.Main. pub main(): Bool -> let bits = BitString.utf8_scalar(0x1F525); let b = Bytes.from_utf8(\"µ\").concat(bits.to_bytes()); ";
-    let prefix = "when { Err(TruncatedUtf8) <- b.slice(0, 5).to_utf8(); Err(InvalidUtf8) <- b.slice(1, 3).to_utf8(); ";
-    let rest = "Ok(text) <- b.to_utf8() } else { _ -> false }; text == \"µ🔥\" and b.length() == 6 ";
-    platform_runs(imports + head + prefix + rest + "and bits.bit_length() == 32 and bits.byte_length() == 4 and bits.is_byte_aligned().").
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.vm.{BitString, Bytes}. import std.vm.Bytes.{InvalidUtf8, TruncatedUtf8}. import std.core.Result.{Ok, Err}. ";
+        let head = "module app.Main. pub main(): Bool -> let bits = BitString.utf8_scalar(0x1F525); let b = Bytes.from_utf8(\"µ\").concat(bits.to_bytes()); ";
+        let prefix = "when { Err(TruncatedUtf8) <- b.slice(0, 5).to_utf8(); Err(InvalidUtf8) <- b.slice(1, 3).to_utf8(); ";
+        let rest = "Ok(text) <- b.to_utf8() } else { _ -> false }; text == \"µ🔥\" and b.length() == 6 ";
+        library.executes(imports + head + prefix + rest + "and bits.bit_length() == 32 and bits.byte_length() == 4 and bits.is_byte_aligned().")).
 
 @test
 pub binary_conversion_checks_scalars_ranges_and_allocation_budgets(): Bool ->
-    let head = "import std.vm.{BitString, Bytes}. module app.Main. pub main(): Int -> ";
-    when {
-        Ok(bad) <- platform_program(head + "BitString.utf8_scalar(0xD800).byte_length().");
-        [invalid] <- bad.entries;
-        Err(scalar) <- bad.execute(invalid.address, 500, 60, 10);
-        Ok(range) <- platform_program(head + "Bytes.from_utf8(\"x\").slice(1, 1).length().");
-        [outside] <- range.entries;
-        Err(index) <- range.execute(outside.address, 500, 60, 10);
-        Ok(valid) <- platform_program(head + "BitString.utf8_scalar(0x1F525).to_bytes().length().");
-        [entry] <- valid.entries;
-        Ok(exact) <- valid.execute(entry.address, 500, 60, 8);
-        Err(short) <- valid.execute(entry.address, 500, 60, 7)
-    } else {
-        _ -> false
-    };
-    scalar.issue.code == TrapCode.UTF8 and index.issue.code == TrapCode.INDEX
-        and exact.value == IntValue(4) and exact.allocated_bytes == 8 and short.issue.code == TrapCode.LIMIT.
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{BitString, Bytes}. module app.Main. pub main(): Int -> ";
+        when {
+            Ok(bad) <- library.program(head + "BitString.utf8_scalar(0xD800).byte_length().");
+            [invalid] <- bad.entries;
+            Err(scalar) <- bad.execute(invalid.address, 500, 60, 10);
+            Ok(range) <- library.program(head + "Bytes.from_utf8(\"x\").slice(1, 1).length().");
+            [outside] <- range.entries;
+            Err(index) <- range.execute(outside.address, 500, 60, 10);
+            Ok(valid) <- library.program(head + "BitString.utf8_scalar(0x1F525).to_bytes().length().");
+            [entry] <- valid.entries;
+            Ok(exact) <- valid.execute(entry.address, 500, 60, 8);
+            Err(short) <- valid.execute(entry.address, 500, 60, 7)
+        } else {
+            _ -> false
+        };
+        scalar.issue.code == TrapCode.UTF8 and index.issue.code == TrapCode.INDEX
+            and exact.value == IntValue(4) and exact.allocated_bytes == 8 and short.issue.code == TrapCode.LIMIT).
 
 @test
 pub applied_union_members_keep_inferred_types_across_a_third_arm(): Bool ->
@@ -2126,8 +2150,10 @@ pub recursive_flat_map_preserves_input_and_output_types(): Bool ->
 
 @test
 pub generated_samples_infer_a_distinct_mapped_type(): Bool ->
-    let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
-    platform_runs(head + "elements([1, 2]).map((n) -> n == 1).sample() == [true, false].").
+    verify(generators(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
+        library.executes(head + "elements([1, 2]).map((n) -> n == 1).sample() == [true, false].")).
 
 @test
 pub comprehension_filters_require_boolean_values(): Bool ->
@@ -2138,22 +2164,26 @@ pub comprehension_filters_require_boolean_values(): Bool ->
 
 @test
 pub implicit_range_uses_the_library_even_with_a_local_constructor(): Bool ->
-    let head = "module app.Main. inclusive(a: Int, b: Int): Bool -> false. pub main(): Bool -> ";
-    platform_runs(head + "2 in 1 .. 3 and 2 in 3 .. 1 and not (4 in 1 .. 3).")
-        and platform_runs(head + "(4 .. 2).to_list() == [4, 3, 2].").
+    verify(ranges(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. inclusive(a: Int, b: Int): Bool -> false. pub main(): Bool -> ";
+        library.executes(head + "2 in 1 .. 3 and 2 in 3 .. 1 and not (4 in 1 .. 3).")
+            and library.executes(head + "(4 .. 2).to_list() == [4, 3, 2].")).
 
 @test
 pub range_operands_keep_source_order_and_type_obligations(): Bool ->
-    let head = "module app.Main. pub main(): Bool -> ";
-    let order = "let box = Box {n: 2}; box.n in (box.n = 7; 2 .. 3) and box.n == 7.";
-    when {
-        Err(bad) <- platform_program(head + "1 in false .. 2.");
-        Err(member) <- platform_program(head + "true in 1 .. 2.")
-    } else {
-        _ -> false
-    };
-    bad.issue.code == DiagnosticCode.LOWER_TYPE and member.issue.code == DiagnosticCode.LOWER_TYPE
-        and platform_runs("module app.Main. struct Box {n: Int}. pub main(): Bool -> " + order).
+    verify(ranges(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. pub main(): Bool -> ";
+        let order = "let box = Box {n: 2}; box.n in (box.n = 7; 2 .. 3) and box.n == 7.";
+        when {
+            Err(bad) <- library.program(head + "1 in false .. 2.");
+            Err(member) <- library.program(head + "true in 1 .. 2.")
+        } else {
+            _ -> false
+        };
+        bad.issue.code == DiagnosticCode.LOWER_TYPE and member.issue.code == DiagnosticCode.LOWER_TYPE
+            and library.executes("module app.Main. struct Box {n: Int}. pub main(): Bool -> " + order)).
 
 @test
 pub generator_patterns_bind_before_filters_and_capture_outer_fields(): Bool ->
@@ -2239,22 +2269,26 @@ pub property_shrinking_preserves_the_failing_value_and_filtered_path(): Bool ->
 
 @test
 pub property_reports_retain_the_seed_and_replay_command(): Bool ->
-    let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
-    let report = "let {passed, seed, replay} = elements([true, false]).report(2, (x) -> x); ";
-    let count = "let {passed, seed, count, replay} = elements([true, false, true]).run_report(3, (x) -> x); ";
-    platform_runs(head + report + "not passed and seed == 2 and replay == \"terlc test --seed 2\".")
-        and platform_runs(head + count + "not passed and seed == 3 and count == 3 and replay == \"terlc test --seed 3\".").
+    verify(generators(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
+        let report = "let {passed, seed, replay} = elements([true, false]).report(2, (x) -> x); ";
+        let count = "let {passed, seed, count, replay} = elements([true, false, true]).run_report(3, (x) -> x); ";
+        library.executes(head + report + "not passed and seed == 2 and replay == \"terlc test --seed 2\".")
+            and library.executes(head + count + "not passed and seed == 3 and count == 3 and replay == \"terlc test --seed 3\".")).
 
 @test
 pub property_callbacks_stop_on_failure_and_reject_non_boolean_results(): Bool ->
-    let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
-    when {
-        Err(bad) <- platform_program(head + "elements([1, 2]).for_all((n) -> n).")
-    } else {
-        _ -> false
-    };
-    bad.issue.code == DiagnosticCode.LOWER_TYPE
-        and platform_runs(head + "not elements([false, true]).for_all((x) -> if { x -> 1 div 0 == 0; _ -> false }).").
+    verify(generators(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.test.Gen.{elements}. module app.Main. pub main(): Bool -> ";
+        when {
+            Err(bad) <- library.program(head + "elements([1, 2]).for_all((n) -> n).")
+        } else {
+            _ -> false
+        };
+        bad.issue.code == DiagnosticCode.LOWER_TYPE
+            and library.executes(head + "not elements([false, true]).for_all((x) -> if { x -> 1 div 0 == 0; _ -> false }).")).
 
 @test
 pub captured_records_keep_the_value_before_field_rebinding(): Bool ->
@@ -2440,15 +2474,17 @@ pub structural_changes_preserve_prior_roots_and_field_types(): Bool ->
 
 @test
 pub mapped_structural_fields_preserve_callback_types_and_order(): Bool ->
-    let head = "import std.test.Gen.{elements}. import std.test.Test.{assert_equal}. module app.Main. pub main(): Bool -> ";
-    let expected = "[{age:1,name:\"a\"},{name:\"a\",age:2}]";
-    let actual = "elements([1,2]).map((n) -> {name:\"a\",age:n}).sample()";
-    let bad = "elements([1,2]).map((n) -> {name:\"a\",id:n}).sample()";
-    platform_runs(head + "assert_equal(" + expected + ", " + actual + ").")
-        and case platform_program(head + "assert_equal(" + expected + ", " + bad + ").") {
-            Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_GENERIC;
-            Ok(_) -> false
-        }.
+    verify(generators(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.test.Gen.{elements}. import std.test.Test.{assert_equal}. module app.Main. pub main(): Bool -> ";
+        let expected = "[{age:1,name:\"a\"},{name:\"a\",age:2}]";
+        let actual = "elements([1,2]).map((n) -> {name:\"a\",age:n}).sample()";
+        let bad = "elements([1,2]).map((n) -> {name:\"a\",id:n}).sample()";
+        library.executes(head + "assert_equal(" + expected + ", " + actual + ").")
+            and case library.program(head + "assert_equal(" + expected + ", " + bad + ").") {
+                Err(issue) -> issue.issue.code == DiagnosticCode.LOWER_GENERIC;
+                Ok(_) -> false
+            }).
 
 @test
 pub applied_aliases_substitute_fixed_and_reordered_arguments(): Bool ->
@@ -2476,10 +2512,12 @@ pub variadic_bodies_receive_one_ordered_list(): Bool ->
 
 @test
 pub object_constructors_keep_fixed_string_keys_and_typed_values(): Bool ->
-    let head = "import std.core.Object. import std.core.Option.{Some}. module app.Main. pub main():Bool -> ";
-    platform_runs(head + "let xs = Object[Int]({\"a\",1}); xs.get(\"a\") == Some(1).")
-        and platform_runs(head + "let xs = Object[Int](); xs.size() == 0.")
-        and platform_runs(head + "let xs = Object(); xs.put(\"a\",1); xs.size() == 1.").
+    verify(objects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Object. import std.core.Option.{Some}. module app.Main. pub main():Bool -> ";
+        library.executes(head + "let xs = Object[Int]({\"a\",1}); xs.get(\"a\") == Some(1).")
+            and library.executes(head + "let xs = Object[Int](); xs.size() == 0.")
+            and library.executes(head + "let xs = Object(); xs.put(\"a\",1); xs.size() == 1.")).
 
 @test
 pub variadic_receivers_preserve_prefix_and_tail_order(): Bool ->
@@ -2507,16 +2545,18 @@ pub variadic_calls_check_each_element_and_the_body(): Bool ->
 
 @test
 pub object_aliases_cannot_infer_a_non_string_key(): Bool ->
-    let head = "import std.core.Object. module app.Main. pub main(): Bool -> let payload = ";
-    when {
-        Err(inferred) <- platform_program(head + "Object(); payload.put(1,42); payload.size() == 1.");
-        Err(key) <- platform_program(head + "Object[Int]({1,1}); payload.size() == 1.");
-        Err(value) <- platform_program(head + "Object[Int]({\"a\",false}); payload.size() == 1.")
-    } else {
-        _ -> false
-    };
-    inferred.issue.code == DiagnosticCode.LOWER_TYPE and key.issue.code == DiagnosticCode.LOWER_TYPE
-        and value.issue.code == DiagnosticCode.LOWER_TYPE.
+    verify(objects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Object. module app.Main. pub main(): Bool -> let payload = ";
+        when {
+            Err(inferred) <- library.program(head + "Object(); payload.put(1,42); payload.size() == 1.");
+            Err(key) <- library.program(head + "Object[Int]({1,1}); payload.size() == 1.");
+            Err(value) <- library.program(head + "Object[Int]({\"a\",false}); payload.size() == 1.")
+        } else {
+            _ -> false
+        };
+        inferred.issue.code == DiagnosticCode.LOWER_TYPE and key.issue.code == DiagnosticCode.LOWER_TYPE
+            and value.issue.code == DiagnosticCode.LOWER_TYPE).
 
 @test
 pub pure_formatting_uses_the_declared_receiver_in_both_call_forms(): Bool ->
@@ -2718,18 +2758,20 @@ pub pure_functions_cannot_observe_the_launch_arguments(): Bool ->
 
 @test
 pub output_requires_a_separate_grant_for_each_destination(): Bool ->
-    let imports = "import std.io.File. import std.io.File.{BytesWritePlan, PermissionDenied}. import std.vm.Bytes. import std.core.Result.{Err, Ok}. ";
-    let body = "module app.Main. pub main(): Bool -> let data = Bytes.from_list([0,255]); let path = \"ungranted.bin\"; ";
-    let call = "case File.write_bytes_many([BytesWritePlan(path, data)]) { Ok(_) -> false; Err(issue) -> ";
-    let check = "issue.code == PermissionDenied and issue.path == path }.";
-    when {
-        Ok(program) <- platform_program(imports + body + call + check);
-        [entry] <- program.entries;
-        Ok(done) <- program.execute_with(entry.address, Launch(["ungranted.bin"]), 500, 48, 4096)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true).
+    verify(file_bytes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.io.File. import std.io.File.{BytesWritePlan, PermissionDenied}. import std.vm.Bytes. import std.core.Result.{Err, Ok}. ";
+        let body = "module app.Main. pub main(): Bool -> let data = Bytes.from_list([0,255]); let path = \"ungranted.bin\"; ";
+        let call = "case File.write_bytes_many([BytesWritePlan(path, data)]) { Ok(_) -> false; Err(issue) -> ";
+        let check = "issue.code == PermissionDenied and issue.path == path }.";
+        when {
+            Ok(program) <- library.program(imports + body + call + check);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute_with(entry.address, Launch(["ungranted.bin"]), 500, 48, 4096)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true)).
 
 @test
 pub pure_functions_cannot_create_files(): Bool ->
@@ -2864,17 +2906,19 @@ pub a_callback_return_annotation_does_not_emit_an_instruction(): Bool ->
 
 @test
 pub effect_signatures_and_the_execution_boundary_are_checked(): Bool ->
-    let source = "import std.core.Effect. module app.Main. next(n: Int): Int -> n + 1. ";
-    when {
-        Err(input) <- platform_program(source + "pub main(): Int -> Effect.succeed(false).map(next).run().");
-        Err(output) <- platform_program(source + "pub main(): Bool -> Effect.succeed(2).map(next).run().");
-        Err(flat) <- platform_program(source + "pub main(): Int -> Effect.succeed(2).flat_map(next).run().");
-        Err(pure) <- platform_program(source + "@pure pub main(): Int -> Effect.succeed(7).run().")
-    } else {
-        _ -> false
-    };
-    input.issue.code == DiagnosticCode.LOWER_TYPE and output.issue.code == DiagnosticCode.LOWER_TYPE
-        and flat.issue.code == DiagnosticCode.LOWER_TYPE and pure.issue.code == DiagnosticCode.EFFECT_PURE.
+    verify(effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let source = "import std.core.Effect. module app.Main. next(n: Int): Int -> n + 1. ";
+        when {
+            Err(input) <- library.program(source + "pub main(): Int -> Effect.succeed(false).map(next).run().");
+            Err(output) <- library.program(source + "pub main(): Bool -> Effect.succeed(2).map(next).run().");
+            Err(flat) <- library.program(source + "pub main(): Int -> Effect.succeed(2).flat_map(next).run().");
+            Err(pure) <- library.program(source + "@pure pub main(): Int -> Effect.succeed(7).run().")
+        } else {
+            _ -> false
+        };
+        input.issue.code == DiagnosticCode.LOWER_TYPE and output.issue.code == DiagnosticCode.LOWER_TYPE
+            and flat.issue.code == DiagnosticCode.LOWER_TYPE and pure.issue.code == DiagnosticCode.EFFECT_PURE).
 
 @test
 pub named_functions_keep_their_types_without_a_contextual_signature(): Bool ->
@@ -3264,11 +3308,13 @@ pub explicit_method_arguments_skip_only_bound_receiver_parameters(): Bool ->
 
 @test
 pub conditional_command_writes_back_only_to_the_mutable_receiver(): Bool ->
-    let head = "import std.core.Unit. module app.Main. struct Flag {ok:Bool}. "
-        + "(mut x:Flag) set(v:Bool):Unit -> Flag(v). "
-        + "(mut x:Flag) update(v:Bool):Unit -> if { v -> x.set(true); _ -> x.set(false) }. ";
-    let call = "pub main():Bool -> let x = Flag(false); let old = x; let result = x.update(true); ";
-    platform_runs(head + call + "result == Unit and x.ok and not old.ok.").
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Unit. module app.Main. struct Flag {ok:Bool}. "
+            + "(mut x:Flag) set(v:Bool):Unit -> Flag(v). "
+            + "(mut x:Flag) update(v:Bool):Unit -> if { v -> x.set(true); _ -> x.set(false) }. ";
+        let call = "pub main():Bool -> let x = Flag(false); let old = x; let result = x.update(true); ";
+        library.executes(head + call + "result == Unit and x.ok and not old.ok.")).
 
 @test
 pub struct_patterns_preserve_owners_and_layouts(): Bool ->

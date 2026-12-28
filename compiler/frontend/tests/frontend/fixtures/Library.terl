@@ -59,13 +59,66 @@ pub mapping(): Stage[Result[Library, Failure]] ->
     let imports = "import std.collections.Map. import std.core.Option.{Some, None}. ";
     from_seed(imports + "module app.Main. pub main(): Bool -> Map({1,true}).size() == 1.", "map").
 
-pub (library: Library) program(text: String, path: String = "app/Main.terl"): Result[Program, Failure] ->
+/**
+ * Prepare the same ordered library roots that discovery sees on a
+ * receiver call. The application still supplies its own source, imports
+ * and bindings. A different module order falls back to normal linking.
+ */
+with_integers(imports: String, kind: String): Stage[Result[Library, Failure]] ->
+    from_seed(imports + "module app.Seed. use(x: Int) -> x.min(1).", kind).
+
+pub results(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.{Result, Option}. module app.Seed.", "results").
+
+pub booleans(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use(x: Bool) -> x.is_false().", "booleans").
+
+pub options(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.{Option, Result}. module app.Seed.", "options").
+
+pub units(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Unit. module app.Seed.", "units").
+
+pub directories(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.io.{Directory, File}. ", "directories").
+
+pub files(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.io.File. module app.Seed.", "files").
+
+pub bit_strings(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.vm.BitString. ", "bit_strings").
+
+pub generators(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.test.Gen. ", "generators").
+
+pub ranges(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.range.Range. ", "ranges").
+
+pub objects(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Object. ", "objects").
+
+pub file_bytes(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.io.File. ", "file_bytes").
+
+pub effects(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Effect. ", "effects").
+
+pub task_mail(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Task. import std.vm.{Message, Process}. ", "task_mail").
+
+pub mailboxes(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.vm.{Message, Process}. ", "mailboxes").
+
+pub assertions(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.test.Test. ", "assertions").
+
+pub (library: Library) program(text: String, path: String = "app/Main.terl", mode: Mode = Mode.RUN): Result[Program, Failure] ->
     when {
         Ok({_, package}) <- library.session.link(path, text)
     } else {
         Err(issue) -> Err(issue)
     };
-    lower_package(package, Mode.RUN).
+    lower_package(package, mode).
 
 pub (library: Library) executes(text: String): Bool ->
     when {

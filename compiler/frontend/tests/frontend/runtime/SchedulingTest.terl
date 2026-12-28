@@ -1,4 +1,4 @@
-import frontend.fixtures.Library.{Library, mapping, scalar}.
+import frontend.fixtures.Library.{Library, mailboxes, mapping, scalar, task_mail, units}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -83,21 +83,27 @@ pub mixed_fields_keep_snapshots_across_slices_and_rebinding(): Bool ->
 
 @test
 pub mixed_calls_read_each_slot_at_its_source_position(): Bool ->
-    let head = "module app.Main. struct Box {n: Int}. ";
-    let compare = "check(first: Box, ok: Bool, f: Float, s: String, n: Int, x: Float, y: Bool, last: Box): Bool -> ";
-    let fields = "first.n == 1 and ok and last.n == 2 and f + 2.5 == 4.0 and f * 2 == 3.0 and s < \"world\" ";
-    let values = "and n << 3 == 8 and x == 3.5 and y != false. ";
-    let body = "pub main(): Bool -> let box = Box {n: 1}; let n = 1; let f = 1.5; let s = \"hello\"; ";
-    let call = "check(box, (box.n = 2; true), f, s, n, n + 2.5, true, box).";
-    replay(head + compare + fields + values + body + call, true).
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "module app.Main. struct Box {n: Int}. ";
+        let compare = "check(first: Box, ok: Bool, f: Float, s: String, n: Int, x: Float, y: Bool, last: Box): Bool -> ";
+        let fields = "first.n == 1 and ok and last.n == 2 and f + 2.5 == 4.0 and f * 2 == 3.0 and s < \"world\" ";
+        let values = "and n << 3 == 8 and x == 3.5 and y != false. ";
+        let body = "pub main(): Bool -> let box = Box {n: 1}; let n = 1; let f = 1.5; let s = \"hello\"; ";
+        let call = "check(box, (box.n = 2; true), f, s, n, n + 2.5, true, box).";
+        when { Ok(program) <- library.program(head + compare + fields + values + body + call) } else { _ -> false };
+        replay_program(program)).
 
 @test
 pub slices_restore_guards_predicates_and_partial_records(): Bool ->
-    let head = "import std.core.Unit. module app.Main. struct Pair {x: Int, y: Int}. ";
-    let guard = "check(p: Pair): Bool -> when { 4 <- p.x; 9 <- p.y } else { n -> n == 8 }; false. ";
-    let run = "pub main(): Bool -> let p = Pair {x: 4, y: 8}; let saved = p; p.x = -3; ";
-    let test = "case {p.x, p.y} { {x, y} where x > y -> false; {x, y} -> x == -3 and y == 8 and check(saved) }.";
-    replay(head + guard + run + test, true).
+    verify(units(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Unit. module app.Main. struct Pair {x: Int, y: Int}. ";
+        let guard = "check(p: Pair): Bool -> when { 4 <- p.x; 9 <- p.y } else { n -> n == 8 }; false. ";
+        let run = "pub main(): Bool -> let p = Pair {x: 4, y: 8}; let saved = p; p.x = -3; ";
+        let test = "case {p.x, p.y} { {x, y} where x > y -> false; {x, y} -> x == -3 and y == 8 and check(saved) }.";
+        when { Ok(program) <- library.program(head + guard + run + test) } else { _ -> false };
+        replay_program(program)).
 
 @test
 pub slices_keep_list_tails_and_receiver_writeback(): Bool ->
@@ -458,15 +464,17 @@ pub unobserved_work_cannot_replay_or_cancel_the_owner(): Bool ->
 
 @test
 pub typed_delivery_preserves_charges_at_every_suspension(): Bool ->
-    let header = "import std.core.Task. import std.vm.{Message, Process}. module app.Main. ";
-    let body = "pub main(): Bool -> let target = Process.current[Int](); ";
-    let sender = "let work = Task.spawn(() -> (Process.yield_now(); target.send(Message.wrap[Int](3)))); ";
-    let read = "Process.receive[Int]().unwrap() == 3.";
-    delivery(header + body + sender + read).
+    verify(task_mail(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let header = "import std.core.Task. import std.vm.{Message, Process}. module app.Main. ";
+        let body = "pub main(): Bool -> let target = Process.current[Int](); ";
+        let sender = "let work = Task.spawn(() -> (Process.yield_now(); target.send(Message.wrap[Int](3)))); ";
+        let read = "Process.receive[Int]().unwrap() == 3.";
+        delivery(library, header + body + sender + read)).
 
-delivery(text: String): Bool ->
+delivery(library: Library, text: String): Bool ->
     when {
-        Some(program) <- compile(text, true);
+        Ok(program) <- library.program(text);
         [entry] <- program.entries;
         Some(bytes) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(bytes);
@@ -482,42 +490,48 @@ delivery(text: String): Bool ->
 
 @test
 pub mailbox_envelope_requires_the_complete_reservation(): Bool ->
-    let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
-    let send = "let p = Process.current[Int](); _ <- p.send(Message.wrap[Int](42)); ";
-    budget(Library(), head + send + "Process.receive[Int]().unwrap() == 42.", 48, 31).
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
+        let send = "let p = Process.current[Int](); _ <- p.send(Message.wrap[Int](42)); ";
+        budget(library, head + send + "Process.receive[Int]().unwrap() == 42.", 48, 31)).
 
 @test
 pub pending_incompatible_payload_never_satisfies_receive(): Bool ->
-    let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
-    let send = "let p = Process.current[Int](); _ <- p.send(Message.wrap[Int](1)); ";
-    when {
-        Some(program) <- compile(head + send + "Process.receive[Bool]().unwrap().", true);
-        [entry] <- program.entries;
-        Some(image) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(image);
-        Err(issue) <- program.execute(entry.address, 500, 64, 4096);
-        replayed <- copy.run_sliced(entry.address, Launch([]), 500, 64, 4096, 1, None)
-    } else {
-        _ -> false
-    };
-    issue.issue.code == TrapCode.BLOCKED and issue.issue.start > head.byte_size()
-        and replayed.result == Err(issue)
-        and compile(head + "let p = Process.current[Int](); _ <- p.send(Message.wrap[Bool](true)); true.", true) == None.
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
+        let send = "let p = Process.current[Int](); _ <- p.send(Message.wrap[Int](1)); ";
+        when {
+            Ok(program) <- library.program(head + send + "Process.receive[Bool]().unwrap().");
+            [entry] <- program.entries;
+            Some(image) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(image);
+            Err(issue) <- program.execute(entry.address, 500, 64, 4096);
+            replayed <- copy.run_sliced(entry.address, Launch([]), 500, 64, 4096, 1, None)
+        } else {
+            _ -> false
+        };
+        issue.issue.code == TrapCode.BLOCKED and issue.issue.start > head.byte_size()
+            and replayed.result == Err(issue)
+            and library.program(head + "let p = Process.current[Int](); _ <- p.send(Message.wrap[Bool](true)); true.").is_err()).
 
 @test
 pub nominal_mailbox_arguments_and_tuple_slots_are_preserved(): Bool ->
-    let head = "import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
-    let packet = "struct Box[T] {value: T}. impl ActorMessage for Box[T] { (x: Box[T]) message(): Box[T] -> x. }. ";
-    let send = "pub main(): Bool -> let p = Process.current[Box[{Bool, Int}]](); _ <- p.send(Message.wrap[Box[{Bool, Int}]](Box({true, 4}))); ";
-    let read = "let pair = Process.receive[Box[{Bool, Int}]]().unwrap().value; pair[0] and pair[3 div 2] == 4.";
-    when {
-        Some(program) <- compile(head + packet + send + read, true);
-        [entry] <- program.entries;
-        Ok(done) <- program.execute(entry.address, 500, 64, 4096)
-    } else {
-        _ -> false
-    };
-    done.passed_test().
+    verify(mailboxes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+        let packet = "struct Box[T] {value: T}. impl ActorMessage for Box[T] { (x: Box[T]) message(): Box[T] -> x. }. ";
+        let send = "pub main(): Bool -> let p = Process.current[Box[{Bool, Int}]](); _ <- p.send(Message.wrap[Box[{Bool, Int}]](Box({true, 4}))); ";
+        let read = "let pair = Process.receive[Box[{Bool, Int}]]().unwrap().value; pair[0] and pair[3 div 2] == 4.";
+        when {
+            Ok(program) <- library.program(head + packet + send + read);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 500, 64, 4096)
+        } else {
+            _ -> false
+        };
+        done.passed_test()).
 
 @test
 pub tuple_indices_must_be_closed_safe_and_in_range(): Bool ->
@@ -530,17 +544,19 @@ pub tuple_indices_must_be_closed_safe_and_in_range(): Bool ->
 
 @test
 pub mailbox_rejects_a_task_nested_in_an_immutable_record(): Bool ->
-    let head = "import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
-    let definition = "struct Job {local: Task[Int]}. impl ActorMessage for Job { (j: Job) message(): Job -> j. }. ";
-    let body = "pub main(): Bool -> let p = Process.current[Job](); _ <- p.send(Message.wrap[Job](Job(Task.deferred(() -> 1)))); true.";
-    when {
-        Some(program) <- compile(head + definition + body, true);
-        [entry] <- program.entries;
-        Err(issue) <- program.execute(entry.address, 500, 64, 4096)
-    } else {
-        _ -> false
-    };
-    issue.issue.code == TrapCode.MESSAGE_VALUE.
+    verify(task_mail(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+        let definition = "struct Job {local: Task[Int]}. impl ActorMessage for Job { (j: Job) message(): Job -> j. }. ";
+        let body = "pub main(): Bool -> let p = Process.current[Job](); _ <- p.send(Message.wrap[Job](Job(Task.deferred(() -> 1)))); true.";
+        when {
+            Ok(program) <- library.program(head + definition + body);
+            [entry] <- program.entries;
+            Err(issue) <- program.execute(entry.address, 500, 64, 4096)
+        } else {
+            _ -> false
+        };
+        issue.issue.code == TrapCode.MESSAGE_VALUE).
 
 @test
 pub quiescence_reports_the_receiver_after_the_final_task_returns(): Bool ->
@@ -557,12 +573,14 @@ pub quiescence_reports_the_receiver_after_the_final_task_returns(): Bool ->
 
 @test
 pub suspended_generic_mailbox_operations_keep_the_callers_type(): Bool ->
-    let head = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
-    let read = "take[T](): T -> Process.receive[T]().unwrap(). ";
-    let post = "post[T: ActorMessage](item: T): Unit -> Process.current[T]().send(Message.wrap[T](item)). ";
-    let run = "pub main(): Bool -> let receiver = Task.spawn(() -> take[Bool]()); ";
-    let body = "_ <- Process.yield_now(); _ <- post(7); _ <- post(true); receiver.result() == Ok(true) and take[Int]() == 7.";
-    delivery(head + read + post + run + body).
+    verify(task_mail(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.{Message, Process}. import std.vm.Process.{ActorMessage}. module app.Main. ";
+        let read = "take[T](): T -> Process.receive[T]().unwrap(). ";
+        let post = "post[T: ActorMessage](item: T): Unit -> Process.current[T]().send(Message.wrap[T](item)). ";
+        let run = "pub main(): Bool -> let receiver = Task.spawn(() -> take[Bool]()); ";
+        let body = "_ <- Process.yield_now(); _ <- post(7); _ <- post(true); receiver.result() == Ok(true) and take[Int]() == 7.";
+        delivery(library, head + read + post + run + body)).
 
 tuple_members(n: Int, text: String): String ->
     if { n == 1 -> text; _ -> tuple_members(n - 1, text + ", Int") }.

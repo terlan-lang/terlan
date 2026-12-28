@@ -10,14 +10,9 @@ import std.core.Result.{Ok}.
 import std.io.File.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
-import vm.runtime.Launch.
-import vm.runtime.Prepared.
-import vm.runtime.Runner.
-import vm.runtime.RunSummary.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue, describe}.
-import vm.runtime.TestSetup.
+import vm.runtime.{Launch, Prepared, RunSummary, Runner, TestSetup}.
 
 /**
  * Link the real fixture module as the sole platform input. The nested
@@ -54,7 +49,8 @@ pub shared_setup_keeps_assertions_distinct_and_bound_to_their_initializer(): Boo
         true <- one.fixture and two.fixture and three.fixture and not plain.fixture;
         Some(body) <- saved.functions.get(one.address);
         Some({_, address}) <- one.initializer(body);
-        Ok(ready) <- TestSetup.start(Prepared(saved.functions, address), launch, 1, 1000).result;
+        Ok(stored) <- TestSetup.start(Prepared(saved.functions, address), launch, 1, 1000).result;
+        Some(ready) <- stored.open();
         None <- ready.assertion(three);
         Some(worker) <- ready.assertion(one);
         Ok(checked) <- worker.run(launch);

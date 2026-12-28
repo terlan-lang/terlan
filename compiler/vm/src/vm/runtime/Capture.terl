@@ -172,3 +172,16 @@ pub (base: Base) restore(input: Reader): Option[{Closure, Base}] ->
     // The guest charge still covers every descendant of every reference.
     let saved = if { items.length() > 262144 -> base.#literals; _ -> items };
     Some({Closure(address, slots), base {#items: saved}}).
+
+/**
+ * Each handoff may refer to allocations in earlier frames. Replay only
+ * the wire data, in order, and discard each intermediate closure.
+ */
+pub (base: Base) restore_frames(frames: List[Reader]): Option[{Closure, Base}] ->
+    case frames {
+        [] -> None;
+        [last] -> base.restore(last);
+        [first | more] ->
+            when { Some({_, next}) <- base.restore(first) } else { _ -> None };
+            next.restore_frames(more)
+    }.

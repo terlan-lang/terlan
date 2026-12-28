@@ -1,5 +1,5 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Library.{Library, floats, lists, scalar}.
+import frontend.fixtures.Library.{Library, effects, files, floats, lists, scalar}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -242,18 +242,20 @@ pub tests_and_traps_survive_without_the_original_package(): Bool ->
 
 @test
 pub host_result_bindings_are_linked_by_value(): Bool ->
-    let head = "import std.io.File. import std.core.Result.{Err, Ok}. module app.Main. ";
-    let body = "pub main(): Bool -> case File.read_text_bounded(\"missing/file\", 0) { Err(_) -> true; Ok(_) -> false }.";
-    when {
-        Some(program) <- compile(head + body, Mode.RUN, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 500, 48, 2048)
-    } else {
-        _ -> false
-    };
-    program == copy and done.value == BoolValue(true).
+    verify(files(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.io.File. import std.core.Result.{Err, Ok}. module app.Main. ";
+        let body = "pub main(): Bool -> case File.read_text_bounded(\"missing/file\", 0) { Err(_) -> true; Ok(_) -> false }.";
+        when {
+            Ok(program) <- library.program(head + body);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute(entry.address, 500, 48, 2048)
+        } else {
+            _ -> false
+        };
+        program == copy and done.value == BoolValue(true)).
 
 @test
 pub file_records_keep_their_owners_and_budgets_across_images(): Bool ->
@@ -484,10 +486,10 @@ pub variant_methods_resolve_only_one_compatible_owner(): Bool ->
  * Test the owner's exit after image admission as well as direct execution.
  * Running the following callback would replace either exit with arithmetic.
  */
-effect_exit(body: String): Option[Trap] ->
+effect_exit(library: Library, body: String): Option[Trap] ->
     let head = "import std.core.Effect. module app.Main. never(n: Int): Int -> 1 div (n - n). ";
     when {
-        Some(program) <- compile(head + body, Mode.RUN, true);
+        Ok(program) <- library.program(head + body);
         Some(data) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(data);
         [entry] <- copy.entries;
@@ -501,29 +503,35 @@ effect_exit(body: String): Option[Trap] ->
 
 @test
 pub failed_effect_retains_a_structured_reason_and_stops_the_chain(): Bool ->
-    let model = "struct Cause {status: Int, message: String}. ";
-    let deny = "deny(n: Int): Effect[Int] -> Effect.fail[Cause, Int](Cause(n, \"denied\")). ";
-    let run = "pub main(): Int -> Effect.succeed(27).flat_map(deny).map(never).run().";
-    when {
-        Some(trap) <- effect_exit(model + deny + run);
-        Some(RecordValue(_, fields)) <- trap.issue.reason;
-        [IntValue(code), StringValue(message)] <- fields.fields
-    } else {
-        _ -> false
-    };
-    trap.issue.code == TrapCode.FAILED and code == 27 and message == "denied".
+    verify(effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let model = "struct Cause {status: Int, message: String}. ";
+        let deny = "deny(n: Int): Effect[Int] -> Effect.fail[Cause, Int](Cause(n, \"denied\")). ";
+        let run = "pub main(): Int -> Effect.succeed(27).flat_map(deny).map(never).run().";
+        when {
+            Some(trap) <- effect_exit(library, model + deny + run);
+            Some(RecordValue(_, fields)) <- trap.issue.reason;
+            [IntValue(code), StringValue(message)] <- fields.fields
+        } else {
+            _ -> false
+        };
+        trap.issue.code == TrapCode.FAILED and code == 27 and message == "denied").
 
 @test
 pub cancellation_skips_the_remaining_callbacks(): Bool ->
-    case effect_exit("pub main(): Int -> Effect.cancelled[Int]().map(never).run().") {
-        Some(trap) -> trap.issue.code == TrapCode.CANCELLED and trap.issue.reason == None;
-        None -> false
-    }.
+    verify(effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        case effect_exit(library, "pub main(): Int -> Effect.cancelled[Int]().map(never).run().") {
+            Some(trap) -> trap.issue.code == TrapCode.CANCELLED and trap.issue.reason == None;
+            None -> false
+        }).
 
 @test
 pub an_exit_reason_cannot_smuggle_a_nested_callback(): Bool ->
-    let run = "pub main(): Int -> Effect.fail[{Int, (Int) -> Int}, Int]({9, never}).run().";
-    case effect_exit(run) {
-        Some(trap) -> trap.issue.code == TrapCode.FAILURE_VALUE and trap.issue.reason == None;
-        None -> false
-    }.
+    verify(effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let run = "pub main(): Int -> Effect.fail[{Int, (Int) -> Int}, Int]({9, never}).run().";
+        case effect_exit(library, run) {
+            Some(trap) -> trap.issue.code == TrapCode.FAILURE_VALUE and trap.issue.reason == None;
+            None -> false
+        }).

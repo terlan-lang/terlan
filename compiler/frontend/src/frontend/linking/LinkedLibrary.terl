@@ -1,7 +1,10 @@
+import frontend.linking.Declarations.{Layout}.
 import frontend.linking.Imports.{Dependencies}.
 import frontend.linking.Scopes.{Scope}.
 import frontend.typing.Calls.{Table}.
-import std.collections.List.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Unit.
 
 /**
  * Only independent library modules may survive an application boundary.
@@ -15,4 +18,22 @@ pub struct LinkedLibrary {
     outgoing: List[Dependencies] = [],
     scopes: List[Scope] = [],
     calls: List[Table] = [],
+    layouts: Map[{Int, Int}, Layout] = Map[{Int, Int}, Layout](),
 }.
+
+/**
+ * The caller may define layouts of its own. Copy only library entries,
+ * whose field origins and type applications still have the same slots.
+ */
+pub (library: LinkedLibrary) with_layouts(entries: Iterator[{{Int, Int}, Layout}]): LinkedLibrary ->
+    case entries.next() {
+        None -> library;
+        Some({value: {{module_id, record}, layout}, next}) ->
+            let selected = library.layouts;
+            let _slot = if {
+                module_id >= library.start -> selected.put({module_id, record}, layout);
+                _ -> Unit
+            };
+            let updated = library {layouts: selected};
+            updated.with_layouts(next)
+    }.

@@ -1,7 +1,6 @@
 import frontend.diagnostics.Diagnostics.
 import frontend.linking.Modules.{Source}.
-import frontend.linking.PackageTest.
-import frontend.linking.SourceSession.
+import frontend.linking.{PackageTest, SourceSession}.
 import frontend.lowering.CompilerSession.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
@@ -11,17 +10,13 @@ import std.core.Result.{Err, Ok}.
 import std.io.{Console, File}.
 import std.system.Arguments.
 import std.vm.{Bytes, Execution}.
-import vm.executable.EntryPoint.
-import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.executable.{EntryPoint, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Launch.
 import vm.runtime.Prepared.{Prepared, prepare}.
-import vm.runtime.Runner.
 import vm.runtime.RuntimeValue.{BytesValue}.
-import vm.runtime.StageCost.
 import vm.runtime.TestSetup.{Group, start}.
+import vm.runtime.{Launch, Runner, StageCost}.
 
 /**
  * Each worker starts two isolated machines, one from live compiler code
@@ -395,7 +390,8 @@ prepare_cases(program: Program, files: Int, names: List[String]): Bool ->
     let valid = charges(setup.groups, 1, files);
     case setup.result {
         Err(trap) -> (Console.eprintln(trap.issue.message()); false);
-        Ok(ready) -> valid and package_cases(program.entries, ready, names)
+        Ok(saved) -> when { Some(ready) <- saved.open() } else { _ -> false };
+            valid and package_cases(program.entries, ready, names)
     }.
 
 replay_twice(program: Program, files: Int, name: String): Bool ->

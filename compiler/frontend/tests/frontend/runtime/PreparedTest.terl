@@ -130,6 +130,16 @@ pub worker_response_keeps_stage_costs_and_the_exact_callback(): Bool ->
         Ok(first) <- initial.advance(launch);
         Ok(next) <- first.advance(launch);
         {_, expected} <- next.binding();
+        true <- case initial.isolate(2) {
+            None -> not Execution.supports_isolation();
+            Some({worker, [left, right], bytes}) ->
+                when { Ok(done) <- worker.run(Launch([])) } else { _ -> false };
+                Execution.supports_isolation() and bytes > 0 and done.passed_test()
+                    and worker.binding() == next.binding() and left.steps == first.steps and right.steps == next.steps
+                    and left.inspected == first.inspected and right.inspected == next.inspected
+                    and left.allocated_bytes == first.allocated_bytes and right.allocated_bytes == next.allocated_bytes;
+            _ -> false
+        };
         Some(base) <- Capture.snapshot([]);
         data <- PreparationWorker.run(initial, 2, Writer(), base);
         Some({copy, [a, b], _}) <- PreparationWorker.response(Reader(data), 2, [], base);
@@ -177,8 +187,8 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         Some({Some(tag), rest}) <- flag.address();
         true <- c.ready_tag() == Some(tag);
         Some({worker, [one, two, three], _}) <- PreparationWorker.response(rest, 3, [], base);
-        None <- first.checkpoint_group(0, Launch([], coverage = true), 1, 1);
-        None <- first.checkpoint_group(129, Launch([], coverage = true), 1, 1)
+        None <- first.store(false).checkpoint_group(0, Launch([], coverage = true), 1, 1);
+        None <- first.store(false).checkpoint_group(129, Launch([], coverage = true), 1, 1)
     } else { _ -> false };
     done.passed_test() and worker == expected and bare.issue.code == TrapCode.CAPTURE
         and wrong.issue.code == TrapCode.CAPTURE and one.steps == a.steps and two.steps == b.steps
@@ -213,13 +223,15 @@ pub numbered_preparation_crosses_only_an_isolating_host(): Bool ->
         [entry] <- program.entries;
         first <- Prepared(program.functions, entry.address)
     } else { _ -> false };
-    let partial = first.checkpoint_group(1, Launch([], coverage = true), 1, 1000);
+    let partial = first.store(false).checkpoint_group(1, Launch([], coverage = true), 1, 1000);
     when { true <- Execution.supports_isolation() } else { _ -> partial == None };
     when {
         Some({next, false, [a], _}) <- partial;
-        Some({worker, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
+        Some({packed, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
+        Some(worker) <- packed.open();
         Ok(done) <- worker.run(Launch([]));
-        Some({whole, true, [left, right], _}) <- first.checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
+        Some({combined, true, [left, right], _}) <- first.store(false).checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
+        Some(whole) <- combined.open();
         Ok(other) <- whole.run(Launch([]))
     } else { _ -> false };
     done.passed_test() and other == done and left == a and right == b and a.inspected == 1 and b.inspected == 1
@@ -277,7 +289,8 @@ pub setup_receipts_survive_a_failed_handoff_and_reject_grants(): Bool ->
         Err(_) <- rejected.result;
         valid <- TestSetup.start(first, launch, 1, 1);
         [a, b] <- valid.groups;
-        Ok(ready) <- valid.result;
+        Ok(stored) <- valid.result;
+        Some(ready) <- stored.open();
         failure <- TestSetup.start(Prepared(other.functions, broken.address), launch, 1, 1);
         [receipt] <- failure.groups;
         Err(problem) <- failure.result;
@@ -311,7 +324,8 @@ mixed_setup(program: Program, address: {Int, Int}, copyable: Bool): Bool ->
         setup <- TestSetup.start(entry, launch, 100000, 10000);
         [group] <- setup.groups;
         [cost] <- group.stages;
-        Ok(ready) <- setup.result;
+        Ok(stored) <- setup.result;
+        Some(ready) <- stored.open();
         Ok(checked) <- ready.run(launch)
     } else { _ -> false };
     original.passed_test() and checked.value == original.value and cost.inspected > 0

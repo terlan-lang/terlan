@@ -39,7 +39,8 @@ run_native_suite() {
     # Repeat the same assertions without a prepared standard library.
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
-    for name in scalar text map project list float bytes; do
+    for name in scalar text map project list float bytes results booleans options units directories files \
+        bit_strings generators ranges objects file_bytes effects task_mail mailboxes assertions; do
         grep -qx "cold_library=$name" "$work/cold"
     done
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/cold" | sort | cmp - "$work/expected"

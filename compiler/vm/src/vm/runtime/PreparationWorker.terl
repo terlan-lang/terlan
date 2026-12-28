@@ -86,16 +86,20 @@ pub run(entry: Prepared, count: Int, output: Writer, base: Base): Bytes ->
         }
     }.
 
-pub response(input: Reader, count: Int, stages: List[StageCost], base: Base): Option[{Closure, List[StageCost], Base}] ->
+pub receipts(input: Reader, count: Int, stages: List[StageCost]): Option[{List[StageCost], Reader}] ->
     if {
         count < 0 -> None;
-        count == 0 -> case base.restore(input) {
-            Some({callback, index}) -> Some({callback, stages, index});
-            None -> None
-        };
+        count == 0 -> Some({stages, input});
         _ -> when { Some({cost, next}) <- StageCost.read(input) } else { _ -> None };
-            (stages.push(cost); response(next, count - 1, stages, base))
+            (stages.push(cost); receipts(next, count - 1, stages))
     }.
+
+pub response(input: Reader, count: Int, stages: List[StageCost], base: Base): Option[{Closure, List[StageCost], Base}] ->
+    when {
+        Some({costs, body}) <- receipts(input, count, stages);
+        Some({callback, index}) <- base.restore(body)
+    } else { _ -> None };
+    Some({callback, costs, index}).
 
 /**
  * Return an exact prefix of a numbered preparation. Keep the final

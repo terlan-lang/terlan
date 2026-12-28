@@ -75,6 +75,12 @@ pub (ready: Prepared) assertion(entry: EntryPoint): Option[Prepared] ->
     let root = Closure(entry.address, Map[Int, RuntimeValue]({slot, stage}));
     Some(Prepared {#functions: ready.#functions, #entry: root, #root: Some(body {code})}).
 
+struct Handoff {
+    address: {Int, Int},
+    cost: StageCost,
+    tag: Option[{Int, Int}],
+}.
+
 /**
  * Keep a checked initializer private to its program. Dormant snapshots
  * need no live guest graph. Only storage encoding runs in the optional
@@ -82,7 +88,9 @@ pub (ready: Prepared) assertion(entry: EntryPoint): Option[Prepared] ->
  */
 pub struct Stored {
     #entry: Prepared,
-    #data: Option[Bytes] = None,
+    #frames: List[Reader] = [],
+    #stage: Option[Handoff] = None,
+    #bytes: Int = 0,
 }.
 
 pub (entry: Prepared) store(compact: Bool): Stored ->
@@ -96,21 +104,36 @@ pub (entry: Prepared) store(compact: Bool): Stored ->
         true <- data.length() > 0
     } else { _ -> Stored {#entry: entry} };
     let empty = Closure(entry.#entry.address, Map[Int, RuntimeValue]());
-    Stored {#entry: entry {#entry: empty, #base: Some(base)}, #data: Some(data)}.
+    Stored {#entry: entry {#entry: empty, #base: Some(base)}, #frames: [Reader(data)], #bytes: data.length()}.
 
-pub (stored: Stored) packed(): Bool -> stored.#data != None.
+pub (stored: Stored) packed(): Bool -> not stored.#frames.is_empty().
 
+/**
+ * Only the consuming process expands a chain of isolated replies. The
+ * original initializer owns the code, literals and call graph. Check the
+ * entire expanded capture before granting access to the next callback.
+ */
 pub (stored: Stored) open(): Option[Prepared] ->
     let entry = stored.#entry;
-    when { Some(data) <- stored.#data } else { _ -> Some(entry) };
+    when { true <- stored.packed() } else { _ -> Some(entry) };
     when {
         Some(base) <- entry.#base;
-        Some({callback, _}) <- base.restore(Reader(data));
-        true <- callback.address == entry.#entry.address;
-        Ok(count) <- check_captures(callback, entry.inspected);
-        true <- count == entry.inspected
+        Some({callback, saved}) <- base.restore_frames(stored.#frames)
     } else { _ -> None };
-    Some(entry {#entry: callback, #base: None}).
+    case stored.#stage {
+        Some(stage) ->
+            when {
+                true <- callback.address == stage.address;
+                Some(next) <- entry.received(callback, stage.cost, saved)
+            } else { _ -> None };
+            Some(entry.handoff(next, stage.tag));
+        None ->
+            when {
+                true <- callback.address == entry.#entry.address;
+                true <- verified(callback, entry.inspected)
+            } else { _ -> None };
+            Some(entry {#entry: callback, #base: None})
+    }.
 
 pub prepare(program: Program, launch: Launch): Result[Prepared, Trap] ->
     when {
@@ -239,36 +262,60 @@ pub (entry: Prepared) isolate(stages: Int): Option[{Prepared, List[StageCost], I
     Some({next, costs, data.length()}).
 
 /**
+ * Keep at most four 1 MiB responses worth of encoded history. If the
+ * next response might exceed that bound, open this snapshot locally
+ * for one stage. A later stage can start a fresh chain.
+ */
+pub (stored: Stored) position(limit: Int): {{Int, Int}, Bool} ->
+    case stored.#stage {
+        Some(stage) -> {stage.address, stage.tag == None and stage.cost.inspected < limit and stored.#bytes <= 3145728};
+        None -> {stored.#entry.#entry.address, stored.#entry.#ready == None and stored.#entry.inspected < limit}
+    }.
+
+/**
  * The caller selects when to stop batching. These thresholds never
  * extend an entry budget or the isolated response limit. Only the first
  * launch in the group receives arguments. No grants cross the fork.
  */
-pub (entry: Prepared) checkpoint_group(ordinal: Int, launch: Launch, steps: Int, capture_limit: Int): Option[{Prepared, Bool, List[StageCost], Int}] ->
+pub (stored: Stored) checkpoint_group(ordinal: Int, launch: Launch, steps: Int, capture_limit: Int): Option[{Stored, Bool, List[StageCost], Int}] ->
     when {
         true <- ordinal > 0 and ordinal <= 128 and steps > 0 and capture_limit > 0 and launch.grants.is_empty();
-        true <- Execution.supports_isolation();
-        Some(checked) <- entry.checked_initializer();
-        Some(base) <- entry.base();
-        // Stop batching before the next full guest launch and its
-        // reply compete for the last host instructions. This is a
-        // scheduling estimate, never a new allowance or a retry.
-        reserve <- 174000000;
-        Some(data) <- Execution.isolate(() -> PreparationWorker.progress(
-            entry, ordinal, 0, steps, capture_limit, launch, Writer(), base, reserve));
+        true <- Execution.supports_isolation() and stored.#frames.length() < 128;
+        {_, true} <- stored.position(capture_limit);
+        Some(checked) <- stored.#entry.checked_initializer();
+        Some(base) <- checked.base();
+        initial <- stored {#entry: checked {#base: Some(base)}};
+        Some(data) <- Execution.isolate(() -> when {
+            Some(entry) <- initial.open();
+            Some(worker) <- entry.checked_initializer();
+            Some(roots) <- worker.base()
+        } else { _ -> Bytes.from_utf8("") };
+        // Reserve host work for the next launch and the isolated reply.
+        PreparationWorker.progress(worker, ordinal, 0, steps, capture_limit, launch, Writer(), roots, 174000000));
         Some({count, a}) <- Reader(data).number();
         Some({tag, b}) <- a.address();
         true <- count > 0 and count <= 129 - ordinal;
-        Some({next, costs}) <- checked.restore(b, count, base)
+        Some({costs, frame}) <- PreparationWorker.receipts(b, count, []);
+        Some({address, _}) <- frame.pair()
     } else { _ -> None };
-    Some({entry.handoff(next, tag), tag != None, costs, data.length()}).
+    let frames = initial.#frames;
+    let _frame = frames.push(frame);
+    let stage = Handoff(address, costs[count - 1], tag);
+    let next = initial {#frames: frames, #stage: Some(stage), #bytes: initial.#bytes + data.length()};
+    Some({next, tag != None, costs, data.length()}).
 
 (entry: Prepared) restore(input: Reader, stages: Int, base: Base): Option[{Prepared, List[StageCost]}] ->
-    let functions = entry.#functions;
     when {
         Some({callback, costs, saved}) <- PreparationWorker.response(input, stages, [], base);
+        Some(next) <- entry.received(callback, costs[stages - 1], saved)
+    } else { _ -> None };
+    Some({next, costs}).
+
+(entry: Prepared) received(callback: Closure, last: StageCost, saved: Base): Option[Prepared] ->
+    let functions = entry.#functions;
+    when {
         Some(body) <- functions.get(callback.address);
         true <- body.parameters.is_empty() and body.writeback == None;
-        last <- costs[stages - 1];
         count <- last.inspected;
         true <- verified(callback, count)
     } else {
@@ -276,7 +323,7 @@ pub (entry: Prepared) checkpoint_group(ordinal: Int, launch: Launch, steps: Int,
     };
     let next = Prepared {#functions: functions, #entry: callback, #base: Some(saved), #checked: entry.#checked, steps: last.steps, inspected: count,
         allocated_bytes: last.allocated_bytes, profile: last.profile};
-    Some({next, costs}).
+    Some(next).
 
 /**
  * A received capture must match its exact expanded charge. Check large
