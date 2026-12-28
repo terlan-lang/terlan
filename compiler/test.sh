@@ -354,20 +354,25 @@ check_package_namespaces() {
     grep -Fq '[package.conflict]' "$work/conflict"
     test ! -e "$work/conflict.bin"
 }
-check_task_rejection() {
+check_build_rejection() {
     local expected=$1 status=0
-    printf 'import std.core.Task.\nmodule demo.Negative.\n%s\n' "$2" > "$work/Negative.terl"
-    env -i "$tools/Compile" --build --std ../../std "$work/bad-task.bin" "$work/Negative.terl" \
+    printf '%s\nmodule demo.Negative.\n%s\n' "$2" "$3" > "$work/Negative.terl"
+    env -i "$tools/Compile" --build --std ../../std "$work/rejected.bin" "$work/Negative.terl" \
         > "$work/rejected" 2>&1 || status=$?
     test "$status" = 80
     grep -Fq "[$expected]" "$work/rejected"
-    test ! -e "$work/bad-task.bin"
+    test ! -e "$work/rejected.bin"
 }
 check_guest_replay() {
-    check_task_rejection lower.type 'pub main(): Task[Bool] -> Task.spawn(() -> 7).'
-    check_task_rejection lower.type 'pub main(): Task[Bool] -> Task.deferred[Bool](() -> 7).'
-    check_task_rejection lower.type 'pub main(): Task[Int] -> Task.spawn((a: Int) -> a).'
-    check_task_rejection effect.pure '@pure pub main(): Task[Int] -> Task.spawn(() -> 7).'
+    check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Bool] -> Task.spawn(() -> 7).'
+    check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Bool] -> Task.deferred[Bool](() -> 7).'
+    check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Int] -> Task.spawn((a: Int) -> a).'
+    check_build_rejection effect.pure 'import std.core.Task.' '@pure pub main(): Task[Int] -> Task.spawn(() -> 7).'
+    check_build_rejection lower.type 'import std.core.Option.{Option, Some}.' '
+type Side: Int =
+    BID = 1     // Buy side.
+    | ASK = 2.  // Sell side.
+pub main(): Option[Side] -> Some(2).'
     # The retired exception syntax must fail before any image is published.
     local suite count mode status=0
     env -i "$tools/Compile" --build-tests --std ../../std "$work/removed.bin" \
@@ -379,7 +384,7 @@ check_guest_replay() {
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
-        ../../tests/types/{KeyedPatternTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
+        ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
         env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "$suite"
         env -i "$tools/RunImage" "$work/scheduled.bin" --profile > "$work/saved" 2>&1 || { tail -30 "$work/saved"; return 1; }
@@ -388,6 +393,7 @@ check_guest_replay() {
             */tasks) count=21 ;;
             */mail) count=28 ;;
             */TaskTest.terl) count=8 ;;
+            */LocalOwnerTest.terl) count=1 ;;
             */NumberTest.terl) count=5 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;

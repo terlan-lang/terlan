@@ -21,8 +21,20 @@ type Side: Int =
 matches[T](seal: Seal[T], value: T): Bool ->
     seal.valid and seal.item == value.
 
+/**
+ * A method on an opaque owner must retain the declared payload type
+ * when its result supplies the type argument of another constructor.
+ */
+opaque type Checked[T] = T.
+
+(item: Checked[T]) unseal(): T -> item.
+
+extracted[T](item: Checked[T]): Option[T] ->
+    Some(item.unseal()).
+
 roundtrip[T](value: T): Bool ->
-    matches(Verified[T](value), value) and matches(Verified(value), value).
+    when { Some(result) <- extracted(Checked[T](value)) } else { _ -> false };
+    result == value and matches(Verified[T](value), value) and matches(Verified(value), value).
 
 @test
 pub primitive_and_literal_payloads(): Bool ->

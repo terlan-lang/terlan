@@ -1,12 +1,7 @@
 module tests.types.LocalOwnerTest.
 
 pub struct LocalOwnerTest {
-    value: Int,
-}.
-
-pub constructor LocalOwnerTest {
-    (): LocalOwnerTest ->
-        LocalOwnerTest {value: 7}
+    value: Int = 7,
 }.
 
 pub (owner: LocalOwnerTest) read(): Int ->
@@ -14,5 +9,6 @@ pub (owner: LocalOwnerTest) read(): Int ->
 
 @test
 pub execute(): Bool ->
-    let value = tests.types.LocalOwnerTest.new();
-    read(value) == 7 and value.read() == 7.
+    let value = LocalOwnerTest();
+    let explicit = LocalOwnerTest(12);
+    value.read() == 7 and explicit.read() == 12 and value.value == 7.
