@@ -362,6 +362,7 @@ check_guest_replay() {
     test ! -e "$work/removed.bin"
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
+        ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
         ../../tests/types/{KeyedPatternTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
         env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "$suite"
@@ -372,7 +373,8 @@ check_guest_replay() {
             */mail) count=28 ;;
             */TaskTest.terl) count=8 ;;
             */NumberTest.terl) count=5 ;;
-            */TupleProjectionTest.terl) count=2 ;;
+            */EnumerableTest.terl) count=14 ;;
+            */BinaryProtocolHelperTest.terl|*/TupleProjectionTest.terl) count=2 ;;
             */KeyedPatternTest.terl|*/ReceiverPositionTest.terl|*/ValuedProjectionTest.terl) count=3 ;;
         esac
         for mode in direct saved; do

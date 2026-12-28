@@ -20,8 +20,8 @@ pub resolves_and_splits_a_tcp_header(): Bool ->
                 List(tcp_header_shape()),
                 List[ProtocolShapeAlias](),
             );
-        Ok(shape) <- protocol_shape_set_resolve(set, "tcp_header");
-        Ok({header, body}) <- decode_fixed_header(shape, payload)
+        Ok(shape) <- set.protocol_shape_set_resolve("tcp_header");
+        Ok({header, body}) <- shape.decode_fixed_header(payload)
     } else {
         _ -> false
     };
@@ -39,15 +39,15 @@ pub roundtrips_an_aliased_compact_frame(): Bool ->
     let aliases = List(ProtocolShapeAlias("current", "compact_frame"));
     when {
         Ok(set) <- protocol_shape_set("frames", List(compact_frame_shape()), aliases);
-        Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", decoded);
-        Ok(roundtrip) <- protocol_shape_set_decode(set, "current", encoded);
+        Ok(encoded) <- set.protocol_shape_set_encode_exact("current", decoded);
+        Ok(roundtrip) <- set.protocol_shape_set_decode("current", encoded);
         {Some(1), Some(2), Some(2)} <-
             {
-                decoded_protocol_int_value(roundtrip, "version"),
-                decoded_protocol_int_value(roundtrip, "kind"),
-                decoded_protocol_int_value(roundtrip, "length"),
+                roundtrip.decoded_protocol_int_value("version"),
+                roundtrip.decoded_protocol_int_value("kind"),
+                roundtrip.decoded_protocol_int_value("length"),
             }
     } else {
         _ -> false
     };
-    assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(roundtrip)).
+    assert_equal(Bytes.from_list([170, 187]), roundtrip.decoded_protocol_remaining_bytes()).
