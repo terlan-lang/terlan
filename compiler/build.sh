@@ -105,15 +105,39 @@ done
     env -i ./Compile --build portable Main.terl
     env -i ./RunImage portable | grep -qx 'main = 37'
 )
+pack_pair() {
+    # Normalize permissions, ownership and timestamps across build machines.
+    tar -C "$1" --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner \
+        --mode='u=rwX,go=rX' -cf - RunImage compiler.bin | gzip -n > "$2"
+}
+
+# Exercise the same archive consumer as a first-time build. The fresh
+# source tree has no installed tools, previous outputs or Git metadata.
+verify_seed() {
+    local file=$1 clean="$stage/recovery" digest tool
+    digest=$(sha256sum < "$file")
+    mkdir "$clean"
+    tar -C ../.. --exclude=_build --exclude=.terlan -cf - compiler/build.sh \
+        compiler/{frontend,vm,programs}/{src,terlan.toml} compiler/vm/scripts/RunImage.terls std |
+        tar -C "$clean" -xf -
+    (
+        cd "$clean"
+        env -i PATH="$PATH" TERLAN_SEED="$file" TERLAN_SEED_SHA256="${digest%% *}" \
+            bash compiler/build.sh
+    )
+    local rebuilt="$clean/compiler/frontend/_build/native"
+    for tool in Compile RunImage compiler.bin; do
+        cmp "$stage/third/$tool" "$rebuilt/$tool"
+    done
+    pack_pair "$rebuilt" "$clean/rebuilt.tar.gz"
+    cmp "$file" "$clean/rebuilt.tar.gz"
+    echo "Verified clean recovery of the compiler, VM, image and seed archive"
+}
+
 archive=terlan-seed-linux-x86_64.tar.gz
 if [[ ${1:-} == --seed ]]; then
-    # Normalize permissions, ownership and timestamps across build machines.
-    tar -C "$stage/third" --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner \
-        --mode='u=rwX,go=rX' -cf - RunImage compiler.bin | gzip -n > "$stage/$archive"
-    unpack_pair "$stage/$archive" "$stage/check"
-    for tool in RunImage compiler.bin; do
-        cmp "$stage/third/$tool" "$stage/check/$tool"
-    done
+    pack_pair "$stage/third" "$stage/$archive"
+    verify_seed "$stage/$archive"
 elif [[ -e "_build/$archive" ]] && { ! cmp -s "$stage/third/RunImage" _build/native/RunImage ||
         ! cmp -s "$stage/third/compiler.bin" _build/native/compiler.bin; }; then
     rm -f -- "_build/$archive"

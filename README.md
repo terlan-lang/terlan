@@ -80,18 +80,24 @@ builds the VM and compiler image from source. The rebuilt VM compiles that
 image ahead of time. Two generations must agree byte for byte, including
 a separate direct compilation of the compiler from the same sources.
 
-Run `make seed` with GNU tar and gzip to export the verified VM and portable
-compiler image. The build prints the SHA-256 digest of
-`compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz`. Keep that digest
-in a trusted location. The archive contains only `RunImage` and `compiler.bin`.
+Run `make seed` with GNU tar and gzip to export the VM and portable compiler
+image. Before exporting, the build uses the candidate archive to bootstrap
+a fresh source tree. The recovered compiler, VM, image and compressed
+archive must all match the originals byte for byte. The build prints the
+SHA-256 digest of `compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz`.
+Distribute the archive with its source revision and provide the digest
+through a trusted channel. It contains only `RunImage` and `compiler.bin`.
 
-To bootstrap another checkout, supply the archive and its SHA-256 digest
-from a trusted source. The build verifies a private copy before reading either
-tool. It also checks that the next generation reproduces the same tools.
+To bootstrap another checkout, set `trusted_digest` to the 64 hexadecimal
+digits obtained independently for that archive. The build checks a private
+copy before using either tool. To check a download manually and reproduce
+the archive, run these commands from the matching source revision.
 
 ```sh
-make test test-image TERLAN_SEED=/absolute/path/to/terlan-seed-linux-x86_64.tar.gz \
-    TERLAN_SEED_SHA256="$trusted_digest"
+archive=/absolute/path/to/terlan-seed-linux-x86_64.tar.gz
+printf '%s  %s\n' "$trusted_digest" "$archive" | sha256sum --check - &&
+    make seed test test-image TERLAN_SEED="$archive" TERLAN_SEED_SHA256="$trusted_digest" &&
+    cmp "$archive" compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz
 ```
 
 You can also set `TERLAN_SEED` to a trusted directory containing the extracted
