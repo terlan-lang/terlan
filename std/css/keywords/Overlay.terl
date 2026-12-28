@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Overlay.
 
-pub type Overlay.
+pub const Overlay = "overlay".

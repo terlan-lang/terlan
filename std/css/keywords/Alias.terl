@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Alias.
 
-pub type Alias.
+pub const Alias = "alias".

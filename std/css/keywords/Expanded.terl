@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Expanded.
 
-pub type Expanded.
+pub const Expanded = "expanded".

@@ -1,4 +1,3 @@
-import std.core.Atom.
 import std.core.Option.{None, Some}.
 import std.css.Values.
 import std.css.Values.{CurrentColor, Transparent}.
@@ -36,5 +35,5 @@ pub invalid_rgb_channels_cannot_construct_a_color(): Bool ->
 
 @test
 pub colors_include_transparent_and_current_color(): Bool ->
-    assert_equal("transparent", Atom.to_string(Transparent))
-        and assert_equal("currentColor", Atom.to_string(CurrentColor)).
+    assert_equal("transparent", Transparent.to_string())
+        and assert_equal("currentColor", CurrentColor.to_string()).

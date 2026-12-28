@@ -309,7 +309,6 @@ fn arrow_starts_expression(tokens: &[Token], arrow: usize) -> bool {
         | TokenKind::When
         | TokenKind::If
         | TokenKind::Case
-        | TokenKind::Try
         | TokenKind::LParen
         | TokenKind::LBracket
         | TokenKind::LBrace
@@ -522,7 +521,7 @@ fn inside_clause_head(tokens: &[Token], index: usize) -> bool {
         match token.kind {
             TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => depth += 1,
             TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace if depth > 0 => depth -= 1,
-            TokenKind::If | TokenKind::Case | TokenKind::Try if depth == 0 => {
+            TokenKind::If | TokenKind::Case if depth == 0 => {
                 clause_owner = true;
                 break;
             }

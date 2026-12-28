@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Smaller.
 
-pub type Smaller.
+pub const Smaller = "smaller".

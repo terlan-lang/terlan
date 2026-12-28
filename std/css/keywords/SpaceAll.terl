@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpaceAll.
 
-pub type SpaceAll = Atom["space-all"].
+pub const SpaceAll = "space-all".

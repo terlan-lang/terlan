@@ -400,7 +400,6 @@ pub invalid_group(slice: GroupSlice): ProjectedExpressionResult ->
 @pure
 pub postfix_kind(opening: String, base: ProjectedExpressionNode): String ->
     if {
-        opening == "(" and base.text == "unquote" -> "unquote";
         opening == "("
             and (base.kind == "lambda"
     or base.kind == "group"

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineFlex.
 
-pub type InlineFlex = Atom["inline-flex"].
+pub const InlineFlex = "inline-flex".

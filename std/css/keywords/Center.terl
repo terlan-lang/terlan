@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Center.
 
-pub type Center.
+pub const Center = "center".

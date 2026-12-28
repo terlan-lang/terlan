@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Last.
 
-pub type Last.
+pub const Last = "last".

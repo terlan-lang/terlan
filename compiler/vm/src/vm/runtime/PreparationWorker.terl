@@ -1,0 +1,126 @@
+import std.collections.{Iterator, List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.
+import std.vm.{Bytes, Execution}.
+import vm.executable.FunctionTable.
+import vm.executable.Instruction.{Instruction, literal_provider}.
+import vm.executable.Op.{Op}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.Capture.{Base}.
+import vm.runtime.Closure.
+import vm.runtime.Launch.
+import vm.runtime.Prepared.
+import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
+import vm.runtime.StageCost.
+
+/**
+ * An isolated worker receives exactly the parent's program and one
+ * checked entry. A response never supplies a replacement function table.
+ * Only the initializer runs here. It cannot observe storage identity.
+ * Its result preserves sharing for the assertion in the parent.
+ */
+module vm.runtime.PreparationWorker.
+
+literal(value: Option[RuntimeValue]): Bool ->
+    case value {
+        None -> true;
+        Some(VariantValue(_, fields)) -> literal_provider(fields.single()) != Provider.ORDINARY;
+        _ -> literal_provider(value) != Provider.ORDINARY
+    }.
+
+/**
+ * A setup starts without executable inputs. Each subsequent handoff
+ * rejects nested callbacks. Follow every direct call and closure creation
+ * in every reachable body, including both sides of branches. An indirect
+ * call can only invoke one of those closures. Reject nonliteral constants
+ * in a constructed program so they cannot introduce hidden code.
+ */
+targets(items: Iterator[{Int, Instruction}], pending: List[{Int, Int}]): Option[List[{Int, Int}]] ->
+    case items.next() {
+        None -> Some(pending);
+        Some({value: {_, item}, next}) -> case item.intrinsic {
+            Some(binding) where binding.operation == Primitive.SAME_ALLOCATION
+                or binding.operation == Primitive.FIRST_REFERENCES
+                or binding.operation == Primitive.RETAINED_SIZE -> None;
+            _ where not literal(item.constant) -> None;
+            _ -> case item.target {
+                // Constructor and record tags name types, never executable bodies.
+                Some(address) where item.op != Op.CONSTRUCT and item.op != Op.RECORD and item.op != Op.LOCAL_RECORD ->
+                    targets(next, [address | pending]);
+                _ -> targets(next, pending)
+            }
+        }
+    }.
+
+reachable(functions: FunctionTable, pending: List[{Int, Int}], seen: Set[{Int, Int}]): Bool ->
+    case pending {
+        [] -> true;
+        [address | rest] where seen.contains(address) -> reachable(functions, rest, seen);
+        [address | rest] -> when {
+            Some(body) <- functions.get(address);
+            Some(next) <- targets(body.code.iterator(), rest)
+        } else { _ -> false };
+        (seen.add(address); reachable(functions, next, seen))
+    }.
+
+pub accepts(functions: FunctionTable, address: {Int, Int}): Bool ->
+    reachable(functions, [address], Set[{Int, Int}]()).
+
+pub run(entry: Prepared, count: Int, output: Writer, base: Base): Bytes ->
+    if {
+        count < 0 -> Bytes.from_utf8("");
+        count == 0 ->
+            let {_, callback} = entry.binding();
+            case base.emit(output, callback) {
+                Some(out) -> out.finish();
+                None -> Bytes.from_utf8("")
+            };
+        _ -> case entry.advance(Launch([], profile = true)) {
+            Err(issue) -> (Console.eprintln(issue.issue.message()); Bytes.from_utf8(""));
+            Ok(next) ->
+                let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
+                run(next, count - 1, cost.write(output), base)
+        }
+    }.
+
+pub response(input: Reader, count: Int, stages: List[StageCost], base: Base): Option[{Closure, List[StageCost], Base}] ->
+    if {
+        count < 0 -> None;
+        count == 0 -> case base.restore(input) {
+            Some({callback, index}) -> Some({callback, stages, index});
+            None -> None
+        };
+        _ -> when { Some({cost, next}) <- StageCost.read(input) } else { _ -> None };
+            (stages.push(cost); response(next, count - 1, stages, base))
+    }.
+
+/**
+ * Return an exact prefix of a numbered preparation. Keep the final
+ * callback and every charge in the same response. The parent cannot
+ * observe any partial progress if a child fails.
+ */
+pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_limit: Int,
+    launch: Launch, output: Writer, base: Base, reserve: Int): Bytes ->
+    when { true <- launch.grants.is_empty() } else { _ -> Bytes.from_utf8("") };
+    case entry.checkpoint(launch, ordinal) {
+        Err(issue) -> (Console.eprintln(issue.issue.message()); Bytes.from_utf8(""));
+        Ok({next, ready}) ->
+            let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
+            let costs = cost.write(output);
+            if {
+                not ready and ordinal < 128 and next.inspected < capture_limit
+                    and cost.steps < remaining and Execution.remaining_fuel() > reserve ->
+                    progress(next, ordinal + 1, count + 1, remaining - cost.steps, capture_limit, launch {arguments: []}, costs, base, reserve);
+                _ ->
+                    let {_, callback} = next.binding();
+                    let header = Writer().number(count + 1).address(next.ready_tag());
+                    case base.emit(header.raw(costs.finish()), callback) {
+                        Some(out) -> out.finish();
+                        None -> Bytes.from_utf8("")
+                    }
+            }
+    }.

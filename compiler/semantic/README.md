@@ -124,10 +124,9 @@ paths, a branch implementation, or an applicable source repair. Rejected program
 retain diagnostic observations in the bootstrap export without successful Core.
 
 Conformance queries return checked trait definitions, shape definitions, typed
-declaration bounds and explicit positive or negative trait facts. Definition and
+declaration bounds and explicit trait implementations. Definition and
 bound records belong to the selected declaration; conformance inventories are
-explicitly scoped to the containing module. A negative fact is distinct from
-an absent implementation. Definitions retain the compiler resolver's import
+explicitly scoped to the containing module. Definitions retain the compiler resolver's import
 bindings, while implication types and variable IDs come from the same checked
 schemes used by declaration and constrained-alias checking. Nested required
 fields stay structured; the model does not need to parse type display strings.

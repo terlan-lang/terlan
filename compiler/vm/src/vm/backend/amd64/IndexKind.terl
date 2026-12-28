@@ -1,0 +1,12 @@
+module vm.backend.amd64.IndexKind.
+
+/**
+ * Share a list backing store without exposing a list as a collection
+ * or confusing a map with a set of pairs.
+ */
+pub type IndexKind: Int =
+    MAP = 9    // Insertion-ordered key-value tuples.
+    | SET = 10. // Distinct values in first insertion order.
+
+pub (kind: IndexKind) code(): Int ->
+    case kind { IndexKind.MAP -> 9; IndexKind.SET -> 10 }.

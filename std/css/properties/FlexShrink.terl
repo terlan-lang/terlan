@@ -37,6 +37,6 @@ pub struct Property {
  */
 pub number(value: Float): Option[Checked] ->
     case value >= 0 {
-        true -> Some(Checked(serialize("flex-shrink", std.core.Float.to_string(value))));
+        true -> Some(Checked(serialize("flex-shrink", Float.to_string(value))));
         false -> Absent
     }.

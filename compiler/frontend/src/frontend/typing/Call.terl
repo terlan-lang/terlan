@@ -1,0 +1,27 @@
+import frontend.typing.CallTargets.{Decision}.
+import frontend.typing.ExplicitArguments.
+import frontend.typing.FieldDefault.
+import frontend.typing.FieldWitness.
+import frontend.typing.Substitutions.{Instantiation}.
+import frontend.typing.Witness.
+import std.collections.List.
+import std.core.Option.{None, Option}.
+
+/**
+ * Keep the selected declaration and its type arguments available to
+ * branch inference and lowering without resolving the call again.
+ */
+module frontend.typing.Call.
+
+pub struct Call {
+    callee: Int,
+    arguments: List[Int],
+    decision: Decision,
+    instance: Option[Instantiation],
+    explicit: Option[ExplicitArguments] = None,
+    receiver: Option[Int] = None,
+    open_receiver: Bool = false,
+    defaults: List[FieldDefault] = [],
+    witnesses: List[Witness] = [],
+    readers: List[FieldWitness] = [],
+}.

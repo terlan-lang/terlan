@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Use only the selected seed or the last verified VM and compiler image.
+# All stages use the same relative source paths for reproducible bytes.
+set -euo pipefail
+seed=${TERLAN_SEED:-}
+digest=${TERLAN_SEED_SHA256:-}
+if [[ -n "$seed" ]]; then
+    [[ -d "$seed" || -f "$seed" ]] || { echo "Invalid TERLAN_SEED" >&2; exit 2; }
+    seed=$(realpath -- "$seed")
+fi
+cd compiler/frontend
+mkdir -p _build/native
+exec 9> _build/toolchain.lock
+flock 9
+stage=$(mktemp -d "$PWD/_build/build.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
+# Stream members to fixed paths. The archive cannot choose paths or modes.
+unpack_pair() {
+    local file=$1 dir=$2 name
+    mkdir "$dir"
+    if ! tar -tzf "$file" | cmp -s <(printf '%s\n' RunImage compiler.bin) -; then
+        echo "Expected exactly RunImage and compiler.bin in the seed archive." >&2
+        exit 2
+    fi
+    for name in RunImage compiler.bin; do
+        tar -xOzf "$file" -- "$name" > "$dir/$name"
+        test -s "$dir/$name"
+    done
+    chmod 700 "$dir/RunImage"
+}
+
+# Verify the same private snapshot we will read.
+if [[ -f "$seed" && "$seed" == *.tar.gz ]]; then
+    if [[ ! "$digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+        echo "Set TERLAN_SEED_SHA256 to the trusted digest of the seed archive." >&2
+        exit 2
+    fi
+    cp -- "$seed" "$stage/seed.tar.gz"
+    (
+        cd "$stage"
+        printf '%s  seed.tar.gz\n' "$digest" | sha256sum --check --status || {
+            echo "Seed archive SHA-256 mismatch." >&2
+            exit 2
+        }
+        unpack_pair seed.tar.gz pair
+    )
+    seed="$stage/pair"
+elif [[ -n "$digest" ]]; then
+    echo "TERLAN_SEED_SHA256 requires a .tar.gz seed archive." >&2
+    exit 2
+elif [[ -f "$seed" && ! -x "$seed" ]]; then
+    echo "Expected a native compiler executable or .tar.gz seed archive." >&2
+    exit 2
+fi
+
+if [[ -z "$seed" || -d "$seed" ]]; then
+    pair=${seed:-_build/native}
+    if [[ ! -f "$pair/RunImage" || ! -x "$pair/RunImage" || ! -f "$pair/compiler.bin" ]]; then
+        echo "Expected a trusted RunImage and compiler.bin in $pair or a native TERLAN_SEED executable." >&2
+        exit 2
+    fi
+    seed="$stage/seed"
+    env -i "$pair/RunImage" --emit-host "$pair/compiler.bin" "$seed"
+fi
+
+compile() {
+    env -i "$1" --build --target linux-x86_64-host --std ../../std "$2" ../programs
+}
+build_stage() {
+    mkdir "$2"
+    env -i "$1" --build --target linux-x86_64-host --std ../../std \
+        "$2/RunImage" ../vm/src ../vm/scripts/RunImage.terls
+    env -i "$1" --build --std ../../std "$2/compiler.bin" ../programs
+    env -i "$2/RunImage" --emit-host "$2/compiler.bin" "$2/Compile"
+}
+
+# The transition compiler reads the new source with the old toolchain.
+# After that, each generation loads its own image with its own rebuilt VM.
+compile "$seed" "$stage/transition"
+build_stage "$stage/transition" "$stage/second"
+build_stage "$stage/second/Compile" "$stage/third"
+compile "$stage/third/Compile" "$stage/direct"
+cmp "$stage/direct" "$stage/third/Compile"
+for tool in Compile RunImage compiler.bin; do
+    cmp "$stage/second/$tool" "$stage/third/$tool"
+done
+for tool in Compile RunImage; do
+    readelf -lW "$stage/third/$tool" > "$stage/segments"
+    readelf -dW "$stage/third/$tool" > "$stage/dynamic"
+    if grep -Eq 'INTERP|RWE' "$stage/segments" || grep -q NEEDED "$stage/dynamic"; then
+        echo "Unexpected interpreter, dependency or writable code in $tool" >&2
+        exit 1
+    fi
+done
+(
+    cd "$stage/third"
+    sha256sum Compile RunImage compiler.bin
+    printf 'module smoke.Main. pub main(): Int -> 37.\n' > Main.terl
+    env -i ./Compile --build --target linux-x86_64 direct Main.terl
+    env -i ./RunImage compiler.bin --allow-create nested --allow-metadata nested -- \
+        --build --target linux-x86_64 nested Main.terl
+    cmp direct nested
+    env -i ./direct | grep -qx 37
+    env -i ./Compile --build portable Main.terl
+    env -i ./RunImage portable | grep -qx 'main = 37'
+)
+archive=terlan-seed-linux-x86_64.tar.gz
+if [[ ${1:-} == --seed ]]; then
+    # Normalize permissions, ownership and timestamps across build machines.
+    tar -C "$stage/third" --format=ustar --mtime=@0 --owner=0 --group=0 --numeric-owner \
+        --mode='u=rwX,go=rX' -cf - RunImage compiler.bin | gzip -n > "$stage/$archive"
+    unpack_pair "$stage/$archive" "$stage/check"
+    for tool in RunImage compiler.bin; do
+        cmp "$stage/third/$tool" "$stage/check/$tool"
+    done
+elif [[ -e "_build/$archive" ]] && { ! cmp -s "$stage/third/RunImage" _build/native/RunImage ||
+        ! cmp -s "$stage/third/compiler.bin" _build/native/compiler.bin; }; then
+    rm -f -- "_build/$archive"
+fi
+for tool in RunImage compiler.bin Compile; do
+    mv -fT "$stage/third/$tool" "_build/native/$tool"
+done
+if [[ ${1:-} == --seed ]]; then
+    mv -fT "$stage/$archive" "_build/$archive"
+    (cd _build && sha256sum "$archive")
+fi

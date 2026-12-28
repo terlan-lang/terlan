@@ -34,7 +34,7 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
   const types=new Set(),coreTypes=new Set(),helpers=new Set(),payloads=[];
   if(!keywordModule)for(const [keyword,n] of names){
     if(docs?.values[keyword])declarations.push(comment(docs.values[keyword]+(docs.valueSources?.[keyword]?`\n\nAuthor guide: ${docs.valueSources[keyword]}`:'')));
-    declarations.push(`pub type ${n} = Atom[${JSON.stringify(keyword)}].`);
+    declarations.push(`pub const ${n} = ${JSON.stringify(keyword)}.`);
   } else for(const [keyword,local] of names){
     if(shareNone && keyword==='none')continue;
     const canonical=canonicalKeyword(keyword);
@@ -77,11 +77,9 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
   const choices=(values,checkedType)=>unique([...keywordTypes(values),...values.filter(a=>a.kind==='primitive'&&!bounded(a)).flatMap(atom=>sharedType(atom).split(' | ')),...(checkedType?[checkedType]:[])]);
   const physical = (type, checkedPart) => type.split(' | ').map(name => {
     const keyword = [...names].find(([,local])=>local===name)?.[0];
-    if (keyword) return `Atom[${JSON.stringify(keyword)}]`;
+    if (keyword) return name;
     if (name.startsWith('Checked')) return 'SerializedValue';
     if (['Length','Percentage','Color','Angle','Time','SerializedValue'].includes(name)) return checkedPart ? name : 'std.css.Values.'+name;
-    if (name==='Transparent') return 'Atom["transparent"]';
-    if (name==='CurrentColor') return 'Atom["currentColor"]';
     return name;
   }).join(' | ');
   // Whole values use one checked payload only when a range or composition needs it.
@@ -95,14 +93,14 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
     const component=choices(repeated.atoms,hasCheck?'CheckedComponent':null).join(' | ');
     declarations.push(`pub type Component = ${component}.`);
     if (hasCheck) functions.push(`component_value(value: Component): ${physical(component, hasCheck)} ->\n    value.`);
-    payloads.push(`{Atom["css_parts"], List[${physical(component, hasCheck)}]}`);
+    payloads.push(`{CssParts, List[${physical(component, hasCheck)}]}`);
     const parameters=['first','second','third','fourth'],arities=['single','pair','triple','quad'];
     for(let count=repeated.min;count<=repeated.max;count++){
       const selected=parameters.slice(0,count);
       const fourSides=['margin','padding','inset','border-color','border-width','border-style','scroll-margin','scroll-padding'].includes(property.name);
       const meaning=fourSides?['Applies to all four sides.','First sets top/bottom; second sets left/right.','First sets top; second sets left/right; third sets bottom.','Sets top, right, bottom, and left in that order.'][count-1]:`Supplies ${count} components in grammar order.`;
       const [receiver,...arguments_]=selected;
-      functions.push(`${comment(meaning)}\npub (${receiver}: Component) ${arities[count-1]}(${arguments_.map(p=>`${p}: Component`).join(', ')}): Checked ->\n    Checked({Atom["css_parts"], [${selected.map(name=>hasCheck?'component_value('+name+')':name).join(', ')}]}).`);
+      functions.push(`${comment(meaning)}\npub (${receiver}: Component) ${arities[count-1]}(${arguments_.map(p=>`${p}: Component`).join(', ')}): Checked ->\n    Checked({CssParts, [${selected.map(name=>hasCheck?'component_value('+name+')':name).join(', ')}]}).`);
     }
   }
   if(grouped){
@@ -116,9 +114,10 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
       if (hasCheck) functions.push(`${parameter}_value(value: ${part}): ${physical(allowed, hasCheck)} ->\n    value.`);
       tupleValues.push(hasCheck?`${parameter}_value(${parameter})`:parameter);
     }
-    payloads.push(`{Atom["css_parts"], {${tupleTypes.join(', ')}}}`);
-    functions.push(`${comment(`Combines ${grouped.groups.map(g=>g.name).join(', ')} for ${property.name}. Each parameter accepts its own keyword or typed unit choices directly.`)}\npub (${parameters[0]}) compose(${parameters.slice(1).join(', ')}): Checked ->\n    Checked({Atom["css_parts"], {${tupleValues.join(', ')}}}).`);
+    payloads.push(`{CssParts, {${tupleTypes.join(', ')}}}`);
+    functions.push(`${comment(`Combines ${grouped.groups.map(g=>g.name).join(', ')} for ${property.name}. Each parameter accepts its own keyword or typed unit choices directly.`)}\npub (${parameters[0]}) compose(${parameters.slice(1).join(', ')}): Checked ->\n    Checked({CssParts, {${tupleValues.join(', ')}}}).`);
   }
+  if(repeated || grouped) types.add("CssParts");
   if(payloads.length)declarations.push(`pub opaque type Checked = ${unique(payloads).join(' | ')}.`);
   const fieldChoices=unique([...choices(atoms,null),...globals,...(payloads.length?['Checked']:[])]);
   for(const name of globals)types.add(name);

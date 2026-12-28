@@ -1,6 +1,5 @@
 import std.core.Object.
-import std.test.Gen.{elements, for_all, object_of}.
-import std.test.Test.{each}.
+import std.test.Gen.{elements}.
 
 /**
  * Property-based Object invariants.
@@ -22,8 +21,7 @@ module std.core.ObjectPropertyTest.
  */
 @test
 pub generated_objects_report_empty_or_member_state(): Bool ->
-    for_all(
-        object_of(elements(["status"]), elements([1, 2])),
+    elements(["status"]).object_of(elements([1, 2])).for_all(
         (object) ->
             if {
                 object.is_empty() -> object.size() == 0 and object.contains_key("status") == false;
@@ -41,8 +39,7 @@ pub generated_objects_report_empty_or_member_state(): Bool ->
  */
 @test
 pub generated_object_keys_are_present_after_put(): Bool ->
-    for_all(
-        elements(["status", "mode"]),
+    elements(["status", "mode"]).for_all(
         (key) ->
             let object = Object({"seed", 0});
             object.remove("seed");
@@ -60,7 +57,6 @@ pub generated_object_keys_are_present_after_put(): Bool ->
  */
 @test
 pub generated_objects_clear_to_empty(): Bool ->
-    for_all(
-        object_of(elements(["status", "mode"]), elements([1])),
+    elements(["status", "mode"]).object_of(elements([1])).for_all(
         (object) -> (object.clear(); object.is_empty() and object.size() == 0),
     ).

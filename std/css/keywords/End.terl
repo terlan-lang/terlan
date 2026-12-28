@@ -3,4 +3,4 @@
  */
 module std.css.keywords.End.
 
-pub type End.
+pub const End = "end".

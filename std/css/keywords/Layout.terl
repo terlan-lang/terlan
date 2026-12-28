@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Layout.
 
-pub type Layout.
+pub const Layout = "layout".

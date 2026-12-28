@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Repeat, Round, Space, Stretch}.
 
 /**
@@ -34,7 +34,7 @@ module std.css.properties.MaskBorderRepeat.
 
 pub type Component = Stretch | Repeat | Round | Space.
 
-pub opaque type Checked = {Atom["css_parts"], List[Atom["stretch"] | Atom["repeat"] | Atom["round"] | Atom["space"]]}.
+pub opaque type Checked = {CssParts, List[Stretch | Repeat | Round | Space]}.
 
 pub struct Property {
     mask_border_repeat: Stretch | Repeat | Round | Space | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -44,10 +44,10 @@ pub struct Property {
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).

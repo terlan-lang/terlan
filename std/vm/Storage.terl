@@ -1,0 +1,11 @@
+/**
+ * Inspect ownership without exposing a managed address or a durable ID.
+ */
+module std.vm.Storage.
+
+/**
+ * True only for two references to the same managed allocation. Inline
+ * scalars have no storage identity. This comparison never visits children.
+ */
+@compiler.intrinsic
+pub same_allocation[T](left: T, right: T): Bool.

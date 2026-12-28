@@ -1,0 +1,69 @@
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.SourceSession.{LibraryBuild, LibraryChecks, LibraryScan, SourceSession}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Execution.
+
+/**
+ * A resumable library build for callers that must return a checked
+ * snapshot between launches. Each boundary reserves room to inspect
+ * the state it returns. A scanned file is never read a second time.
+ */
+module frontend.linking.LibraryPreparation.
+
+pub type Scan(state: LibraryScan).
+pub type Parse(state: LibraryScan).
+pub type Resolve(state: LibraryBuild).
+pub type Check(state: LibraryChecks).
+pub type Complete(session: SourceSession).
+pub type LibraryPreparation = Scan | Parse | Resolve | Check | Complete.
+
+check(state: LibraryChecks): Result[LibraryPreparation, Failure] ->
+    if {
+        state.complete() -> case state.finish() {
+            Ok(session) -> Ok(Complete(session));
+            Err(issue) -> Err(issue)
+        };
+        Execution.remaining_fuel() < 630000 -> Ok(Check(state));
+        _ -> case state.advance(1) {
+            Ok(next) -> check(next);
+            Err(issue) -> Err(issue)
+        }
+    }.
+
+resolve(state: LibraryBuild): Result[LibraryPreparation, Failure] ->
+    if {
+        Execution.remaining_fuel() < 660000 -> Ok(Resolve(state));
+        state.resolved() -> case state.start_checks() {
+            Ok(next) -> check(next);
+            Err(issue) -> Err(issue)
+        };
+        _ -> case state.advance(128) {
+            Ok(next) -> resolve(next);
+            Err(issue) -> Err(issue)
+        }
+    }.
+
+parse(file: LibraryScan): Result[LibraryPreparation, Failure] ->
+    case file.advance(1) {
+        Ok(next) -> Ok(Scan(next));
+        Err(issue) -> Err(issue)
+    }.
+
+pub (current: LibraryPreparation) advance(): Result[LibraryPreparation, Failure] ->
+    case current {
+        Scan(state) where state.discovered() -> case state.start_link() {
+            Ok(next) -> resolve(next);
+            Err(issue) -> Err(issue)
+        };
+        Scan(state) -> case state.scan_next() {
+            Err(issue) -> Err(issue);
+            Ok(file) -> if {
+                Execution.remaining_fuel() > 790000 -> parse(file);
+                _ -> Ok(Parse(file))
+            }
+        };
+        Parse(file) -> parse(file);
+        Resolve(state) -> resolve(state);
+        Check(state) -> check(state);
+        Complete(_) -> Ok(current)
+    }.

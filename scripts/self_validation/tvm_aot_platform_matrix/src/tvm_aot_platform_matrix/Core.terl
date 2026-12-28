@@ -8,7 +8,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
 import std.io.File.{exists, read_text, write_text}.
 import std.regex.Regex.
-import std.system.Process.Output.
+import std.system.Process.{Output}.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
 import tvm_aot_platform_matrix.ReleasePackage.{package as package_release}.
@@ -1102,17 +1102,6 @@ pub native_setup_text_valid(action: String): Bool ->
                 "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
                 "packages+=(libpq-dev)",
                 "if (\"\${{ inputs.native-providers }}\" -ne \"true\")",
-                "name: Install pinned Lean toolchain",
-                "if: inputs.lean == 'true'",
-                "GH_TOKEN: \${{ github.token }}",
-                "packages+=(elan zstd)",
-                "leanprover/lean4:v4.31.0",
-                "repos/leanprover/lean4/releases/tags/$lean_tag",
-                "07a633cc8d9151cbc08825ea4cdda50d4b02a2c9cb852c0131b13046f49cad7f",
-                "b1bf1d3c586b76cf4a86212a595d8b9edd99f438a41cce85d5780fa9347c811b",
-                "lean_download_attempts=4",
-                "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
-                "elan run \"$lean_toolchain\" lean --version",
                 "choco install make --yes --no-progress",
                 "GITHUB_TOKEN: \${{ github.token }}",
                 "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",

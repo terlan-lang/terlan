@@ -213,14 +213,14 @@ binary_end(source: String, index: Int, quote_byte: Int, escaped: Bool): Int ->
 @pure
 is_canonical_keyword(text: String): Bool ->
     String.contains(
-        "|module|pub|const|macro|constructor|export|import|type|nominal|opaque|trait|impl|implements|includes|for|template|where|extends|struct|case|of|end|try|catch|after|fun|let|if|when|with|and|in|or|div|rem|",
+        "|module|pub|const|constructor|export|import|type|nominal|opaque|trait|impl|implements|includes|for|template|where|extends|struct|case|of|end|try|catch|after|fun|let|if|when|with|and|in|or|div|rem|",
         String.concat(["|", text, "|"]),
     ).
 
 @pure
 is_contextual_keyword(text: String): Bool ->
     String.contains(
-        "|annotation|applies_to|as|Bool|config|css|default|else|exists|false|file|Float|from|function|html|Int|machine|markdown|method|mut|Name|not|opaque_type|quote|repeatable|required|shape|static|String|target|true|Type|unquote|",
+        "|annotation|applies_to|as|Bool|config|css|default|else|exists|false|file|Float|from|function|html|Int|machine|markdown|method|mut|Name|not|opaque_type|repeatable|required|shape|static|String|target|true|Type|",
         String.concat(["|", text, "|"]),
     ).
 
@@ -398,7 +398,6 @@ is_punctuation(byte: Int): Bool ->
         or byte == 46
         or byte == 58
         or byte == 59
-        or byte == 63
         or byte == 36
         or byte == 64.
 
@@ -621,7 +620,7 @@ typed_sql(tokens: List[CanonicalToken]): Bool ->
     }.
 
 @pure
-raw_macro(tokens: List[CanonicalToken], opening: Int): Bool ->
+raw_block(tokens: List[CanonicalToken], opening: Int): Bool ->
     case significant(tokens) {
         [head | _] ->
             head.text == "html"
@@ -647,7 +646,7 @@ scan_all(source: String, scan: Scan, raw_depth: Int): Scan ->
         _ -> let current = source.utf8_byte_at(scan.index);
         if {
             current == 123 and raw_depth == 0 and typed_sql(scan.tokens) -> scan_all(source, scan_sql(source, scan), 0);
-            current == 123 and (raw_depth > 0 or raw_macro(scan.tokens, scan.index)) -> scan_all(source, scan_one(source, scan), raw_depth + 1);
+            current == 123 and (raw_depth > 0 or raw_block(scan.tokens, scan.index)) -> scan_all(source, scan_one(source, scan), raw_depth + 1);
             current == 125 and raw_depth > 0 -> scan_all(source, scan_one(source, scan), raw_depth - 1);
             _ -> scan_all(source, scan_one(source, scan), raw_depth)
         }

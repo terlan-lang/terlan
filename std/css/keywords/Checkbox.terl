@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Checkbox.
 
-pub type Checkbox.
+pub const Checkbox = "checkbox".

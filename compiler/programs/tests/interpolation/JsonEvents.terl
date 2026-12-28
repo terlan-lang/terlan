@@ -1,0 +1,45 @@
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+module interpolation.JsonEvents.
+
+@test
+pub aliases_observe_updates_but_children_remain_snapshots(): Bool ->
+    let a = Json.array();
+    let alias = a;
+    let _push = alias.push(Json.int(3));
+    let before = Json.array().push(a);
+    let _extend = a.extend(a);
+    let _set = a.set(1, Json.null());
+    alias.stringify() == Ok("[3,null]") and before.to_string() == "[[3]]".
+
+@test
+pub scalar_arguments_keep_their_types(): Bool ->
+    let a = Json.array().push(false).push(-7).push("λ").push(1.5);
+    a.to_string() == "[false,-7,\"λ\",1.5]".
+
+@test
+pub appending_self_captures_the_previous_array(): Bool ->
+    let a = Json.array();
+    let _first = a.push(a);
+    let _second = a.push(a);
+    a.to_string() == "[[],[[]]]".
+
+@test
+pub escaping_preserves_utf8_and_quotes(): Bool -> Json.string("λ\"\n\\").stringify() == Ok("\"λ\\\"\\n\\\\\"").
+
+@test
+pub finite_number_results_preserve_the_linked_success_tag(): Bool -> case Json.float(1.5) { Ok(x) -> x.to_string() == "1.5"; _ -> false }.
+
+@test
+pub replacing_with_self_keeps_the_prefix_suffix_and_old_receiver(): Bool ->
+    let a = Json.array().push(Json.bool(true)).push(2).push(3).push(Json.null());
+    let saved = Json.array().push(a);
+    let same = a.set(2, a);
+    same == a and same.to_string() == "[true,2,[true,2,3,null],null]"
+        and saved.to_string() == "[[true,2,3,null]]".
+
+@test
+pub control_characters_have_json_escape_sequences(): Bool ->
+    let text = Json.string("\u0000\u0008\t\n\u000c\r\u001f");
+    text.to_string() == "\"\\u0000\\b\\t\\n\\f\\r\\u001f\"".

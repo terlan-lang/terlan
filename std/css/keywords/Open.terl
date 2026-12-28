@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Open.
 
-pub type Open.
+pub const Open = "open".

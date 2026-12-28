@@ -8,38 +8,32 @@ module std.core.Result.
 /**
  * Ok represents a successful result value.
  *
- * `Ok[T]` is a typed alias for the tuple `{Atom["ok"], value}`.
- *
  * ```terlan
  * module ok_type_example.
  *
- * pub type Ok[T] =
- *    {Atom["ok"], value: T}.
+ * pub type Ok[T](value: T).
  *
  * pub success(value: Int): Ok[Int] ->
  *    Ok(value).
  * ```
  */
-pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Ok[T](value: T).
 
 /**
  * Err represents a failed result value.
  *
- * `Err[E]` is a typed alias for the tuple `{Atom["error"], reason}`.
- *
  * ```terlan
  * module err_type_example.
  *
- * pub type Err[E] =
- *    {Atom["error"], reason: E}.
+ * pub type Err[E](reason: E).
  *
- * pub type Problem = Atom["problem"].
+ * pub type Problem.
  *
  * pub failure(reason: Problem): Err[Problem] ->
  *    Err(reason).
  * ```
  */
-pub type Err[E] = {Atom["error"], reason: E}.
+pub type Err[E](reason: E).
 
 /**
  * Result represents a computation that can succeed or fail.
@@ -49,14 +43,11 @@ pub type Err[E] = {Atom["error"], reason: E}.
  * ```terlan
  * module result_example.
  *
- * pub type Ok[T] =
- *    {Atom["ok"], value: T}.
+ * pub type Ok[T](value: T).
  *
- * pub type Err[E] =
- *    {Atom["error"], reason: E}.
+ * pub type Err[E](reason: E).
  *
- * pub type Problem =
- *    Atom["problem"].
+ * pub type Problem.
  *
  * pub type Result[T, E] =
  *      Ok[T]

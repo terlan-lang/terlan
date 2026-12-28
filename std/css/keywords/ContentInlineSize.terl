@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContentInlineSize.
 
-pub type ContentInlineSize = Atom["content-inline-size"].
+pub const ContentInlineSize = "content-inline-size".

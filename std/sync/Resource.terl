@@ -55,7 +55,7 @@ pub type Deleted.
  * Transformation: keeps sync event classification target-neutral while the
  * named singleton aliases document and constrain the standard change kinds.
  */
-pub type ChangeKind = Atom.
+pub type ChangeKind = Inserted | Updated | Deleted.
 
 /**
  * Change represents one typed model-change event.
@@ -65,7 +65,7 @@ pub type ChangeKind = Atom.
  * Transformation: couples the change classification with a typechecked payload
  * while leaving runtime delivery and replay outside this module.
  */
-pub type Change[T] = {Atom["change"], kind: ChangeKind, value: T}.
+pub type Change[T](kind: ChangeKind, value: T).
 
 /**
  * Builds an inserted change event.

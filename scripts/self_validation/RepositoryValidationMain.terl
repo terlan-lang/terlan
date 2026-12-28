@@ -250,7 +250,6 @@ scratch_path(path: String): Bool ->
         or String.starts_with(path, ".codex/")
         or String.starts_with(path, "scratch/")
         or String.starts_with(path, "gen/")
-        or String.starts_with(path, "proofs/lean/.lake/")
         or path == ".github/README.md"
         or String.starts_with(path, "scripts/check_0_0_0")
         or String.starts_with(path, "scripts/check_0_0_1")
@@ -892,11 +891,9 @@ build_release_contract(repository: String): Bool ->
             "ReleaseBuildGraphTest.terl \\",
             "WorkflowContractTest.terl \\",
             "--coverage --coverage-threshold 100",
-            "lean-proof-track-check:",
             "vm-runtime-semantics-check:",
             "core-typing-spec-check:",
             "generated-parser-contract-check:",
-            "lean-proof-native-boundary-check:",
             "std-package-coverage-100-check:",
             "wasm-coreir-lowering-check:",
         ];
@@ -1077,15 +1074,6 @@ build_release_contract(repository: String): Bool ->
                     "pkgconf:$triplet",
                     "PKG_CONFIG=$pkgConfig",
                     "$LASTEXITCODE -ne 0",
-                    "name: Install pinned Lean toolchain",
-                    "if: inputs.lean == 'true'",
-                    "GH_TOKEN: \${{ github.token }}",
-                    "packages+=(elan zstd)",
-                    "leanprover/lean4:v4.31.0",
-                    "repos/leanprover/lean4/releases/tags/$lean_tag",
-                    "lean_download_attempts=4",
-                    "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
-                    "elan run \"$lean_toolchain\" lean --version",
                     "GITHUB_TOKEN: \${{ github.token }}",
                     "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
                     "application/octet-stream",
@@ -1099,8 +1087,6 @@ build_release_contract(repository: String): Bool ->
                     "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
                 ],
             )
-            or String.contains(ci, "run: elan toolchain install")
-            or String.contains(publish_workflow, "run: elan toolchain install")
             or String.contains(native_setup, "pkgconfiglite") -> failure(
             "build_release.native_setup",
             "platform workflows must share fail-closed target-native dependency setup",

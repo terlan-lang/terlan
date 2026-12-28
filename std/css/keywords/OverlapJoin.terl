@@ -3,4 +3,4 @@
  */
 module std.css.keywords.OverlapJoin.
 
-pub type OverlapJoin = Atom["overlap-join"].
+pub const OverlapJoin = "overlap-join".

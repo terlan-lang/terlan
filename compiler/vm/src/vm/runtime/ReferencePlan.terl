@@ -1,0 +1,127 @@
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.References.
+import vm.executable.Function.
+import vm.executable.FunctionTable.
+import vm.executable.Instruction.{Instruction, literal_provider}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.Program.{entry_budget}.
+import vm.runtime.Closure.
+import vm.runtime.Ownership.{managed, payload_items}.
+import vm.runtime.RuntimeValue.{RuntimeValue, StringValue, VariantValue}.
+
+/**
+ * Number references only within an isolated handoff. A literal may also
+ * be returned on a later call to the original code. Keep such references
+ * tied to the parent's instruction table, in immutable iteration order.
+ */
+module vm.runtime.ReferencePlan.
+
+pub struct ReferencePlan {
+    first: List[Int],
+    anchors: Int,
+    at: Int,
+    defined: Int,
+    repeated: Map[Int, Bool],
+    links: Map[Int, {Int, Int}] = Map[Int, {Int, Int}](),
+}.
+
+literals(code: Iterator[{Int, Instruction}], items: List[RuntimeValue]): List[RuntimeValue] ->
+    case code.next() {
+        None -> items;
+        Some({value: {_, item}, next}) -> case item.constant {
+            Some(value) -> case value {
+                StringValue(_) -> (items.push(value); literals(next, items));
+                VariantValue(_, fields) where literal_provider(fields.single()) != Provider.ORDINARY -> (
+                    items.push(value);
+                    case fields.single() {
+                        Some(inner) where managed(inner) -> (items.push(inner); literals(next, items));
+                        _ -> literals(next, items)
+                    });
+                _ -> literals(next, items)
+            };
+            None -> literals(next, items)
+        }
+    }.
+
+constants(bodies: Iterator[{{Int, Int}, Function}], items: List[RuntimeValue]): List[RuntimeValue] ->
+    case bodies.next() {
+        None -> items;
+        Some({value: {_, body}, next}) -> constants(next, literals(body.code.iterator(), items))
+    }.
+
+pub anchors(functions: FunctionTable): List[RuntimeValue] ->
+    constants(functions.iterator(), []).
+
+/**
+ * Traverse in wire order. Prior capture checks bound the total visits.
+ * The depth check applies before walking descendants even for malformed
+ * callbacks constructed directly by a caller.
+ */
+walk(values: List[RuntimeValue], items: List[RuntimeValue], depth: Int): Option[List[RuntimeValue]] ->
+    case values {
+        [] -> Some(items);
+        _ where depth == 0 or items.length() >= entry_budget().fuel -> None;
+        [head | more] where not managed(head) -> walk(more, items, depth);
+        [head | more] ->
+            let _slot = items.push(head);
+            when { Some(all) <- walk(payload_items(head, entry_budget().fuel), items, depth - 1) } else { _ -> None };
+            walk(more, all, depth)
+    }.
+
+slots(pending: Iterator[{Int, RuntimeValue}], items: List[RuntimeValue]): Option[List[RuntimeValue]] ->
+    case pending.next() {
+        None -> Some(items);
+        Some({value: {_, item}, next}) -> when { Some(all) <- walk([item], items, 128) } else { _ -> None };
+            slots(next, all)
+    }.
+
+/**
+ * Only repeated allocations need lookup entries. Commit each index
+ * after all its children. The recorded span skips that entire subtree
+ * when a later occurrence is replaced by one reference.
+ */
+links(first: List[Int], start: Int, at: Int, table: Map[Int, Bool]): Map[Int, Bool] ->
+    if {
+        at == first.length() -> table;
+        _ ->
+            let prior = first[at];
+            let _entry = if {
+                prior >= start and prior < at and not table.contains_key(prior) -> table.put(prior, true);
+                _ -> Unit
+            };
+            links(first, start, at + 1, table)
+    }.
+
+/**
+ * Only literals that the program can actually supply may precede the
+ * local definitions. A supplied table cannot smuggle handles or code
+ * through a reference to a constant.
+ */
+pub valid_roots(items: List[RuntimeValue]): Bool ->
+    case items {
+        [] -> true;
+        [StringValue(_) | more] -> valid_roots(more);
+        [VariantValue(_, fields) | more] -> literal_provider(fields.single()) != Provider.ORDINARY and valid_roots(more);
+        _ -> false
+    }.
+
+/**
+ * Skip exactly the managed nodes visited by walk. Only a pointer-equal
+ * value from the inherited, checked graph can take this path.
+ */
+span_items(items: List[RuntimeValue], count: Int): Int ->
+    case items {
+        [] -> count;
+        [head | more] where not managed(head) -> span_items(more, count);
+        [head | more] -> span_items(more, count + span(head))
+    }.
+
+pub span(item: RuntimeValue): Int ->
+    span_items(payload_items(item, entry_budget().fuel), 1).
+
+pub plan(callback: Closure, roots: List[RuntimeValue]): Option[ReferencePlan] ->
+    let start = roots.length();
+    when { Some(items) <- slots(callback.captures.iterator(), roots) } else { _ -> None };
+    let first = References.first_indices(items);
+    Some(ReferencePlan(first, start, start, start, links(first, start, start, Map[Int, Bool]()))).

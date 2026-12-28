@@ -1,0 +1,66 @@
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Compile each group together so failures share the same linked standard
+ * library. Force the operations to run with deliberately small budgets.
+ */
+module frontend.runtime.BitStringTest.
+
+@test
+pub invalid_wire_fields_trap_before_packing_or_reading(): Bool ->
+    let head = "import std.vm.{BitString, Bytes}. module app.Main. ";
+    let unsigned = "@test pub unsigned(): Bool -> BitString.from_uint_le(-1, 63).bit_length() == 0. ";
+    let signed = "@test pub signed(): Bool -> BitString.from_int_be(-129, 8).bit_length() == 0. ";
+    let zero = "@test pub zero(): Bool -> BitString.from_uint_be(0, 0).bit_length() == 0. ";
+    let wide = "@test pub wide(): Bool -> BitString.from_int_le(1, 64).bit_length() == 0. ";
+    let prefix = "@test pub prefix(): Bool -> BitString.from_bytes(Bytes.from_list([0]), 9).bit_length() == 0. ";
+    let past = "@test pub past(): Bool -> BitString.from_uint_be(1, 5).slice(5, 1).bit_length() == 0. ";
+    let empty = "@test pub empty(): Bool -> BitString.from_uint_be(1, 1).slice(1, 0).to_int_le() == 0. ";
+    let partial = "@test pub partial(): Bool -> BitString.from_uint_be(1, 5).to_bytes().length() == 0.";
+    when {
+        Ok(source) <- read("app/Main.terl", head + unsigned + signed + zero + wide + prefix + past + empty + partial, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.TEST);
+        [a, b, c, d, e, f, g, h] <- program.entries;
+        Err(negative) <- program.execute(a.address, 200, 30, 0);
+        Err(overflow) <- program.execute(b.address, 200, 30, 0);
+        Err(narrow) <- program.execute(c.address, 200, 30, 0);
+        Err(large) <- program.execute(d.address, 200, 30, 0);
+        Err(range) <- program.execute(e.address, 200, 30, 64);
+        Err(index) <- program.execute(f.address, 200, 30, 1);
+        Err(missing) <- program.execute(g.address, 200, 30, 1);
+        Err(padding) <- program.execute(h.address, 200, 30, 1)
+    } else {
+        _ -> false
+    };
+    negative.issue.code == TrapCode.INDEX and overflow.issue.code == TrapCode.INDEX
+        and narrow.issue.code == TrapCode.INDEX and large.issue.code == TrapCode.INDEX
+        and range.issue.code == TrapCode.INDEX and index.issue.code == TrapCode.INDEX
+        and missing.issue.code == TrapCode.INDEX and padding.issue.code == TrapCode.INDEX.
+
+@test
+pub allocation_limit_counts_each_partial_octet_once(): Bool ->
+    let head = "import std.vm.BitString. module app.Main. pub main(): Bool -> ";
+    let body = "let a = BitString.from_uint_be(5, 3); let b = BitString.from_int_le(-1, 9); ";
+    let check = "a.concat(b).slice(2, 8).to_uint_be() == 255 and a.to_uint_le() == 5.";
+    when {
+        Ok(source) <- read("app/Main.terl", head + body + check, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(exact) <- program.execute(entry.address, 200, 30, 6);
+        Err(short) <- program.execute(entry.address, 200, 30, 5);
+        Err(join) <- program.execute(entry.address, 200, 30, 4);
+        Err(pack) <- program.execute(entry.address, 200, 30, 2)
+    } else {
+        _ -> false
+    };
+    exact.value == BoolValue(true) and exact.allocated_bytes == 6 and short.issue.code == TrapCode.LIMIT
+        and join.issue.code == TrapCode.LIMIT and pack.issue.code == TrapCode.LIMIT.

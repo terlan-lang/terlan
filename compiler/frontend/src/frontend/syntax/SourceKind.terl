@@ -1,0 +1,5 @@
+module frontend.syntax.SourceKind.
+
+pub type SourceKind: Int =
+    MODULE = 1     // A source file with a module declaration.
+    | SCRIPT = 2.  // A sequence of declarations and a script body.

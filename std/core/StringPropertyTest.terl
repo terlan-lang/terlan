@@ -1,5 +1,4 @@
-import std.test.Gen.{for_all, strings}.
-import std.test.Test.{each}.
+import std.test.Gen.{strings}.
 
 /**
  * Property-based String invariants.
@@ -19,7 +18,7 @@ module std.core.StringPropertyTest.
  */
 @test
 pub generated_strings_have_byte_size_at_least_length(): Bool ->
-    for_all(strings(), (text) -> text.byte_size() >= text.length()).
+    strings().for_all((text) -> text.byte_size() >= text.length()).
 
 /**
  * Verifies empty append preserves generated string values.
@@ -30,7 +29,7 @@ pub generated_strings_have_byte_size_at_least_length(): Bool ->
  */
 @test
 pub generated_strings_append_empty_preserves_value(): Bool ->
-    for_all(strings(), (text) -> text.append("") == text).
+    strings().for_all((text) -> text.append("") == text).
 
 /**
  * Verifies reversing generated strings twice restores the original value.
@@ -41,4 +40,4 @@ pub generated_strings_append_empty_preserves_value(): Bool ->
  */
 @test
 pub generated_strings_reverse_twice_restores_value(): Bool ->
-    for_all(strings(), (text) -> text.reverse().reverse() == text).
+    strings().for_all((text) -> text.reverse().reverse() == text).

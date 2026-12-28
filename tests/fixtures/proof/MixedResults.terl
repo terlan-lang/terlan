@@ -1,0 +1,6 @@
+module proof.MixedResults.
+
+@test
+pub exercise(): Bool ->
+    let y = if { true -> 1; _ -> false };
+    y == 1.

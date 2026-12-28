@@ -1,0 +1,3 @@
+module std.sample.Marker.
+
+pub struct Marker {}.

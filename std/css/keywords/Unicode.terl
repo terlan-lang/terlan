@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Unicode.
 
-pub type Unicode.
+pub const Unicode = "unicode".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Inline.
 
-pub type Inline.
+pub const Inline = "inline".

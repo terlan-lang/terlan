@@ -1,0 +1,13 @@
+import std.collections.Map.
+import vm.executable.AtomName.
+import vm.executable.FilePayload.{FilePayload}.
+
+module vm.executable.FileResult.
+
+pub struct FileResult {
+    success: {Int, Int},
+    failure: {Int, Int},
+    record: {Int, Int},
+    codes: Map[Atom, AtomName],
+    payload: FilePayload,
+}.

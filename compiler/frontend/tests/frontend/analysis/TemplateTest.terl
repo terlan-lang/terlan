@@ -1,0 +1,100 @@
+import frontend.analysis.Checks.{check}.
+import frontend.analysis.Origin.{Origin}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Node, defaults}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+module frontend.analysis.TemplateTest.
+
+island(expr: String): String -> "$" + "{" + expr + "}".
+
+parse(format: String, body: String): Document ->
+    let text = "module app.Page. template Page {title: String, n: Int = 0} -> " + format + " {" + body + "}.";
+    Document(text, SourceKind.MODULE, defaults()).
+
+spans(text: String, nodes: List[Node], result: List[String]): List[String] ->
+    case nodes {
+        [] -> result;
+        [node | more] -> if {
+            node.kind == Kind.TEMPLATE_FORMAT or node.kind == Kind.TEMPLATE_VALUE ->
+                result.push(text.utf8_slice(node.start, node.stop - node.start));
+                spans(text, more, result);
+            _ -> spans(text, more, result)
+        }
+    }.
+
+matches(format: String, body: String, expected: List[String]): Bool ->
+    let doc = parse(format, body);
+    doc.tree.errors.is_empty() and spans(doc.text, doc.tree.nodes, []) == expected.
+
+@test
+pub formats_share_the_same_expression_parser(): Bool ->
+    let title = island("title");
+    matches("html", "<b>" + title + "</b>", ["html", "title"])
+        and matches("markdown", "# λ " + title + "\n" + island("n + 1"), ["markdown", "title", "n + 1"])
+        and matches("yaml", "name: " + title + "\nreplicas: " + island("n"), ["yaml", "title", "n"])
+        and matches("xml", "<item id=\"" + island("n") + "\">" + title + "</item>", ["xml", "n", "title"])
+        and matches("custom", "λ " + island("f({key: title}, n)") + "!", ["custom", "f({key: title}, n)"]).
+
+@test
+pub nested_frames_and_escaped_openers(): Bool ->
+    let expr = "format(\"item " + island("n") + "\")";
+    let query = "db.sql[Row] {select " + island("n") + "}";
+    matches("xml", "\\" + island("literal") + island(expr) + island(query), ["xml", expr, query])
+        and matches("yaml", "{count: " + island("n") + "}", ["yaml", "n"])
+        and matches("markdown", "plain prose", ["markdown"]).
+
+@test
+pub bad_values_point_at_the_interpolation(): Bool ->
+    let doc = parse("yaml", "replicas: " + island("  "));
+    case doc.tree.errors {
+        [issue] -> issue.code == DiagnosticCode.TEMPLATE_EMPTY
+            and doc.text.utf8_slice(issue.start, issue.stop - issue.start) == island("  ")
+            and not parse("xml", island("x y")).tree.errors.is_empty()
+            and not parse("Upper", "text").tree.errors.is_empty();
+        _ -> false
+    }.
+
+@test
+pub property_types_and_defaults_survive_linking(): Bool ->
+    let text = "module app.View. template Card {#label: std.core.String, rows: List[Row] = rows(1 + 2)} -> custom {" + island("label") + "}. template Tree from \"tree.terl.xml\" {label: String}.";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    let result = check(doc);
+    case result.templates {
+        [card, tree] -> result.errors.is_empty() and card.origin == Origin.INLINE and tree.origin == Origin.FILE
+            and tree.body == None and tree.properties.length() == 1
+            and text.utf8_slice(tree.selector.start, tree.selector.stop - tree.selector.start) == "\"tree.terl.xml\""
+            and text.utf8_slice(card.selector.start, card.selector.stop - card.selector.start) == "custom"
+            and (case card.properties {
+                [label, rows] ->
+                    let name = doc.tree.nodes[label.type_node];
+                    let items = doc.tree.nodes[rows.type_node];
+                    label.private and not rows.private and label.default_node == None
+                        and text.utf8_slice(name.start, name.stop - name.start) == "std.core.String"
+                        and text.utf8_slice(items.start, items.stop - items.start) == "List[Row]"
+                        and (case {rows.default_node, card.body} {
+                            {Some(value), Some(body)} -> doc.tree.nodes[value].kind == Kind.APPLY
+                                and doc.tree.nodes[body].kind == Kind.RAW_BLOCK
+                                and doc.children(body).length() == 3;
+                            _ -> false
+                        });
+                _ -> false
+            });
+        _ -> false
+    }.
+
+@test
+pub duplicate_properties_fail_at_the_second_name(): Bool ->
+    let text = "module app.View. template Card from \"card.terl.md\" {label: String, #label: Int}.";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    let result = check(doc);
+    case result.errors {
+        [issue] -> result.templates.is_empty() and issue.code == DiagnosticCode.TEMPLATE_DUPLICATE
+            and text.utf8_slice(issue.start, issue.stop - issue.start) == "label"
+            and text.utf8_slice(issue.start - 1, 1) == "#";
+        _ -> false
+    }.

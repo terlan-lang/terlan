@@ -1,0 +1,11 @@
+module vm.image.LiteralKind.
+
+pub type LiteralKind: Int =
+    ABSENT = 0      // The instruction has no constant.
+    | INTEGER = 1   // A signed integer literal.
+    | BINARY64 = 2  // A finite IEEE 754 bit pattern in canonical integer form.
+    | FALSE = 3     // The false Boolean value.
+    | TRUE = 4      // The true Boolean value.
+    | TEXT = 5      // A UTF-8 string.
+    | SYMBOL = 6    // A linked atom name, never a host atom ID.
+    | VARIANT = 7.  // A nominal enumeration tag and its scalar payload.

@@ -59,9 +59,9 @@ pub lexical_callback_takes_precedence(): Bool ->
 
 type Problem.
 
-type Accepted[A] = {Atom["accepted"], value: A}.
+type Accepted[A](value: A).
 
-type Rejected[E] = {Atom["rejected"], reason: E}.
+type Rejected[E](reason: E).
 
 type Outcome[A, E] = Accepted[A] | Rejected[E].
 

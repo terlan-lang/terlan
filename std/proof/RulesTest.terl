@@ -1,0 +1,118 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.proof.Kernel.{Binding, Symbols, assumptions, dependencies}.
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, Proposition, negate}.
+import std.proof.Rules.{Rule, addition, clavius, conjunction, contradiction, decidable_clavius, dilemma, hypothetical, modus_ponens, modus_tollens, replay, resolution, simplify, syllogism}.
+
+module std.proof.RulesTest.
+
+p(): Proposition -> PropVar(0).
+q(): Proposition -> PropVar(1).
+r(): Proposition -> PropVar(2).
+s(): Proposition -> PropVar(3).
+
+valid(rule: Rule, env: List[Binding], goal: Proposition): Bool ->
+    case replay(rule, Symbols("rules", 4), env, goal) {
+        Ok(proof) -> dependencies(proof).is_empty() and assumptions(proof).length() == env.length();
+        Err(_) -> false
+    }.
+
+exercise(rule: Rule, goal: Proposition): Bool ->
+    let env = rule.premises;
+    let reversed = case env {
+        [a, b] -> [b, a];
+        [a, b, c] -> [c, b, a];
+        _ -> env
+    };
+    let wrong = case env {
+        [] -> not valid(rule, [], Falsum);
+        [h | t] -> not valid(rule, [Binding(h.id, Falsum) | t], goal)
+    };
+    rule.goal == goal and valid(rule, env, goal) and valid(rule, reversed, goal) and wrong.
+
+@test
+pub application(): Bool ->
+    exercise(modus_ponens(p(), q()), q()).
+
+@test
+pub left_projection(): Bool ->
+    exercise(simplify(p(), q(), true), p()).
+
+@test
+pub right_projection(): Bool ->
+    exercise(simplify(p(), q(), false), q()).
+
+@test
+pub pair(): Bool ->
+    exercise(conjunction(p(), q()), Conj(p(), q())).
+
+@test
+pub left_injection(): Bool ->
+    exercise(addition(p(), q(), true), Disj(p(), q())).
+
+@test
+pub right_injection(): Bool ->
+    exercise(addition(p(), q(), false), Disj(p(), q())).
+
+@test
+pub tollens(): Bool ->
+    exercise(modus_tollens(p(), q(), false), negate(p())).
+
+@test
+pub negative_tollens(): Bool ->
+    exercise(modus_tollens(p(), q(), true), negate(p())).
+
+@test
+pub chain(): Bool ->
+    exercise(hypothetical(p(), q(), r()), Implies(p(), r())).
+
+@test
+pub eliminate_negative_left(): Bool ->
+    exercise(syllogism(p(), q(), true, true), q()).
+
+@test
+pub eliminate_positive_left(): Bool ->
+    exercise(syllogism(p(), q(), true, false), q()).
+
+@test
+pub eliminate_negative_right(): Bool ->
+    exercise(syllogism(p(), q(), false, true), q()).
+
+@test
+pub eliminate_positive_right(): Bool ->
+    exercise(syllogism(p(), q(), false, false), q()).
+
+@test
+pub resolve_left_left(): Bool ->
+    exercise(resolution(p(), q(), r(), true, true), Disj(q(), r())).
+
+@test
+pub resolve_left_right(): Bool ->
+    exercise(resolution(p(), q(), r(), true, false), Disj(q(), r())).
+
+@test
+pub resolve_right_left(): Bool ->
+    exercise(resolution(p(), q(), r(), false, true), Disj(q(), r())).
+
+@test
+pub resolve_right_right(): Bool ->
+    exercise(resolution(p(), q(), r(), false, false), Disj(q(), r())).
+
+@test
+pub constructive_dilemma(): Bool ->
+    exercise(dilemma(p(), q(), r(), s()), Disj(r(), s())).
+
+@test
+pub contradictory_premises(): Bool ->
+    exercise(contradiction(p(), q()), q()).
+
+@test
+pub constructive_clavius(): Bool ->
+    exercise(clavius(p()), Implies(Implies(p(), negate(p())), negate(p()))).
+
+@test
+pub clavius_requires_decidability(): Bool ->
+    let rule = decidable_clavius(p());
+    let goal = Implies(Implies(negate(p()), p()), p());
+    exercise(rule, goal) and not valid(rule, [], goal)
+        and rule.premises == [Binding(0, Disj(p(), negate(p())))].

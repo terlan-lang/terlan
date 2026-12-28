@@ -1,7 +1,7 @@
 import std.collections.{Enumerable, Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.vm.Bytes.{Bytes as VmBytes}.
+import std.vm.Bytes.{Bytes as VmBytes, InvalidUtf8}.
 import std.vm.{BitString, Bytes}.
 
 /**
@@ -18,27 +18,27 @@ module std.binary.Binary.
 /**
  * UIntSegment marks an unsigned integer segment descriptor.
  */
-pub type UIntSegment = Atom["uint"].
+pub const UIntSegment = "uint".
 
 /**
  * IntSegment marks a signed integer segment descriptor.
  */
-pub type IntSegment = Atom["int"].
+pub const IntSegment = "int".
 
 /**
  * BytesSegment marks a fixed-size byte segment descriptor.
  */
-pub type BytesSegment = Atom["bytes"].
+pub const BytesSegment = "bytes".
 
 /**
  * BitsSegment marks a fixed-size bit segment descriptor.
  */
-pub type BitsSegment = Atom["bits"].
+pub const BitsSegment = "bits".
 
 /**
  * RestSegment marks a terminal remainder segment descriptor.
  */
-pub type RestSegment = Atom["rest"].
+pub const RestSegment = "rest".
 
 /**
  * DescriptorKind is the closed set of canonical binary descriptor categories.
@@ -64,14 +64,6 @@ pub struct CountedLength {
      * Largest accepted segment length in its descriptor's units.
      */
     maximum: Int,
-}.
-
-/**
- * Constructs an explicit count dependency in the segment's byte or bit units.
- */
-pub constructor CountedLength {
-    (source: String, maximum: Int): CountedLength ->
-        CountedLength {source: source, maximum: maximum}
 }.
 
 /**
@@ -103,15 +95,7 @@ pub struct BinaryDescriptor {
     /**
      * Explicit runtime length dependency, absent for fixed descriptors.
      */
-    counted: Option[CountedLength],
-}.
-
-/**
- * Constructs a binary descriptor from explicit fields.
- */
-pub constructor BinaryDescriptor {
-    (kind: DescriptorKind, width: Int, terminal: Bool): BinaryDescriptor ->
-        BinaryDescriptor {kind: kind, width: width, terminal: terminal, counted: None}
+    counted: Option[CountedLength] = None,
 }.
 
 /**
@@ -142,12 +126,12 @@ pub type Rest = BinaryDescriptor.
 /**
  * BigEndian marks network-order binary protocol fields.
  */
-pub type BigEndian = Atom["big"].
+pub const BigEndian = "big".
 
 /**
  * LittleEndian marks little-endian binary protocol fields.
  */
-pub type LittleEndian = Atom["little"].
+pub const LittleEndian = "little".
 
 /**
  * EndianPolicy is the explicit byte-order policy for a protocol shape.
@@ -172,14 +156,6 @@ pub struct ProtocolField {
      * Protocol field binary descriptor.
      */
     descriptor: BinaryDescriptor,
-}.
-
-/**
- * Constructs a protocol field descriptor from explicit fields.
- */
-pub constructor ProtocolField {
-    (name: String, descriptor: BinaryDescriptor): ProtocolField ->
-        ProtocolField {name: name, descriptor: descriptor}
 }.
 
 /**
@@ -214,14 +190,6 @@ pub struct ProtocolShape {
 }.
 
 /**
- * Constructs a protocol shape descriptor from explicit fields.
- */
-pub constructor ProtocolShape {
-    (name: String, endian: EndianPolicy, fields: List[ProtocolField], terminal_rest: Bool): ProtocolShape ->
-        ProtocolShape {name: name, endian: endian, fields: fields, terminal_rest: terminal_rest}
-}.
-
-/**
  * ProtocolShapeAlias gives one exact alternate name to a protocol shape.
  *
  * Alias targets must name a shape declared directly in the same shape set.
@@ -238,14 +206,6 @@ pub struct ProtocolShapeAlias {
      * Direct protocol shape targeted by an alias.
      */
     target: String,
-}.
-
-/**
- * Constructs a protocol shape alias from explicit fields.
- */
-pub constructor ProtocolShapeAlias {
-    (name: String, target: String): ProtocolShapeAlias ->
-        ProtocolShapeAlias {name: name, target: target}
 }.
 
 /**
@@ -273,14 +233,6 @@ pub struct ProtocolShapeSet {
 }.
 
 /**
- * Constructs a validated protocol shape set from explicit fields.
- */
-pub constructor ProtocolShapeSet {
-    (name: String, shapes: List[ProtocolShape], aliases: List[ProtocolShapeAlias]): ProtocolShapeSet ->
-        ProtocolShapeSet {name: name, shapes: shapes, aliases: aliases}
-}.
-
-/**
  * DecodedValue is the closed scalar result set supported by protocol decoding.
  */
 pub type DecodedValue = Int | BitString | VmBytes.
@@ -291,11 +243,11 @@ pub type DecodedValue = Int | BitString | VmBytes.
  * at lookup boundaries, while field traversal can narrow without guessing
  * whether one machine word is an integer or a managed VM handle.
  */
-pub type DecodedIntFieldTag = Atom["decoded_int_field"].
+pub const DecodedIntFieldTag = "decoded_int_field".
 
-pub type DecodedBitsFieldTag = Atom["decoded_bits_field"].
+pub const DecodedBitsFieldTag = "decoded_bits_field".
 
-pub type DecodedBytesFieldTag = Atom["decoded_bytes_field"].
+pub const DecodedBytesFieldTag = "decoded_bytes_field".
 
 /**
  * DecodedField preserves one tagged named value in descriptor order.
@@ -346,7 +298,7 @@ pub (decoded: DecodedProtocol) decoded_protocol_fields(): List[DecodedField] ->
  * Returns one named decoded value when present.
  */
 pub (decoded: DecodedProtocol) decoded_protocol_value(name: String): Option[DecodedValue] ->
-    decode_protocol_value(decoded_protocol_fields(decoded), name).
+    decode_protocol_value(decoded.decoded_protocol_fields(), name).
 
 /**
  * Finds one decoded value without discarding declaration order.
@@ -378,7 +330,7 @@ pub decode_protocol_value(fields: List[DecodedField], name: String): Option[Deco
  * Returns one named integer field when its runtime tag matches.
  */
 pub (decoded: DecodedProtocol) decoded_protocol_int_value(name: String): Option[Int] ->
-    decode_protocol_int_value(decoded_protocol_fields(decoded), name).
+    decode_protocol_int_value(decoded.decoded_protocol_fields(), name).
 
 /**
  * Finds one tagged integer without interpreting managed handles as scalars.
@@ -401,7 +353,7 @@ pub decode_protocol_int_value(fields: List[DecodedField], name: String): Option[
  * Returns one named exact bitstring field when its runtime tag matches.
  */
 pub (decoded: DecodedProtocol) decoded_protocol_bits_value(name: String): Option[BitString] ->
-    decode_protocol_bits_value(decoded_protocol_fields(decoded), name).
+    decode_protocol_bits_value(decoded.decoded_protocol_fields(), name).
 
 /**
  * Finds one tagged exact bitstring without accepting another managed kind.
@@ -424,7 +376,7 @@ pub decode_protocol_bits_value(fields: List[DecodedField], name: String): Option
  * Returns one named immutable byte field when its runtime tag matches.
  */
 pub (decoded: DecodedProtocol) decoded_protocol_bytes_value(name: String): Option[VmBytes] ->
-    decode_protocol_bytes_value(decoded_protocol_fields(decoded), name).
+    decode_protocol_bytes_value(decoded.decoded_protocol_fields(), name).
 
 /**
  * Finds one tagged immutable byte field without accepting another managed kind.
@@ -470,11 +422,6 @@ pub type InvalidValue.
  * InvalidWidth reports an invalid or unsupported segment width.
  */
 pub type InvalidWidth.
-
-/**
- * InvalidUtf8 reports a failed UTF-8 scalar or string segment decode.
- */
-pub type InvalidUtf8.
 
 /**
  * InvalidAlignment reports an invalid byte or bit alignment request.
@@ -621,7 +568,7 @@ pub protocol_shape_set(
     shapes: List[ProtocolShape],
     aliases: List[ProtocolShapeAlias],
 ): Result[ProtocolShapeSet, BinaryDecodeError] ->
-    validate_protocol_shape_set(ProtocolShapeSet(name, shapes, aliases)).
+    ProtocolShapeSet(name, shapes, aliases).validate_protocol_shape_set().
 
 /**
  * Validates a protocol shape set and all exact aliases.
@@ -654,7 +601,7 @@ pub validate_protocol_shapes(
             let name = shape.name;
             if {
                 names.contains_key(name) -> Err(DuplicateShape);
-                _ -> case validate_protocol_shape(shape) {
+                _ -> case shape.validate_protocol_shape() {
                     Err(reason) -> Err(reason);
                     Ok(_shape) ->
                         let _put = names.put(name, true);
@@ -689,7 +636,7 @@ pub validate_protocol_shape_aliases(
  * Resolves one exact direct name or alias from a validated shape set.
  */
 pub (set: ProtocolShapeSet) protocol_shape_set_resolve(name: String): Result[ProtocolShape, BinaryDecodeError] ->
-    case validate_protocol_shape_set(set) {
+    case set.validate_protocol_shape_set() {
         Err(reason) -> Err(reason);
         Ok(validated) ->
             let shapes = validated.shapes;
@@ -758,9 +705,9 @@ pub (set: ProtocolShapeSet) protocol_shape_set_decode(
     name: String,
     payload: VmBytes,
 ): Result[DecodedProtocol, BinaryDecodeError] ->
-    case protocol_shape_set_resolve(set, name) {
+    case set.protocol_shape_set_resolve(name) {
         Err(reason) -> Err(reason);
-        Ok(shape) -> decode_prefixed_body(shape, payload)
+        Ok(shape) -> shape.decode_prefixed_body(payload)
     }.
 
 /**
@@ -770,9 +717,9 @@ pub (set: ProtocolShapeSet) protocol_shape_set_encode_exact(
     name: String,
     value: DecodedProtocol,
 ): Result[VmBytes, BinaryConstructError] ->
-    case protocol_shape_set_resolve(set, name) {
-        Err(reason) -> Err(binary_construct_error(reason));
-        Ok(shape) -> encode_exact(shape, value)
+    case set.protocol_shape_set_resolve(name) {
+        Err(reason) -> Err(reason.binary_construct_error());
+        Ok(shape) -> shape.encode_exact(value)
     }.
 
 /**
@@ -782,9 +729,9 @@ pub (set: ProtocolShapeSet) protocol_shape_set_encode_prefix(
     name: String,
     value: DecodedProtocol,
 ): Result[VmBytes, BinaryConstructError] ->
-    case protocol_shape_set_resolve(set, name) {
-        Err(reason) -> Err(binary_construct_error(reason));
-        Ok(shape) -> encode_prefix(shape, value)
+    case set.protocol_shape_set_resolve(name) {
+        Err(reason) -> Err(reason.binary_construct_error());
+        Ok(shape) -> shape.encode_prefix(value)
     }.
 
 /**
@@ -881,7 +828,7 @@ pub validate_protocol_fields(
                 seen.contains_key(name) -> Err(DuplicateField);
                 descriptor.terminal and has_rest -> Err(MultipleRest);
                 has_rest -> Err(RestNotTerminal);
-                _ -> case validate_descriptor(descriptor) {
+                _ -> case descriptor.validate_descriptor() {
                     Err(reason) -> Err(reason);
                     Ok(_descriptor) ->
                         validate_remaining_protocol_fields(next, name, descriptor, seen)
@@ -916,7 +863,7 @@ pub validate_protocol_field_descriptor(
     descriptor: BinaryDescriptor,
     seen: Map[String, Bool],
 ): Result[Bool, BinaryDecodeError] ->
-    case validate_descriptor(descriptor) {
+    case descriptor.validate_descriptor() {
         Ok(_descriptor) -> validate_remaining_protocol_fields(next, name, descriptor, seen);
         Err(reason) -> Err(reason)
     }.
@@ -1036,18 +983,10 @@ pub struct BinaryCodec[T] {
 }.
 
 /**
- * Constructs a codec from explicit typed decoding and encoding operations.
- */
-pub constructor BinaryCodec[T] {
-    (decoder: (BitString) -> Result[{T, BitString}, BinaryDecodeError], encoder: (T) -> Result[BitString, BinaryConstructError]): BinaryCodec[T] ->
-        BinaryCodec {decoder: decoder, encoder: encoder}
-}.
-
-/**
  * Decodes one value and rejects any unconsumed logical bits.
  */
 pub (codec: BinaryCodec[T]) decode_exact(payload: BitString): Result[T, BinaryDecodeError] ->
-    case decode_prefix(codec, payload) {
+    case codec.decode_prefix(payload) {
         Err(reason) -> Err(reason);
         Ok({value, remaining}) ->
             if {
@@ -1120,7 +1059,7 @@ pub bounded_bytes_codec(width: Int, maximum: Int): BinaryCodec[VmBytes] ->
         (payload: BitString) ->
             if {
                 maximum < 0 or maximum > 1_152_921_504_606_846_975 or width < 0 or width > maximum -> Err(InvalidWidth);
-                _ -> case decode_prefix(bits_codec(width * 8), payload) {
+                _ -> case bits_codec(width * 8).decode_prefix(payload) {
                     Err(reason) -> Err(reason);
                     Ok({value, remaining}) -> Ok({value.to_bytes(), remaining})
                 }
@@ -1128,7 +1067,7 @@ pub bounded_bytes_codec(width: Int, maximum: Int): BinaryCodec[VmBytes] ->
         (value: VmBytes) ->
             if {
                 maximum < 0 or maximum > 1_152_921_504_606_846_975 or width < 0 or width > maximum -> Err(InvalidWidth);
-                VmBytes.length(value) != width -> Err(InvalidWidth);
+                value.length() != width -> Err(InvalidWidth);
                 _ -> Ok(BitString.from_bytes(value, width * 8))
             },
     ).
@@ -1143,7 +1082,7 @@ pub rest_codec(): BinaryCodec[VmBytes] ->
                 payload.is_byte_aligned() == false -> Err(InvalidAlignment);
                 _ -> Ok({payload.to_bytes(), empty_codec_bits()})
             },
-        (value: VmBytes) -> Ok(BitString.from_bytes(value, VmBytes.length(value) * 8)),
+        (value: VmBytes) -> Ok(BitString.from_bytes(value, value.length() * 8)),
     ).
 
 /**
@@ -1155,7 +1094,7 @@ pub (wire: BinaryCodec[A]) mapped_codec[B](
 ): BinaryCodec[B] ->
     BinaryCodec(
         (payload: BitString) ->
-            case decode_prefix(wire, payload) {
+            case wire.decode_prefix(payload) {
                 Err(reason) -> Err(reason);
                 Ok({value, remaining}) ->
                     case decode(value) {
@@ -1166,7 +1105,7 @@ pub (wire: BinaryCodec[A]) mapped_codec[B](
         (value: B) ->
             case encode(value) {
                 Err(reason) -> Err(reason);
-                Ok(mapped) -> construct(wire, mapped)
+                Ok(mapped) -> wire.construct(mapped)
             },
     ).
 
@@ -1182,10 +1121,10 @@ pub (first: BinaryCodec[A]) pair_codec[B](second: BinaryCodec[B]): BinaryCodec[{
 pub (first: BinaryCodec[A]) dependent_codec[B](next: (A) -> BinaryCodec[B]): BinaryCodec[{A, B}] ->
     BinaryCodec(
         (payload: BitString) ->
-            case decode_prefix(first, payload) {
+            case first.decode_prefix(payload) {
                 Err(reason) -> Err(reason);
                 Ok({left, remaining}) ->
-                    case decode_prefix(next(left), remaining) {
+                    case next(left).decode_prefix(remaining) {
                         Err(reason) -> Err(reason);
                         Ok({right, suffix}) -> Ok({{left, right}, suffix})
                     }
@@ -1193,12 +1132,12 @@ pub (first: BinaryCodec[A]) dependent_codec[B](next: (A) -> BinaryCodec[B]): Bin
         (value: {A, B}) ->
             case value {
                 {left, right} ->
-                    case construct(first, left) {
+                    case first.construct(left) {
                         Err(reason) -> Err(reason);
                         Ok(prefix) ->
-                            case construct(next(left), right) {
+                            case next(left).construct(right) {
                                 Err(reason) -> Err(reason);
-                                Ok(suffix) -> Ok(BitString.concat(prefix, suffix))
+                                Ok(suffix) -> Ok(prefix.concat(suffix))
                             }
                     }
             },
@@ -1240,7 +1179,7 @@ decode_protocol_codec(
 ): Result[{DecodedProtocol, BitString}, BinaryDecodeError] ->
     if {
         payload.is_byte_aligned() == false -> Err(InvalidAlignment);
-        _ -> case decode_prefixed_body(shape, payload.to_bytes()) {
+        _ -> case shape.decode_prefixed_body(payload.to_bytes()) {
             Err(reason) -> Err(reason);
             Ok(decoded) ->
                 case decoded {
@@ -1250,7 +1189,7 @@ decode_protocol_codec(
                             _ -> Ok(
                                 {
                                     decoded_protocol(fields, Bytes.from_list([])),
-                                    BitString.from_bytes(remaining, VmBytes.length(remaining) * 8),
+                                    BitString.from_bytes(remaining, remaining.length() * 8),
                                 },
                             )
                         }
@@ -1268,10 +1207,10 @@ construct_protocol_codec(
     case value {
         {_fields, body} ->
             if {
-                shape.terminal_rest == false and VmBytes.length(body) != 0 -> Err(InvalidValue);
-                _ -> case encode_exact(shape, value) {
+                shape.terminal_rest == false and body.length() != 0 -> Err(InvalidValue);
+                _ -> case shape.encode_exact(value) {
                     Err(reason) -> Err(reason);
-                    Ok(encoded) -> Ok(BitString.from_bytes(encoded, VmBytes.length(encoded) * 8))
+                    Ok(encoded) -> Ok(BitString.from_bytes(encoded, encoded.length() * 8))
                 }
             }
     }.
@@ -1293,7 +1232,7 @@ decode_repeated_values[T](
 ): Result[{List[T], BitString}, BinaryDecodeError] ->
     if {
         count == 0 -> Ok({values, payload});
-        _ -> case decode_prefix(item, payload) {
+        _ -> case item.decode_prefix(payload) {
             Err(reason) -> Err(reason);
             Ok({value, remaining}) ->
                 let _pushed = values.push(value);
@@ -1312,9 +1251,9 @@ encode_repeated_values[T](
     case values {
         [] -> Ok(encoded);
         [value | rest] ->
-            case construct(item, value) {
+            case item.construct(value) {
                 Err(reason) -> Err(reason);
-                Ok(bits) -> encode_repeated_values(item, rest, BitString.concat(encoded, bits))
+                Ok(bits) -> encode_repeated_values(item, rest, encoded.concat(bits))
             }
     }.
 
@@ -1381,9 +1320,9 @@ decode_integer_bits(
  * or constructed at runtime.
  */
 pub (header: ProtocolShape) compose_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
-    case validate_protocol_shape(header) {
-        Err(reason) -> Err(binary_construct_error(reason));
-        Ok(_header) -> compose_valid_header_body(header, body)
+    case header.validate_protocol_shape() {
+        Err(reason) -> Err(reason.binary_construct_error());
+        Ok(_header) -> header.compose_valid_header_body(body)
     }.
 
 /**
@@ -1422,7 +1361,7 @@ pub split_header_body(
  * slicing to the canonical checked byte splitter.
  */
 pub (shape: ProtocolShape) split_protocol_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> Err(reason);
         Ok(validated) -> split_protocol_header_fields(validated.fields, 0, payload)
     }.
@@ -1491,13 +1430,13 @@ pub protocol_shape_fixed_bits(fields: List[ProtocolField], total: Int): Int ->
  * Validates the body and enforces shape-composition invariants.
  */
 pub (header: ProtocolShape) compose_valid_header_body(body: ProtocolShape): Result[ProtocolShape, BinaryConstructError] ->
-    case validate_protocol_shape(body) {
-        Err(reason) -> Err(binary_construct_error(reason));
+    case body.validate_protocol_shape() {
+        Err(reason) -> Err(reason.binary_construct_error());
         Ok(_body) ->
             if {
                 header.terminal_rest -> Err(RestNotTerminal);
                 header.endian != body.endian -> Err(UnknownDescriptor);
-                _ -> Ok(composed_protocol_shape(header, body))
+                _ -> Ok(header.composed_protocol_shape(body))
             }
     }.
 
@@ -1596,7 +1535,7 @@ pub (reason: BinaryDecodeError) binary_construct_error(): BinaryConstructError -
  * callers need the original encoded header rather than decoded field values.
  */
 pub (shape: ProtocolShape) decode_fixed_header(payload: VmBytes): Result[{VmBytes, VmBytes}, BinaryDecodeError] ->
-    split_protocol_header(shape, payload).
+    shape.split_protocol_header(payload).
 
 /**
  * Decodes descriptor-directed scalar fields and returns the remaining body.
@@ -1609,7 +1548,7 @@ pub (shape: ProtocolShape) decode_fixed_header(payload: VmBytes): Result[{VmByte
  * slices byte and bit descriptors, and preserves a byte-aligned suffix.
  */
 pub (shape: ProtocolShape) decode_prefixed_body(payload: VmBytes): Result[DecodedProtocol, BinaryDecodeError] ->
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> Err(reason);
         Ok(validated) ->
             decode_protocol_fields(
@@ -1808,7 +1747,7 @@ pub decode_protocol_tail(
  * match their explicitly supplied integer length and maximum bound.
  */
 pub (shape: ProtocolShape) encode_exact(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
-    encode_protocol(shape, value, true).
+    shape.encode_protocol(value, true).
 
 /**
  * Encodes only the fixed prefix of a protocol shape.
@@ -1819,7 +1758,7 @@ pub (shape: ProtocolShape) encode_exact(value: DecodedProtocol): Result[VmBytes,
  * while deliberately omitting the decoded protocol body.
  */
 pub (shape: ProtocolShape) encode_prefix(value: DecodedProtocol): Result[VmBytes, BinaryConstructError] ->
-    encode_protocol(shape, value, false).
+    shape.encode_protocol(value, false).
 
 /**
  * Validates one shape and starts its owner-local bitstring accumulator.
@@ -1828,8 +1767,8 @@ pub (shape: ProtocolShape) encode_protocol(
     value: DecodedProtocol,
     include_rest: Bool,
 ): Result[VmBytes, BinaryConstructError] ->
-    case validate_protocol_shape(shape) {
-        Err(reason) -> Err(binary_construct_error(reason));
+    case shape.validate_protocol_shape() {
+        Err(reason) -> Err(reason.binary_construct_error());
         Ok(validated) ->
             let empty = BitString.from_bytes(Bytes.from_list([]), 0);
             encode_protocol_fields(validated.fields, validated.endian, value, empty, include_rest)
@@ -1855,8 +1794,8 @@ pub encode_protocol_fields(
                     Some(_length) -> true;
                     None -> false
                 };
-            case resolve_descriptor_width(descriptor, decoded_protocol_fields(decoded)) {
-                Err(reason) -> Err(binary_construct_error(reason));
+            case resolve_descriptor_width(descriptor, decoded.decoded_protocol_fields()) {
+                Err(reason) -> Err(reason.binary_construct_error());
                 Ok(width) ->
                     if {
                         include_rest == false and counted -> finish_protocol_encoding(encoded);
@@ -1889,30 +1828,30 @@ encode_protocol_field(
 ): Result[VmBytes, BinaryConstructError] ->
     case kind {
         UIntSegment ->
-            case encode_protocol_uint_value(endian, decoded, encoded, name, width) {
+            case endian.encode_protocol_uint_value(decoded, encoded, name, width) {
                 Err(reason) -> Err(reason);
                 Ok(next_encoded) ->
                     encode_protocol_fields(next, endian, decoded, next_encoded, include_rest)
             };
         IntSegment ->
-            case encode_protocol_int_value(endian, decoded, encoded, name, width) {
+            case endian.encode_protocol_int_value(decoded, encoded, name, width) {
                 Err(reason) -> Err(reason);
                 Ok(next_encoded) ->
                     encode_protocol_fields(next, endian, decoded, next_encoded, include_rest)
             };
         BytesSegment ->
-            case encode_protocol_bytes_value(decoded, encoded, name, width) {
+            case decoded.encode_protocol_bytes_value(encoded, name, width) {
                 Err(reason) -> Err(reason);
                 Ok(next_encoded) ->
                     encode_protocol_fields(next, endian, decoded, next_encoded, include_rest)
             };
         BitsSegment ->
-            case encode_protocol_bits_value(decoded, encoded, name, width) {
+            case decoded.encode_protocol_bits_value(encoded, name, width) {
                 Err(reason) -> Err(reason);
                 Ok(next_encoded) ->
                     encode_protocol_fields(next, endian, decoded, next_encoded, include_rest)
             };
-        RestSegment -> encode_protocol_rest(decoded, encoded, include_rest)
+        RestSegment -> decoded.encode_protocol_rest(encoded, include_rest)
     }.
 
 /**
@@ -1924,7 +1863,7 @@ pub (endian: EndianPolicy) encode_protocol_uint_value(
     name: String,
     width: Int,
 ): Result[BitString, BinaryConstructError] ->
-    case decoded_protocol_int_value(decoded, name) {
+    case decoded.decoded_protocol_int_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -1949,7 +1888,7 @@ pub (endian: EndianPolicy) encode_protocol_int_value(
     name: String,
     width: Int,
 ): Result[BitString, BinaryConstructError] ->
-    case decoded_protocol_int_value(decoded, name) {
+    case decoded.decoded_protocol_int_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -1975,7 +1914,7 @@ pub (decoded: DecodedProtocol) encode_protocol_bytes_value(
     name: String,
     width: Int,
 ): Result[BitString, BinaryConstructError] ->
-    case decoded_protocol_bytes_value(decoded, name) {
+    case decoded.decoded_protocol_bytes_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -1993,7 +1932,7 @@ pub (decoded: DecodedProtocol) encode_protocol_bits_value(
     name: String,
     width: Int,
 ): Result[BitString, BinaryConstructError] ->
-    case decoded_protocol_bits_value(decoded, name) {
+    case decoded.decoded_protocol_bits_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -2014,7 +1953,7 @@ pub encode_protocol_uint(
     name: String,
     width: Int,
 ): Result[VmBytes, BinaryConstructError] ->
-    case decoded_protocol_int_value(decoded, name) {
+    case decoded.decoded_protocol_int_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -2042,7 +1981,7 @@ pub encode_protocol_int(
     name: String,
     width: Int,
 ): Result[VmBytes, BinaryConstructError] ->
-    case decoded_protocol_int_value(decoded, name) {
+    case decoded.decoded_protocol_int_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -2078,7 +2017,7 @@ pub encode_protocol_bytes(
     name: String,
     width: Int,
 ): Result[VmBytes, BinaryConstructError] ->
-    case decoded_protocol_bytes_value(decoded, name) {
+    case decoded.decoded_protocol_bytes_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -2101,7 +2040,7 @@ pub encode_protocol_bits(
     name: String,
     width: Int,
 ): Result[VmBytes, BinaryConstructError] ->
-    case decoded_protocol_bits_value(decoded, name) {
+    case decoded.decoded_protocol_bits_value(name) {
         None -> Err(UnknownDescriptor);
         Some(value) ->
             if {
@@ -2119,7 +2058,7 @@ pub (decoded: DecodedProtocol) encode_protocol_rest(
 ): Result[VmBytes, BinaryConstructError] ->
     if {
         encoded.is_byte_aligned() == false -> Err(InvalidAlignment);
-        include_rest -> Ok(Bytes.concat(encoded.to_bytes(), decoded_protocol_remaining_bytes(decoded)));
+        include_rest -> Ok(encoded.to_bytes().concat(decoded.decoded_protocol_remaining_bytes()));
         _ -> Ok(encoded.to_bytes())
     }.
 
@@ -2133,10 +2072,11 @@ pub finish_protocol_encoding(encoded: BitString): Result[VmBytes, BinaryConstruc
     }.
 
 /**
- * Returns two raised to a non-negative exponent within the checked Int range.
+ * Keep the final multiplication checked so exponent 63 reports overflow
+ * instead of shifting a one into the sign bit.
  */
 pub power_of_two(exponent: Int): Int ->
     if {
         exponent <= 0 -> 1;
-        _ -> 2 * power_of_two(exponent - 1)
+        _ -> 2 * (1 << (exponent - 1))
     }.

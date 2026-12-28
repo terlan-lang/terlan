@@ -600,26 +600,17 @@ pub(super) fn lower_trait_impl(
         .ok_or_else(|| context.error(node, "implementation trait reference is missing"))?;
     let (split_trait_ref, generic_params) =
         crate::terlan_syntax::split_trait_impl_ref(&raw_trait_ref.text);
-    let raw_trait_ref = TypeExpr {
+    let trait_ref = TypeExpr {
         text: split_trait_ref,
         span: raw_trait_ref.span,
     };
-    let has_body = metadata_bool(node, "body");
-    let (trait_ref, negative_target) = if !has_body {
-        split_negative_trait_target(&raw_trait_ref)
-    } else {
-        (raw_trait_ref.clone(), None)
-    };
-    let for_type = has_body
-        .then(|| children.get(1))
-        .flatten()
+    let for_type = children
+        .get(1)
         .map(|child| context.type_expression(child))
-        .or(negative_target)
-        .unwrap_or_else(|| trait_ref.clone());
-    let member_start = if has_body { 2 } else { 1 };
+        .ok_or_else(|| context.error(node, "implementation owner is missing"))?;
     let mut methods = Vec::new();
     let mut constants = Vec::new();
-    let members = &children[member_start..];
+    let members = &children[2..];
     let member_docs = member_docs(context, node, members);
     for (member, docs) in members.iter().zip(member_docs) {
         annotations::validate_impl_member(context, member)?;
@@ -683,7 +674,6 @@ pub(super) fn lower_trait_impl(
         for_type,
         methods,
         constants,
-        is_negative: head.contains("not impl"),
         is_public: head.starts_with("pub "),
         docs,
         span: node.span,
@@ -894,24 +884,4 @@ fn spaced_source(context: &LalrpopLoweringContext<'_>, node: &LalrpopSyntaxNode)
         .map(|token| token.text)
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn split_negative_trait_target(trait_ref: &TypeExpr) -> (TypeExpr, Option<TypeExpr>) {
-    let text = trait_ref.text.trim();
-    let Some(open) = text.find('[') else {
-        return (trait_ref.clone(), None);
-    };
-    let Some(inner) = text.strip_suffix(']').map(|text| &text[open + 1..]) else {
-        return (trait_ref.clone(), None);
-    };
-    (
-        TypeExpr {
-            text: text[..open].to_string(),
-            span: trait_ref.span,
-        },
-        Some(TypeExpr {
-            text: inner.to_string(),
-            span: trait_ref.span,
-        }),
-    )
 }

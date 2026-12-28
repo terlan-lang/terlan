@@ -1,0 +1,40 @@
+module vm.executable.Op.
+
+pub type Op: Int =
+    CONSTANT = 1     // A typed literal decoded at compile time.
+    | LOCAL = 2      // Read a parameter or an initialized local slot.
+    | STORE = 3      // Evaluate a binding once and retain its result in this slot.
+    | UNARY = 4      // Apply one checked unary operator.
+    | BINARY = 5     // Apply an operator, respecting short circuit evaluation.
+    | CALL = 6       // Invoke a linked function with ordered arguments.
+    | SEQUENCE = 7   // Evaluate in order and return the final result.
+    | CHOICE = 8     // Test guards in order and execute exactly one branch.
+    | CONSTRUCT = 9  // Pack a nominal variant with ordered payload fields.
+    | MATCH = 10     // Select a case arm by matching its subject once.
+    | GUARD = 11     // Run refutable bindings and return early on failure.
+    | TUPLE = 12     // Evaluate and pack positional components.
+    | LIST = 13      // Construct a list with a checked element type.
+    | RECORD = 14    // Evaluate named fields into their declaration slots.
+    | PROJECT = 15   // Read one statically resolved field slot.
+    | INTRINSIC = 16  // Apply a linked platform primitive.
+    | COMMAND = 17    // Rebind a local receiver and produce Unit.
+    | UPDATE = 18     // Rebind a local receiver and return its new value.
+    | CONS = 19       // Prepend ordered elements to an existing list root.
+    | FIELD_WRITE = 20 // Replace a field path and rebind its local root.
+    | RECORD_COPY = 21 // Build a fresh record from an original and its replacements.
+    | INTERPOLATE = 22 // Join decoded fragments and checked conversion results in order.
+    | CLOSURE = 23     // Save the lexical slots used by one checked callback.
+    | INVOKE = 24      // Enter a callback with captured locals and evaluated arguments.
+    | STRUCTURAL = 25  // Store a structural record in canonical field order.
+    | FIELD_READ = 26  // Read a checked field directly from a lexical slot.
+    | CHECK_CALL = 27   // Fail at a script assertion site if its checked call returns false.
+    | LOCAL_RECORD = 28 // Assemble a checked record from lexical slots in declaration order.
+    | LOCAL_CALL = 29 // Bind checked lexical arguments directly to a callee.
+    | LOCAL_LITERAL = 30. // Apply a binary operator to a lexical slot and a same-type literal.
+
+/**
+ * These operations evaluate operands in source order without a field
+ * permutation. A single optional mask distinguishes slots from code IDs.
+ */
+pub (op: Op) masked_fields(): Bool ->
+    op == Op.INTRINSIC or op == Op.TUPLE or op == Op.CONSTRUCT.

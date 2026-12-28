@@ -1,0 +1,135 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Call.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.Calls.{Table}.
+import frontend.typing.Primitives.{identify, platform_type}.
+import frontend.typing.ValueTypes.{Context, ValueType}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+import vm.executable.Primitive.{Primitive}.
+
+/**
+ * A generic function needs a typed operation only if its body or a
+ * callee uses the type to address a mailbox. Follow resolved binder
+ * identities backwards through calls until the payload is concrete.
+ */
+module frontend.typing.MailboxPlan.
+
+pub struct MailboxPlan {
+    #needed: Set[{Int, Int, Primitive}] = Set[{Int, Int, Primitive}](),
+}.
+
+struct Edges {
+    callers: Map[{Int, Int}, List[{Int, Int}]] = Map[{Int, Int}, List[{Int, Int}]](),
+    roots: List[{Int, Int, Primitive}] = [],
+}.
+
+process_module(context: Context, index: Int): Option[Int] ->
+    if {
+        index >= context.sources.length() -> None;
+        _ ->
+            let source = context.sources[index];
+            let name = source.doc.tree.nodes[source.declaration - 1].anchor.symbol;
+            if {
+                platform_type(source, name) == Some({"vm", "Process"}) -> Some(index);
+                _ -> process_module(context, index + 1)
+            }
+    }.
+
+(edges: Edges) connect(context: Context, target: Target, ids: List[Int], bindings: Map[Int, ValueType]): Edges ->
+    case ids {
+        [] -> edges;
+        [id | more] -> when {
+            Some(value) <- bindings.get(binder(context.sources[target.module_id].doc, id));
+            Kind.GENERIC <- context.sources[value.module_id].doc.tree.nodes[value.node].kind
+        } else {
+            _ -> edges.connect(context, target, more, bindings)
+        };
+        let key = {target.module_id, id};
+        let callers = edges.callers;
+        let before = case callers.get(key) { Some(items) -> items; None -> [] };
+        let _edge = callers.put(key, [{value.module_id, value.node} | before]);
+        let next = edges {callers};
+        next.connect(context, target, more, bindings)
+    }.
+
+(edges: Edges) scan(context: Context, calls: List[Table], process: Int, entries: Iterator[{Int, Call}]): Edges ->
+    case entries.next() {
+        None -> edges;
+        Some({value: {_, call}, next}) -> when {
+            Some(target) <- call.decision.target;
+            [id | _] <- target.signature.generics;
+            Some(instance) <- call.instance
+        } else {
+            _ -> edges.scan(context, calls, process, next)
+        };
+        let linked = edges.connect(context, target, target.signature.generics, instance.bindings);
+        when {
+            true <- target.module_id == process;
+            Some(op) <- identify(context.sources, calls, process, target);
+            true <- op.mailbox()
+        } else {
+            _ -> linked.scan(context, calls, process, next)
+        };
+        let roots = linked.roots;
+        let _root = roots.push({process, id, op});
+        let marked = linked {roots};
+        marked.scan(context, calls, process, next)
+    }.
+
+(edges: Edges) modules(context: Context, calls: List[Table], process: Int, tables: List[Table]): Edges ->
+    case tables {
+        [] -> edges;
+        [table | more] ->
+            let next = edges.scan(context, calls, process, table.sites.iterator());
+            next.modules(context, calls, process, more)
+    }.
+
+enqueue(callers: List[{Int, Int}], op: Primitive, pending: List[{Int, Int, Primitive}]): List[{Int, Int, Primitive}] ->
+    case callers {
+        [] -> pending;
+        [{origin, id} | more] -> enqueue(more, op, [{origin, id, op} | pending])
+    }.
+
+(edges: Edges) propagate(pending: List[{Int, Int, Primitive}], seen: Set[{Int, Int, Primitive}]): MailboxPlan ->
+    case pending {
+        [] -> MailboxPlan {#needed: seen};
+        [item | more] where seen.contains(item) -> edges.propagate(more, seen);
+        [{origin, id, op} | more] ->
+            let _marked = seen.add({origin, id, op});
+            let next = case edges.callers.get({origin, id}) {
+                None -> more;
+                Some(ids) -> enqueue(ids, op, more)
+            };
+            edges.propagate(next, seen)
+    }.
+
+pub plan(context: Context, calls: List[Table], platform: Int): MailboxPlan ->
+    case process_module(context, platform) {
+        None -> MailboxPlan();
+        Some(process) ->
+            let edges = Edges().modules(context, calls, process, calls);
+            edges.propagate(edges.roots, Set[{Int, Int, Primitive}]())
+    }.
+
+/**
+ * Use the two distinct arena slots of a generic declaration and its
+ * name. Their order is independent of graph traversal or hash order.
+ */
+pub slot(context: Context, origin: Int, id: Int, op: Primitive): Int ->
+    if { op == Primitive.PROCESS_CURRENT -> id; _ -> context.sources[origin].doc.tree.nodes[id].first }.
+
+pub (plan: MailboxPlan) needs(origin: Int, id: Int, op: Primitive): Bool ->
+    plan.#needed.contains({origin, id, op}).
+
+pub (plan: MailboxPlan) operations(origin: Int, ids: List[Int], result: List[{Int, Primitive}]): List[{Int, Primitive}] ->
+    case ids {
+        [] -> result;
+        _ where plan.#needed.is_empty() -> result;
+        [id | more] ->
+            let _sender = if { plan.needs(origin, id, Primitive.PROCESS_CURRENT) -> result.push({id, Primitive.PROCESS_CURRENT}); _ -> Unit };
+            let _reader = if { plan.needs(origin, id, Primitive.PROCESS_RECEIVE) -> result.push({id, Primitive.PROCESS_RECEIVE}); _ -> Unit };
+            plan.operations(origin, more, result)
+    }.

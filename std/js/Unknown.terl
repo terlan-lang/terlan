@@ -1,4 +1,4 @@
-import std.core.{Option}.
+import std.core.Option.
 import std.js.Object.
 import std.js.String.{JsString}.
 

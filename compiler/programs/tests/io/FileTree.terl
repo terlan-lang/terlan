@@ -1,0 +1,65 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{InvalidPath, NotFound}.
+
+/**
+ * A sorted tree rooted at ./tree contains immediate text, UTF-8 below
+ * a subdirectory, a symlink, and invalid bytes in the excluded subtree.
+ * Paging and suffix filtering must take place before reading contents.
+ */
+module io.FileTree.
+
+names(): Bool ->
+    when {
+        Ok(entries) <- Directory.entries("./tree");
+        Ok(files) <- Directory.files_recursive("./tree");
+        Ok(empty) <- Directory.entries("empty");
+        Err(missing) <- Directory.files_recursive("missing")
+    } else {
+        _ -> false
+    };
+    entries == ["tree/a", "tree/b.txt", "tree/link", "tree/skip", "tree/δ.txt"]
+        and files == ["tree/a/b.txt", "tree/a/x.bin", "tree/b.txt", "tree/skip/bad.txt", "tree/δ.txt"]
+        and empty == [] and missing.code == NotFound and missing.path == "missing".
+
+contents(): Bool ->
+    when {
+        Ok([b, d]) <- File.read_text_directory("./tree");
+        Ok([first, raw, other, last]) <- File.read_text_tree_excluding("./tree", ["skip"]);
+        Ok([]) <- File.read_text_tree_matching("tree", [], [], [], 0, 1)
+    } else {
+        _ -> false
+    };
+    b.path == "tree/b.txt" and b.contents == "two" and d.path == "tree/δ.txt" and d.contents == "δ"
+        and first.path == "tree/a/b.txt" and raw.contents == "excluded" and other == b and last == d.
+
+page(): Bool ->
+    when {
+        Ok([b, d]) <- File.read_text_tree_matching("tree", ["skip"], [".txt", ".bin"], ["x.bin"], 1, 2);
+        Ok([first]) <- File.read_text_tree_matching("tree", [], [".txt"], [], 0, 1);
+        Ok([]) <- File.read_text_tree_matching("tree", [], [".txt"], [], 100, 1);
+        Err(bad) <- File.read_text_tree_matching("tree", [], [".txt"], [], 2, 1)
+    } else {
+        _ -> false
+    };
+    first.path == "tree/a/b.txt" and first.contents == "one" and b.path == "tree/b.txt"
+        and d.path == "tree/δ.txt" and bad.code == InvalidPath and bad.path == "tree/skip/bad.txt".
+
+/**
+ * A regular root is a tree of one file. Directory pruning uses whole
+ * basenames and a symlink root must never expose its target.
+ */
+roots(): Bool ->
+    when {
+        Ok(["tree/b.txt"]) <- Directory.files_recursive("./tree/b.txt");
+        Ok([]) <- Directory.files_recursive("tree/link");
+        Ok([file]) <- File.read_text_tree_matching("tree/", ["sk", "skip"], ["a/b.txt"], [], 0, 1);
+        Ok([last]) <- File.read_text_tree_matching("tree", ["skip"], [""], [], 3, 10)
+    } else {
+        _ -> false
+    };
+    file.path == "tree/a/b.txt" and file.contents == "one" and last.path == "tree/δ.txt".
+
+pub main(): Bool ->
+    names() and contents() and page() and roots().

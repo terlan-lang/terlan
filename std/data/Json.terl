@@ -22,10 +22,40 @@ pub opaque type Json.
 pub trait JsonReadable[T] {
 }.
 
+pub impl JsonReadable for Json {
+}.
+
+pub impl JsonReadable for String {
+}.
+
+pub impl JsonReadable for Int {
+}.
+
+pub impl JsonReadable for Float {
+}.
+
+pub impl JsonReadable for Bool {
+}.
+
 /**
  * Values with a built-in JSON representation. Checked recursively at the call site.
  */
 pub trait JsonEncodable[T] {
+}.
+
+pub impl JsonEncodable for Json {
+}.
+
+pub impl JsonEncodable for String {
+}.
+
+pub impl JsonEncodable for Int {
+}.
+
+pub impl JsonEncodable for Float {
+}.
+
+pub impl JsonEncodable for Bool {
 }.
 
 /**

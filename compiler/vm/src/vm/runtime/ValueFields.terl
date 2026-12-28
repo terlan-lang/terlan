@@ -1,0 +1,29 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+
+/**
+ * Store the positional fields of a tuple, record, variant or dictionary entry.
+ */
+module vm.runtime.ValueFields.
+
+/**
+ * One logical guest slot holds a 64-bit discriminator and payload.
+ * Referenced payloads have their own reservations. A copied reference
+ * never charges the reachable graph a second time.
+ */
+pub slot_bytes(): Int -> 16.
+
+pub struct ValueFields {
+    fields: List[RuntimeValue],
+}.
+
+/**
+ * An enum constant carries exactly one scalar, unlike a general variant.
+ */
+@pure
+pub (data: ValueFields) single(): Option[RuntimeValue] ->
+    case data.fields {
+        [value] -> Some(value);
+        _ -> None
+    }.

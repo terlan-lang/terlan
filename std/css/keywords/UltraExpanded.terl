@@ -3,4 +3,4 @@
  */
 module std.css.keywords.UltraExpanded.
 
-pub type UltraExpanded = Atom["ultra-expanded"].
+pub const UltraExpanded = "ultra-expanded".

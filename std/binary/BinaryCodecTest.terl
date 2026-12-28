@@ -11,8 +11,8 @@ module std.binary.BinaryCodecTest.
 pub uint_codec_decodes_and_constructs_typed_values(): Bool ->
     let codec = uint_codec(8, BigEndian);
     when {
-        Ok(value) <- decode_exact(codec, BitString.from_uint_be(42, 8));
-        Ok(encoded) <- construct(codec, value)
+        Ok(value) <- codec.decode_exact(BitString.from_uint_be(42, 8));
+        Ok(encoded) <- codec.construct(value)
     } else {
         _ -> false
     };
@@ -23,8 +23,8 @@ pub prefix_codec_preserves_suffix_and_exact_rejects_it(): Bool ->
     let codec = uint_codec(3, BigEndian);
     let payload = BitString.from_uint_be(182, 8);
     when {
-        Ok({value, remaining}) <- decode_prefix(codec, payload);
-        Err(reason) <- decode_exact(codec, payload)
+        Ok({value, remaining}) <- codec.decode_prefix(payload);
+        Err(reason) <- codec.decode_exact(payload)
     } else {
         _ -> false
     };
@@ -65,13 +65,13 @@ pub packed_bytes(values: List[Int]): BitString ->
 @test
 pub signed_codecs_preserve_wire_order_and_range_boundaries(): Bool ->
     when {
-        Ok(big) <- construct(int_bits_codec(16, BigEndian), -129);
-        Ok(little) <- construct(int_bits_codec(16, LittleEndian), -129);
-        Ok(decoded) <- decode_exact(int_bits_codec(16, LittleEndian), little);
-        Ok(minimum) <- construct(int_bits_codec(7, BigEndian), -64);
-        Ok(maximum) <- construct(int_bits_codec(7, LittleEndian), 63);
-        Ok(minimum_value) <- decode_exact(int_bits_codec(7, BigEndian), minimum);
-        Ok(maximum_value) <- decode_exact(int_bits_codec(7, LittleEndian), maximum)
+        Ok(big) <- int_bits_codec(16, BigEndian).construct(-129);
+        Ok(little) <- int_bits_codec(16, LittleEndian).construct(-129);
+        Ok(decoded) <- int_bits_codec(16, LittleEndian).decode_exact(little);
+        Ok(minimum) <- int_bits_codec(7, BigEndian).construct(-64);
+        Ok(maximum) <- int_bits_codec(7, LittleEndian).construct(63);
+        Ok(minimum_value) <- int_bits_codec(7, BigEndian).decode_exact(minimum);
+        Ok(maximum_value) <- int_bits_codec(7, LittleEndian).decode_exact(maximum)
     } else {
         _ -> false
     };
@@ -84,13 +84,13 @@ pub signed_codecs_preserve_wire_order_and_range_boundaries(): Bool ->
 @test
 pub integer_codecs_reject_invalid_widths_ranges_and_truncation(): Bool ->
     when {
-        Err(zero) <- decode_exact(uint_codec(0, BigEndian), packed_bytes([]));
-        Err(oversized) <- construct(int_bits_codec(64, BigEndian), 0);
-        Err(truncated) <- decode_prefix(uint_codec(9, BigEndian), packed_bytes([255]));
-        Err(negative) <- construct(uint_codec(8, BigEndian), -1);
-        Err(unsigned_overflow) <- construct(uint_codec(8, BigEndian), 256);
-        Err(signed_underflow) <- construct(int_bits_codec(8, BigEndian), -129);
-        Err(signed_overflow) <- construct(int_bits_codec(8, BigEndian), 128)
+        Err(zero) <- uint_codec(0, BigEndian).decode_exact(packed_bytes([]));
+        Err(oversized) <- int_bits_codec(64, BigEndian).construct(0);
+        Err(truncated) <- uint_codec(9, BigEndian).decode_prefix(packed_bytes([255]));
+        Err(negative) <- uint_codec(8, BigEndian).construct(-1);
+        Err(unsigned_overflow) <- uint_codec(8, BigEndian).construct(256);
+        Err(signed_underflow) <- int_bits_codec(8, BigEndian).construct(-129);
+        Err(signed_overflow) <- int_bits_codec(8, BigEndian).construct(128)
     } else {
         _ -> false
     };
@@ -105,10 +105,10 @@ pub integer_codecs_reject_invalid_widths_ranges_and_truncation(): Bool ->
 @test
 pub integer_codecs_support_full_63_bit_limits(): Bool ->
     when {
-        Ok(unsigned) <- construct(uint_codec(63, BigEndian), 9_223_372_036_854_775_807);
-        Ok(value) <- decode_exact(uint_codec(63, BigEndian), unsigned);
-        Ok(signed) <- construct(int_bits_codec(63, LittleEndian), -4_611_686_018_427_387_904);
-        Ok(signed_value) <- decode_exact(int_bits_codec(63, LittleEndian), signed)
+        Ok(unsigned) <- uint_codec(63, BigEndian).construct(9_223_372_036_854_775_807);
+        Ok(value) <- uint_codec(63, BigEndian).decode_exact(unsigned);
+        Ok(signed) <- int_bits_codec(63, LittleEndian).construct(-4_611_686_018_427_387_904);
+        Ok(signed_value) <- int_bits_codec(63, LittleEndian).decode_exact(signed)
     } else {
         _ -> false
     };
@@ -118,14 +118,14 @@ pub integer_codecs_support_full_63_bit_limits(): Bool ->
 @test
 pub bit_and_byte_codecs_support_empty_values_and_exact_sizes(): Bool ->
     when {
-        Ok(empty) <- construct(bytes_codec(0), Bytes.from_list([]));
-        Ok(empty_value) <- decode_exact(bytes_codec(0), empty);
-        Ok({bytes, suffix}) <- decode_prefix(bytes_codec(2), packed_bytes([170, 187, 99]));
-        Ok(bits) <- decode_exact(bits_codec(5), BitString.from_uint_be(22, 5));
-        Err(mismatch) <- construct(bits_codec(4), bits);
-        Err(truncated) <- decode_exact(bytes_codec(2), packed_bytes([170]));
-        Err(negative) <- construct(bytes_codec(-1), Bytes.from_list([]));
-        Err(overflow) <- decode_prefix(bytes_codec(1_152_921_504_606_846_976), empty)
+        Ok(empty) <- bytes_codec(0).construct(Bytes.from_list([]));
+        Ok(empty_value) <- bytes_codec(0).decode_exact(empty);
+        Ok({bytes, suffix}) <- bytes_codec(2).decode_prefix(packed_bytes([170, 187, 99]));
+        Ok(bits) <- bits_codec(5).decode_exact(BitString.from_uint_be(22, 5));
+        Err(mismatch) <- bits_codec(4).construct(bits);
+        Err(truncated) <- bytes_codec(2).decode_exact(packed_bytes([170]));
+        Err(negative) <- bytes_codec(-1).construct(Bytes.from_list([]));
+        Err(overflow) <- bytes_codec(1_152_921_504_606_846_976).decode_prefix(empty)
     } else {
         _ -> false
     };
@@ -142,9 +142,9 @@ pub bit_and_byte_codecs_support_empty_values_and_exact_sizes(): Bool ->
 @test
 pub rest_codec_consumes_complete_bytes_and_rejects_partial_bytes(): Bool ->
     when {
-        Ok({value, remaining}) <- decode_prefix(rest_codec(), packed_bytes([170, 187]));
-        Ok(encoded) <- construct(rest_codec(), value);
-        Err(reason) <- decode_exact(rest_codec(), BitString.from_uint_be(1, 1))
+        Ok({value, remaining}) <- rest_codec().decode_prefix(packed_bytes([170, 187]));
+        Ok(encoded) <- rest_codec().construct(value);
+        Err(reason) <- rest_codec().decode_exact(BitString.from_uint_be(1, 1))
     } else {
         _ -> false
     };
@@ -157,8 +157,8 @@ pub rest_codec_consumes_complete_bytes_and_rejects_partial_bytes(): Bool ->
 pub pair_codecs_pack_partial_bits_without_padding(): Bool ->
     let codec = uint_codec(3, BigEndian).pair_codec(uint_codec(5, BigEndian));
     when {
-        Ok(encoded) <- construct(codec, {5, 22});
-        Ok({left, right}) <- decode_exact(codec, packed_bytes([182]))
+        Ok(encoded) <- codec.construct({5, 22});
+        Ok({left, right}) <- codec.decode_exact(packed_bytes([182]))
     } else {
         _ -> false
     };
@@ -169,8 +169,8 @@ pub pair_codecs_pack_partial_bits_without_padding(): Bool ->
 @test
 pub mapped_codec_roundtrips_user_defined_records(): Bool ->
     when {
-        Ok(value) <- decode_exact(sensor_codec(), packed_bytes([7, 255, 127]));
-        Ok(encoded) <- construct(sensor_codec(), value)
+        Ok(value) <- sensor_codec().decode_exact(packed_bytes([7, 255, 127]));
+        Ok(encoded) <- sensor_codec().construct(value)
     } else {
         _ -> false
     };
@@ -181,9 +181,9 @@ pub mapped_codec_roundtrips_user_defined_records(): Bool ->
 @test
 pub mapped_codec_preserves_wire_and_user_validation_errors(): Bool ->
     when {
-        Err(decode_error) <- decode_exact(sensor_codec(), packed_bytes([0, 0, 1]));
-        Err(encode_error) <- construct(sensor_codec(), Sensor {id: 0, reading: 1});
-        Err(truncated) <- decode_exact(sensor_codec(), packed_bytes([0]))
+        Err(decode_error) <- sensor_codec().decode_exact(packed_bytes([0, 0, 1]));
+        Err(encode_error) <- sensor_codec().construct(Sensor {id: 0, reading: 1});
+        Err(truncated) <- sensor_codec().decode_exact(packed_bytes([0]))
     } else {
         _ -> false
     };
@@ -195,11 +195,11 @@ pub mapped_codec_preserves_wire_and_user_validation_errors(): Bool ->
 pub dependent_codecs_validate_counted_payloads_in_both_directions(): Bool ->
     let codec = uint_codec(8, BigEndian).dependent_codec((count: Int) -> bounded_bytes_codec(count, 4));
     when {
-        Ok({{count, value}, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 99]));
-        Ok(encoded) <- construct(codec, {count, value});
-        Err(mismatch) <- construct(codec, {1, value});
-        Err(limit) <- decode_prefix(codec, packed_bytes([5]));
-        Err(negative_bound) <- construct(bounded_bytes_codec(0, -1), Bytes.from_list([]))
+        Ok({{count, value}, suffix}) <- codec.decode_prefix(packed_bytes([2, 170, 187, 99]));
+        Ok(encoded) <- codec.construct({count, value});
+        Err(mismatch) <- codec.construct({1, value});
+        Err(limit) <- codec.decode_prefix(packed_bytes([5]));
+        Err(negative_bound) <- bounded_bytes_codec(0, -1).construct(Bytes.from_list([]))
     } else {
         _ -> false
     };
@@ -217,9 +217,9 @@ pub counted_record_lists_roundtrip_without_discarding_trailing_data(): Bool ->
         uint_codec(8, BigEndian)
             .dependent_codec((count: Int) -> sensor_codec().repeated_codec(count, 4));
     when {
-        Ok({{count, records}, suffix}) <- decode_prefix(codec, packed_bytes([2, 1, 0, 10, 2, 255, 254, 99]));
+        Ok({{count, records}, suffix}) <- codec.decode_prefix(packed_bytes([2, 1, 0, 10, 2, 255, 254, 99]));
         [first, second] <- records;
-        Ok(encoded) <- construct(codec, {count, records})
+        Ok(encoded) <- codec.construct({count, records})
     } else {
         _ -> false
     };
@@ -233,13 +233,13 @@ pub counted_record_lists_roundtrip_without_discarding_trailing_data(): Bool ->
 @test
 pub repeated_codecs_validate_empty_counts_bounds_lengths_and_element_errors(): Bool ->
     when {
-        Ok({values, suffix}) <- decode_prefix(sensor_codec().repeated_codec(0, 0), packed_bytes([99]));
-        Ok(encoded) <- construct(sensor_codec().repeated_codec(0, 0), values);
-        Err(negative) <- decode_prefix(sensor_codec().repeated_codec(-1, 4), packed_bytes([]));
-        Err(limit) <- decode_prefix(sensor_codec().repeated_codec(5, 4), packed_bytes([]));
-        Err(mismatch) <- construct(sensor_codec().repeated_codec(1, 4), values);
-        Err(truncated) <- decode_prefix(sensor_codec().repeated_codec(2, 4), packed_bytes([1, 0, 10]));
-        Err(invalid) <- construct(sensor_codec().repeated_codec(1, 4), List(Sensor {id: 0, reading: 1}))
+        Ok({values, suffix}) <- sensor_codec().repeated_codec(0, 0).decode_prefix(packed_bytes([99]));
+        Ok(encoded) <- sensor_codec().repeated_codec(0, 0).construct(values);
+        Err(negative) <- sensor_codec().repeated_codec(-1, 4).decode_prefix(packed_bytes([]));
+        Err(limit) <- sensor_codec().repeated_codec(5, 4).decode_prefix(packed_bytes([]));
+        Err(mismatch) <- sensor_codec().repeated_codec(1, 4).construct(values);
+        Err(truncated) <- sensor_codec().repeated_codec(2, 4).decode_prefix(packed_bytes([1, 0, 10]));
+        Err(invalid) <- sensor_codec().repeated_codec(1, 4).construct(List(Sensor {id: 0, reading: 1}))
     } else {
         _ -> false
     };
@@ -268,15 +268,14 @@ pub counted_shape(): ProtocolShape ->
 pub protocol_codec_separates_unconsumed_suffix_from_its_value(): Bool ->
     let codec = counted_shape().protocol_codec();
     when {
-        Ok({value, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 7, 99]));
-        Some(bytes) <- decoded_protocol_bytes_value(value, "payload");
-        Ok(encoded) <- construct(codec, value);
-        Err(exact_error) <- decode_exact(codec, packed_bytes([2, 170, 187, 7, 99]));
-        Err(partial) <- decode_prefix(codec, BitString.from_uint_be(1, 1));
+        Ok({value, suffix}) <- codec.decode_prefix(packed_bytes([2, 170, 187, 7, 99]));
+        Some(bytes) <- value.decoded_protocol_bytes_value("payload");
+        Ok(encoded) <- codec.construct(value);
+        Err(exact_error) <- codec.decode_exact(packed_bytes([2, 170, 187, 7, 99]));
+        Err(partial) <- codec.decode_prefix(BitString.from_uint_be(1, 1));
         Err(body_error) <-
-            construct(
-                codec,
-                decoded_protocol(decoded_protocol_fields(value), Bytes.from_list([99])),
+            codec.construct(
+                decoded_protocol(value.decoded_protocol_fields(), Bytes.from_list([99])),
             )
     } else {
         _ -> false
@@ -284,7 +283,7 @@ pub protocol_codec_separates_unconsumed_suffix_from_its_value(): Bool ->
     assert_equal([170, 187], bytes.to_list())
         and assert_equal(99, suffix.to_uint_be())
         and assert_equal([2, 170, 187, 7], encoded.to_bytes().to_list())
-        and assert_equal(0, decoded_protocol_remaining_bytes(value).length())
+        and assert_equal(0, value.decoded_protocol_remaining_bytes().length())
         and assert_equal(TrailingPayload, exact_error)
         and assert_equal(InvalidAlignment, partial)
         and assert_equal(InvalidValue, body_error).
@@ -299,10 +298,10 @@ pub protocol_codec_terminal_rest_belongs_to_the_decoded_value(): Bool ->
             true,
         );
     when {
-        Ok(value) <- decode_exact(shape.protocol_codec(), packed_bytes([7, 170, 187]));
-        Ok(encoded) <- construct(shape.protocol_codec(), value)
+        Ok(value) <- shape.protocol_codec().decode_exact(packed_bytes([7, 170, 187]));
+        Ok(encoded) <- shape.protocol_codec().construct(value)
     } else {
         _ -> false
     };
-    assert_equal([170, 187], decoded_protocol_remaining_bytes(value).to_list())
+    assert_equal([170, 187], value.decoded_protocol_remaining_bytes().to_list())
         and assert_equal([7, 170, 187], encoded.to_bytes().to_list()).

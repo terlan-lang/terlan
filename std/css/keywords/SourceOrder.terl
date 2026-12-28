@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SourceOrder.
 
-pub type SourceOrder = Atom["source-order"].
+pub const SourceOrder = "source-order".

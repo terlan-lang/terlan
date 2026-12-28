@@ -1,0 +1,90 @@
+import std.collections.List.
+import std.vm.Bytes.
+
+/**
+ * Canonical wire storage. The last octet has zeroes after the logical end.
+ * The frame validates ranges and charges the output before packing it.
+ */
+module vm.runtime.PackedBits.
+
+pub struct PackedBits {
+    data: Bytes,
+    width: Int,
+}.
+
+pub from_bytes(data: Bytes): PackedBits ->
+    PackedBits {data: data, width: data.length() * 8}.
+
+pub storage(width: Int): Int ->
+    if { (width & 7) == 0 -> width div 8; _ -> (width div 8) + 1 }.
+
+pub (bits: PackedBits) aligned(): Bool ->
+    (bits.width & 7) == 0.
+
+pub fits(value: Int, width: Int, signed: Bool): Bool ->
+    if {
+        width < 1 or width > 63 -> false;
+        signed ->
+            let limit = 1 << (width - 1);
+            value >= -limit and value < limit;
+        _ -> value >= 0 and (width == 63 or value < (1 << width))
+    }.
+
+/**
+ * Little endian reverses groups, preserving network bit order in each
+ * group. The final partial group occupies the high bits of its octet.
+ */
+integer_bytes(value: Int, width: Int, little: Bool, offset: Int, tail: List[Int]): Bytes ->
+    if {
+        offset < 0 -> Bytes.from_list(tail);
+        _ ->
+            let count = if { width - offset < 8 -> width - offset; _ -> 8 };
+            let shift = if { little -> offset; _ -> width - offset - count };
+            let octet = ((value >> shift) & ((1 << count) - 1)) << (8 - count);
+            integer_bytes(value, width, little, offset - 8, [octet | tail])
+    }.
+
+pub integer(value: Int, width: Int, little: Bool): PackedBits ->
+    let offset = (storage(width) - 1) * 8;
+    PackedBits {data: integer_bytes(value, width, little, offset, []), width: width}.
+
+pub (bits: PackedBits) decode(signed: Bool, little: Bool): Int ->
+    case {signed, little} {
+        {false, false} -> bits.data.read_uint_be(0, bits.width);
+        {true, false} -> bits.data.read_int_be(0, bits.width);
+        {false, true} -> bits.data.read_uint_le(0, bits.width);
+        {true, true} -> bits.data.read_int_le(0, bits.width)
+    }.
+
+/**
+ * Copy a range and an optional suffix in one pass. Each output octet
+ * reads at most two ranges, even when both input boundaries are unaligned.
+ */
+(bits: PackedBits) copy(start: Int, count: Int, suffix: PackedBits, offset: Int, tail: List[Int]): Bytes ->
+    if {
+        offset < 0 -> Bytes.from_list(tail);
+        _ ->
+            let left = if { offset >= count -> 0; count - offset < 8 -> count - offset; _ -> 8 };
+            let next = if { offset > count -> offset - count; _ -> 0 };
+            let right = if { suffix.width - next < 8 - left -> suffix.width - next; _ -> 8 - left };
+            let a = if { left == 0 -> 0; _ -> bits.data.read_uint_be(start + offset, left) };
+            let b = if { right == 0 -> 0; _ -> suffix.data.read_uint_be(next, right) };
+            let octet = (a << (8 - left)) | (b << (8 - left - right));
+            bits.copy(start, count, suffix, offset - 8, [octet | tail])
+    }.
+
+pub (bits: PackedBits) slice(start: Int, width: Int): PackedBits ->
+    let size = storage(width);
+    let bytes = if {
+        ((start | width) & 7) == 0 -> bits.data.slice(start div 8, size);
+        _ -> bits.copy(start, width, PackedBits {data: bits.data, width: 0}, (size - 1) * 8, [])
+    };
+    PackedBits {data: bytes, width: width}.
+
+pub (bits: PackedBits) concat(suffix: PackedBits): PackedBits ->
+    let width = bits.width + suffix.width;
+    let bytes = if {
+        bits.aligned() -> bits.data.concat(suffix.data);
+        _ -> bits.copy(0, bits.width, suffix, (storage(width) - 1) * 8, [])
+    };
+    PackedBits {data: bytes, width: width}.

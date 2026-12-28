@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Hidden.
 
-pub type Hidden.
+pub const Hidden = "hidden".

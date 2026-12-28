@@ -4,10 +4,10 @@ import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
-import std.crypto.Hash.LabeledFilePattern.
+import std.crypto.Hash.{LabeledFilePattern}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
-import std.io.File.TextFile.
+import std.io.File.{TextFile}.
 import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
 

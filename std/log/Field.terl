@@ -8,9 +8,15 @@
  */
 module std.log.Field.
 
+pub const StringKind = "string".
+pub const IntKind = "int".
+pub const FloatKind = "float".
+pub const BoolKind = "bool".
+pub type FieldKind = StringKind | IntKind | FloatKind | BoolKind.
+
 pub struct Field {
     name: String,
-    kind: Atom,
+    kind: FieldKind,
     text: String,
     int: Int,
     float: Float,
@@ -18,13 +24,13 @@ pub struct Field {
 }.
 
 pub string(name: String, value: String): Field ->
-    Field(name = name, kind = Atom["string"], text = value, int = 0, float = 0.0, bool = false).
+    Field(name = name, kind = StringKind, text = value, int = 0, float = 0.0, bool = false).
 
 pub int(name: String, value: Int): Field ->
-    Field(name = name, kind = Atom["int"], text = "", int = value, float = 0.0, bool = false).
+    Field(name = name, kind = IntKind, text = "", int = value, float = 0.0, bool = false).
 
 pub float(name: String, value: Float): Field ->
-    Field(name = name, kind = Atom["float"], text = "", int = 0, float = value, bool = false).
+    Field(name = name, kind = FloatKind, text = "", int = 0, float = value, bool = false).
 
 pub bool(name: String, value: Bool): Field ->
-    Field(name = name, kind = Atom["bool"], text = "", int = 0, float = 0.0, bool = value).
+    Field(name = name, kind = BoolKind, text = "", int = 0, float = 0.0, bool = value).

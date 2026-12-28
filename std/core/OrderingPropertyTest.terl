@@ -1,7 +1,6 @@
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt, compare, from_string, to_string}.
-import std.test.Gen.{elements, for_all}.
-import std.test.Test.{each}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, from_string}.
+import std.test.Gen.{Gen, elements}.
 
 /**
  * Property-based Ordering invariants.
@@ -19,7 +18,7 @@ module std.core.OrderingPropertyTest.
  * Output: generator containing `Lt`, `Eq`, and `Gt`.
  * Transformation: exposes the finite Ordering domain to property tests.
  */
-comparison_values(): std.test.Gen[Comparison] ->
+comparison_values(): Gen[Comparison] ->
     elements([Lt, Eq, Gt]).
 
 /**
@@ -45,7 +44,7 @@ reverse_comparison(value: Comparison): Comparison ->
  */
 @test
 pub generated_comparisons_compare_self_as_equal(): Bool ->
-    for_all(elements([Lt, Eq, Gt]), (value) -> compare(value, value) == Eq).
+    comparison_values().for_all((value) -> value.compare(value) == Eq).
 
 /**
  * Verifies generated comparison values survive canonical string roundtrips.
@@ -57,10 +56,9 @@ pub generated_comparisons_compare_self_as_equal(): Bool ->
  */
 @test
 pub generated_comparisons_string_round_trip(): Bool ->
-    for_all(
-        elements([Lt, Eq, Gt]),
+    comparison_values().for_all(
         (value) ->
-            case from_string(to_string(value)) {
+            case from_string(value.to_string()) {
                 Some(parsed) -> parsed == value;
                 None -> false
             },
@@ -70,22 +68,15 @@ pub generated_comparisons_string_round_trip(): Bool ->
  * Verifies comparison is antisymmetric across generated comparison values.
  *
  * Input: generated left and right comparison values.
- * Output: `true` when reversing `compare(right, left)` matches
- * `compare(left, right)`.
+ * Output: `true` when reversing `right.compare(left)` matches
+ * `left.compare(right)`.
  * Transformation: checks the ordering law over every generated pair.
  */
 @test
 pub generated_comparison_pairs_are_antisymmetric(): Bool ->
-    for_all(
-        elements([Lt, Eq, Gt]),
+    comparison_values().for_all(
         (left) ->
-            for_all(
-                elements([Lt, Eq, Gt]),
-                (right) ->
-                    case compare(right, left) {
-                        Lt -> compare(left, right) == Gt;
-                        Eq -> compare(left, right) == Eq;
-                        Gt -> compare(left, right) == Lt
-                    },
+            comparison_values().for_all(
+                (right) -> left.compare(right) == reverse_comparison(right.compare(left)),
             ),
     ).

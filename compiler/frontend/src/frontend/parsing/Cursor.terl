@@ -1,0 +1,246 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Node, Scan, Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+module frontend.parsing.Cursor.
+
+pub struct Cursor {
+    current: Token,
+    rest: List[Token],
+    stop: Int,
+    nodes: List[Node],
+    errors: List[Diagnostic],
+    skipped: Int,
+    peak: Int,
+    checks: List[Int],
+    lookahead: Map[Int, Tag],
+    limits: Limits,
+    providers: Map[Provider, Int],
+    dispatch: Bool = false, // Member lookup or a language operation requiring library dispatch.
+}.
+
+/**
+ * Errors are newest first. A resource limit ends the input for every
+ * enclosing production, even when there is room for more diagnostics.
+ */
+stopped(errors: List[Diagnostic], limits: Limits): Bool ->
+    case errors {
+        [] -> false;
+        [latest | _] ->
+            let code = latest.code;
+            errors.length() >= limits.errors or code == DiagnosticCode.LIMIT_BYTES
+                or code == DiagnosticCode.LIMIT_TOKENS or code == DiagnosticCode.LIMIT_NODES
+                or code == DiagnosticCode.LIMIT_DEPTH or code == DiagnosticCode.LIMIT_ERRORS
+                or code == DiagnosticCode.PARSE_NO_STREAM
+    }.
+
+pub begin(scan: Scan, limits: Limits): Cursor ->
+    let errors = scan.diagnostics.reverse();
+    case scan.tokens {
+        [first | tail] -> if {
+            stopped(errors, limits) ->
+                Cursor(Token(Tag.END, scan.scanned, scan.scanned, 0), [], 0, [], errors, 0, 0, [], Map[Int, Tag](), limits, scan.primitives);
+            _ -> Cursor(first, tail, 0, [], errors, 0, 0, [], boundaries(scan.tokens, [], None, Map[Int, Tag]()), limits, scan.primitives)
+        };
+        [] -> Cursor(Token(Tag.END, 0, 0, 0), [], 0, [], [Diagnostic(DiagnosticCode.PARSE_NO_STREAM, 0, 0)], 0, 0, [], Map[Int, Tag](), limits, scan.primitives)
+    }.
+
+pub (p: Cursor) at(tag: Tag): Bool -> p.current.tag == tag.
+
+pub (p: Cursor) next_tag(): Tag ->
+    case p.rest {
+        [token | _] -> token.tag;
+        [] -> Tag.END
+    }.
+
+pub (p: Cursor) tight_dot(): Bool ->
+    p.current.tag == Tag.DOT and case p.rest {
+        [token | _] -> p.current.stop == token.start and token.tag != Tag.END;
+        [] -> false
+    }.
+
+pub (p: Cursor) advance(): Cursor ->
+    case p.rest {
+        [token | tail] -> Cursor(token, tail, p.current.stop, p.nodes, p.errors, p.skipped, p.peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch);
+        [] -> p
+    }.
+
+pub (p: Cursor) take(tag: Tag): Cursor ->
+    if { p.at(tag) -> p.advance(); _ -> p }.
+
+pub (p: Cursor) reject(code: DiagnosticCode): Cursor ->
+    p.reject_span(code, p.current.start, p.current.stop).
+
+pub (p: Cursor) reject_span(code: DiagnosticCode, start: Int, stop: Int): Cursor ->
+    let repeated = case p.errors {
+        [last | _] -> last.start == start and last.stop == stop and last.code == code;
+        [] -> false
+    };
+    if {
+        repeated or stopped(p.errors, p.limits) -> p;
+        _ ->
+            let errors = [Diagnostic(code, start, stop) | p.errors];
+            if {
+                stopped(errors, p.limits) ->
+                    let end = Token(Tag.END, p.current.start, p.current.start, 0);
+                    Cursor(end, [], p.stop, p.nodes, errors, p.skipped, p.peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch);
+                _ -> Cursor(p.current, p.rest, p.stop, p.nodes, errors, p.skipped, p.peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch)
+            }
+    }.
+
+pub (p: Cursor) expect(tag: Tag, code: DiagnosticCode): Cursor ->
+    if { p.at(tag) -> p.advance(); _ -> p.reject(code) }.
+
+pub (p: Cursor) enter(depth: Int): Cursor ->
+    if {
+        p.at(Tag.END) and stopped(p.errors, p.limits) -> p;
+        depth > p.limits.depth -> p.reject(DiagnosticCode.LIMIT_DEPTH);
+        depth <= p.peak -> p;
+        _ -> Cursor(p.current, p.rest, p.stop, p.nodes, p.errors, p.skipped, depth, p.checks, p.lookahead, p.limits, p.providers, p.dispatch)
+    }.
+
+pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
+    if {
+        p.at(Tag.END) and stopped(p.errors, p.limits) -> p;
+        p.nodes.length() >= p.limits.nodes -> p.reject(DiagnosticCode.LIMIT_NODES);
+        p.stop < mark.current.start -> p;
+        _ ->
+            let providers = p.providers;
+            let position = p.nodes.length();
+            let first = mark.nodes.length();
+            // A projection never invokes a receiver. A selector followed by
+            // arguments can, including a type argument list before the call.
+            // Keep bare qualifiers for named function references as well.
+            let qualifier = kind == Kind.SELECT and first + 1 == position
+                and mark.current.tag == Tag.UPPER and p.nodes[first].kind == Kind.REF;
+            let checks = case kind {
+                Kind.SELECT where qualifier and not p.dispatch -> [position | p.checks];
+                Kind.APPLY where position > first and p.nodes[position - 1].kind == Kind.NAMED_ARGUMENT ->
+                    [position | p.checks];
+                Kind.BINARY_LAYOUT -> [position | p.checks];
+                Kind.SCHEMA -> [position | p.checks];
+                Kind.TARGET_DECL -> [position | p.checks];
+                Kind.TEMPLATE_DECL -> [position | p.checks];
+                Kind.ANNOTATED -> [position | p.checks];
+                Kind.GUARD where anchor.tag == Tag.WHERE -> [position | p.checks];
+                Kind.ALIAS where (mark.current.tag == Tag.CONST or (first + 1 == position and mark.current.tag == Tag.TYPE))
+                    and not providers.contains_key(Provider.ATOM) -> (providers.put(Provider.ATOM, 0); p.checks);
+                Kind.LIST where not providers.contains_key(Provider.LIST) -> (providers.put(Provider.LIST, 0); p.checks);
+                Kind.REST_PARAM where not providers.contains_key(Provider.LIST) -> (providers.put(Provider.LIST, 0); p.checks);
+                Kind.BINARY where anchor.tag == Tag.ASSIGN and not providers.contains_key(Provider.UNIT) ->
+                    (providers.put(Provider.UNIT, 0); p.checks);
+                Kind.BINARY where anchor.tag == Tag.RANGE and not providers.contains_key(Provider.RANGE) ->
+                    (providers.put(Provider.RANGE, 0); p.checks);
+                _ -> p.checks
+            };
+            let nodes = p.nodes;
+            nodes.push(Node(kind, first, mark.current.start, p.stop, anchor));
+            // Declaring a trait or implementation does not call it. Its
+            // bodies have already contributed their own dispatch sites.
+            let dispatch = p.dispatch or case kind {
+                Kind.SELECT -> not qualifier and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP));
+                Kind.INTERPOLATION -> true;
+                Kind.BINARY -> anchor.tag == Tag.IN;
+                _ -> false
+            };
+            Cursor(p.current, p.rest, p.stop, nodes, p.errors, p.skipped, p.peak, checks, p.lookahead, p.limits, providers, dispatch)
+    }.
+
+/**
+ * A terminal has no children, deferred checks or provider dependencies.
+ * Consume and append it together without materializing a second cursor.
+ * On a limit report the next token, just as a completed production does.
+ */
+pub (p: Cursor) leaf(kind: Kind): Cursor ->
+    case p.rest {
+        [next | tail] where p.nodes.length() < p.limits.nodes
+            and (next.tag != Tag.END or not stopped(p.errors, p.limits)) ->
+            let nodes = p.nodes;
+            let token = p.current;
+            let _slot = nodes.push(Node(kind, nodes.length(), token.start, token.stop, token));
+            Cursor(next, tail, token.stop, nodes, p.errors, p.skipped, p.peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch);
+        _ -> p.advance().emit(kind, p, p.current)
+    }.
+
+/**
+ * Synchronize on the delimiter owned by the caller. A declaration-ending
+ * period always wins over a missing inner delimiter. Never eat the boundary.
+ */
+pub (p: Cursor) synchronize(close: Tag, separator: Tag): Cursor ->
+    recover(p, close, separator, []).
+
+recover(p: Cursor, close: Tag, separator: Tag, stack: List[Tag]): Cursor ->
+    let tag = p.current.tag;
+    if {
+        tag == Tag.END or (tag == Tag.DOT and not p.tight_dot()) -> p;
+        tag != Tag.DOT and stack.is_empty() and (tag == close or tag == separator) -> p;
+        _ ->
+            let nested = case tag.boundary() {
+                Tag.END -> stack;
+                Tag.SEMI -> stack;
+                Tag.ARROW -> stack;
+                closing -> if {
+                    closing != tag -> [closing | stack];
+                    _ -> case stack {
+                        [expected | rest] -> if { tag == expected -> rest; _ -> [] };
+                        [] -> []
+                    }
+                }
+            };
+            let moved = p.advance();
+            let recovered = Cursor(moved.current, moved.rest, moved.stop, p.nodes, p.errors, p.skipped + 1, p.peak, p.checks, p.lookahead, p.limits, p.providers, p.dispatch);
+            recover(recovered, close, separator, nested)
+    }.
+
+/**
+ * Record only the suffixes that decide between competing productions.
+ * A semicolon before an arrow at the same nesting level starts an arm.
+ * An unmatched closer invalidates the open groups without searching back.
+ */
+boundaries(tokens: List[Token], stack: List[{Int, Tag, Option[Int]}], separator: Option[Int], index: Map[Int, Tag]): Map[Int, Tag] ->
+    case tokens {
+        [] -> index;
+        [head | tail] ->
+            let tag = head.tag;
+            case tag.boundary() {
+                Tag.END -> boundaries(tail, stack, separator, index);
+                Tag.SEMI -> boundaries(tail, stack, Some(head.start), index);
+                Tag.ARROW -> case separator {
+                    Some(offset) -> (
+                        index.put(offset, Tag.ARROW);
+                        boundaries(tail, stack, None, index));
+                    None -> boundaries(tail, stack, None, index)
+                };
+                closing where closing != tag ->
+                    boundaries(tail, [{head.start, closing, separator} | stack], None, index);
+                _ ->
+                    case stack {
+                        [] -> boundaries(tail, [], None, index);
+                        [{start, expected, saved} | rest] ->
+                            if {
+                                tag != expected -> boundaries(tail, [], None, index);
+                                _ ->
+                                    let next = case tail { [token | _] -> token.tag; [] -> Tag.END };
+                                    let relevant = next == Tag.BIND or (tag == Tag.RC and next == Tag.LC)
+                                        or (tag == Tag.RB and (next == Tag.LP or next == Tag.RAW or next == Tag.EMBED_HEAD or next == Tag.LC))
+                                        or (tag == Tag.RP and (next == Tag.COLON or next == Tag.ARROW or next == Tag.WHERE));
+                                    if {
+                                        relevant ->
+                                            index.put(start, next);
+                                            boundaries(tail, rest, saved, index);
+                                        _ -> boundaries(tail, rest, saved, index)
+                                    }
+                            }
+                    }
+            }
+    }.
+
+pub (p: Cursor) suffix(): Tag ->
+    case p.lookahead.get(p.current.start) {
+        Some(tag) -> tag;
+        None -> Tag.END
+    }.

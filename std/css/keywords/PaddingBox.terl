@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PaddingBox.
 
-pub type PaddingBox = Atom["padding-box"].
+pub const PaddingBox = "padding-box".

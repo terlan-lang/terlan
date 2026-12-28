@@ -1,0 +1,125 @@
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+
+/**
+ * A bounded host-side index for repeated lookups in ordered maps.
+ * The authoritative key and value stay in their original tuple. Pages
+ * store only relative offsets and one-based ordinals, never pointers.
+ *
+ * Keep 128 small pages and eight large pages after the managed regions.
+ * A growing map can move between pools without evicting smaller maps.
+ * Each page has a 32-byte header, 1024 generation-tagged bucket heads
+ * and a predecessor per slot. A collision never determines identity.
+ */
+module vm.backend.amd64.IntegerIndex.
+
+small_limit(): Int -> 4096.
+
+limit(): Int -> 65536.
+
+large_pages(): Int -> 8.
+
+links(): Int -> 32 + 1024 * 8.
+
+stride(capacity: Int): Int -> links() + capacity * 4.
+
+small_bytes(): Int -> 128 * stride(small_limit()).
+
+pub bytes(): Int -> small_bytes() + 8 + large_pages() * stride(limit()).
+
+/**
+ * Mix all 64 key bits and select the upper ten bits of the product.
+ * RCX holds the bucket and ESI the current page generation on return.
+ */
+bucket(out: Assembler): Assembler ->
+    let factor = out.emit([0x48, 0xb8, 0x15, 0x7c, 0x4a, 0x7f, 0xb9, 0x79, 0x37, 0x9e]);
+    factor.emit([0x48, 0x0f, 0xaf, 0xc8, 0x48, 0xc1, 0xe9, 54, 0x41, 0x8b, 0x71, 24]).
+
+/**
+ * Indexing a large backing is expensive. Search every large page by
+ * backing before replacing one in round-robin order. Two simultaneous
+ * maps with colliding offsets must not rebuild each other on every get.
+ * The caller verifies the collection epoch and prefix length on a hit.
+ */
+large_page(out: Assembler, cursor: Int, ready: {Int, Int}): Assembler ->
+    let probe = {-110, 7};
+    let size = little(stride(limit()), 4);
+    // R9 starts at the first page after the replacement cursor.
+    let first = out.emit([0x4d, 0x8d, 0x8c, 0x24]).emit(little(cursor + 8, 4));
+    let pages = first.emit([0xb8]).emit(little(large_pages(), 4)).label(probe);
+    let charged = pages.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let next = charged.emit([0x4d, 0x39, 1]).branch([0x0f, 0x84], ready);
+    let miss = next.emit([0x49, 0x81, 0xc1]).emit(size).emit([0xff, 0xc8]).branch([0x0f, 0x85], probe);
+    // The page count is a power of two. Use the low bits before advancing.
+    let index = miss.emit([0x41, 0x8b, 0x84, 0x24]).emit(little(cursor, 4))
+        .emit([0x41, 0xff, 0x84, 0x24]).emit(little(cursor, 4));
+    index.emit([0x83, 0xe0, large_pages() - 1, 0x69, 0xc0]).emit(size)
+        .emit([0x4d, 0x8d, 0x8c, 4]).emit(little(cursor + 8, 4)).
+
+/**
+ * R8 identifies the immutable backing, R9 the page, R10 the indexed
+ * prefix. Appending can extend that prefix. An older view, a different
+ * backing or a copying collection must start a fresh generation.
+ * Each reset costs at least sixteen visits, so the 32-bit generation
+ * cannot wrap within the host's collection-work budget.
+ */
+select_page(out: Assembler, statistics: Int, slow: {Int, Int}): Assembler ->
+    let map = IndexKind.MAP;
+    let reset = {-110, 0};
+    let integers = out.emit([0x48, 0x83, 0xfa, map.code()]).branch([0x0f, 0x85], slow)
+        .emit([0x48, 0x83, 0x7e, 8, 0]).branch([0x0f, 0x85], slow);
+    let count = integers.emit([0x49, 0x8b, 0x0c, 4, 0x48, 0x83, 0xf9, 16]).branch([0x0f, 0x82], slow);
+    let bounded = count.emit([0x48, 0x81, 0xf9]).emit(little(limit(), 4)).branch([0x0f, 0x87], slow);
+    // RDX = map length, RDI = full search key. Mix the backing offset
+    // into seven page bits before multiplying by the fixed page stride.
+    let data = bounded.emit([0x48, 0x89, 0xca, 0x48, 0x8b, 0x3e, 0x4d, 0x8b, 0x44, 4, 8]);
+    let large = {-110, 6};
+    let ready = {-110, 8};
+    let small = data.emit([0x48, 0x81, 0xfa]).emit(little(small_limit(), 4)).branch([0x0f, 0x87], large);
+    let page = small.emit([0x44, 0x89, 0xc0, 0x69, 0xc0, 0xb9, 0x79, 0x37, 0x9e, 0xc1, 0xe8, 25])
+        .emit([0x69, 0xc0]).emit(little(stride(small_limit()), 4)).emit([0x4d, 0x8d, 0x8c, 4]).emit(little(statistics + 32, 4));
+    let selected = large_page(page.branch([0xe9], ready).label(large), statistics + 32 + small_bytes(), ready);
+    let epoch = selected.label(ready).emit([0x49, 0x8b, 0x8c, 0x24]).emit(little(statistics, 4));
+    let same = epoch.emit([0x4d, 0x39, 1]).branch([0x0f, 0x85], reset)
+        .emit([0x49, 0x39, 0x49, 8]).branch([0x0f, 0x85], reset);
+    let prefix = same.emit([0x4d, 0x8b, 0x51, 16, 0x49, 0x39, 0xd2]).branch([0x0f, 0x86], {-110, 1});
+    prefix.label(reset).emit([0x4d, 0x89, 1, 0x49, 0x89, 0x49, 8, 0x41, 0xff, 0x41, 24, 0x45, 0x31, 0xd2]).
+
+/**
+ * Inspect each new tuple once, charging even for non-integer keys.
+ * Those keys can never equal an integer under tagged equality.
+ */
+extend(out: Assembler): Assembler ->
+    let more = {-110, 1};
+    let count = out.label(more).emit([0x49, 0x39, 0xd2]).branch([0x0f, 0x84], {-110, 2});
+    let charged = count.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let slot = charged.emit([0x4d, 0x89, 0xd3, 0x49, 0xc1, 0xe3, 4, 0x4d, 1, 0xc3, 0x4d, 1, 0xe3]);
+    let tuple = slot.emit([0x49, 0x83, 0x7b, 8, 3]).branch([0x0f, 0x85], {-2, 73});
+    let pair = tuple.emit([0x49, 0x8b, 3, 0x49, 0x83, 0x3c, 4, 2]).branch([0x0f, 0x85], {-2, 73});
+    let key = pair.emit([0x49, 0x8b, 0x44, 4, 8, 0x49, 0xff, 0xc2])
+        .emit([0x49, 0x83, 0x7c, 4, 8, 0]).branch([0x0f, 0x85], more);
+    let head = bucket(key.emit([0x49, 0x8b, 0x0c, 4]));
+    // Link to zero for a stale bucket. R10 is already one-based.
+    let prior = head.emit([0x31, 0xc0, 0x41, 0x39, 0x74, 0xc9, 36, 0x41, 0x0f, 0x44, 0x44, 0xc9, 32]);
+    let linked = prior.emit([0x43, 0x89, 0x84, 0x91]).emit(little(links() - 4, 4));
+    linked.emit([0x41, 0x89, 0x74, 0xc9, 36, 0x45, 0x89, 0x54, 0xc9, 32]).branch([0xe9], more).
+
+/**
+ * Return the same R11 ordinal and RSI tuple slot as ordered search.
+ * Charge each candidate and compare its entire signed integer payload.
+ */
+pub search(out: Assembler, statistics: Int, slow: {Int, Int}): Assembler ->
+    let probe = {-110, 3};
+    let missing = {-110, 4};
+    let hit = {-110, 5};
+    let ready = extend(select_page(out, statistics, slow)).label({-110, 2});
+    let head = bucket(ready.emit([0x49, 0x89, 0x51, 16, 0x48, 0x89, 0xf9]));
+    let live = head.emit([0x41, 0x39, 0x74, 0xc9, 36]).branch([0x0f, 0x85], missing);
+    let next = live.emit([0x45, 0x8b, 0x5c, 0xc9, 32]).label(probe);
+    let found = next.emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x84], missing);
+    let charged = found.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let ordinal = charged.emit([0x49, 0xff, 0xcb, 0x4c, 0x89, 0xde, 0x48, 0xc1, 0xe6, 4]);
+    let slot = ordinal.emit([0x4c, 1, 0xc6, 0x4c, 1, 0xe6, 0x48, 0x8b, 6, 0x49, 0x8b, 0x44, 4, 8]);
+    let other = slot.emit([0x49, 0x39, 0x3c, 4]).branch([0x0f, 0x84], hit);
+    let rest = other.emit([0x47, 0x8b, 0x9c, 0x99]).emit(little(links(), 4)).branch([0xe9], probe);
+    rest.label(missing).emit([0x49, 0xc7, 0xc3, 255, 255, 255, 255]).label(hit).emit([0xc3]).

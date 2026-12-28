@@ -1,0 +1,6 @@
+module edits.Base.
+
+pub struct Tag {}.
+pub struct Token {tag: Tag}.
+
+pub make(): Token -> Token(Tag()).

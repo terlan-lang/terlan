@@ -69,26 +69,6 @@ pub impl Render[T=>{title:String}] for T {
     assert!(output.contains("pub impl Render[T => {title: String}] for T"));
 }
 
-/// Verifies bodyless negative trait facts round-trip canonically.
-#[test]
-pub(super) fn formatter_preserves_negative_trait_impl_declarations() {
-    let output = format_source_module(
-        r#"
-module negative_impl_fmt.
-
-pub opaque type SecretKey.
-
-pub impl not JsonEncode[SecretKey].
-impl not Copy[Box[SecretKey]].
-"#,
-    )
-    .expect("format negative trait impl declarations");
-
-    assert!(output.contains("pub impl not JsonEncode[SecretKey]."));
-    assert!(output.contains("impl not Copy[Box[SecretKey]]."));
-    assert!(!output.contains("impl not JsonEncode for"));
-}
-
 /// Verifies long single-clause function bodies wrap at the default width.
 ///
 /// Inputs:

@@ -1,0 +1,389 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.parsing.Cursor.
+import frontend.parsing.Expression.
+import frontend.parsing.Forms.
+import frontend.parsing.Metadata.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+
+module frontend.parsing.Parser.
+
+named(p: Cursor, kind: Kind): Cursor ->
+    if { Forms.name(p.current.tag) -> p.leaf(kind); _ -> p.reject(DiagnosticCode.DECL_NAME) }.
+
+import_alias(p: Cursor, original: Tag): Cursor ->
+    if {
+        not p.at(Tag.CAST) -> p;
+        _ ->
+            let alias = p.advance();
+            if {
+                not Forms.name(alias.current.tag) -> alias.reject(DiagnosticCode.IMPORT_ALIAS);
+                original == Tag.MODULE or Forms.upper(original) == Forms.upper(alias.current.tag) ->
+                    alias.leaf(Kind.IMPORT_ALIAS);
+                _ -> alias.reject(DiagnosticCode.IMPORT_ALIAS).advance()
+            }
+    }.
+
+import_terms(p: Cursor): Cursor ->
+    let item = import_alias(named(p, Kind.REF), p.current.tag);
+    if {
+        item.at(Tag.COMMA) -> import_terms(item.advance());
+        _ -> item.expect(Tag.RC, DiagnosticCode.IMPORT_CLOSE)
+    }.
+
+import_path(p: Cursor): Cursor ->
+    let name = Forms.path(p.advance());
+    if {
+        name.tight_dot() and name.next_tag() == Tag.LC ->
+            let head = name.advance().advance();
+            let items = if {
+                head.at(Tag.MUL) -> head.leaf(Kind.IMPORT_ALL).expect(Tag.RC, DiagnosticCode.IMPORT_CLOSE);
+                _ -> import_terms(head)
+            };
+            items.emit(Kind.IMPORT_PATH, p, p.current);
+        _ -> import_alias(name, Tag.MODULE).emit(Kind.IMPORT_PATH, p, p.current)
+    }.
+
+fields(p: Cursor, close: Tag, kind: Kind, depth: Int): Cursor ->
+    if {
+        p.at(close) -> p.advance();
+        p.at(Tag.END) -> p.reject(DiagnosticCode.DECL_CLOSE);
+        _ ->
+            let prefix = if {
+                p.at(Tag.MUT) and Forms.name(p.next_tag()) -> p.advance();
+                _ -> p
+            };
+            let base = prefix.take(Tag.ELLIPSIS).take(Tag.HASH);
+            let name = Forms.pattern(base, depth);
+            let typed = if {
+                name.at(Tag.COLON) -> Forms.annotation(name, kind, depth);
+                kind == Kind.FIELD or kind == Kind.RECEIVER -> name.reject(DiagnosticCode.DECL_FIELD_TYPE);
+                _ -> name
+            };
+            let value = if {
+                typed.at(Tag.ASSIGN) -> Expression.parse(typed.advance(), depth);
+                _ -> typed
+            };
+            let field_kind = if { kind == Kind.PARAM and prefix.at(Tag.ELLIPSIS) -> Kind.REST_PARAM; _ -> kind };
+            let field = value.emit(field_kind, p, base.current);
+            if {
+                field.at(Tag.COMMA) -> fields(field.advance(), close, kind, depth);
+                field.at(close) -> field.advance();
+                _ ->
+                    let boundary = field.reject(DiagnosticCode.DECL_CLOSE).synchronize(close, Tag.COMMA);
+                    if {
+                        boundary.at(Tag.COMMA) -> fields(boundary.advance(), close, kind, depth);
+                        _ -> boundary.take(close)
+                    }
+            }
+    }.
+
+params(p: Cursor, depth: Int): Cursor ->
+    if {
+        p.at(Tag.LP) -> fields(p.advance(), Tag.RP, Kind.PARAM, depth);
+        _ -> p.reject(DiagnosticCode.DECL_PARAMETERS)
+    }.
+
+function_tail(p: Cursor, depth: Int, constructor_body: Bool): Cursor ->
+    let signature = params(p, depth);
+    let result = if {
+        signature.at(Tag.COLON) ->
+            let start = signature.advance();
+            Forms.return_type(start, depth).emit(Kind.RETURN_TYPE, start, start.current);
+        signature.at(Tag.WHERE) -> Expression.before_arrow(signature.advance(), depth);
+        _ -> signature
+    };
+    if {
+        result.at(Tag.ARROW) and constructor_body -> Expression.constructor_body(result.advance(), depth);
+        result.at(Tag.ARROW) and not signature.at(Tag.COLON) -> Expression.parse(result.advance(), depth);
+        result.at(Tag.ARROW) -> Expression.sequence(result.advance(), depth);
+        signature.at(Tag.COLON) -> result;
+        _ -> result.reject(DiagnosticCode.DECL_ARROW)
+    }.
+
+function(p: Cursor, depth: Int): Cursor ->
+    let owner = if {
+        p.at(Tag.LP) -> fields(p.advance(), Tag.RP, Kind.RECEIVER, depth);
+        _ -> p
+    };
+    let head = Forms.generics(named(owner, Kind.BINDING), depth, true);
+    let first = function_tail(head, depth, false);
+    further_clauses(first, owner.current.symbol, depth).emit(Kind.FUNCTION, p, owner.current).
+
+further_clauses(p: Cursor, symbol: Int, depth: Int): Cursor ->
+    if {
+        p.at(Tag.SEMI) and p.advance().current.symbol == symbol ->
+            let start = p.advance();
+            let body = function_tail(start.advance(), depth, false);
+            further_clauses(body.emit(Kind.FUNCTION_CLAUSE, start, start.current), symbol, depth);
+        _ -> p
+    }.
+
+/**
+ * Every overload shares the group's name and type variables. Retain the
+ * name as its lookup anchor while keeping the clause's own source span.
+ */
+constructors(p: Cursor, depth: Int, name: Token): Cursor ->
+    let item = function_tail(p, depth, true).emit(Kind.CONSTRUCTOR_CLAUSE, p, name);
+    if {
+        item.at(Tag.SEMI) -> constructors(item.advance(), depth, name);
+        _ -> item.expect(Tag.RC, DiagnosticCode.CONSTRUCTOR_CLOSE)
+    }.
+
+parents(p: Cursor, depth: Int): Cursor ->
+    let parent = Forms.type_expr(p, depth);
+    if { parent.at(Tag.COMMA) -> parents(parent.advance(), depth); _ -> parent }.
+
+type_head(p: Cursor, depth: Int): Cursor ->
+    let head = Forms.generics(named(p.advance(), Kind.TYPE_NAME), depth, false);
+    let body = if {
+        p.at(Tag.STRUCT) and head.at(Tag.INCLUDES) ->
+            parents(head.advance(), depth).emit(Kind.INCLUDED_TYPE, head, head.current);
+        _ -> head
+    };
+    if {
+        (p.at(Tag.TRAIT) and body.at(Tag.EXTENDS)) or (p.at(Tag.STRUCT) and body.at(Tag.IMPLEMENTS)) ->
+            parents(body.advance(), depth);
+        _ -> body
+    }.
+
+valued_arms(p: Cursor, depth: Int): Cursor ->
+    let key = named(p, Kind.BINDING).expect(Tag.ASSIGN, DiagnosticCode.TYPE_VALUE);
+    let item = if {
+        Forms.literal(key.current.tag) -> key.leaf(Kind.LITERAL);
+        Forms.negative_number(key) -> Forms.negative_literal(key);
+        _ -> key.reject(DiagnosticCode.TYPE_LITERAL)
+    };
+    if { item.at(Tag.BAR) -> valued_arms(item.advance(), depth); _ -> item }.
+
+alias(p: Cursor, depth: Int): Cursor ->
+    let intro = p.take(Tag.OPAQUE);
+    let name = type_head(intro, depth);
+    let result = if {
+        name.at(Tag.LP) and p.at(Tag.TYPE) -> Forms.variant_fields(name, depth);
+        name.at(Tag.ASSIGN) and p.at(Tag.OPAQUE) ->
+            let start = name.advance();
+            Forms.type_expr(start, depth).emit(Kind.MEMBER_TYPE, start, start.current);
+        name.at(Tag.ASSIGN) -> Forms.type_expr(name.advance(), depth);
+        name.at(Tag.COLON) ->
+            let base = Forms.type_expr(name.advance(), depth);
+            valued_arms(base.expect(Tag.ASSIGN, DiagnosticCode.TYPE_VALUES), depth);
+        _ -> name
+    };
+    result.emit(Kind.ALIAS, p, intro.current).
+
+/**
+ * An unannotated, quoted constant names one exact external value.
+ * Its declaration can be referenced in both type and value positions.
+ * Typed constants keep their ordinary expression semantics.
+ */
+constant(p: Cursor, depth: Int): Cursor ->
+    let head = p.advance();
+    if {
+        Forms.upper(head.current.tag) and head.next_tag() == Tag.ASSIGN and head.advance().next_tag() == Tag.TEXT ->
+            head.leaf(Kind.TYPE_NAME).advance().leaf(Kind.LITERAL).emit(Kind.ALIAS, p, p.current);
+        _ -> typed_constant(p, depth)
+    }.
+
+typed_constant(p: Cursor, depth: Int): Cursor ->
+    let name = named(p.advance(), Kind.BINDING);
+    let typed = if {
+        name.at(Tag.COLON) -> Forms.type_expr(name.advance(), depth);
+        _ -> name
+    };
+    let result = if {
+        typed.at(Tag.ASSIGN) -> Expression.parse(typed.advance(), depth);
+        _ -> typed
+    };
+    result.emit(Kind.CONSTANT, p, p.current).
+
+members(p: Cursor, depth: Int): Cursor ->
+    if {
+        p.at(Tag.RC) -> p.advance();
+        p.at(Tag.END) -> p.reject(DiagnosticCode.DECL_MEMBERS_CLOSE);
+        _ ->
+            let prefix = Metadata.annotations(p, depth);
+            let start = prefix.take(Tag.PUBLIC);
+            let member = if {
+                start.at(Tag.CONST) -> constant(start, depth);
+                _ -> function(start, depth)
+            };
+            let item = attach(member, p, prefix, start);
+            if {
+                item.at(Tag.DOT) -> members(item.advance(), depth);
+                item.at(Tag.RC) -> item.advance();
+                _ ->
+                    let boundary = item.reject(DiagnosticCode.DECL_MEMBER_END).synchronize(Tag.RC, Tag.DOT);
+                    if {
+                        boundary.at(Tag.DOT) -> members(boundary.advance(), depth);
+                        _ -> boundary.take(Tag.RC)
+                    }
+            }
+    }.
+
+properties(p: Cursor): Cursor ->
+    let key = p.take(Tag.HASH);
+    if {
+        p.at(Tag.RC) -> p.advance();
+        not Forms.name(key.current.tag) -> key.reject(DiagnosticCode.TEMPLATE_PROPERTY);
+        _ ->
+            let annotation = key.leaf(Kind.BINDING).expect(Tag.COLON, DiagnosticCode.DECL_FIELD_TYPE);
+            let typed = Forms.type_expr(annotation, 1).emit(Kind.PROPERTY_TYPE, annotation, annotation.current);
+            let value = if { typed.at(Tag.ASSIGN) -> Expression.parse(typed.advance(), 1); _ -> typed };
+            let field = value.emit(Kind.FIELD, p, key.current);
+            if {
+                field.at(Tag.COMMA) -> properties(field.advance());
+                _ -> field.expect(Tag.RC, DiagnosticCode.DECL_CLOSE)
+            }
+    }.
+
+template_decl(p: Cursor): Cursor ->
+    let name = p.advance().leaf(Kind.TYPE_NAME);
+    let source = if {
+        not name.at(Tag.FROM) -> name;
+        name.next_tag() == Tag.TEXT -> name.advance().leaf(Kind.LITERAL);
+        _ -> name.advance().reject(DiagnosticCode.TEMPLATE_PATH)
+    };
+    let props = properties(source.expect(Tag.LC, DiagnosticCode.TEMPLATE_OPEN));
+    let result = if {
+        name.at(Tag.FROM) -> props;
+        props.at(Tag.ARROW) and Forms.name(props.next_tag()) and not Forms.upper(props.next_tag()) ->
+            let format = props.advance();
+            let block = format.leaf(Kind.TEMPLATE_FORMAT);
+            if {
+                block.at(Tag.RAW) -> block.advance().emit(Kind.RAW_BLOCK, block, block.current);
+                block.at(Tag.EMBED_HEAD) -> Expression.embedded(block, block, 1, Kind.TEMPLATE_VALUE);
+                _ -> block.reject(DiagnosticCode.TEMPLATE_BODY)
+            };
+        _ -> props.reject(DiagnosticCode.TEMPLATE_BODY)
+    };
+    result.emit(Kind.TEMPLATE_DECL, p, p.current).
+
+configuration(p: Cursor): Cursor ->
+    let key = named(p.advance(), Kind.BINDING);
+    if {
+        p.at(Tag.TARGET) -> Metadata.target(key).emit(Kind.TARGET_DECL, p, p.current);
+        p.at(Tag.MACHINE) -> key.emit(Kind.MACHINE_DECL, p, p.current);
+        _ ->
+            let result = if {
+                key.at(Tag.TEXT) ->
+                    let body = key.leaf(Kind.LITERAL).expect(Tag.ARROW, DiagnosticCode.STATIC_ARROW);
+                    Expression.parse(body, 1);
+                key.at(Tag.COLON) ->
+                    let typed = Forms.type_expr(key.advance(), 1);
+                    Expression.parse(typed.expect(Tag.ASSIGN, DiagnosticCode.STATIC_EQUALS), 1);
+                _ -> key
+            };
+            result.emit(Kind.STATIC_DECL, p, p.current)
+    }.
+
+attach(parsed: Cursor, start: Cursor, prefix: Cursor, owner: Cursor): Cursor ->
+    let annotated = if {
+        start.at(Tag.AT) -> parsed.emit(Kind.ANNOTATED, start, owner.current);
+        _ -> parsed
+    };
+    if {
+        prefix.at(Tag.PUBLIC) -> annotated.emit(Kind.EXPORTED, start, prefix.current);
+        _ -> annotated
+    }.
+
+declaration(p: Cursor): Cursor ->
+    let prefix = Metadata.annotations(p, 1);
+    let first = prefix.take(Tag.PUBLIC);
+    attach(declaration_body(first), p, prefix, first).
+
+declaration_body(first: Cursor): Cursor ->
+    let tag = first.current.tag;
+    if {
+        tag == Tag.MODULE -> Forms.path(first.advance()).emit(Kind.MODULE_NAME, first, first.current);
+        tag == Tag.IMPORT -> import_path(first);
+        tag == Tag.ANNOTATION and first.next_tag() != Tag.LP and first.next_tag() != Tag.LB ->
+            Metadata.schema(first, first);
+        (tag == Tag.TARGET or tag == Tag.MACHINE or tag == Tag.STATIC) and Forms.name(first.next_tag()) ->
+            configuration(first);
+        tag == Tag.STRUCT ->
+            let head = type_head(first, 1).expect(Tag.LC, DiagnosticCode.STRUCT_OPEN);
+            fields(head, Tag.RC, Kind.FIELD, 1).emit(Kind.STRUCTURE, first, first.current);
+        tag == Tag.TYPE or tag == Tag.OPAQUE -> alias(first, 1);
+        tag == Tag.CONST -> constant(first, 1);
+        tag == Tag.SHAPE and Forms.name(first.next_tag()) ->
+            let head = params(named(first.advance(), Kind.BINDING), 1);
+            let shape = Forms.pattern(head.expect(Tag.ASSIGN, DiagnosticCode.SHAPE_EQUALS), 1);
+            let body = if { shape.at(Tag.WHERE) -> Expression.parse(shape.advance(), 1); _ -> shape };
+            body.emit(Kind.SHAPE_DECL, first, first.current);
+        tag == Tag.CONSTRUCTOR ->
+            let head = type_head(first, 1).expect(Tag.LC, DiagnosticCode.CONSTRUCTOR_OPEN);
+            constructors(head, 1, first.advance().current).emit(Kind.CONSTRUCTOR_DECL, first, first.current);
+        tag == Tag.TRAIT ->
+            let head = type_head(first, 1).expect(Tag.LC, DiagnosticCode.TRAIT_OPEN);
+            members(head, 1).emit(Kind.TRAIT_DECL, first, first.current);
+        tag == Tag.TEMPLATE and Forms.upper(first.next_tag()) -> template_decl(first);
+        tag == Tag.IMPL ->
+            let trait_ref = Forms.type_expr(first.advance(), 1);
+            let target = Forms.type_expr(trait_ref.expect(Tag.FOR, DiagnosticCode.IMPL_FOR), 1);
+            members(target.expect(Tag.LC, DiagnosticCode.IMPL_OPEN), 1).emit(Kind.IMPLEMENTATION, first, first.current);
+        Forms.name(tag) or tag == Tag.LP -> function(first, 1);
+        _ -> first.reject(DiagnosticCode.DECL_EXPECTED)
+    }.
+
+signature(p: Cursor): Bool ->
+    let suffix = p.suffix();
+    suffix == Tag.COLON or suffix == Tag.ARROW or suffix == Tag.WHERE.
+
+script_start(p: Cursor): Bool ->
+    if {
+        Forms.name(p.current.tag) and not Forms.upper(p.current.tag) and p.next_tag() == Tag.LP -> not signature(p.advance());
+        p.at(Tag.NAME) or p.at(Tag.STD) or p.at(Tag.BINARY_NS) -> p.next_tag() != Tag.LB;
+        Forms.upper(p.current.tag) or Forms.literal(p.current.tag) -> true;
+        p.at(Tag.LP) -> not signature(p);
+        p.at(Tag.LB) or p.at(Tag.LC) or p.at(Tag.SUB) or p.at(Tag.NOT) -> true;
+        p.at(Tag.LET) or p.at(Tag.CASE) or p.at(Tag.IF) or p.at(Tag.WHEN) -> true;
+        _ -> false
+    }.
+
+/**
+ * Pause only between declarations. Keep the module state across imports,
+ * recovery and script declarations. Terminal errors cannot be resumed.
+ */
+pub struct ParseProgress {
+    cursor: Cursor,
+    declared: Bool = false,
+    complete: Bool = true,
+}.
+
+module_items(p: Cursor, script: Bool, declared: Bool, stop: Int): ParseProgress ->
+    if {
+        p.at(Tag.END) and not script and not declared and p.errors.is_empty() -> ParseProgress(p.reject(DiagnosticCode.MODULE_MISSING));
+        p.at(Tag.END) -> ParseProgress(p);
+        stop >= 0 and p.current.start >= stop -> ParseProgress(p, declared, false);
+        script and p.at(Tag.MODULE) -> ParseProgress(p.reject(DiagnosticCode.SCRIPT_MODULE));
+        script and script_start(p) ->
+            let result = Expression.sequence(p, 1).emit(Kind.SCRIPT, p, p.current);
+            let final = result.expect(Tag.DOT, DiagnosticCode.DECL_PERIOD);
+            ParseProgress(if { final.at(Tag.END) -> final; _ -> final.reject(DiagnosticCode.SCRIPT_END) });
+        _ ->
+            let head = if {
+                p.at(Tag.MODULE) and declared -> p.reject(DiagnosticCode.MODULE_DUPLICATE);
+                not script and not declared and not p.at(Tag.IMPORT) and not p.at(Tag.MODULE) ->
+                    p.reject(DiagnosticCode.MODULE_MISSING);
+                _ -> p
+            };
+            let parsed = declaration(head);
+            let boundary = if {
+                parsed.at(Tag.DOT) -> parsed;
+                _ -> parsed.reject(DiagnosticCode.DECL_PERIOD).synchronize(Tag.DOT, Tag.END)
+            };
+            module_items(boundary.take(Tag.DOT), script, declared or not p.at(Tag.IMPORT), stop)
+    }.
+
+pub (state: ParseProgress) through(script: Bool, offset: Int): ParseProgress ->
+    if {
+        state.complete -> state;
+        _ -> module_items(state.cursor, script, state.declared, offset)
+    }.
+
+pub parse(p: Cursor): Cursor -> module_items(p, false, false, -1).cursor.
+
+pub script(p: Cursor): Cursor -> module_items(p, true, false, -1).cursor.

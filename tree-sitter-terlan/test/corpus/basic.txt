@@ -306,7 +306,7 @@ pub lookup(): Query ->
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================

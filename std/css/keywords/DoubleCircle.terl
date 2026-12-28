@@ -3,4 +3,4 @@
  */
 module std.css.keywords.DoubleCircle.
 
-pub type DoubleCircle = Atom["double-circle"].
+pub const DoubleCircle = "double-circle".

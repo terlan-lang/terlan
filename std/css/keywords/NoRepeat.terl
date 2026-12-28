@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoRepeat.
 
-pub type NoRepeat = Atom["no-repeat"].
+pub const NoRepeat = "no-repeat".

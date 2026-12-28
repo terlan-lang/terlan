@@ -1,0 +1,51 @@
+import frontend.typing.CallTargets.{Target}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+import vm.executable.Function.
+import vm.executable.Instruction.
+
+/**
+ * The callback entries share their enclosing function's instruction slots.
+ * Count those instructions once, including when reusing the body.
+ */
+module frontend.lowering.LoweredBody.
+
+pub struct LoweredBody {
+    function: Function,
+    callbacks: List[{{Int, Int}, Function}],
+    dependencies: List[Target],
+}.
+
+relocate(items: Iterator[{Int, Instruction}], delta: Int, code: Map[Int, Instruction]): Map[Int, Instruction] ->
+    case items.next() {
+        None -> code;
+        Some({value: {id, item}, next: rest}) ->
+            let moved = item {start: item.start + delta, stop: item.stop + delta};
+            let _slot = code.put(id, moved);
+            relocate(rest, delta, code)
+    }.
+
+with_code(body: Function, code: Map[Int, Instruction]): Function ->
+    Function(body.owner, body.tails, body.writeback, body.parameters, code, body.result).
+
+callbacks(pending: List[{{Int, Int}, Function}], code: Map[Int, Instruction],
+    entries: List[{{Int, Int}, Function}]): List[{{Int, Int}, Function}] ->
+    case pending {
+        [] -> entries;
+        [{key, entry} | more] ->
+            let moved = with_code(entry, code);
+            callbacks(more, code, [{key, moved} | entries])
+    }.
+
+/**
+ * A preceding edit can move a whole declaration without changing its
+ * slots. Translate synthetic instructions as well as ordinary ones and
+ * share the new instruction map with every callback in this declaration.
+ */
+pub (body: LoweredBody) shifted(delta: Int): LoweredBody ->
+    if {
+        delta == 0 -> body;
+        _ ->
+            let code = relocate(body.function.code.iterator(), delta, Map[Int, Instruction]());
+            LoweredBody(with_code(body.function, code), callbacks(body.callbacks.reverse(), code, []), body.dependencies)
+    }.

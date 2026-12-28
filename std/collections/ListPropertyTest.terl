@@ -1,5 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import std.test.Gen.{elements, for_all}.
+import std.test.Gen.{elements}.
 
 /**
  * Property-based List collection invariants.
@@ -20,7 +20,7 @@ module std.collections.ListPropertyTest.
  */
 @test
 pub generated_value_push_updates_first_and_length(): Bool ->
-    for_all(elements([1, 2, 3]), push_updates_first_and_length).
+    elements([1, 2, 3]).for_all(push_updates_first_and_length).
 
 /**
  * Verifies clearing generated list state restores the empty invariant.
@@ -33,7 +33,7 @@ pub generated_value_push_updates_first_and_length(): Bool ->
  */
 @test
 pub generated_value_clear_restores_empty_state(): Bool ->
-    for_all(elements([1, 2, 3]), clear_restores_empty_state).
+    elements([1, 2, 3]).for_all(clear_restores_empty_state).
 
 /**
  * Verifies concatenation and subtraction retain persistent source values.
@@ -46,7 +46,7 @@ pub generated_value_clear_restores_empty_state(): Bool ->
  */
 @test
 pub generated_value_persistent_operations_preserve_sources(): Bool ->
-    for_all(elements([1, 2, 3]), persistent_operations_preserve_sources).
+    elements([1, 2, 3]).for_all(persistent_operations_preserve_sources).
 
 pub push_updates_first_and_length(value: Int): Bool ->
     let state = [];

@@ -1,0 +1,263 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.Console.
+import std.time.Clock.
+import std.vm.Execution.
+import vm.executable.EntryPoint.
+import vm.executable.Program.
+import vm.runtime.CallSite.
+import vm.runtime.ExecutionProfile.
+import vm.runtime.Launch.
+import vm.runtime.PreparationWorker.
+import vm.runtime.Prepared.{Prepared, Stored}.
+import vm.runtime.RunSummary.
+import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
+import vm.runtime.TestSetup.
+import vm.runtime.Timing.{nanoseconds}.
+import vm.runtime.Trap.{Trap, invalid}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Direct source and decoded images run the same entries with the same
+ * budgets. Only the frontend can supply source paths and nominal names.
+ */
+module vm.runtime.Runner.
+
+trace(path: (Int) -> Option[String], sites: List[CallSite]): Unit ->
+    case sites {
+        [] -> Unit;
+        [site | more] ->
+            let {index, id} = site.address;
+            let caller = case path(index) { None -> "${index}/${id}"; Some(file) -> "${file} function=${id}" };
+            let _print = Console.eprintln("caller=${caller} bytes=${site.start}..${site.stop} depth=${site.depth}");
+            trace(path, more)
+    }.
+
+samples(profile: ExecutionProfile): Unit ->
+    if { profile.samples.is_empty() -> Unit; _ -> Console.eprintln(profile.render()) }.
+
+execute(worker: Prepared, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
+    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary): RunSummary ->
+    let {index, _} = entry.address;
+    let file = path(index);
+    let name = case file { None -> entry.name; Some(source) -> "${source} ${entry.name}" };
+    let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
+    let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
+    let result = worker.run(launch);
+    let host = if {
+        launch.profile ->
+            let remaining = Execution.remaining_fuel();
+            " host_steps=${before - remaining} host_remaining=${remaining}";
+        _ -> ""
+    };
+    let elapsed = if { launch.profile -> Clock.monotonic_time_ns() - begin; _ -> 0 };
+    case result {
+        Err(trap) ->
+            let failed = total.trapped(trap);
+            let _budget = case trap.remaining {
+                Some(left) where launch.profile or file == None ->
+                    Console.eprintln("remaining_fuel=${left.fuel} remaining_bytes=${left.bytes}");
+                _ -> Unit
+            };
+            let prefix = if {
+                launch.profile and trap.remaining == None -> "${name} execute_ns=${nanoseconds(elapsed)}${host} unmetered=true ok=false";
+                launch.profile ->
+                    let steps = failed.trapped_steps - total.trapped_steps;
+                    let bytes = failed.allocated_bytes - total.allocated_bytes;
+                    "${name} execute_ns=${nanoseconds(elapsed)}${host} steps=${steps} allocated_bytes=${bytes} ok=false";
+                _ -> name
+            };
+            let _failed = Console.eprintln(prefix + " " + diagnostic(trap));
+            let _samples = samples(trap.profile);
+            let _trace = if { launch.profile or file == None -> trace(path, trap.callers); _ -> Unit };
+            failed;
+        Ok(done) ->
+            let {ok, status} = case entry.outcome(done.value) {
+                Err(problem) -> {false, describe(problem)};
+                Ok(item) where not tests -> {true, display(item)};
+                Ok(_) where done.passed_test() -> {true, "ok"};
+                Ok(_) -> {false, "FAILED"}
+            };
+            let _profile = if {
+                launch.profile ->
+                    Console.eprintln("${name} execute_ns=${nanoseconds(elapsed)}${host} steps=${done.steps} allocated_bytes=${done.allocated_bytes} ok=${ok}");
+                _ -> Unit
+            };
+            let _samples = samples(done.profile);
+            let _row = if {
+                not tests and not ok -> Console.eprintln(status);
+                _ -> Console.println("${name} = ${status}")
+            };
+            total.completed(done, ok)
+    }.
+
+/**
+ * A native host waits for each test in discovery order. Its child owns
+ * that entry's interpreter work. A lost reply fails the test without
+ * replaying its effects. A guest has no process creation capability.
+ */
+dispatch(worker: () -> Option[Prepared], launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
+    diagnostic: (Trap) -> String, entry: EntryPoint, total: RunSummary): RunSummary ->
+    if {
+        not tests or not Execution.supports_isolation() ->
+            case worker() {
+                Some(ready) -> execute(ready, launch, tests, path, display, diagnostic, entry, total);
+                None -> total.trapped(invalid(entry.address))
+            };
+        _ -> when {
+            Some(bytes) <- Execution.isolate(() -> case worker() {
+                Some(ready) -> execute(ready, launch, true, path, display, diagnostic, entry, RunSummary()).encode_entry();
+                None -> RunSummary().trapped(invalid(entry.address)).encode_entry()
+            });
+            Some(updated) <- total.include_entry(bytes)
+        } else {
+            _ ->
+                let {index, _} = entry.address;
+                let name = case path(index) { Some(file) -> "${file} ${entry.name}"; None -> entry.name };
+                let _issue = Console.eprintln(name + " " + TrapCode.WORKER.message());
+                total {executed: total.executed + 1, failed: total.failed + 1, unmetered: total.unmetered + 1}
+        };
+        updated
+    }.
+
+/**
+ * Use the ordinary Boolean test contract and a fresh launch for an
+ * already checked callback. The name is diagnostic only. The worker
+ * supplies both the code and the captured data used by the scheduler.
+ */
+pub run_test(worker: Prepared, name: String, launch: Launch): RunSummary ->
+    let {_, callback} = worker.binding();
+    let entry = EntryPoint(callback.address, name, None);
+    dispatch(() -> Some(worker), launch, true, (index: Int) -> None, describe, (trap: Trap) -> trap.issue.message(), entry, RunSummary()).
+
+/**
+ * One cache per suite, keyed by linked initializer address. A rejected
+ * setup remains rejected for all its users. Never replay a side effect
+ * after a failed handoff or substitute an already computed assertion.
+ */
+struct Fixtures {
+    last: Map[{Int, Int}, Int],
+    ready: Map[{Int, Int}, Result[Stored, Trap]] = Map[{Int, Int}, Result[Stored, Trap]](),
+}.
+
+/**
+ * Count positions from the end of the pending entries. A fixture with
+ * one consumer needs no cache. Release a shared result after its final
+ * consumer, even when setup failed or users appear in different files.
+ */
+last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int]): Map[{Int, Int}, Int] ->
+    case pending {
+        [] -> last;
+        [entry | more] ->
+            let _slot = if {
+                entry.fixture -> case program.functions.get(entry.address) {
+                    Some(body) -> case entry.initializer(body) {
+                        Some({_, address}) -> last.put(address, more.length());
+                        None -> Unit
+                    };
+                    None -> Unit
+                };
+                _ -> Unit
+            };
+            last_uses(program, more, last)
+    }.
+
+(fixtures: Fixtures) load(program: Program, address: {Int, Int}, remaining: Int, launch: Launch,
+    total: RunSummary): {Fixtures, Result[Stored, Trap], RunSummary, Bool} ->
+    let keep = fixtures.last.get(address) != Some(remaining);
+    case fixtures.ready.get(address) {
+        Some(result) where keep -> {fixtures, result, total, true};
+        Some(result) ->
+            let {_, ready} = fixtures.ready.take(address);
+            {fixtures {ready}, result, total, true};
+        None ->
+            // Bound work between handoffs separately from the fixed budget
+            // of each guest entry and the 1 MiB isolated response.
+            let setup = TestSetup.start(Prepared(program.functions, address), launch, 3000000, 410000);
+            let ready = fixtures.ready;
+            let result = case setup.result {
+                Ok(value) -> Ok(value.store(keep and value.inspected >= 65536));
+                Err(issue) -> Err(issue)
+            };
+            let _saved = if { keep -> ready.put(address, result); _ -> Unit };
+            {fixtures {ready}, result, total.prepared(setup.groups, []), false}
+    }.
+
+/**
+ * Only setup crosses the worker boundary. Its capture now preserves
+ * sharing and references to program literals. An assertion may therefore
+ * observe identity in its own process. An observer inside setup still
+ * requires ordinary in-process execution.
+ */
+initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{Int, Int}] ->
+    when {
+        Some(body) <- program.functions.get(entry.address);
+        Some({_, address}) <- entry.initializer(body);
+        true <- fixtures.ready.contains_key(address) or PreparationWorker.accepts(program.functions, address)
+    } else { _ -> None };
+    Some(address).
+
+entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
+    diagnostic: (Trap) -> String, pending: List[EntryPoint], total: RunSummary, fixtures: Fixtures): RunSummary ->
+    case pending {
+        [] -> total;
+        [entry | more] ->
+            let selected = if {
+                tests and entry.fixture and launch.grants.is_empty() -> initializer(program, entry, fixtures);
+                _ -> None
+            };
+            let {cache, next} = case selected {
+                None ->
+                    let worker = Prepared(program.functions, entry.address);
+                    {fixtures, dispatch(() -> Some(worker), launch, tests, path, display, diagnostic, entry, total)};
+                Some(address) ->
+                    let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
+                    let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
+                    let {used, result, measured, reused} = fixtures.load(program, address, more.length(), launch, total);
+                    let _profile = if {
+                        launch.profile ->
+                            let stages = measured.setup_stages - total.setup_stages;
+                            let steps = measured.setup_steps - total.setup_steps;
+                            let bytes = measured.setup_bytes - total.setup_bytes;
+                            let reads = measured.setup_reads - total.setup_reads;
+                            let elapsed = nanoseconds(Clock.monotonic_time_ns() - begin);
+                            let host = before - Execution.remaining_fuel();
+                            let name = "fixture=${entry.name} reused=${reused} stages=${stages}";
+                            let resources = " steps=${steps} allocated_bytes=${bytes} reads=${reads}";
+                            Console.eprintln(name + resources + " setup_ns=${elapsed} supervisor_steps=${host}");
+                        _ -> Unit
+                    };
+                    case result {
+                        Err(issue) ->
+                            let _error = Console.eprintln(entry.name + " " + diagnostic(issue));
+                            let failed = if {
+                                reused -> measured {executed: measured.executed + 1, failed: measured.failed + 1};
+                                _ -> measured.trapped(issue)
+                            };
+                            {used, failed};
+                        Ok(saved) ->
+                            let worker = () -> case saved.open() {
+                                None -> None;
+                                Some(ready) -> ready.assertion(entry)
+                            };
+                            {used, dispatch(worker, launch, true, path, display, diagnostic, entry, measured)}
+                    }
+            };
+            entries(program, launch, tests, path, display, diagnostic, more, next, cache)
+    }.
+
+pub run(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
+    diagnostic: (Trap) -> String): RunSummary ->
+    let started = Clock.monotonic_time_ns();
+    let last = Map[{Int, Int}, Int]();
+    let uses = if { tests and launch.grants.is_empty() -> last_uses(program, program.entries, last); _ -> last };
+    let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(uses));
+    let elapsed = Clock.monotonic_time_ns() - started;
+    let summary = "executed=${total.executed} failed=${total.failed} completed_steps=${total.completed_steps} execute_ns=${nanoseconds(elapsed)}";
+    let _setup = if {
+        total.setup_stages == 0 -> Unit;
+        _ -> Console.println("setup_stages=${total.setup_stages} setup_steps=${total.setup_steps} setup_bytes=${total.setup_bytes} setup_reads=${total.setup_reads}")
+    };
+    let _print = Console.println(summary + " trapped_steps=${total.trapped_steps} allocated_bytes=${total.allocated_bytes} unmetered=${total.unmetered}");
+    total.

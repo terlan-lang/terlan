@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Exact.
 
-pub type Exact.
+pub const Exact = "exact".

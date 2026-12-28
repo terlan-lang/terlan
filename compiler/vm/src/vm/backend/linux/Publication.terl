@@ -1,0 +1,372 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+import vm.executable.Primitive.{Primitive}.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+/**
+ * Share one publication routine between single copies and batches.
+ * R12 points to the arena. R13 and R14 bound the private journal, R15
+ * points to a 4 KiB path buffer and RBX steps over checked plan fields.
+ * The path stack slot becomes the offending path on failure.
+ *
+ * From RBP the source and destination handles are at -56 and -64,
+ * their descriptors at -72 and -76 and the parent descriptor at -80.
+ * The stat area occupies -256 through -113. The path occupies the
+ * next 4096 bytes and the remaining 8192 hold one copy chunk.
+ * R10D selects single copy (0), batch copy (1) or the buffer tag.
+ * R11D supplies the last legal journal offset before the first syscall.
+ */
+module vm.backend.linux.Publication.
+
+pub arguments(out: Assembler, op: Primitive): Option[Assembler] ->
+    if {
+        op == Primitive.COPY_FILE ->
+            Some(Buffers.require_kind(out, BufferKind.TEXT).emit([0x45, 0x31, 0xd2]));
+        _ ->
+            when {
+                Some({ready, empty}) <- Value.literal(out, Some(StringValue("")))
+            } else {
+                _ -> None
+            };
+            let list = ready.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73});
+            let path = Value.push(empty.load(list.emit([0x49, 0x89, 0xc0])));
+            let mode = case op {
+                Primitive.COPY_MANY -> 1;
+                Primitive.WRITE_BYTES_MANY -> BufferKind.RAW.code();
+                _ -> BufferKind.TEXT.code()
+            };
+            Some(path.emit([0x4c, 0x89, 0xc0, 0x41, 0xba]).emit(little(mode, 4)))
+    }.
+
+pub request(out: Assembler): Assembler ->
+    let entry = {-96, 0};
+    let done = {-97, 0};
+    let bound = out.emit([0x41, 0xbb]).emit(little(Storage.capacity(out) - 40, 4));
+    let called = bound.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> called };
+    assembled(called.branch([0xe9], done)).label(done).
+
+/**
+ * Save the application registers and borrow unused arena space for the undo log.
+ */
+begin(out: Assembler): Assembler ->
+    let entry_point = {-96, 0};
+    let direct_point = {-96, 1};
+    let commit_point = {-96, 13};
+    let invalid_point = {-96, 19};
+    let advance_point = {-96, 2};
+    let source_point = {-96, 4};
+    let entry_step = out.label(entry_point);
+    let frame_code = entry_step.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0xe0, 0x30, 0, 0]);
+    let scratch_code = frame_code.emit([0x4c, 0x8d, 0xbd, 0, 0xef, 0xff, 0xff, 0x4f, 0x8d, 0x34, 0x2c, 0x4d, 0x89, 0xf5]);
+    let ceiling_code = scratch_code.emit([0x4d, 1, 0xe3, 0x4c, 0x89, 0x5d, 0xa0, 0x44, 0x89, 0x55, 0xd8]);
+    // Start with no owned descriptors and AT_FDCWD as parent.
+    let closed_code = ceiling_code.emit([0x48, 0xc7, 0x45, 0xb4, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x45, 0xb0, 0x9c, 0xff, 0xff, 0xff]);
+    let phase_code = closed_code.emit([0xc7, 0x45, 0x90, 0, 0, 0, 0]);
+    let single_code = phase_code.emit([0x45, 0x85, 0xd2]).branch([0xf, 0x84], direct_point);
+    let count_code = single_code.emit([0x49, 0x8b, 0xc, 4, 0x48, 0x85, 0xc9]).branch([0xf, 0x84], commit_point);
+    let bound_code = count_code.emit([0x48, 0x81, 0xf9, 0, 0, 1, 0]).branch([0xf, 0x87], invalid_point);
+    let plans_code = bound_code.emit([0x48, 0x89, 0x4d, 0xd0, 0x49, 0x8b, 0x5c, 4, 8, 0x4c, 1, 0xe3]);
+    let save_code = plans_code.emit([0x53, 0x51, 0xc7, 0x45, 0x90, 1, 0, 0, 0]).branch([0xe9], advance_point).label(direct_point);
+    let destination_code = save_code.emit([0x48, 0x89, 0x45, 0xc0, 0x48, 0x8b, 0x85, 0xa0, 0, 0, 0, 0x48, 0x89, 0x45, 0xc8]);
+    destination_code.branch([0xe9], source_point).
+
+/**
+ * Walk each batch twice. Validate original inputs before creating any output, then publish in order.
+ */
+plan(out: Assembler): Assembler ->
+    let advance_point = {-96, 2};
+    let invalid_point = {-96, 19};
+    let copying_point = {-96, 3};
+    let destination_point = {-96, 6};
+    let advance_step = out.label(advance_point);
+    let record_code = advance_step.emit([0x48, 0x83, 0x7b, 8, 0x11]).branch([0xf, 0x82], invalid_point);
+    let width_code = record_code.emit([0x48, 0x8b, 0x13, 0x49, 0x83, 0x3c, 0x14, 2]).branch([0xf, 0x85], invalid_point);
+    let fields_code = width_code.emit([0x49, 0x8b, 0x54, 0x14, 8, 0x4c, 1, 0xe2, 0x48, 0x83, 0x7a, 8, 5]);
+    let invalid_step = fields_code.branch([0xf, 0x85], invalid_point);
+    let input_code = invalid_step.emit([0x48, 0x8b, 2, 0x48, 0x8b, 0x4a, 0x10, 0x83, 0x7d, 0xd8, 1]);
+    let copying_step = input_code.branch([0xf, 0x84], copying_point);
+    let buffer_code = copying_step.emit([0x8b, 0x75, 0xd8, 0x48, 0x39, 0x72, 0x18]).branch([0xf, 0x85], invalid_point);
+    let pair_code = buffer_code.emit([0x48, 0x89, 0x45, 0xc0, 0x48, 0x89, 0x4d, 0xc8]).branch([0xe9], destination_point);
+    let copying_step_next = pair_code.label(copying_point);
+    let text_code = copying_step_next.emit([0x48, 0x83, 0x7a, 0x18, 5]).branch([0xf, 0x85], invalid_point);
+    text_code.emit([0x48, 0x89, 0x45, 0xc8, 0x48, 0x89, 0x4d, 0xc0]).
+
+/**
+ * Recheck the opened descriptor after preflight. Copy only regular files with their ordinary permission bits.
+ */
+source_file(out: Assembler): Assembler ->
+    let source_point = {-96, 4};
+    let name_point = {-96, 26};
+    let abort_point = {-96, 20};
+    let acquire_point = {-96, 5};
+    let invalid_point = {-96, 19};
+    let destination_point = {-96, 6};
+    let inspect_point = {-96, 36};
+    let source_step = out.label(source_point);
+    let original_code = source_step.emit([0x48, 0x89, 0x85, 0xa0, 0, 0, 0]).branch([0xe8], name_point);
+    let valid_code = original_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    let check_code = valid_code.emit([0x83, 0x7d, 0x90, 0]).branch([0xf, 0x84], acquire_point);
+    let input_stat_code = check_code.emit([0x4c, 0x89, 0xff, 0x48, 0x8d, 0xb5, 0, 0xff, 0xff, 0xff, 0xb8, 4, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let abort_step = input_stat_code.branch([0xf, 0x88], abort_point);
+    let input_mode_code = abort_step.emit([0x8b, 0x85, 0x18, 0xff, 0xff, 0xff, 0x25, 0, 0xf0, 0, 0, 0x3d, 0, 0x80, 0, 0]);
+    let invalid_step = input_mode_code.branch([0xf, 0x85], invalid_point).branch([0xe9], destination_point).label(acquire_point);
+    let open_code = invalid_step.emit([0x4c, 0x89, 0xff, 0xbe, 0, 9, 8, 0, 0xb8, 2, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let abort_step_next = open_code.branch([0xf, 0x88], abort_point);
+    let input_code = abort_step_next.emit([0x89, 0x45, 0xb8, 0x89, 0xc7]).branch([0xe8], inspect_point);
+    let checked_code = input_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    let kind_code = checked_code.emit([0x8b, 0x85, 0x18, 0xff, 0xff, 0xff, 0x89, 0xc2, 0x81, 0xe2, 0, 0xf0, 0, 0, 0x81, 0xfa, 0, 0x80, 0, 0]);
+    let invalid_step_next = kind_code.branch([0xf, 0x85], invalid_point);
+    invalid_step_next.emit([0x25, 0xff, 1, 0, 0, 0x89, 0x45, 0xa8]).
+
+/**
+ * Reserve a journal slot before exclusive creation. Never record a failed open.
+ */
+destination_file(out: Assembler): Assembler ->
+    let destination_point = {-96, 6};
+    let name_point = {-96, 26};
+    let abort_point = {-96, 20};
+    let publish_point = {-96, 7};
+    let check_absent_point = {-96, 25};
+    let advance_point = {-96, 2};
+    let parent_point = {-96, 28};
+    let full_point = {-96, 17};
+    let invalid_point = {-96, 19};
+    let inspect_point = {-96, 36};
+    let discard_point = {-96, 14};
+    let record_point = {-96, 35};
+    let read_point = {-96, 8};
+    let write_point = {-96, 9};
+    let destination_step = out.label(destination_point);
+    let target_code = destination_step.emit([0x48, 0x8b, 0x45, 0xc0, 0x48, 0x89, 0x85, 0xa0, 0, 0, 0]).branch([0xe8], name_point);
+    let valid_code = target_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    // The first pass has no side effects. Reset both the list cursor and its count.
+    let phase_code = valid_code.emit([0x83, 0x7d, 0x90, 0]).branch([0xf, 0x84], publish_point).branch([0xe8], check_absent_point);
+    let next_code = phase_code.emit([0x48, 0x83, 0xc3, 0x10, 0x48, 0xff, 0x4d, 0xd0]).branch([0xf, 0x85], advance_point);
+    let restart_code = next_code.emit([0x8f, 0x45, 0xd0, 0x5b, 0xc7, 0x45, 0x90, 0, 0, 0, 0]).branch([0xe9], advance_point);
+    let publish_step = restart_code.label(publish_point);
+    let walk_code = publish_step.emit([0x31, 0xd2]).branch([0xe8], parent_point);
+    let opened_code = walk_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    let space_code = opened_code.emit([0x4c, 0x3b, 0x6d, 0xa0]).branch([0xf, 0x87], full_point);
+    // openat with O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW and O_CLOEXEC.
+    let create_code = space_code.emit([0x8b, 0x7d, 0xb0, 0x48, 0x8b, 0x75, 0x98, 0xba, 0xc1, 0, 0xa, 0, 0x41, 0xba, 0xb6, 1, 0, 0, 0xb8, 1, 1, 0, 0, 0xf, 5]);
+    let exists_code = create_code.emit([0x83, 0xf8, 0xef]).branch([0xf, 0x84], invalid_point);
+    let check_code = exists_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    let handle_code = check_code.emit([0x89, 0x45, 0xb4, 0x89, 0xc7]).branch([0xe8], inspect_point);
+    let stat_code = handle_code.emit([0x85, 0xc0]).branch([0xf, 0x88], discard_point);
+    let length_code = stat_code.emit([0x48, 0x8b, 0x45, 0xc0, 0x49, 0x8b, 0x14, 4, 0x31, 0xc9]).branch([0xe8], record_point);
+    let policy_code = length_code.emit([0x83, 0x7d, 0xd8, 1]).branch([0xf, 0x86], read_point);
+    let view_code = policy_code.emit([0x48, 0x8b, 0x45, 0xc8, 0x49, 0x8b, 0x14, 4, 0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]);
+    view_code.branch([0xe9], write_point).
+
+/**
+ * Stream through one 8 KiB buffer independent of file size. Advance on partial writes and retry EINTR.
+ */
+transfer(out: Assembler): Assembler ->
+    let read_point = {-96, 8};
+    let abort_point = {-96, 20};
+    let permissions_point = {-96, 11};
+    let write_point = {-96, 9};
+    let transferred_point = {-96, 10};
+    let stalled_point = {-96, 18};
+    let sync_point = {-96, 12};
+    let read_step = out.label(read_point);
+    let chunk_code = read_step.emit([0x8b, 0x7d, 0xb8, 0x48, 0x8d, 0xb5, 0, 0xcf, 0xff, 0xff, 0xba, 0, 0x20, 0, 0, 0x31, 0xc0, 0xf, 5]);
+    let restart_code = chunk_code.emit([0x83, 0xf8, 0xfc]).branch([0xf, 0x84], read_point);
+    let amount_code = restart_code.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point).branch([0xf, 0x84], permissions_point);
+    let size_code = amount_code.emit([0x48, 0x89, 0xc2]).label(write_point);
+    let remaining_code = size_code.emit([0x48, 0x85, 0xd2]).branch([0xf, 0x84], transferred_point);
+    let emit_code = remaining_code.emit([0x8b, 0x7d, 0xb4, 0xb8, 1, 0, 0, 0, 0xf, 5, 0x83, 0xf8, 0xfc]);
+    let write_step = emit_code.branch([0xf, 0x84], write_point);
+    let progress_code = write_step.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point).branch([0xf, 0x84], stalled_point);
+    let next_code = progress_code.emit([0x48, 1, 0xc6, 0x48, 0x29, 0xc2]).branch([0xe9], write_point).label(transferred_point);
+    let more_code = next_code.emit([0x83, 0x7d, 0xd8, 1]).branch([0xf, 0x86], read_point).branch([0xe9], sync_point);
+    let permissions_step = more_code.label(permissions_point);
+    let apply_code = permissions_step.emit([0x8b, 0x7d, 0xb4, 0x8b, 0x75, 0xa8, 0xb8, 0x5b, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    apply_code.branch([0xf, 0x88], abort_point).
+
+/**
+ * Treat a delayed write or close error as a batch failure. Retire each descriptor exactly once.
+ */
+flush(out: Assembler): Assembler ->
+    let sync_point = {-96, 12};
+    let abort_point = {-96, 20};
+    let release_point = {-96, 37};
+    let commit_point = {-96, 13};
+    let advance_point = {-96, 2};
+    let finish_point = {-96, 24};
+    let sync_step = out.label(sync_point);
+    let flush_code = sync_step.emit([0x8b, 0x7d, 0xb4, 0xb8, 0x4a, 0, 0, 0, 0xf, 5, 0x83, 0xf8, 0xfc]);
+    let sync_step_next = flush_code.branch([0xf, 0x84], sync_point);
+    let flushed_code = sync_step_next.emit([0x85, 0xc0]).branch([0xf, 0x88], abort_point);
+    let close_code = flushed_code.emit([0x8b, 0x7d, 0xb4, 0xc7, 0x45, 0xb4, 0xff, 0xff, 0xff, 0xff, 0xb8, 3, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let abort_step = close_code.branch([0xf, 0x88], abort_point).branch([0xe8], release_point);
+    let batch_code = abort_step.emit([0x83, 0x7d, 0xd8, 0]).branch([0xf, 0x84], commit_point);
+    let next_code = batch_code.emit([0x48, 0x83, 0xc3, 0x10, 0x48, 0xff, 0x4d, 0xd0]).branch([0xf, 0x85], advance_point);
+    let commit_step = next_code.label(commit_point);
+    commit_step.emit([0x31, 0xc0]).branch([0xe9], finish_point).
+
+/**
+ * The undo log contains only objects created by this invocation. Keep the first error across cleanup.
+ */
+cleanup(out: Assembler): Assembler ->
+    let discard_point = {-96, 14};
+    let unlink_point = {-96, 16};
+    let discard_directory_point = {-96, 15};
+    let abort_point = {-96, 20};
+    let full_point = {-96, 17};
+    let stalled_point = {-96, 18};
+    let invalid_point = {-96, 19};
+    let release_point = {-96, 37};
+    let rollback_point = {-96, 21};
+    let failed_point = {-96, 23};
+    let parent_point = {-96, 28};
+    let previous_point = {-96, 22};
+    let close_parent_point = {-96, 39};
+    let finish_point = {-96, 24};
+    let discard_step = out.label(discard_point);
+    let file_code = discard_step.emit([0x31, 0xd2]).branch([0xe9], unlink_point).label(discard_directory_point);
+    let folder_code = file_code.emit([0xba, 0, 2, 0, 0]).label(unlink_point);
+    let preserve_code = folder_code.emit([0x50, 0x8b, 0x7d, 0xb0, 0x48, 0x8b, 0x75, 0x98, 0xb8, 7, 1, 0, 0, 0xf, 5, 0x58]);
+    let abort_step = preserve_code.branch([0xe9], abort_point).label(full_point);
+    let space_code = abort_step.emit([0xb8, 0xe4, 0xff, 0xff, 0xff]).branch([0xe9], abort_point).label(stalled_point);
+    let io_code = space_code.emit([0xb8, 0xfb, 0xff, 0xff, 0xff]).branch([0xe9], abort_point).label(invalid_point);
+    let bad_code = io_code.emit([0xb8, 0xea, 0xff, 0xff, 0xff]).label(abort_point);
+    let save_code = bad_code.emit([0x89, 0x45, 0xac]).branch([0xe8], release_point).label(rollback_point);
+    let empty_code = save_code.emit([0x4d, 0x39, 0xf5]).branch([0xf, 0x84], failed_point);
+    let pop_code = empty_code.emit([0x49, 0x83, 0xed, 0x28, 0x49, 0x8b, 0x45, 0, 0x49, 0x8b, 0x4d, 8, 0x49, 0x8b, 0x74, 4, 8]);
+    let restore_code = pop_code.emit([0x4c, 1, 0xe6, 0x4c, 0x89, 0xff, 0xf3, 0xa4, 0xc6, 7, 0]);
+    let prefix_code = restore_code.emit([0xba, 1, 0, 0, 0]).branch([0xe8], parent_point);
+    let ready_code = prefix_code.emit([0x85, 0xc0]).branch([0xf, 0x88], previous_point);
+    let identity_code = ready_code.emit([0x8b, 0x7d, 0xb0, 0x48, 0x8b, 0x75, 0x98, 0x48, 0x8d, 0x95, 0, 0xff, 0xff, 0xff, 0x41, 0xba, 0, 1, 0, 0, 0xb8, 6, 1, 0, 0, 0xf, 5]);
+    let found_code = identity_code.emit([0x85, 0xc0]).branch([0xf, 0x88], previous_point);
+    // Preserve a replacement even if another process reused the same name.
+    let device_code = found_code.emit([0x48, 0x8b, 0x85, 0, 0xff, 0xff, 0xff, 0x49, 0x3b, 0x45, 0x10]);
+    let previous_step = device_code.branch([0xf, 0x85], previous_point);
+    let inode_code = previous_step.emit([0x48, 0x8b, 0x85, 8, 0xff, 0xff, 0xff, 0x49, 0x3b, 0x45, 0x18]);
+    let previous_step_next = inode_code.branch([0xf, 0x85], previous_point);
+    let remove_code = previous_step_next.emit([0x8b, 0x7d, 0xb0, 0x48, 0x8b, 0x75, 0x98, 0x41, 0x8b, 0x55, 0x20, 0xb8, 7, 1, 0, 0, 0xf, 5]);
+    let previous_step_next_next = remove_code.label(previous_point).branch([0xe8], close_parent_point);
+    let wipe_code = previous_step_next_next.emit([0x4c, 0x89, 0xef, 0xb9, 5, 0, 0, 0, 0x31, 0xc0, 0xf3, 0x48, 0xab]);
+    let rollback_step = wipe_code.branch([0xe9], rollback_point).label(failed_point);
+    let restore_code_next = rollback_step.emit([0x8b, 0x45, 0xac]).label(finish_point);
+    // Spare collection slots rely on a zero-filled arena.
+    let clear_code = restore_code_next.emit([0x4c, 0x89, 0xf7, 0x4c, 0x89, 0xe9, 0x4c, 0x29, 0xf1, 0x50, 0x31, 0xc0, 0xf3, 0xaa, 0x58]);
+    clear_code.emit([0x48, 0x8d, 0x65, 0xe0, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x5b, 0x5d, 0xc3]).
+
+/**
+ * Check every batch destination before publishing. Exclusive open remains mandatory after this check.
+ */
+preflight(out: Assembler): Assembler ->
+    let check_absent_point = {-96, 25};
+    let invalid_point = {-96, 19};
+    let abort_point = {-96, 20};
+    let check_absent_step = out.label(check_absent_point);
+    let existing_code = check_absent_step.emit([0x4c, 0x89, 0xff, 0x48, 0x8d, 0xb5, 0, 0xff, 0xff, 0xff, 0xb8, 6, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let invalid_step = existing_code.branch([0xf, 0x84], invalid_point);
+    let absent_code = invalid_step.emit([0x83, 0xf8, 0xfe]).branch([0xf, 0x85], abort_point);
+    absent_code.emit([0xc3]).
+
+/**
+ * Copy a bounded text slice into the private name buffer. Reject embedded NULs before any mutation.
+ */
+paths(out: Assembler): Assembler ->
+    let name_point = {-96, 26};
+    let rejected_point = {-96, 27};
+    let name_step = out.label(name_point);
+    let length_code = name_step.emit([0x49, 0x8b, 0xc, 4, 0x48, 0x85, 0xc9]).branch([0xf, 0x84], rejected_point);
+    let size_code = length_code.emit([0x48, 0x81, 0xf9, 0xff, 0xf, 0, 0]).branch([0xf, 0x87], rejected_point);
+    let data_code = size_code.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x48, 0x89, 0xf7, 0x31, 0xc0, 0x51, 0xf2, 0xae, 0x59]);
+    let rejected_step = data_code.branch([0xf, 0x84], rejected_point);
+    let copy_code = rejected_step.emit([0x4c, 0x89, 0xff, 0xf3, 0xa4, 0xc6, 7, 0, 0x31, 0xc0, 0xc3]).label(rejected_point);
+    copy_code.emit([0xb8, 0xea, 0xff, 0xff, 0xff, 0xc3]).
+
+/**
+ * Hold one parent descriptor across each mkdirat and openat. Only forward batch operations may create parents.
+ */
+parents(out: Assembler): Assembler ->
+    let parent_point = {-96, 28};
+    let scan_point = {-96, 29};
+    let leaf_point = {-96, 33};
+    let component_point = {-96, 30};
+    let descend_point = {-96, 31};
+    let full_point = {-96, 17};
+    let return_status_point = {-96, 34};
+    let discard_directory_point = {-96, 15};
+    let record_point = {-96, 35};
+    let close_parent_point = {-96, 39};
+    let skip_point = {-96, 32};
+    let rejected_point = {-96, 27};
+    let parent_step = out.label(parent_point);
+    let phase_code = parent_step.emit([0x89, 0x55, 0x94, 0x4d, 0x89, 0xf8, 0x4c, 0x89, 0xfe, 0x49, 0xff, 0xc0]).label(scan_point);
+    let stop_code = phase_code.emit([0x41, 0x8a, 0, 0x84, 0xc0]).branch([0xf, 0x84], leaf_point);
+    let separator_code = stop_code.emit([0x3c, 0x2f]).branch([0xf, 0x84], component_point);
+    let advance_code = separator_code.emit([0x49, 0xff, 0xc0]).branch([0xe9], scan_point).label(component_point);
+    let segment_code = advance_code.emit([0x41, 0xc6, 0, 0, 0x48, 0x89, 0x75, 0x98, 0x83, 0x7d, 0x94, 0]);
+    let descend_step = segment_code.branch([0xf, 0x85], descend_point);
+    let single_code = descend_step.emit([0x83, 0x7d, 0xd8, 0]).branch([0xf, 0x84], descend_point);
+    let space_code = single_code.emit([0x4c, 0x3b, 0x6d, 0xa0]).branch([0xf, 0x87], full_point);
+    let mkdir_code = space_code.emit([0x8b, 0x7d, 0xb0, 0xba, 0xff, 1, 0, 0, 0xb8, 2, 1, 0, 0, 0xf, 5, 0x83, 0xf8, 0xef]);
+    let descend_step_next = mkdir_code.branch([0xf, 0x84], descend_point);
+    let created_code = descend_step_next.emit([0x85, 0xc0]).branch([0xf, 0x88], return_status_point);
+    let stat_code = created_code.emit([0x48, 0x8d, 0x95, 0, 0xff, 0xff, 0xff, 0x41, 0xba, 0, 1, 0, 0, 0xb8, 6, 1, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let discard_directory_step = stat_code.branch([0xf, 0x88], discard_directory_point);
+    let prefix_code = discard_directory_step.emit([0x4c, 0x89, 0xc2, 0x4c, 0x29, 0xfa, 0xb9, 0, 2, 0, 0]).branch([0xe8], record_point);
+    let descend_step_next_next = prefix_code.label(descend_point);
+    let open_code = descend_step_next_next.emit([0x8b, 0x7d, 0xb0, 0x48, 0x8b, 0x75, 0x98, 0xba, 0, 0, 0x2b, 0, 0x45, 0x31, 0xd2, 0xb8, 1, 1, 0, 0, 0xf, 5]);
+    let check_code = open_code.emit([0x85, 0xc0]).branch([0xf, 0x88], return_status_point).branch([0xe8], close_parent_point);
+    let child_code = check_code.emit([0x89, 0x45, 0xb0]).label(skip_point);
+    let next_code = child_code.emit([0x49, 0xff, 0xc0, 0x41, 0x80, 0x38, 0x2f]).branch([0xf, 0x84], skip_point);
+    let rest_code = next_code.emit([0x4c, 0x89, 0xc6, 0x41, 0x80, 0x38, 0]).branch([0xf, 0x84], rejected_point);
+    let scan_step = rest_code.branch([0xe9], scan_point).label(leaf_point);
+    let result_code = scan_step.emit([0x48, 0x89, 0x75, 0x98, 0x31, 0xc0]).label(return_status_point);
+    result_code.emit([0xc3]).
+
+/**
+ * Each entry stores the original path, prefix length, device, inode and unlinkat flags. Undo visits them in reverse.
+ */
+journal(out: Assembler): Assembler ->
+    let record_point = {-96, 35};
+    let inspect_point = {-96, 36};
+    let record_step = out.label(record_point);
+    let root_code = record_step.emit([0x48, 0x8b, 0x45, 0xc0, 0x49, 0x89, 0x45, 0, 0x49, 0x89, 0x55, 8]);
+    let identity_code = root_code.emit([0x48, 0x8b, 0x85, 0, 0xff, 0xff, 0xff, 0x49, 0x89, 0x45, 0x10, 0x48, 0x8b, 0x85, 8, 0xff, 0xff, 0xff, 0x49, 0x89, 0x45, 0x18]);
+    let flags_code = identity_code.emit([0x49, 0x89, 0x4d, 0x20, 0x49, 0x83, 0xc5, 0x28, 0xc3]).label(inspect_point);
+    flags_code.emit([0x48, 0x8d, 0xb5, 0, 0xff, 0xff, 0xff, 0xb8, 5, 0, 0, 0, 0xf, 5, 0xc3]).
+
+/**
+ * Close only owned descriptors. Never close the AT_FDCWD sentinel or retry an interrupted close.
+ */
+descriptors(out: Assembler): Assembler ->
+    let release_point = {-96, 37};
+    let input_point = {-96, 38};
+    let close_parent_point = {-96, 39};
+    let closed_point = {-96, 40};
+    let release_step = out.label(release_point);
+    let output_code = release_step.emit([0x8b, 0x7d, 0xb4, 0x85, 0xff]).branch([0xf, 0x88], input_point);
+    let out_close_code = output_code.emit([0xb8, 3, 0, 0, 0, 0xf, 5, 0xc7, 0x45, 0xb4, 0xff, 0xff, 0xff, 0xff]).label(input_point);
+    let source_code = out_close_code.emit([0x8b, 0x7d, 0xb8, 0x85, 0xff]).branch([0xf, 0x88], close_parent_point);
+    let in_close_code = source_code.emit([0xb8, 3, 0, 0, 0, 0xf, 5, 0xc7, 0x45, 0xb8, 0xff, 0xff, 0xff, 0xff]);
+    let close_parent_step = in_close_code.label(close_parent_point);
+    let parent_code = close_parent_step.emit([0x8b, 0x7d, 0xb0, 0x85, 0xff]).branch([0xf, 0x88], closed_point);
+    let close_code = parent_code.emit([0x50, 0xb8, 3, 0, 0, 0, 0xf, 5, 0x58, 0xc7, 0x45, 0xb0, 0x9c, 0xff, 0xff, 0xff]);
+    let closed_step = close_code.label(closed_point);
+    closed_step.emit([0xc3]).
+
+assembled(out: Assembler): Assembler ->
+    let begin_part = begin(out);
+    let plan_part = plan(begin_part);
+    let source_file_part = source_file(plan_part);
+    let destination_file_part = destination_file(source_file_part);
+    let transfer_part = transfer(destination_file_part);
+    let flush_part = flush(transfer_part);
+    let cleanup_part = cleanup(flush_part);
+    let preflight_part = preflight(cleanup_part);
+    let paths_part = paths(preflight_part);
+    let parents_part = parents(paths_part);
+    let journal_part = journal(parents_part);
+    descriptors(journal_part).

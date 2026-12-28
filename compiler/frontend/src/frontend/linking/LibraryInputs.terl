@@ -1,0 +1,55 @@
+import frontend.linking.LibraryIndex.
+import frontend.linking.LibraryPlan.
+import frontend.linking.LibrarySnapshot.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.SourcePath.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+
+/**
+ * During a link, the typing context already owns every active source.
+ * Save the original only where preparation synthesized a different
+ * source. Keep unrelated cached paths available for future imports.
+ * Slot zero belongs to the caller and must never enter the library.
+ */
+module frontend.linking.LibraryInputs.
+
+pub struct LibraryInputs {
+    #index: LibraryIndex,
+    #imports: LibraryPlan,
+    #files: Map[SourcePath, Source],
+}.
+
+preserve(original: List[Source], prepared: List[Source], slot: Int,
+    files: Map[SourcePath, Source]): Map[SourcePath, Source] ->
+    case original {
+        [] -> files;
+        [raw | more] ->
+            let key = SourcePath(raw.path);
+            let _keep = if {
+                raw == prepared[slot] -> files.remove(key);
+                _ -> files.put(key, raw)
+            };
+            preserve(more, prepared, slot + 1, files)
+    }.
+
+pub constructor LibraryInputs {
+    (index: LibraryIndex, imports: LibraryPlan, cached: Map[SourcePath, Source],
+        original: List[Source], prepared: List[Source]): LibraryInputs ->
+        let files = preserve(original, prepared, 1, cached);
+        LibraryInputs {#index: index, #imports: imports, #files: files}
+}.
+
+restore(files: Map[SourcePath, Source], linked: List[Source], sources: List[Source]): {Map[SourcePath, Source], List[Source]} ->
+    case linked {
+        [] -> {files, sources};
+        [source | more] ->
+            let {previous, other} = files.take(SourcePath(source.path));
+            let original = case previous { None -> source; Some(raw) -> raw };
+            let _add = sources.push(original);
+            restore(other, more, sources)
+    }.
+
+pub (inputs: LibraryInputs) snapshot(libraries: List[Source]): LibrarySnapshot ->
+    let {other, sources} = restore(inputs.#files, libraries, []);
+    LibrarySnapshot(index = inputs.#index, imports = inputs.#imports, other = other, sources = sources).

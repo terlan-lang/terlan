@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ColResize.
 
-pub type ColResize = Atom["col-resize"].
+pub const ColResize = "col-resize".

@@ -1,0 +1,14 @@
+import std.collections.List.
+import std.core.Option.{None, Option}.
+
+/**
+ * Preserve the ordered roots and the receiver requirements together.
+ * None means that dispatch is already required. Otherwise the scalar
+ * modules wait until a reachable source needs receiver lookup.
+ */
+module frontend.linking.LibraryPlan.
+
+pub struct LibraryPlan {
+    paths: List[String] = [],
+    deferred: Option[List[String]] = None,
+}.

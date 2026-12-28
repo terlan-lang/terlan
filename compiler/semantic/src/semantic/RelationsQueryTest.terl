@@ -10,7 +10,7 @@ import std.io.{Directory, File}.
 import std.system.Environment.
 
 /**
- * Compiler-checked structural definitions, bounds and negative trait facts.
+ * Compiler-checked structural definitions, bounds and trait implementations.
  */
 module semantic.RelationsQueryTest.
 
@@ -161,26 +161,25 @@ pub shape_queries_expose_canonical_patterns_guards_and_exact_entities(): Bool ->
     checked and cleaned.
 
 @test
-pub trait_queries_keep_negative_evidence_distinct_from_missing_implementations(): Bool ->
+pub trait_queries_report_the_implementation_owner(): Bool ->
     when {
         Ok(context) <-
             fixture(
-                "module sample.\npub trait Encode[T] { encode(value: T): String. }.\npub opaque type Secret.\npub impl not Encode[Secret].\n",
+                "module sample.\npub trait Encode[T] { (value: T) encode(): String. }.\npub impl Encode for Int { (value: Int) encode(): String -> \"integer\". }.\n",
             );
         Ok(entity) <- selected(context, "trait", "Encode", 0);
         Ok(result) <- run(context, entity);
         Ok(definition) <- evidence(result, "trait_definition");
         Ok(methods) <- definition.get("methods");
         Ok(method) <- methods.at(0);
-        Ok(negative) <- evidence(result, "trait_conformance");
-        Ok(denied) <- negative.get("is_negative")
+        Ok(implementation) <- evidence(result, "trait_conformance")
     } else {
         _ -> false
     };
     let checked =
         text(method, "name") == "encode"
-            and denied.as_bool() == Ok(true)
-            and text(negative, "source") == "explicit_impl"
+            and text(implementation, "for_type") == "Int"
+            and text(implementation, "source") == "explicit_impl"
             and text(result, "status") == "partial";
     let cleaned = clean(context);
     checked and cleaned.

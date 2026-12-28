@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ColorBurn.
 
-pub type ColorBurn = Atom["color-burn"].
+pub const ColorBurn = "color-burn".

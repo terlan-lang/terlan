@@ -1,0 +1,228 @@
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.executable.Binding.
+import vm.executable.EntryPoint.
+import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
+import vm.executable.FileResult.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Pattern.{Pattern}.
+import vm.executable.Program.
+import vm.executable.Rule.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.Variants.
+import vm.image.Codebook.
+import vm.image.ImageCodes.{ImageCodes, version}.
+import vm.image.LiteralKind.{LiteralKind}.
+import vm.image.Writer.
+import vm.numeric.Binary64.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue}.
+import vm.runtime.ValueFields.
+
+/**
+ * Emit only reachable code, linked symbols, entry names and trap offsets.
+ * Both tables and instruction streams follow deterministic insertion order.
+ */
+module vm.image.ImageEncoder.
+
+scalar(codes: ImageCodes, out: Writer, value: RuntimeValue): Option[Writer] ->
+    let kind = case value {
+        AtomValue(_) -> LiteralKind.SYMBOL;
+        StringValue(_) -> LiteralKind.TEXT;
+        IntValue(_) -> LiteralKind.INTEGER;
+        FloatValue(_) -> LiteralKind.BINARY64;
+        BoolValue(true) -> LiteralKind.TRUE;
+        BoolValue(false) -> LiteralKind.FALSE;
+        _ -> LiteralKind.ABSENT
+    };
+    when {
+        Some(start) <- codes.literals.write(out, kind)
+    } else {
+        _ -> None
+    };
+    case value {
+        AtomValue(key) -> Some(start.text(key.text));
+        StringValue(text) -> Some(start.text(text));
+        IntValue(n) -> Some(start.number(n));
+        FloatValue(n) -> case Binary64.bits(n) {
+            Some(word) -> Some(start.number(word));
+            None -> None
+        };
+        BoolValue(_) -> Some(start);
+        _ -> None
+    }.
+
+literal(codes: ImageCodes, out: Writer, value: Option[RuntimeValue]): Option[Writer] ->
+    case value {
+        None -> codes.literals.write(out, LiteralKind.ABSENT);
+        Some(VariantValue(tag, data)) ->
+            when {
+                Some(item) <- data.single();
+                Some(start) <- codes.literals.write(out, LiteralKind.VARIANT)
+            } else {
+                _ -> None
+            };
+            scalar(codes, start.pair(tag), item);
+        Some(item) -> scalar(codes, out, item)
+    }.
+
+pattern(codes: ImageCodes, out: Writer, item: Pattern, depth: Int): Option[Writer] ->
+    when {
+        true <- depth > 0;
+        true <- item.kind != TestKind.MAP or item.valid_map();
+        Some(head) <- codes.patterns.write(out, item.kind);
+        Some(start) <- literal(codes, head.number(item.slot).address(item.tag), item.constant)
+    } else {
+        _ -> None
+    };
+    fields(codes, start.number(item.fields.length()), item.fields, depth - 1).
+
+fields(codes: ImageCodes, out: Writer, items: List[Pattern], depth: Int): Option[Writer] ->
+    case items {
+        [] -> Some(out);
+        [item | more] -> case pattern(codes, out, item, depth) {
+            Some(next) -> fields(codes, next, more, depth);
+            None -> None
+        }
+    }.
+
+rules(codes: ImageCodes, out: Writer, items: List[Rule]): Option[Writer] ->
+    case items {
+        [] -> Some(out);
+        [item | more] -> case pattern(codes, out, item.pattern, 128) {
+            Some(next) -> rules(codes, next.slot(item.predicate).number(item.expression), more);
+            None -> None
+        }
+    }.
+
+errors(codes: ImageCodes, out: Writer, items: Iterator[{Atom, AtomName}]): Option[Writer] ->
+    case items.next() {
+        None -> Some(out);
+        Some({value: {key, symbol}, next: rest}) ->
+            case codes.errors.write(out, key) {
+                None -> None;
+                Some(next) -> errors(codes, next.text(symbol.text), rest)
+            }
+    }.
+
+binding(codes: ImageCodes, out: Writer, value: Option[Binding]): Option[Writer] ->
+    case value {
+        None -> Some(out.number(0));
+        Some(item) ->
+            when {
+                Some(first) <- codes.primitives.write(out.number(1), item.operation)
+            } else {
+                _ -> None
+            };
+            let linked = case item.result {
+                None -> first;
+                Some(tags) -> first.pair(tags.success).pair(tags.failure)
+            };
+            let second = linked.slot(item.destination);
+            let third = case item.variants {
+                None -> second.number(0);
+                Some(tags) -> second.number(1).pair(tags.present).text(tags.absent.text)
+            };
+            case item.file {
+                None -> Some(third.number(0));
+                Some(file) ->
+                    let header = case file.payload {
+                        FileScalar -> third.number(1);
+                        FileUnit(name) -> third.number(2).text(name.text);
+                        FileRecord(owner) -> third.number(3).pair(owner)
+                    };
+                    let start = header.pair(file.success).pair(file.failure).pair(file.record);
+                    errors(codes, start.number(file.codes.size()), file.codes.iterator())
+            }
+    }.
+
+instruction(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
+    when {
+        true <- item.valid_form();
+        Some(a) <- codes.operations.write(out, item.op);
+        Some(b) <- codes.providers.write(a, item.provider);
+        Some(c) <- codes.operators.write(b, item.operator)
+    } else {
+        _ -> None
+    };
+    let head = c.pair({item.start, item.stop}).ids(item.inputs);
+    if {
+        item.binary != None -> when {
+            Some(operands) <- item.binary;
+            Some(lhs) <- codes.providers.write(head.number(3).number(operands.mask), operands.left)
+        } else {
+            _ -> None
+        };
+        codes.providers.write(lhs, operands.right);
+        item.inputs_only() -> Some(head.number(0));
+        _ -> operands(codes, head, item)
+    }.
+
+operands(codes: ImageCodes, out: Writer, item: Instruction): Option[Writer] ->
+    let head = case item.unit {
+        None -> out.number(1);
+        Some(key) -> out.number(2).text(key.text)
+    };
+    let args = head.ids(item.layout).address(item.target);
+    when {
+        Some(d) <- literal(codes, args, item.constant);
+        Some(e) <- binding(codes, d, item.intrinsic);
+        Some(f) <- rules(codes, e.number(item.clauses.length()), item.clauses)
+    } else {
+        _ -> None
+    };
+    rules(codes, f.number(item.arms.length()), item.arms).
+
+body(codes: ImageCodes, out: Writer, items: Iterator[{Int, Instruction}]): Option[Writer] ->
+    case items.next() {
+        None -> Some(out);
+        Some({value: {id, item}, next: rest}) ->
+            case instruction(codes, out.number(id), item) {
+                None -> None;
+                Some(next) -> body(codes, next, rest)
+            }
+    }.
+
+tails(out: Writer, ids: Iterator[Int]): Writer ->
+    case ids.next() {
+        None -> out;
+        Some({value: id, next: rest}) -> tails(out.number(id), rest)
+    }.
+
+functions(codes: ImageCodes, out: Writer, items: Iterator[{{Int, Int}, Function}]): Option[Writer] ->
+    case items.next() {
+        None -> Some(out);
+        Some({value: {key, func}, next: rest}) ->
+            let head = out.pair(key).number(func.result).slot(func.writeback).ids(func.parameters);
+            let first = tails(head.number(func.tails.size()), func.tails.iterator());
+            case func.owner {
+                Some(owner) -> functions(codes, first.number(0).pair(owner), rest);
+                None -> case body(codes, first.number(func.code.size()), func.code.iterator()) {
+                    None -> None;
+                    Some(next) -> functions(codes, next, rest)
+                }
+            }
+    }.
+
+entries(out: Writer, items: List[EntryPoint]): Writer ->
+    case items {
+        [] -> out;
+        [entry | more] ->
+            let start = out.pair(entry.address).text(entry.name);
+            let next = case entry.result {
+                None -> start.number(if { entry.fixture -> 2; _ -> 0 });
+                Some(tags) -> start.number(1).pair(tags.success).pair(tags.failure)
+            };
+            entries(next, more)
+    }.
+
+pub encode(program: Program, tests: Bool): Option[Bytes] ->
+    let mode = if { tests -> 1; _ -> 0 };
+    let header = Writer().text("TERL").number(version()).number(mode).number(program.entries.length());
+    let start = entries(header, program.entries).number(program.functions.size());
+    case functions(ImageCodes(), start, program.functions.iterator()) {
+        Some(output) -> Some(output.finish());
+        None -> None
+    }.

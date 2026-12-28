@@ -1,0 +1,96 @@
+import frontend.linking.Package.{Package, load_project}.
+import frontend.lowering.CompilerSession.{begin_lowering}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{Iterator, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Constructor.{Subject, extract}.
+import verification.Claim.{Interval, partition}.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+
+// Only the chosen body is removed or replaced. Keep callers intact so
+// a missing call site cannot mask a bad operand.
+copy_functions(it: Iterator[{{Int, Int}, Function}], skip: {Int, Int},
+    out: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
+    case it.next() {
+        None -> out;
+        Some({value: {addr, body}, next}) ->
+            let _copy = if { addr == skip -> Unit; _ -> out.put(addr, body) };
+            copy_functions(next, skip, out)
+    }.
+
+reject(p: Package, program: Program, s: Subject, replacement: Option[Function]): Bool ->
+    let functions = copy_functions(program.functions.iterator(), s.address, Map[{Int, Int}, Function]());
+    let _change = case replacement {
+        None -> Unit;
+        Some(body) -> functions.put(s.address, body)
+    };
+    let mutated = Program(functions, program.entries, program.instructions);
+    extract(p, mutated, "admission", "Positive", "Positive") == None.
+
+replace(body: Function, id: Int, ins: Instruction): Option[Function] ->
+    let code = body.code;
+    let _put = code.put(id, ins);
+    Some(body {code: code}).
+
+// Redirect a real forwarding call while retaining the original typed site.
+redirect(p: Package, program: Program, s: Subject, it: Iterator[{{Int, Int}, Function}]): Bool ->
+    case it.next() {
+        None -> false;
+        Some({value: {addr, body}, next}) -> case body.code.get(body.result) {
+            Some(call) where call.target == Some(s.address) -> when {
+                Some(changed) <- replace(body, body.result, call {target: Some(s.alias)})
+            } else { _ -> false };
+            let functions = copy_functions(program.functions.iterator(), addr, Map[{Int, Int}, Function]());
+            let _put = functions.put(addr, changed);
+            let mutated = Program(functions, program.entries, program.instructions);
+            extract(p, mutated, "admission", "Positive", "Positive") == None;
+            _ -> redirect(p, program, s, next)
+        }
+    }.
+
+probe(): Bool ->
+    when {
+        Some(root) <- Arguments.get(0);
+        Ok(package) <- load_project([root], Some("std"), true, defaults());
+        Ok(session) <- begin_lowering(package, Mode.TEST, false);
+        Ok({p, program}) <- session.finish();
+        Some(extracted) <- extract(p, program, "admission", "Positive", "Positive");
+        s <- extracted.subject;
+        body <- s.body;
+        Some(choice) <- body.code.get(body.result);
+        [test, failure, success] <- choice.inputs;
+        Some(guard) <- body.code.get(test);
+        Some(ok) <- body.code.get(success);
+        [wrap] <- ok.inputs;
+        Some(alias) <- body.code.get(wrap)
+    } else { _ -> false };
+    redirect(p, program, s, program.functions.iterator())
+        and reject(p, program, s, None)
+        and reject(p, program, s, replace(body, test, guard {operator: Operator.LT}))
+        and reject(p, program, s, replace(body, body.result, choice {inputs: [success]}))
+        and reject(p, program, s, replace(body, body.result, choice {inputs: [test, success, failure]}))
+        and reject(p, program, s, replace(body, success, ok {target: Some(s.failure)}))
+        and reject(p, program, s, replace(body, wrap, alias {layout: []}))
+        and reject(p, program, s, replace(body, wrap, alias {inputs: [wrap]}))
+        and extract(p, program, "admission", "Positive", "Positive") != None.
+
+valid_ranges(): Bool ->
+    let n = Interval(-9223372036854775808, -1, -1);
+    let z = Interval(0, 0, 0);
+    let p = Interval(1, 9223372036854775807, 1);
+    partition(n, z, p)
+        and not partition(n, p, p)
+        and not partition(n {high: 0}, z, p)
+        and not partition(n, z, p {low: 2})
+        and not partition(n, z, p {witness: 0}).
+
+assert(valid_ranges());
+assert(probe());
+Console.println("rejected=8 intact=1 invalid_ranges=4").

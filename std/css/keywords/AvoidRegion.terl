@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AvoidRegion.
 
-pub type AvoidRegion = Atom["avoid-region"].
+pub const AvoidRegion = "avoid-region".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Sesame.
 
-pub type Sesame.
+pub const Sesame = "sesame".

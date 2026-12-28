@@ -1,5 +1,5 @@
 import std.collections.{Iterator, List}.
-import std.core.Option.{Option}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 
 /**
@@ -36,118 +36,73 @@ pub constructor Map[K, V] {
 from_entries[K, V](entries: List[{K, V}]): Map[K, V].
 
 /**
- * Returns whether a map contains no entries.
- *
- * Input: one `Map[K, V]`.
- * Output: `true` when the map has no entries;
- * otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.map.is_empty`
- * intrinsic and observes the receiver without changing its contents.
+ * Returns true when the map has no entries.
  */
 @pure
-@compiler.intrinsic
-pub (map: Map[K, V]) is_empty(): Bool.
+pub (map: Map[K, V]) is_empty(): Bool -> map.size() == 0.
 
 /**
- * Returns the number of entries in a map.
- *
- * Input: one `Map[K, V]`.
- * Output: the number of key-value entries currently visible in the map.
- * Transformation: lowers through the compiler-owned `core.map.size`
- * intrinsic and observes the receiver without changing its contents.
+ * Count distinct keys using the stored length of this snapshot's order index.
  */
 @pure
-@compiler.intrinsic
-pub (map: Map[K, V]) size(): Int.
+pub (map: Map[K, V]) size(): Int -> map.ordered_items().length().
 
 /**
- * Looks up a value by key.
- *
- * Input: one `Map[K, V]` receiver and one key of type `K`.
- * Output: `Some(value)` when the key exists;
- * otherwise `None`.
- * Transformation: lowers through the compiler-owned `core.map.get`
- * intrinsic and observes the receiver without changing its contents.
+ * Look up a key using the storage backend's typed key equality.
  */
 @pure
 @compiler.intrinsic
 pub (map: Map[K, V]) get(key: K): Option[V].
 
 /**
- * Returns whether a key exists.
- *
- * Input: one `Map[K, V]` receiver and one key of type `K`.
- * Output: `true` when the key exists;
- * otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.map.contains_key`
- * intrinsic and observes the receiver without changing its contents.
+ * A present key counts even when its value is itself None.
  */
 @pure
-@compiler.intrinsic
-pub (map: Map[K, V]) contains_key(key: K): Bool.
+pub (map: Map[K, V]) contains_key(key: K): Bool ->
+    case map.get(key) { None -> false; Some(_) -> true }.
 
 /**
- * Returns a value and a map without the requested key.
- *
- * Input: one `Map[K, V]` and one key of type `K`.
- * Output: `{Some(value), remaining}` when the key exists, otherwise
- * `{None, original}`.
- * Transformation: observes the value before removing the key from a local
- * persistent map value. The input map remains available to the caller.
+ * Return the old value and remaining map from one indexed operation.
+ * A missing key retains the original root.
  */
 @pure
 @compiler.intrinsic
 pub (map: Map[K, V]) take(key: K): {Option[V], Map[K, V]}.
 
 /**
- * Creates an iterator over key-value entries.
- *
- * Input: one `Map[K, V]`.
- * Output: an `Iterator[{K, V}]` yielding one `{key, value}` pair per entry.
- * Transformation: lowers through the compiler-owned `core.map.iterator`
- * intrinsic. Backends choose their own traversal order and representation while
- * preserving the portable pair-yielding contract.
+ * Read the persistent insertion-order index of the current root.
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) iterator(): Iterator[{K, V}].
+(map: Map[K, V]) ordered_items(): List[{K, V}].
 
 /**
- * Inserts or replaces a key-value entry.
- *
- * Input: a mutable `Map[K, V]` receiver, one key, and one value.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.map.put`
- * intrinsic and updates the receiver binding in source order. Pipe chains
- * continue with the updated receiver.
+ * Start at the first surviving insertion in this snapshot.
+ */
+pub (map: Map[K, V]) iterator(): Iterator[{K, V}] ->
+    Iterator[{K, V}](map.ordered_items()).
+
+/**
+ * Add a new key or replace its value without changing its insertion position.
  */
 @pure
 @compiler.intrinsic
 pub (mut map: Map[K, V]) put(key: K, value: V): Unit.
 
 /**
- * Removes a key-value entry if it exists.
- *
- * Input: a mutable `Map[K, V]` receiver and one key.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.map.remove`
- * intrinsic and updates the receiver binding in source order.
+ * Rebind the receiver to the remainder, preserving the previous snapshot.
  */
 @pure
-@compiler.intrinsic
-pub (mut map: Map[K, V]) remove(key: K): Unit.
+pub (mut map: Map[K, V]) remove(key: K): Unit ->
+    let {_, rest} = map.take(key);
+    rest.
 
 /**
- * Removes every entry from a map.
- *
- * Input: a mutable `Map[K, V]` receiver.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.map.clear`
- * intrinsic and updates the receiver binding so it becomes empty.
+ * Keep an empty root or replace the receiver with a fresh empty map.
  */
 @pure
-@compiler.intrinsic
-pub (mut map: Map[K, V]) clear(): Unit.
+pub (mut map: Map[K, V]) clear(): Unit ->
+    if { map.is_empty() -> map; _ -> Map[K, V]() }.
 
 /**
  * Converts key-value entries into a map. Later entries replace earlier duplicate keys.

@@ -1,0 +1,77 @@
+import std.vm.{BitString, Bytes}.
+
+/**
+ * Compare against wire bytes as well as round trips. Both halves of a
+ * codec can agree on the wrong grouping for a partial last octet.
+ */
+module binary.Packed.
+
+@test
+pub network_order_and_partial_little_endian_groups(): Bool ->
+    let pad = BitString.from_uint_be(0, 4);
+    let big = BitString.from_uint_be(0xABC, 12);
+    let little = BitString.from_uint_le(0xABC, 12);
+    big.concat(pad).to_bytes() == Bytes.from_list([0xAB, 0xC0])
+        and little.concat(pad).to_bytes() == Bytes.from_list([0xBC, 0xA0])
+        and BitString.from_int_be(-257, 12).concat(pad).to_bytes() == Bytes.from_list([0xEF, 0xF0])
+        and BitString.from_int_le(-257, 12).concat(pad).to_bytes() == Bytes.from_list([0xFF, 0xE0]).
+
+@test
+pub slices_preserve_cross_octet_ranges_and_zero_padding(): Bool ->
+    let source = BitString.from_bytes(Bytes.from_list([0xB6, 0x9A, 0xFF]), 17);
+    let first = source.slice(0, 3);
+    let middle = source.slice(3, 10);
+    let last = source.slice(13, 4);
+    let empty = source.slice(17, 0);
+    first.to_uint_be() == 5 and middle.to_uint_be() == 723 and last.to_uint_be() == 5
+        and first == BitString.from_bytes(Bytes.from_list([0xBF, 0xFF]), 3)
+        and first.concat(middle).concat(last) == source
+        and first.concat(middle.concat(last)) == source
+        and empty.concat(source) == source and source.concat(empty) == source
+        and empty.to_bytes() == Bytes.from_list([])
+        and source.slice(0, 8).concat(source.slice(8, 8)).to_bytes() == Bytes.from_list([0xB6, 0x9A]).
+
+bounds(width: Int): Bool ->
+    let half = 1 << (width - 1);
+    let high = half - 1;
+    let unsigned = half + high;
+    let negative = -half;
+    BitString.from_uint_be(unsigned, width).to_uint_be() == unsigned
+        and BitString.from_uint_le(unsigned, width).to_uint_le() == unsigned
+        and BitString.from_int_be(negative, width).to_int_be() == negative
+        and BitString.from_int_le(negative, width).to_int_le() == negative
+        and BitString.from_int_be(high, width).to_int_be() == high
+        and BitString.from_int_le(high, width).to_int_le() == high
+        and (width == 1 or bounds(width - 1)).
+
+@test
+pub every_integer_width_preserves_signed_and_unsigned_extremes(): Bool ->
+    bounds(63).
+
+/**
+ * Compare independent byte reads with packed fields at every offset.
+ * Re-encoding must restore the exact slice, including partial octets.
+ */
+fields(data: Bytes, bits: BitString, offset: Int, width: Int): Bool ->
+    let field = bits.slice(offset, width);
+    field.to_uint_be() == data.read_uint_be(offset, width)
+        and field.to_int_be() == data.read_int_be(offset, width)
+        and field.to_uint_le() == data.read_uint_le(offset, width)
+        and field.to_int_le() == data.read_int_le(offset, width)
+        and BitString.from_uint_be(field.to_uint_be(), width) == field
+        and BitString.from_int_le(field.to_int_le(), width) == field
+        and (width == 1 or fields(data, bits, offset, width - 1)).
+
+alignments(data: Bytes, bits: BitString, offset: Int): Bool ->
+    fields(data, bits, offset, 63) and (offset == 0 or alignments(data, bits, offset - 1)).
+
+@test
+pub all_widths_at_every_bit_alignment(): Bool ->
+    let data = Bytes.from_list([213, 36, 184, 150, 3, 241, 224, 71, 250]);
+    alignments(data, BitString.from_bytes(data, 72), 7).
+
+pub main(): Bool ->
+    network_order_and_partial_little_endian_groups()
+        and slices_preserve_cross_octet_ranges_and_zero_padding()
+        and every_integer_width_preserves_signed_and_unsigned_extremes()
+        and all_widths_at_every_bit_alignment().

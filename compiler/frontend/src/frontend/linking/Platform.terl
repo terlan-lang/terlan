@@ -1,0 +1,168 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Imports.{module_path}.
+import frontend.linking.LibraryIndex.
+import frontend.linking.LibraryPlan.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{helpers}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Discover platform sources from import nodes. The directory supplied by
+ * the driver corresponds to the std namespace. A path naming a module
+ * selects that file even when the import also selects individual members.
+ */
+module frontend.linking.Platform.
+
+/**
+ * A qualified call on an imported module cannot invoke a scalar method.
+ * The parser already marks calls on values. Distinguish aliases from
+ * implicit scalar module names here, including named callback references.
+ */
+module_name(source: Source, symbol: Int, sites: List[Int]): Bool ->
+    case sites {
+        [] -> false;
+        [id | more] ->
+            let nodes = source.doc.tree.nodes;
+            let name = nodes[id - 1];
+            if {
+                nodes[id].kind == Kind.IMPORT_PATH and name.anchor.symbol == symbol
+                    and (name.kind == Kind.TYPE_NAME or (name.kind == Kind.IMPORT_ALIAS
+                        and nodes[id - 2].kind == Kind.TYPE_NAME)) -> true;
+                _ -> module_name(source, symbol, more)
+            }
+    }.
+
+qualified(source: Source, sites: List[Int]): Bool ->
+    case sites {
+        [] -> true;
+        [id | more] ->
+            let nodes = source.doc.tree.nodes;
+            (nodes[id].kind != Kind.SELECT or module_name(source, nodes[id - 1].anchor.symbol, source.imports))
+                and qualified(source, more)
+    }.
+
+segment(source: Source, id: Int): String ->
+    let name = source.doc.tree.nodes[id].anchor;
+    source.doc.text.utf8_slice(name.start, name.stop - name.start).
+
+children(source: Source, dir: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+    case ids {
+        [] -> Ok({index, paths});
+        [id | more] ->
+            let kind = source.doc.tree.nodes[id].kind;
+            if {
+                kind == Kind.IMPORT_ALIAS -> children(source, dir, more, paths, index);
+                kind == Kind.IMPORT_ALL -> case index.entries(dir) {
+                    None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
+                    Some({next, files}) -> Ok({next, paths.concat(files)})
+                };
+                _ ->
+                    let path = dir + "/" + segment(source, id) + ".terl";
+                    let {next, found} = index.exists(path);
+                    if {
+                        not found -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
+                        _ ->
+                            paths.push(path);
+                            children(source, dir, more, paths, next)
+                    }
+            }
+    }.
+
+locate(source: Source, site: Int, path: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+    case ids {
+        [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
+            locate(source, site, path + "/" + segment(source, id), more, paths, index);
+        _ ->
+            let file = path + ".terl";
+            let {next, found} = index.exists(file);
+            if {
+                found -> (paths.push(file); Ok({next, paths}));
+                _ -> case ids {
+                    [id | _] where source.doc.tree.nodes[id].kind != Kind.IMPORT_ALIAS ->
+                        children(source, path, ids, paths, next);
+                    _ -> Err(source.failure(site, DiagnosticCode.IMPORT_UNRESOLVED))
+                }
+            }
+    }.
+
+imports(source: Source, root: String, ids: List[Int], paths: List[String], index: LibraryIndex): Result[{LibraryIndex, List[String]}, Failure] ->
+    case ids {
+        [] -> Ok({index, paths});
+        [site | more] -> case module_path(source, site) {
+            [first | tail] where source.doc.tree.nodes[first].anchor.tag == Tag.STD ->
+                case locate(source, site, root, tail, paths, index) {
+                    Err(issue) -> Err(issue);
+                    Ok({next, files}) -> imports(source, root, more, files, next)
+                };
+            _ -> imports(source, root, more, paths, index)
+        }
+    }.
+
+/**
+ * Primitive operations live on modules with no nominal type declaration.
+ * Scanning remembers each referenced helper once, including literal-only
+ * uses. Discover these dependencies even without a written import.
+ */
+implicit(source: Source, root: String, candidates: List[Provider], paths: List[String]): List[String] ->
+    case candidates {
+        [] -> paths;
+        [entry | more] -> if {
+            entry == source.provider or not source.needs(entry) ->
+                implicit(source, root, more, paths);
+            entry == Provider.RANGE ->
+                paths.push(root + "/range/Range.terl");
+                implicit(source, root, more, paths);
+            entry == Provider.LIST ->
+                paths.push(root + "/collections/List.terl");
+                implicit(source, root, more, paths);
+            _ ->
+                let file = case entry {
+                    Provider.INTEGER -> "Int.terl";
+                    Provider.FLOAT -> "Float.terl";
+                    Provider.NUMBER -> "Number.terl";
+                    Provider.STRING -> "String.terl";
+                    Provider.BOOL -> "Bool.terl";
+                    Provider.ATOM -> "Atom.terl";
+                    Provider.UNIT -> "Unit.terl";
+                    _ -> ""
+                };
+                paths.push(root + "/core/" + file);
+                implicit(source, root, more, paths)
+        }
+    }.
+
+/**
+ * Int, Float, Bool and String already have intrinsic identities. Other
+ * helpers supply declarations even without a receiver call. A graph may
+ * demand a scalar method on a value returned by a different module.
+ */
+pub dependencies(source: Source, root: String, index: LibraryIndex, dispatch: Bool): Result[{LibraryIndex, LibraryPlan}, Failure] ->
+    let eager = dispatch or source.doc.tree.dispatch or not source.assertions.is_empty()
+        or source.provider == Provider.INTEGER or source.provider == Provider.STRING
+        or source.provider == Provider.FLOAT or source.provider == Provider.BOOL
+        or not qualified(source, source.doc.tree.checks);
+    let required = if {
+        eager -> helpers();
+        _ -> [Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER]
+    };
+    let paths = implicit(source, root, required, []);
+    let _tests = if {
+        source.assertions.is_empty() -> Unit;
+        _ -> paths.push(root + "/test/Test.terl")
+    };
+    when {
+        Ok({next, roots}) <- imports(source, root, source.imports, paths, index)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    if {
+        eager -> Ok({next, LibraryPlan(roots, None)});
+        _ ->
+            let later = implicit(source, root, [Provider.INTEGER, Provider.FLOAT, Provider.STRING, Provider.BOOL], []);
+            Ok({next, LibraryPlan(roots, Some(later))})
+    }.

@@ -1,0 +1,37 @@
+import std.core.Float.
+
+/**
+ * Reduction must keep the quadrant and the tiny remainder even near
+ * poles and at the largest finite binary64 exponent.
+ */
+module numeric.Circular.
+
+close(x: Float, y: Float): Bool -> (x - y).abs() <= 5e-16 * y.abs().
+
+@test
+pub signs_and_small_arguments(): Bool ->
+    (-0.0).sin().atan2(-1.0) < 0.0 and (-0.0).tan().atan2(-1.0) < 0.0
+        and (-0.0).cos() == 1.0 and 5e-324.sin() == 5e-324
+        and (-5e-324).tan() == -5e-324 and close(0.5.cos(), 0.8775825618903728).
+
+@test
+pub nearest_representable_angles(): Bool ->
+    let half = 1.5707963267948966;
+    let pi = half * 2.0;
+    half.sin() == 1.0 and close(half.cos(), 6.123233995736766e-17)
+        and close(half.tan(), 1.633123935319537e16)
+        and close(pi.sin(), 1.2246467991473532e-16) and pi.cos() == -1.0
+        and close(pi.tan(), -1.2246467991473532e-16).
+
+@test
+pub large_exponents(): Bool ->
+    let largest = 1.7976931348623157e308;
+    close(1e20.sin(), -0.6452512852657808) and close(1e20.cos(), 0.7639704044417283)
+        and close((-1e65).tan(), 1.0179515561727048)
+        and close(1e308.sin(), 0.4533964905016491) and close(1e308.cos(), -0.8913089376870335)
+        and close(largest.sin(), 0.004961954789184062)
+        and close(largest.cos(), -0.9999876894265599)
+        and close(largest.tan(), -0.004962015874444895).
+
+pub main(): Bool ->
+    signs_and_small_arguments() and nearest_representable_angles() and large_exponents().

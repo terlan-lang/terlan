@@ -1,0 +1,181 @@
+import frontend.linking.Modules.{Source}.
+import frontend.linking.Package.{discover, project_roots}.
+import frontend.linking.ProjectFiles.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Program.
+import vm.image.ImageEncoder.
+
+/**
+ * Preserve an independent branch when a changed library alters its
+ * layout. The application, intermediate caller and owner all change.
+ */
+module frontend.linking.ProjectSessionTest.
+
+same(a: Program, b: Program): Bool ->
+    when {
+        Some(first) <- ImageEncoder.encode(a, false);
+        Some(second) <- ImageEncoder.encode(b, false);
+        [entry] <- a.entries;
+        Ok(before) <- a.execute(entry.address, 100, 30, 4096);
+        Ok(after) <- b.execute(entry.address, 100, 30, 4096)
+    } else {
+        _ -> false
+    };
+    first == second and before == after.
+
+@test
+pub transitive_invalidations_preserve_an_independent_module(): Bool ->
+    let dir = "../programs/inputs/edits/";
+    let roots = [dir + "Main.terl", dir + "Other.terl", dir + "Bridge.terl"];
+    let left = roots.concat([dir + "Base.terl"]);
+    let right = roots.concat(["../programs/inputs/revisions/Base.terl"]);
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    when {
+        Ok({first, _, a}) <- session.project(left);
+        Err(_) <- first.project(roots);
+        Ok({next, after, b}) <- first.project(right);
+        Ok({_, fresh, cold}) <- session.project(right);
+        Ok({again, _, c}) <- next.project(right);
+        Ok({last, _, back}) <- again.project(left)
+    } else {
+        _ -> false
+    };
+    first.sources().scans == 4 and next.sources().scans == 1 and next.sources().resolved == 3
+        and after.fresh.contains(0) and not after.fresh.contains(1)
+        and after.fresh.contains(2) and after.fresh.contains(3)
+        and next.reused == 2 and after.calls == fresh.calls and after.scopes == fresh.scopes
+        and again.program_reused and again.sources().scans == 0 and again.lowered == 0
+        and last.sources().resolved == 3 and a != b and same(b, cold) and same(c, b) and same(back, a).
+
+@test
+pub reordering_the_same_files_rechecks_addresses_without_rescanning(): Bool ->
+    let dir = "../programs/inputs/edits/";
+    let path = dir + "Main.terl";
+    let mid = dir + "Bridge.terl";
+    let other = dir + "Other.terl";
+    let base = dir + "Base.terl";
+    let changed = [path, mid, other, base];
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    when {
+        Ok({first, _, a}) <- session.project([path, other, mid, base]);
+        Ok({second, next, b}) <- first.project(changed);
+        Ok({_, fresh, cold}) <- session.project(changed)
+    } else {
+        _ -> false
+    };
+    second.sources().scans == 0 and not second.program_reused and second.sources().resolved == 3
+        and next.calls == fresh.calls and second.reused == 2 and a != b and same(b, cold).
+
+/**
+ * Only imported platform files are visible. A fresh project must read
+ * even an explicit root whose path also belongs to the prepared set.
+ */
+@test
+pub prepared_project_reuses_imports_and_refreshes_the_next_revision(): Bool ->
+    let platform = "../programs/inputs/platform";
+    let session = SourceSession(platform, defaults());
+    let roots = ["../programs/inputs/prepared/CounterMain.terl"];
+    when {
+        Ok(counter) <- session.scan_library("scalars/Counter.terl");
+        Ok(first) <- counter.finish();
+        Ok(relay) <- first.scan_library("dispatch/Relay.terl");
+        Ok(ready) <- relay.finish();
+        Ok({warm, package, program}) <- CompilerSession(ready, Mode.RUN).project(roots);
+        Ok({fresh, reference, cold}) <- CompilerSession(session, Mode.RUN).project(roots);
+        Ok({next, _, repeat}) <- warm.project(roots);
+        Ok({explicit, files}) <- ready.project([platform + "/scalars/Counter.terl"], false)
+    } else {
+        _ -> false
+    };
+    warm.sources().files_read == 1 and warm.sources().scans == 1 and fresh.sources().files_read == 2
+        and package.sources.length() == 2 and package.calls == reference.calls and package.scopes == reference.scopes
+        and next.sources().files_read == 2 and next.sources().scans == 0 and next.program_reused
+        and explicit.files_read == 1 and explicit.scans == 1 and files.sources.length() == 1
+        and same(program, cold) and same(program, repeat).
+
+/**
+ * A detached call table addresses the first imported module at slot one.
+ * An extra application file shifts the library and invalidates that table.
+ */
+@test
+pub prepared_project_rechecks_shifted_library_addresses(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "../programs/inputs/prepared/CounterMain.terl";
+    let header = "import std.scalars.Counter.{seed}. module app.Seed.";
+    let changed = [path, "../programs/inputs/edits/Base.terl"];
+    when {
+        Ok({first, _}) <- session.link("app/Seed.terl", header);
+        worker <- CompilerSession(first.library(), Mode.RUN);
+        Ok({warm, package, program}) <- worker.project([path]);
+        Ok({moved, shifted, result}) <- worker.project(changed);
+        Ok({_, fresh, cold}) <- CompilerSession(session, Mode.RUN).project(changed)
+    } else {
+        _ -> false
+    };
+    warm.sources().closure_reused and warm.sources().resolved == 1 and package.linked_modules == 1
+        and not moved.sources().closure_reused and moved.sources().files_read == 2 and shifted.linked_modules == 3
+        and shifted.calls == fresh.calls and shifted.scopes == fresh.scopes and program != result and same(result, cold).
+
+/**
+ * Compare every discovery field except wall clock measurements.
+ */
+untimed(sources: List[Source], result: List[Source]): List[Source] ->
+    case sources {
+        [] -> result;
+        [source | more] ->
+            let doc = source.doc;
+            let _added = result.push(source {doc: doc {lex_ns: 0, index_ns: 0, parse_ns: 0}});
+            untimed(more, result)
+    }.
+
+snapshot(project: ProjectFiles): ProjectFiles ->
+    project {sources: untimed(project.sources, [])}.
+
+/**
+ * An incomplete branch cannot start linking. The other branch drains
+ * the same roots in one pass, resolving duplicate paths only once.
+ */
+@test
+pub resumed_roots_match_cold_discovery_and_preserve_file_order(): Bool ->
+    let dir = "../programs/inputs/edits/";
+    let platform = "../programs/inputs/platform";
+    let paths = [dir + "Main.terl", dir + "Main.terl", dir + "Bridge.terl", dir + "Base.terl", dir + "Other.terl"];
+    when {
+        Ok(start) <- project_roots(paths, false, defaults());
+        Ok(first) <- start.advance(1);
+        false <- first.complete();
+        Err(_) <- first.platform(platform);
+        Ok(idle) <- first.advance(0);
+        Ok(last) <- idle.advance(3);
+        true <- last.complete();
+        Ok(scan) <- last.platform(platform);
+        Ok(files) <- scan.finish();
+        Ok(reference) <- discover(paths, Some(platform), false, defaults(), None)
+    } else { _ -> false };
+    snapshot(files) == snapshot(reference) and files.entry_start == 0 and files.platform_start == Some(4)
+        and files.scans == 4 and files.sources.length() == 4.
+
+@test
+pub pending_platform_file_survives_an_idle_resume_and_early_finish(): Bool ->
+    let platform = "../programs/inputs/platform";
+    let paths = ["../programs/inputs/prepared/CounterMain.terl"];
+    when {
+        Ok(start) <- project_roots(paths, false, defaults());
+        Ok(roots) <- start.advance(1);
+        Ok(scan) <- roots.platform(platform);
+        false <- scan.complete();
+        Ok(file) <- scan.scan_next();
+        Ok(idle) <- file.advance(0);
+        Ok(early) <- idle.finish();
+        Ok(done) <- file.advance(1);
+        true <- done.complete();
+        Ok(files) <- done.finish();
+        Ok(reference) <- discover(paths, Some(platform), false, defaults(), None)
+    } else { _ -> false };
+    snapshot(early) == snapshot(reference) and snapshot(files) == snapshot(reference) and files.scans == 2 and files.platform_start == Some(1).

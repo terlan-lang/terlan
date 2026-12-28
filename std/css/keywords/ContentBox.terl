@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContentBox.
 
-pub type ContentBox = Atom["content-box"].
+pub const ContentBox = "content-box".

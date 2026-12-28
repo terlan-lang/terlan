@@ -170,7 +170,6 @@ fn deferred_receivers_retain_only_imported_trait_providers() {
         "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
         "module library.Visible. pub impl library.Api.Render for Bool { (value: Bool) render(): String -> \"visible\". }.",
         "module library.Private. impl library.Api.Render for Bool { (value: Bool) render(): String -> \"private\". }.",
-        "module library.Denied. pub impl not library.Api.Render[Bool].",
         "module library.Unrelated. pub trait Render[T] { (value: T) render(): String. }. pub impl Render for Bool { (value: Bool) render(): String -> \"other\". }.",
     ];
     assert_eq!(

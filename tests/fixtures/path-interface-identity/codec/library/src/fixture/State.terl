@@ -1,8 +1,11 @@
 module fixture.State.
 
-pub type State = Atom["idle"] | {Atom["ready"], Int}.
+const IdleTag = "idle".
+const ReadyTag = "ready".
+
+pub type State = IdleTag | {ReadyTag, Int}.
 
 pub constructor Ready {
     (value: Int): State ->
-        {Atom["ready"], value}
+        {ReadyTag, value}
 }.

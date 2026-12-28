@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Baseline.
 
-pub type Baseline.
+pub const Baseline = "baseline".

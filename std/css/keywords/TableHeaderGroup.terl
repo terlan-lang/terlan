@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TableHeaderGroup.
 
-pub type TableHeaderGroup = Atom["table-header-group"].
+pub const TableHeaderGroup = "table-header-group".

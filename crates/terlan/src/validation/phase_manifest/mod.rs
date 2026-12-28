@@ -47,12 +47,12 @@ pub(crate) struct PhaseManifestDiagnostic {
 #[serde(default)]
 pub(crate) struct PhaseManifestCoreProofCoverage {
     pub(crate) readiness: String,
-    pub(crate) lean_covered: usize,
+    pub(crate) core_subset: usize,
     pub(crate) partial: usize,
     pub(crate) proof_model_required: usize,
     pub(crate) runtime_boundary: usize,
     pub(crate) artifact_only: usize,
-    pub(crate) pattern_lean_covered: usize,
+    pub(crate) pattern_core_subset: usize,
     pub(crate) pattern_partial: usize,
     pub(crate) pattern_proof_model_required: usize,
     pub(crate) pattern_runtime_boundary: usize,
@@ -93,12 +93,12 @@ impl Default for PhaseManifestCoreProofCoverage {
     fn default() -> Self {
         Self {
             readiness: "none".to_string(),
-            lean_covered: 0,
+            core_subset: 0,
             partial: 0,
             proof_model_required: 0,
             runtime_boundary: 0,
             artifact_only: 0,
-            pattern_lean_covered: 0,
+            pattern_core_subset: 0,
             pattern_partial: 0,
             pattern_proof_model_required: 0,
             pattern_runtime_boundary: 0,
@@ -142,12 +142,12 @@ impl PhaseManifestCoreProofCoverage {
     pub(crate) fn from_core_metadata(metadata: &crate::terlan_typeck::CoreModuleMetadata) -> Self {
         Self {
             readiness: metadata.proof_readiness.as_str().to_string(),
-            lean_covered: metadata.lean_covered_expr_count,
+            core_subset: metadata.core_subset_expr_count,
             partial: metadata.partial_expr_count,
             proof_model_required: metadata.proof_model_required_expr_count,
             runtime_boundary: metadata.runtime_boundary_expr_count,
             artifact_only: metadata.artifact_only_expr_count,
-            pattern_lean_covered: metadata.lean_covered_pattern_count,
+            pattern_core_subset: metadata.core_subset_pattern_count,
             pattern_partial: metadata.partial_pattern_count,
             pattern_proof_model_required: metadata.proof_model_required_pattern_count,
             pattern_runtime_boundary: metadata.runtime_boundary_pattern_count,
@@ -197,12 +197,12 @@ impl PhaseManifestCoreProofCoverage {
     /// - Adds the serialized expression coverage, pattern coverage, and
     ///   typed-payload counters without inspecting full CoreIR artifacts.
     fn total(&self) -> usize {
-        self.lean_covered
+        self.core_subset
             + self.partial
             + self.proof_model_required
             + self.runtime_boundary
             + self.artifact_only
-            + self.pattern_lean_covered
+            + self.pattern_core_subset
             + self.pattern_partial
             + self.pattern_proof_model_required
             + self.pattern_runtime_boundary
@@ -242,7 +242,7 @@ impl PhaseManifestCoreProofCoverage {
     /// - Combines expression and pattern proof-coverage buckets, treats
     ///   summary-only CoreType positions as proof-model debt, then applies the
     ///   CoreIR readiness order: runtime-boundary, partial,
-    ///   proof-model-required, artifact-only, lean-covered, no-expressions.
+    ///   proof-model-required, artifact-only, core-subset, no-expressions.
     fn expected_readiness(&self) -> &'static str {
         if self.runtime_boundary + self.pattern_runtime_boundary > 0 {
             "runtime-boundary"
@@ -256,8 +256,8 @@ impl PhaseManifestCoreProofCoverage {
             "proof-model-required"
         } else if self.artifact_only + self.pattern_artifact_only > 0 {
             "artifact-only"
-        } else if self.lean_covered + self.pattern_lean_covered > 0 {
-            "lean-covered"
+        } else if self.core_subset + self.pattern_core_subset > 0 {
+            "core-subset"
         } else {
             "no-expressions"
         }
@@ -270,14 +270,14 @@ impl PhaseManifestCoreProofCoverage {
     ///
     /// Output:
     /// - `Ok(())` when expression and pattern typed payload counters cover all
-    ///   Lean-covered terms, checked-preservation evidence is within the typed
+    ///   core-subset terms, checked-preservation evidence is within the typed
     ///   payload range, and constructor candidates have no unresolved semantic
     ///   resolution debt.
     /// - `Err(String)` describing the first mismatch.
     ///
     /// Transformation:
     /// - Compares current compiler invariants without reading full CoreIR
-    ///   artifacts: Lean-covered expression/pattern summaries must have typed
+    ///   artifacts: core-subset expression/pattern summaries must have typed
     ///   payloads and checked-preservation evidence, while partial and
     ///   proof-model-required summaries may also carry typed payloads.
     fn validate_typed_payload_consistency(&self) -> Result<(), String> {
@@ -294,9 +294,9 @@ impl PhaseManifestCoreProofCoverage {
                 self.expected_readiness()
             ));
         }
-        if self.lean_covered > self.typed_core_expr {
+        if self.core_subset > self.typed_core_expr {
             return Err(
-                "phase manifest lean-covered expression count cannot exceed typed CoreExpr count"
+                "phase manifest core-subset expression count cannot exceed typed CoreExpr count"
                     .to_string(),
             );
         }
@@ -306,9 +306,9 @@ impl PhaseManifestCoreProofCoverage {
                     .to_string(),
             );
         }
-        if self.checked_preservation_expr < self.lean_covered {
+        if self.checked_preservation_expr < self.core_subset {
             return Err(
-                "phase manifest checked-preservation expression count must cover all lean-covered expressions"
+                "phase manifest checked-preservation expression count must cover all core-subset expressions"
                     .to_string(),
             );
         }
@@ -327,9 +327,9 @@ impl PhaseManifestCoreProofCoverage {
                     .to_string(),
             );
         }
-        if self.pattern_lean_covered > self.typed_core_pattern {
+        if self.pattern_core_subset > self.typed_core_pattern {
             return Err(
-                "phase manifest lean-covered pattern count cannot exceed typed CorePattern count"
+                "phase manifest core-subset pattern count cannot exceed typed CorePattern count"
                     .to_string(),
             );
         }
@@ -339,9 +339,9 @@ impl PhaseManifestCoreProofCoverage {
                     .to_string(),
             );
         }
-        if self.checked_preservation_pattern < self.pattern_lean_covered {
+        if self.checked_preservation_pattern < self.pattern_core_subset {
             return Err(
-                "phase manifest checked-preservation pattern count must cover all lean-covered patterns"
+                "phase manifest checked-preservation pattern count must cover all core-subset patterns"
                     .to_string(),
             );
         }
@@ -360,12 +360,12 @@ impl PhaseManifestCoreProofCoverage {
                     .to_string(),
             );
         }
-        if self.readiness == "lean-covered"
-            && (self.checked_preservation_expr != self.lean_covered
-                || self.checked_preservation_pattern != self.pattern_lean_covered)
+        if self.readiness == "core-subset"
+            && (self.checked_preservation_expr != self.core_subset
+                || self.checked_preservation_pattern != self.pattern_core_subset)
         {
             return Err(
-                "lean-covered manifests require full checked-preservation evidence for covered terms"
+                "core-subset manifests require full checked-preservation evidence for covered terms"
                     .to_string(),
             );
         }

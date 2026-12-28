@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AnchorCenter.
 
-pub type AnchorCenter = Atom["anchor-center"].
+pub const AnchorCenter = "anchor-center".

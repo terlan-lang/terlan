@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Jis83.
 
-pub type Jis83 = Atom["jis83"].
+pub const Jis83 = "jis83".

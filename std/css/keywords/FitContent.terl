@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FitContent.
 
-pub type FitContent = Atom["fit-content"].
+pub const FitContent = "fit-content".

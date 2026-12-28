@@ -1,0 +1,127 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.parsing.Cursor.
+import frontend.parsing.Forms.
+import frontend.parsing.MetadataContext.{MetadataContext}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+
+/**
+ * Metadata values are data. Only the enclosing declaration can introduce
+ * an executable expression, such as a static initializer.
+ */
+module frontend.parsing.Metadata.
+
+name(tag: Tag): Bool ->
+    Forms.name(tag) or tag == Tag.MODULE or tag == Tag.IMPORT or tag == Tag.TYPE
+        or tag == Tag.STRUCT or tag == Tag.CONSTRUCTOR or tag == Tag.TRAIT
+        or tag == Tag.IMPL or tag == Tag.MUT.
+
+segments(p: Cursor): Cursor ->
+    if {
+        name(p.current.tag) ->
+            let next = p.leaf(Kind.METADATA_NAME);
+            if { next.tight_dot() -> segments(next.advance()); _ -> next };
+        _ -> p.reject(DiagnosticCode.META_NAME)
+    }.
+
+pub path(p: Cursor): Cursor ->
+    segments(p).emit(Kind.METADATA_PATH, p, p.current).
+
+setting(p: Cursor): Cursor ->
+    if {
+        Forms.name(p.current.tag) and not Forms.upper(p.current.tag) ->
+            let next = p.leaf(Kind.METADATA_NAME);
+            if { next.at(Tag.DOT) -> setting(next.advance()); _ -> next };
+        _ -> p.reject(DiagnosticCode.META_KEY)
+    }.
+
+values(p: Cursor, depth: Int, config: Bool): Cursor ->
+    if {
+        p.at(Tag.RB) -> p.advance();
+        p.at(Tag.END) -> p.reject(DiagnosticCode.META_LIST);
+        _ ->
+            let next = value(p, depth, config);
+            if {
+                next.at(Tag.COMMA) -> values(next.advance(), depth, config);
+                next.at(Tag.RB) -> next.advance();
+                _ -> next.reject(DiagnosticCode.META_LIST).synchronize(Tag.RB, Tag.COMMA).take(Tag.RB)
+            }
+    }.
+
+value(p: Cursor, depth: Int, config: Bool): Cursor ->
+    let start = p.enter(depth);
+    if {
+        start.at(Tag.END) -> start.reject(DiagnosticCode.META_VALUE);
+        Forms.literal(start.current.tag) -> start.leaf(Kind.LITERAL);
+        start.at(Tag.LB) ->
+            values(start.advance(), depth + 1, config).emit(Kind.METADATA_LIST, start, start.current);
+        start.at(Tag.LC) ->
+            let nested = if { config -> MetadataContext.MAP; _ -> MetadataContext.OBJECT };
+            entries(start.advance(), depth + 1, nested).emit(Kind.METADATA_OBJECT, start, start.current);
+        config and Forms.name(start.current.tag) and not Forms.upper(start.current.tag) ->
+            start.leaf(Kind.METADATA_NAME);
+        not config and name(start.current.tag) -> path(start);
+        _ -> start.reject(DiagnosticCode.META_VALUE)
+    }.
+
+item(p: Cursor, depth: Int, context: MetadataContext): Cursor ->
+    let config = context == MetadataContext.TARGET or context == MetadataContext.MAP;
+    if {
+        context == MetadataContext.ANNOTATION and not name(p.current.tag) -> value(p, depth, false);
+        _ ->
+            let key = if { config -> setting(p).emit(Kind.METADATA_PATH, p, p.current); _ -> path(p) };
+            if {
+                not key.at(Tag.COLON) and context == MetadataContext.ANNOTATION -> key;
+                not key.at(Tag.COLON) -> key.reject(DiagnosticCode.META_KEY);
+                _ ->
+                    let parsed = value(key.advance(), depth, config);
+                    let end = if {
+                        context == MetadataContext.SCHEMA and parsed.at(Tag.LC) ->
+                            entries(parsed.advance(), depth + 1, MetadataContext.ANNOTATION)
+                                .emit(Kind.KEY_OPTIONS, parsed, parsed.current);
+                        _ -> parsed
+                    };
+                    end.emit(Kind.METADATA_ENTRY, p, key.current)
+            }
+    }.
+
+entries(p: Cursor, depth: Int, context: MetadataContext): Cursor ->
+    if {
+        p.at(Tag.RC) -> p.advance();
+        p.at(Tag.END) -> p.reject(DiagnosticCode.META_CLOSE);
+        _ ->
+            let separator = if { context == MetadataContext.MAP -> Tag.COMMA; _ -> Tag.SEMI };
+            let next = item(p, depth, context);
+            let boundary = if {
+                next.at(Tag.RC) or next.at(separator) -> next;
+                _ -> next.reject(DiagnosticCode.META_CLOSE).synchronize(Tag.RC, separator)
+            };
+            if {
+                boundary.at(separator) -> entries(boundary.advance(), depth, context);
+                _ -> boundary.take(Tag.RC)
+            }
+    }.
+
+pub annotations(p: Cursor, depth: Int): Cursor ->
+    if {
+        p.at(Tag.AT) ->
+            let key = path(p.advance());
+            let end = if {
+                key.at(Tag.LC) -> entries(key.advance(), depth, MetadataContext.ANNOTATION);
+                _ -> key
+            };
+            annotations(end.emit(Kind.ANNOTATION, p, p.current), depth);
+        _ -> p
+    }.
+
+pub schema(p: Cursor, start: Cursor): Cursor ->
+    let key = path(p.advance());
+    let body = key.expect(Tag.LC, DiagnosticCode.META_OPEN);
+    entries(body, 1, MetadataContext.SCHEMA).emit(Kind.SCHEMA, start, p.current).
+
+pub target(p: Cursor): Cursor ->
+    if {
+        p.at(Tag.WITH) -> path(p.advance());
+        p.at(Tag.LC) -> entries(p.advance(), 1, MetadataContext.TARGET);
+        _ -> p
+    }.

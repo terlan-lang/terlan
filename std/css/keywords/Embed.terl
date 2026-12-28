@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Embed.
 
-pub type Embed.
+pub const Embed = "embed".

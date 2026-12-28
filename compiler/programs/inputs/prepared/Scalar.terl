@@ -1,0 +1,133 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.SourceSession.{LibraryBuild, LibraryChecks, LibraryScan, SourceSession}.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.system.Arguments.
+import std.vm.{Bytes, Execution}.
+import vm.image.ImageEncoder.
+
+/**
+ * Cold scalar dispatch needs Int, String, Float and twelve transitive
+ * dependencies. Each closure owns only the current immutable input.
+ * The launch sequence is explicit so every stage is metered separately.
+ */
+module prepared.Scalar.
+
+type Worker = () -> Bytes.
+type Validation = () -> () -> () -> () -> Worker.
+type FinalCalls = () -> () -> () -> () -> Validation.
+type MiddleCalls = () -> () -> () -> () -> FinalCalls.
+type Resolution = () -> () -> () -> () -> () -> MiddleCalls.
+
+step(previous: Result[LibraryScan, Failure], files: Int): Result[LibraryScan, Failure] ->
+    when { Ok(scan) <- previous } else { Err(issue) -> Err(issue) };
+    if { files == 0 -> scan.scan_next(); _ -> scan.advance(files) }.
+
+compile(library: SourceSession): Bytes ->
+    when {
+        Some(text) <- Arguments.get(0);
+        Ok({session, package, program}) <- CompilerSession(library, Mode.RUN).compile("app/Main.terl", text);
+        sources <- session.sources();
+        true <- sources.files_read == 0 and sources.resolved == 1 and sources.closure_reused
+            and sources.probes == 0 and sources.scans == 1 and package.linked_modules == 1;
+        Some(data) <- ImageEncoder.encode(program, false)
+    } else {
+        Err(problem) -> Bytes.from_utf8(Diagnostics.render(problem.issue, problem.path, problem.text));
+        _ -> Bytes.from_utf8("")
+    };
+    data.
+
+detach(previous: Result[LibraryChecks, Failure]): Worker ->
+    when {
+        Ok(checks) <- previous;
+        true <- checks.complete();
+        Ok(library) <- checks.finish()
+    } else { _ -> () -> Bytes.from_utf8("") };
+    () -> compile(library).
+
+check(previous: Result[LibraryChecks, Failure]): Result[LibraryChecks, Failure] ->
+    when { Ok(checks) <- previous } else { Err(issue) -> Err(issue) };
+    if {
+        checks.complete() or Execution.remaining_fuel() < 630000 -> previous;
+        _ -> check(checks.advance(1))
+    }.
+
+validate(previous: Result[LibraryBuild, Failure]): Validation ->
+    () ->
+        when {
+            Ok(build) <- previous;
+            true <- build.resolved() and build.completed_modules() == 16;
+            Ok(checks) <- build.start_checks()
+        } else { _ -> () -> () -> () -> () -> Bytes.from_utf8("") };
+        let first = check(Ok(checks));
+        () ->
+            let second = check(first);
+            () ->
+                let third = check(second);
+                () -> detach(third).
+
+calls(previous: Result[LibraryBuild, Failure], remaining: Int): Result[LibraryBuild, Failure] ->
+    when { Ok(build) <- previous } else { Err(issue) -> Err(issue) };
+    if {
+        remaining == 0 or build.resolved() -> previous;
+        _ -> calls(build.advance(256), remaining - 1)
+    }.
+
+start(previous: Result[LibraryScan, Failure]): Result[LibraryBuild, Failure] ->
+    when { Ok(scan) <- previous } else { Err(issue) -> Err(issue) };
+    scan.start_link().
+
+final_calls(previous: Result[LibraryBuild, Failure]): FinalCalls ->
+    () ->
+        let first = calls(previous, 4);
+        () ->
+            let second = calls(first, 4);
+            () ->
+                let third = calls(second, 4);
+                () -> validate(calls(third, 4)).
+
+middle_calls(previous: Result[LibraryBuild, Failure]): MiddleCalls ->
+    () ->
+        let first = calls(previous, 4);
+        () ->
+            let second = calls(first, 4);
+            () ->
+                let third = calls(second, 4);
+                () -> final_calls(calls(third, 4)).
+
+resolve(previous: Result[LibraryScan, Failure]): Resolution ->
+    () ->
+        let initial = calls(start(previous), 4);
+        () ->
+            let first = calls(initial, 4);
+            () ->
+                let second = calls(first, 4);
+                () ->
+                    let third = calls(second, 4);
+                    () -> middle_calls(calls(third, 4)).
+
+pub main(): () -> () -> () -> () -> () -> () -> () -> () -> () -> Resolution ->
+    let session = SourceSession("../../std", defaults());
+    let source = "module app.Seed. pub main(): Int -> 3.min(5).";
+    let integers = step(session.start_library("app/Seed.terl", source), 1);
+    () ->
+        let text = step(integers, 0);
+        () ->
+            let strings = step(text, 1);
+            () ->
+                let decimal = step(strings, 0);
+                () ->
+                    let floats = step(decimal, 1);
+                    () ->
+                        let primitives = step(floats, 4);
+                        () ->
+                            let collections = step(primitives, 4);
+                            () ->
+                                let unicode = step(collections, 3);
+                                () ->
+                                    let data = step(unicode, 0);
+                                    () -> resolve(step(data, 1)).

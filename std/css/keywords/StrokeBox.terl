@@ -3,4 +3,4 @@
  */
 module std.css.keywords.StrokeBox.
 
-pub type StrokeBox = Atom["stroke-box"].
+pub const StrokeBox = "stroke-box".

@@ -168,8 +168,7 @@ pub(crate) fn merge_core_imports(imports: &mut Vec<CoreImport>, extra: Vec<CoreI
 /// Transformation:
 /// - Converts checked interface conformances into backend-neutral facts while
 ///   preserving canonical imported trait identities, source category, and
-///   visibility. Negative facts remain type-checking evidence and are omitted
-///   because they have no executable implementation body.
+///   visibility.
 pub(crate) fn core_syntax_trait_conformances(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
@@ -182,7 +181,6 @@ pub(crate) fn core_syntax_trait_conformances(
         .interface
         .trait_conformances
         .iter()
-        .filter(|conformance| !conformance.is_negative)
         .map(|conformance| CoreTraitConformance {
             trait_ref: normalize_trait_type_text(&conformance.trait_ref),
             receiver_position: {

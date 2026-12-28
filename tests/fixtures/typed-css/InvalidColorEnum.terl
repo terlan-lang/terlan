@@ -2,8 +2,10 @@ module typed_css.InvalidColorEnum.
 
 import std.css.properties.BackgroundColor.{Property as BaseProperty}.
 
+const NotAColorKeywordTag = "not-a-color-keyword".
+
 pub struct Style includes BaseProperty {
 }.
 
 pub invalid(): Style ->
-    Style {background_color: Atom["not-a-color-keyword"]}.
+    Style {background_color: NotAColorKeywordTag}.

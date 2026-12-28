@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Listbox.
 
-pub type Listbox.
+pub const Listbox = "listbox".

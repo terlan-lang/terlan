@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Grab.
 
-pub type Grab.
+pub const Grab = "grab".

@@ -125,7 +125,7 @@ test('named unordered groups produce distinct part types and a complete composit
     assert.match(source, /import std\.css\.keywords\.Solid\.\n/);
     assert.doesNotMatch(source, /pub line_style_solid\(/);
     assert.match(source, /pub \(line_width: LineWidthPart\) compose\(line_style: LineStylePart, color: ColorPart\): Checked/);
-    assert.match(source, /\{Atom\["css_parts"\], \{line_width_value\(line_width\), line_style, color\}\}/);
+    assert.match(source, /\{CssParts, \{line_width_value\(line_width\), line_style, color\}\}/);
     assert.doesNotMatch(source, /pub (line_width|line_style)_(inherit|initial|unset|revert)/);
   }
 });
@@ -155,11 +155,11 @@ test('properties import one shared keyword declaration', () => {
   const properties = ['align-items', 'justify-content'].map(name => generateProperty({name, syntax: 'flex-end | normal', href: 'spec'}, new Map()));
   for (const {source} of properties) {
     assert.match(source, /import std\.css\.keywords\.FlexEnd\.\n/);
-    assert.doesNotMatch(source, /pub type (FlexEnd|Normal)/);
+    assert.doesNotMatch(source, /pub (?:type|const) (FlexEnd|Normal)/);
   }
   const shared = [...generateKeywords(properties.flatMap(p => p.keywords)).values()].join("\n");
-  assert.equal((shared.match(/Atom\["flex-end"\]/g) ?? []).length, 1);
-  assert.equal((shared.match(/Atom\["normal"\]/g) ?? []).length, 1);
+  assert.equal((shared.match(/pub const FlexEnd = "flex-end"/g) ?? []).length, 1);
+  assert.equal((shared.match(/pub const Normal = "normal"\./g) ?? []).length, 1);
 });
 
 test('shared CSS aliases reuse common atoms without redeclaring their literals', () => {

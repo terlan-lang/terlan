@@ -1,0 +1,35 @@
+import std.collections.Map.
+import std.core.Result.{Err, Ok}.
+import vm.runtime.Closure.
+import vm.runtime.OrderedIndex.
+import vm.runtime.RuntimeValue.{BoolValue, ClosureValue, IntValue, JsonHandle, MapValue, ProcessHandle, RuntimeValue, SetValue, TaskHandle, tuple}.
+import vm.runtime.Transfer.{check_captures}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.ValueFields.
+
+module vm.TransferTest.
+
+capture(value: RuntimeValue): Closure ->
+    Closure({0, 1}, Map[Int, RuntimeValue]({1, BoolValue(true)}, {2, value})).
+
+@test
+pub transfer_charges_one_allowance_across_all_captures(): Bool ->
+    let pair = tuple([IntValue(5), BoolValue(true)]);
+    let callback = capture(pair);
+    check_captures(callback, 4) == Ok(4)
+        and check_captures(callback, 3) == Err({TrapCode.FUEL, 3})
+        and check_captures(callback, 0) == Err({TrapCode.FUEL, 0}).
+
+hidden(value: RuntimeValue): Bool ->
+    let pair = tuple([BoolValue(true), value]);
+    let map = OrderedIndex().including(pair, ValueFields([pair, IntValue(0)]));
+    let keyed = capture(MapValue(map));
+    let set = capture(SetValue(OrderedIndex().including(pair, ValueFields([]))));
+    check_captures(keyed, 5) == Err({TrapCode.FUEL, 5})
+        and check_captures(keyed, 6) == Err({TrapCode.CAPTURE, 6})
+        and check_captures(set, 5) == Err({TrapCode.CAPTURE, 5}).
+
+@test
+pub prepared_entries_reject_nested_handles_in_keys_and_members(): Bool ->
+    hidden(JsonHandle(1)) and hidden(ProcessHandle([1, 0, 0]))
+        and hidden(TaskHandle(2)) and hidden(ClosureValue(capture(IntValue(0)))).

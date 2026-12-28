@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FromImage.
 
-pub type FromImage = Atom["from-image"].
+pub const FromImage = "from-image".

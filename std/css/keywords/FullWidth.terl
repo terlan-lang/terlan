@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FullWidth.
 
-pub type FullWidth = Atom["full-width"].
+pub const FullWidth = "full-width".

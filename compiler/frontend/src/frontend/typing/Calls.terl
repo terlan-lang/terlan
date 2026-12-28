@@ -1,0 +1,1289 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{Constraint, Implementation, Signature, Slot}.
+import frontend.linking.Initializers.{labelled_group}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Bounds.
+import frontend.typing.Call.
+import frontend.typing.CallTargets.{Decision, Target, alternative, application_target, declaration_target, function_target, implied_method, inherited_constructor, range_constructor, rendering, unique_function}.
+import frontend.typing.ExplicitArguments.
+import frontend.typing.Flow.{aggregate, cons, flow, sequence}.
+import frontend.typing.FieldDefault.
+import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.LocalBindings.
+import frontend.typing.PatternBindings.
+import frontend.typing.PatternTypes.
+import frontend.typing.StructuralBounds.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
+import frontend.typing.TupleIndex.
+import frontend.typing.Unification.{admits, tuple_parts}.
+import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Visit each application once. Keep the callee and arguments separate,
+ * including explicit type arguments. Sibling frames share immutable lexical
+ * environments. A binding becomes visible only after its initializer.
+ */
+module frontend.typing.Calls.
+
+pub struct Table {
+    named: Map[Int, Target] = Map[Int, Target](),
+    projections: Map[Int, Int] = Map[Int, Int](),
+    references: Map[Int, Int] = Map[Int, Int](),
+    sites: Map[Int, Call] = Map[Int, Call](),
+    counts: Map[Resolution, Int] = Map[Resolution, Int](),
+    methods: Int = 0,
+    constructors: Int = 0,
+    indirect_calls: Int = 0,
+    values: Map[Int, ValueType] = Map[Int, ValueType](),
+    expected: Map[Int, ValueType] = Map[Int, ValueType](),
+    // A scratch index for repeated value types during this visit.
+    #pool: Map[Int, ValueType] = Map[Int, ValueType](),
+    #waiting: Map[Int, {Int, Map[Int, Int]}] = Map[Int, {Int, Map[Int, Int]}](),
+}.
+
+/**
+ * Rechecking a moved graph can leave many local facts unchanged. The
+ * fresh table alone determines the keys, order and values. References
+ * and field positions contain only integers. For larger typed facts
+ * share even individual unchanged entries within a changed table.
+ */
+share_values[T](items: Iterator[{Int, T}], before: Map[Int, T], result: Map[Int, T]): Map[Int, T] ->
+    case items.next() {
+        None -> result;
+        Some({value: {id, value}, next}) ->
+            let selected = case before.get(id) {
+                Some(old) where old == value -> old;
+                _ -> value
+            };
+            let _slot = result.put(id, selected);
+            share_values(next, before, result)
+    }.
+
+compact[T](values: Map[Int, T], before: Map[Int, T]): Map[Int, T] ->
+    if {
+        values.is_empty() or before.is_empty() -> values;
+        values.iterator() == before.iterator() -> before;
+        _ -> share_values(values.iterator(), before, Map[Int, T]())
+    }.
+
+share_indices(values: Map[Int, Int], before: Map[Int, Int]): Map[Int, Int] ->
+    if { values.iterator() == before.iterator() -> before; _ -> values }.
+
+pub (table: Table) sharing(before: Table): Table ->
+    let named = compact(table.named, before.named);
+    table {named, values: compact(table.values, before.values), expected: compact(table.expected, before.expected),
+        sites: compact(table.sites, before.sites), references: share_indices(table.references, before.references),
+        projections: share_indices(table.projections, before.projections)}.
+
+frequency(counts: Map[Resolution, Int], kind: Resolution): Int ->
+    case counts.get(kind) { Some(n) -> n; None -> 0 }.
+
+pub (table: Table) count(kind: Resolution): Int -> frequency(table.counts, kind).
+
+struct PendingCall {
+    call: Call,
+    progress: Option[CallbackInference],
+}.
+
+/**
+ * Only generic bindings change when entering a declaration. Keep the
+ * source graph once, outside the stack, including at a VM handoff.
+ */
+struct Frame {
+    variables: Map[Int, ValueType],
+    enclosing: Option[Int],
+    parent: Option[Kind],
+    ids: List[Int],
+    locals: Map[Int, Int],
+    outer: Map[Int, Int],
+    finish: Option[{Int, Option[PendingCall]}],
+    deferred: List[{Int, Int}],
+    subject: Option[Int],
+}.
+
+supplied(context: Context, item: ValueType, ids: List[Int], position: Int, seen: Set[Int]): Option[Set[Int]] ->
+    case ids {
+        [] -> Some(seen);
+        [id | more] -> when {
+            Some({index, _}) <- field_projection(context, item, id, position);
+            false <- seen.contains(index)
+        } else {
+            _ -> None
+        };
+        (seen.add(index); supplied(context, item, more, position + 1, seen))
+    }.
+
+/**
+ * Resolve only omitted fields. The same addresses reach effect checking,
+ * dependency tracking and execution, including calls to private helpers.
+ */
+initializers(context: Context, slots: List[Slot], seen: Set[Int], result: List[FieldDefault]): List[FieldDefault] ->
+    case slots {
+        [] -> result;
+        [slot | more] where seen.contains(slot.position) -> initializers(context, more, seen, result);
+        [slot | more] -> when {
+            true <- slot.field.defaulted;
+            {origin, _} <- slot.origin;
+            source <- context.sources[origin];
+            name <- source.doc.tree.nodes[source.doc.tree.nodes[slot.field.annotation].first - 1].anchor;
+            Some([entry]) <- source.definitions.get(labelled_group(name.start));
+            Some(target) <- declaration_target([entry], origin, entry.node);
+            true <- target.signature.parameters.length() == slot.field.position
+        } else {
+            _ -> []
+        };
+        (result.push(FieldDefault(slot, target)); initializers(context, more, seen, result))
+    }.
+
+omitted(context: Context, item: ValueType, args: List[Int]): List[FieldDefault] ->
+    when {
+        Some(owner) <- item.owner;
+        Some(layout) <- context.layout(owner);
+        true <- args.length() < layout.ordered.length();
+        Some(seen) <- supplied(context, item, args, 0, Set[Int]())
+    } else {
+        _ -> []
+    };
+    initializers(context, layout.ordered, seen, []).
+
+application(context: Context, callee: Int, ids: List[Int], locals: Map[Int, Int], values: Map[Int, ValueType], enclosing: Option[Int]): Result[Call, Failure] ->
+    let doc = context.sources[context.current].doc;
+    let {types, args} = case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_ARGUMENTS -> {Some(ExplicitArguments(id, doc.children(id))), more};
+        _ -> {None, ids}
+    };
+    case inherited_constructor(context, callee, locals) {
+        Some({target, decision}) ->
+            let instance = layout_instance(context, target, types, args, values);
+            let defaults = case instance {
+                Some(found) -> case found.result {
+                    Some(item) -> omitted(context, item, args);
+                    None -> []
+                };
+                None -> []
+            };
+            Ok(Call(callee, args, decision, instance, explicit = types, defaults = defaults));
+        None -> ordinary_call(context, callee, types, args, locals, values, enclosing)
+    }.
+
+/**
+ * Both call forms resolve their receiver before binding the method.
+ * An explicit owner prefix must agree with the inferred bindings.
+ */
+explicit_arguments(context: Context, site: Option[Int], supplied: Option[ExplicitArguments], decision: Decision): Option[Option[ExplicitArguments]] ->
+    when {
+        Some(_) <- site;
+        Some(ids) <- supplied;
+        Some(target) <- decision.target;
+        Some(bound) <- decision.receiver_bindings
+    } else {
+        _ -> Some(supplied)
+    };
+    case method_arguments(context, target.module_id, target.signature, bound, ids) {
+        Some(args) -> Some(Some(args));
+        None -> None
+    }.
+
+ordinary_call(context: Context, callee: Int, supplied: Option[ExplicitArguments], args: List[Int], locals: Map[Int, Int], values: Map[Int, ValueType],
+    enclosing: Option[Int]): Result[Call, Failure] ->
+    case application_target(context, callee, args, locals, values, enclosing) {
+        Err(issue) -> Err(issue);
+        Ok({decision, site, inputs}) ->
+            let fallback = bind_call(context, callee, supplied, inputs, values, decision, site);
+            if {
+                decision.alternatives.is_empty() -> Ok(fallback);
+                _ -> Ok(select_overload(context, fallback, decision.alternatives, values, None))
+            }
+    }.
+
+/**
+ * Use the same receiver substitutions, explicit type arguments and
+ * inferred arguments for ordinary calls and overload candidates.
+ */
+bind_call(context: Context, callee: Int, supplied: Option[ExplicitArguments], inputs: List[Int], values: Map[Int, ValueType],
+    decision: Decision, site: Option[Int]): Call ->
+    when {
+        Some(types) <- explicit_arguments(context, site, supplied, decision)
+    } else {
+        _ -> Call(callee, inputs, decision, None, explicit = supplied, receiver = site)
+    };
+    let actual = case site {
+        Some(slot) -> values.get(slot);
+        None -> None
+    };
+    let open = case {decision.receiver_bindings, actual} {
+        {Some(bound), Some(subject)} -> bound.is_empty() and subject.open_collection(context);
+        _ -> false
+    };
+    let instance = case decision.target {
+        Some(target) ->
+            let receiver = if {
+                open and inputs.is_empty() -> case actual {
+                    Some(subject) -> Some(receiver_types(context, target.module_id, target.signature,
+                        Some(abstract_collection(context, subject)), InferenceMode.RECEIVER));
+                    None -> decision.receiver_bindings
+                };
+                open and target.signature.generics.is_empty() ->
+                    Some(from_inputs(context, target.module_id, target.signature, inputs, values));
+                _ -> decision.receiver_bindings
+            };
+            Some(instantiate(context, target.module_id, target.signature, receiver, types, inputs, values));
+        None where types == None and (decision.kind == Resolution.LEXICAL or decision.kind == Resolution.COMPUTED) ->
+            case values.get(callee) {
+                Some(item) -> indirect(context, item, inputs.length());
+                None -> None
+            };
+        None -> None
+    };
+    Call(callee, inputs, decision, instance, explicit = types, receiver = site, open_receiver = open).
+
+/**
+ * Compare actuals in the caller against the instantiated declaration.
+ * Repeat the last formal for every variadic input, including none.
+ */
+accepts_inputs(context: Context, origin: Int, parameters: List[Int], inputs: List[Int],
+    types: Map[Int, ValueType], bindings: Map[Int, ValueType]): Bool ->
+    let doc = context.sources[origin].doc;
+    case {parameters, inputs} {
+        {[], []} -> true;
+        {[last], []} -> doc.tree.nodes[last].kind == Kind.REST_PARAM;
+        {[param | more], [id | rest]} -> when {
+            Some(annotation) <- doc.formal_annotation(param);
+            Some(actual) <- types.get(id)
+        } else {
+            _ -> false
+        };
+        let next = if { doc.tree.nodes[param].kind == Kind.REST_PARAM -> parameters; _ -> more };
+        admits(context, substitute(context, origin, annotation, bindings), actual)
+            and accepts_inputs(context, origin, next, rest, types, bindings);
+        _ -> false
+    }.
+
+/**
+ * Keep the winning call with its checked substitutions. Missing or
+ * conflicting evidence leaves the original ambiguity intact.
+ */
+select_overload(context: Context, fallback: Call, choices: List[Target], values: Map[Int, ValueType], found: Option[Call]): Call ->
+    case choices {
+        [] -> case found { Some(item) -> item; None -> fallback };
+        [target | more] ->
+            let subject = case fallback.receiver { Some(slot) -> values.get(slot); None -> None };
+            let decision = alternative(context, target, subject);
+            let item = bind_call(context, fallback.callee, fallback.explicit, fallback.arguments, values, decision, fallback.receiver);
+            let head = target.signature;
+            when {
+                Some(instance) <- item.instance;
+                true <- case item.explicit {
+                    None -> true;
+                    Some(args) -> args.parameters.length() == args.binders(head.generics).length()
+                };
+                true <- accepts_inputs(context, target.module_id, head.parameters, item.arguments, values, instance.bindings)
+            } else {
+                _ -> select_overload(context, fallback, more, values, found)
+            };
+            if {
+                found != None -> fallback;
+                _ -> select_overload(context, fallback, more, values, Some(item))
+            }
+    }.
+
+children(doc: Document, id: Int): List[Int] ->
+    let node = doc.tree.nodes[id];
+    if {
+        node.first == id -> [];
+        node.kind == Kind.COMPREHENSION -> case doc.children(id) {
+            [value | qualifiers] -> (
+                qualifiers.push(value);
+                qualifiers);
+            [] -> []
+        };
+        _ -> doc.children(id)
+    }.
+
+remember(table: Table, id: Int, result: Option[ValueType]): Table ->
+    case result {
+        None -> table;
+        Some(item) -> (
+            let values = table.values;
+            // The node number only selects a candidate. Different modules
+            // and generic applications can reuse the same local number.
+            // Compare the entire type before sharing immutable storage.
+            let pool = table.#pool;
+            let selected = case pool.get(item.node) {
+                Some(other) where item == other -> other;
+                _ -> (pool.put(item.node, item); item)
+            };
+            values.put(id, selected);
+            table {values, #pool: pool})
+    }.
+
+/**
+ * A result annotation can fix the instantiation of a generic constructor
+ * before its arguments are checked. Preserve the resolved target and leave
+ * the package's original inference table intact.
+ */
+pub (table: Table) expecting(context: Context, id: Int, expected: ValueType): Table ->
+    when {
+        Some(call) <- table.sites.get(id);
+        None <- call.explicit;
+        Some(target) <- call.decision.target;
+        false <- target.signature.generics.is_empty();
+        false <- context.scopes[target.module_id].bounds.contains_key(target.function);
+        Some(original) <- call.instance;
+        Some(actual) <- original.result;
+        Some(owner) <- actual.owner;
+        true <- expected.owner == Some(owner);
+        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+        false <- data.variables.is_empty();
+        Some(next) <- from_result(context, target.module_id, target.signature, original.bindings, expected);
+        true <- next.bindings != original.bindings
+    } else {
+        _ -> table
+    };
+    let sites = table.sites;
+    let revised = call {instance: Some(next)};
+    let _saved = sites.put(id, revised);
+    table {sites}.
+
+/**
+ * Keep a first complete receiver constraint visible to subsequent calls
+ * on this binding. Earlier references and aliases retain their own sites.
+ */
+refine(context: Context, table: Table, call: Call): Map[Int, ValueType] ->
+    let values = table.values;
+    when {
+        Some(site) <- call.receiver;
+        Some(slot) <- table.references.get(site);
+        Kind.LET_BINDING <- context.sources[context.current].doc.tree.nodes[slot].kind;
+        Some(target) <- call.decision.target;
+        Some(instance) <- call.instance;
+        Some(param) <- target.signature.receiver;
+        Some(annotation) <- context.sources[target.module_id].doc.formal_annotation(param);
+        item <- substitute(context, target.module_id, annotation, instance.bindings);
+        Some(owner) <- item.owner;
+        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+        true <- instance.bindings.size() == data.variables.length() and not data.variables.is_empty()
+    } else {
+        _ -> values
+    };
+    (values.put(slot, item); values).
+
+constrained(context: Context, call: Call, values: Map[Int, ValueType]): Call ->
+    when {
+        Some(target) <- call.decision.target;
+        Some(bounds) <- context.scopes[target.module_id].bounds.get(target.function);
+        Some(current) <- call.instance
+    } else {
+        _ -> call
+    };
+    case Bounds.solve(context, target, current, bounds, call.arguments, values, [], []) {
+        Some({solved, witnesses, readers}) ->
+            call {witnesses, readers, instance: Some(solved)};
+        None ->
+            call {witnesses: [], readers: [], instance: None}
+    }.
+
+/**
+ * A named callback has no argument expressions of its own. Use its formal
+ * slots to pair the promised input types with the definition. Retain the
+ * selected methods on this reference for effect checking and closure capture.
+ */
+callback_values(params: List[Int], inputs: List[ValueType], values: Map[Int, ValueType]): Map[Int, ValueType] ->
+    case {params, inputs} {
+        {[slot | more], [item | rest]} ->
+            let _param = values.put(slot, item);
+            callback_values(more, rest, values);
+        _ -> values
+    }.
+
+pub bind_callback(context: Context, table: Table, id: Int, target: Target, signature: List[ValueType]): Table ->
+    let head = target.signature;
+    when {
+        [result | inputs] <- signature;
+        true <- head.parameters.length() == inputs.length();
+        true <- not head.generics.is_empty() or context.scopes[target.module_id].bounds.contains_key(target.function)
+    } else {
+        _ -> table
+    };
+    let values = callback_values(head.parameters, inputs, Map[Int, ValueType]());
+    let bound = instantiate(context, target.module_id, head, None, None, head.parameters, values);
+    let instance = from_result(context, target.module_id, head, bound.bindings, result);
+    let decision = Decision(Resolution.DIRECT, target = Some(target));
+    let site = Call(id, head.parameters, decision, instance);
+    let sites = table.sites;
+    let _saved = sites.put(id, constrained(context, site, values));
+    table {sites}.
+
+record(context: Context, table: Table, id: Int, candidate: Call): Table ->
+    store_call(context, table, id, constrained(context, candidate, table.values)).
+
+(table: Table) account(context: Context, call: Call, delta: Int): Table ->
+    let counts = table.counts;
+    let kind = call.decision.kind;
+    let n = frequency(counts, kind);
+    let _count = if {
+        n + delta == 0 -> counts.remove(kind);
+        _ -> counts.put(kind, n + delta)
+    };
+    let {methods, constructors} = case call.decision.target {
+        None where kind == Resolution.RECORD -> {table.methods, table.constructors + delta};
+        None -> {table.methods, table.constructors};
+        Some(target) ->
+            let method = if { kind == Resolution.DIRECT and target.owner != None -> table.methods + delta; _ -> table.methods };
+            let kind = context.sources[target.module_id].doc.tree.nodes[target.function].kind;
+            let ctor_count = if {
+                kind == Kind.CONSTRUCTOR_CLAUSE or kind == Kind.ALIAS -> table.constructors + delta;
+                _ -> table.constructors
+            };
+            {method, ctor_count}
+    };
+    let dynamic_calls = if {
+        kind != Resolution.RECORD and call.decision.target == None and call.instance != None -> table.indirect_calls + delta;
+        _ -> table.indirect_calls
+    };
+    table {counts, methods, constructors, indirect_calls: dynamic_calls}.
+
+store_call(context: Context, table: Table, id: Int, call: Call): Table ->
+    let sites = table.sites;
+    let _site = sites.put(id, call);
+    let result = case call.instance {
+        None -> None;
+        Some(instance) -> case call.decision.target {
+            Some(target) where target.signature.variadic and call.explicit == None and call.arguments.is_empty()
+                and context.sources[target.module_id].doc.tree.nodes[target.function].kind == Kind.CONSTRUCTOR_CLAUSE ->
+                case instance.result {
+                    Some(item) -> case item.owner {
+                        Some(owner) -> Some(empty_instance(context.current, id, owner));
+                        None -> instance.result
+                    };
+                    None -> None
+                };
+            _ -> instance.result
+        }
+    };
+    let values = if { call.open_receiver and not call.arguments.is_empty() -> refine(context, table, call); _ -> table.values };
+    let counted = table.account(context, call, 1);
+    let next = counted {sites, values};
+    remember(next, id, result).
+
+assign(context: Context, table: Table, id: Int, expression: Int): Table ->
+    when {
+        Some(item) <- table.values.get(expression);
+        [pattern | _] <- context.sources[context.current].doc.children(id)
+    } else {
+        _ -> table
+    };
+    let start = PatternBindings(table.values, table.projections);
+    let result = if {
+        context.sources[context.current].doc.tree.nodes[id].kind == Kind.GENERATOR -> case element(context, item) {
+            Some(part) -> PatternTypes.assign(context, pattern, part, start);
+            None -> start
+        };
+        _ -> PatternTypes.assign(context, pattern, item, start)
+    };
+    table {projections: result.projections, values: result.values}.
+
+reference(table: Table, id: Int, binding: Int, item: Option[ValueType]): Table ->
+    let references = table.references;
+    let _recorded = references.put(id, binding);
+    let next = table {references};
+    remember(next, id, item).
+
+implicit_call(context: Context, table: Table, id: Int, choice: Decision, args: List[Int]): Table ->
+    let instance = case choice.target {
+        Some(target) -> Some(instantiate(context, target.module_id, target.signature, choice.receiver_bindings, None, args, table.values));
+        None -> None
+    };
+    let call = Call(id, args, choice, instance, receiver = if { choice.receiver_bindings == None -> None; _ -> Some(id - 1) });
+    record(context, table, id, call).
+
+/**
+ * Resolve sources in lexical order before the projection. Every generator
+ * contributes one call to List.flat_map. Its receiver supplies the input
+ * type and the projection supplies the output, including for nested loops.
+ */
+generators(context: Context, ids: List[Int], result: ValueType, table: Table): Table ->
+    case ids {
+        [] -> table;
+        [id | more] where context.sources[context.current].doc.tree.nodes[id].kind == Kind.GENERATOR ->
+            let decision = implied_method(context, table.values.get(id - 1), "flat_map", 1);
+            let instance = case {decision.target, decision.receiver_bindings} {
+                {Some(target), Some(bound)} -> from_result(context, target.module_id, target.signature, bound, result);
+                _ -> None
+            };
+            let slot = context.sources[context.current].doc.tree.nodes[id - 1].first - 1;
+            let call = Call(id, [slot], decision, instance, receiver = Some(id - 1));
+            generators(context, more, result, record(context, table, id, call));
+        [_ | more] -> generators(context, more, result, table)
+    }.
+
+/**
+ * A partial literal uses the same default targets as a layout constructor.
+ * Keep complete literals as values without adding synthetic call sites.
+ */
+record_literal(context: Context, table: Table, id: Int, ids: List[Int]): Table ->
+    let item = infer_record(context, id, ids, table.values);
+    when {
+        [callee | pairs] <- ids;
+        Some(owner) <- item.owner;
+        true <- context.can_construct_fields(owner);
+        defaults <- omitted(context, item, pairs);
+        false <- defaults.is_empty()
+    } else {
+        _ -> remember(table, id, Some(item))
+    };
+    let instance = Some(Instantiation(item.bindings, Some(item)));
+    store_call(context, table, id, Call(callee, pairs, Decision(Resolution.RECORD), instance, defaults = defaults)).
+
+/**
+ * Build a structural signature from the already visited body and formal
+ * slots. Leave an unknown parameter unresolved for contextual checking.
+ */
+inferred_signature(ids: List[Int], values: Map[Int, ValueType], parts: List[ValueType]): Option[List[ValueType]] ->
+    case ids {
+        [] -> Some(parts);
+        [id | more] -> case values.get(id) {
+            None -> None;
+            Some(item) -> (parts.push(item); inferred_signature(more, values, parts))
+        }
+    }.
+
+declared_value(context: Context, table: Table, id: Int, kind: Kind, name: Int): Table ->
+    let part = scoped_type(context, name);
+    if {
+        kind == Kind.REST_PARAM -> remember(table, id, collection(context, id, Some(part)));
+        _ -> remember(table, id, Some(part))
+    }.
+
+complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
+    let doc = context.sources[context.current].doc;
+    let node = doc.tree.nodes[id];
+    let kind = node.kind;
+    if {
+        kind == Kind.LAMBDA -> when {
+            [group, body] <- frame.ids;
+            Some(result) <- table.values.get(body);
+            Some(signature) <- inferred_signature(doc.children(group), table.values, [result])
+        } else {
+            _ -> table
+        };
+        remember(table, id, Some(ValueType(context.current, id, signature = signature)));
+        kind == Kind.INTERPOLATED_VALUE ->
+            implicit_call(context, table, id, rendering(context), [id - 1]);
+        kind == Kind.BINARY and node.anchor.tag == Tag.RANGE ->
+            implicit_call(context, table, id, range_constructor(context), frame.ids);
+        kind == Kind.BINARY and node.anchor.tag == Tag.IN ->
+            implicit_call(context, table, id, implied_method(context, table.values.get(id - 1), "contains", 1), [frame.ids[0]]);
+        kind == Kind.ITERABLE -> case table.values.get(id - 1) {
+            Some(item) -> case element(context, item) {
+                Some(_) -> remember(table, id, Some(item));
+                None -> implicit_call(context, table, id, implied_method(context, Some(item), "to_list", 0), [])
+            };
+            None -> table
+        };
+        kind == Kind.COMPREHENSION -> case table.values.get(frame.ids[frame.ids.length() - 1]) {
+            Some(result) -> remember(generators(context, frame.ids, result, table), id, Some(result));
+            None -> table
+        };
+        kind == Kind.LIST and not frame.ids.is_empty() and doc.tree.nodes[id - 1].kind == Kind.COMPREHENSION ->
+            remember(table, id, table.values.get(id - 1));
+        kind == Kind.LIST and not frame.ids.is_empty() and doc.tree.nodes[id - 1].kind == Kind.CONS ->
+            let {result, expected} = cons(context, id, table.values, table.expected);
+            let next = table {expected};
+            remember(next, id, result);
+        kind == Kind.LIST or kind == Kind.ARRAY or kind == Kind.TUPLE or kind == Kind.PROJECTION ->
+            remember(table, id, aggregate(context, id, frame.ids, table.values));
+        kind == Kind.UNARY or kind == Kind.BINARY ->
+            remember(table, id, operation_type(context, id, frame.ids, table.values));
+        kind == Kind.INTERPOLATION ->
+            remember(table, id, literal(context, id));
+        kind == Kind.RECORD_UPDATE -> remember(table, id, table.values.get(doc.tree.nodes[id].first));
+        kind == Kind.RECORD -> record_literal(context, table, id, frame.ids);
+        kind == Kind.INDEX -> case frame.ids {
+            [collection, index] -> case table.values.get(collection) {
+                Some(item) where item.owner == None and item.fixed == None -> when {
+                    Some(position) <- TupleIndex.position(doc, index);
+                    parts <- tuple_parts(context, item);
+                    true <- position >= 0 and position < parts.length()
+                } else {
+                    _ -> table
+                };
+                let projections = table.projections;
+                let _saved = projections.put(id, position);
+                remember(table {projections}, id, parts[position]);
+                Some(item) -> remember(table, id, indexed_element(context, item));
+                None -> table
+            };
+            _ -> table
+        };
+        kind == Kind.SELECT or kind == Kind.PRIVATE_SELECT -> case table.values.get(id - 1) {
+            Some(item) -> case StructuralBounds.field(context, item, doc.text, doc.tree.nodes[id].anchor, kind == Kind.PRIVATE_SELECT) {
+                None -> table;
+                Some({position, field}) ->
+                    let projections = table.projections;
+                    let _index = projections.put(id, position);
+                    let next = table {projections};
+                    remember(next, id, Some(field))
+            };
+            None where kind == Kind.SELECT and doc.tree.nodes[id - 1].kind == Kind.REF
+                and not frame.locals.contains_key(doc.tree.nodes[id - 1].anchor.symbol) ->
+                free_reference(context, frame, table, id);
+            None -> table
+        };
+        kind == Kind.MATCH -> case frame.ids {
+            [_ | arms] -> remember(table, id, flow(context, arms, table.values, table.sites));
+            [] -> table
+        };
+        kind == Kind.CONDITIONAL -> remember(table, id, flow(context, frame.ids, table.values, table.sites));
+        kind == Kind.SEQUENCE -> remember(table, id, sequence(context, frame.ids, table.values, table.sites, []));
+        kind == Kind.GROUP and frame.ids.length() != 1 -> table;
+        kind == Kind.CLAUSE or kind == Kind.REFUTABLE or kind == Kind.GENERATOR -> assign(context, table, id, id - 1);
+        kind == Kind.LET_BINDING ->
+            let next = assign(context, table, id, id - 1);
+            remember(next, id, table.values.get(id - 1));
+        kind == Kind.TEMPLATE_VALUE or kind == Kind.SQL_PARAMETER
+            or kind == Kind.ARM or kind == Kind.GROUP ->
+            remember(table, id, table.values.get(id - 1));
+        _ -> case frame.ids {
+            [_, name | _] where doc.tree.nodes[name].kind == Kind.PARAM_TYPE or doc.tree.nodes[name].kind == Kind.PROPERTY_TYPE ->
+                declared_value(context, table, id, kind, name);
+            _ -> table
+        }
+    }.
+
+/**
+ * Extension methods are deliberately absent from the free function
+ * namespace. Their bodies still need the receiver's type variables.
+ */
+implementation_head(items: List[Implementation], id: Int): Option[Signature] ->
+    case items {
+        [] -> None;
+        [item | _] where item.method.node == id -> item.method.signature;
+        [_ | more] -> implementation_head(more, id)
+    }.
+
+pub function_signature(source: Source, index: Int, id: Int): Option[Signature] ->
+    let direct = case source.definitions.get(source.doc.tree.nodes[id].anchor.symbol) {
+        Some(group) -> declaration_target(group, index, id);
+        None -> None
+    };
+    case direct {
+        Some(target) -> Some(target.signature);
+        None -> case source.defaults.bodies.get(id) {
+            Some(head) -> Some(head);
+            None -> implementation_head(source.implementations, id)
+        }
+    }.
+
+function_scope(context: Context, id: Int): Context ->
+    case function_signature(context.sources[context.current], context.current, id) {
+        Some(head) -> context.with_variables(signature_scope(context, context.current, head));
+        None -> context
+    }.
+
+/**
+ * Only expressions with a synthesized result need a second visit.
+ * A template field also binds its declared type in the template body.
+ */
+needs_result(kind: Kind, parent: Option[Kind]): Bool ->
+    case kind {
+        Kind.APPLY -> true;
+        Kind.INTERPOLATED_VALUE -> true;
+        Kind.LET_BINDING -> true;
+        Kind.CLAUSE -> true;
+        Kind.REFUTABLE -> true;
+        Kind.PARAM -> true;
+        Kind.REST_PARAM -> true;
+        Kind.RECEIVER -> true;
+        Kind.RECORD -> true;
+        Kind.RECORD_UPDATE -> true;
+        Kind.SELECT -> true;
+        Kind.PRIVATE_SELECT -> true;
+        Kind.INDEX -> true;
+        Kind.GENERATOR -> true;
+        Kind.ITERABLE -> true;
+        Kind.PROJECTION -> true;
+        Kind.COMPREHENSION -> true;
+        Kind.LIST -> true;
+        Kind.ARRAY -> true;
+        Kind.TUPLE -> true;
+        Kind.UNARY -> true;
+        Kind.BINARY -> true;
+        Kind.INTERPOLATION -> true;
+        Kind.ARM -> true;
+        Kind.SEQUENCE -> true;
+        Kind.GROUP -> true;
+        Kind.CONDITIONAL -> true;
+        Kind.MATCH -> true;
+        Kind.FIELD -> parent == Some(Kind.TEMPLATE_DECL);
+        Kind.TEMPLATE_VALUE -> true;
+        Kind.SQL_PARAMETER -> true;
+        _ -> false
+    }.
+
+following(source: Source, frame: Frame, id: Int, more: List[Int], rest: List[Frame]): Result[List[Frame], Failure] ->
+    if {
+        more.is_empty() -> Ok(rest);
+        _ -> case LocalBindings.following(source, frame.parent, frame.outer, frame.locals, id) {
+            Err(issue) -> Err(issue);
+            Ok(env) -> Ok([frame {ids: more, locals: env, finish: None, deferred: []} | rest])
+        }
+    }.
+
+/**
+ * Push a completion frame before descending into an application or binding.
+ * Child results are available when the frame resumes, while its saved locals
+ * still describe the scope before the initializer introduced a new name.
+ */
+descend(context: Context, frame: Frame, id: Int, next: List[Frame]): List[Frame] ->
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[id].kind;
+    let nested = children(doc, id);
+    let locals = if {
+        kind == Kind.FUNCTION_CLAUSE -> frame.outer;
+        kind == Kind.ARM and frame.parent == Some(Kind.GUARD) -> frame.outer;
+        _ -> frame.locals
+    };
+    let enclosing = if {
+        kind == Kind.CONSTRUCTOR_DECL -> Some(doc.tree.nodes[doc.tree.nodes[id].first].anchor.symbol);
+        _ -> frame.enclosing
+    };
+    let pending = if {
+        // The application owns the selector. Its receiver is still visited.
+        // Projecting a same-named field here would consume that receiver.
+        kind == Kind.SELECT and frame.parent == Some(Kind.APPLY) and frame.subject == Some(id) -> next;
+        needs_result(kind, frame.parent) ->
+            [Frame {variables: frame.variables, enclosing: enclosing, parent: Some(kind), subject: None, ids: nested, locals: locals, outer: locals, finish: Some({id, None}), deferred: []} | next];
+        _ -> next
+    };
+    if {
+        nested.is_empty() -> pending;
+        _ ->
+            let subject = if {
+                kind == Kind.MATCH or kind == Kind.APPLY -> Some(nested[0]);
+                kind == Kind.GUARD and doc.tree.nodes[id].anchor.tag == Tag.WHEN -> Some(id);
+                _ -> None
+            };
+            let scope = if {
+                kind == Kind.FUNCTION or kind == Kind.CONSTRUCTOR_CLAUSE -> function_scope(context, id);
+                _ -> context
+            };
+            let outer = LocalBindings.boundary(frame.parent, kind, frame.outer, locals);
+            [Frame {variables: scope.variables, enclosing: enclosing, parent: Some(kind), subject: subject, ids: nested, locals: locals, outer: outer, finish: None, deferred: []} | pending]
+    }.
+
+fallback_types(context: Context, table: Table, id: Int, clauses: List[Int]): Table ->
+    case clauses {
+        [first | more] where context.sources[context.current].doc.tree.nodes[first].kind == Kind.CLAUSE ->
+            fallback_types(context, assign(context, table, id, first - 1), id, more);
+        _ -> table
+    }.
+
+/**
+ * Visit the lambda body once, after its enclosing application's other
+ * arguments have supplied the generic substitutions. A formal occupies
+ * its own slot even when it shadows a captured name.
+ */
+callback_scope(context: Context, slots: List[Int], params: List[ValueType], outer: Map[Int, Int], locals: Map[Int, Int], table: Table): Result[{Map[Int, Int], Table}, Failure] ->
+    case slots {
+        [] -> Ok({locals, table});
+        [id | more] ->
+            let doc = context.sources[context.current].doc;
+            let kind = case doc.formal_annotation(id) {
+                Some(typed) -> Some(substitute(context, context.current, typed, context.variables));
+                None -> case params { [item | _] -> Some(item); [] -> None }
+            };
+            let rest = case params { [_ | tail] -> tail; [] -> [] };
+            let simple = doc.tree.nodes[id].kind == Kind.PARAM;
+            let source = context.sources[context.current];
+            let bound = if {
+                simple -> LocalBindings.insert(source, outer, locals, id, id);
+                _ -> LocalBindings.pattern(source, outer, locals, id)
+            };
+            when { Ok(env) <- bound } else { Err(issue) -> Err(issue) };
+            let next = reference(table, id, id, kind);
+            let typed = case kind {
+                Some(item) where not simple ->
+                    let result = PatternTypes.assign(context, id, item, PatternBindings(next.values, next.projections));
+                    next {values: result.values, projections: result.projections};
+                _ -> next
+            };
+            callback_scope(context, more, rest, outer, env, typed)
+    }.
+
+lambda_body(context: Context, frame: Frame, id: Int, expected: Option[ValueType], inputs: List[ValueType], stack: List[Frame], table: Table): Result[{List[Frame], Table}, Failure] ->
+    let doc = context.sources[context.current].doc;
+    when {
+        [group, body] <- doc.children(id);
+        Kind.LAMBDA_PARAMS <- doc.tree.nodes[group].kind
+    } else {
+        _ -> Ok({stack, table})
+    };
+    let params = case expected {
+        Some(item) -> case callback(context, item) { [_ | args] -> args; [] -> [] };
+        None -> inputs
+    };
+    when {
+        Ok({locals, next}) <- callback_scope(context, doc.children(group), params, frame.locals, frame.locals, remember(table, id, expected))
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    let pending = Frame {variables: frame.variables, enclosing: frame.enclosing, parent: Some(Kind.LAMBDA), subject: None,
+        ids: [body], locals: locals, outer: frame.locals, finish: None, deferred: []};
+    // Only a lambda without a contextual type needs a completion frame.
+    let after = if {
+        expected == None -> [pending {ids: [group, body], finish: Some({id, None})} | stack];
+        _ -> stack
+    };
+    Ok({[pending | after], next}).
+
+/**
+ * A bare function argument has no value type until the formal supplies
+ * its arity. Resolve it before visiting deferred lambdas, so siblings
+ * and chained receivers see the inferred result in source order.
+ */
+named_arguments(context: Context, call: Call, table: Table): {Call, Table} ->
+    when {
+        None <- call.explicit;
+        Some(target) <- call.decision.target;
+        false <- target.signature.generics.is_empty() or call.arguments.is_empty();
+        Some(current) <- call.instance;
+        true <- call.arguments.length() == target.signature.parameters.length()
+    } else {
+        _ -> {call, table}
+    };
+    let {solved, named} = named_inputs(context, target, call.arguments, target.signature.parameters, current, table, table.named);
+    if {
+        named.size() == table.named.size() -> {call, table};
+        _ -> {call {instance: Some(solved)}, table {named}}
+    }.
+
+named_inputs(context: Context, target: Target, args: List[Int], params: List[Int], current: Instantiation,
+    table: Table, named: Map[Int, Target]): {Instantiation, Map[Int, Target]} ->
+    case {args, params} {
+        {[id | more], [param | rest]} ->
+            when {
+                kind <- context.sources[context.current].doc.tree.nodes[id].kind;
+                true <- kind == Kind.REF or kind == Kind.SELECT;
+                false <- table.references.contains_key(id) or table.values.contains_key(id);
+                Some(annotation) <- context.sources[target.module_id].doc.formal_annotation(param);
+                parts <- callback(context, type_at(context, target.module_id, annotation));
+                [_ | inputs] <- parts;
+                Some(actual) <- function_target(context, id, inputs.length(), table.values, table.references);
+                true <- actual.signature.generics.is_empty()
+            } else {
+                _ -> named_inputs(context, target, more, rest, current, table, named)
+            };
+            let next = from_named(context, target.module_id, target.signature, current, parts, actual.module_id, actual.signature);
+            let _resolved = named.put(id, actual);
+            named_inputs(context, target, more, rest, next, table, named);
+        _ -> {current, named}
+    }.
+
+callback_input(context: Context, call: Call, position: Int, table: Table): Option[ValueType] ->
+    case {call.decision.target, call.instance} {
+        {Some(target), Some(instance)} where position < target.signature.parameters.length() ->
+            let doc = context.sources[target.module_id].doc;
+            case doc.formal_annotation(target.signature.parameters[position]) {
+                Some(typed) -> Some(substitute(context, target.module_id, typed, instance.bindings));
+                _ -> None
+            };
+        {None, Some(_)} -> case table.values.get(call.callee) {
+            Some(item) -> case callback(context, item) {
+                [_ | parts] where position < parts.length() -> Some(parts[position]);
+                _ -> None
+            };
+            None -> None
+        };
+        _ -> None
+    }.
+
+/**
+ * Save only lambda arguments on the matching application frame. Count
+ * from the right so explicit type arguments do not shift parameter slots.
+ * The application restores source order once, before visiting any body.
+ */
+defer_argument(id: Int, right: Int, stack: List[Frame]): List[Frame] ->
+    case stack {
+        [call | rest] ->
+            let pending = [{id, right} | call.deferred];
+            [call {deferred: pending} | rest];
+        [] -> []
+    }.
+
+pending_call(context: Context, call: Call): PendingCall ->
+    let progress = case {call.decision.target, call.instance} {
+        {Some(target), Some(current)} where call.explicit == None and not target.signature.generics.is_empty()
+            and call.arguments.length() == target.signature.parameters.length() ->
+            callback_inference(context, target.module_id, target.signature, current);
+        _ -> None
+    };
+    PendingCall(call, progress).
+
+(pending: PendingCall) completed(context: Context, table: Table, id: Int, right: Int): PendingCall ->
+    let site = pending.call;
+    when {
+        Some(progress) <- pending.progress;
+        Some(target) <- site.decision.target;
+        Some(actual) <- table.values.get(id - 1);
+        Some({next, instance}) <- progress.after_result(context, target.signature,
+            site.arguments.length() - right - 1, actual)
+    } else {
+        _ -> pending
+    };
+    PendingCall(site {witnesses: [], instance: Some(instance)}, Some(next)).
+
+/**
+ * Bind one lambda at a time. Its result can supply a parameter of the
+ * next lambda. Keep the continuation on the ordinary resumable stack.
+ */
+next_callback(base: Context, left: Int, context: Context, frame: Frame, rest: List[Frame], table: Table,
+    id: Int, pending: PendingCall, callbacks: List[{Int, Int}]): Result[CallSession, Failure] ->
+    case callbacks {
+        [] -> finish_application(base, left, context, rest, table, id, pending.call);
+        [{key, right} | _] ->
+            let position = pending.call.arguments.length() - right - 1;
+            let expected = if { position < 0 -> None; _ -> callback_input(context, pending.call, position, table) };
+            let resume = frame {subject: None, ids: [], deferred: callbacks, finish: Some({id, Some(pending)})};
+            case lambda_body(context, frame, key, expected, [], [resume | rest], table) {
+                Err(issue) -> Err(issue);
+                Ok({stack, typed}) -> visit(base, left, stack, typed)
+            }
+    }.
+
+/**
+ * A leaf cannot introduce a sibling binding. Its value is available
+ * immediately and needs no completion frame. Type syntax belongs to
+ * the enclosing declaration or application, which keeps its original
+ * child IDs for signature lookup and explicit substitutions.
+ */
+siblings(frame: Frame, more: List[Int], rest: List[Frame]): List[Frame] ->
+    if {
+        more.is_empty() -> rest;
+        _ -> [frame {ids: more, finish: None, deferred: []} | rest]
+    }.
+
+/**
+ * Keep function identity alongside its structural signature. An ordinary
+ * callee is resolved once by application(), and lexical bindings always win.
+ */
+free_reference(context: Context, frame: Frame, table: Table, id: Int): Table ->
+    let token = context.sources[context.current].doc.tree.nodes[id].anchor;
+    when {
+        false <- frame.parent == Some(Kind.APPLY) and frame.subject == Some(id);
+        Some(target) <- unique_function(context, id);
+        Some(item) <- function_type(context, target.module_id, target.function, target.signature)
+    } else {
+        _ ->
+            let doc = context.sources[context.current].doc;
+            let value = if {
+                doc.tree.nodes[id].kind == Kind.SELECT -> selected(context, doc.tree.nodes[id - 1].anchor, token);
+                _ -> singleton(context, token)
+            };
+            remember(table, id, value)
+    };
+    let named = table.named;
+    let _target = named.put(id, target);
+    remember(table {named}, id, Some(item)).
+
+/**
+ * A declared type parameter is rigid inside its function. The caller
+ * cannot supply a missing bound later. Standalone primitives and tuples
+ * may have no nominal owner, but still identify their argument types.
+ */
+known_argument(context: Context, value: ValueType): Bool ->
+    if {
+        variable(context, value) != None -> true;
+        value.open_collection(context) -> false;
+        _ -> case value.owner {
+            Some(owner) ->
+                let kind = context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind;
+                kind != Kind.GENERIC and kind != Kind.TRAIT_DECL;
+            None -> provider(context, value) != Provider.ORDINARY or not tuple_parts(context, value).is_empty()
+        }
+    }.
+
+bound_inputs(context: Context, bounds: List[Constraint], inputs: List[Int], values: Map[Int, ValueType], current: Instantiation): Bool ->
+    case bounds {
+        [] -> true;
+        [bound | more] -> when {
+            Some(next) <- bind_argument(current, bound, inputs, values);
+            Some(value) <- next.bindings.get(bound.key);
+            true <- known_argument(context, value)
+        } else {
+            _ -> false
+        };
+        bound_inputs(context, more, inputs, values, next)
+    }.
+
+/**
+ * A pending application owns its unresolved arguments, scope and
+ * deferred callback bodies. Publish the table only after the final
+ * completion frame has validated all type bounds.
+ */
+pub struct CallSession {
+    #context: Context,
+    #stack: List[Frame],
+    #table: Table,
+}.
+
+finish_application(base: Context, left: Int, context: Context, stack: List[Frame], table: Table, id: Int, candidate: Call): Result[CallSession, Failure] ->
+    // Only a completed selection can prove that every visible signature
+    // rejects the count. Check it before publishing even an unused body.
+    when { None <- candidate.decision.counts } else {
+        Some(counts) ->
+            let source = context.sources[context.current];
+            let node = source.doc.tree.nodes[id];
+            Err(source.diagnostic(Diagnostic(DiagnosticCode.ARGUMENT_COUNT, node.start, node.stop, Some(counts))))
+    };
+    let call = constrained(context, candidate, table.values);
+    when {
+        None <- call.instance;
+        Some(current) <- candidate.instance;
+        Some(target) <- candidate.decision.target;
+        Some(bounds) <- context.scopes[target.module_id].bounds.get(target.function);
+        true <- bound_inputs(context, bounds, candidate.arguments, table.values, current)
+    } else {
+        _ -> visit(base, left, stack, store_call(context, table, id, call))
+    };
+    Err(context.sources[context.current].failure(id, DiagnosticCode.LOWER_GENERIC)).
+
+needs_input(doc: Document, slots: List[Int]): Bool ->
+    case slots {
+        [] -> false;
+        [id | more] -> doc.formal_annotation(id) == None or needs_input(doc, more)
+    }.
+
+untyped_lambda(doc: Document, id: Int): Option[Int] ->
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.GROUP and node.first < id and doc.tree.nodes[id - 1].first == node.first ->
+            untyped_lambda(doc, id - 1);
+        node.kind == Kind.LAMBDA -> case doc.children(id) {
+            [group, _] where needs_input(doc, doc.children(group)) -> Some(id);
+            _ -> None
+        };
+        _ -> None
+    }.
+
+/**
+ * Only transparent groups can separate a deferred lambda from its let.
+ * Complete each once, then read the binding before resuming the call.
+ */
+initializer(doc: Document, frame: Frame, id: Int, key: Int, stack: List[Frame]): List[Frame] ->
+    if {
+        id == key -> stack;
+        _ ->
+            let result = frame {parent: Some(doc.tree.nodes[id].kind), ids: doc.children(id), finish: Some({id, None})};
+            initializer(doc, frame, id - 1, key, [result | stack])
+    }.
+
+/**
+ * The first direct call supplies missing parameter types. Resolve names
+ * in the definition environment, even if the call shadows a capture.
+ * Remove the suspension before entering the body. Every subsequent
+ * call must agree with the resulting signature.
+ */
+resolve_call(base: Context, left: Int, context: Context, frame: Frame, rest: List[Frame], table: Table,
+    id: Int, callee: Int, args: List[Int]): Result[CallSession, Failure] ->
+    when {
+        false <- table.#waiting.is_empty();
+        Some(binding) <- table.references.get(callee);
+        {Some({key, locals}), waiting} <- table.#waiting.take(binding)
+    } else {
+        _ -> case application(context, callee, args, frame.locals, table.values, frame.enclosing) {
+            Err(issue) -> Err(issue);
+            Ok(candidate) ->
+                let {call, inferred} = named_arguments(context, candidate, table);
+                if {
+                    frame.deferred.is_empty() -> finish_application(base, left, context, rest, inferred, id, call);
+                    _ -> next_callback(base, left, context, frame, rest, inferred, id,
+                        pending_call(context, call), frame.deferred.reverse())
+                }
+        }
+    };
+    let doc = context.sources[context.current].doc;
+    when {
+        Some(inputs) <- inferred_signature(args, table.values, [])
+    } else {
+        _ -> Err(context.sources[context.current].failure(callee, DiagnosticCode.LOWER_TYPE))
+    };
+    let read = frame {ids: [callee], finish: None, deferred: []};
+    let scope = read {locals, outer: locals, subject: None};
+    let after = initializer(doc, scope, binding, key, [read, frame | rest]);
+    case lambda_body(context, scope, key, None, inputs, after, table {#waiting: waiting}) {
+        Err(issue) -> Err(issue);
+        Ok({pending, next}) -> visit(base, left, pending, next)
+    }.
+
+visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[CallSession, Failure] ->
+    case stack {
+        [] -> Ok(CallSession {#context: base, #stack: [], #table: table {#pool: Map[Int, ValueType]()}});
+        _ where remaining == 0 -> Ok(CallSession {#context: base, #stack: stack, #table: table});
+        [frame | rest] ->
+            let left = remaining - 1;
+            let context = base {variables: frame.variables};
+            case frame.finish {
+                Some({id, Some(pending)}) -> case frame.deferred {
+                    [{key, right} | more] -> next_callback(base, left, context, frame, rest, table, id,
+                        pending.completed(context, table, key, right), more);
+                    [] -> finish_application(base, left, context, rest, table, id, pending.call)
+                };
+                Some({id, None}) where frame.parent == Some(Kind.APPLY) -> case frame.ids {
+                    [callee | args] -> resolve_call(base, left, context, frame, rest, table, id, callee, args);
+                    [] -> visit(base, left, rest, table)
+                };
+                Some({id, None}) -> visit(base, left, rest, complete(context, frame, id, table));
+                None -> case frame.ids {
+                    [] -> visit(base, left, rest, table);
+                    [id | more] ->
+                        let doc = context.sources[context.current].doc;
+                        let node = doc.tree.nodes[id];
+                        case node.kind {
+                            Kind.NAMED_ARGUMENT -> visit(base, left, siblings(frame, [id - 1 | more], rest), table);
+                            Kind.REF ->
+                                let next = case frame.locals.get(node.anchor.symbol) {
+                                    Some(binding) -> reference(table, id, binding, table.values.get(binding));
+                                    None -> free_reference(context, frame, table, id)
+                                };
+                                visit(base, left, siblings(frame, more, rest), next);
+                            Kind.LITERAL -> visit(base, left, siblings(frame, more, rest), remember(table, id, literal(context, id)));
+                            Kind.EXPORTED where node.first < id and doc.tree.nodes[id - 1].first == node.first ->
+                                visit(base, left, siblings(frame, [id - 1 | more], rest), table);
+                            Kind.BINDING where frame.parent != Some(Kind.ARM) ->
+                                visit(base, left, siblings(frame, more, rest), table);
+                            // A bare typed name has no initializer to evaluate. Destructuring
+                            // and defaults still traverse their complete child expressions.
+                            _ where (node.kind == Kind.PARAM or node.kind == Kind.RECEIVER or node.kind == Kind.REST_PARAM)
+                                and node.first < id and doc.tree.nodes[node.first].kind == Kind.BINDING
+                                and doc.tree.nodes[id - 1].kind == Kind.PARAM_TYPE
+                                and doc.tree.nodes[id - 1].first == node.first + 1 ->
+                                case following(context.sources[context.current], frame, id, more, rest) {
+                                    Err(issue) -> Err(issue);
+                                    Ok(next) -> visit(base, left, next, declared_value(context, table, id, node.kind, id - 1))
+                                };
+                            _ where node.kind.type_syntax() -> visit(base, left, siblings(frame, more, rest), table);
+                            Kind.GENERIC -> visit(base, left, siblings(frame, more, rest), table);
+                            Kind.LAMBDA ->
+                                if {
+                                    frame.parent == Some(Kind.APPLY) -> visit(base, left, siblings(frame, more, defer_argument(id, more.length(), rest)), table);
+                                    _ ->
+                                        let prior = doc.tree.nodes[id].first - 1;
+                                        let expected = if {
+                                            prior >= 0 and doc.tree.nodes[prior].kind == Kind.RETURN_TYPE ->
+                                                Some(substitute(context, context.current, prior, context.variables));
+                                            _ -> None
+                                        };
+                                        case lambda_body(context, frame, id, expected, [], siblings(frame, more, rest), table) {
+                                            Err(issue) -> Err(issue);
+                                            Ok({pending, next}) -> visit(base, left, pending, next)
+                                        }
+                                };
+                            _ ->
+                                let next = case frame.subject {
+                                    Some(subject) where node.kind == Kind.ARM ->
+                                        if {
+                                            doc.tree.nodes[subject].kind == Kind.GUARD -> fallback_types(context, table, id, doc.children(subject));
+                                            _ -> assign(context, table, id, subject)
+                                        };
+                                    _ -> table
+                                };
+                                let delayed = if {
+                                    node.kind == Kind.LET_BINDING and doc.tree.nodes[node.first].kind == Kind.BINDING
+                                        and doc.tree.nodes[id - 1].first == node.first + 1 -> untyped_lambda(doc, id - 1);
+                                    _ -> None
+                                };
+                                case following(context.sources[context.current], frame, id, more, rest) {
+                                    Err(issue) -> Err(issue);
+                                    Ok(pending) -> case delayed {
+                                        Some(key) ->
+                                            let waiting = next.#waiting;
+                                            let _saved = waiting.put(id, {key, frame.locals});
+                                            visit(base, left, pending, next {#waiting: waiting});
+                                        None -> visit(base, left, descend(context, frame, id, pending), next)
+                                    }
+                                }
+                        }
+                }
+            }
+    }.
+
+/**
+ * A function owns all inference facts in its arena interval. Clear every
+ * category before visiting a replacement, including facts that the new
+ * expression might never produce. The old table remains immutable.
+ */
+(table: Table) forget(context: Context, id: Int, stop: Int): Table ->
+    if {
+        id > stop -> table;
+        _ ->
+            let {call, sites} = table.sites.take(id);
+            let kept = case call {
+                Some(site) -> table.account(context, site, -1);
+                None -> table
+            };
+            let {_, named} = table.named.take(id);
+            let {_, projections} = table.projections.take(id);
+            let {_, references} = table.references.take(id);
+            let {_, values} = table.values.take(id);
+            let {_, expected} = table.expected.take(id);
+            let {_, pending} = table.#waiting.take(id);
+            let next = kept {named, projections, references, sites, values, expected, #waiting: pending};
+            next.forget(context, id + 1, stop)
+    }.
+
+(table: Table) without_roots(context: Context, roots: List[Int]): Table ->
+    case roots {
+        [] -> table;
+        [id | more] ->
+            let first = context.sources[context.current].doc.tree.nodes[id].first;
+            table.forget(context, first, id).without_roots(context, more)
+    }.
+
+begin(context: Context, ids: List[Int], table: Table): CallSession ->
+    let frame = Frame {variables: context.variables, enclosing: None, parent: None, subject: None, ids, locals: Map[Int, Int](),
+        outer: Map[Int, Int](), finish: None, deferred: []};
+    CallSession {#context: context, #stack: [frame], #table: table}.
+
+pub constructor CallSession {
+    (context: Context): CallSession ->
+        begin(context, context.sources[context.current].doc.declarations(), Table())
+}.
+
+pub (session: CallSession) context(): Context -> session.#context.
+
+pub (session: CallSession) result(): Option[Table] ->
+    if { session.#stack.is_empty() -> Some(session.#table); _ -> None }.
+
+/**
+ * Count stack transitions separately from VM instructions. A pause
+ * never grants fuel or allocation credits to the current launch.
+ */
+pub (session: CallSession) advance(transitions: Int): Result[CallSession, Failure] ->
+    if {
+        transitions <= 0 or session.#stack.is_empty() -> Ok(session);
+        _ -> visit(session.#context, transitions, session.#stack, session.#table)
+    }.
+
+pub (session: CallSession) finish(): Result[Table, Failure] ->
+    when {
+        Ok(done) <- visit(session.#context, -1, session.#stack, session.#table)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok(done.#table).
+
+pub (table: Table) recheck(context: Context, roots: List[Int]): Result[Table, Failure] ->
+    begin(context, roots, table.without_roots(context, roots)).finish().
+
+pub analyze(context: Context): Result[Table, Failure] ->
+    CallSession(context).finish().

@@ -1,0 +1,144 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Library.{Library, floats, lists, scalar}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.test.Fixture.{run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.numeric.Binary64.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.backend.Binary64Test.
+
+matches(program: Program, valid: Bool): Bool ->
+    when {
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        [entry] <- copy.entries
+    } else {
+        _ -> false
+    };
+    let direct = program.execute(entry.address, 1000, 128, 4096);
+    let saved = copy.execute(entry.address, 1000, 128, 4096);
+    direct == saved and case saved {
+        Ok(done) -> valid and done.value == BoolValue(true);
+        Err(failure) -> not valid and failure.issue.code == TrapCode.ARITHMETIC
+    }.
+
+compare(library: Library, source: String, valid: Bool): Bool ->
+    when { Ok(program) <- library.program(source, "numeric/Arithmetic.terl") } else { _ -> false };
+    matches(program, valid).
+
+example(library: Library, path: String): Bool ->
+    when {
+        Ok(text) <- File.read_text_bounded("../programs/tests/" + path, 4096);
+        Ok(program) <- library.program(text, path)
+    } else { _ -> false };
+    matches(program, true).
+
+check(expression: String, valid: Bool): Bool ->
+    let source = "module numeric.Arithmetic. pub main(): Bool -> " + expression + ".";
+    when {
+        Ok(unit) <- read("numeric/Arithmetic.terl", source, defaults());
+        Ok(package) <- assemble([unit]);
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    matches(program, valid).
+
+@test
+pub native_binary64_literals_keep_every_significand_bit(): Bool ->
+    Binary64.bits(0.0) == Some(0) and Binary64.bits(-0.0) == Some(1 << 63)
+        and Binary64.bits(-1.25) == Some((1 << 63) | 0x3FF4000000000000)
+        and Binary64.bits(0.1) == Some(0x3FB999999999999A)
+        and Binary64.bits(5e-324) == Some(1)
+        and Binary64.bits(2.2250738585072014e-308) == Some(0x0010000000000000)
+        and Binary64.bits(1.7976931348623157e308) == Some(0x7FEFFFFFFFFFFFFF).
+
+@test
+pub native_promoted_fields_survive_calls_and_captures(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/Arithmetic.terl")).
+
+@test
+pub native_decimal_text_roundtrips_after_image_decoding(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/DecimalText.terl")).
+
+@test
+pub native_square_root_preserves_subnormals_and_signed_zero(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/SquareRoot.terl")).
+
+@test
+pub native_square_root_rejects_negative_inputs(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        compare(library, "import std.core.Float. module numeric.Arithmetic. pub main(): Bool -> (-1.0).sqrt() == 0.0.", false)).
+
+@test
+pub native_exact_integer_distinguishes_minimum_from_overflow(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/Fraction.terl")).
+
+@test
+pub native_float_comparisons_promote_in_both_directions(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let numbers = "import std.collections.List. module numeric.Arithmetic. "
+            + "valid(xs: List[Float]): Bool -> xs.length() == 2 and xs[0] == 0.0 and xs[1] == 4.0. "
+            + "pub main(): Bool -> valid([0.0, 2 * 1.5 + 1]) and valid([0.0, 2.0 * 1.5 + 1.0]).";
+        compare(library, numbers, true)
+            and check("-4.0 < -3 and -3.25 <= -3 and 3 > 2.5 and 0 >= -0.0 and 5 != 5.25 and -1 == -1.0", true)
+            and check("9007199254740993 == 9007199254740992.0 and 1 + 1.5 == 3.5 - 1", true)).
+
+@test
+pub native_float_equality_preserves_nested_zero_and_subnormals(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        compare(library, "module numeric.Arithmetic. pub main(): Bool -> [0.0] == [-0.0] and {1.5, 0.0} != {1.25, 0.0}.", true)
+            and check("5e-324 > 0.0 and 5e-324 * 2 == 1e-323 and 5e-324 / 2 == 0.0", true)).
+
+@test
+pub native_float_exceptions_trap_only_on_selected_paths(): Bool ->
+    check("true or 1.0 / 0.0 == 0", true)
+        and check("1 / -0.0 == 0", false)
+        and check("0.0 / 0.0 == 0", false)
+        and check("1e308 * 2 > 0.0", false).
+
+@test
+pub native_extended_math_preserves_values_across_calls(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/ExtendedMath.terl")).
+
+@test
+pub native_powers_and_hyperbolic_functions_keep_their_domains(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/Powers.terl")).
+
+@test
+pub native_trigonometry_reduces_the_full_exponent_range(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        example(library, "numeric/Circular.terl")).
+
+@test
+pub native_extended_math_traps_before_publishing_nonfinite_values(): Bool ->
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        compare(library, "import std.core.Float. module numeric.Arithmetic. pub main(): Bool -> 1000.0.expm1() == 0.0.", false)).

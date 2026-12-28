@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Flat.
 
-pub type Flat.
+pub const Flat = "flat".

@@ -43,9 +43,9 @@ pub suspended_helper_preserves_caller_locals(): Bool ->
     first.output == "title: Column[String] by_title(String) String"
         and next.output == first.output + "id: Column[Int] Option[Int]".
 
-type Completed = {Atom["completed"], value: String}.
+type Completed(value: String).
 
-type Retry = {Atom["retry"], delay: Int}.
+type Retry(delay: Int).
 
 type Stopped.
 

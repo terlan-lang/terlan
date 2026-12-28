@@ -1,0 +1,6 @@
+module frontend.typing.MergeMode.
+
+pub type MergeMode: Int =
+    EXACT = 1        // Preserve identity inside nominal applications and receiver signatures.
+    | EXPECTED = 2   // Check a value against the declared type on the left.
+    | ARGUMENTS = 3. // Infer a common argument from either side of a repeated parameter.

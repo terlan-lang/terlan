@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpaceAround.
 
-pub type SpaceAround = Atom["space-around"].
+pub const SpaceAround = "space-around".

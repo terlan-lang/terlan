@@ -39,12 +39,6 @@ pub(super) fn check(
         if !visited.insert(ty.clone()) {
             continue;
         }
-        if trait_bound_is_explicitly_denied(name, std::slice::from_ref(&ty), ctx) {
-            return Err(reject(format!(
-                "persistence of {} is explicitly denied",
-                pretty_type(&ty)
-            )));
-        }
         match &ty {
             Type::Named { module, name, args } => {
                 let owner = module.as_deref().unwrap_or(ctx.current_module);

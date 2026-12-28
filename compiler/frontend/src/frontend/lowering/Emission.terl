@@ -1,0 +1,247 @@
+import frontend.linking.Declarations.{Signature}.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Expectations.{Plan, requirements, writeback}.
+import frontend.lowering.LoweredBody.
+import frontend.lowering.RuntimeTypes.{Shape, scalar}.
+import frontend.lowering.ScriptAssertions.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.ValueTypes.{Context, atom_name, provider}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.AtomName.
+import vm.executable.BinaryOperands.
+import vm.executable.Binding.
+import vm.executable.Instruction.{Instruction, local_operand_width}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.Rule.
+import vm.runtime.RuntimeValue.{RuntimeValue, symbol}.
+
+/**
+ * Create typed instructions and preserve the source slots shared by all lowering passes.
+ */
+module frontend.lowering.Emission.
+
+pub struct Frame {
+    checked: Set[Int],
+    expectations: Plan,
+    context: Context,
+    package: Package,
+    module_id: Int,
+    source: Source,
+}.
+
+pub constructor Frame {
+    (package: Package, target: Target, context: Context, expected: Shape, script: Bool): Frame ->
+        let source = package.sources[target.module_id];
+        let end = target.function - 1;
+        let address = {target.module_id, target.function};
+        let required = case package.plans.get(address) {
+            Some(saved) -> saved.restore(package.calls[target.module_id]);
+            None -> requirements(context, package.calls[target.module_id], end, expected)
+        };
+        let checks = ScriptAssertions.sites(package, target.module_id, end, script);
+        Frame {checked: checks, expectations: required, context: context, package: package,
+            module_id: target.module_id, source: source}
+}.
+
+pub struct Build {
+    prior: Option[LoweredBody],
+    types: Map[Int, Shape],
+    lambdas: List[Int],
+    code: Map[Int, Instruction],
+    dependencies: List[Target],
+}.
+
+pub parameters(head: Signature): List[Int] ->
+    case head.receiver {
+        Some(id) -> [id | head.parameters];
+        None -> head.parameters
+    }.
+
+pub output(build: Build, id: Int): Shape ->
+    case build.types.get(id) {
+        Some(kind) -> kind;
+        None -> scalar(Provider.ORDINARY)
+    }.
+
+pub unit_name(context: Context, kind: Shape): Option[AtomName] ->
+    when {
+        Some(item) <- kind.applied;
+        Some(target) <- item.owner
+    } else {
+        _ -> None
+    };
+    atom_name(context, target).
+
+executable_operator(op: Op, tag: Tag): Operator ->
+    case tag {
+        _ where op != Op.UNARY and op != Op.BINARY and op != Op.LOCAL_LITERAL -> Operator.NONE;
+        Tag.BANG -> Operator.NOT;
+        Tag.ADD -> Operator.ADD;
+        Tag.SUB -> Operator.SUB;
+        Tag.MUL -> Operator.MUL;
+        Tag.SLASH -> Operator.SLASH;
+        Tag.QUOTIENT -> Operator.QUOTIENT;
+        Tag.MODULO -> Operator.MODULO;
+        Tag.AMP -> Operator.AMP;
+        Tag.BAR -> Operator.BAR;
+        Tag.XOR -> Operator.XOR;
+        Tag.SHL -> Operator.SHL;
+        Tag.SHR -> Operator.SHR;
+        Tag.COMPLEMENT -> Operator.COMPLEMENT;
+        Tag.NOT -> Operator.NOT;
+        Tag.AND -> Operator.AND;
+        Tag.OR -> Operator.OR;
+        Tag.LT -> Operator.LT;
+        Tag.GT -> Operator.GT;
+        Tag.LE -> Operator.LE;
+        Tag.GE -> Operator.GE;
+        Tag.EQUAL -> Operator.EQUAL;
+        Tag.UNEQUAL -> Operator.UNEQUAL;
+        _ -> Operator.NONE
+    }.
+
+pub instruction(frame: Frame, node: Node, op: Op, output: Shape, inputs: List[Int], constant: Option[RuntimeValue], target: Option[{Int, Int}],
+    clauses: List[Rule], arms: List[Rule], layout: List[Int], intrinsic: Option[Binding]): Instruction ->
+    let context = frame.context;
+    // Keep the nominal owner in the type table. Backends also need the
+    // platform identity when Unit flows through a call, branch or local.
+    let provider = if {
+        output.applied != None and is_unit(frame.package, output) -> Provider.UNIT;
+        _ -> output.primitive
+    };
+    let unit = if {
+        op == Op.COMMAND or op == Op.FIELD_WRITE -> unit_name(context, output);
+        _ -> case intrinsic {
+            Some(binding) where binding.operation.writes() or binding.operation.console() or binding.operation == Primitive.YIELD_NOW or binding.operation == Primitive.PROCESS_SEND -> unit_name(context, output);
+            _ -> None
+        }
+    };
+    Instruction(op, intrinsic, provider, unit, clauses, arms, inputs,
+        layout, executable_operator(op, node.anchor.tag), constant, target, node.start, node.stop).
+
+/**
+ * Each source slot has one executable instruction and a compile-time
+ * result. Only the instruction map survives after checking the body.
+ */
+pub record_slot(build: Build, id: Int, item: Instruction, kind: Shape, lambdas: List[Int], dependencies: List[Target]): Build ->
+    let code = build.code;
+    let types = build.types;
+    let _written = code.put(id, item);
+    let _typed = types.put(id, kind);
+    build {lambdas, code, types, dependencies}.
+
+pub emit(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[Int], constant: Option[RuntimeValue],
+    target: Option[Target], clauses: List[Rule], arms: List[Rule], layout: List[Int], intrinsic: Option[Binding]): Build ->
+    let node = frame.source.doc.tree.nodes[id];
+    let address = case target {
+        Some(item) -> Some({item.module_id, item.function});
+        None where op == Op.CONSTRUCT or op == Op.RECORD or op == Op.LOCAL_RECORD -> kind.address();
+        None where op == Op.CLOSURE -> Some({frame.module_id, id});
+        None -> None
+    };
+    let dependencies = case target {
+        Some(item) -> [item | build.dependencies];
+        None -> build.dependencies
+    };
+    let direct = if {
+        (op == Op.CALL or op == Op.BINARY or op.masked_fields()) and layout.is_empty() and not inputs.is_empty() and inputs.length() <= local_operand_width() ->
+            local_arguments(frame, build.code, inputs, [], 0);
+        _ -> None
+    };
+    let {body, item} = case direct {
+        Some({code, slots, mask}) where op == Op.BINARY ->
+            let binary = Some(BinaryOperands(mask, output(build, inputs[0]).primitive, output(build, inputs[1]).primitive));
+            let base = instruction(frame, node, op, kind, slots, None, None, [], [], [], None);
+            {build {code}, base {binary}};
+        Some({code, slots, mask}) ->
+            let operation = if { op == Op.CALL -> Op.LOCAL_CALL; _ -> op };
+            {build {code}, instruction(frame, node, operation, kind, slots, constant, address, clauses, arms, [mask], intrinsic)};
+        None -> {build, instruction(frame, node, op, kind, inputs, constant, address, clauses, arms, layout, intrinsic)}
+    };
+    let lambdas = if { op == Op.CLOSURE and target == None -> [id | build.lambdas]; _ -> build.lambdas };
+    record_slot(body, id, item, kind, lambdas, dependencies).
+
+pub put(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[Int], constant: Option[RuntimeValue], target: Option[Target]): Build ->
+    emit(frame, build, id, op, kind, inputs, constant, target, [], [], [], None).
+
+/**
+ * The body of a mut method computes its next receiver. Its caller sees the
+ * declared result and updates its own binding only after successful return.
+ */
+pub mutable_receiver(package: Package, target: Target): Option[Int] ->
+    writeback(package.sources[target.module_id].doc, target.signature).
+
+pub is_unit(package: Package, kind: Shape): Bool ->
+    when {
+        Some({index, definition}) <- kind.address();
+        true <- index >= package.platform_start
+    } else {
+        _ -> false
+    };
+    let source = package.sources[index];
+    let nodes = source.doc.tree.nodes;
+    source.provider == Provider.UNIT and nodes[definition].kind == Kind.ALIAS
+        and nodes[source.declaration - 1].anchor.symbol == nodes[nodes[definition].first].anchor.symbol.
+
+/**
+ * Keep generated instructions below all source slots and their negative
+ * projection slots. Checked types retain slots consumed by field reads
+ * and record construction, so their removal cannot recycle a live ID.
+ */
+pub synthetic(frame: Frame, build: Build): Int ->
+    -1 - frame.source.doc.tree.nodes.length() - build.types.size().
+
+/**
+ * Only consume a leaf belonging to this source expression. Parameters,
+ * generated adapters and shared witness instructions keep their own IDs.
+ */
+pub local_read(frame: Frame, code: Map[Int, Instruction], id: Int): Option[{Map[Int, Instruction], Int}] ->
+    when {
+        true <- id >= 0 and id < frame.source.doc.tree.nodes.length();
+        Kind.REF <- frame.source.doc.tree.nodes[id].kind;
+        {Some(item), rest} <- code.take(id);
+        Op.LOCAL <- item.op;
+        [slot] <- item.inputs
+    } else {
+        _ -> None
+    };
+    Some({rest, slot}).
+
+local_arguments(frame: Frame, code: Map[Int, Instruction], ids: List[Int], slots: List[Int], mask: Int): Option[{Map[Int, Instruction], List[Int], Int}] ->
+    case ids {
+        [] where mask == 0 -> None;
+        [] -> Some({code, slots, mask});
+        [id | more] -> case local_read(frame, code, id) {
+            None -> (slots.push(id); local_arguments(frame, code, more, slots, mask));
+            Some({rest, slot}) ->
+                let next = mask | (1 << slots.length());
+                let _added = slots.push(slot);
+                local_arguments(frame, rest, more, slots, next)
+        }
+    }.
+
+/**
+ * Only direct lexical reads are independent of evaluation order. Consume
+ * their instructions in declaration order after all type and label checks.
+ * On the first computed field discard the partial plan and use the original
+ * code so every initializer still runs once in source order.
+ */
+pub local_fields(frame: Frame, code: Map[Int, Instruction], fields: List[Int], layout: List[Int],
+    slots: List[Int]): Option[{Map[Int, Instruction], List[Int]}] ->
+    case layout {
+        [] -> Some({code, slots});
+        [position | more] -> when {
+            Some({rest, slot}) <- local_read(frame, code, fields[position])
+        } else {
+            _ -> None
+        };
+        (slots.push(slot); local_fields(frame, rest, fields, more, slots))
+    }.

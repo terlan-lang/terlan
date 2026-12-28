@@ -1,0 +1,93 @@
+import frontend.lexing.Lexer.{module_window}.
+import frontend.linking.Modules.{analyze}.
+import frontend.parsing.ParseSession.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.transfer.SyntaxWriter.
+import std.collections.List.
+import std.core.Int.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.vm.Bytes.
+import vm.image.Writer.
+
+/**
+ * Only the first launch receives a file name. Each later launch owns
+ * one immutable snapshot and pays for transferring it to the next.
+ */
+module prepared.Source.
+
+empty(): Bytes -> Bytes.from_utf8("").
+
+output(doc: Document, start: Int, names: List[Int], count: Int, declaration: Int): () -> Bytes ->
+    () ->
+        when {
+            Some(raw) <- Arguments.get(0);
+            Some(offset) <- Int.from_string(raw);
+            Some(data) <- SyntaxWriter(long_symbols = names).window(doc, start, offset)
+        } else {
+            _ -> empty()
+        };
+        if {
+            offset == 0 -> Writer().number(doc.tree.parsed_nodes).number(doc.text.byte_size())
+                .number(count).number(declaration).raw(data).finish();
+            _ -> data
+        }.
+
+verify(path: String, start: Int, names: List[Int], session: ParseSession): () -> Bytes ->
+    let doc = session.finish();
+    if {
+        start > 0 or doc.scan.scanned < doc.text.byte_size() -> output(doc, start, names, 0, 0);
+        _ -> case analyze(path, doc) {
+            Ok(source) -> output(doc, start, names, source.doc.tree.nodes.length(), source.declaration);
+            Err(_) -> () -> empty()
+        }
+    }.
+
+parse(path: String, start: Int, names: List[Int], session: ParseSession): () -> () -> () -> () -> Bytes ->
+    () ->
+        let first = session.through(start + 17000);
+        () ->
+            let second = first.through(start + 34000);
+            () -> verify(path, start, names, second).
+
+/**
+ * Isolated workers inherit this same captured file. A large input
+ * advances by whole declarations without reopening it or rescanning a
+ * prefix. Each launch still validates its complete capture graph.
+ */
+pub main(): () -> () -> () -> () -> () -> () -> () -> () -> () -> Bytes ->
+    let limits = defaults();
+    when {
+        Some(path) <- Arguments.get(0);
+        Ok(text) <- File.read_text_bounded(path, limits.bytes)
+    } else {
+        _ -> () -> () -> () -> () -> () -> () -> () -> () -> () -> empty()
+    };
+    () ->
+        when {
+            Some(raw) <- Arguments.get(0);
+            Some(start) <- Int.from_string(raw);
+            Some(flag) <- Arguments.get(1);
+            true <- start >= 0 and start <= text.byte_size()
+        } else {
+            _ -> () -> () -> () -> () -> () -> () -> () -> () -> empty()
+        };
+        let first = module_window(text, limits, start).through(start + 12000);
+        () ->
+            let second = first.through(start + 24000);
+            () ->
+                // Keep the remaining two launches for a normal tail.
+                // A longer tail gets a new worker after the next root.
+                let third = if {
+                    text.byte_size() - second.scanned() > 12000 + 17000 -> second.declaration_end();
+                    _ -> second.through(start + 36000)
+                };
+                () ->
+                    let last = third.through(limits.bytes);
+                    () ->
+                        let session = ParseSession(last);
+                        let names = if { start == 0 -> []; _ -> last.long_symbols() };
+                        parse(path, start, names, if { start == 0 -> session; _ -> session.after_header(flag == "1") }).

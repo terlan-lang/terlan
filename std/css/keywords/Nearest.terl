@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Nearest.
 
-pub type Nearest.
+pub const Nearest = "nearest".

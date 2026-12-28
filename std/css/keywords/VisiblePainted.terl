@@ -3,4 +3,4 @@
  */
 module std.css.keywords.VisiblePainted.
 
-pub type VisiblePainted = Atom["visiblePainted"].
+pub const VisiblePainted = "visiblePainted".

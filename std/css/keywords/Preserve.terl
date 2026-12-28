@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Preserve.
 
-pub type Preserve.
+pub const Preserve = "preserve".

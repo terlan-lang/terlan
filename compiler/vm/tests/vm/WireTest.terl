@@ -1,0 +1,112 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.vm.Bytes.
+import vm.executable.Pattern.{Pattern}.
+import vm.executable.TestKind.{TestKind}.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
+
+module vm.WireTest.
+
+@test
+pub canonical_widths_and_unicode_round_trip(): Bool ->
+    let ids = [0, 251, 252, 65535, 65536, 4294967295, 4294967296, -1, 9223372036854775807, -9223372036854775807 - 1];
+    let encoded = Writer().ids(ids).text("λ🌐").text("").pair({9, 3}).finish();
+    when {
+        Some({numbers, a}) <- Reader(encoded).ids();
+        Some({name, b}) <- a.text();
+        Some({"", c}) <- b.text();
+        Some({{9, 3}, end}) <- c.pair()
+    } else {
+        _ -> false
+    };
+    ids == numbers and name == "λ🌐" and end.remaining() == 0 and end.number() == None.
+
+@test
+pub tagged_slots_and_addresses_round_trip(): Bool ->
+    let data = Writer().slot(None).slot(Some(0)).address(None).address(Some({1, 2})).finish();
+    when {
+        Some({None, a}) <- Reader(data).slot();
+        Some({Some(0), b}) <- a.slot();
+        Some({None, c}) <- b.address();
+        Some({Some({1, 2}), end}) <- c.address()
+    } else {
+        _ -> false
+    };
+    end.remaining() == 0.
+
+@test
+pub malformed_bytes_never_become_counts_or_slots(): Bool ->
+    let short = Reader(Bytes.from_list([1]));
+    let wrong = Reader(Bytes.from_list([2, 0]));
+    Reader(Bytes.from_list([255])).number() == None
+        and Reader(Bytes.from_list([252, 0, 1])).number() == None
+        and Reader(Bytes.from_list([253, 0, 0, 1, 0])).number() == None
+        and Reader(Bytes.from_list([254, 0, 0, 0, 0, 0, 1, 1, 1])).number() == None
+        and Reader(Bytes.from_list([254, 0])).number() == None
+        and Reader(Bytes.from_list([1, 255])).text() == None
+        and short.address() == None and short.slot() == None
+        and short.ids() == None and short.text() == None
+        and wrong.address() == None and wrong.slot() == None
+        and Reader(Bytes.from_list([1, 252])).ids() == None.
+
+expand(text: String, n: Int): String ->
+    if { n == 0 -> text; _ -> expand(text + text, n - 1) }.
+
+@test
+pub long_strings_preserve_the_length_prefix_and_both_snapshots(): Bool ->
+    let text = expand("λ🌍", 11);
+    let start = Writer().number(42);
+    let body = start.text(text);
+    let output = body.number(-1).finish();
+    output == Bytes.from_list([42, 252, 48, 0]).concat(Bytes.from_utf8(text))
+        .concat(Bytes.from_list([254, 255, 255, 255, 255, 255, 255, 255, 255]))
+        and start.finish() == Bytes.from_list([42]) and body.finish().length() == 12292.
+
+descending(out: Writer, n: Int): Writer ->
+    if { n == 0 -> out; _ -> descending(out.number(n), n - 1) }.
+
+verify(input: Reader, n: Int): Bool ->
+    case input.number() {
+        None -> n == 0 and input.remaining() == 0;
+        Some({value, more}) -> value == n and verify(more, n - 1)
+    }.
+
+@test
+pub completed_pages_merge_in_input_order_and_preserve_aliases(): Bool ->
+    let block = descending(Writer(), 6000);
+    let bytes = block.finish();
+    let joined = block.number(120).finish();
+    bytes.length() == 17498 and verify(Reader(bytes), 6000)
+        and joined == bytes.concat(Bytes.from_list([120])) and block.finish() == bytes.
+
+@test
+pub short_and_long_fields_cross_the_same_staging_boundary(): Bool ->
+    let prefix = descending(Writer(), 1526);
+    let tail = expand("x", 6);
+    let large = expand("µ", 7);
+    let encoded = prefix.text(tail).text(large).text("").finish();
+    let fields = encoded.slice(prefix.finish().length(), encoded.length() - prefix.finish().length());
+    when {
+        Some({a, first}) <- Reader(fields).text();
+        Some({b, second}) <- first.text();
+        Some({"", end}) <- second.text()
+    } else {
+        _ -> false
+    };
+    a == tail and b == large and end.remaining() == 0.
+
+@test
+pub map_patterns_require_complete_distinct_keys_of_one_domain(): Bool ->
+    let key = Pattern(TestKind.EXACT, 1, None, Some(IntValue(1)), []);
+    let word = key {constant: Some(StringValue("1"))};
+    let invalid = key {constant: Some(BoolValue(true))};
+    let value = Pattern(TestKind.CAPTURE, 2, None, None, []);
+    let pattern = Pattern(TestKind.MAP, 0, None, None, [key, value]);
+    pattern.valid_map()
+        and not (pattern {fields: []}).valid_map()
+        and not (pattern {fields: [key]}).valid_map()
+        and not (pattern {fields: [invalid, value]}).valid_map()
+        and not (pattern {fields: [key, value, key, value]}).valid_map()
+        and not (pattern {fields: [key, value, word, value]}).valid_map().

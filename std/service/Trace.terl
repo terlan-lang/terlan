@@ -5,13 +5,16 @@ import std.core.Unit.
  */
 module std.service.Trace.
 
+pub const ActiveKind = "active".
+pub type SpanStatus = ActiveKind.
+
 pub struct Span {
     name: String,
-    status: Atom,
+    status: SpanStatus,
 }.
 
 pub begin(name: String): Span ->
-    Span(name = name, status = Atom["active"]).
+    Span(name = name, status = ActiveKind).
 
 pub (span: Span) finish(): Unit ->
     Unit.

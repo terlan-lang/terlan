@@ -1,0 +1,387 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Each receiver has the same method name and arity. Dispatch must select
+ * the correct owner, including all arguments of applied and tuple types.
+ */
+module traits.Receivers.
+
+struct Position {x: Int, y: Int}.
+
+type Side: Int =
+    UP = 1     // Upward movement.
+    | DOWN = 2. // Downward movement.
+
+/**
+ * An empty bound has no hidden method parameters. Its membership proof
+ * must survive both forwarding and conversion to a named callback.
+ */
+trait Member[T] {
+}.
+
+member[T: Member](value: T): T -> value.
+
+forward_member[T: Member](value: T): T -> member(value).
+
+trait Echo[T] {
+    (value: T) echo(): T.
+    (value: T) echo_again(): T -> value.echo().
+    (value: T) keep[B](item: B): B -> item.
+}.
+
+/**
+ * The bounded body is shared across all owners. Forward its method through
+ * another generic function and keep it available inside the closure.
+ */
+through[A: Echo](value: A): A -> value.keep(value.echo_again()).
+
+check_parameter(value: Echo): Bool -> through(value) == value.echo().
+
+present[T](value: T): Option[T] -> Some(value).
+
+same[T](a: T, b: T): Bool -> a == b.
+
+struct Box[T] {value: T}.
+
+pack[T](value: T): Box[T] -> Box {value: value}.
+
+optional_box[T](value: T): Box[Option[T]] -> pack(Some(value)).
+
+type Detail[T] = {String, T}.
+type Report[T] = {Bool, Option[Detail[T]]}.
+
+report[T](value: T): Report[T] -> {false, Some({"row", value})}.
+
+has_payload[V, Row => {value: V}](expected: V, row: Row): Bool ->
+    row.value == expected.
+
+read_fixed[T](items: Array[2, Box[T]], position: Int): T ->
+    case items[position] {
+        Box {value} -> value
+    }.
+
+check_union[T](value: T): Bool ->
+    let boxed = pack(value);
+    let read = () -> value;
+    let identity = (item: T) -> item;
+    call(read) == value and invoke(value, identity) == value
+        and read_fixed(#[boxed, pack(value)], 1) == value
+        and has_payload(value, boxed) and Some(value).is_some() and Some(value).with_default(value) == value and same(boxed.value, value) and same(present(value), Some(value)) and same(Some(value), present(value))
+        and not same(None, present(value)) and optional_box(value).value == present(value)
+        and same({false, Some({"row", value})}, report(value))
+        and same(report(value), {false, Some({"row", value})})
+        and not same({true, None}, report(value)).
+
+call[T](f: () -> T): T -> f().
+
+forward[T: Echo](value: T): T -> call[T](() -> through(value)).
+
+invoke[V](value: V, operation: (V) -> V): V -> operation(value).
+
+type Transform[T] = (T) -> T.
+
+invoke_alias[V](value: V, operation: Transform[V]): V -> operation(value).
+
+/**
+ * The callback needs all three methods of Echo. Returning it through a
+ * closure also tests capture of an enclosing function's hidden methods.
+ */
+bound_callback[T: Echo](value: T): T ->
+    call[T](() -> invoke(value, through)).
+
+impl Member for Int {
+}.
+
+impl Echo for Int {
+    (value: Int) echo(): Int -> value.
+}.
+
+check_integer(v: Int): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub integer_receiver(): Bool -> check_integer(42).
+
+impl Member for Float {
+}.
+
+impl Echo for Float {
+    (value: Float) echo(): Float -> value.
+}.
+
+check_float(v: Float): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub float_receiver(): Bool -> check_float(-1.25).
+
+impl Member for Bool {
+}.
+
+impl Echo for Bool {
+    (value: Bool) echo(): Bool -> value.
+}.
+
+check_boolean(v: Bool): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub boolean_receiver(): Bool -> check_boolean(true).
+
+impl Member for String {
+}.
+
+impl Echo for String {
+    (value: String) echo(): String -> value.
+}.
+
+check_text(v: String): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub text_receiver(): Bool -> check_text("row").
+
+impl Member for Unit {
+}.
+
+impl Echo for Unit {
+    (value: Unit) echo(): Unit -> value.
+}.
+
+check_unit(v: Unit): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub unit_receiver(): Bool -> check_unit(Unit).
+
+impl Member for Position {
+}.
+
+impl Echo for Position {
+    (value: Position) echo(): Position -> value.
+}.
+
+check_record(v: Position): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub record_receiver(): Bool -> check_record(Position {x: 4, y: 1}).
+
+impl Member for Side {
+}.
+
+impl Echo for Side {
+    (value: Side) echo(): Side -> value.
+}.
+
+check_enumeration(v: Side): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub enumeration_receiver(): Bool -> check_enumeration(Side.UP).
+
+impl Member for {Int, Bool} {
+}.
+
+impl Echo for {Int, Bool} {
+    (value: {Int, Bool}) echo(): {Int, Bool} -> value.
+}.
+
+check_tuple(v: {Int, Bool}): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub tuple_receiver(): Bool -> check_tuple({1, true}).
+
+impl Member for {String, {Int, Bool}} {
+}.
+
+impl Echo for {String, {Int, Bool}} {
+    (value: {String, {Int, Bool}}) echo(): {String, {Int, Bool}} -> value.
+}.
+
+check_nested_tuple(v: {String, {Int, Bool}}): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub nested_tuple_receiver(): Bool -> check_nested_tuple({"v", {2, true}}).
+
+impl Member for List[Int] {
+}.
+
+impl Echo for List[Int] {
+    (value: List[Int]) echo(): List[Int] -> value.
+}.
+
+check_integers(v: List[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub integers_receiver(): Bool -> check_integers([1, 2]).
+
+impl Member for List[Bool] {
+}.
+
+impl Echo for List[Bool] {
+    (value: List[Bool]) echo(): List[Bool] -> value.
+}.
+
+check_flags(v: List[Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub flags_receiver(): Bool -> check_flags([true]).
+
+impl Member for List[String] {
+}.
+
+impl Echo for List[String] {
+    (value: List[String]) echo(): List[String] -> value.
+}.
+
+check_strings(v: List[String]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub strings_receiver(): Bool -> check_strings(["a"]).
+
+impl Member for List[List[Int]] {
+}.
+
+impl Echo for List[List[Int]] {
+    (value: List[List[Int]]) echo(): List[List[Int]] -> value.
+}.
+
+check_nested_lists(v: List[List[Int]]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub nested_lists_receiver(): Bool -> check_nested_lists([[1, 2]]).
+
+impl Member for List[Position] {
+}.
+
+impl Echo for List[Position] {
+    (value: List[Position]) echo(): List[Position] -> value.
+}.
+
+check_records(v: List[Position]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub records_receiver(): Bool -> check_records([Position {x: 1, y: 2}]).
+
+impl Member for Map[Int, Bool] {
+}.
+
+impl Echo for Map[Int, Bool] {
+    (value: Map[Int, Bool]) echo(): Map[Int, Bool] -> value.
+}.
+
+check_dictionary(v: Map[Int, Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub dictionary_receiver(): Bool -> check_dictionary(Map[Int, Bool]({1, true})).
+
+impl Member for Set[Int] {
+}.
+
+impl Echo for Set[Int] {
+    (value: Set[Int]) echo(): Set[Int] -> value.
+}.
+
+check_set(v: Set[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub set_receiver(): Bool -> check_set(Set[Int](3, 1)).
+
+impl Member for Option[Bool] {
+}.
+
+impl Echo for Option[Bool] {
+    (value: Option[Bool]) echo(): Option[Bool] -> value.
+}.
+
+check_present(v: Option[Bool]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub present_receiver(): Bool -> check_present(Some(true)).
+
+impl Member for Option[Int] {
+}.
+
+impl Echo for Option[Int] {
+    (value: Option[Int]) echo(): Option[Int] -> value.
+}.
+
+check_absent(v: Option[Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub absent_receiver(): Bool -> check_absent(None).
+
+impl Member for Result[Bool, Int] {
+}.
+
+impl Echo for Result[Bool, Int] {
+    (value: Result[Bool, Int]) echo(): Result[Bool, Int] -> value.
+}.
+
+check_success(v: Result[Bool, Int]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub success_receiver(): Bool -> check_success(Ok(false)).
+
+impl Member for Result[Int, String] {
+}.
+
+impl Echo for Result[Int, String] {
+    (value: Result[Int, String]) echo(): Result[Int, String] -> value.
+}.
+
+check_failure(v: Result[Int, String]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub failure_receiver(): Bool -> check_failure(Err("bad")).
+
+impl Member for Option[Position] {
+}.
+
+impl Echo for Option[Position] {
+    (value: Option[Position]) echo(): Option[Position] -> value.
+}.
+
+check_optional_record(v: Option[Position]): Bool -> v.echo() == v and through(v) == v and forward(v) == v
+    and invoke(v, through) == v and bound_callback(v) == v and check_parameter(v) and check_union(v)
+    and forward_member(v) == v and invoke(v, member) == v and invoke_alias(v, through) == v.
+
+@test
+pub optional_record_receiver(): Bool -> check_optional_record(Some(Position {x: 9, y: 4})).

@@ -1,0 +1,14 @@
+import std.collections.List.
+
+/**
+ * Group references without publishing storage addresses or durable IDs.
+ */
+module std.vm.References.
+
+/**
+ * Each entry gives the first position of this managed allocation in
+ * the supplied list. Inline values always give their own position.
+ * The positions have no meaning outside this list.
+ */
+@compiler.intrinsic
+pub first_indices[T](items: List[T]): List[Int].

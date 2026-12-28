@@ -3,4 +3,4 @@
  */
 module std.css.keywords.UiRounded.
 
-pub type UiRounded = Atom["ui-rounded"].
+pub const UiRounded = "ui-rounded".

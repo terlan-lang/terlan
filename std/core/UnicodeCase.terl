@@ -1,0 +1,86 @@
+import std.core.UnicodeScalar.{boundary, scalar, width}.
+import std.core.{Bool, CaseData, Int, String}.
+
+/**
+ * Default Unicode casing on validated UTF-8. Only capital sigma requires
+ * context. Inspect the original scalars on both sides of that letter.
+ */
+module std.core.UnicodeCase.
+
+@pure
+neighbor_cased(text: String, index: Int, backwards: Bool): Bool ->
+    if {
+        index < 0 or index >= text.byte_size() -> false;
+        _ ->
+            let first = text.utf8_byte_at(index);
+            if {
+                backwards and first >= 128 and first < 192 -> neighbor_cased(text, index - 1, true);
+                _ ->
+                    let point = scalar(text, index, first);
+                    let bit = 1 << (point rem 63);
+                    case CaseData.properties(point div 63) {
+                        {cased, ignored} -> if {
+                            (ignored & bit) == 0 -> (cased & bit) != 0;
+                            backwards -> neighbor_cased(text, index - 1, true);
+                            _ -> neighbor_cased(text, index + width(first), false)
+                        }
+                    }
+            }
+    }.
+
+@pure
+unpad(page: String, start: Int, size: Int): String ->
+    if {
+        size == 0 -> "";
+        page.utf8_byte_at(start + size - 1) == 46 -> unpad(page, start, size - 1);
+        _ -> page.utf8_slice(start, size)
+    }.
+
+@pure
+replacement(text: String, index: Int, point: Int, upper: Bool): String ->
+    if {
+        point < 128 and upper and point >= 97 and point <= 122 -> "ABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8_slice(point - 97, 1);
+        point < 128 and not upper and point >= 65 and point <= 90 -> "abcdefghijklmnopqrstuvwxyz".utf8_slice(point - 65, 1);
+        point < 128 -> "";
+        point == 0x03A3 and not upper and neighbor_cased(text, index - 1, true)
+            and not neighbor_cased(text, index + 2, false) -> "ς";
+        _ ->
+            let page = if { upper -> CaseData.upper(point div 64); _ -> CaseData.lower(point div 64) };
+            let size = page.byte_size() div 64;
+            unpad(page, (point rem 64) * size, size)
+    }.
+
+/**
+ * Split at scalar boundaries so output assembly has logarithmic depth.
+ * Copy unchanged runs together, including runs with no mapped scalars.
+ */
+@pure
+run(text: String, start: Int, index: Int, stop: Int, upper: Bool): String ->
+    if {
+        index == stop -> text.utf8_slice(start, stop - start);
+        _ ->
+            let first = text.utf8_byte_at(index);
+            let next = index + width(first);
+            let changed = replacement(text, index, scalar(text, index, first), upper);
+            if {
+                changed == "" -> run(text, start, next, stop, upper);
+                _ -> text.utf8_slice(start, index - start) + changed + run(text, next, next, stop, upper)
+            }
+    }.
+
+@pure
+convert(text: String, start: Int, stop: Int, upper: Bool): String ->
+    if {
+        stop - start <= 16 -> run(text, start, start, stop, upper);
+        _ ->
+            let middle = boundary(text, start + (stop - start) div 2);
+            convert(text, start, middle, upper) + convert(text, middle, stop, upper)
+    }.
+
+@pure
+pub lower(text: String): String ->
+    convert(text, 0, text.byte_size(), false).
+
+@pure
+pub upper(text: String): String ->
+    convert(text, 0, text.byte_size(), true).

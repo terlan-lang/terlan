@@ -1,0 +1,50 @@
+module defaults.Dependent.
+
+struct Page {
+    number: Int = 2,
+    size: Int = self.number + 1,
+    last: Int = self.number + self.size,
+}.
+
+struct Hidden {
+    #denominator: Int = 4,
+    scale: Int = self.#denominator * 2,
+}.
+
+struct Split {
+    first: Int,
+    skip: Int = 8,
+    last: Int,
+}.
+
+struct Override {
+    number: Int = 1 div 0,
+    size: Int = self.number * 2,
+}.
+
+@test
+pub defaulted_fields_observe_prior_values(): Bool ->
+    Page().last == 5 and Page(4).last == 9 and Page(size = 7).last == 9
+        and Page(number = 3, last = 9).size == 4.
+
+@test
+pub private_values_remain_available_to_later_defaults(): Bool ->
+    Hidden().scale == 8.
+
+@test
+pub later_required_fields_survive_a_skipped_default(): Bool ->
+    let row = Split(3, last = 1);
+    row.first == 3 and row.skip == 8 and row.last == 1.
+
+@test
+pub supplied_values_do_not_evaluate_the_default(): Bool ->
+    Override(number = 7).size == 14.
+
+@test
+pub literal_defaults_use_prior_fields_once_and_copies_keep_them(): Bool ->
+    let original = Page {number: 4};
+    let changed = original {number: 7};
+    original == Page(4) and original.size == 5 and original.last == 9
+        and changed.number == 7 and changed.last == 9 and changed.size == 5
+        and Split {last: 1, first: 3} == Split(3, last = 1)
+        and Override {number: 7}.size == 14.

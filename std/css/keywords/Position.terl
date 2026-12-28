@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Position.
 
-pub type Position.
+pub const Position = "position".

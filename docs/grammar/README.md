@@ -234,8 +234,7 @@ Compiler-known annotation paths define schemas that are checked after parse:
 required keys, optional keys, key spelling, value type, repeatability, and valid
 declaration target.
 
-Unknown annotation paths are preserved for macro or target-profile phases, but a
-profile may reject them before lowering. Schemas should not force declarations
+Target profiles can inspect unknown annotation paths and reject them before lowering. Schemas should not force declarations
 to repeat identity information already implied by module path, declaration name,
 arity, receiver shape, or type signature.
 
@@ -412,27 +411,57 @@ declarations need neither an arrow nor a `native.` body.
 
 ## Structs
 
-Within the declaring module, an implicit struct constructor fills omitted
-fields from their declared defaults. A named argument overrides its field's
-default. Fields without defaults remain required.
+A struct gets a field constructor unless its defining module declares a
+constructor with **the same name**. For a public struct, callers in other
+modules may also use that field constructor. Supply positional arguments in
+field order, followed by any named arguments. A named argument overrides
+the field default. Fields without defaults are required. An importer cannot
+supply private fields.
+
 A default may read an earlier field using `self.name` or `self.#name` for
 a private field. It sees the supplied value when the caller overrides that
 field. The initializer runs once even if multiple defaults read it. Local
 record literals inside explicit constructors also fill omitted fields.
 
 ```terlan
-struct Page {
+pub struct Page {
     number: Int,
     size: Int = 20,
 }.
 
-first(): Page -> Page(number = 1).
-large(): Page -> Page(number = 1, size = 100).
+pub constructor FirstPage {
+    (): Page -> Page(number = 1)
+}.
 ```
 
-An explicit constructor controls its own parameter defaults. Imported
-implicit constructors still require all fields. Export a constructor when
-callers in other modules need to omit fields.
+Here `FirstPage()`, `Page(1)` and `Page(number = 1)` all produce the same
+value. Declaring `FirstPage` leaves the field constructor for `Page` in
+place, even though its result type is `Page`.
+
+A same-named constructor replaces the entire implicit overload set and
+controls its own parameter defaults. A private one prevents importers from
+calling the field constructor, including through a renamed import.
+Raw struct literals such as `Page {number: 1}` are confined to the defining
+module. A public factory can still call the private constructor.
+
+```terlan
+pub struct Ticket {
+    #count: Int,
+}.
+
+constructor Ticket {
+    (count: Int): Ticket -> Ticket {#count: count}
+}.
+
+pub constructor Single {
+    (): Ticket -> Ticket(1)
+}.
+```
+
+An importer can call `Single()` and use `Ticket` in signatures. Calls such
+as `Ticket(2)` and `Ticket(count = 2)` are private. Keep invariant-bearing
+fields private as well. Constructor visibility governs new construction,
+while field visibility governs updates to existing values.
 
 Struct inclusion is compile-time expansion, not class inheritance. Inclusion
 copies fields and eligible receiver functions from included parent structs. It
@@ -565,11 +594,10 @@ import std.core.Option.{*}.
 Path-style wildcard imports such as `import std.core.Option.*.` are not
 canonical.
 
-## Raw Macros
+## Raw blocks
 
-Raw macro names are user-defined except for reserved built-in raw forms. The
-parser accepts any non-reserved lower-case identifier followed immediately by a
-raw block as a raw macro expression.
+A lowercase identifier immediately followed by an opening brace introduces
+a raw block. Reserved forms have their own parsing rules.
 
 Raw payload delimiters nest. Quoted text (single or double quotes) and `//` or
 `/* ... */` comments shield their braces from delimiter balancing. Backslashes
@@ -591,8 +619,8 @@ falls back to a database URL. Only interpolations bind SQL parameters.
 
 Standalone `sql[Row] { ... }` uses `TERLAN_DATABASE_URL` or `DATABASE_URL`.
 Each form takes exactly one complete `TypeExpr` as its result annotation,
-including applied types such as `List[Row]`. Unlike custom
-untyped macros, typed SQL permits whitespace before the payload. The shared
+including applied types such as `List[Row]`. Typed SQL permits whitespace before
+the payload. The shared
 corpus checks result types, escaped braces, and interpolation boundaries.
 `sql` remains an ordinary identifier in function calls, declarations, values,
 and named arguments.
@@ -611,8 +639,7 @@ payload without validating its interpolation expressions. SQL statement validity
 and result typing belong to later compiler stages.
 
 Built-in forms such as `html { ... }` are reserved and parse as dedicated source
-constructs, not user-defined raw macros. Macro existence, visibility, imports,
-expansion behavior, and raw-language parsing are resolved after parsing.
+constructs.
 
 ## Native Capabilities
 

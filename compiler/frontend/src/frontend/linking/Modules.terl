@@ -1,0 +1,239 @@
+import frontend.analysis.Checks.{Analysis, check}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.ByteClass.{scalar_width}.
+import frontend.lexing.Lexer.
+import frontend.linking.Marker.
+import frontend.linking.Declarations.{Data, Definition, Implementation, collect, declaration}.
+import frontend.linking.DefaultMethods.{DefaultMethods, defaults_in}.
+import frontend.linking.Initializers.{elaborate}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Token, primitive}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.AtomName.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * A document owns its token IDs. Package names use a shared prefix tree so
+ * equal spellings in different files resolve to the same module. Each edge
+ * consumes one source byte. Zero is the root and separates path components.
+ */
+module frontend.linking.Modules.
+
+provider(doc: Document, declaration: Int): Provider ->
+    let nodes = doc.tree.nodes;
+    case doc.children(declaration) {
+        [first, middle, last] where nodes[first].anchor.tag == Tag.STD ->
+            let group = nodes[middle].anchor;
+            let name = nodes[last].anchor;
+            let namespace = doc.text.utf8_slice(group.start, group.stop - group.start);
+            let member = doc.text.utf8_slice(name.start, name.stop - name.start);
+            if {
+                namespace == "core" and member != "List" -> primitive(member);
+                namespace == "collections" and member == "List" -> Provider.LIST;
+                namespace == "range" and member == "Range" -> Provider.RANGE;
+                _ -> Provider.ORDINARY
+            };
+        _ -> Provider.ORDINARY
+    }.
+
+pub struct Source {
+    markers: List[Marker],
+    defaults: DefaultMethods,
+    assertions: List[Token],
+    implementations: List[Implementation],
+    unions: Map[Int, List[Definition]],
+    provider: Provider,
+    path: String,
+    doc: Document,
+    analysis: Analysis,
+    declaration: Int,
+    imports: List[Int],
+    definitions: Map[Int, List[Definition]],
+    data: Map[Int, Data],
+}.
+
+pub struct Failure {
+    path: String,
+    text: String,
+    issue: Diagnostic,
+}.
+
+pub constructor Failure {
+    (path: String, code: DiagnosticCode): Failure ->
+        Failure {path: path, text: "", issue: Diagnostic(code, 0, 0)};
+    (path: String, text: String, start: Int, code: DiagnosticCode): Failure ->
+        let width = if { start < text.byte_size() -> scalar_width(text.utf8_byte_at(start)); _ -> 0 };
+        Failure {path: path, text: text, issue: Diagnostic(code, start, start + width)}
+}.
+
+pub struct Catalog {
+    atoms: Set[AtomName] = Set[AtomName](),
+    providers: Map[Provider, Int] = Map[Provider, Int](),
+    edges: Map[{Int, Int}, Int] = Map[{Int, Int}, Int](),
+    modules: Map[Int, Int] = Map[Int, Int](),
+    children: Map[Int, List[Int]] = Map[Int, List[Int]](),
+}.
+
+pub (source: Source) with_declarations(doc: Document): Source ->
+    let interface = collect(doc);
+    Source {defaults: defaults_in(doc, interface.data), assertions: source.assertions, markers: source.markers, implementations: source.implementations,
+        unions: source.unions, provider: source.provider, path: source.path, doc: doc,
+        analysis: source.analysis, declaration: source.declaration, imports: source.imports,
+        definitions: interface.definitions, data: source.data}.
+
+pub (source: Source) diagnostic(issue: Diagnostic): Failure ->
+    Failure {path: source.path, text: source.doc.text, issue: issue}.
+
+@pure
+pub (source: Source) needs(helper: Provider): Bool ->
+    source.doc.tree.providers.contains_key(helper).
+
+pub (source: Source) failure(node: Int, code: DiagnosticCode): Failure ->
+    source.diagnostic(source.doc.issue(node, code)).
+
+/**
+ * Use interned spellings from the script itself. An ordinary module
+ * never receives implicit test functions.
+ */
+assertion_names(doc: Document, names: List[String], tokens: List[Token]): List[Token] ->
+    case names {
+        [] -> tokens;
+        [name | more] ->
+            let key = Token(Tag.NAME, 0, name.byte_size(), 0);
+            let _found = case Lexer.lookup(name, key, doc.text, doc.scan.symbols) {
+                Some(item) -> tokens.push(Token(item.tag, item.start, item.stop, item.id));
+                None -> Unit
+            };
+            assertion_names(doc, more, tokens)
+    }.
+
+pub read(path: String, text: String, limits: Limits): Result[Source, Failure] ->
+    let kind = if { path.ends_with(".terls") -> SourceKind.SCRIPT; _ -> SourceKind.MODULE };
+    analyze(path, Document(text, kind, limits)).
+
+pub analyze(path: String, parsed: Document): Result[Source, Failure] ->
+    let kind = parsed.kind;
+    let text = parsed.text;
+    let analysis = check(parsed);
+    case analysis.errors.reverse() {
+        [first | _] -> Err(Failure {path: path, text: text, issue: first});
+        [] ->
+            when {
+                Ok(doc) <- elaborate(parsed)
+            } else {
+                Err(problem) -> Err(Failure {path: path, text: text, issue: problem})
+            };
+            let interface = collect(doc);
+            case interface.declaration {
+                None where kind == SourceKind.SCRIPT ->
+                    Err(Failure {path: path, text: text, issue: Diagnostic(DiagnosticCode.SCRIPT_BODY, doc.scan.scanned, doc.scan.scanned)});
+                None -> Err(Failure {path: path, text: text, issue: Diagnostic(DiagnosticCode.MODULE_MISSING, 0, 0)});
+                Some(id) ->
+                    let names = if {
+                        kind == SourceKind.SCRIPT -> assertion_names(doc, ["assert", "assert_true", "assert_false", "assert_equal", "assert_not_equal", "fail"], []);
+                        _ -> []
+                    };
+                    let primitive_owner = if { kind == SourceKind.SCRIPT -> Provider.ORDINARY; _ -> provider(doc, id) };
+                    Ok(Source {defaults: defaults_in(doc, interface.data), assertions: names, markers: interface.markers, implementations: interface.implementations, path: path, doc: doc,
+                    provider: primitive_owner, analysis: analysis, declaration: id,
+                    unions: interface.unions, imports: interface.imports, definitions: interface.definitions, data: interface.data})
+            }
+    }.
+
+pub intern(edges: Map[{Int, Int}, Int], prefix: Int, text: String, i: Int, stop: Int): {Int, Map[{Int, Int}, Int]} ->
+    if {
+        i > stop -> {prefix, edges};
+        _ ->
+            let byte = if { i == stop -> 0; _ -> text.utf8_byte_at(i) };
+            let key = {prefix, byte};
+            case edges.get(key) {
+                Some(child) -> intern(edges, child, text, i + 1, stop);
+                None -> (
+                    let next = edges.size() + 1;
+                    edges.put(key, next);
+                    intern(edges, next, text, i + 1, stop))
+            }
+    }.
+
+register(source: Source, ids: List[Int], prefix: Int, parent: Int, edges: Map[{Int, Int}, Int]): {Int, Int, Map[{Int, Int}, Int]} ->
+    case ids {
+        [] -> {parent, prefix, edges};
+        [id | more] ->
+            let token = source.doc.tree.nodes[id].anchor;
+            let {next, updated} = intern(edges, prefix, source.doc.text, token.start, token.stop);
+            register(source, more, next, prefix, updated)
+    }.
+
+/**
+ * A public singleton has one defining declaration in a linked package.
+ * Private names and references to other declarations never claim a name.
+ */
+exported_atoms(source: Source, ids: List[Int], names: Set[AtomName]): Result[Set[AtomName], Failure] ->
+    case ids {
+        [] -> Ok(names);
+        [root | more] -> when {
+            Kind.EXPORTED <- source.doc.tree.nodes[root].kind;
+            id <- declaration(source.doc, root);
+            Some(data) <- source.data.get(id);
+            Some(name) <- data.atom
+        } else {
+            _ -> exported_atoms(source, more, names)
+        };
+        if {
+            names.contains(name) -> Err(source.failure(id, DiagnosticCode.DUPLICATE_ATOM_ALIAS));
+            _ -> (names.add(name); exported_atoms(source, more, names))
+        }
+    }.
+
+pub (catalog: Catalog) insert(source: Source, index: Int): Result[Catalog, Failure] ->
+    when { SourceKind.MODULE <- source.doc.kind } else { _ -> Ok(catalog) };
+    let path = source.doc.children(source.declaration);
+    let {parent, name, edges} = register(source, path, 0, 0, catalog.edges);
+    let modules = catalog.modules;
+    let children = catalog.children;
+    if {
+        modules.contains_key(name) -> Err(source.failure(source.declaration, DiagnosticCode.MODULE_CONFLICT));
+        _ ->
+            modules.put(name, index);
+            let siblings = case children.get(parent) { Some(items) -> items; None -> [] };
+            siblings.push(index);
+            children.put(parent, siblings);
+            let providers = catalog.providers;
+            let _core = if {
+                source.provider == Provider.ORDINARY -> Unit;
+                _ -> providers.put(source.provider, index)
+            };
+            case exported_atoms(source, source.doc.roots(), catalog.atoms) {
+                Err(problem) -> Err(problem);
+                Ok(names) -> Ok(Catalog {atoms: names, edges: edges, modules: modules, children: children, providers: providers})
+            }
+    }.
+
+pub lookup(edges: Map[{Int, Int}, Int], prefix: Int, text: String, i: Int, stop: Int): Option[Int] ->
+    if {
+        i > stop -> Some(prefix);
+        _ ->
+            let byte = if { i == stop -> 0; _ -> text.utf8_byte_at(i) };
+            let key = {prefix, byte};
+            case edges.get(key) {
+                None -> None;
+                Some(child) -> lookup(edges, child, text, i + 1, stop)
+            }
+    }.
+
+pub (catalog: Catalog) segment(parent: Int, text: String, token: Token): Option[Int] ->
+    lookup(catalog.edges, parent, text, token.start, token.stop).
+
+pub index_modules(sources: List[Source], index: Int, catalog: Catalog): Result[Catalog, Failure] ->
+    case sources {
+        [] -> Ok(catalog);
+        [source | more] -> case catalog.insert(source, index) {
+            Err(issue) -> Err(issue);
+            Ok(updated) -> index_modules(more, index + 1, updated)
+        }
+    }.

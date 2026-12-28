@@ -9,7 +9,7 @@ normal compilation depend on an external proof runner.
 - Build proof evidence from checked CoreIR modules.
 - Count CoreIR module metadata and proof-readiness buckets.
 - Keep module-level proof facts separate from lowering logic.
-- Preserve stable data shapes for future Lean or Aeneas integration.
+- Preserve the data shapes consumed by CoreIR contract tests.
 - Avoid backend-specific assumptions in proof metadata.
 
 ## Public Surface

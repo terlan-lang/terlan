@@ -1,0 +1,27 @@
+/**
+ * A branch may preserve either numeric representation. Only an arithmetic
+ * operand with a known floating-point type forces a floating-point result.
+ */
+module numeric.Representation.
+
+choose(exact: Bool): Number ->
+    case exact {
+        true -> 9_007_199_254_740_993;
+        false -> 0.25
+    }.
+
+add_half(value: Number): Float -> value + 0.5.
+
+double(value: Number): Number -> value + value.
+
+@test
+pub integer_branch_preserves_the_low_bit(): Bool ->
+    let value = choose(true);
+    value != 9_007_199_254_740_992 and value - 9_007_199_254_740_992 == 1
+        and double(value) == 18_014_398_509_481_986.
+
+@test
+pub numeric_joins_preserve_the_runtime_operand_kind(): Bool ->
+    let value = choose(false);
+    double(value) == 0.5 and add_half(value) == 0.75
+        and 1 + value == 1.25 and 2.0 * value == 0.5 and -value < 0.

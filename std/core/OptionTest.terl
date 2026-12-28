@@ -70,7 +70,7 @@ pub returned_none_is_not_unequal_to_missing_literal(): Bool ->
     not (optional_string(false) != None).
 
 pub compare_int(left: Int, right: Int): Comparison ->
-    std.core.Int.compare(left, right).
+    left.compare(right).
 
 @test
 pub none_value_matches_none(): Bool ->
@@ -164,3 +164,15 @@ pub explicit_output_keeps_the_receiver_input_type(): Bool ->
 
 is_answer(value: Int): Bool ->
     value == 42.
+
+@test
+pub wrapped_function_requires_both_values(): Bool ->
+    let callback = Some(is_answer);
+    let absent = missing_callback();
+    assert_equal(Some(true), callback.apply(Some(42)))
+        and assert_equal(Some(false), callback.apply(Some(0)))
+        and assert_equal(None, callback.apply(None))
+        and assert_equal(None, absent.apply(Some(42)))
+        and assert_equal(None, absent.apply(None)).
+
+missing_callback(): Option[(Int) -> Bool] -> None.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BorderArea.
 
-pub type BorderArea = Atom["border-area"].
+pub const BorderArea = "border-area".

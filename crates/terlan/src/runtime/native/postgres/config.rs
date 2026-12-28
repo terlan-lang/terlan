@@ -214,7 +214,7 @@ fn validate_postgres_url(url: &str) -> Result<(), PostgresError> {
 ///
 /// Transformation:
 /// - Checks only host and database path. Username, password, query options, and
-///   fragments are ignored here so the proof-track adapter does not duplicate
+///   fragments are ignored here so the adapter does not duplicate
 ///   driver-owned connection validation or leak credentials.
 fn validate_postgres_url_identity(url: &url::Url) -> Result<(), PostgresError> {
     if url.host_str().is_none_or(str::is_empty) {

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SlashedZero.
 
-pub type SlashedZero = Atom["slashed-zero"].
+pub const SlashedZero = "slashed-zero".

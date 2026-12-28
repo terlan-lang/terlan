@@ -1,0 +1,240 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.LibraryFile.
+import frontend.linking.LibraryInputs.
+import frontend.linking.LibrarySnapshot.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{CheckSession, LibraryWalk, LinkSession, Package, begin_library, discover_inputs, link_prepared, link_project, link_snapshot}.
+import frontend.linking.ProjectFiles.
+import frontend.linking.SourcePath.
+import frontend.syntax.Syntax.{Limits}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * A session owns one immutable version of each library file it reads.
+ * Start a new session to observe library edits. Application files are
+ * always supplied by the caller and never enter the library cache.
+ */
+module frontend.linking.SourceSession.
+
+pub struct SourceSession {
+    #root: String,
+    #limits: Limits,
+    #library: LibrarySnapshot,
+    #prior: Option[Package],
+    files_read: Int,
+    probes: Int,
+    closure_reused: Bool,
+    scans: Int,
+    parses: Int,
+    resolved: Int, // Number of freshly resolved modules.
+    #project: Option[ProjectFiles],
+    unchanged: Bool,
+}.
+
+/**
+ * Bind a new platform root and its limits to a fresh, private snapshot.
+ * Neither a caller-supplied cache nor a prior package may cross roots.
+ */
+pub constructor SourceSession {
+    (platform: String, limits: Limits): SourceSession ->
+        SourceSession {#root: platform, #limits: limits,
+            #library: LibrarySnapshot(), #prior: None, #project: None, unchanged: false,
+            files_read: 0, probes: 0, closure_reused: false, scans: 0, parses: 0, resolved: 0}
+}.
+
+/**
+ * The scan carries the exact session that requested it. A caller cannot
+ * install it under another path, root or set of limits.
+ */
+pub struct LibraryInput {
+    #session: SourceSession,
+    #file: LibraryFile,
+}.
+
+pub (session: SourceSession) scan_library(relative: String): Result[LibraryInput, Failure] ->
+    let suffix = "/" + relative;
+    let path = session.#root + suffix;
+    when {
+        true <- relative.ends_with(".terl") and not suffix.contains("/../") and not suffix.contains("/./") and not suffix.contains("//");
+        false <- session.#library.files().contains_key(SourcePath(path));
+        {index, true} <- session.#library.index.exists(path);
+        Ok(file) <- LibraryFile.scan(path, session.#limits)
+    } else {
+        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+    };
+    let library = session.#library;
+    let probes = index.probes() - library.index.probes();
+    let base = session {#library: library {index}, probes};
+    Ok(LibraryInput {#session: base, #file: file}).
+
+/**
+ * Do not change discovery order. Only the normal import walk can make
+ * a prepared module visible to the application or assign its address.
+ */
+pub (input: LibraryInput) finish(): Result[SourceSession, Failure] ->
+    when { Ok(source) <- input.#file.finish() } else { Err(issue) -> Err(issue) };
+    let session = input.#session;
+    let library = session.#library;
+    let files = library.other;
+    let _saved = files.put(SourcePath(source.path), source);
+    Ok(session {#library: library {other: files}, files_read: 1, scans: 1, parses: 1, resolved: 0,
+        closure_reused: false, unchanged: false}).
+
+/**
+ * Branch an immutable single-file library for independent compilations.
+ * Never inherit a project, its changing filesystem view or a program.
+ */
+pub (session: SourceSession) library(): SourceSession ->
+    let clean = SourceSession(session.#root, session.#limits);
+    let snapshot = case session.#prior {
+        Some(package) where session.#project == None and not package.sources[0].path.starts_with(session.#root + "/") ->
+            package.detach(session.#library);
+        _ -> session.#library
+    };
+    clean {#library: snapshot}.
+
+/**
+ * Keep the raw platform inputs paired with their own in-progress link.
+ * The application establishes import order but never escapes into a
+ * later worker. Only finish can expose a checked library.
+ */
+pub struct LibraryBuild {
+    #base: SourceSession,
+    #link: LinkSession,
+    #inputs: LibraryInputs,
+}.
+
+/**
+ * The scan owns a fixed platform snapshot. Advancing by one visits at
+ * most one new module, including a cache hit. Duplicate paths are free
+ * of this module count but still consume interpreter instructions.
+ */
+pub struct LibraryScan {
+    #base: SourceSession,
+    #walk: LibraryWalk,
+}.
+
+pub (session: SourceSession) start_library(path: String, text: String): Result[LibraryScan, Failure] ->
+    when {
+        Ok(source) <- read(path, text, session.#limits);
+        Ok(walk) <- begin_library(source, session.#root, session.#limits, session.#library)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok(LibraryScan {#base: SourceSession(session.#root, session.#limits), #walk: walk}).
+
+pub (scan: LibraryScan) discovered(): Bool -> scan.#walk.discovered().
+
+pub (scan: LibraryScan) scan_next(): Result[LibraryScan, Failure] ->
+    when { Ok(walk) <- scan.#walk.scan_next() } else { Err(issue) -> Err(issue) };
+    Ok(scan {#walk: walk}).
+
+pub (scan: LibraryScan) advance(files: Int): Result[LibraryScan, Failure] ->
+    when { Ok(walk) <- scan.#walk.advance(files) } else { Err(issue) -> Err(issue) };
+    Ok(scan {#walk: walk}).
+
+pub (scan: LibraryScan) start_link(): Result[LibraryBuild, Failure] ->
+    when { Ok({link, library}) <- scan.#walk.start_link() } else { Err(issue) -> Err(issue) };
+    Ok(LibraryBuild {#base: scan.#base, #link: link, #inputs: library}).
+
+pub (build: LibraryBuild) completed_modules(): Int -> build.#link.completed_modules().
+
+pub (build: LibraryBuild) resolved(): Bool -> build.#link.resolved().
+
+pub (build: LibraryBuild) advance(transitions: Int): Result[LibraryBuild, Failure] ->
+    when { Ok(link) <- build.#link.advance(transitions) } else { Err(issue) -> Err(issue) };
+    Ok(build {#link: link}).
+
+pub struct LibraryChecks {
+    #base: SourceSession,
+    #checks: CheckSession,
+    #inputs: LibraryInputs,
+}.
+
+pub (build: LibraryBuild) start_checks(): Result[LibraryChecks, Failure] ->
+    when { Ok(checks) <- build.#link.start_checks() } else { Err(issue) -> Err(issue) };
+    Ok(LibraryChecks {#base: build.#base, #checks: checks, #inputs: build.#inputs}).
+
+pub (session: LibraryChecks) complete(): Bool -> session.#checks.complete().
+
+pub (session: LibraryChecks) advance(items: Int): Result[LibraryChecks, Failure] ->
+    when { Ok(next) <- session.#checks.advance(items) } else { Err(issue) -> Err(issue) };
+    Ok(session {#checks: next}).
+
+pub (build: LibraryBuild) finish(): Result[SourceSession, Failure] ->
+    when { Ok(checks) <- build.start_checks() } else { Err(issue) -> Err(issue) };
+    checks.finish().
+
+pub (session: LibraryChecks) finish(): Result[SourceSession, Failure] ->
+    when {
+        Ok(package) <- session.#checks.finish();
+        [_ | libraries] <- package.sources
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(Failure("", DiagnosticCode.PACKAGE_EMPTY))
+    };
+    let base = session.#base;
+    let library = session.#inputs.snapshot(libraries);
+    let linked = base {#prior: Some(package), #library: library};
+    Ok(linked.library()).
+
+/**
+ * Return the next session only after a successful link. Failed input
+ * cannot replace the previous package or contaminate subsequent edits.
+ */
+pub (session: SourceSession) link(path: String, text: String): Result[{SourceSession, Package}, Failure] ->
+    let prior = if { session.#project == None -> session.#prior; _ -> None };
+    case prior {
+        Some(previous) where previous.sources[0].path == path and previous.sources[0].doc.text == text ->
+            Ok({session {unchanged: true, files_read: 0, probes: 0, closure_reused: true, scans: 0, parses: 0, resolved: 0}, previous});
+        _ -> when {
+            Ok(source) <- read(path, text, session.#limits);
+            Ok({package, library, closure_reused}) <- link_snapshot(source, session.#root, session.#limits, session.#library, prior)
+        } else {
+            Err(issue) -> Err(issue)
+        };
+        let count = library.count() - session.#library.count();
+        let next = session {#project: None, unchanged: false, #library: library, #prior: Some(package), closure_reused,
+            probes: library.index.probes() - session.#library.index.probes(),
+            files_read: count, scans: count + 1, parses: count + 1, resolved: package.fresh.size()};
+        Ok({next, package})
+    }.
+
+/**
+ * A project session includes manifests and tests. Discovery revalidates
+ * the complete file set on every revision. Never publish a failed edit.
+ */
+pub (session: SourceSession) project(roots: List[String], testing: Bool): Result[{SourceSession, Package}, Failure] ->
+    let prepared = if {
+        session.#prior == None and session.#project == None and session.#library.count() > 0 ->
+            Some(session.#library);
+        _ -> None
+    };
+    when {
+        Ok(files) <- discover_inputs(roots, Some(session.#root), testing, session.#limits, session.#project, prepared)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    // With no previous project, only prepared files can avoid a scan.
+    // On subsequent revisions even unchanged files are read again.
+    let reads = if { prepared != None -> files.scans; _ -> files.sources.length() };
+    let prior = if { session.#project == None -> None; _ -> session.#prior };
+    case {session.#project, prior} {
+        {Some(before), Some(package)} where files.unchanged(before) ->
+            Ok({session {files_read: reads, probes: 0, closure_reused: true, scans: 0, parses: 0, resolved: 0, unchanged: true}, package});
+        _ ->
+            let result = case prepared {
+                Some(library) -> link_prepared(files, session.#root, library);
+                None -> link_project(files, prior)
+            };
+            case result {
+                Err(issue) -> Err(issue);
+                Ok(package) ->
+                    let next = session {#library: LibrarySnapshot(), #project: Some(files), #prior: Some(package),
+                        files_read: reads, probes: 0, scans: files.scans, parses: files.scans, resolved: package.fresh.size(),
+                        closure_reused: package.linked_modules < files.sources.length(), unchanged: false};
+                    Ok({next, package})
+            }
+    }.

@@ -38,7 +38,6 @@ pub(super) fn materialize(module: &mut SyntaxModuleOutput, inherited: &inheritan
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
             generic_params,
-            is_negative: false,
             methods,
             ..
         } = &mut declaration.payload

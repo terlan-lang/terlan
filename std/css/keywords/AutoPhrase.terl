@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AutoPhrase.
 
-pub type AutoPhrase = Atom["auto-phrase"].
+pub const AutoPhrase = "auto-phrase".

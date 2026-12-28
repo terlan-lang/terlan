@@ -1,0 +1,54 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Function.
+import vm.executable.Op.{Op}.
+import vm.executable.ResultTags.
+import vm.runtime.RuntimeValue.{RuntimeValue, StringValue, VariantValue}.
+
+module vm.executable.EntryPoint.
+
+pub struct EntryPoint {
+    address: {Int, Int},
+    name: String,
+    result: Option[ResultTags],
+    fixture: Bool = false,
+}.
+
+/**
+ * Only the first operand of a direct two-argument test application may
+ * supply the fixture. The image never names a separate setup address.
+ */
+pub (entry: EntryPoint) initializer(body: Function): Option[{Int, {Int, Int}}] ->
+    when {
+        true <- entry.fixture and entry.result == None and body.parameters.is_empty();
+        Some(root) <- body.code.get(body.result);
+        Op.CALL <- root.op;
+        true <- root.layout.is_empty() and root.target != None;
+        [id, _] <- root.inputs;
+        Some(call) <- body.code.get(id);
+        Op.CALL <- call.op;
+        true <- call.inputs.is_empty() and call.layout.is_empty();
+        Some(target) <- call.target
+    } else { _ -> None };
+    Some({id, target}).
+
+/**
+ * Interpret the declared entry contract once for both launch paths.
+ * A program returning an ordinary value, including false, succeeds.
+ */
+pub (entry: EntryPoint) outcome(result: RuntimeValue): Result[RuntimeValue, RuntimeValue] ->
+    case entry.result {
+        None -> Ok(result);
+        Some(tags) ->
+            when {
+                VariantValue(tag, data) <- result;
+                Some(item) <- data.single()
+            } else {
+                _ -> Err(StringValue("Invalid entry result"))
+            };
+            if {
+                tag == tags.success -> Ok(item);
+                tag == tags.failure -> Err(item);
+                _ -> Err(StringValue("Invalid entry result"))
+            }
+    }.

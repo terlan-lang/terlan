@@ -1,0 +1,5 @@
+module output.Forward.
+
+apply(value: Int, callback: (Int) -> Int): Int -> callback(value).
+
+pub main(): Int -> apply(6, (item) -> item + 1).

@@ -199,7 +199,6 @@ fn formal_trait_conformance_syntax_supports_explicit_impl_blocks() {
     let Decl::TraitImpl(external_impl) = &module.declarations[0] else {
         panic!("expected explicit trait impl");
     };
-    assert!(!external_impl.is_negative);
     assert!(external_impl.is_public);
     assert_eq!(external_impl.trait_ref.text, "Show[ExternalUser]");
     assert_eq!(external_impl.for_type.text, "ExternalUser");
@@ -342,174 +341,8 @@ pub impl Contract[SecretKey] ->
     );
 }
 
-/// Verifies local negative trait impl declarations have structured AST.
-///
-/// Inputs:
-/// - A local `impl not Trait[Type].` declaration using the planned 0.0.7
-///   adversarial-type surface.
-///
-/// Output:
-/// - A bodyless negative `TraitImplDecl` with separate trait and target.
-///
-/// Transformation:
-/// - Preserves negative polarity for later coherence validation without
-///   introducing a parallel declaration family.
-#[test]
-fn parses_negative_trait_impl_declaration() {
-    let source = r#"
-module negative_trait_impl_reserved.
-
-pub opaque type SecretKey.
-
-impl not JsonEncode[SecretKey].
-	"#;
-
-    let module = parse_module(source).expect("parse local negative impl");
-    let Decl::TraitImpl(impl_decl) = &module.declarations[1] else {
-        panic!("expected structured negative trait impl");
-    };
-    assert!(impl_decl.is_negative);
-    assert!(!impl_decl.is_public);
-    assert_eq!(impl_decl.trait_ref.text, "JsonEncode");
-    assert_eq!(impl_decl.for_type.text, "SecretKey");
-    assert!(impl_decl.methods.is_empty());
-}
-
-/// Verifies public negative trait impl declarations preserve visibility.
-///
-/// Inputs:
-/// - A public `pub impl not Trait[Type].` declaration.
-///
-/// Output:
-/// - A public bodyless negative `TraitImplDecl`.
-///
-/// Transformation:
-/// - Keeps exported negative coherence metadata explicit in the parser AST.
-#[test]
-fn parses_public_negative_trait_impl_declaration() {
-    let source = r#"
-module negative_trait_impl_public_reserved.
-
-pub opaque type SecretKey.
-
-pub impl not JsonEncode[SecretKey].
-	"#;
-
-    let module = parse_module(source).expect("parse public negative impl");
-    let Decl::TraitImpl(impl_decl) = &module.declarations[1] else {
-        panic!("expected structured public negative trait impl");
-    };
-    assert!(impl_decl.is_negative);
-    assert!(impl_decl.is_public);
-    assert_eq!(impl_decl.trait_ref.text, "JsonEncode");
-    assert_eq!(impl_decl.for_type.text, "SecretKey");
-}
-
-/// Verifies generic negative trait impl targets remain one target type.
-///
-/// Inputs:
-/// - A public `pub impl not Trait[Wrapper[Type]].` declaration.
-///
-/// Output:
-/// - A negative `TraitImplDecl` whose target retains nested type arguments.
-///
-/// Transformation:
-/// - Uses delimiter-aware type parsing so nested brackets do not truncate
-///   the target type.
-#[test]
-fn parses_generic_negative_trait_impl_target() {
-    let source = r#"
-module negative_trait_impl_generic_reserved.
-
-pub opaque type SecretKey.
-
-pub type Box[T] = {value: T}.
-
-pub impl not JsonEncode[Box[SecretKey]].
-	"#;
-
-    let module = parse_module(source).expect("parse generic negative impl target");
-    let Decl::TraitImpl(impl_decl) = &module.declarations[2] else {
-        panic!("expected structured generic negative trait impl");
-    };
-    assert!(impl_decl.is_negative);
-    assert_eq!(impl_decl.trait_ref.text, "JsonEncode");
-    assert_eq!(impl_decl.for_type.text, "Box[SecretKey]");
-}
-
-/// Verifies negative trait impl declarations with bodies fail with the
-/// a stable body-specific diagnostic.
-///
-/// Inputs:
-/// - A public `pub impl not Trait[Type] { ... }.` declaration attempting
-///   to attach an adapter body to a negative impl.
-///
-/// Output:
-/// - Stable parser diagnostic rejecting the body.
-///
-/// Transformation:
-/// - Enforces that negative impls are compile-time facts, never adapters.
-#[test]
-fn rejects_negative_trait_impl_with_body_declaration() {
-    let source = r#"
-module negative_trait_impl_body_reserved.
-
-pub opaque type SecretKey.
-
-pub impl not JsonEncode[SecretKey] {
-    encode(value: SecretKey): String ->
-        "secret".
-}.
-	"#;
-
-    let err = parse_module(source).expect_err("body-bearing negative impl should fail");
-    assert_eq!(
-        err.message,
-        "negative trait impl declarations cannot have a body"
-    );
-}
-
-/// Verifies interface summaries preserve negative trait impl declarations.
-///
-/// Inputs:
-/// - An interface module containing `impl not Trait[Type].`.
-///
-/// Output:
-/// - Structured negative impl metadata matching source parsing.
-///
-/// Transformation:
-/// - Keeps source and interface parsing aligned for exported coherence facts.
-#[test]
-fn parses_interface_negative_trait_impl_declaration() {
-    let source = r#"
-module negative_trait_impl_interface_reserved.
-
-pub opaque type SecretKey.
-
-impl not JsonEncode[SecretKey].
-	"#;
-
-    let module = parse_interface_module(source).expect("parse interface negative impl");
-    let Decl::TraitImpl(impl_decl) = &module.declarations[1] else {
-        panic!("expected structured interface negative trait impl");
-    };
-    assert!(impl_decl.is_negative);
-    assert_eq!(impl_decl.trait_ref.text, "JsonEncode");
-    assert_eq!(impl_decl.for_type.text, "SecretKey");
-}
-
 /// Verifies `policy` remains an ordinary function name, not a declaration
 /// keyword.
-///
-/// Inputs:
-/// - A valid function declaration whose name is the lower-case atom
-///   `policy`.
-///
-/// Output:
-/// - Test passes when the module parses with a normal function declaration.
-///
-/// Transformation:
-/// - Proves the negative-impl pivot does not reserve `policy`.
 #[test]
 fn parses_function_named_policy() {
     let source = r#"
@@ -526,21 +359,8 @@ policy(): Int ->
     assert_eq!(function.name, "policy");
 }
 
-/// Verifies old policy arrow syntax is not treated as the planned negative
-/// impl form.
-///
-/// Inputs:
-/// - A `policy Type => ...` declaration from the discarded design.
-///
-/// Output:
-/// - Test passes when the parser does not reserve the discarded policy
-///   descriptor form.
-///
-/// Transformation:
-/// - Guards the decision that adversarial types use negative trait impls,
-///   not descriptor arrows.
 #[test]
-fn rejects_policy_arrow_shape_as_not_negative_impl_declaration() {
+fn rejects_policy_arrow_shape() {
     let source = r#"
 module policy_arrow_rejected.
 
@@ -553,27 +373,11 @@ policy SecretKey =>
     }.
 "#;
 
-    let err = parse_module(source).expect_err("arrow policy should not parse");
-    assert_ne!(
-            err.message,
-            "negative trait impl syntax is reserved for Terlan 0.0.7; use ordinary trait impls for positive behavior for now"
-        );
+    assert!(parse_module(source).is_err());
 }
 
-/// Verifies old policy syntax is not treated as the planned negative impl
-/// form.
-///
-/// Inputs:
-/// - A `policy Type with [...]` declaration from the discarded design.
-///
-/// Output:
-/// - Test passes when the parser does not reserve the discarded policy form.
-///
-/// Transformation:
-/// - Guards the decision that adversarial types use negative trait impls,
-///   not a separate policy declaration.
 #[test]
-fn rejects_policy_with_shape_as_not_negative_impl_declaration() {
+fn rejects_policy_with_shape() {
     let source = r#"
 module policy_with_rejected.
 
@@ -583,11 +387,7 @@ policy SecretKey
     with [Drop].
 "#;
 
-    let err = parse_module(source).expect_err("with policy should not parse");
-    assert_ne!(
-            err.message,
-            "negative trait impl syntax is reserved for Terlan 0.0.7; use ordinary trait impls for positive behavior for now"
-        );
+    assert!(parse_module(source).is_err());
 }
 
 /// Verifies implication constraints are rejected on struct fields.

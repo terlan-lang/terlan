@@ -259,7 +259,7 @@ fn continuation_clause(
             .map(CorePattern::Var)
             .map(Some)
             .collect(),
-        pattern_proof_coverage: vec![CoreProofCoverage::LeanCovered; names.len()],
+        pattern_proof_coverage: vec![CoreProofCoverage::CoreSubset; names.len()],
         pattern_checked_preservation_evidence: vec![None; names.len()],
         patterns: names,
         guard: None,

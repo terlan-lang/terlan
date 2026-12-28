@@ -1,0 +1,22 @@
+import std.core.Unit.
+import std.io.Console.
+
+/**
+ * Share one console value across an indirect call and a nested write.
+ * Unit must have its standard identity and produce no implicit line.
+ */
+module output.Lines.
+
+emit(text: String): Unit -> Console.println(text).
+
+apply(write: (String) -> Unit, text: String): Unit -> write(text).
+
+pub main(): Unit ->
+    let text = "aλ" + "🌍";
+    when {
+        Unit <- apply(emit, text);
+        Unit <- Console.eprintln("error " + text)
+    } else {
+        _ -> Console.eprintln("bad identity")
+    };
+    Console.println("").

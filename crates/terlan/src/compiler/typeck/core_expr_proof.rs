@@ -1,7 +1,7 @@
-use super::core_pattern_lowering::core_pattern_is_lean_modeled;
+use super::core_pattern_lowering::core_pattern_is_in_core_subset;
 use super::*;
 
-/// Classifies a syntax-output expression for Lean proof coverage.
+/// Classifies a syntax-output expression for structural coverage.
 ///
 /// Inputs:
 /// - `expr`: syntax-output expression being summarized into CoreIR.
@@ -11,7 +11,7 @@ use super::*;
 /// - Proof coverage label for the current production CoreIR summary.
 ///
 /// Transformation:
-/// - Marks the current Lean-covered expression families as covered only when
+/// - Marks the current core-subset expression families as covered only when
 ///   they actually carry typed `CoreExpr` payloads; unsupported members of
 ///   those families remain proof-model-required until their Core payload exists.
 pub(crate) fn core_expr_proof_coverage(
@@ -26,34 +26,34 @@ pub(crate) fn core_expr_proof_coverage(
         | SyntaxExprKind::Tuple
         | SyntaxExprKind::List
         | SyntaxExprKind::Fun => match core_expr {
-            Some(core_expr) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr) if core_expr_is_in_core_subset(core_expr) => {
+                CoreProofCoverage::CoreSubset
             }
             Some(_) => CoreProofCoverage::ProofModelRequired,
             None => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::Case => match core_expr {
             Some(CoreExpr::Case { scrutinee, clauses })
-                if core_expr_is_lean_modeled(scrutinee)
-                    && core_case_clauses_are_lean_modeled(clauses) =>
+                if core_expr_is_in_core_subset(scrutinee)
+                    && core_case_clauses_are_in_core_subset(clauses) =>
             {
-                CoreProofCoverage::LeanCovered
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::Case { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::FunctionCall => match core_expr {
             Some(core_expr @ CoreExpr::FunctionCall { .. })
-                if core_expr_is_lean_modeled(core_expr) =>
+                if core_expr_is_in_core_subset(core_expr) =>
             {
-                CoreProofCoverage::LeanCovered
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::FunctionCall { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::Call if expr.remote.is_none() => match core_expr {
-            Some(core_expr @ CoreExpr::Call { .. }) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr @ CoreExpr::Call { .. }) if core_expr_is_in_core_subset(core_expr) => {
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::Call { .. }) => CoreProofCoverage::ProofModelRequired,
             Some(CoreExpr::ConstructorCall {
@@ -61,8 +61,8 @@ pub(crate) fn core_expr_proof_coverage(
                 args,
                 ..
             }) => {
-                if constructor_identity.is_some() && args.iter().all(core_expr_is_lean_modeled) {
-                    CoreProofCoverage::LeanCovered
+                if constructor_identity.is_some() && args.iter().all(core_expr_is_in_core_subset) {
+                    CoreProofCoverage::CoreSubset
                 } else if constructor_identity.is_some() {
                     CoreProofCoverage::ProofModelRequired
                 } else {
@@ -79,24 +79,26 @@ pub(crate) fn core_expr_proof_coverage(
         | SyntaxExprKind::Quote
         | SyntaxExprKind::Unquote => CoreProofCoverage::RuntimeBoundary,
         SyntaxExprKind::ListCons => match core_expr {
-            Some(core_expr @ CoreExpr::ListCons { .. }) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr @ CoreExpr::ListCons { .. })
+                if core_expr_is_in_core_subset(core_expr) =>
+            {
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::ListCons { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::If => match core_expr {
-            Some(core_expr @ CoreExpr::If { .. }) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr @ CoreExpr::If { .. }) if core_expr_is_in_core_subset(core_expr) => {
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::If { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::FieldAccess => match core_expr {
             Some(core_expr @ CoreExpr::FieldAccess { .. })
-                if core_expr_is_lean_modeled(core_expr) =>
+                if core_expr_is_in_core_subset(core_expr) =>
             {
-                CoreProofCoverage::LeanCovered
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::FieldAccess { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
@@ -122,15 +124,19 @@ pub(crate) fn core_expr_proof_coverage(
         | SyntaxExprKind::RemoteFunRef
         | SyntaxExprKind::TemplateInstantiate => CoreProofCoverage::ProofModelRequired,
         SyntaxExprKind::UnaryOp => match core_expr {
-            Some(core_expr @ CoreExpr::UnaryOp { .. }) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr @ CoreExpr::UnaryOp { .. })
+                if core_expr_is_in_core_subset(core_expr) =>
+            {
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::UnaryOp { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
         },
         SyntaxExprKind::BinaryOp => match core_expr {
-            Some(core_expr @ CoreExpr::BinaryOp { .. }) if core_expr_is_lean_modeled(core_expr) => {
-                CoreProofCoverage::LeanCovered
+            Some(core_expr @ CoreExpr::BinaryOp { .. })
+                if core_expr_is_in_core_subset(core_expr) =>
+            {
+                CoreProofCoverage::CoreSubset
             }
             Some(CoreExpr::BinaryOp { .. }) => CoreProofCoverage::ProofModelRequired,
             _ => CoreProofCoverage::ProofModelRequired,
@@ -149,10 +155,7 @@ pub(crate) fn core_expr_proof_coverage(
 ///   readiness policy.
 ///
 /// Transformation:
-/// - Keeps the production CoreIR payload visible while preventing accidental
-///   promotion to Lean-covered coverage before the roadmap decides whether
-///   value-ready remote dispatch is acceptable as runtime-boundary evidence or
-///   still requires a backend dispatch contract.
+/// - Remote dispatch requires a backend contract even for a typed payload.
 pub(crate) fn remote_call_proof_coverage_policy(core_expr: Option<&CoreExpr>) -> CoreProofCoverage {
     match core_expr {
         Some(CoreExpr::RemoteCall { .. }) | None => CoreProofCoverage::ProofModelRequired,
@@ -170,7 +173,7 @@ pub(crate) fn remote_call_proof_coverage_policy(core_expr: Option<&CoreExpr>) ->
 /// - `CoreProofCoverage::Partial` under the current constructor-chain policy.
 ///
 /// Transformation:
-/// - Keeps resolved constructor-chain identity evidence separate from Lean
+/// - Keeps resolved constructor-chain identity evidence separate from structural
 ///   coverage. A chain may have a resolved base constructor identity and still
 ///   remain partial until record construction and constructor-chain semantics
 ///   have a dedicated proof model.
@@ -183,41 +186,40 @@ pub(crate) fn constructor_chain_proof_coverage_policy(
     }
 }
 
-/// Checks whether a Core expression maps to the current Lean expression subset.
+/// Checks whether a Core expression maps to the current CoreV0 expression subset.
 ///
 /// Inputs:
 /// - `expr`: typed production Core expression.
 ///
 /// Output:
 /// - `true` when the expression and all nested executable children map to the
-///   current Lean `Expr` subset.
-/// - `false` when the expression has a typed Core payload but still needs Lean
-///   syntax, typing, or semantics.
+///   current CoreV0 `Expr` subset.
+/// - `false` when any part is outside this subset.
 ///
 /// Transformation:
 /// - Recursively inspects expression and pattern children without modifying the
 ///   production CoreExpr payload.
-pub(crate) fn core_expr_is_lean_modeled(expr: &CoreExpr) -> bool {
+pub(crate) fn core_expr_is_in_core_subset(expr: &CoreExpr) -> bool {
     match expr {
         CoreExpr::Int(_) | CoreExpr::Atom(_) | CoreExpr::Var(_) => true,
         CoreExpr::Tuple(items) | CoreExpr::List(items) => {
-            items.iter().all(core_expr_is_lean_modeled)
+            items.iter().all(core_expr_is_in_core_subset)
         }
-        CoreExpr::Call { args, .. } => args.iter().all(core_expr_is_lean_modeled),
+        CoreExpr::Call { args, .. } => args.iter().all(core_expr_is_in_core_subset),
         CoreExpr::FunctionCall { callee, args } => {
-            core_expr_is_lean_modeled(callee) && args.iter().all(core_expr_is_lean_modeled)
+            core_expr_is_in_core_subset(callee) && args.iter().all(core_expr_is_in_core_subset)
         }
         CoreExpr::Cast { .. } => false,
         CoreExpr::ConstructorCall {
             constructor_identity,
             args,
             ..
-        } => constructor_identity.is_some() && args.iter().all(core_expr_is_lean_modeled),
+        } => constructor_identity.is_some() && args.iter().all(core_expr_is_in_core_subset),
         CoreExpr::Case { scrutinee, clauses } => {
-            core_expr_is_lean_modeled(scrutinee) && core_case_clauses_are_lean_modeled(clauses)
+            core_expr_is_in_core_subset(scrutinee) && core_case_clauses_are_in_core_subset(clauses)
         }
         CoreExpr::Lam { params, body, .. } => {
-            params.iter().all(core_pattern_is_lean_modeled) && core_expr_is_lean_modeled(body)
+            params.iter().all(core_pattern_is_in_core_subset) && core_expr_is_in_core_subset(body)
         }
         CoreExpr::BinaryOp {
             operator,
@@ -227,19 +229,19 @@ pub(crate) fn core_expr_is_lean_modeled(expr: &CoreExpr) -> bool {
             matches!(
                 operator.as_str(),
                 "+" | "-" | "*" | "==" | "<" | "<=" | ">" | ">="
-            ) && core_expr_is_lean_modeled(left)
-                && core_expr_is_lean_modeled(right)
+            ) && core_expr_is_in_core_subset(left)
+                && core_expr_is_in_core_subset(right)
         }
         CoreExpr::UnaryOp { operator, operand } => {
-            operator == "-" && core_expr_is_lean_modeled(operand)
+            operator == "-" && core_expr_is_in_core_subset(operand)
         }
         CoreExpr::ListCons { head, tail } => {
-            core_expr_is_lean_modeled(head) && core_expr_is_lean_modeled(tail)
+            core_expr_is_in_core_subset(head) && core_expr_is_in_core_subset(tail)
         }
-        CoreExpr::If { clauses } => core_if_clauses_are_lean_modeled(clauses),
-        CoreExpr::FieldAccess { base, .. } => core_expr_is_lean_modeled(base),
+        CoreExpr::If { clauses } => core_if_clauses_are_in_core_subset(clauses),
+        CoreExpr::FieldAccess { base, .. } => core_expr_is_in_core_subset(base),
         CoreExpr::Binary(_) => true,
-        CoreExpr::RemoteCall { .. } => remote_call_is_promoted_to_lean_covered(),
+        CoreExpr::RemoteCall { .. } => remote_call_is_promoted_to_core_subset(),
         CoreExpr::Float(_)
         | CoreExpr::Array(_)
         | CoreExpr::Index { .. }
@@ -259,62 +261,50 @@ pub(crate) fn core_expr_is_lean_modeled(expr: &CoreExpr) -> bool {
     }
 }
 
-/// Reports whether remote calls are currently promoted to Lean-covered status.
-///
-/// Inputs:
-/// - None; this is a compiler policy switch, not a per-expression decision yet.
-///
-/// Output:
-/// - `false` until the formal roadmap promotes the selected remote-dispatch
-///   subset and updates phase-contract goldens, proof-baseline tables, and target
-///   dispatch contracts together.
-///
-/// Transformation:
-/// - Encodes the current remote-dispatch readiness policy as an explicit helper
-///   so future promotion changes happen in one named place.
-pub(crate) fn remote_call_is_promoted_to_lean_covered() -> bool {
+/// Remote dispatch falls outside the portable structural subset.
+pub(crate) fn remote_call_is_promoted_to_core_subset() -> bool {
     false
 }
 
-/// Checks whether Core if clauses map to the current Lean if subset.
+/// Checks whether Core if clauses map to the current CoreV0 conditional subset.
 ///
 /// Inputs:
 /// - `clauses`: typed Core if clauses lowered from syntax output.
 ///
 /// Output:
 /// - `true` only for the selected one-clause subset whose condition and body
-///   are both Lean-modeled.
+///   are both within the core subset.
 /// - `false` for empty, multi-clause, or nested unmodeled if payloads.
 ///
 /// Transformation:
 /// - Inspects clause shape and recursively checks condition/body CoreExpr
 ///   payloads without modifying production CoreIR.
-fn core_if_clauses_are_lean_modeled(clauses: &[CoreIfClause]) -> bool {
+fn core_if_clauses_are_in_core_subset(clauses: &[CoreIfClause]) -> bool {
     matches!(
         clauses,
         [CoreIfClause { condition, body }]
-            if core_expr_is_lean_modeled(condition) && core_expr_is_lean_modeled(body)
+            if core_expr_is_in_core_subset(condition) && core_expr_is_in_core_subset(body)
     )
 }
 
-/// Checks whether Core case clauses use only Lean-modeled pattern forms.
+/// Checks whether Core case clauses use only CoreV0 patterns.
 ///
 /// Inputs:
 /// - `clauses`: typed Core case clauses lowered from syntax output.
 ///
 /// Output:
 /// - `true` when every clause is unguarded and every branch pattern maps to
-///   the current Lean `Pattern` subset.
-/// - `false` when a guard or unmodeled pattern form requires new Lean syntax,
+///   the current CoreV0 `Pattern` subset.
+/// - `false` when a guard or unmodeled pattern form requires a new structural rule,
 ///   typing, or match semantics.
 ///
 /// Transformation:
 /// - Traverses clause guards, patterns, and branch bodies without modifying the
 ///   production CoreExpr payload.
-fn core_case_clauses_are_lean_modeled(clauses: &[CoreCaseClause]) -> bool {
+fn core_case_clauses_are_in_core_subset(clauses: &[CoreCaseClause]) -> bool {
     clauses.iter().all(|clause| {
         clause.guard.is_none()
-            && core_pattern_is_lean_modeled(&clause.pattern)
-            && core_expr_is_lean_modeled(&clause.body)
+            && core_pattern_is_in_core_subset(&clause.pattern)
+            && core_expr_is_in_core_subset(&clause.body)
     })
 }

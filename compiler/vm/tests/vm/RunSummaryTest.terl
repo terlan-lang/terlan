@@ -1,0 +1,37 @@
+import std.collections.Set.
+import std.core.Option.{None, Some}.
+import std.vm.Bytes.
+import vm.runtime.RunSummary.
+
+module vm.RunSummaryTest.
+
+@test
+pub isolated_results_merge_coverage_without_double_counting(): Bool ->
+    let success = RunSummary(executed = 1, completed_steps = 17, sampled_reads = 2, dropped_samples = 3, entered = Set({1, 2}, {2, 3}));
+    let trapped = RunSummary(executed = 1, failed = 1, trapped_steps = 1000000, allocated_bytes = 112, sampled_reads = 1,
+        entered = Set({2, 3}, {3, 5}));
+    when {
+        Some(one) <- RunSummary().include_entry(success.encode_entry());
+        Some(both) <- one.include_entry(trapped.encode_entry())
+    } else {
+        _ -> false
+    };
+    one == success and both.executed == 2 and both.failed == 1 and both.completed_steps == 17
+        and both.trapped_steps == 1000000 and both.allocated_bytes == 112 and both.entered.size() == 3
+        and both.sampled_reads == 3 and both.dropped_samples == 3.
+
+@test
+pub an_invalid_reply_cannot_report_success_or_add_coverage(): Bool ->
+    let total = RunSummary();
+    let data = RunSummary(executed = 1, completed_steps = 7, entered = Set({1, 2})).encode_entry();
+    total.include_entry(Bytes.from_list([])) == None
+        and total.include_entry(data.concat(Bytes.from_list([0]))) == None
+        and total.include_entry(RunSummary(executed = 1, trapped_steps = 7).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, completed_steps = 1000001).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, completed_steps = 3, allocated_bytes = 16777217).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 2, completed_steps = 7).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, failed = 1, trapped_steps = 1, unmetered = 1).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, completed_steps = 7, sampled_reads = -1).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, completed_steps = 7, sampled_reads = 1025).encode_entry()) == None
+        and total.include_entry(RunSummary(executed = 1, completed_steps = 7, dropped_samples = -1).encode_entry()) == None
+        and total.entered.is_empty().

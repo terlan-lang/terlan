@@ -1,0 +1,12 @@
+import frontend.linking.Declarations.{Slot}.
+import frontend.typing.CallTargets.{Target}.
+
+/**
+ * A missing layout slot and the private function that computes its value.
+ */
+module frontend.typing.FieldDefault.
+
+pub struct FieldDefault {
+    slot: Slot,
+    target: Target,
+}.

@@ -1,0 +1,74 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Execution.
+import vm.runtime.Launch.
+import vm.runtime.PreparationWorker.
+import vm.runtime.Prepared.
+import vm.runtime.StageCost.
+import vm.runtime.Trap.{Trap, invalid, unmetered}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * A setup belongs to one program and one ordered dependency snapshot.
+ * Keep the receipts of completed groups even when a later group fails.
+ * Setup never counts as a passed assertion or supplies its permissions.
+ */
+module vm.runtime.TestSetup.
+
+pub struct Group {
+    first: Int,
+    stages: List[StageCost],
+    worker_bytes: Int,
+    host_remaining: Int,
+}.
+
+pub struct TestSetup {
+    groups: List[Group],
+    result: Result[Prepared, Trap],
+}.
+
+/**
+ * Isolate only when the supervisor can copy the snapshot without
+ * altering observable identity. Never retry a failed or oversized reply.
+ */
+advance(entry: Prepared, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, limit: Int): Result[{Prepared, Bool, List[StageCost], Int}, Trap] ->
+    if {
+        isolate and entry.inspected < limit ->
+            when { Some(group) <- entry.checkpoint_group(ordinal, launch, steps, limit) } else {
+                _ ->
+                    let {_, callback} = entry.binding();
+                    Err(unmetered(callback.address, TrapCode.WORKER))
+            };
+            Ok(group);
+        _ -> when { Ok({next, ready}) <- entry.checkpoint(launch, ordinal) } else { Err(issue) -> Err(issue) };
+            let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
+            Ok({next, ready, [cost], 0})
+    }.
+
+prepare(entry: Prepared, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, limit: Int, groups: List[Group]): TestSetup ->
+    when { true <- ordinal <= 128 } else {
+        _ ->
+            let {_, callback} = entry.binding();
+            TestSetup(groups, Err(invalid(callback.address)))
+    };
+    when {
+        Ok({next, ready, costs, bytes}) <- advance(entry, launch, ordinal, isolate, steps, limit)
+    } else { Err(issue) -> TestSetup(groups, Err(issue)) };
+    let _saved = groups.push(Group(ordinal, costs, bytes, Execution.remaining_fuel()));
+    if {
+        ready -> TestSetup(groups, Ok(next));
+        _ -> prepare(next, launch {arguments: []}, ordinal + costs.length(), isolate, steps, limit, groups)
+    }.
+
+/**
+ * Explicit setup accepts initial arguments, profiling and coverage only.
+ * Batching thresholds never affect the fuel, depth or memory of a launch.
+ */
+pub start(entry: Prepared, launch: Launch, steps: Int, capture_limit: Int): TestSetup ->
+    let {functions, callback} = entry.binding();
+    when { true <- steps > 0 and capture_limit > 0 and launch.grants.is_empty() } else {
+        _ -> TestSetup([], Err(invalid(callback.address)))
+    };
+    let isolate = Execution.supports_isolation() and PreparationWorker.accepts(functions, callback.address);
+    prepare(entry, launch, 1, isolate, steps, capture_limit, []).

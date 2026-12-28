@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContentWidth.
 
-pub type ContentWidth = Atom["content-width"].
+pub const ContentWidth = "content-width".

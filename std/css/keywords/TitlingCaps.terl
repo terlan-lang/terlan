@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TitlingCaps.
 
-pub type TitlingCaps = Atom["titling-caps"].
+pub const TitlingCaps = "titling-caps".

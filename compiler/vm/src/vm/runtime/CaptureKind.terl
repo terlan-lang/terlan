@@ -1,0 +1,30 @@
+import vm.image.Codebook.
+
+/**
+ * Only data may cross a preparation worker boundary. Code and handles
+ * have no representation here.
+ */
+module vm.runtime.CaptureKind.
+
+pub type CaptureKind: Int =
+    INTEGER = 0       // Signed integer.
+    | FALSE = 1       // False Boolean.
+    | TRUE = 2        // True Boolean.
+    | TEXT = 3        // UTF-8 string.
+    | ATOM = 4        // Name from the loaded program.
+    | FLOAT = 5       // Exact binary64 bits.
+    | BYTES = 6       // Octet string.
+    | BITS = 7        // Bit string with explicit width.
+    | RECORD = 8      // Nominal record fields.
+    | VARIANT = 9     // Tagged union payload.
+    | STRUCTURE = 10  // Anonymous record fields.
+    | TUPLE = 11      // Positional tuple fields.
+    | LIST = 12       // Ordered list.
+    | MAP = 13        // Entries in iteration order.
+    | SET = 14.       // Members in iteration order.
+
+pub vocabulary(): Codebook[CaptureKind] ->
+    Codebook[CaptureKind]([CaptureKind.INTEGER, CaptureKind.FALSE, CaptureKind.TRUE,
+        CaptureKind.TEXT, CaptureKind.ATOM, CaptureKind.FLOAT, CaptureKind.BYTES, CaptureKind.BITS,
+        CaptureKind.RECORD, CaptureKind.VARIANT, CaptureKind.STRUCTURE, CaptureKind.TUPLE,
+        CaptureKind.LIST, CaptureKind.MAP, CaptureKind.SET]).

@@ -1,31 +1,17 @@
-import std.core.{Error, Result}.
+import std.core.Error.
+import std.core.Result.{Err, Ok, Result}.
 
 /**
- * Core typed asynchronous work contract.
- *
- * `std.core.Task` represents work that will eventually produce a value or a
- * typed recoverable error. It is the portable source-level async surface for
- * Terlan; target profiles decide whether the contract lowers to VM processes,
- * JavaScript promises, native worker commands, or an unsupported-target
- * diagnostic.
- *
- * Native AOT currently supports only `done` and `result` for already-successful
- * tasks. Values remain on the owning actor's managed heap and observing them
- * does not start work. Failed, deferred, spawned, mapped, chained, and recovered
- * tasks are not supported by the VM target and are rejected before emission.
+ * A task shares one typed outcome across all observers. The first
+ * observation starts deferred work. Spawning schedules work immediately.
+ * The scheduler owns the continuation until completion or cancellation.
  */
 module std.core.Task.
 
 /**
- * Task represents asynchronous work that produces `T`.
- *
- * Input: type parameter `T`.
- * Output: an opaque task handle whose runtime representation is target-owned.
- * Transformation: hides VM, JavaScript, or native worker mechanics
- * behind a typed value that can be composed without source-level `async`,
- * `await`, `go`, send, or receive syntax.
+ * The outcome is visible only to this module.
  */
-pub opaque type Task[T].
+pub opaque type Task[T] = Result[T, Error].
 
 /**
  * Creates an already-successful task.
@@ -35,8 +21,8 @@ pub opaque type Task[T].
  * Transformation: wraps an immediate value in the selected target's completed
  * task representation without starting runtime work.
  */
-@compiler.intrinsic
-pub done[T](value: T): Task[T].
+pub done[T](value: T): Task[T] ->
+    Task(Ok(value)).
 
 /**
  * Creates an already-failed task.
@@ -46,8 +32,8 @@ pub done[T](value: T): Task[T].
  * Transformation: wraps a typed recoverable error in the selected target's
  * failed task representation without throwing a target exception.
  */
-@compiler.intrinsic
-pub failed[T](error: Error): Task[T].
+pub failed[T](error: Error): Task[T] ->
+    Task(Err(error)).
 
 /**
  * Creates a lazy task from work that has not started.
@@ -57,8 +43,11 @@ pub failed[T](error: Error): Task[T].
  * Transformation: preserves the distinction between a lazy task and an
  * already-running task so target profiles can enforce their scheduling model.
  */
+pub deferred[T](work: () -> T): Task[T] ->
+    defer[T](() -> Ok(work())).
+
 @compiler.intrinsic
-pub deferred[T](work: () -> T): Task[T].
+defer[T](work: () -> Result[T, Error]): Task[T].
 
 /**
  * Starts runtime work immediately.
@@ -69,8 +58,11 @@ pub deferred[T](work: () -> T): Task[T].
  * intentionally a named effectful function, not constructor syntax, so source
  * code makes the start boundary explicit.
  */
+pub spawn[T](work: () -> T): Task[T] ->
+    schedule[T](() -> Ok(work())).
+
 @compiler.intrinsic
-pub spawn[T](work: () -> T): Task[T].
+schedule[T](work: () -> Result[T, Error]): Task[T].
 
 /**
  * Maps a successful task value.
@@ -80,8 +72,8 @@ pub spawn[T](work: () -> T): Task[T].
  * Transformation: composes the mapper with the task's success channel while
  * preserving the original error channel.
  */
-@compiler.intrinsic
-pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U].
+pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U] ->
+    Task(task.result().map(mapper)).
 
 /**
  * Chains a task into another task-producing computation.
@@ -91,8 +83,11 @@ pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U].
  * Transformation: provides monadic bind for task sequencing without forcing
  * nested callback chains into the user-facing source.
  */
-@compiler.intrinsic
-pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U].
+pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U] ->
+    case task.result() {
+        Ok(value) -> next(value);
+        Err(reason) -> failed[U](reason)
+    }.
 
 /**
  * Recovers a failed task into a success value.
@@ -103,8 +98,11 @@ pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U].
  * Transformation: maps the error channel into the success channel without
  * exposing target-specific exceptions.
  */
-@compiler.intrinsic
-pub (task: Task[T]) recover(handler: (Error) -> T): Task[T].
+pub (task: Task[T]) recover(handler: (Error) -> T): Task[T] ->
+    case task.result() {
+        Ok(_) -> task;
+        Err(reason) -> done(handler(reason))
+    }.
 
 /**
  * Joins a task into a typed result.
@@ -115,5 +113,8 @@ pub (task: Task[T]) recover(handler: (Error) -> T): Task[T].
  * returns a typed success-or-error value. Unsupported targets reject this
  * operation before backend emission.
  */
+pub (task: Task[T]) result(): Result[T, Error] ->
+    observe[T](task).
+
 @compiler.intrinsic
-pub (task: Task[T]) result(): Result[T, Error].
+observe[T](task: Task[T]): Result[T, Error].

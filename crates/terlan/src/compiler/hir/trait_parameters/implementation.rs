@@ -183,7 +183,6 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
                     for_type,
                     generic_params,
                     is_public: true,
-                    is_negative: false,
                     ..
                 } => {
                     resolve_header(
@@ -315,22 +314,17 @@ pub(super) fn normalize_declarations(
         if let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
             for_type,
-            is_negative,
             generic_params,
             ..
         } = &mut decl.payload
         {
-            if *is_negative {
-                owners.qualify_head(&mut trait_ref.text);
-            } else {
-                resolve_header(
-                    trait_ref,
-                    &for_type.text,
-                    Header::For(generic_params),
-                    &owners,
-                    diagnostics.as_deref_mut(),
-                );
-            }
+            resolve_header(
+                trait_ref,
+                &for_type.text,
+                Header::For(generic_params),
+                &owners,
+                diagnostics.as_deref_mut(),
+            );
         }
     }
 }
@@ -361,9 +355,6 @@ pub(super) fn normalize_interfaces(interfaces: &mut HashMap<String, ModuleInterf
             normalize_bounds(&mut method.generic_bounds, &visible, None);
         }
         for conformance in &mut interface.trait_conformances {
-            if conformance.is_negative {
-                continue;
-            }
             complete(
                 &mut conformance.trait_ref,
                 &conformance.for_type,

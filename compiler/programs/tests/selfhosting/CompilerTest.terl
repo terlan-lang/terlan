@@ -1,0 +1,102 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
+
+/**
+ * Run the compiler as a Terlan program. Every input below goes through
+ * the compiler it just lowered, including the evaluator and test runner.
+ */
+module selfhosting.CompilerTest.
+
+compile(text: String, mode: Mode): Result[Program, Failure] ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Ok(package) <- assemble([source])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, mode).
+
+@test
+pub compile_and_run(): Bool ->
+    when {
+        Ok(program) <- compile("pub main(): Int -> 2 + 3.", Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 16, 512)
+    } else {
+        _ -> false
+    };
+    done.value == IntValue(5).
+
+@test
+pub compile_and_test(): Bool ->
+    let tests = "@test pub yes(): Bool -> true. @test pub no(): Bool -> false.";
+    when {
+        Ok(program) <- compile(tests, Mode.TEST);
+        [a, b] <- program.entries;
+        Ok(first) <- program.execute(a.address, 128, 16, 512);
+        Ok(second) <- program.execute(b.address, 128, 16, 512)
+    } else {
+        _ -> false
+    };
+    first.value == BoolValue(true) and second.value == BoolValue(false).
+
+@test
+pub reject_mistyped_body(): Bool ->
+    case compile("pub main(): Int -> false.", Mode.RUN) {
+        Err(problem) -> problem.issue.code == DiagnosticCode.LOWER_TYPE;
+        Ok(_) -> false
+    }.
+
+@test
+pub compile_a_renamed_receiver_and_a_snapshot_update(): Bool ->
+    let record = "struct Point[T] {x: T, y: T}. ";
+    let method = "(p: Point[Element]) first(): Element -> p.x. ";
+    let main = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let x = p.y; let y = p.x; let next = p {x, y}; ";
+    let check = "p.first() == 1 and next.first() == 2 and next.y == 1.";
+    when {
+        Ok(program) <- compile(record + method + main + check, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 48, 512)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).
+
+@test
+pub compile_and_forward_a_captured_callback(): Bool ->
+    let helper = "apply[T](value: T, f: (T) -> Bool): Bool -> f(value). ";
+    let run = "pub main(): Bool -> let ok = true; apply(true, (x) -> apply(false, (y) -> ok and x and not y)).";
+    when {
+        Ok(program) <- compile(helper + run, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 24, 512);
+        Err(bad) <- compile(helper + "pub main(): Bool -> apply(1, (n) -> n).", Mode.RUN)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and bad.issue.code == DiagnosticCode.LOWER_TYPE.
+
+@test
+pub signed_literals_and_patterns_check_the_same_integer_boundary(): Bool ->
+    let body = "pub main():Bool -> case -0x8000000000000000 { -9223372036854775808 -> true; _ -> false }.";
+    when {
+        Ok(program) <- compile(body, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 16, 512);
+        Err(below) <- compile("pub main(): Int -> -9223372036854775809.", Mode.RUN);
+        Err(above) <- compile("pub main(): Int -> 9223372036854775808.", Mode.RUN);
+        Err(pattern) <- compile("pub main(): Bool -> case 2 { -0x8000000000000001 -> true; _ -> false }.", Mode.RUN);
+        Err(other) <- compile("pub main(): Bool -> case true { -true -> false; _ -> true }.", Mode.RUN)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and below.issue.code == DiagnosticCode.LOWER_INTEGER
+        and above.issue.code == DiagnosticCode.LOWER_INTEGER
+        and pattern.issue.code == DiagnosticCode.LOWER_PATTERN and other.issue.code == DiagnosticCode.PATTERN_EXPECTED.

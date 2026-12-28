@@ -1,0 +1,94 @@
+import frontend.driver.Compiler.
+import frontend.formatting.Imports.
+import frontend.linking.Modules.{read}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Ok}.
+
+module frontend.formatting.ImportsTest.
+
+formats(before: String, expected: String): Bool ->
+    when {
+        Ok(source) <- read("demo/Example.terl", before, defaults());
+        text <- Imports.format(source);
+        true <- text == expected;
+        Ok(again) <- read("demo/Example.terl", text, defaults())
+    } else {
+        _ -> false
+    };
+    Imports.format(again) == text.
+
+@test
+pub trait_and_implementation_share_one_import(): Bool ->
+    let body = "module demo.Example.\npub trait Walk[C, T] { (xs: C) next(): ";
+    let tail = "[T] { (xs: List[T]) next(): ";
+    let end = "[T] -> xs.iterator(). }.";
+    formats("import std.collections.{List, Iterator}.\nimport std.collections.List.\n"
+        + body + "std.collections.Iterator[T]. }.\npub impl Walk[T] for std.collections.List"
+        + tail + "std.collections.Iterator" + end,
+        "import std.collections.{Iterator, List}.\n"
+        + body + "Iterator[T]. }.\npub impl Walk[T] for List" + tail + "Iterator" + end).
+
+@test
+pub repeated_types_are_hoisted_below_the_license(): Bool ->
+    let license = "// π\r\n";
+    let header = "/**\r\n * Example\r\n */\r\nmodule demo.Example.\r\n";
+    formats(license + header + "pub copy(xs: lib.Item): lib.Item -> xs.",
+        license + "import lib.Item.\r\n\r\n" + header + "pub copy(xs: Item): Item -> xs.") and
+    formats("module demo.Example. pub type Pair(left: lib.Data.Item, right: lib.Data.Item).",
+        "import lib.Data.{Item}.\n\nmodule demo.Example. pub type Pair(left: Item, right: Item).").
+
+@test
+pub module_and_member_aliases_are_reused(): Bool ->
+    let head = "import lib.Data.{Item as Part}.\nimport lib.Other as Next.\nmodule demo.Example.\n";
+    formats(head + "pub type Pair(left: lib.Data.Item, right: lib.Other).",
+        head + "pub type Pair(left: Part, right: Next).").
+
+@test
+pub ambiguous_or_shadowed_names_stay_qualified(): Bool ->
+    let local = "import std.core.Option.{None, Some}.\nmodule demo.Example.\npub type None = std.core.Option.None.";
+    let mixed = "module demo.Example. pub type Pair(a: lib.Item, b: alt.Item, c: lib.Item).";
+    let param = "import lib.Item.\nmodule demo.Example. pub type Pair[Item](a: Item, b: lib.Item).";
+    let alias = "import lib.Data.{Item as Local}.\nmodule demo.Example. pub type Local. pub type Pair(a: lib.Data.Item).";
+    formats(local, local) and formats(mixed, mixed) and formats(param, param) and formats(alias, alias).
+
+@test
+pub protected_regions_and_single_uses_are_preserved(): Bool ->
+    let body = "module demo.Example.\npub type Pair(a: lib.Item, b: lib.Item).";
+    let wildcard = "import lib.{*}.\n" + body;
+    let comments = "import lib.Item.\n// keep\nimport lib.More.\n" + body;
+    let literal = "module demo.Example.\n// lib.Item\npub label(x: lib.Item): String -> \"lib.Item\".";
+    formats(wildcard, wildcard) and formats(comments, comments) and formats(literal, literal) and
+        formats("import lib.Item.\n" + literal,
+            "import lib.Item.\nmodule demo.Example.\n// lib.Item\npub label(x: Item): String -> \"lib.Item\".").
+
+@test
+pub top_level_imports_remain_separate(): Bool ->
+    formats("import Zoo.\nimport Alpha.\nmodule demo.Example.",
+        "import Alpha.\nimport Zoo.\nmodule demo.Example.").
+
+@test
+pub check_the_standard_trait_through_the_driver(): Bool ->
+    Compiler.execute(["--fmt-check", "../../std/collections/Iterable.terl"]) == Ok(Unit).
+
+@test
+pub move_a_module_first_header_without_losing_module_docs(): Bool ->
+    let doc = "/** Module. */\nmodule demo.Example.";
+    formats("// License\n" + doc + "\n\nimport lib.Item.\n\npub type Pair(a: lib.Item.Item).",
+        "// License\nimport lib.Item.\n\n" + doc + "\n\npub type Pair(a: Item).").
+
+@test
+pub distinguish_module_calls_from_local_receivers(): Bool ->
+    let head = "import lib.Item.\nmodule demo.Example.\n";
+    let local = head + "pub count(lib: Box): Int -> lib.Item.size().";
+    formats(head + "pub count(): Int -> lib.Item.size().", head + "pub count(): Int -> Item.size().")
+        and formats(local, local).
+
+@test
+pub leave_generated_files_untouched(): Bool ->
+    let text = "import lib.Item.\n/** @do-not-edit true */\nmodule demo.Example. pub type Pair(a: lib.Item).";
+    formats(text, text).
+
+@test
+pub extend_an_existing_selection_for_a_same_named_type(): Bool ->
+    formats("import lib.Item.{read}.\nmodule demo.Example. pub type Pair(value: lib.Item.Item).",
+        "import lib.Item.{Item, read}.\nmodule demo.Example. pub type Pair(value: Item).").

@@ -1,0 +1,36 @@
+import std.core.Option.{None, Some}.
+import vm.numeric.Binary64.
+
+module vm.Binary64Test.
+
+exact(word: Int, expected: Float): Bool ->
+    when { Some(value) <- Binary64.from_bits(word) } else { _ -> false };
+    value == expected and Binary64.bits(value) == Some(word) and Binary64.bits(expected) == Some(word).
+
+@test
+pub signs_survive_zero_and_subnormal_conversion(): Bool ->
+    let sign = 1 << 63;
+    exact(0, 0.0) and exact(sign, -0.0)
+        and exact(1, 5e-324) and exact(sign | 1, -5e-324)
+        and exact(0x000FFFFFFFFFFFFF, 2.225073858507201e-308)
+        and exact(0x0010000000000000, 2.2250738585072014e-308).
+
+@test
+pub normal_values_keep_the_low_bit_and_exponent(): Bool ->
+    exact(0x3FB999999999999A, 0.1)
+        and exact(0x3FF0000000000001, 1.0000000000000002)
+        and exact((1 << 63) | 0x3FF4000000000000, -1.25)
+        and exact(0x7FEFFFFFFFFFFFFF, 1.7976931348623157e308)
+        and exact((1 << 63) | 0x7FEFFFFFFFFFFFFF, -1.7976931348623157e308).
+
+@test
+pub no_infinity_or_nan_becomes_a_value(): Bool ->
+    let infinity = 0x7FF0000000000000;
+    let sign = 1 << 63;
+    Binary64.from_bits(infinity) == None and Binary64.from_bits(sign | infinity) == None
+        and Binary64.from_bits(infinity | 1) == None and Binary64.from_bits(sign | infinity | 1) == None
+        and Binary64.from_bits(0x7FF8000000000000) == None and Binary64.from_bits(-1) == None.
+
+pub main(): Bool ->
+    signs_survive_zero_and_subnormal_conversion() and normal_values_keep_the_low_bit_and_exponent()
+        and no_infinity_or_nan_becomes_a_value().

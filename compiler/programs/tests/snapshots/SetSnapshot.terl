@@ -1,0 +1,19 @@
+import std.collections.Set.
+
+module snapshots.SetSnapshot.
+
+pub main(): Bool ->
+    let seen = Set[{String, Int}]({"λ", 1}, {"λ", 1}, {"λ", 2});
+    let saved = seen;
+    let _duplicate = seen.add({"λ", 1});
+    let _insert = seen.add({"x", 3});
+    let _absent = seen.remove({"x", 9});
+    let _remove = seen.remove({"λ", 1});
+    let after = seen;
+    let _clear = seen.clear();
+    saved.size() == 2 and saved.contains({"λ", 1}) and not saved.contains({"x", 3})
+        and after.size() == 2 and after.contains({"x", 3}) and after.contains({"λ", 2})
+        and not after.contains({"λ", 1}) and seen.is_empty().
+
+@test
+pub membership_before_and_after_removal(): Bool -> main().

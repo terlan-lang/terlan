@@ -968,22 +968,6 @@ run_workspace_suite() {
   fi
 }
 
-run_proof_checks() {
-  ensure_quality_tools
-  # A reused workspace receipt skips run_workspace_suite(), but proof runtime
-  # oracles still require the same immutable compiler/VM/worker snapshot.
-  ensure_test_program_snapshots
-  TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh
-}
-
-proof_evidence_ready=false
-run_proof_evidence() {
-  if [[ "$proof_evidence_ready" == true ]]; then return 0; fi
-  ensure_quality_tools
-  TERLC="$terlc" bash scripts/git_hooks/proof_evidence.sh || return $?
-  proof_evidence_ready=true
-}
-
 run_release_contract_lane() {
   ensure_quality_tools
   make --no-print-directory vm-release-install-validation-check \
@@ -1202,7 +1186,7 @@ if lane_has summaries; then
 fi
 # Static shell and Clippy diagnostics are cheap candidate contracts. Run them
 # before broad Rust suites so deterministic source failures cannot invalidate
-# an expensive test result. Proof validation still follows its runtime owner.
+# an expensive test result.
 if lane_has shell; then
   echo 'pre-commit: early shell syntax'
   while IFS= read -r path; do
@@ -1243,13 +1227,6 @@ if preflight_has workflow-contract; then
     scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/MulticoreContract.terl \
     scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
     >> "$prechecked_terlan"
-fi
-
-# Reject static proof-policy drift before broad Rust execution. The later proof
-# lane shares this successful preflight within this immutable validation run.
-if lane_has proofs; then
-  echo 'pre-commit: early proof evidence'
-  run_proof_evidence
 fi
 
 # A changed test fixture must fail before its broad owning lane. The shared
@@ -1297,14 +1274,6 @@ if [[ "$workspace_lane_selected" == true ]] && lane_has native-bindings; then
   echo 'pre-commit: canonical Rust suite owns native binding contracts'
   remaining_plan="${plan%.plan}.without-native-bindings.plan"
   grep -Fvx 'native-bindings' "$plan" > "$remaining_plan" || true
-  mv "$remaining_plan" "$plan"
-fi
-if [[ "$workspace_lane_selected" == true ]] && lane_has proofs; then
-  echo 'pre-commit: proof checks follow canonical Rust suite'
-  run_proof_evidence
-  run_proof_checks
-  remaining_plan="${plan%.plan}.without-proofs.plan"
-  grep -Fvx 'proofs' "$plan" > "$remaining_plan" || true
   mv "$remaining_plan" "$plan"
 fi
 
@@ -1389,20 +1358,6 @@ while IFS= read -r lane; do
     native-bindings)
       # Already checked once before release-profile consumers.
       ;;
-    proofs)
-      if [[ "$workspace_lane_selected" == false ]]; then
-        echo 'pre-commit: canonical Rust suite required by proof runtime oracles'
-        if run_workspace_suite; then
-          workspace_lane_selected=true
-        else
-          lane_status=$?
-          echo 'pre-commit: stopping after canonical Rust suite failure' >&2
-          exit "$lane_status"
-        fi
-      fi
-      run_proof_evidence
-      run_proof_checks
-      ;;
     bootstrap)
       if [[ $(uname -s) == Linux ]]; then
         cargo test --profile dev --locked -p terlan-build-cache --test integration support_bootstrap_make::
@@ -1413,10 +1368,10 @@ while IFS= read -r lane; do
       fi
       ;;
     rust-reports)
-      # Executed before expensive proof and workspace gates.
+      # Executed before the workspace suite.
       ;;
     summaries)
-      # Executed before expensive proof and workspace gates.
+      # Executed before the workspace suite.
       ;;
     shell)
       while IFS= read -r path; do
@@ -1431,7 +1386,7 @@ while IFS= read -r lane; do
       (cd tree-sitter-terlan && npm ci && npm run check && npm run check:cli)
       ;;
     terlan)
-      # Executed before expensive proof and workspace gates.
+      # Executed before the workspace suite.
       ;;
     workflow)
       scripts/actionlint.sh -color=false .github/workflows/*.yml

@@ -1,0 +1,104 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.LibraryIndex.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Platform.
+import frontend.linking.SourceSession.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.linking.LibraryIndexTest.
+
+@test
+pub repeated_imports_share_module_and_group_lookups(): Bool ->
+    let text = "import std.core.{Bool, Int}. import std.core.Bool. module app.Main.";
+    let empty = LibraryIndex();
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok({first, original}) <- Platform.dependencies(source, "../../std", empty, false);
+        Ok({again, replay}) <- Platform.dependencies(source, "../../std", first, false);
+        Ok(bad) <- read("app/Main.terl", "import std.core.{Bool, MissingTestModule}. module app.Main.", defaults());
+        Err(issue) <- Platform.dependencies(bad, "../../std", again, false)
+    } else {
+        _ -> false
+    };
+    issue.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and empty.probes() == 0
+        and first.probes() == 3 and again.probes() == first.probes()
+        and original == replay and not replay.paths.is_empty().
+
+@test
+pub wildcard_uses_the_same_directory_snapshot_on_replay(): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "import std.time.{*}. module app.Main.", defaults());
+        Ok({first, original}) <- Platform.dependencies(source, "../../std", LibraryIndex(), false);
+        Ok({again, replay}) <- Platform.dependencies(source, "../../std", first, false)
+    } else {
+        _ -> false
+    };
+    first.probes() == 2 and again.probes() == 2 and original == replay and not replay.paths.is_empty().
+
+@test
+pub closure_reuse_tracks_reachable_libraries_and_failed_edits(): Bool ->
+    let start = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let body = "module app.Main. pub main(): Marker -> Marker().";
+    let original = "import std.sample.Marker. " + body;
+    let edit = "import std.sample.{Marker}. " + body;
+    when {
+        Ok({first, one}) <- start.link(path, original);
+        Err(bad) <- first.link(path, "import std.sample.Missing. " + body);
+        Ok({next, two}) <- first.link(path, edit);
+        Ok({dropped, three}) <- next.link(path, "module app.Main.");
+        Ok({back, four}) <- dropped.link(path, original);
+        Ok({same, _}) <- back.link(path, original)
+    } else {
+        _ -> false
+    };
+    one.sources.length() == 2 and not first.closure_reused and first.files_read == 1
+        and bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED
+        and next.closure_reused and next.files_read == 0 and next.probes == 1 and two.sources.length() == 2
+        and not dropped.closure_reused and three.sources.length() == 1
+        and not back.closure_reused and back.files_read == 0 and four.sources.length() == 2
+        and same.closure_reused and same.probes == 0 and same.scans == 0.
+
+@test
+pub body_edits_share_library_bindings_and_recheck_module_identity(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let header = "import std.sample.Marker. module app.Main. pub main(): Marker -> ";
+    let original = header + "Marker().";
+    let edit = header + "let value = Marker(); value.";
+    let collision = "import std.sample.Marker. module std.sample.Marker.";
+    when {
+        Ok({first, before}) <- session.link(path, original);
+        Ok({next, after}) <- first.link(path, edit);
+        Ok({_, fresh}) <- session.link(path, edit);
+        Err(bad) <- next.link(path, collision);
+        Err(reference) <- session.link(path, collision);
+        Ok({_, back}) <- next.link(path, original)
+    } else {
+        _ -> false
+    };
+    next.files_read == 0 and next.probes == 0 and after.linked_modules == 1 and fresh.linked_modules == 2
+        and after.scopes == fresh.scopes and after.outgoing == fresh.outgoing and after.calls == fresh.calls
+        and bad == reference and bad.issue.code == DiagnosticCode.MODULE_CONFLICT
+        and back.linked_modules == 1 and back.calls == before.calls and back.scopes == before.scopes.
+
+@test
+pub independent_interfaces_do_not_retain_old_import_names(): Bool ->
+    let initial = SourceSession("../programs/inputs/platform", defaults());
+    let first = "import std.sample.Marker. module app.One. pub main(): Marker -> Marker().";
+    let second = "import std.sample.Marker as Badge. module app.Two. pub main(): Badge -> Badge().";
+    let bad = "import std.sample.Marker.{Missing}. module app.Three.";
+    when {
+        Ok({one, original}) <- initial.link("app/One.terl", first);
+        Ok({two, aliased}) <- one.link("app/Two.terl", second);
+        Ok({_, fresh}) <- initial.link("app/Two.terl", second);
+        Err(problem) <- two.link("app/Three.terl", bad);
+        Err(reference) <- initial.link("app/Three.terl", bad);
+        Ok({_, again}) <- two.link("app/One.terl", first)
+    } else {
+        _ -> false
+    };
+    aliased.linked_modules == 1 and fresh.linked_modules == 2 and two.files_read == 0
+        and aliased.scopes == fresh.scopes and aliased.calls == fresh.calls
+        and problem == reference and original.scopes == again.scopes and again.linked_modules == 1.

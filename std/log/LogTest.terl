@@ -1,24 +1,25 @@
 import std.core.Unit.
+import std.log.Log.
 import std.test.Test.{assert_equal}.
 
 module std.log.LogTest.
 
 @test
 pub debug_returns_unit(): Bool ->
-    assert_equal(Unit, std.log.Log.debug("debug")).
+    assert_equal(Unit, Log.debug("debug")).
 
 @test
 pub info_returns_unit(): Bool ->
-    assert_equal(Unit, std.log.Log.info("info")).
+    assert_equal(Unit, Log.info("info")).
 
 @test
 pub warn_returns_unit(): Bool ->
-    assert_equal(Unit, std.log.Log.warn("warn")).
+    assert_equal(Unit, Log.warn("warn")).
 
 @test
 pub error_returns_unit(): Bool ->
-    assert_equal(Unit, std.log.Log.error("error")).
+    assert_equal(Unit, Log.error("error")).
 
 @test
 pub event_uses_source_level_helper(): Bool ->
-    assert_equal(Unit, std.log.Log.event("event", [])).
+    assert_equal(Unit, Log.event("event", [])).

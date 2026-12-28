@@ -1,0 +1,61 @@
+import frontend.lexing.ByteClass.{digit_value}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Decode signed and unsigned source numerals directly from byte ranges.
+ */
+module frontend.lexing.Numerals.
+
+pub radix(text: String, start: Int, stop: Int): Int ->
+    if {
+        stop - start < 2 or text.utf8_byte_at(start) != 48 -> 10;
+        _ -> case text.utf8_byte_at(start + 1) {
+            120 -> 16;
+            111 -> 8;
+            98 -> 2;
+            _ -> 10
+        }
+    }.
+
+/**
+ * The lexer has validated separator placement in integer tokens.
+ * Escapes require exactly four hexadecimal digits with no separators.
+ * Retain the 128-digit limit independently of intervening underscores.
+ */
+pub unsigned(text: String, start: Int, stop: Int, base: Int, separators: Bool): Option[Int] ->
+    checked_integer(text, start, stop, base, separators, false).
+
+/**
+ * Accumulate below zero so the minimum Int is representable without
+ * ever forming its positive magnitude. Positive tokens and escapes
+ * still reject that magnitude before negation.
+ */
+pub checked_integer(text: String, start: Int, stop: Int, base: Int, separators: Bool, negative: Bool): Option[Int] ->
+    if {
+        base < 2 or base > 16 -> None;
+        stop <= start or stop - start > 255 -> None;
+        _ -> case accumulate(text, start, stop, base, separators, 0, 0) {
+            Some({value, count}) where count > 0 and negative -> Some(value);
+            Some({value, count}) where count > 0 and value >= -9223372036854775807 -> Some(0 - value);
+            _ -> None
+        }
+    }.
+
+accumulate(text: String, start: Int, stop: Int, base: Int, separators: Bool, acc: Int, count: Int): Option[{Int, Int}] ->
+    if {
+        stop - start > 1 ->
+            let middle = start + (stop - start) div 2;
+            case accumulate(text, start, middle, base, separators, acc, count) {
+                Some({next, size}) -> accumulate(text, middle, stop, base, separators, next, size);
+                None -> None
+            };
+        _ ->
+            let byte = text.utf8_byte_at(start);
+            let digit = digit_value(byte);
+            if {
+                separators and byte == 95 -> Some({acc, count});
+                count == 128 or digit < 0 or digit >= base -> None;
+                acc < (-9223372036854775807 - 1 + digit) div base -> None;
+                _ -> Some({acc * base - digit, count + 1})
+            }
+    }.

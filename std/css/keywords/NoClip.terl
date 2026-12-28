@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoClip.
 
-pub type NoClip = Atom["no-clip"].
+pub const NoClip = "no-clip".

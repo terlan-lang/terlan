@@ -46,8 +46,8 @@ pub precedence_and_leaf_kinds_are_stable(): Bool ->
         and ProjectedExpressionParserSupport.precedence("+") == 6
         and ProjectedExpressionParserSupport.precedence("*") == 7
         and ProjectedExpressionParserSupport.precedence("?") == -1
-        and ProjectedExpressionParserSupport.leaf(token("expression-raw-macro", "html {}", 0)).kind == "html-raw-block"
-        and ProjectedExpressionParserSupport.leaf(token("expression-raw-macro", "sql {}", 0)).kind == "raw-macro"
+        and ProjectedExpressionParserSupport.leaf(token("expression-raw-block", "html {}", 0)).kind == "html-raw-block"
+        and ProjectedExpressionParserSupport.leaf(token("expression-raw-block", "sql {}", 0)).kind == "raw-block"
         and ProjectedExpressionParserSupport.leaf(token("var", "value", 0)).kind == "identifier"
         and ProjectedExpressionParserSupport.leaf(token("upper-ident", "Value", 0)).kind == "constructor"
         and ProjectedExpressionParserSupport.leaf(token("int", "1", 0)).kind == "integer"

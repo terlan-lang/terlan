@@ -1,20 +1,20 @@
 use super::*;
 
-/// Checks whether a Core pattern maps to the current Lean pattern subset.
+/// Checks whether a Core pattern maps to the current CoreV0 pattern subset.
 ///
 /// Inputs:
 /// - `pattern`: typed Core pattern lowered from production syntax.
 ///
 /// Output:
 /// - `true` for wildcard, variable, integer, atom, tuple, list, and
-///   constructor patterns whose nested patterns are also Lean-modeled.
+///   constructor patterns whose nested patterns are also within the core subset.
 /// - `false` for typed-but-unmodeled pattern payloads such as float,
 ///   list-cons, map, and record patterns.
 ///
 /// Transformation:
 /// - Recursively inspects structural pattern children without modifying the
 ///   production CorePattern payload.
-pub(crate) fn core_pattern_is_lean_modeled(pattern: &CorePattern) -> bool {
+pub(crate) fn core_pattern_is_in_core_subset(pattern: &CorePattern) -> bool {
     match pattern {
         CorePattern::Wildcard
         | CorePattern::Var(_)
@@ -22,10 +22,10 @@ pub(crate) fn core_pattern_is_lean_modeled(pattern: &CorePattern) -> bool {
         | CorePattern::String(_)
         | CorePattern::Atom(_) => true,
         CorePattern::Tuple(items) | CorePattern::List(items) => {
-            items.iter().all(core_pattern_is_lean_modeled)
+            items.iter().all(core_pattern_is_in_core_subset)
         }
-        CorePattern::Alias { pattern, .. } => core_pattern_is_lean_modeled(pattern),
-        CorePattern::Constructor { args, .. } => args.iter().all(core_pattern_is_lean_modeled),
+        CorePattern::Alias { pattern, .. } => core_pattern_is_in_core_subset(pattern),
+        CorePattern::Constructor { args, .. } => args.iter().all(core_pattern_is_in_core_subset),
         CorePattern::Float(_)
         | CorePattern::StringPattern(_)
         | CorePattern::ListCons { .. }
@@ -35,7 +35,7 @@ pub(crate) fn core_pattern_is_lean_modeled(pattern: &CorePattern) -> bool {
     }
 }
 
-/// Classifies a syntax-output pattern for Lean proof coverage.
+/// Classifies a syntax-output pattern for structural coverage.
 ///
 /// Inputs:
 /// - `pattern`: syntax-output pattern being summarized into CoreIR.
@@ -46,10 +46,9 @@ pub(crate) fn core_pattern_is_lean_modeled(pattern: &CorePattern) -> bool {
 /// - Proof coverage label for the current production CoreIR pattern summary.
 ///
 /// Transformation:
-/// - Marks Lean-modeled pattern families as covered only when they actually
+/// - Includes pattern families in CoreV0 only when they
 ///   carry typed `CorePattern` payloads whose nested children are also covered;
-///   unsupported members of those families remain proof-model-required until
-///   Lean models their shape.
+///   unsupported members of those families remain proof-model-required.
 pub(crate) fn core_pattern_proof_coverage(
     pattern: &SyntaxPatternOutput,
     core_pattern: Option<&CorePattern>,
@@ -66,8 +65,8 @@ pub(crate) fn core_pattern_proof_coverage(
         | SyntaxPatternKind::Constructor
         | SyntaxPatternKind::Ignore
         | SyntaxPatternKind::Placeholder => {
-            if core_pattern.is_some_and(core_pattern_is_lean_modeled) {
-                CoreProofCoverage::LeanCovered
+            if core_pattern.is_some_and(core_pattern_is_in_core_subset) {
+                CoreProofCoverage::CoreSubset
             } else {
                 CoreProofCoverage::ProofModelRequired
             }
@@ -89,7 +88,7 @@ pub(crate) fn core_pattern_proof_coverage(
 /// - `pattern`: syntax-output pattern summary produced by the parser pipeline.
 ///
 /// Output:
-/// - `Some(CorePattern)` for Lean-covered pattern forms.
+/// - `Some(CorePattern)` for core-subset pattern forms.
 /// - `None` for source forms that still need a richer CorePattern model.
 ///
 /// Transformation:

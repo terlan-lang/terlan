@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Always.
 
-pub type Always.
+pub const Always = "always".

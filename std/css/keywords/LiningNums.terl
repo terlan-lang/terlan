@@ -3,4 +3,4 @@
  */
 module std.css.keywords.LiningNums.
 
-pub type LiningNums = Atom["lining-nums"].
+pub const LiningNums = "lining-nums".

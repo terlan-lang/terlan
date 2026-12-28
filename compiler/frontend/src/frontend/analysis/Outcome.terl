@@ -1,0 +1,5 @@
+module frontend.analysis.Outcome.
+
+pub type Outcome: Int =
+    BOOL = 1         // The test returns its success flag directly.
+    | ASSERTION = 2. // The test returns a standard assertion with failure details.

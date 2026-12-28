@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Between.
 
-pub type Between.
+pub const Between = "between".

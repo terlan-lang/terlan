@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Outside.
 
-pub type Outside.
+pub const Outside = "outside".

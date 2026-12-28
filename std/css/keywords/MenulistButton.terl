@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MenulistButton.
 
-pub type MenulistButton = Atom["menulist-button"].
+pub const MenulistButton = "menulist-button".

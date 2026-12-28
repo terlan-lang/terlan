@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ltr.
 
-pub type Ltr.
+pub const Ltr = "ltr".

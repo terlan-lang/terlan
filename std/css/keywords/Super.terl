@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Super.
 
-pub type Super.
+pub const Super = "super".

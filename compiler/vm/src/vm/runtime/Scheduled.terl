@@ -1,0 +1,10 @@
+import std.core.Result.{Result}.
+import vm.runtime.Output.
+import vm.runtime.Trap.{Trap}.
+
+module vm.runtime.Scheduled.
+
+pub struct Scheduled {
+    slices: Int,
+    result: Result[Output, Trap],
+}.

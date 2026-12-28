@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ordinal.
 
-pub type Ordinal.
+pub const Ordinal = "ordinal".

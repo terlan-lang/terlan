@@ -1,0 +1,75 @@
+import frontend.analysis.Layouts.{Layout, resolve}.
+import frontend.analysis.Suite.{Entry}.
+import frontend.analysis.Templates.{Template, describe}.
+import frontend.annotations.Annotations.
+import frontend.annotations.Binding.
+import frontend.annotations.MetadataValues.
+import frontend.annotations.Schemas.{Schema, collect}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+/**
+ * All passes use node IDs from one immutable document. Check only indexed
+ * roots and share the parser's diagnostic limit across semantic checks.
+ */
+module frontend.analysis.Checks.
+
+pub struct Analysis {
+    pure: List[Int],
+    bindings: Map[Int, Binding],
+    entries: List[Entry],
+    layouts: List[Layout],
+    templates: List[Template],
+    schemas: Map[List[Int], Schema],
+    errors: List[Diagnostic],
+}.
+
+visit(doc: Document, ids: List[Int], schemas: Map[List[Int], Schema], pure: List[Int], bindings: Map[Int, Binding], entries: List[Entry], layouts: List[Layout], templates: List[Template], errors: List[Diagnostic]): Analysis ->
+    case ids {
+        [] -> Analysis {pure: pure, bindings: bindings, entries: entries, layouts: layouts, templates: templates, schemas: schemas, errors: errors};
+        [id | more] ->
+            let kind = doc.tree.nodes[id].kind;
+            let result = if {
+                kind == Kind.ANNOTATED -> case Annotations.validate(doc, id, schemas) {
+                    Err(issue) -> Some(issue);
+                    Ok({entry, required, binding}) ->
+                        let _contract = if { required -> pure.push(id - 1); _ -> Unit };
+                        let _native = case binding { Some(key) -> bindings.put(id - 1, key); None -> Unit };
+                        let _entry = case entry { Some(item) -> entries.push(item); None -> Unit };
+                        None
+                };
+                // Only where guards enter the check index. A when body may have effects.
+                kind == Kind.GUARD -> (pure.push(id); None);
+                kind == Kind.TARGET_DECL -> MetadataValues.settings(doc, doc.children(id), Set[List[Int]]());
+                kind == Kind.TEMPLATE_DECL -> case describe(doc, id) {
+                    Err(issue) -> Some(issue);
+                    Ok(item) -> (templates.push(item); None)
+                };
+                kind == Kind.BINARY_LAYOUT -> case resolve(doc, id) {
+                    Err(issue) -> Some(issue);
+                    Ok(layout) -> (layouts.push(layout); None)
+                };
+                _ -> None
+            };
+            let next = case result { Some(issue) -> [issue | errors]; None -> errors };
+            if {
+                next.length() >= doc.tree.limits.errors -> Analysis {pure: pure, bindings: bindings, entries: entries, layouts: layouts, templates: templates, schemas: schemas, errors: next};
+                _ -> visit(doc, more, schemas, pure, bindings, entries, layouts, templates, next)
+            }
+    }.
+
+pub check(doc: Document): Analysis ->
+    let schemas = Map[List[Int], Schema]();
+    if {
+        not doc.tree.errors.is_empty() -> Analysis {pure: [], bindings: Map[Int, Binding](), entries: [], layouts: [], templates: [], schemas: schemas, errors: doc.tree.errors};
+        _ ->
+            let ids = doc.tree.checks.reverse();
+            case collect(doc, ids, schemas) {
+                Err(issue) -> Analysis {pure: [], bindings: Map[Int, Binding](), entries: [], layouts: [], templates: [], schemas: schemas, errors: [issue]};
+                Ok(index) -> visit(doc, ids, index, [], Map[Int, Binding](), [], [], [], [])
+            }
+    }.

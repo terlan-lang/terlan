@@ -6,12 +6,8 @@
 #![cfg_attr(not(test), deny(clippy::unimplemented))]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
-//! NativeBoundary support logic that is small enough for proof-track validation.
-//!
-//! This crate is deliberately separate from generated adapter stubs. It holds
-//! pure, low-level state-transition helpers that can be tested by Rust and
-//! mirrored by Lean/Aeneas proof artifacts without pulling in async runtimes,
-//! FFI, NIFs, or backend-specific worker code.
+//! NativeBoundary state transitions are independent of generated adapter stubs,
+//! async runtimes and backend-specific worker code.
 
 pub mod adapter_abi;
 pub mod cancellation;
@@ -24,7 +20,6 @@ pub mod dispatch;
 pub mod error;
 pub mod handle;
 pub mod metadata;
-mod proof_correlation;
 pub(crate) mod provider;
 pub mod request;
 pub mod resource;

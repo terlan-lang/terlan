@@ -4,12 +4,18 @@ use super::*;
 fn core_typing_spec_index_accepts_seed_rows() {
     let index = parse_spec_index(&seed_index_text()).expect("parse seed index");
     let ebnf = seed_ebnf_text();
-    let lean = "Expr.int\n";
     let make_targets = BTreeSet::from(["formal-cli-phase-contract-gate".to_string()]);
 
-    let diagnostics = validate_spec_index(&index, &ebnf, lean, &make_targets);
+    let diagnostics = validate_spec_index(&index, &ebnf, &make_targets);
 
     assert!(diagnostics.is_empty(), "diagnostics = {diagnostics:?}");
+}
+
+#[test]
+fn core_typing_spec_index_rejects_unknown_evidence_fields() {
+    let candidate = format!("{}\nclaim = \"verified\"\n", seed_index_text());
+    let error = parse_spec_index(&candidate).expect_err("unexpected evidence field");
+    assert!(error.contains("unknown field `claim`"), "{error}");
 }
 
 #[test]
@@ -22,7 +28,7 @@ forms = []
     )
     .expect("parse index");
 
-    let diagnostics = validate_spec_index(&index, "", "", &BTreeSet::new());
+    let diagnostics = validate_spec_index(&index, "", &BTreeSet::new());
 
     assert!(
         diagnostics
@@ -33,7 +39,7 @@ forms = []
 }
 
 #[test]
-fn core_typing_spec_index_rejects_missing_lean_anchor() {
+fn core_typing_spec_index_rejects_unsupported_status() {
     let index = parse_spec_index(
         r#"
 schema = 1
@@ -43,20 +49,20 @@ name = "IntLiteral"
 ebnf = "Int"
 type_rule = "T-IntLiteral"
 core_ir = "Expr.int"
-status = "lean-covered"
+status = "unverified-claim"
 gate = "formal-cli-phase-contract-gate"
 "#,
     )
     .expect("parse index");
     let make_targets = BTreeSet::from(["formal-cli-phase-contract-gate".to_string()]);
 
-    let diagnostics = validate_spec_index(&index, "Int ::= DecimalInt .", "", &make_targets);
+    let diagnostics = validate_spec_index(&index, "Int ::= DecimalInt .", &make_targets);
 
     assert!(
         diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.contains("has no Lean anchor")),
-        "expected Lean-anchor diagnostic, got {diagnostics:?}"
+            .any(|diagnostic| diagnostic.contains("invalid status")),
+        "expected invalid status diagnostic, got {diagnostics:?}"
     );
 }
 
@@ -64,7 +70,7 @@ gate = "formal-cli-phase-contract-gate"
 fn core_typing_spec_index_rejects_missing_gate_and_ebnf_rule() {
     let index = parse_spec_index(&seed_index_text()).expect("parse seed index");
 
-    let diagnostics = validate_spec_index(&index, "", "Expr.int", &BTreeSet::new());
+    let diagnostics = validate_spec_index(&index, "", &BTreeSet::new());
 
     assert!(
         diagnostics
@@ -103,8 +109,7 @@ name = "{name}"
 ebnf = "Int"
 type_rule = "T-{name}"
 core_ir = "Expr.int"
-status = "lean-covered"
-lean_anchor = "Expr.int"
+status = "core-subset"
 gate = "formal-cli-phase-contract-gate"
 "#
             )

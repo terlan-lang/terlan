@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Infinite.
 
-pub type Infinite.
+pub const Infinite = "infinite".

@@ -1,0 +1,46 @@
+import frontend.analysis.Checks.{check}.
+import frontend.annotations.Vocabulary.{identity}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+
+module frontend.annotations.BindingTest.
+
+@test
+pub named_bindings_keep_their_kind_and_interned_target(): Bool ->
+    let first = "@compiler.native {ndarray.shape.basic_slice} pub slice(): Int. ";
+    let second = "@compiler.native {ndarray.array.basic_slice} pub other(): Int. ";
+    let third = "@compiler.intrinsic {ndarray.shape.basic_slice} pub third(): Int. ";
+    let text = "module demo.Api. " + first + second + third + "@compiler.native pub bare(): Int.";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    let result = check(doc);
+    when {
+        [] <- result.errors;
+        [a, b, c, d] <- doc.tree.checks.reverse();
+        Some(x) <- result.bindings.get(a - 1);
+        Some(y) <- result.bindings.get(b - 1);
+        Some(z) <- result.bindings.get(c - 1);
+        Some(bare) <- result.bindings.get(d - 1);
+        Some(left) <- x.path;
+        Some(right) <- y.path;
+        Some(same) <- z.path
+    } else {
+        _ -> false
+    };
+    x.kind == Word.NATIVE and y.kind == Word.NATIVE and z.kind == Word.INTRINSIC
+        and bare.bare(Word.NATIVE) and not bare.bare(Word.INTRINSIC) and not x.bare(Word.NATIVE)
+        and identity(doc, left).length() == 3 and identity(doc, left) != identity(doc, right)
+        and identity(doc, left) == identity(doc, same).
+
+@test
+pub duplicate_bindings_cannot_replace_the_declared_target(): Bool ->
+    let head = "module demo.Api. @compiler.native {example.one} ";
+    let first = check(Document(head + "@compiler.native {example.two} pub call(): Int.", SourceKind.MODULE, defaults()));
+    let second = check(Document(head + "@compiler.intrinsic pub call(): Int.", SourceKind.MODULE, defaults()));
+    case {first.errors, second.errors} {
+        {[a], [b]} -> a.code == DiagnosticCode.META_DUPLICATE and b.code == a.code;
+        _ -> false
+    }.

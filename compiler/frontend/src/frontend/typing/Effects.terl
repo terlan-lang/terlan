@@ -1,0 +1,197 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.lowering.Expectations.{Plan, SavedPlan, expected_result, requirements, writeback}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.Calls.{Table, function_signature}.
+import frontend.typing.FieldDefault.
+import frontend.typing.Primitives.{identify}.
+import frontend.typing.Substitutions.{signature_scope}.
+import frontend.typing.ValueTypes.{Context, callback}.
+import frontend.typing.Witness.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Start from pure bodies and where guards, including unreachable declarations.
+ * Follow the same resolved addresses as lowering. A shared visited set
+ * closes recursive cycles without trusting an unannotated helper.
+ */
+module frontend.typing.Effects.
+
+struct Graph {
+    context: Context,
+    calls: List[Table],
+    platform: Int,
+}.
+
+roots(sources: List[Source], fresh: Set[Int], index: Int, ids: List[Int], stack: List[{Int, Int}]): List[{Int, Int}] ->
+    case ids {
+        [id | more] -> roots(sources, fresh, index, more, [{index, id} | stack]);
+        [] where index <= 0 -> stack;
+        [] where not fresh.contains(index - 1) -> roots(sources, fresh, index - 1, [], stack);
+        [] -> roots(sources, fresh, index - 1, sources[index - 1].analysis.pure.reverse(), stack)
+    }.
+
+observable(graph: Graph, target: Target): Bool ->
+    let source = graph.context.sources[target.module_id];
+    if {
+        not source.analysis.bindings.contains_key(target.function) -> false;
+        _ -> case identify(graph.context.sources, graph.calls, graph.platform, target) {
+            Some(operation) -> operation.observes_host();
+            None -> true
+        }
+    }.
+
+defaults(items: List[FieldDefault], pending: List[{Int, Int}]): List[{Int, Int}] ->
+    case items {
+        [] -> pending;
+        [field | more] -> defaults(more, [{field.target.module_id, field.target.function} | pending])
+    }.
+
+methods(items: List[Witness], pending: List[{Int, Int}]): List[{Int, Int}] ->
+    case items {
+        [] -> pending;
+        [item | more] where item.forwarded != None -> methods(more, pending);
+        [item | more] -> methods(more, [{item.method.module_id, item.method.function} | pending])
+    }.
+
+/**
+ * A signature, callback and result can impose types on expressions far
+ * from a call site. Share this plan with lowering so it cannot discover
+ * additional call edges after the purity proof.
+ */
+plan_body(graph: Graph, index: Int, id: Int): Option[Plan] ->
+    let source = graph.context.sources[index];
+    when {
+        kind <- source.doc.tree.nodes[id].kind;
+        true <- kind == Kind.FUNCTION or kind == Kind.CONSTRUCTOR_CLAUSE;
+        Some(signature) <- function_signature(source, index, id);
+        Some(result) <- signature.result;
+        true <- result < id - 1 and source.doc.tree.nodes[id - 1].first == result + 1
+    } else {
+        _ -> None
+    };
+    let outer = Context(graph.context.sources, index, graph.context.scopes, graph.context.layouts);
+    let context = outer.with_variables(signature_scope(outer, index, signature));
+    Some(requirements(context, graph.calls[index], id - 1, expected_result(context, signature, result, graph.calls[index].values.get(id - 1)))).
+
+/**
+ * A closure can be bound before the guard and then passed to a helper.
+ * Follow its definition once through the same worklist as a named call.
+ * Ordinary captured values have already been computed outside the guard.
+ */
+captured(graph: Graph, index: Int, table: Table, id: Int, pending: List[{Int, Int}]): List[{Int, Int}] ->
+    let nodes = graph.context.sources[index].doc.tree.nodes;
+    when {
+        Some(slot) <- table.references.get(id);
+        Kind.LET_BINDING <- nodes[slot].kind;
+        true <- nodes[slot - 1].kind == Kind.LAMBDA or table.named.contains_key(slot - 1) or case table.values.get(slot) {
+            Some(item) -> not callback(graph.context, item).is_empty();
+            None -> false
+        }
+    } else {
+        _ -> pending
+    };
+    [{index, slot} | pending].
+
+/**
+ * Arena intervals include calls inside guards, lambdas and interpolation.
+ * Visit each reachable declaration once, keeping the failing call's span.
+ */
+edges(graph: Graph, index: Int, table: Table, named: Map[Int, Target], id: Int, stop: Int,
+    pending: List[{Int, Int}]): Result[List[{Int, Int}], Failure] ->
+    if {
+        id >= stop -> Ok(pending);
+        _ ->
+            let {candidate, next} = case table.sites.get(id) {
+                None -> {named.get(id), pending};
+                Some(call) -> {call.decision.target, methods(call.witnesses, defaults(call.defaults, pending))}
+            };
+            let source = graph.context.sources[index];
+            let nodes = source.doc.tree.nodes;
+            let guard = nodes[stop].kind == Kind.GUARD;
+            let node = nodes[id];
+            when {
+                false <- guard and node.kind == Kind.BINARY and node.anchor.tag == Tag.ASSIGN
+            } else {
+                true -> Err(source.failure(id, DiagnosticCode.GUARD_WRITE))
+            };
+            case candidate {
+                None ->
+                    let linked = if {
+                        node.kind == Kind.REF and (guard or nodes[stop].kind == Kind.LET_BINDING) ->
+                            captured(graph, index, table, id, next);
+                        _ -> next
+                    };
+                    edges(graph, index, table, named, id + 1, stop, linked);
+                Some(target) -> if {
+                    guard and node.kind == Kind.APPLY
+                        and writeback(graph.context.sources[target.module_id].doc, target.signature) != None ->
+                        Err(source.failure(id, DiagnosticCode.GUARD_WRITE));
+                    observable(graph, target) -> Err(graph.context.sources[index].failure(id, DiagnosticCode.EFFECT_PURE));
+                    _ -> edges(graph, index, table, named, id + 1, stop, [{target.module_id, target.function} | next])
+                }
+            }
+    }.
+
+/**
+ * A work item is one queued declaration, guard or captured binding.
+ * Keep the original graph and plans together across branches. Repeated
+ * edges still count against the slice, including recursive back edges.
+ */
+pub struct EffectSession {
+    #graph: Graph,
+    #pending: List[{Int, Int}],
+    #seen: Set[{Int, Int}] = Set[{Int, Int}](),
+    #plans: Map[{Int, Int}, SavedPlan] = Map[{Int, Int}, SavedPlan](),
+}.
+
+pub constructor EffectSession {
+    (context: Context, calls: List[Table], platform: Int, fresh: Set[Int]): EffectSession ->
+        let graph = Graph {context, calls, platform};
+        let pending = roots(context.sources, fresh, context.sources.length(), [], []);
+        EffectSession {#graph: graph, #pending: pending}
+}.
+
+pub (session: EffectSession) complete(): Bool -> session.#pending.is_empty().
+
+walk(graph: Graph, pending: List[{Int, Int}], seen: Set[{Int, Int}],
+    plans: Map[{Int, Int}, SavedPlan], left: Int): Result[EffectSession, Failure] ->
+    case pending {
+        [] -> Ok(EffectSession {#graph: graph, #pending: [], #seen: seen, #plans: plans});
+        _ where left == 0 -> Ok(EffectSession {#graph: graph, #pending: pending, #seen: seen, #plans: plans});
+        [key | more] where seen.contains(key) -> walk(graph, more, seen, plans, left - 1);
+        [key | more] ->
+            let {index, function} = key;
+            let _mark = seen.add(key);
+            let first = graph.context.sources[index].doc.tree.nodes[function].first;
+            let {table, named} = case plan_body(graph, index, function) {
+                None -> {graph.calls[index], graph.calls[index].named};
+                Some(plan) -> (plans.put(key, plan.save(graph.calls[index])); {plan.table, plan.named})
+            };
+            case edges(graph, index, table, named, first, function, more) {
+                Err(issue) -> Err(issue);
+                Ok(next) -> walk(graph, next, seen, plans, left - 1)
+            }
+    }.
+
+pub (session: EffectSession) advance(items: Int): Result[EffectSession, Failure] ->
+    if {
+        items <= 0 or session.complete() -> Ok(session);
+        _ -> walk(session.#graph, session.#pending, session.#seen, session.#plans, items)
+    }.
+
+/**
+ * Only the terminal walk can release plans for lowering. Return the
+ * exact context and tables whose call edges were checked.
+ */
+pub (session: EffectSession) finish(): Result[{Context, List[Table], Map[{Int, Int}, SavedPlan]}, Failure] ->
+    when {
+        Ok(done) <- walk(session.#graph, session.#pending, session.#seen, session.#plans, -1)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok({done.#graph.context, done.#graph.calls, done.#plans}).

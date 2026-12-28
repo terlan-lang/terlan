@@ -1,0 +1,18 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Some}.
+
+module snapshots.Prefix.
+
+pub main(): Bool ->
+    let table = Map[Int, String]();
+    let _first = table.put(1, "one");
+    let fork = table;
+    let _second = table.put(2, "two");
+    let _third = fork.put(3, "three");
+    let keys = Set[Int]();
+    let _key = keys.add(1);
+    table.get(2) == Some("two") and table.get(3) == None and fork.get(2) == None
+        and fork.get(3) == Some("three") and keys.contains(1) and not keys.contains(0).
+
+@test
+pub forking_after_append(): Bool -> main().

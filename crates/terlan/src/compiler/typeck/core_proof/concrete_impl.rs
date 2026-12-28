@@ -25,7 +25,6 @@ pub(crate) fn core_syntax_concrete_impl_functions(
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
             generic_params,
-            is_negative: false,
             is_public,
             methods,
             ..

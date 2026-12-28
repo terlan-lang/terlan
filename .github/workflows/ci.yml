@@ -23,7 +23,6 @@ on:
       - "compiler/**"
       - "crates/**"
       - "mk/**"
-      - "proofs/**"
       - "std/**"
       - "editors/**"
       - "tree-sitter-terlan/**"
@@ -60,7 +59,6 @@ on:
       - "compiler/**"
       - "crates/**"
       - "mk/**"
-      - "proofs/**"
       - "std/**"
       - "editors/**"
       - "tree-sitter-terlan/**"
@@ -877,7 +875,6 @@ jobs:
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: linux-x86_64
-          lean: "true"
 
       - name: Install Rust toolchain
         id: rust

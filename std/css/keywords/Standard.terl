@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Standard.
 
-pub type Standard.
+pub const Standard = "standard".

@@ -59,7 +59,7 @@ pub type Mode = Auto | Manual | Internal.
  * Transformation: records provider intent without binding source code to one
  * ACME client implementation.
  */
-pub type LetsEncrypt = Atom["letsencrypt"].
+pub const LetsEncrypt = "letsencrypt".
 
 /**
  * ZeroSsl represents the ZeroSSL ACME provider.
@@ -69,7 +69,7 @@ pub type LetsEncrypt = Atom["letsencrypt"].
  * Transformation: records fallback provider intent without binding source
  * code to one ACME client implementation.
  */
-pub type ZeroSsl = Atom["zerossl"].
+pub const ZeroSsl = "zerossl".
 
 /**
  * Provider represents the public ACME providers supported by 0.0.5 planning.

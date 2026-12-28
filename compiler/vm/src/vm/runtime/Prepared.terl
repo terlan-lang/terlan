@@ -1,0 +1,287 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.{Bytes, Execution}.
+import vm.executable.EntryPoint.
+import vm.executable.Function.
+import vm.executable.FunctionTable.
+import vm.executable.Op.{Op}.
+import vm.executable.Program.{Program, entry_budget}.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.Capture.{Base, snapshot}.
+import vm.runtime.Closure.
+import vm.runtime.ExecutionProfile.
+import vm.runtime.Launch.
+import vm.runtime.Machine.{start}.
+import vm.runtime.Output.
+import vm.runtime.PreparationWorker.
+import vm.runtime.ReferencePlan.
+import vm.runtime.Remaining.
+import vm.runtime.RuntimeValue.{ClosureValue, IntValue, RuntimeValue, VariantValue, tagged}.
+import vm.runtime.StageCost.
+import vm.runtime.Transfer.{check_captures}.
+import vm.runtime.Trap.{Trap, TrapIssue, invalid}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Bind immutable guest data to the exact code that created it. The
+ * initializer has its own measured entry, including capture validation.
+ * No scheduler, launch permissions or running continuation is retained.
+ */
+module vm.runtime.Prepared.
+
+pub struct Prepared {
+    #functions: FunctionTable,
+    #entry: Closure,
+    #initializer: Option[{Int, Int}] = None,
+    #ready: Option[{Int, Int}] = None,
+    #root: Option[Function] = None,
+    #base: Option[Base] = None,
+    steps: Int = 0,
+    inspected: Int = 0,
+    allocated_bytes: Int = 0,
+    profile: ExecutionProfile = ExecutionProfile(),
+}.
+
+/**
+ * Ordinary entries have no captured values. Only prepare can supply
+ * locals, and the scheduler always obtains both halves together.
+ */
+pub constructor Prepared {
+    (functions: FunctionTable, address: {Int, Int}): Prepared ->
+        Prepared {#functions: functions, #entry: Closure(address, Map[Int, RuntimeValue]())}
+}.
+
+pub (prepared: Prepared) binding(): {FunctionTable, Closure} ->
+    {prepared.#functions, prepared.#entry}.
+
+pub (entry: Prepared) ready_tag(): Option[{Int, Int}] -> entry.#ready.
+
+pub (entry: Prepared) root(): Option[Function] ->
+    case entry.#root {
+        None -> entry.#functions.get(entry.#entry.address);
+        other -> other
+    }.
+
+/**
+ * Only the initial frame can see the prepared first argument. Preserve
+ * the original test, the call to Fixture.run and all assertion operands.
+ * A recursive call still sees the unmodified program. The new local is
+ * private to this entry and can never be serialized into an image.
+ */
+pub (ready: Prepared) assertion(entry: EntryPoint): Option[Prepared] ->
+    when {
+        Some(tag) <- ready.#ready;
+        Some(body) <- ready.#functions.get(entry.address);
+        Some({slot, address}) <- entry.initializer(body);
+        true <- ready.#initializer == Some(address);
+        Some(call) <- body.code.get(slot)
+    } else { _ -> None };
+    let code = body.code;
+    let _local = code.put(slot, call {op: Op.LOCAL, inputs: [slot], target: None});
+    let stage = tagged(tag, [ClosureValue(ready.#entry)]);
+    let root = Closure(entry.address, Map[Int, RuntimeValue]({slot, stage}));
+    Some(Prepared {#functions: ready.#functions, #entry: root, #root: Some(body {code})}).
+
+/**
+ * Keep a checked initializer private to its program. Dormant snapshots
+ * need no live guest graph. Only storage encoding runs in the optional
+ * child. Neither an initializer nor an assertion can be replayed here.
+ */
+pub struct Stored {
+    #entry: Prepared,
+    #data: Option[Bytes] = None,
+}.
+
+pub (entry: Prepared) store(compact: Bool): Stored ->
+    when {
+        true <- compact and entry.#ready != None and Execution.supports_isolation();
+        Some(base) <- entry.base();
+        Some(data) <- Execution.isolate(() -> case base.emit(Writer(), entry.#entry) {
+            Some(output) -> output.finish();
+            None -> Bytes.from_utf8("")
+        });
+        true <- data.length() > 0
+    } else { _ -> Stored {#entry: entry} };
+    let empty = Closure(entry.#entry.address, Map[Int, RuntimeValue]());
+    Stored {#entry: entry {#entry: empty, #base: Some(base)}, #data: Some(data)}.
+
+pub (stored: Stored) packed(): Bool -> stored.#data != None.
+
+pub (stored: Stored) open(): Option[Prepared] ->
+    let entry = stored.#entry;
+    when { Some(data) <- stored.#data } else { _ -> Some(entry) };
+    when {
+        Some(base) <- entry.#base;
+        Some({callback, _}) <- base.restore(Reader(data));
+        true <- callback.address == entry.#entry.address;
+        Ok(count) <- check_captures(callback, entry.inspected);
+        true <- count == entry.inspected
+    } else { _ -> None };
+    Some(entry {#entry: callback, #base: None}).
+
+pub prepare(program: Program, launch: Launch): Result[Prepared, Trap] ->
+    when {
+        [entry] <- program.entries;
+        None <- entry.result
+    } else {
+        _ -> Err(invalid({0, 0}))
+    };
+    Prepared(program.functions, entry.address).advance(launch).
+
+/**
+ * Run one explicit initializer. Only its returned callback can become
+ * the next entry. Recheck the entire new capture graph, even if part of
+ * it came from an earlier stage. A failed stage leaves its input intact.
+ * The counters describe this stage only. The caller accounts for each
+ * stage it requested, including any failed attempt.
+ */
+pub (prepared: Prepared) advance(launch: Launch): Result[Prepared, Trap] ->
+    when { Ok(done) <- prepared.run(launch) } else { Err(issue) -> Err(issue) };
+    case done.value {
+        ClosureValue(callback) -> prepared.bind(callback, done);
+        _ -> Err(prepared.rejected(done))
+    }.
+
+/**
+ * A variable-length preparation explicitly numbers each handoff, starting
+ * at one. A pending variant contains that number and a zero-argument
+ * callback. A terminal variant contains only its worker. No variant tag
+ * or function address is shared between independently compiled programs.
+ * This protocol is opt-in. Ordinary advance still requires a bare closure.
+ */
+pub (prepared: Prepared) checkpoint(launch: Launch, expected: Int): Result[{Prepared, Bool}, Trap] ->
+    when { true <- expected > 0 and expected <= 128 } else { _ -> Err(invalid(prepared.#entry.address)) };
+    when { Ok(done) <- prepared.run(launch) } else { Err(issue) -> Err(issue) };
+    when { VariantValue(tag, payload) <- done.value } else { _ -> Err(prepared.rejected(done)) };
+    case payload.fields {
+        [IntValue(n), ClosureValue(next)] where n == expected -> prepared.stage(next, done, None);
+        [ClosureValue(worker)] -> prepared.stage(worker, done, Some(tag));
+        _ -> Err(prepared.rejected(done))
+    }.
+
+/**
+ * Preserve the original initializer across callbacks and worker groups.
+ * A terminal closure is valid only for callers of this exact function.
+ */
+(prepared: Prepared) handoff(next: Prepared, tag: Option[{Int, Int}]): Prepared ->
+    let origin = case prepared.#initializer {
+        None -> Some(prepared.#entry.address);
+        other -> other
+    };
+    let base = if { tag == None -> next.#base; _ -> None };
+    next {#initializer: origin, #ready: tag, #base: base}.
+
+(prepared: Prepared) stage(callback: Closure, done: Output, tag: Option[{Int, Int}]): Result[{Prepared, Bool}, Trap] ->
+    case prepared.bind(callback, done) {
+        Ok(next) -> Ok({prepared.handoff(next, tag), tag != None});
+        Err(issue) -> Err(issue)
+    }.
+
+(prepared: Prepared) rejected(done: Output): Trap ->
+    let budget = entry_budget();
+    let remaining = Remaining(budget.fuel - done.steps, budget.bytes - done.allocated_bytes);
+    Trap(prepared.#entry.address, TrapIssue(TrapCode.CAPTURE, 0, 0), remaining, done.profile).
+
+(prepared: Prepared) bind(callback: Closure, done: Output): Result[Prepared, Trap] ->
+    let {functions, entry} = prepared.binding();
+    let budget = entry_budget();
+    let remaining = Remaining(budget.fuel - done.steps, budget.bytes - done.allocated_bytes);
+    when {
+        Some(body) <- functions.get(callback.address);
+        true <- body.parameters.is_empty() and body.writeback == None;
+        Ok(inspected) <- check_captures(callback, remaining.fuel)
+    } else {
+        Err({code, spent}) ->
+            let left = remaining {fuel: remaining.fuel - spent};
+            Err(Trap(entry.address, TrapIssue(code, 0, 0), left, done.profile));
+        _ -> Err(Trap(entry.address, TrapIssue(TrapCode.CAPTURE, 0, 0), remaining, done.profile))
+    };
+    Ok(Prepared {#functions: functions, #entry: callback, steps: done.steps + inspected,
+        inspected, allocated_bytes: done.allocated_bytes, profile: done.profile}).
+
+pub (prepared: Prepared) run(launch: Launch): Result[Output, Trap] ->
+    let budget = entry_budget();
+    let result = start(prepared, launch, budget.fuel, 128, budget.bytes, 4096, None);
+    result.result.
+
+(entry: Prepared) base(): Option[Base] ->
+    case entry.#base {
+        Some(base) -> Some(base);
+        None -> snapshot(ReferencePlan.anchors(entry.#functions))
+    }.
+
+/**
+ * Start a fixed group of ordinary zero-argument preparations in one
+ * isolated worker. The child checks the entire capture on every launch.
+ * Only the private response from that invocation can supply the next
+ * entry. Never retry a failed child, including an oversized response.
+ */
+pub (entry: Prepared) isolate(stages: Int): Option[{Prepared, List[StageCost], Int}] ->
+    let functions = entry.#functions;
+    when {
+        true <- stages > 0 and stages <= 128 and Execution.supports_isolation();
+        true <- PreparationWorker.accepts(functions, entry.#entry.address);
+        Some(base) <- entry.base();
+        Some(data) <- Execution.isolate(() -> PreparationWorker.run(entry, stages, Writer(), base));
+        Some({next, costs}) <- entry.restore(Reader(data), stages, base)
+    } else { _ -> None };
+    Some({next, costs, data.length()}).
+
+/**
+ * The caller selects when to stop batching. These thresholds never
+ * extend an entry budget or the isolated response limit. Only the first
+ * launch in the group receives arguments. No grants cross the fork.
+ */
+pub (entry: Prepared) checkpoint_group(ordinal: Int, launch: Launch, steps: Int, capture_limit: Int): Option[{Prepared, Bool, List[StageCost], Int}] ->
+    when {
+        true <- ordinal > 0 and ordinal <= 128 and steps > 0 and capture_limit > 0 and launch.grants.is_empty();
+        true <- Execution.supports_isolation();
+        true <- PreparationWorker.accepts(entry.#functions, entry.#entry.address);
+        Some(base) <- entry.base();
+        // Stop batching before the next full guest launch and its
+        // reply compete for the last host instructions. This is a
+        // scheduling estimate, never a new allowance or a retry.
+        reserve <- 174000000;
+        Some(data) <- Execution.isolate(() -> PreparationWorker.progress(
+            entry, ordinal, 0, steps, capture_limit, launch, Writer(), base, reserve));
+        Some({count, a}) <- Reader(data).number();
+        Some({tag, b}) <- a.address();
+        true <- count > 0 and count <= 129 - ordinal;
+        Some({next, costs}) <- entry.restore(b, count, base)
+    } else { _ -> None };
+    Some({entry.handoff(next, tag), tag != None, costs, data.length()}).
+
+(entry: Prepared) restore(input: Reader, stages: Int, base: Base): Option[{Prepared, List[StageCost]}] ->
+    let functions = entry.#functions;
+    when {
+        Some({callback, costs, saved}) <- PreparationWorker.response(input, stages, [], base);
+        Some(body) <- functions.get(callback.address);
+        true <- body.parameters.is_empty() and body.writeback == None;
+        last <- costs[stages - 1];
+        count <- last.inspected;
+        true <- verified(callback, count)
+    } else {
+        _ -> None
+    };
+    let next = Prepared {#functions: functions, #entry: callback, #base: Some(saved), steps: last.steps, inspected: count,
+        allocated_bytes: last.allocated_bytes, profile: last.profile};
+    Some({next, costs}).
+
+/**
+ * A received capture must match its exact expanded charge. Check large
+ * immutable graphs in a read-only child of the receiving supervisor.
+ * Missing, malformed and negative replies all reject the handoff.
+ */
+verified(callback: Closure, count: Int): Bool ->
+    if {
+        count < 65536 or not Execution.supports_isolation() -> check_captures(callback, count) == Ok(count);
+        _ -> case Execution.isolate(() -> case check_captures(callback, count) {
+            Ok(actual) where actual == count -> Bytes.from_list([1]);
+            _ -> Bytes.from_utf8("")
+        }) {
+            Some(data) -> data == Bytes.from_list([1]);
+            None -> false
+        }
+    }.

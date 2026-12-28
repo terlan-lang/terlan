@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NotAllowed.
 
-pub type NotAllowed = Atom["not-allowed"].
+pub const NotAllowed = "not-allowed".

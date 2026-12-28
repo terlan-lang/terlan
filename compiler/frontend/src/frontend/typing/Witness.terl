@@ -1,0 +1,19 @@
+import frontend.typing.CallTargets.{Target}.
+import frontend.typing.ValueTypes.{ValueType}.
+import std.collections.Map.
+import std.core.Option.{Option}.
+
+/**
+ * A checked implementation for one method of a generic bound. A forwarded
+ * method already occupies a slot in the caller's lexical environment.
+ */
+module frontend.typing.Witness.
+
+pub struct Witness {
+    bound: Int,
+    declaration: {Int, Int},
+    method: Target,
+    bindings: Map[Int, ValueType],
+    forwarded: Option[Int],
+    polymorphic: Bool,
+}.

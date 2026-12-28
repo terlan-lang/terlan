@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Simplified.
 
-pub type Simplified.
+pub const Simplified = "simplified".

@@ -1,0 +1,3 @@
+module std.scalars.Counter.
+
+pub seed(): Int -> 7.

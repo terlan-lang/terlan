@@ -216,7 +216,7 @@ fn run_check_single_file_struct_only_emits_typed_struct_body_manifest() {
 ///
 /// Transformation:
 /// - Runs the CLI check command through the formal pipeline and validates the
-///   freshness buckets future Lean proof export will need for lambda
+///   freshness buckets the phase manifest will need for lambda
 ///   substitution evidence.
 #[test]
 fn run_check_single_file_lambda_emits_runtime_binding_freshness_manifest() {
@@ -250,7 +250,7 @@ fn run_check_single_file_lambda_emits_runtime_binding_freshness_manifest() {
         manifest_json["core_proof_coverage"]["readiness"]
             .as_str()
             .expect("core proof readiness"),
-        "lean-covered"
+        "core-subset"
     );
     assert_eq!(
         manifest_json["core_proof_coverage"]["typed_core_expr"]

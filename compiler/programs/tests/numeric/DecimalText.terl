@@ -1,0 +1,60 @@
+import std.core.Float.
+import std.core.Option.{None, Some}.
+
+/**
+ * Decimal parsing must round once, reject non-finite results and retain
+ * the sign of a negative zero. Each emitted value must parse back.
+ */
+module numeric.DecimalText.
+
+roundtrip(text: String): Bool ->
+    when {
+        Some(number) <- Float.from_string(text);
+        Some(parsed) <- Float.from_string(number.to_string())
+    } else {
+        _ -> false
+    };
+    number == parsed.
+
+/**
+ * Reading and writing a value could hide the same bug in both directions.
+ * Check the endpoints independently against binary64 literals.
+ */
+boundaries(): Bool ->
+    when {
+        Some(minimum) <- Float.from_string("4.9406564584124654e-324");
+        Some(normal) <- Float.from_string("2.2250738585072014e-308");
+        Some(maximum) <- Float.from_string("1.7976931348623157e308");
+        Some(next) <- Float.from_string("1.00000000000000011102230246251565404236316680908203126");
+        Some(odd) <- Float.from_string("9007199254740995");
+        None <- Float.from_string("1.7976931348623159e308");
+        None <- Float.from_string("1e+")
+    } else {
+        _ -> false
+    };
+    minimum == 5e-324 and normal == 2.2250738585072014e-308 and maximum == 1.7976931348623157e308
+        and next == 1.0000000000000002 and odd == 9007199254740996.0
+        and next.to_string() == "1.0000000000000002".
+
+pub main(): Bool ->
+    when {
+        Some(half) <- Float.from_string("+.5");
+        Some(zero) <- Float.from_string("-0.0");
+        Some(underflow) <- Float.from_string("1.0e-325");
+        Some(integer) <- Float.from_string("9007199254740993");
+        Some(near) <- Float.from_string("1.00000000000000011102230246251565404236316680908203125");
+        None <- Float.from_string("1.0e83291083210");
+        None <- Float.from_string("");
+        None <- Float.from_string("NaN");
+        None <- Float.from_string("-inf");
+        None <- Float.from_string("1e");
+        None <- Float.from_string(" 1.5");
+        None <- Float.from_string("2x")
+    } else {
+        _ -> false
+    };
+    boundaries() and half.to_string() == "0.5" and zero.to_string() == "-0" and underflow == 0.0
+        and integer.to_string() == "9007199254740992" and near.to_string() == "1"
+        and roundtrip("5e-324") and roundtrip("2.2250738585072014e-308")
+        and roundtrip("1.7976931348623157e308") and roundtrip("1.0000000000000002")
+        and roundtrip("3.141592653589793") and roundtrip("-123456789.01").

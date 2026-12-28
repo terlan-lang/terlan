@@ -22,7 +22,7 @@ validation details.
   external template files, slots, component tags, and struct field paths.
 - `target_profile`: validates lowered CoreIR against backend capability profiles
   after formal lowering.
-- `proof_baseline`: stores the static LP8 proof-baseline fixture contract used
+- `proof_baseline`: stores the static proof-baseline fixture contract used
   by formal proof gates.
 
 Public values exposed to callers are intentionally narrow and module-scoped.

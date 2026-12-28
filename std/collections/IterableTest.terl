@@ -1,5 +1,4 @@
 import std.collections.Iterable.{Iterable}.
-import std.collections.Iterator.{next}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
@@ -7,13 +6,13 @@ import std.test.Test.{assert_equal}.
 module std.collections.IterableTest.
 
 sum_values(iterator: Iterator[Int], sum: Int): Int ->
-    case next(iterator) {
+    case iterator.next() {
         None -> sum;
-        Some({value: value, next: rest}) -> sum_values(rest, sum + value)
+        Some({value, next}) -> sum_values(next, sum + value)
     }.
 
 sum_entry_values(iterator: Iterator[{String, Int}], sum: Int): Int ->
-    case next(iterator) {
+    case iterator.next() {
         None -> sum;
         Some({value: {_key, value}, next: rest}) -> sum_entry_values(rest, sum + value)
     }.

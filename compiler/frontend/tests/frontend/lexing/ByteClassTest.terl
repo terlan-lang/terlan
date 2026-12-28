@@ -1,0 +1,42 @@
+import frontend.lexing.ByteClass.{digit, letter, scalar_width, space, valid_digit, word_byte}.
+
+module frontend.lexing.ByteClassTest.
+
+@test
+pub ascii_identifier_boundaries(): Bool ->
+    not letter(64) and letter(65) and letter(90) and not letter(91)
+        and letter(95) and not letter(96) and letter(97) and letter(122)
+        and not letter(123) and not letter(0xC2).
+
+@test
+pub ascii_whitespace_and_eof(): Bool ->
+    space(9) and space(10) and space(13) and space(32)
+        and not space(11) and not space(-1) and not digit(-1).
+
+@test
+pub digit_ranges_depend_on_the_radix(): Bool ->
+    not digit(47) and digit(48) and digit(57) and not digit(58)
+        and valid_digit(49, 2) and not valid_digit(50, 2)
+        and valid_digit(55, 8) and not valid_digit(56, 8)
+        and valid_digit(57, 10) and not valid_digit(65, 10)
+        and valid_digit(65, 16) and valid_digit(102, 16) and not valid_digit(103, 16).
+
+@test
+pub utf8_leading_bytes_have_exact_widths(): Bool ->
+    scalar_width(127) == 1 and scalar_width(0xC2) == 2 and scalar_width(0xDF) == 2
+        and scalar_width(0xE0) == 3 and scalar_width(0xEF) == 3
+        and scalar_width(0xF0) == 4 and scalar_width(0xF4) == 4.
+
+
+check_identifier_byte(c: Int): Bool ->
+    if {
+        c > 255 -> true;
+        _ ->
+            let start = (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95;
+            let number = c >= 48 and c <= 57;
+            letter(c) == start and word_byte(c) == (start or number) and check_identifier_byte(c + 1)
+    }.
+
+@test
+pub every_identifier_byte_and_eof_agree_on_continuations(): Bool ->
+    check_identifier_byte(-1).

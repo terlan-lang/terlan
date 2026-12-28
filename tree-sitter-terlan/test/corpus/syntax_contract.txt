@@ -621,7 +621,7 @@ probe(): Int -> markup{}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -640,7 +640,7 @@ probe(): Int -> markup{outer {inner} end}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -659,7 +659,7 @@ probe(): Int -> markup{"}" '{' "世界"}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -679,7 +679,7 @@ probe(): Int -> markup{/* } { */ body // }
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (block_comment)
         (line_comment)))))
@@ -717,7 +717,7 @@ probe(): Int -> markup{"unterminated }.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (ERROR)))))
 
@@ -737,7 +737,7 @@ probe(): Int -> markup{body} extra.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))
     (ERROR)))
 
@@ -757,7 +757,7 @@ probe(): Int -> markup {body}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -776,7 +776,7 @@ probe(): Int -> html { <p>Hello</p> }.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -795,7 +795,7 @@ probe(): Int -> markup{\} \{}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)))))
 
 ==================
@@ -830,7 +830,7 @@ probe(): Int -> sql[Row] {select 1}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -851,7 +851,7 @@ probe(): Int -> sql[List[Row]] {select 1}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (generic_type
@@ -875,7 +875,7 @@ probe(): Int -> sql[Row] {select * from users where id = ${user.id}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -896,7 +896,7 @@ probe(): Int -> sql[Row] {select '${ignored}' where id = ${user.id}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -917,7 +917,7 @@ probe(): Int -> sql[Row] {select ${}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -938,7 +938,7 @@ probe(): Int -> sql[Row] {select ${user +}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -959,7 +959,7 @@ probe(): Int -> sql[Row, Other] {select 1}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (ERROR
           (type_expression
@@ -1070,7 +1070,7 @@ probe(): Int -> sql[Row] {select $$ } ${ignored} 世界 $$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1091,7 +1091,7 @@ probe(): Int -> sql[Row] {select $body$ { ' /* ${ignored} $other$ $body$, ${valu
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1112,7 +1112,7 @@ probe(): Int -> sql[Row] {select $Tag$ } $tag$ ${ignored} $Tag$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1133,7 +1133,7 @@ probe(): Int -> sql[Row] {select /* outer /* ${ignored} } */ } ' outer */ ${valu
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1155,7 +1155,7 @@ probe(): Int -> sql[Row] {select -- } ${ignored}
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1176,7 +1176,7 @@ probe(): Int -> sql[Row] {select name$tag$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1244,7 +1244,7 @@ probe(): Int -> sql[Row] {select $$}$$} unexpected.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))
@@ -1268,7 +1268,7 @@ probe(): Int -> sql[Row] {select $$}$$}.inspect().
     (expression
       (method_call_expression
         (expression
-          (raw_macro_expression
+          (raw_block_expression
             (identifier)
             (type_expression
               (type_identifier))))
@@ -1291,7 +1291,7 @@ probe(): Int -> sql[Row] {select 'it''s } ${ignored}', ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1312,7 +1312,7 @@ probe(): Int -> sql[Row] {select $name, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1333,7 +1333,7 @@ probe(): Int -> sql[Row] {select $abcdefghijklmnopqrstuvwxyz_0123456789$ } ${ign
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1354,7 +1354,7 @@ probe(): Int -> sql[Row] {select 名$tag$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1375,7 +1375,7 @@ probe(): Int -> sql[Row] {select ✓$tag$ } ${ignored} $tag$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))
@@ -1396,7 +1396,7 @@ probe(): Int -> sql[Row] {select $$x$$$tag$, ${value}}.
     (type_expression
       (type_identifier))
     (expression
-      (raw_macro_expression
+      (raw_block_expression
         (identifier)
         (type_expression
           (type_identifier))))))

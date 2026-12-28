@@ -1,0 +1,192 @@
+import frontend.lowering.Mode.{Mode}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.io.Console.
+import std.proof.Kernel.{Assume, First, Proof, Symbols}.
+import std.proof.Proposition.{PropVar}.
+import std.system.Arguments.
+import std.test.Fixture.{Ready, Stage, run}.
+import std.vm.Bytes.
+import verification.Certificate.{Certificate, ModuleInput, Rejection, Request, Session, admit, capture, identity, prepare, refresh, replay, witness}.
+import verification.Inputs.{request}.
+import verification.Positive.{Safe}.
+
+module verification.CertificateTest.
+
+accept(s: Session, c: Certificate): Bool ->
+    case admit(s, c) {
+        Ok(value) -> identity(value) == c.identity and witness(value) == Safe(1, 1);
+        Err(_) -> false
+    }.
+
+reject(s: Session, c: Certificate, reason: Rejection): Bool ->
+    case admit(s, c) {
+        Err(actual) -> actual == reason;
+        Ok(_) -> false
+    }.
+
+metadata(s: Session, c: Certificate): Bool ->
+    let id = c.identity;
+    let build = id.build;
+    let policy = id.policy;
+    let decl = id.declaration;
+    let limits = policy.limits;
+    let changed = "0000000000000000000000000000000000000000000000000000000000000000";
+    reject(s, c {format: 2}, Rejection.FORMAT)
+        and reject(s, c {identity: id {build: build {producer: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {build: build {checker: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {build: build {vm: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {build: build {sources: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {build: build {imports: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {build: build {image: changed}}}, Rejection.BUILD)
+        and reject(s, c {identity: id {policy: policy {schema: policy.schema + 1}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {interpretation: "other"}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {contract: "other"}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {mode: Mode.RUN}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {profile: true}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {target: "other"}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {limits: limits {depth: limits.depth + 1}}}}, Rejection.POLICY)
+        and reject(s, c {identity: id {policy: policy {axioms: ["extra"]}}}, Rejection.LIMIT)
+        and reject(s, c {identity: id {entry_start: id.entry_start + 1}}, Rejection.SOURCES)
+        and reject(s, c {identity: id {platform_start: id.platform_start + 1}}, Rejection.SOURCES)
+        and reject(s, c {identity: id {declaration: decl {symbol: "other"}}}, Rejection.DECLARATION)
+        and reject(s, c {identity: id {declaration: decl {address: decl.alias}}}, Rejection.DECLARATION)
+        and reject(s, c {identity: id {declaration: decl {signature: "Int->Int"}}}, Rejection.DECLARATION).
+
+deep(n: Int): Proof ->
+    if { n == 0 -> Assume(0, PropVar(0)); _ -> First(deep(n - 1)) }.
+
+ids(n: Int): List[Int] ->
+    if { n == 0 -> []; _ -> [n | ids(n - 1)] }.
+
+evidence(s: Session, c: Certificate): Bool ->
+    let id = c.identity;
+    let candidate = c.candidate;
+    when {
+        [first | rest] <- id.modules;
+        Some(a) <- candidate.argument
+    } else { _ -> false };
+    let tree = a.evidence;
+    let wrong = a {evidence: tree {tree: Assume(0, PropVar(0))}};
+    let large = a {evidence: tree {tree: deep(33)}};
+    let stale = a {evidence: tree {symbols: Symbols("other", 5)}};
+    let key = tree.symbols.key;
+    let twice = key + key;
+    let full = twice.utf8_slice(0, 512);
+    let at_limit = a {evidence: tree {symbols: Symbols(full, 5)}};
+    let oversized = a {evidence: tree {symbols: Symbols(full + "x", 5)}};
+    let empty = a {context: []};
+    let extra = a {context: [a.context[0] | a.context]};
+    let truncated = id.image.slice(0, id.image.length() - 1);
+    let links = [first {imports: [-1]} | rest];
+    reject(s, c {identity: id {modules: rest}}, Rejection.SOURCES)
+        and reject(s, c {identity: id {modules: links}}, Rejection.SOURCES)
+        and reject(s, c {identity: id {entries: []}}, Rejection.ENTRIES)
+        and reject(s, c {identity: id {image: truncated}}, Rejection.IMAGE)
+        and reject(s, c {candidate: candidate {edges: ids(34)}}, Rejection.LIMIT)
+        and reject(s, c {candidate: candidate {edges: ids(33)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: None}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: Some(extra)}}, Rejection.LIMIT)
+        and reject(s, c {candidate: candidate {argument: Some(empty)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: Some(wrong)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: Some(large)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: Some(at_limit)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {argument: Some(oversized)}}, Rejection.LIMIT)
+        and reject(s, c {candidate: candidate {argument: Some(stale)}}, Rejection.EVIDENCE).
+
+// Copy just the prior text into the new record, retaining the current
+// paths, digests and links. A path-only comparison would miss this edit.
+replace_text(items: List[ModuleInput], i: Int, text: String): List[ModuleInput] ->
+    case items {
+        [] -> [];
+        [h | t] where i == 0 -> [h {text: text} | t];
+        [h | t] -> [h | replace_text(t, i - 1, text)]
+    }.
+
+transition(mode: String, r: Request, c: Certificate): Bool ->
+    let build = r.build;
+    when {
+        Some(root) <- Arguments.get(10);
+        Some(platform) <- Arguments.get(11);
+        Some(image) <- Arguments.get(12);
+        Some(sources) <- Arguments.get(13);
+        Some(imports) <- Arguments.get(14);
+        Some(digest) <- Arguments.get(15);
+        updated <- build {sources: sources, imports: imports, image: digest};
+        next <- r {root: root, platform: platform, image: image, build: updated};
+        Ok(session) <- prepare(next);
+        Some(fresh) <- capture(session);
+        true <- c.candidate.address == fresh.candidate.address;
+        true <- reject(session, c, Rejection.BUILD)
+    } else { _ -> false };
+    let id = fresh.identity;
+    let {owner, _} = id.declaration.address;
+    let {dependency, _} = id.declaration.ok;
+    let index = if { mode == "import" -> dependency; _ -> owner };
+    let prior = c.identity.modules[index].text;
+    let stale = id {modules: replace_text(id.modules, index, prior)};
+    prior != id.modules[index].text
+        and reject(session, fresh {identity: stale}, Rejection.SOURCES)
+        and if {
+            mode == "guard" -> c.identity.image != id.image
+                and reject(session, fresh {identity: id {image: c.identity.image}}, Rejection.IMAGE)
+                and reject(session, c {identity: id}, Rejection.EVIDENCE)
+                and reject(session, fresh, Rejection.EVIDENCE);
+            _ -> c.identity.image == id.image
+                and reject(session, c {identity: id}, Rejection.EVIDENCE)
+                and accept(session, fresh)
+        }.
+
+// Keep only the proposal across the test fixture boundary. The assertion
+// reads the trusted request again and obtains its own compiler session.
+proposal(): Stage[Option[Certificate]] ->
+    when {
+        Some(r) <- request();
+        Ok(session) <- prepare(r);
+        Some(c) <- capture(session)
+    } else { _ -> Ready(() -> None) };
+    Ready(() -> Some(c)).
+
+inspect(candidate: Option[Certificate]): Bool ->
+    when {
+        Some(c) <- candidate;
+        Some(mode) <- Arguments.get(0);
+        Some(r) <- request()
+    } else { _ -> false };
+    case mode {
+        "admit" -> case prepare(r) {
+            Ok(session) ->
+                let build = r.build;
+                let invalid = "g" + build.producer.utf8_slice(1, 63);
+                accept(session, c) and metadata(session, c) and evidence(session, c)
+                    and prepare(r {build: build {producer: invalid}}) == Err(Rejection.LOAD)
+                    and prepare(r {build: build {image: ""}}) == Err(Rejection.LOAD)
+                    and accept(session, c);
+            _ -> false
+        };
+        "refresh" ->
+            when {
+                Ok(session) <- prepare(r);
+                Ok(next) <- refresh(session, r)
+            } else { _ -> false };
+            accept(next, c);
+        "source" -> transition(mode, r, c);
+        "import" -> transition(mode, r, c);
+        "guard" -> transition(mode, r, c);
+        "fresh" -> case replay(r, c) {
+            Ok(value) -> identity(value) == c.identity and witness(value) == Safe(1, 1);
+            _ -> false
+        };
+        _ -> false
+    }.
+
+@test
+pub certificate_replay(): Bool -> run(proposal(), inspect).
+
+pub main(): Result[Unit, String] ->
+    if {
+        certificate_replay() -> Ok(Console.println("certificate checks passed"));
+        _ -> Err("certificate assertion failed")
+    }.

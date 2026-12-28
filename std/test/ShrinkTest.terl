@@ -216,7 +216,7 @@ pub shrink_map_simplifies_nonempty_to_empty(): Bool ->
 @test
 pub shrink_map_stops_at_empty(): Bool ->
     assert_equal(
-        List[std.collections.Map[String, Int]](),
+        List[Map[String, Int]](),
         shrink_map(Map[String, Int](), Map[String, Int]()),
     ).
 

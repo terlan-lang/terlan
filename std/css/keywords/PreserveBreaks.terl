@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PreserveBreaks.
 
-pub type PreserveBreaks = Atom["preserve-breaks"].
+pub const PreserveBreaks = "preserve-breaks".

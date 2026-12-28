@@ -1,0 +1,9 @@
+import std.proof.Kernel.{Checked}.
+import std.proof.Proposition.{Falsum}.
+
+module proof.Forge.
+
+pub forge(): Checked -> Checked(Falsum).
+
+@test
+pub use_forgery(): Bool -> forge() == forge().

@@ -1,7 +1,10 @@
-import std.core.Result.{Err, Ok, Result}.
+import std.core.Result.
+import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert, assert_equal}.
 
 module std.core.ResultTest.
+
+type Normalized.
 
 type Problem.
 
@@ -17,9 +20,9 @@ pub even_result(): Result[Int, Problem] ->
 pub add_one(value: Int): Int ->
     value + 1.
 
-pub normalize_problem(reason: Problem): Atom["normalized"] ->
+pub normalize_problem(reason: Problem): Normalized ->
     case reason {
-        Problem -> Atom["normalized"]
+        Problem -> Normalized
     }.
 
 pub require_even(value: Int): Result[Int, Problem] ->
@@ -74,7 +77,7 @@ pub map_error_preserves_success(): Bool ->
 
 @test
 pub map_error_transforms_error(): Bool ->
-    assert_equal(Err(Atom["normalized"]), Result.map_error(error_result(), normalize_problem)).
+    assert_equal(Err(Normalized), Result.map_error(error_result(), normalize_problem)).
 
 @test
 pub and_then_chains_success(): Bool ->
@@ -110,7 +113,7 @@ pub qualified_map_preserves_conditional_purity(): Bool ->
 
 @test
 pub receiver_map_error_transforms_error(): Bool ->
-    assert_equal(Err(Atom["normalized"]), error_result().map_error(normalize_problem)).
+    assert_equal(Err(Normalized), error_result().map_error(normalize_problem)).
 
 @test
 pub receiver_and_then_chains_success(): Bool ->

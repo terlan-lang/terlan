@@ -38,6 +38,6 @@ pub struct Property {
  */
 pub number(value: Float): Option[Checked] ->
     case value >= 1 {
-        true -> Some(Checked(serialize("initial-letter", std.core.Float.to_string(value))));
+        true -> Some(Checked(serialize("initial-letter", Float.to_string(value))));
         false -> Absent
     }.

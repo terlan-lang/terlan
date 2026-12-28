@@ -1,0 +1,50 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option}.
+import std.core.Result.{Result}.
+import vm.executable.EntryPoint.
+import vm.executable.Function.
+import vm.executable.FunctionTable.
+import vm.runtime.Launch.
+import vm.runtime.Machine.{start}.
+import vm.runtime.Output.
+import vm.runtime.Prepared.
+import vm.runtime.Remaining.
+import vm.runtime.Scheduled.
+import vm.runtime.Trap.{Trap}.
+
+module vm.executable.Program.
+
+pub struct Program {
+    functions: FunctionTable,
+    entries: List[EntryPoint],
+    instructions: Int,
+}.
+
+pub constructor Program {
+    (functions: Map[{Int, Int}, Function], entries: List[EntryPoint], instructions: Int): Program ->
+        Program {functions: FunctionTable(functions), entries: entries, instructions: instructions}
+}.
+
+/**
+ * Direct and saved programs share the same per-entry limits. No caller
+ * can extend a test's allowance by forwarding its own launch options.
+ */
+pub entry_budget(): Remaining -> Remaining(1000000, 16777216).
+
+pub (program: Program) run_entry(entry: EntryPoint, launch: Launch): Result[Output, Trap] ->
+    Prepared(program.functions, entry.address).run(launch).
+
+pub (program: Program) execute(address: {Int, Int}, fuel: Int, depth: Int, bytes: Int): Result[Output, Trap] ->
+    program.execute_with(address, Launch([]), fuel, depth, bytes).
+
+/**
+ * Arguments belong to this launch. Calls and continuations share the
+ * immutable vector. No program can observe the runner's command line.
+ */
+pub (program: Program) execute_with(address: {Int, Int}, launch: Launch, fuel: Int, depth: Int, bytes: Int): Result[Output, Trap] ->
+    let report = program.run_sliced(address, launch, fuel, depth, bytes, 4096, None);
+    report.result.
+
+pub (program: Program) run_sliced(address: {Int, Int}, launch: Launch, fuel: Int, depth: Int, bytes: Int,
+    quantum: Int, cancel_after: Option[Int]): Scheduled ->
+    start(Prepared(program.functions, address), launch, fuel, depth, bytes, quantum, cancel_after).

@@ -1,6 +1,6 @@
 import std.core.Result.{Err, Ok, Result}.
 import std.encoding.Base64.
-import std.encoding.Base64.Base64Error.
+import std.encoding.Base64.{Base64Error}.
 import std.test.Test.{assert, assert_equal, each, row}.
 import std.vm.Bytes.{Bytes, from_list}.
 

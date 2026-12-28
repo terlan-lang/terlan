@@ -27,7 +27,7 @@ fn normalize_limit_makes_zero_limit_usable() {
 ///   reservations fail.
 ///
 /// Transformation:
-/// - Exercises the same invariant the Lean proof mirrors: every successful
+/// - Checks that every successful
 ///   reservation is less than or equal to the normalized limit.
 #[test]
 fn reserve_credit_respects_limit() {

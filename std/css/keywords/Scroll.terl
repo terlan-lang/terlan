@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Scroll.
 
-pub type Scroll.
+pub const Scroll = "scroll".

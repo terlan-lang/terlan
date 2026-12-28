@@ -1,0 +1,20 @@
+/**
+ * Same-shaped alternatives exercise nominal identity across imports.
+ */
+module records.Shapes.
+
+pub struct First[T] {
+    value: T,
+    valid: Bool = true,
+}.
+
+pub struct Second[T] {
+    value: T,
+    valid: Bool = true,
+}.
+
+pub type Choice[T] = First[T] | Second[T].
+
+pub struct Envelope[T] {
+    choice: Choice[T],
+}.

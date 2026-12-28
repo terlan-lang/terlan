@@ -1,0 +1,29 @@
+import std.core.Option.{None, Some}.
+import vm.runtime.Checkpoint.
+import vm.runtime.ExecutionProfile.
+import vm.runtime.Remaining.
+
+module vm.ExecutionProfileTest.
+
+@test
+pub sample_runs_preserve_each_location_event_and_budget(): Bool ->
+    let clock = Checkpoint({2, 4}, 9, None, Remaining(910, 80));
+    let read = clock {read_bytes: Some(0)};
+    let larger = read {read_bytes: Some(6)};
+    let moved = larger {start: 10};
+    let samples = [
+        clock,
+        clock {remaining: Remaining(899, 80)},
+        read,
+        larger,
+        moved,
+        moved {address: {2, 5}},
+        clock,
+        clock {remaining: Remaining(11, 76)},
+    ];
+    let profile = ExecutionProfile(samples, 2);
+    profile.file_reads() == 4 and profile.render() ==
+        "sample=2/4@9 clock fuel=910 bytes=80\nsample=2/4@9 clock fuel=899 bytes=80\n"
+        + "sample=2/4@9 read_bytes=0 fuel=910 bytes=80\nsample=2/4@9 read_bytes=6 fuel=910 bytes=80\n"
+        + "sample=2/4@10 read_bytes=6 fuel=910 bytes=80\nsample=2/5@10 read_bytes=6 fuel=910 bytes=80\n"
+        + "sample=2/4@9 clock fuel=910 bytes=80\nsample=2/4@9 clock fuel=11 bytes=76\ndropped_samples=2".

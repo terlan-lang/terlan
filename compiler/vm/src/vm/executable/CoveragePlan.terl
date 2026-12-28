@@ -1,0 +1,15 @@
+import std.collections.List.
+
+/**
+ * Select source declarations before lowering can prune unused bodies.
+ * The same source address may be reached by any number of suites or calls.
+ */
+module vm.executable.CoveragePlan.
+
+pub struct CoveragePlan {
+    declarations: List[{{Int, Int}, String}] = [],
+    threshold: Int = 0,
+}.
+
+pub (plan: CoveragePlan) required(): Int ->
+    (plan.declarations.length() * plan.threshold + 99) div 100.

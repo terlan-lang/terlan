@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AllowDiscrete.
 
-pub type AllowDiscrete = Atom["allow-discrete"].
+pub const AllowDiscrete = "allow-discrete".

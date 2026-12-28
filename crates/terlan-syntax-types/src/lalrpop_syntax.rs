@@ -125,8 +125,6 @@ pub enum LalrpopSyntaxNodeKind {
     Refutable,
     /// Case expression.
     Case,
-    /// Try/catch/after expression.
-    Try,
     /// If expression.
     If,
     /// Branch clause.

@@ -1,0 +1,14 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Option}.
+import vm.executable.Instruction.
+
+module vm.executable.Function.
+
+pub struct Function {
+    owner: Option[{Int, Int}],
+    tails: Set[Int],
+    writeback: Option[Int],
+    parameters: List[Int],
+    code: Map[Int, Instruction],
+    result: Int,
+}.

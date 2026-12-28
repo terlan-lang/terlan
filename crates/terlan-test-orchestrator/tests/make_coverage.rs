@@ -220,10 +220,6 @@ missing:
 	$(RUST_TEST) -p terlan --lib missing_test
 changed:
 	TERLAN_TEST_SUSPICIOUS_OPTION=changed $(RUST_TEST) -p terlan --lib normal
-proof:
-	TERLAN_LEAN_PROOF_ROOT=$(CURDIR) $(RUST_TEST) -p terlan --lib normal -- --exact
-proof-wrong-root:
-	TERLAN_LEAN_PROOF_ROOT=/another-checkout $(RUST_TEST) -p terlan --lib normal -- --exact
 no-requests:
 	true
 swallowed:

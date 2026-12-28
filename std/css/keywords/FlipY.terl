@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlipY.
 
-pub type FlipY = Atom["flip-y"].
+pub const FlipY = "flip-y".

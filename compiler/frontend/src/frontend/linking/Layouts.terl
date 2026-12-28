@@ -1,0 +1,176 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{Data, Field, Layout, Slot, declaration}.
+import frontend.linking.Initializers.{inherited_defaults}.
+import frontend.linking.Modules.{Failure, Source, intern}.
+import frontend.linking.Scopes.{Scope}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.ValueTypes.{Context, parts, type_at}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Linearize records with includes or defaults. Each path contains the
+ * original type applications, in order from the child to the declaring
+ * record. No identifier or type argument is copied into another arena.
+ */
+module frontend.linking.Layouts.
+
+struct Build {
+    layout: Layout,
+    visited: Set[{Int, Int}],
+}.
+
+fields(source: Source, origin: {Int, Int}, data: Data, ids: List[Int], path: List[Int], layout: Layout): Result[Layout, Failure] ->
+    case ids {
+        [] -> Ok(layout);
+        [id | more] ->
+            let name = source.doc.tree.nodes[id].first - 1;
+            let token = source.doc.tree.nodes[name].anchor;
+            let {key, edges} = intern(layout.edges, 0, source.doc.text, token.start, token.stop);
+            let slots = layout.slots;
+            when {
+                Some(field) <- data.fields.get(token.symbol);
+                false <- slots.contains_key(key)
+            } else {
+                _ -> Err(source.failure(name, DiagnosticCode.RECORD_DUPLICATE))
+            };
+            let ordered = layout.ordered;
+            let slot = Slot(origin, path, ordered.length(), field);
+            let _slot = slots.put(key, slot);
+            let _order = ordered.push(slot);
+            fields(source, origin, data, more, path, Layout(edges, slots, ordered))
+    }.
+
+parents(context: Context, origin: Int, ids: List[Int], path: List[Int], active: Set[{Int, Int}], build: Build): Result[Build, Failure] ->
+    case ids {
+        [] -> Ok(build);
+        [id | more] ->
+            let source = context.sources[origin];
+            when {
+                Some(target) <- type_at(context, origin, id).owner;
+                parent <- context.sources[target.module_id];
+                Kind.STRUCTURE <- parent.doc.tree.nodes[target.declaration].kind;
+                Some(data) <- parent.data.get(target.declaration);
+                true <- data.variables.length() == parts(source.doc, id).length()
+            } else {
+                _ -> Err(source.failure(id, DiagnosticCode.RECORD_PARENT))
+            };
+            let key = {target.module_id, target.declaration};
+            if {
+                active.contains(key) -> Err(source.failure(id, DiagnosticCode.RECORD_CYCLE));
+                build.visited.contains(key) -> Err(source.failure(id, DiagnosticCode.RECORD_DUPLICATE));
+                path.length() >= source.doc.tree.limits.depth -> Err(source.failure(id, DiagnosticCode.LIMIT_DEPTH));
+                _ ->
+                    let next = path;
+                    next.push(id);
+                    case expand(context, key, data, next, active, build) {
+                        Err(issue) -> Err(issue);
+                        Ok(updated) -> parents(context, origin, more, path, active, updated)
+                    }
+            }
+    }.
+
+expand(context: Context, key: {Int, Int}, data: Data, path: List[Int], active: Set[{Int, Int}], build: Build): Result[Build, Failure] ->
+    let {origin, _} = key;
+    let visited = build.visited;
+    let _seen = visited.add(key);
+    let _entered = active.add(key);
+    let start = Build {layout: build.layout, visited: visited};
+    when {
+        Ok(next) <- parents(context, origin, data.parents, path, active, start);
+        Ok(layout) <- fields(context.sources[origin], key, data, data.members, path, next.layout)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok(Build {layout: layout, visited: next.visited}).
+
+has_defaults(fields: Iterator[{Int, Field}]): Bool ->
+    case fields.next() {
+        None -> false;
+        Some({value: {_, field}, next: rest}) -> field.defaulted or has_defaults(rest)
+    }.
+
+records(context: Context, ids: List[Int], layouts: Map[{Int, Int}, Layout]): Result[Map[{Int, Int}, Layout], Failure] ->
+    case ids {
+        [] -> Ok(layouts);
+        [root | more] ->
+            let source = context.sources[context.current];
+            let id = declaration(source.doc, root);
+            case source.data.get(id) {
+                Some(data) where data.tagged and source.doc.tree.nodes[id - 1].kind == Kind.VARIANT_FIELDS
+                    and data.members.length() != data.fields.size() -> Err(source.failure(id, DiagnosticCode.RECORD_DUPLICATE));
+                Some(data) where source.doc.tree.nodes[id].kind == Kind.STRUCTURE -> if {
+                    data.members.length() != data.fields.size() -> Err(source.failure(id, DiagnosticCode.RECORD_DUPLICATE));
+                    data.parents.is_empty() and not has_defaults(data.fields.iterator()) -> records(context, more, layouts);
+                    _ ->
+                        let empty = Layout(Map[{Int, Int}, Int](), Map[Int, Slot](), []);
+                        let start = Build {layout: empty, visited: Set[{Int, Int}]()};
+                        let key = {context.current, id};
+                        case expand(context, key, data, [], Set[{Int, Int}](), start) {
+                            Err(issue) -> Err(issue);
+                            Ok(done) -> (layouts.put(key, done.layout); records(context, more, layouts))
+                        }
+                };
+                _ -> records(context, more, layouts)
+            }
+    }.
+
+pub local_layouts(context: Context): Result[Map[{Int, Int}, Layout], Failure] ->
+    records(context, context.sources[context.current].doc.roots(), context.layouts).
+
+pub link_layouts(sources: List[Source], scopes: List[Scope], index: Int, stop: Int, layouts: Map[{Int, Int}, Layout]): Result[Map[{Int, Int}, Layout], Failure] ->
+    if {
+        index >= stop -> Ok(layouts);
+        _ ->
+            let context = Context(sources, index, scopes, layouts);
+            case local_layouts(context) {
+                Err(issue) -> Err(issue);
+                Ok(next) -> link_layouts(sources, scopes, index + 1, stop, next)
+            }
+    }.
+
+/**
+ * Generate defaults once per declaring record, even when several children
+ * include it through different instantiations. Layouts without defaults
+ * leave the source arenas unchanged.
+ */
+owners(slots: List[Slot], selected: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
+    case slots {
+        [] -> selected;
+        [slot | more] where not slot.field.defaulted -> owners(more, selected);
+        [slot | more] ->
+            let {index, id} = slot.origin;
+            let ids = case selected.get(index) {
+                Some(found) -> found;
+                None -> Set[Int]()
+            };
+            let _id = ids.add(id);
+            let _owner = selected.put(index, ids);
+            owners(more, selected)
+    }.
+
+collect_owners(items: Iterator[{{Int, Int}, Layout}], selected: Map[Int, Set[Int]]): Map[Int, Set[Int]] ->
+    case items.next() {
+        None -> selected;
+        Some({value: {_, layout}, next: more}) -> collect_owners(more, owners(layout.ordered, selected))
+    }.
+
+prepare(sources: List[Source], selected: Map[Int, Set[Int]], result: List[Source]): Result[List[Source], Failure] ->
+    case sources {
+        [] -> Ok(result);
+        [source | more] -> case selected.get(result.length()) {
+            None -> (result.push(source); prepare(more, selected, result));
+            Some(ids) -> case inherited_defaults(source.doc, ids) {
+                Err(issue) -> Err(source.diagnostic(issue));
+                Ok(doc) -> (result.push(source.with_declarations(doc)); prepare(more, selected, result))
+            }
+        }
+    }.
+
+pub prepare_defaults(sources: List[Source], layouts: Map[{Int, Int}, Layout]): Result[List[Source], Failure] ->
+    let selected = collect_owners(layouts.iterator(), Map[Int, Set[Int]]());
+    if {
+        selected.size() == 0 -> Ok(sources);
+        _ -> prepare(sources, selected, [])
+    }.

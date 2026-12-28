@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Copy.
 
-pub type Copy.
+pub const Copy = "copy".

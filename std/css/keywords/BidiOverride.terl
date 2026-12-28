@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BidiOverride.
 
-pub type BidiOverride = Atom["bidi-override"].
+pub const BidiOverride = "bidi-override".

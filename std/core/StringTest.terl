@@ -10,7 +10,7 @@ pub ordering_compare(left: String, right: String): Comparison ->
     left.compare(right).
 
 pub show_unit(value: Unit): String ->
-    std.core.Unit.to_string(value).
+    value.to_string().
 
 @test
 pub equal_accepts_matching_values(): Bool ->
@@ -141,6 +141,23 @@ pub uppercase_converts_ascii_text(): Bool ->
 @test
 pub uppercase_converts_unicode_text(): Bool ->
     assert_equal("STRASSE É🙂", "straße é🙂".uppercase()).
+
+@test
+pub lowercase_uses_original_sigma_context_across_combining_marks(): Bool ->
+    assert_equal("σ ος οσα ός́ οσ́α", "Σ ΟΣ ΟΣΑ ΌΣ́ ΟΣ́Α".lowercase())
+        and assert_equal("οσ'α ος'", "ΟΣ'Α ΟΣ'".lowercase()).
+
+@test
+pub case_conversion_handles_unicode_expansion_and_supplementary_planes(): Bool ->
+    assert_equal("i̇ς🙂𐐨", "İΣ🙂𐐀".lowercase())
+        and assert_equal("FFI J̌ 𐐀", "ﬃ ǰ 𐐨".uppercase()).
+
+@test
+pub case_conversion_preserves_empty_text_and_multibyte_boundaries(): Bool ->
+    assert_equal("", "".lowercase())
+        and assert_equal("", "".uppercase())
+        and assert_equal("abcdefghijklmn🙂éος", "ABCDEFGHIJKLMN🙂ÉΟΣ".lowercase())
+        and assert_equal("ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣ", "αβγδεζηθικλμνξοπρς".uppercase()).
 
 /**
  * Empty strings remain valid across identity, parsing, and transformations.

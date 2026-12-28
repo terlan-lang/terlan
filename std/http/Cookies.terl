@@ -8,7 +8,7 @@ import std.core.{Option, String, Unit}.
  * `std.http.Cookies` defines the typed cookie option surface for Terlan HTTP
  * handlers. `Request.cookies()` returns a request-scoped jar that can read
  * incoming cookies and record response cookie mutations. Jar construction and
- * pending headers are source-owned; wire codecs remain native.
+ * pending headers are source-owned. The response encoder validates attributes.
  */
 module std.http.Cookies.
 
@@ -71,28 +71,6 @@ pub struct Options {
 }.
 
 /**
- * Constructs typed cookie options.
- *
- * Input: optional path/domain/max-age/expires values, practical boolean flags,
- * and an optional SameSite policy.
- * Output: an `Options` record.
- * Transformation: centralizes public construction so callers do not raw-build
- * the `Options` struct outside this module.
- */
-pub constructor Options {
-    (path: Option[String], domain: Option[String], max_age: Option[Int], expires: Option[String], http_only: Bool, secure: Bool, same_site: Option[SameSite]): Options ->
-        Options {
-            path: path,
-            domain: domain,
-            max_age: max_age,
-            expires: expires,
-            http_only: http_only,
-            secure: secure,
-            same_site: same_site,
-        }
-}.
-
-/**
  * Jar represents request-scoped cookie state.
  *
  * Input: no type parameter.
@@ -115,22 +93,32 @@ pub from_map(incoming: Map[String, String]): Jar ->
     Jar {#incoming: incoming, #pending: []}.
 
 /**
- * Parses one Cookie header through the maintained package codec.
- *
- * Malformed pairs are ignored by the codec. Terlan selects the first value
- * for duplicate names and initializes independent pending response headers.
+ * Parse one request Cookie header. Only the first equals sign separates
+ * the name and value. Keep quotes, percent escapes and empty values intact.
+ * Ignore malformed segments without dropping subsequent pairs.
  */
 pub parse(header: String): Jar ->
-    from_pairs(decode(header)).
+    from_pairs(decode(header.split(";"), [])).
 
-@compiler.native
-decode(header: String): List[{String, String}].
+decode(parts: List[String], pairs: List[{String, String}]): List[{String, String}] ->
+    case parts {
+        [] -> pairs;
+        [part | rest] -> case part.split_once("=") {
+            None -> decode(rest, pairs);
+            Some({raw, value}) ->
+                let name = raw.trim();
+                if {
+                    name == "" -> decode(rest, pairs);
+                    _ -> (pairs.push({name, value.trim()}); decode(rest, pairs))
+                }
+        }
+    }.
 
 /**
  * Creates a jar from ordered, decoded cookie pairs.
  *
  * The first value for each case-sensitive name wins, including empty values.
- * Source owns this precedence; the maintained parser preserves all pairs.
+ * Apply the same rule to decoded pairs and directly supplied pairs.
  */
 pub from_pairs(incoming: List[{String, String}]): Jar ->
     from_map(pairs_map(incoming, Map[String, String]())).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TextTop.
 
-pub type TextTop = Atom["text-top"].
+pub const TextTop = "text-top".

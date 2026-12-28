@@ -58,7 +58,7 @@ function workspaceInputs(metadata, target, root) {
   const grammar = 'docs/grammar/TERLAN_SYNTAX_SPEC.ebnf';
   // Files outside crate directories consumed by build scripts and include!s.
   const external = {
-    terlan: ['crates', 'std', 'tests', 'proofs', 'docs', 'benchmarks', 'install.sh', 'install.ps1'],
+    terlan: ['crates', 'std', 'tests', 'docs', 'benchmarks', 'install.sh', 'install.ps1'],
     'terlan-generated-parser': [grammar],
     'terlan-grammar': [grammar],
     'terlan-grammar-validation': [grammar, 'tree-sitter-terlan/test/corpus/syntax_contract.txt'],

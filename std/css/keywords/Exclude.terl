@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Exclude.
 
-pub type Exclude.
+pub const Exclude = "exclude".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Difference.
 
-pub type Difference.
+pub const Difference = "difference".

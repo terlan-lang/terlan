@@ -128,7 +128,7 @@ fn function(body: CoreExpr, return_type: &str, core_return_type: CoreType) -> Co
                 kind: "escape-test".to_owned(),
                 core_expr: Some(body),
                 checked_preservation_evidence: None,
-                proof_coverage: CoreProofCoverage::LeanCovered,
+                proof_coverage: CoreProofCoverage::CoreSubset,
                 text: None,
                 remote: None,
                 operator: None,

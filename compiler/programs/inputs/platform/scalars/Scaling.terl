@@ -1,0 +1,4 @@
+module std.scalars.Scaling.
+
+pub scale(base: Int, factor: Int = 2, offset: Int = 1): Int ->
+    base * factor + offset.

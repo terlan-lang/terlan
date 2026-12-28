@@ -1,0 +1,399 @@
+import frontend.linking.Declarations.{Definition, binder}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Call.
+import frontend.typing.FieldOrder.
+import frontend.typing.Substitutions.{infer_union}.
+import frontend.typing.Unification.{admits, empty_list, merge, variant}.
+import frontend.typing.ValueTypes.{Context, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, type_at, tuple_value}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Join branch results without relaxing type identity at call sites.
+ * A tuple retains each known slot even when a sibling still needs context.
+ */
+module frontend.typing.Flow.
+
+slots(context: Context, left: List[Option[ValueType]], right: List[Option[ValueType]], depth: Int, result: List[Option[ValueType]]): List[Option[ValueType]] ->
+    case {left, right} {
+        {[a | more], [b | rest]} ->
+            let common = case {a, b} {
+                {Some(x), Some(y)} -> join(context, x, y, depth);
+                _ -> None
+            };
+            let _slot = result.push(common);
+            slots(context, more, rest, depth, result);
+        _ -> result
+    }.
+
+candidates(context: Context, index: Int, ids: List[Definition], a: ValueType, b: ValueType, found: Option[ValueType]): Option[ValueType] ->
+    case ids {
+        [] -> found;
+        [item | more] where context.current != index and not item.exported ->
+            candidates(context, index, more, a, b, found);
+        [item | more] -> case infer_union(context, index, item.node, a, b) {
+            None -> candidates(context, index, more, a, b, found);
+            Some(value) -> if {
+                found != None -> None;
+                _ -> candidates(context, index, more, a, b, Some(value))
+            }
+        }
+    }.
+
+/**
+ * Only branch inference may supply a common payload for sibling tagged
+ * constructors. Keep nominal compatibility and explicit call arguments
+ * exact. Lowering still checks every field against the inferred payload.
+ */
+payload_slots(context: Context, doc: Document, ids: List[Int], left: Map[Int, ValueType],
+    right: Map[Int, ValueType], depth: Int): Option[Map[Int, ValueType]] ->
+    case ids {
+        [] -> Some(left);
+        [id | more] ->
+            let key = binder(doc, id);
+            when {
+                Some(a) <- left.get(key);
+                Some(b) <- right.get(key);
+                Some(part) <- join(context, a, b, depth)
+            } else {
+                _ -> None
+            };
+            let _slot = left.put(key, part);
+            payload_slots(context, doc, more, left, right, depth)
+    }.
+
+join_payload(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType] ->
+    when {
+        Some(owner) <- a.owner;
+        source <- context.sources[owner.module_id];
+        Some(data) <- source.data.get(owner.declaration);
+        true <- data.tagged and not data.variables.is_empty();
+        left <- arguments(context, a, owner, data.variables);
+        right <- arguments(context, b, owner, data.variables);
+        Some(bindings) <- payload_slots(context, source.doc, data.variables, left, right, depth + 1)
+    } else {
+        _ -> None
+    };
+    Some(applied(owner, bindings)).
+
+join(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType] ->
+    if {
+        depth > context.sources[context.current].doc.tree.limits.depth -> None;
+        not a.labels.is_empty() or not b.labels.is_empty() -> merge(context, a, b);
+        not a.components.is_empty() and a.components.length() == b.components.length() ->
+            Some(tuple_value(a.module_id, a.node, slots(context, a.components, b.components, depth + 1, [])));
+        a.owner != b.owner and numeric(provider(context, a)) and numeric(provider(context, b)) -> when {
+            Some(index) <- context.scopes[context.current].core.get(Provider.NUMBER);
+            source <- context.sources[index];
+            Some(group) <- source.definitions.get(source.doc.tree.nodes[source.declaration - 1].anchor.symbol);
+            [definition] <- group
+        } else {
+            _ -> None
+        };
+        Some(type_at(context, index, definition.node));
+        a.owner == b.owner -> case merge(context, a, b) {
+            Some(shared) -> Some(shared);
+            None -> join_payload(context, a, b, depth)
+        };
+        _ -> when {
+            Some(left) <- a.owner;
+            Some(right) <- b.owner
+        } else {
+            _ -> None
+        };
+        if {
+            variant(context, a, right) != None -> infer_union(context, left.module_id, left.declaration, a, b);
+            variant(context, b, left) != None -> infer_union(context, right.module_id, right.declaration, a, b);
+            left.module_id != right.module_id -> None;
+            _ -> case context.sources[left.module_id].unions.get(left.symbol) {
+                Some(items) -> candidates(context, left.module_id, items, a, b, None);
+                None -> None
+            }
+        }
+    }.
+
+branches(context: Context, ids: List[Int], values: Map[Int, ValueType], shared: Option[ValueType]): Option[ValueType] ->
+    case ids {
+        [] -> shared;
+        [id | more] -> case values.get(id) {
+            None -> None;
+            Some(item) -> case shared {
+                None -> branches(context, more, values, Some(item));
+                Some(first) -> case join(context, first, item, 0) {
+                    None -> None;
+                    Some(next) -> branches(context, more, values, Some(next))
+                }
+            }
+        }
+    }.
+
+/**
+ * Only an implicit tagged constructor can take a wider payload from an
+ * enclosing union. An explicit instantiation, local value or function
+ * result already has a fixed type. Check the join against the candidate
+ * member so an unrelated payload cannot introduce a different union.
+ */
+fresh_member(context: Context, expected: ValueType, actual: ValueType, call: Call, depth: Int): Bool ->
+    when {
+        None <- call.explicit;
+        Some(target) <- call.decision.target;
+        Kind.ALIAS <- context.sources[target.module_id].doc.tree.nodes[target.function].kind;
+        Some(owner) <- actual.owner;
+        Some(member) <- variant(context, expected, owner);
+        Some(shared) <- join_payload(context, member, actual, depth);
+        Some(_) <- merge(context, member, shared)
+    } else {
+        _ -> false
+    };
+    true.
+
+/**
+ * A nested match may have inferred a valid but narrower result before
+ * its siblings were visited. Follow only result edges on a mismatch.
+ */
+accepts(context: Context, expected: ValueType, id: Int, values: Map[Int, ValueType], sites: Map[Int, Call], depth: Int): Bool ->
+    let doc = context.sources[context.current].doc;
+    let kind = doc.tree.nodes[id].kind;
+    if {
+        depth > doc.tree.limits.depth -> false;
+        kind == Kind.ARM or (kind == Kind.GROUP and doc.children(id).length() == 1) ->
+            accepts(context, expected, id - 1, values, sites, depth + 1);
+        _ ->
+            let result = values.get(id);
+            let accepted = case result { Some(actual) -> admits(context, expected, actual); None -> false };
+            if {
+                accepted -> true;
+                kind == Kind.APPLY -> case {result, sites.get(id)} {
+                    {Some(actual), Some(call)} -> fresh_member(context, expected, actual, call, depth);
+                    _ -> false
+                };
+                _ ->
+                    let nested = result_edges(doc, id);
+                    not nested.is_empty() and all_arms(context, expected, nested, values, sites, depth + 1)
+            }
+    }.
+
+all_arms(context: Context, expected: ValueType, ids: List[Int], values: Map[Int, ValueType], sites: Map[Int, Call], depth: Int): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> accepts(context, expected, id, values, sites, depth)
+            and all_arms(context, expected, more, values, sites, depth)
+    }.
+
+/**
+ * An earlier inferred union may be narrower than a later declared one.
+ * Require the candidate to satisfy every exit regardless of arm order.
+ */
+union_arm(context: Context, ids: List[Int], remaining: List[Int], values: Map[Int, ValueType], sites: Map[Int, Call]): Option[ValueType] ->
+    case remaining {
+        [] -> None;
+        [id | more] -> when {
+            Some(item) <- values.get(id);
+            Some(target) <- item.owner;
+            Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+            false <- data.alternatives.is_empty();
+            true <- all_arms(context, item, ids, values, sites, 0)
+        } else {
+            _ -> union_arm(context, ids, more, values, sites)
+        };
+        Some(item)
+    }.
+
+/**
+ * A leading singleton can force a union before two occurrences of the
+ * same constructor meet. In that case combine the siblings by nominal
+ * owner first. Keep the original value table and execution order intact.
+ */
+siblings(context: Context, ids: List[Int], values: Map[Int, ValueType], first: Map[{Int, Int}, Int],
+    order: List[Int]): Option[ValueType] ->
+    case ids {
+        [] -> branches(context, order, values, None);
+        [id | more] -> when {
+            Some(item) <- values.get(id);
+            Some(owner) <- item.owner
+        } else {
+            _ -> None
+        };
+        let key = {owner.module_id, owner.declaration};
+        case first.get(key) {
+            None ->
+                let _save = first.put(key, id);
+                let _keep = order.push(id);
+                siblings(context, more, values, first, order);
+            Some(previous) -> when {
+                Some(other) <- values.get(previous);
+                Some(shared) <- join(context, other, item, 0)
+            } else {
+                _ -> None
+            };
+            let _combined = values.put(previous, shared);
+            siblings(context, more, values, first, order)
+        }
+    }.
+
+result_edges(doc: Document, id: Int): List[Int] ->
+    let kind = doc.tree.nodes[id].kind;
+    if {
+        kind == Kind.ARM or (kind == Kind.GROUP and doc.children(id).length() == 1) -> [id - 1];
+        kind == Kind.MATCH -> case doc.children(id) { [_ | arms] -> arms; [] -> [] };
+        kind == Kind.CONDITIONAL -> doc.children(id);
+        kind == Kind.SEQUENCE -> exits(doc, doc.children(id), []);
+        _ -> []
+    }.
+
+/**
+ * A nested branch can already have joined a singleton with a tagged
+ * value before its sibling reveals the payload union. Retry only on
+ * result edges. A local, explicit instantiation or call stays a leaf.
+ */
+leaves(doc: Document, ids: List[Int], out: List[Int]): List[Int] ->
+    case ids {
+        [] -> out;
+        [id | more] ->
+            let nested = result_edges(doc, id);
+            let next = if {
+                nested.is_empty() -> (out.push(id); out);
+                _ -> leaves(doc, nested, out)
+            };
+            leaves(doc, more, next)
+    }.
+
+pub flow(context: Context, ids: List[Int], values: Map[Int, ValueType], sites: Map[Int, Call]): Option[ValueType] ->
+    case branches(context, ids, values, None) {
+        Some(shared) -> Some(shared);
+        None -> case union_arm(context, ids, ids, values, sites) {
+            Some(item) -> Some(item);
+            None ->
+                let results = leaves(context.sources[context.current].doc, ids, []);
+                if {
+                    results.length() <= 2 -> None;
+                    results.length() == ids.length() -> siblings(context, ids, values, Map[{Int, Int}, Int](), []);
+                    _ -> when {
+                        Some(shared) <- siblings(context, results, values, Map[{Int, Int}, Int](), []);
+                        true <- all_arms(context, shared, ids, values, sites, 0)
+                    } else {
+                        _ -> None
+                    };
+                    Some(shared)
+                }
+        }
+    }.
+
+/**
+ * A when fallback returns from its enclosing sequence. Join every such
+ * arm with the final expression, just as for case and if. Clause inputs
+ * and intermediate statements never contribute to the result type.
+ */
+fallbacks(doc: Document, ids: List[Int], exits: List[Int]): List[Int] ->
+    case ids {
+        [] -> exits;
+        [id | more] where doc.tree.nodes[id].kind == Kind.ARM -> (
+            exits.push(id);
+            fallbacks(doc, more, exits));
+        [_ | more] -> fallbacks(doc, more, exits)
+    }.
+
+exits(doc: Document, ids: List[Int], result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [last] -> (result.push(last); result);
+        [id | more] -> case doc.tree.nodes[id].kind {
+            Kind.GUARD -> exits(doc, more, fallbacks(doc, doc.children(id), result));
+            _ -> exits(doc, more, result)
+        }
+    }.
+
+pub sequence(context: Context, ids: List[Int], values: Map[Int, ValueType], sites: Map[Int, Call], pending: List[Int]): Option[ValueType] ->
+    case ids {
+        [] -> None;
+        [last] where pending.is_empty() -> values.get(last);
+        [last] -> (pending.push(last); flow(context, pending, values, sites));
+        [id | more] ->
+            let doc = context.sources[context.current].doc;
+            case doc.tree.nodes[id].kind {
+                Kind.GUARD -> sequence(context, more, values, sites, fallbacks(doc, doc.children(id), pending));
+                _ -> sequence(context, more, values, sites, pending)
+            }
+    }.
+
+components(ids: List[Int], values: Map[Int, ValueType], items: List[Option[ValueType]]): List[Option[ValueType]] ->
+    case ids {
+        [] -> items;
+        [id | more] -> (
+            items.push(values.get(id));
+            components(more, values, items))
+    }.
+
+/**
+ * A cons tail supplies the result container and the expected type of
+ * every preceding head. Keep unknown heads as obligations for later
+ * checking. Never publish an expected type as an inferred expression.
+ */
+heads(context: Context, ids: List[Int], part: ValueType, values: Map[Int, ValueType], expected: Map[Int, ValueType]): Option[Map[Int, ValueType]] ->
+    case ids {
+        [] -> Some(expected);
+        [id | more] -> case values.get(id) {
+            None -> (
+                expected.put(id, part);
+                heads(context, more, part, values, expected));
+            Some(actual) -> case merge(context, part, actual) {
+                Some(_) -> heads(context, more, part, values, expected);
+                None -> None
+            }
+        }
+    }.
+
+pub cons(context: Context, id: Int, values: Map[Int, ValueType], expected: Map[Int, ValueType]): {Option[ValueType], Map[Int, ValueType]} ->
+    let doc = context.sources[context.current].doc;
+    when {
+        Some({prefix, tail}) <- doc.cons_parts(id);
+        Some(list) <- values.get(tail)
+    } else {
+        _ -> {None, expected}
+    };
+    if {
+        empty_list(context, list) -> {aggregate(context, id, prefix, values), expected};
+        _ -> when {
+            Some(part) <- element(context, list);
+            Some(next) <- heads(context, prefix, part, values, expected)
+        } else {
+            _ -> {None, expected}
+        };
+        {Some(list), next}
+    }.
+
+field_types(ids: List[Int], values: Map[Int, ValueType], parts: List[Option[ValueType]]): Option[List[Option[ValueType]]] ->
+    case ids {
+        [] -> Some(parts);
+        [pair | more] ->
+            let part = values.get(pair - 1);
+            if {
+                part == None -> None;
+                _ -> (parts.push(part); field_types(more, values, parts))
+            }
+    }.
+
+pub aggregate(context: Context, id: Int, ids: List[Int], values: Map[Int, ValueType]): Option[ValueType] ->
+    let doc = context.sources[context.current].doc;
+    if {
+        doc.tree.nodes[id].kind == Kind.TUPLE and doc.tree.nodes[id - 1].kind == Kind.PAIR -> when {
+            Some(labels) <- FieldOrder.slots(doc, ids);
+            Some(parts) <- field_types(labels, values, [])
+        } else {
+            _ -> None
+        };
+        Some(structural_value(context.current, id, labels, parts));
+        doc.tree.nodes[id].kind == Kind.TUPLE ->
+            Some(tuple_value(context.current, id, components(ids, values, [])));
+        doc.tree.nodes[id].kind == Kind.ARRAY -> case branches(context, ids, values, None) {
+            None -> None;
+            Some(part) -> Some(ValueType(context.current, id, fixed = Some({ids.length(), part})))
+        };
+        ids.is_empty() -> collection(context, id, None);
+        _ -> case branches(context, ids, values, None) {
+            None -> None;
+            Some(part) -> collection(context, id, Some(part))
+        }
+    }.

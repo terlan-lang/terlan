@@ -1,0 +1,787 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.ByteClass.{digit, letter, scalar_width, space, valid_digit, word_byte}.
+import frontend.lexing.Numerals.{radix}.
+import frontend.lexing.RawContext.{RawContext}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Scan, Symbol, Token, primitive}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.time.Clock.
+import vm.executable.Provider.{Provider}.
+
+module frontend.lexing.Lexer.
+
+struct Frame {
+    owner: Tag,
+    braces: Int,
+    raw_depth: Int,
+}.
+
+keyword(word: String, initial: Int): Tag ->
+    case word {
+        "_" -> Tag.WILD;
+        "true" -> Tag.BOOLEAN;
+        "false" -> Tag.BOOLEAN;
+        "Atom" -> Tag.ATOM;
+        "Binary" -> Tag.BINARY;
+        "std" -> Tag.STD;
+        "binary" -> Tag.BINARY_NS;
+        "UInt" -> Tag.UINT;
+        "IntBits" -> Tag.INT_BITS;
+        "Bytes" -> Tag.BYTES;
+        "Bits" -> Tag.BITS;
+        "Utf8" -> Tag.UTF8;
+        "Utf16" -> Tag.UTF16;
+        "Utf32" -> Tag.UTF32;
+        "Rest" -> Tag.REST;
+        "big" -> Tag.BIG;
+        "little" -> Tag.LITTLE;
+        "html" -> Tag.HTML;
+        "sql" -> Tag.SQL;
+        "exists" -> Tag.EXISTS;
+        "shape" -> Tag.SHAPE;
+        "module" -> Tag.MODULE;
+        "annotation" -> Tag.ANNOTATION;
+        "target" -> Tag.TARGET;
+        "machine" -> Tag.MACHINE;
+        "static" -> Tag.STATIC;
+        "import" -> Tag.IMPORT;
+        "pub" -> Tag.PUBLIC;
+        "struct" -> Tag.STRUCT;
+        "includes" -> Tag.INCLUDES;
+        "template" -> Tag.TEMPLATE;
+        "from" -> Tag.FROM;
+        "type" -> Tag.TYPE;
+        "const" -> Tag.CONST;
+        "trait" -> Tag.TRAIT;
+        "impl" -> Tag.IMPL;
+        "for" -> Tag.FOR;
+        "constructor" -> Tag.CONSTRUCTOR;
+        "let" -> Tag.LET;
+        "case" -> Tag.CASE;
+        "if" -> Tag.IF;
+        "when" -> Tag.WHEN;
+        "else" -> Tag.ELSE;
+        "where" -> Tag.WHERE;
+        "or" -> Tag.OR;
+        "and" -> Tag.AND;
+        "not" -> Tag.NOT;
+        "div" -> Tag.QUOTIENT;
+        "rem" -> Tag.MODULO;
+        "in" -> Tag.IN;
+        "as" -> Tag.CAST;
+        "with" -> Tag.WITH;
+        "mut" -> Tag.MUT;
+        "opaque" -> Tag.OPAQUE;
+        "extends" -> Tag.EXTENDS;
+        "implements" -> Tag.IMPLEMENTS;
+        _ -> if { initial >= 65 and initial <= 90 -> Tag.UPPER; _ -> Tag.NAME }
+    }.
+
+byte(text: String, i: Int, limit: Int): Int ->
+    if { i < limit -> text.utf8_byte_at(i); _ -> -1 }.
+
+spaces(text: String, i: Int, limit: Int): Int ->
+    if {
+        i < limit and space(text.utf8_byte_at(i)) -> spaces(text, i + 1, limit);
+        _ -> i
+    }.
+
+/**
+ * Pack up to eight identifier bytes exactly in base 257. Seven bytes
+ * are below 2^55. Eight bytes range from 65 * 257^7 (above 2^62) to
+ * 9069531468559899600 ("zzzzzzzz"), which still fits a signed Int.
+ * Reduce before multiplying by the ninth byte. The gap between those
+ * ranges holds long names, including their collision slots.
+ */
+word_end(text: String, i: Int, limit: Int, hash: Int): {Int, Int} ->
+    if {
+        i == limit -> {i, hash};
+        _ ->
+            let c = text.utf8_byte_at(i);
+            if {
+                not word_byte(c) -> {i, hash};
+                hash >= 1 << 62 -> long_word(text, i + 1, limit, ((hash rem 2147483647) * 257 + c) rem 2147483647);
+                _ -> word_end(text, i + 1, limit, hash * 257 + c)
+            }
+    }.
+
+long_word(text: String, i: Int, limit: Int, hash: Int): {Int, Int} ->
+    let c = byte(text, i, limit);
+    if {
+        word_byte(c) -> long_word(text, i + 1, limit, (hash * 257 + c) rem 2147483647);
+        _ -> {i, (1 << 56) + hash}
+    }.
+
+same(text: String, a: Int, other: String, b: Int, count: Int): Bool ->
+    if {
+        count == 0 -> true;
+        text.utf8_byte_at(a) != other.utf8_byte_at(b) -> false;
+        _ -> same(text, a + 1, other, b + 1, count - 1)
+    }.
+
+/**
+ * The low 31 bits of a long name hold the spelling hash. Each collision
+ * increments the high bits. A symbol is its slot plus one, leaving zero
+ * for tokens without an interned spelling. The token limit bounds the
+ * chain. Only the scanner can certify a short, exact spelling. A lookup
+ * with a supplied token must verify the bytes even when two IDs agree.
+ */
+probe(text: String, start: Int, stop: Int, other: String, table: Map[Int, Symbol], slot: Int, exact: Bool): {Option[Symbol], Int} ->
+    case table.get(slot) {
+        None -> {None, slot};
+        Some(old) -> if {
+            stop - start == old.stop - old.start and (exact or same(text, start, other, old.start, stop - start)) ->
+                {Some(old), slot};
+            _ -> probe(text, start, stop, other, table, slot + 2147483648, exact)
+        }
+    }.
+
+/**
+ * Compare byte ranges in immutable source snapshots without allocating
+ * substrings or trusting file-local symbol numbers.
+ */
+pub same_bytes(text: String, start: Int, other: String, offset: Int, count: Int): Bool ->
+    count >= 0 and start >= 0 and offset >= 0 and start <= text.byte_size() - count
+        and offset <= other.byte_size() - count and same(text, start, other, offset, count).
+
+spelling_hash(token: Token): Int ->
+    let slot = token.symbol - 1;
+    if {
+        token.stop - token.start <= 8 -> slot;
+        _ -> (1 << 56) + (slot & 2147483647)
+    }.
+
+pub same_spelling(text: String, token: Token, other: String, reference: Token): Bool ->
+    let count = token.stop - token.start;
+    count == reference.stop - reference.start
+        and (token.symbol == 0 or reference.symbol == 0 or spelling_hash(token) == spelling_hash(reference))
+        and same(text, token.start, other, reference.start, count).
+
+/**
+ * Start at the original hash in the destination file. Probe order is
+ * local to each document. Only synthetic names need to be hashed here.
+ */
+pub lookup(text: String, token: Token, other: String, table: Map[Int, Symbol]): Option[Symbol] ->
+    if {
+        token.start < 0 or token.start >= token.stop or token.stop > text.byte_size()
+            or not letter(text.utf8_byte_at(token.start)) -> None;
+        _ ->
+            let hash = if {
+                token.symbol != 0 -> spelling_hash(token);
+                _ ->
+                    let {_, value} = word_end(text, token.start + 1, token.stop, text.utf8_byte_at(token.start));
+                    value
+            };
+            let {found, _slot} = probe(text, token.start, token.stop, other, table, hash, false);
+            found
+    }.
+
+intern(text: String, start: Int, stop: Int, hash: Int, table: Map[Int, Symbol]): {Symbol, Map[Int, Symbol], Int, Int, Provider} ->
+    let {found, slot} = probe(text, start, stop, text, table, hash, stop - start <= 8);
+    let collisions = (slot - hash) >> 31;
+    case found {
+        Some(old) -> {old, table, 1, collisions, Provider.ORDINARY};
+        None ->
+            let name = text.utf8_slice(start, stop - start);
+            let tag = keyword(name, text.utf8_byte_at(start));
+            let entry = Symbol(slot + 1, start, stop, tag);
+            let _put = table.put(slot, entry);
+            {entry, table, 0, collisions, primitive(name)}
+    }.
+
+/**
+ * Scan the contiguous run once for every radix. ASCII case folding
+ * is only relevant for hexadecimal letters. A separator must precede
+ * a valid digit, and the caller checks the first digit after a prefix.
+ */
+digits(text: String, i: Int, limit: Int, base: Int): Int ->
+    if {
+        i == limit -> i;
+        _ ->
+            let c = text.utf8_byte_at(i);
+            if {
+                c >= 48 and c <= 57 and c - 48 < base -> digits(text, i + 1, limit, base);
+                base == 16 and (c | 32) >= 97 and (c | 32) <= 102 -> digits(text, i + 1, limit, base);
+                c == 95 and valid_digit(byte(text, i + 1, limit), base) -> digits(text, i + 2, limit, base);
+                _ -> i
+            }
+    }.
+
+number(text: String, start: Int, limit: Int, initial: Int): {Tag, Int} ->
+    let base = if { initial == 48 -> radix(text, start, limit); _ -> 10 };
+    if {
+        base != 10 ->
+            let first = start + 2;
+            let stop = digits(text, first, limit, base);
+            if {
+                stop == first or not valid_digit(byte(text, first, limit), base)
+                    or word_byte(byte(text, stop, limit)) -> {Tag.BAD, stop};
+                _ -> {Tag.INTEGER, stop}
+            };
+        _ ->
+            let whole = digits(text, start + 1, limit, 10);
+            let next = byte(text, whole, limit);
+            if {
+                next == 46 and digit(byte(text, whole + 1, limit)) ->
+                    let fraction = digits(text, whole + 2, limit, 10);
+                    decimal_suffix(text, fraction, limit, byte(text, fraction, limit), Tag.DECIMAL);
+                _ -> decimal_suffix(text, whole, limit, next, Tag.INTEGER)
+            }
+    }.
+
+decimal_suffix(text: String, at: Int, limit: Int, c: Int, kind: Tag): {Tag, Int} ->
+    if {
+        c == 95 -> {Tag.BAD, at};
+        c != 101 and c != 69 -> {kind, at};
+        _ ->
+            let sign = byte(text, at + 1, limit);
+            let power = if { sign == 43 or sign == 45 -> at + 2; _ -> at + 1 };
+            let stop = digits(text, power, limit, 10);
+            if {
+                not digit(byte(text, power, limit)) or byte(text, stop, limit) == 95 -> {Tag.BAD, stop};
+                _ -> {Tag.DECIMAL, stop}
+            }
+    }.
+
+quoted(text: String, i: Int, limit: Int): {Tag, Int} ->
+    let next = text.utf8_find_any_byte(i, "\"\\$");
+    if {
+        next < 0 -> {Tag.BAD, limit};
+        text.utf8_byte_at(next) == 34 -> {Tag.TEXT, next + 1};
+        text.utf8_byte_at(next) == 36 ->
+            if {
+                byte(text, next + 1, limit) == 123 -> {Tag.TEXT_HEAD, next + 2};
+                _ -> quoted(text, next + 1, limit)
+            };
+        next + 1 >= limit -> {Tag.BAD, limit};
+        _ -> quoted(text, next + 1 + scalar_width(text.utf8_byte_at(next + 1)), limit)
+    }.
+
+block_end(text: String, i: Int, limit: Int): Int ->
+    let star = text.utf8_find_any_byte(i, "*");
+    if {
+        star < 0 -> -1;
+        byte(text, star + 1, limit) == 47 -> star + 2;
+        _ -> block_end(text, star + 1, limit)
+    }.
+
+/**
+ * Only an ambiguous prefix needs another byte. A third byte is relevant
+ * only after two periods. At EOF the prefix is a complete token.
+ */
+punctuation(text: String, start: Int, limit: Int, c: Int): {Tag, Int} ->
+    case c {
+        40 -> {Tag.LP, 1};
+        41 -> {Tag.RP, 1};
+        91 -> {Tag.LB, 1};
+        93 -> {Tag.RB, 1};
+        123 -> {Tag.LC, 1};
+        125 -> {Tag.RC, 1};
+        46 -> if {
+            byte(text, start + 1, limit) != 46 -> {Tag.DOT, 1};
+            byte(text, start + 2, limit) == 46 -> {Tag.ELLIPSIS, 3};
+            _ -> {Tag.RANGE, 2}
+        };
+        44 -> {Tag.COMMA, 1};
+        58 -> {Tag.COLON, 1};
+        59 -> {Tag.SEMI, 1};
+        124 -> {Tag.BAR, 1};
+        61 -> case byte(text, start + 1, limit) {
+            62 -> {Tag.IMPLIES, 2};
+            61 -> {Tag.EQUAL, 2};
+            _ -> {Tag.ASSIGN, 1}
+        };
+        60 -> case byte(text, start + 1, limit) {
+            45 -> {Tag.BIND, 2};
+            60 -> {Tag.SHL, 2};
+            61 -> {Tag.LE, 2};
+            _ -> {Tag.LT, 1}
+        };
+        62 -> case byte(text, start + 1, limit) {
+            62 -> {Tag.SHR, 2};
+            61 -> {Tag.GE, 2};
+            _ -> {Tag.GT, 1}
+        };
+        43 -> {Tag.ADD, 1};
+        45 -> if { byte(text, start + 1, limit) == 62 -> {Tag.ARROW, 2}; _ -> {Tag.SUB, 1} };
+        42 -> {Tag.MUL, 1};
+        47 -> {Tag.SLASH, 1};
+        94 -> {Tag.XOR, 1};
+        38 -> {Tag.AMP, 1};
+        33 -> if { byte(text, start + 1, limit) == 61 -> {Tag.UNEQUAL, 2}; _ -> {Tag.BANG, 1} };
+        126 -> {Tag.COMPLEMENT, 1};
+        64 -> {Tag.AT, 1};
+        35 -> {Tag.HASH, 1};
+        _ -> {Tag.BAD, 1}
+    }.
+
+finish(acc: Scan, errors: List[Diagnostic]): Scan ->
+    let sentinel = Token(Tag.END, acc.scanned, acc.scanned, 0);
+    let tokens = acc.tokens;
+    tokens.push(sentinel);
+    Scan(tokens, acc.symbols, acc.count, acc.trivia_bytes, acc.hits,
+        acc.collisions, errors.reverse(), acc.scanned, acc.primitives).
+
+skip(acc: Scan, stop: Int): Scan ->
+    Scan(acc.tokens, acc.symbols, acc.count, acc.trivia_bytes + stop - acc.scanned,
+        acc.hits, acc.collisions, acc.diagnostics, stop, acc.primitives).
+
+checked_token(acc: Scan, start: Int, tag: Tag, stop: Int, code: DiagnosticCode): Scan ->
+    let errors = if {
+        tag == Tag.BAD -> [Diagnostic(code, start, stop) | acc.diagnostics];
+        _ -> acc.diagnostics
+    };
+    let primitives = acc.primitives;
+    let helper = tag.literal_provider();
+    let _literal = if {
+        helper != Provider.ORDINARY and not primitives.contains_key(helper) -> primitives.put(helper, 0);
+        _ -> Unit
+    };
+    append_token(acc, start, tag, stop, errors, primitives).
+
+append_token(acc: Scan, start: Int, tag: Tag, stop: Int, errors: List[Diagnostic], primitives: Map[Provider, Int]): Scan ->
+    let tokens = acc.tokens;
+    tokens.push(Token(tag, start, stop, 0));
+    acc {tokens, count: acc.count + 1, trivia_bytes: acc.trivia_bytes + (start - acc.scanned),
+        diagnostics: errors, scanned: stop, primitives}.
+
+identifier(text: String, acc: Scan, start: Int, limit: Int, c: Int): {Scan, Tag} ->
+    let {stop, hash} = word_end(text, start + 1, limit, c);
+    let {word, table, hit, collisions, helper} = intern(text, start, stop, hash, acc.symbols);
+    let token = Token(word.tag, start, stop, word.id);
+    let tokens = acc.tokens;
+    tokens.push(token);
+    let primitives = acc.primitives;
+    let _type = if {
+        helper != Provider.ORDINARY -> primitives.put(helper, word.id);
+        word.tag == Tag.BOOLEAN and not primitives.contains_key(Provider.BOOL) -> primitives.put(Provider.BOOL, 0);
+        _ -> Unit
+    };
+    {Scan(tokens, table, acc.count + 1, acc.trivia_bytes + (start - acc.scanned), acc.hits + hit,
+        acc.collisions + collisions, acc.diagnostics, stop, primitives), word.tag}.
+
+step(text: String, acc: Scan, i: Int, limit: Int, c: Int): Scan ->
+    if {
+        digit(c) ->
+            let {kind, stop} = number(text, i, limit, c);
+            if {
+                // Repeated integers cannot change a recorded provider,
+                // including a named provider interned earlier in the file.
+                kind == Tag.INTEGER and acc.primitives.contains_key(Provider.INTEGER) ->
+                    append_token(acc, i, kind, stop, acc.diagnostics, acc.primitives);
+                _ -> checked_token(acc, i, kind, stop, DiagnosticCode.LEX_NUMBER)
+            };
+        c == 47 and byte(text, i + 1, limit) == 47 ->
+            let newline = text.utf8_find_any_byte(i + 2, "\n");
+            skip(acc, if { newline < 0 -> limit; _ -> newline + 1 });
+        c == 47 and byte(text, i + 1, limit) == 42 ->
+            let stop = block_end(text, i + 2, limit);
+            if {
+                stop < 0 -> checked_token(acc, i, Tag.BAD, limit, DiagnosticCode.LEX_UNTERMINATED_COMMENT);
+                _ -> skip(acc, stop)
+            };
+        c >= 128 -> checked_token(acc, i, Tag.BAD, i + scalar_width(c), DiagnosticCode.LEX_UNEXPECTED_CHARACTER);
+        _ ->
+            let {kind, width} = punctuation(text, i, limit, c);
+            if {
+                kind == Tag.BAD -> checked_token(acc, i, kind, i + width, DiagnosticCode.LEX_UNEXPECTED_CHARACTER);
+                _ -> append_token(acc, i, kind, i + width, acc.diagnostics, acc.primitives)
+            }
+    }.
+
+/**
+ * One brace counter per active interpolation. Strings, escapes and comments
+ * consume their contents without reentering the expression scanner.
+ */
+part(text: String, size: Int, acc: Scan, stack: List[Frame], resume: Bool): {Scan, List[Frame]} ->
+    let {kind, stop} = quoted(text, acc.scanned + 1, size);
+    let tag = if {
+        resume and kind == Tag.TEXT_HEAD -> Tag.TEXT_MIDDLE;
+        resume and kind == Tag.TEXT -> Tag.TEXT_TAIL;
+        _ -> kind
+    };
+    let levels = if {
+        kind == Tag.TEXT_HEAD -> [Frame {owner: Tag.TEXT_HEAD, braces: 0, raw_depth: 0} | stack];
+        _ -> stack
+    };
+    {checked_token(acc, acc.scanned, tag, stop, DiagnosticCode.LEX_UNTERMINATED_STRING), levels}.
+
+advance(text: String, size: Int, acc: Scan, stack: List[Frame], c: Int): {Scan, List[Frame]} ->
+    if {
+        c == 34 -> part(text, size, acc, stack, false);
+        stack.is_empty() or (c != 123 and c != 125) -> {step(text, acc, acc.scanned, size, c), stack};
+        _ -> case stack {
+            [frame | more] -> if {
+                c == 125 and frame.braces == 0 and frame.owner == Tag.TEMPLATE ->
+                    {append_token(acc, acc.scanned, Tag.RC, acc.scanned + 1, acc.diagnostics, acc.primitives), more};
+                c == 125 and frame.braces == 0 and frame.owner == Tag.EMBED_HEAD ->
+                    raw_part(text, size, acc, more, RawContext.BODY, frame.raw_depth, true);
+                c == 125 and frame.braces == 0 and frame.owner == Tag.SQL ->
+                    raw_part(text, size, acc, more, RawContext.SQL_BODY, frame.raw_depth, true);
+                c == 125 and frame.braces == 0 -> part(text, size, acc, more, true);
+                _ ->
+                    let {tag, depth} = if { c == 123 -> {Tag.LC, frame.braces + 1}; _ -> {Tag.RC, frame.braces - 1} };
+                    let next = Frame {owner: frame.owner, braces: depth, raw_depth: frame.raw_depth};
+                    {append_token(acc, acc.scanned, tag, acc.scanned + 1, acc.diagnostics, acc.primitives), [next | more]}
+            };
+            [] -> {step(text, acc, acc.scanned, size, c), stack}
+        }
+    }.
+
+/**
+ * A PostgreSQL dollar quote closes only at its original delimiter. Compare
+ * bytes in place so the delimiter and body need no separate strings.
+ */
+dollar_close(text: String, size: Int, start: Int, length: Int, at: Int): Int ->
+    let candidate = text.utf8_find_any_byte(at, "$");
+    if {
+        candidate < 0 or candidate + length > size -> size;
+        same(text, start, text, candidate, length) -> candidate + length;
+        _ -> dollar_close(text, size, start, length, candidate + 1)
+    }.
+
+dollar_end(text: String, size: Int, start: Int, i: Int): Int ->
+    let c = byte(text, i, size);
+    if {
+        c == 36 -> dollar_close(text, size, start, i + 1 - start, i + 1);
+        (i == start + 1 and letter(c)) or (i > start + 1 and word_byte(c)) -> dollar_end(text, size, start, i + 1);
+        _ -> start + 1
+    }.
+
+/**
+ * Resume at the saved brace depth after each embedded expression. SQL
+ * quoting rules apply only inside a query, never to a template format.
+ */
+raw_end(text: String, size: Int, i: Int, depth: Int, mode: RawContext, quote_byte: Int, comments: Int): {Tag, Int, Int} ->
+    let c = byte(text, i, size);
+    let n = byte(text, i + 1, size);
+    let sql = mode == RawContext.SQL_BODY or mode == RawContext.UNTYPED;
+    if {
+        c < 0 -> {Tag.BAD, size, depth};
+        comments > 0 and c == 42 and n == 47 -> raw_end(text, size, i + 2, depth, mode, 0, comments - 1);
+        quote_byte == 0 and sql and c == 47 and n == 42 -> raw_end(text, size, i + 2, depth, mode, 0, comments + 1);
+        comments > 0 -> raw_end(text, size, i + 1, depth, mode, 0, comments);
+        c == 92 -> raw_end(text, size, i + 2, depth, mode, quote_byte, 0);
+        quote_byte == c and n == c -> raw_end(text, size, i + 2, depth, mode, quote_byte, 0);
+        quote_byte == c -> raw_end(text, size, i + 1, depth, mode, 0, 0);
+        quote_byte != 0 -> raw_end(text, size, i + 1, depth, mode, quote_byte, 0);
+        sql and (c == 39 or c == 34) -> raw_end(text, size, i + 1, depth, mode, c, 0);
+        sql and c == 45 and n == 45 ->
+            let newline = text.utf8_find_any_byte(i + 2, "\n");
+            if {
+                newline < 0 -> {Tag.BAD, size, depth};
+                _ -> raw_end(text, size, newline + 1, depth, mode, 0, 0)
+            };
+        (mode == RawContext.SQL_BODY or mode == RawContext.BODY) and c == 36 and n == 123 ->
+            {Tag.EMBED_HEAD, i + 2, depth};
+        sql and c == 36 ->
+            let previous = byte(text, i - 1, size);
+            let stop = if {
+                word_byte(previous) or previous == 36 or previous >= 128 -> i + 1;
+                _ -> dollar_end(text, size, i, i + 1)
+            };
+            raw_end(text, size, stop, depth, mode, 0, 0);
+        c == 125 and depth == 1 -> {Tag.RAW, i + 1, depth};
+        c == 125 -> raw_end(text, size, i + 1, depth - 1, mode, 0, 0);
+        c == 123 -> raw_end(text, size, i + 1, depth + 1, mode, 0, 0);
+        _ -> raw_end(text, size, i + 1, depth, mode, 0, 0)
+    }.
+
+raw_part(text: String, size: Int, acc: Scan, stack: List[Frame], mode: RawContext, depth: Int, resume: Bool): {Scan, List[Frame]} ->
+    let {kind, stop, level} = raw_end(text, size, acc.scanned + 1, depth, mode, 0, 0);
+    let tag = if {
+        resume and kind == Tag.EMBED_HEAD -> Tag.EMBED_MIDDLE;
+        resume and kind == Tag.RAW -> Tag.EMBED_TAIL;
+        _ -> kind
+    };
+    let next = if {
+        kind == Tag.EMBED_HEAD ->
+            let owner = if { mode == RawContext.BODY -> Tag.EMBED_HEAD; _ -> Tag.SQL };
+            [Frame {owner: owner, braces: 0, raw_depth: level} | stack];
+        _ -> stack
+    };
+    {checked_token(acc, acc.scanned, tag, stop, DiagnosticCode.LEX_RAW_CLOSE), next}.
+
+end_scan(acc: Scan, stack: List[Frame]): Scan ->
+    case stack {
+        [] -> finish(acc, acc.diagnostics);
+        [frame | _] ->
+            let code = case frame.owner {
+                Tag.SQL -> DiagnosticCode.SQL_PARAMETER;
+                Tag.EMBED_HEAD -> DiagnosticCode.TEMPLATE_VALUE;
+                Tag.TEMPLATE -> DiagnosticCode.DECL_CLOSE;
+                _ -> DiagnosticCode.LEX_INTERPOLATION
+            };
+            finish(acc, [Diagnostic(code, acc.scanned, acc.scanned) | acc.diagnostics])
+    }.
+
+/**
+ * Only a name immediately followed by a brace starts a custom payload.
+ * A spaced brace after an ordinary identifier belongs to the parser.
+ */
+word_context(text: String, stop: Int, size: Int, c: Int, tag: Tag, pending: RawContext, brackets: Int): RawContext ->
+    if {
+        brackets > 0 -> pending;
+        pending == RawContext.PATH -> RawContext.SEGMENT;
+        pending == RawContext.FORMAT -> RawContext.BODY;
+        pending == RawContext.DECL_NAME and c >= 65 and c <= 90 -> RawContext.PROPERTIES;
+        _ -> case tag {
+            Tag.TEMPLATE -> RawContext.DECL_NAME;
+            Tag.ANNOTATION -> RawContext.PATH;
+            Tag.TARGET -> RawContext.PATH;
+            Tag.HTML -> RawContext.HTML;
+            Tag.SQL -> if { byte(text, stop, size) == 123 -> RawContext.UNTYPED; _ -> RawContext.SQL };
+            Tag.NAME -> adjacent(text, stop, size);
+            Tag.STD -> adjacent(text, stop, size);
+            Tag.BINARY_NS -> adjacent(text, stop, size);
+            _ -> RawContext.CODE
+        }
+    }.
+
+adjacent(text: String, stop: Int, size: Int): RawContext ->
+    if { byte(text, stop, size) == 123 -> RawContext.CUSTOM; _ -> RawContext.CODE }.
+
+/**
+ * Check limits before trivia. Once the scanner consumes whitespace it
+ * can dispatch the next byte directly because no token, diagnostic or
+ * interpolation frame changed. EOF still closes the active owner.
+ */
+walk(text: String, size: Int, stop: Int, limits: Limits, acc: Scan, stack: List[Frame], pending: RawContext, brackets: Int): Progress ->
+    let i = acc.scanned;
+    if {
+        acc.diagnostics.length() >= limits.errors -> Progress(finish(acc, acc.diagnostics));
+        i >= stop -> if {
+            i == size -> Progress(end_scan(acc, stack));
+            _ -> Progress(acc, stack, pending, brackets, false)
+        };
+        acc.count >= limits.tokens ->
+            Progress(finish(acc, [Diagnostic(DiagnosticCode.LIMIT_TOKENS, i, i) | acc.diagnostics]));
+        stack.length() > limits.depth ->
+            Progress(finish(acc, [Diagnostic(DiagnosticCode.LIMIT_DEPTH, i, i) | acc.diagnostics]));
+        _ ->
+            let initial = text.utf8_byte_at(i);
+            let start = if { initial <= 32 and space(initial) -> spaces(text, i + 1, size); _ -> i };
+            if {
+                start == size -> Progress(end_scan(skip(acc, size), stack));
+                _ ->
+                    let c = if { start == i -> initial; _ -> text.utf8_byte_at(start) };
+                    if {
+                        letter(c) ->
+                            let {word, tag} = identifier(text, acc, start, size, c);
+                            let context = word_context(text, word.scanned, size, c, tag, pending, brackets);
+                            walk(text, size, stop, limits, word, stack, context, brackets);
+                        pending == RawContext.CODE and brackets == 0 and stack.is_empty() and c != 34 and c != 64 ->
+                            walk(text, size, stop, limits, step(text, acc, start, size, c), stack, pending, brackets);
+                        _ ->
+                            let aligned = if { start == i -> acc; _ -> skip(acc, start) };
+                            contextual(text, size, stop, limits, aligned, stack, pending, brackets, c)
+                    }
+            }
+    }.
+
+contextual(text: String, size: Int, stop: Int, limits: Limits, acc: Scan, stack: List[Frame], pending: RawContext, brackets: Int, c: Int): Progress ->
+    if {
+        c == 123 and pending == RawContext.PROPERTIES ->
+            let frame = Frame {owner: Tag.TEMPLATE, braces: 0, raw_depth: 0};
+            let next = append_token(acc, acc.scanned, Tag.LC, acc.scanned + 1, acc.diagnostics, acc.primitives);
+            walk(text, size, stop, limits, next, [frame | stack], RawContext.CODE, 0);
+        c == 123 and (pending == RawContext.HTML or pending == RawContext.SQL_BODY or pending == RawContext.BODY
+            or pending == RawContext.UNTYPED or pending == RawContext.CUSTOM) ->
+            let {next, levels} = raw_part(text, size, acc, stack, pending, 1, false);
+            walk(text, size, stop, limits, next, levels, RawContext.CODE, 0);
+        _ ->
+            let {next, levels} = advance(text, size, acc, stack, c);
+            let depth = if {
+                pending == RawContext.SQL and c == 91 -> brackets + 1;
+                brackets > 0 and c == 93 -> brackets - 1;
+                _ -> brackets
+            };
+            let context = if {
+                depth > 0 or acc.count == next.count -> pending;
+                brackets == 1 and c == 93 -> RawContext.SQL_BODY;
+                pending == RawContext.BODY_ARROW and c == 45 and byte(text, acc.scanned + 1, size) == 62 ->
+                    RawContext.FORMAT;
+                c == 125 -> case stack {
+                    [frame | _] where frame.owner == Tag.TEMPLATE and frame.braces == 0 -> RawContext.BODY_ARROW;
+                    _ -> RawContext.CODE
+                };
+                c == 64 or (c == 46 and pending == RawContext.SEGMENT) -> RawContext.PATH;
+                _ -> RawContext.CODE
+            };
+            walk(text, size, stop, limits, next, levels, context, depth)
+    }.
+
+/**
+ * A soft boundary never truncates a token. Only EOF or a hard limit
+ * appends the sentinel and normalizes diagnostic order.
+ */
+struct Progress {
+    scan: Scan,
+    stack: List[Frame] = [],
+    pending: RawContext = RawContext.CODE,
+    brackets: Int = 0,
+    complete: Bool = true,
+}.
+
+pub struct Scanner {
+    #text: String,
+    #kind: SourceKind,
+    #limits: Limits,
+    #state: Progress,
+    #elapsed: Int,
+}.
+
+initial_scan(text: String, limits: Limits, script: Bool): Progress ->
+    let size = text.byte_size();
+    let empty = Scan([], Map[Int, Symbol](), 0, 0, 0, 0, [], 0, Map[Provider, Int]());
+    if {
+        limits.errors < 1 -> Progress(finish(empty, [Diagnostic(DiagnosticCode.LIMIT_ERRORS, 0, 0)]));
+        size > limits.bytes -> Progress(finish(empty, [Diagnostic(DiagnosticCode.LIMIT_BYTES, 0, 0)]));
+        script and size >= 2 and text.utf8_byte_at(0) == 35 and text.utf8_byte_at(1) == 33 ->
+            let newline = text.utf8_find_any_byte(2, "\n");
+            let next = skip(empty, if { newline < 0 -> size; _ -> newline + 1 });
+            Progress(next, complete = false);
+        _ -> Progress(empty, complete = false)
+    }.
+
+resume(text: String, limits: Limits, state: Progress, offset: Int): Progress ->
+    let size = text.byte_size();
+    if {
+        state.complete -> state;
+        offset < size and state.scan.scanned >= offset -> state;
+        _ ->
+            let stop = if { offset < size -> offset; _ -> size };
+            walk(text, size, stop, limits, state.scan, state.stack, state.pending, state.brackets)
+    }.
+
+pub constructor Scanner {
+    (text: String, kind: SourceKind, limits: Limits): Scanner ->
+        let start = Clock.monotonic_time_ns();
+        let state = initial_scan(text, limits, kind == SourceKind.SCRIPT);
+        let elapsed = Clock.monotonic_time_ns() - start;
+        Scanner {#text: text, #kind: kind, #limits: limits, #state: state, #elapsed: elapsed}
+}.
+
+/**
+ * Resume against the same immutable bytes. The target is an absolute
+ * byte offset. Passing an earlier offset leaves the checkpoint intact.
+ */
+pub (input: Scanner) through(offset: Int): Scanner ->
+    if {
+        input.#state.complete or (offset < input.#text.byte_size() and offset <= input.#state.scan.scanned) -> input;
+        _ ->
+            let start = Clock.monotonic_time_ns();
+            let state = resume(input.#text, input.#limits, input.#state, offset);
+            let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
+            input {#state: state, #elapsed: elapsed}
+    }.
+
+/**
+ * Start only at a boundary returned by declaration_end on this snapshot.
+ * Retain absolute offsets so the parser never has to relocate byte spans.
+ */
+pub module_window(text: String, limits: Limits, start: Int): Scanner ->
+    let input = Scanner(text, SourceKind.MODULE, limits);
+    let initial = input.#state;
+    let scan = initial.scan;
+    if {
+        initial.complete or start == 0 -> input;
+        start < 0 or start >= text.byte_size() ->
+            input {#state: Progress(finish(scan, [Diagnostic(DiagnosticCode.LIMIT_BYTES, 0, 0)]))};
+        _ -> input {#state: initial {scan: scan {scanned: start}}}
+    }.
+
+nesting(tokens: List[Token], at: Int, depth: Int): Int ->
+    if {
+        at >= tokens.length() -> depth;
+        _ ->
+            let tag = tokens[at].tag;
+            let next = case tag.boundary() {
+                Tag.END -> depth;
+                Tag.SEMI -> depth;
+                Tag.ARROW -> depth;
+                close where close == tag -> depth - 1;
+                _ -> depth + 1
+            };
+            nesting(tokens, at + 1, next)
+    }.
+
+/**
+ * Raw dots are only hints for when to pause the scanner. Confirm the
+ * actual token, trivia, interpolation stack and grouping depth before
+ * ending a window. A dot in a literal, comment or trait cannot split it.
+ */
+boundary_after(text: String, limits: Limits, state: Progress, at: Int, depth: Int): Progress ->
+    if {
+        state.complete -> state;
+        _ ->
+            let scan = state.scan;
+            let level = nesting(scan.tokens, at, depth);
+            let stop = scan.scanned;
+            if {
+                level == 0 and state.stack.is_empty() and state.pending == RawContext.CODE and scan.count > 0
+                    and scan.tokens[scan.count - 1].tag == Tag.DOT
+                    and scan.tokens[scan.count - 1].stop == stop and space(text.utf8_byte_at(stop)) ->
+                    Progress(finish(scan, scan.diagnostics));
+                _ ->
+                    let dot = text.utf8_find_any_byte(stop, ".");
+                    let target = if { dot < 0 -> text.byte_size(); _ -> dot + 1 };
+                    boundary_after(text, limits, resume(text, limits, state, target), scan.count, level)
+            }
+    }.
+
+pub (input: Scanner) declaration_end(): Scanner ->
+    let start = Clock.monotonic_time_ns();
+    let state = boundary_after(input.#text, input.#limits, input.#state, 0, 0);
+    let elapsed = input.#elapsed + (Clock.monotonic_time_ns() - start);
+    input {#state: state, #elapsed: elapsed}.
+
+/**
+ * Only identifiers longer than eight bytes can change slot between
+ * independently scanned windows. Preserve their encounter order and
+ * multiplicity, including occurrences not anchored to a syntax node.
+ */
+long_ids(tokens: List[Token], result: List[Int]): List[Int] ->
+    case tokens {
+        [] -> result;
+        [head | more] ->
+            let _id = if {
+                head.symbol > 0 and head.stop - head.start > 8 -> result.push(head.symbol);
+                _ -> Unit
+            };
+            long_ids(more, result)
+    }.
+
+pub (input: Scanner) long_symbols(): List[Int] ->
+    long_ids(input.#state.scan.tokens, []).
+
+/**
+ * Reuse the spelling hash from the scanner and the original source
+ * bytes. Probe against the ordered prefix without lexing the name again.
+ */
+pub reindex(text: String, word: Symbol, names: Map[Int, Symbol]): {Int, Map[Int, Symbol], Int} ->
+    let hash = spelling_hash(Token(word.tag, word.start, word.stop, word.id));
+    let {found, slot} = probe(text, word.start, word.stop, text, names, hash, false);
+    let id = slot + 1;
+    let _record = case found { None -> names.put(slot, word {id}); Some(_) -> Unit };
+    {id, names, (slot - hash) >> 31}.
+
+pub (input: Scanner) scanned(): Int -> input.#state.scan.scanned.
+
+pub (input: Scanner) finish(): {String, SourceKind, Limits, Scan, Int} ->
+    let done = input.through(input.#text.byte_size());
+    {done.#text, done.#kind, done.#limits, done.#state.scan, done.#elapsed}.
+
+start(text: String, limits: Limits, script: Bool): Scan ->
+    let initial = initial_scan(text, limits, script);
+    resume(text, limits, initial, text.byte_size()).scan.
+
+pub scan(text: String, limits: Limits): Scan -> start(text, limits, false).
+
+/**
+ * A shebang is trivia only at byte zero of a script. Keep the original
+ * snapshot so every subsequent span still addresses the on-disk bytes.
+ */
+pub script(text: String, limits: Limits): Scan -> start(text, limits, true).

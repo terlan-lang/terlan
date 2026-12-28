@@ -3,4 +3,4 @@
  */
 module std.css.keywords.UiSerif.
 
-pub type UiSerif = Atom["ui-serif"].
+pub const UiSerif = "ui-serif".

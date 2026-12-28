@@ -1,0 +1,18 @@
+module atoms.Policy.
+
+pub const Queue = "\u0071ueue".
+pub type Spill.
+
+pub type Policy = Queue | NamedReject | Spill.
+
+pub const NamedReject = "re\u006aect".
+
+pub code(value: Policy): Int ->
+    case value {
+        Queue -> 1;
+        NamedReject -> 2;
+        Spill -> 3
+    }.
+
+pub read(value: Queue): Bool ->
+    value == Queue.

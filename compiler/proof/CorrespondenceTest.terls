@@ -1,0 +1,166 @@
+import frontend.linking.Package.{Package, load_project}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Artifact.{test_image}.
+import verification.Correspondence.{Comparison, Redirect, Reordered, agrees, compare}.
+import verification.Scalar.{Arithmetic, Plan, Step, Truth}.
+import vm.executable.Function.
+import vm.executable.Op.{Op}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+
+load(index: Int): Option[{Package, Program}] ->
+    when {
+        Some(file) <- Arguments.get(index);
+        Some(image) <- Arguments.get(index + 1);
+        Ok(project) <- load_project([file], Some("std"), true, defaults());
+        Some({p, program, _}) <- test_image(project, image)
+    } else { _ -> None };
+    Some({p, program}).
+
+select(steps: List[Step], op: Op): List[Step] ->
+    case steps {
+        [] -> [];
+        [h | t] where h.op == op -> [h | select(t, op)];
+        [_ | t] -> select(t, op)
+    }.
+
+// Only mutate copies after the original image passed the byte check.
+// Encode and decode every changed program before comparing or executing.
+change(program: Program, id: Int, inputs: List[Int]): Option[Program] ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        code <- body.code;
+        Some(item) <- code.get(id)
+    } else { _ -> None };
+    let _changed = code.put(id, item {inputs});
+    let functions = Map[{Int, Int}, Function]({entry.address, body {code}});
+    let mutant = Program(functions, program.entries, program.instructions);
+    when {
+        Some(data) <- ImageEncoder.encode(mutant, true);
+        Some({copy, true}) <- ImageDecoder.decode(data)
+    } else { _ -> None };
+    Some(copy).
+
+corrupt_reference(p: Package, id: Int, slot: Int): Package ->
+    when { [table | rest] <- p.calls } else { _ -> p };
+    let refs = table.references;
+    let _change = refs.put(id, slot);
+    p {calls: [table {references: refs} | rest]}.
+
+missing_type(p: Package, id: Int): Package ->
+    when { [table | rest] <- p.calls } else { _ -> p };
+    let {_, values} = table.values.take(id);
+    p {calls: [table {values} | rest]}.
+
+swap(p: Package, program: Program, original: Comparison): Bool ->
+    let plan = original.plan;
+    when {
+        [inner] <- select(plan.steps, Op.LOCAL);
+        Some(use) <- inner.reference;
+        [nested] <- inner.inputs;
+        [left, right] <- select(plan.steps, Op.LOCAL_LITERAL);
+        Some(l) <- left.reference;
+        Some(r) <- right.reference;
+        [saved] <- left.inputs;
+        [outer] <- right.inputs;
+        true <- outer != nested and saved != outer and saved != nested;
+        Some(one) <- change(program, left.id, [outer]);
+        Some(both) <- change(one, right.id, [saved]);
+        Some(report) <- compare(p, both);
+        true <- report.differences == [Redirect(l, left.id, saved, outer), Redirect(r, right.id, outer, saved)];
+        true <- report.observed == Truth(false) and not agrees(report);
+        Some(escaped) <- change(program, right.id, [nested]);
+        None <- compare(p, escaped);
+        None <- compare(missing_type(p, l), program);
+        None <- compare(missing_type(p, saved), program);
+        None <- compare(corrupt_reference(p, use, outer), program);
+        None <- compare(corrupt_reference(p, l, outer), both)
+    } else { _ -> false };
+    let _a = Console.println("inner=${use}->${nested} saved=${l}->${saved} outer=${r}->${outer}");
+    let _b = Console.println("typed swap instructions=${left.id},${right.id} expected=true observed=false");
+    compare(p, program) == Some(original).
+
+priority(p: Package, program: Program, original: Comparison, failure: Bool): Bool ->
+    when {
+        [choice] <- select(original.plan.steps, Op.CHOICE);
+        [a, x, b, y, last] <- choice.inputs;
+        Some(changed) <- change(program, choice.id, [b, y, a, x, last]);
+        Some(report) <- compare(p, changed);
+        true <- report.differences == [Reordered(choice.id, a, b)] and not agrees(report);
+        Some(broken) <- change(program, choice.id, [a, x, a, x, last]);
+        None <- compare(p, broken);
+        true <- compare(p, program) == Some(original)
+    } else { _ -> false };
+    let _info = Console.println("typed reversal choice=${choice.id} expected=${a} actual=${b}");
+    if {
+        failure -> original.observed == Arithmetic(last) and report.observed == Arithmetic(last);
+        _ -> original.observed == Truth(true) and report.observed == Truth(false)
+    }.
+
+// Align the two traversals by structural position. Numeric IDs are local
+// to one compilation, even when the compiler happens to reuse them.
+align(a: List[Step], b: List[Step], slots: Map[Int, Int]): Option[Map[Int, Int]] ->
+    case {a, b} {
+        {[], []} -> Some(slots);
+        {[x | xs], [y | ys]} where x.op == y.op and x.kind == y.kind and x.constant == y.constant
+                and x.operator == y.operator ->
+            let _slot = slots.put(x.id, y.id);
+            align(xs, ys, slots);
+        _ -> None
+    }.
+
+links(a: List[Int], b: List[Int], slots: Map[Int, Int]): Bool ->
+    case {a, b} {
+        {[], []} -> true;
+        {[x | xs], [y | ys]} -> slots.get(x) == Some(y) and links(xs, ys, slots);
+        _ -> false
+    }.
+
+same_edges(a: List[Step], b: List[Step], slots: Map[Int, Int]): Bool ->
+    case {a, b} {
+        {[], []} -> true;
+        {[x | xs], [y | ys]} -> links(x.inputs, y.inputs, slots) and same_edges(xs, ys, slots);
+        _ -> false
+    }.
+
+renamed(p: Package, plan: Plan): Bool ->
+    when {
+        Some({other, image}) <- load(3);
+        true <- p.sources[0].doc.text != other.sources[0].doc.text;
+        Some(report) <- compare(other, image);
+        true <- agrees(report) and plan.result == report.observed;
+        Some(mapping) <- align(plan.steps, report.plan.steps, Map[Int, Int]())
+    } else { _ -> false };
+    same_edges(plan.steps, report.plan.steps, mapping).
+
+check(): Bool ->
+    when {
+        Some(mode) <- Arguments.get(0);
+        Some({p, program}) <- load(1)
+    } else { _ -> false };
+    if {
+        mode == "unsupported" -> compare(p, program) == None;
+        _ -> when {
+            Some(original) <- compare(p, program);
+            true <- agrees(original)
+        } else { _ -> false };
+        let count = original.plan.steps.length();
+        let {m, entry} = original.plan.address;
+        let _print = Console.println("entry=${m}/${entry} steps=${count}");
+        case mode {
+            "shadow" -> original.observed == Truth(true) and swap(p, program, original) and renamed(p, original.plan);
+            "priority" -> priority(p, program, original, false);
+            "failure" -> priority(p, program, original, true);
+            "lazy" -> original.observed == Truth(true);
+            _ -> false
+        }
+    }.
+
+assert(check());
+Console.println("correspondence checks passed").

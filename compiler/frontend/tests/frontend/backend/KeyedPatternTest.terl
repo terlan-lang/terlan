@@ -1,0 +1,85 @@
+import frontend.backend.Artifact.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Compile small source contracts within one guest launch. The snapshots
+ * matrix exercises the same patterns with the complete standard library.
+ */
+module frontend.backend.KeyedPatternTest.
+
+compile(body: String, trusted: Bool): Result[Program, Failure] ->
+    let head = "import std.collections.Map. module app.Main. ";
+    let declaration = "import std.collections.List. module std.collections.Map. pub opaque type Map[K, V]. ";
+    let make = "pub constructor Map[K, V] { (...pairs: {K, V}): Map[K, V] -> from_entries(pairs) }. ";
+    let intrinsic = "@pure @compiler.intrinsic from_entries[K, V](entries: List[{K, V}]): Map[K, V].";
+    when {
+        Ok(source) <- read("app/Main.terl", head + body, defaults());
+        Ok(map) <- read("std/collections/Map.terl", declaration + make + intrinsic, defaults());
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        start <- if { trusted -> Some(1); _ -> None };
+        Ok(package) <- link_project(ProjectFiles([source, map, list], 0, start, 3), None)
+    } else { Err(issue) -> Err(issue) };
+    lower_package(package, Mode.RUN).
+
+matches(body: String): Bool ->
+    when {
+        Ok(program) <- compile(body, true);
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 4096, 128, 1048576);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 4096, 128, 1048576);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else { _ -> false };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub generic_aliases_preserve_value_types_and_failed_arms_restore_the_map(): Bool ->
+    let name = "type Rows[T] = Map[String, T]. ";
+    let pick = "pick[T](m: Rows[T], other: T): T -> case m { {a, b: _} -> other; {a} -> a; _ -> other }. ";
+    matches(name + pick + "pub main():Bool -> pick(Map[String, Bool]({\"a\", true}), false).").
+
+@test
+pub nested_keys_distinguish_quoted_numbers_from_text(): Bool ->
+    let head = "pub main():Bool -> let m = Map[String, Map[Int, Bool]]({\"1\", Map[Int, Bool]({1,true})}); ";
+    matches(head + "case m { {\"1\": {\"1\": found}} -> found; _ -> false }.").
+
+rejects(arms: String, wanted: DiagnosticCode): Bool ->
+    let head = "pub main():Bool -> case Map[Int, Bool]({1,true}) { ";
+    case compile(head + arms + " }.", true) {
+        Err(issue) -> issue.issue.code == wanted;
+        Ok(_) -> false
+    }.
+
+@test
+pub normalized_keys_cannot_collide_or_escape_the_declared_domain(): Bool ->
+    rejects("{score: _} -> true; _ -> false", DiagnosticCode.LOWER_PATTERN)
+        and rejects("{\"01\": _, \"1\": _} -> true; _ -> false", DiagnosticCode.LOWER_PATTERN)
+        and rejects("{\"9223372036854775808\": x} -> x; _ -> false", DiagnosticCode.LOWER_PATTERN).
+
+@test
+pub required_keys_are_refutable_and_shadow_more_specific_arms(): Bool ->
+    rejects("{\"1\": x} -> x", DiagnosticCode.LOWER_EXHAUSTIVE)
+        and rejects("{\"1\": x} -> x; {\"2\": _, \"1\": true} -> false; _ -> true", DiagnosticCode.LOWER_EXHAUSTIVE).
+
+@test
+pub application_owned_maps_cannot_supply_keyed_storage(): Bool ->
+    let body = "pub main():Bool -> let f = ((m:Map[String, Bool]) -> case m { {value} -> value; _ -> false }); true.";
+    when {
+        Ok(_) <- compile(body, true);
+        Err(issue) <- compile(body, false)
+    } else { _ -> false };
+    issue.issue.code == DiagnosticCode.LOWER_PATTERN.

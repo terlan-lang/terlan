@@ -1,0 +1,15 @@
+import std.core.String.
+
+/**
+ * Start inside a multibyte scalar, accept ASCII candidates in either
+ * order and preserve byte offsets. End-of-input is a valid start.
+ */
+module output.ByteSearch.
+
+pub main(): Bool ->
+    let text = "αx🙂z";
+    text.utf8_find_any_byte(1, "xz") == 2
+        and text.utf8_find_any_byte(2, "x") == 2
+        and text.utf8_find_any_byte(3, "zx") == 7
+        and text.utf8_find_any_byte(8, "z") == -1
+        and text.utf8_find_any_byte(0, "") == -1.

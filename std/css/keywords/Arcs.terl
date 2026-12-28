@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Arcs.
 
-pub type Arcs.
+pub const Arcs = "arcs".

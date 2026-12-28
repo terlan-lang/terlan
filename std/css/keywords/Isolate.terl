@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Isolate.
 
-pub type Isolate.
+pub const Isolate = "isolate".

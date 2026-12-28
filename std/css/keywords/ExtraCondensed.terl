@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ExtraCondensed.
 
-pub type ExtraCondensed = Atom["extra-condensed"].
+pub const ExtraCondensed = "extra-condensed".

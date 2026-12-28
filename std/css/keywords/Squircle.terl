@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Squircle.
 
-pub type Squircle.
+pub const Squircle = "squircle".

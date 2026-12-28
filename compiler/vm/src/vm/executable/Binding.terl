@@ -1,0 +1,20 @@
+import std.core.Option.{None, Option}.
+import vm.executable.FileResult.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.ResultTags.
+import vm.executable.Variants.
+
+module vm.executable.Binding.
+
+pub struct Binding {
+    operation: Primitive,
+    file: Option[FileResult],
+    variants: Option[Variants],
+    destination: Option[Int],
+    result: Option[ResultTags],
+}.
+
+pub constructor Binding {
+    (op: Primitive, tags: Option[Variants], slot: Option[Int], file: Option[FileResult], result: Option[ResultTags]): Binding ->
+        Binding {operation: op, result, file, variants: tags, destination: if { op.writes() -> slot; _ -> None }}
+}.

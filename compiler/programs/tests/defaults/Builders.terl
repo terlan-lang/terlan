@@ -1,0 +1,37 @@
+module defaults.Builders.
+
+struct Counter {value: Int}.
+
+make(value: Int): Counter ->
+    Counter(value).
+
+(mut counter: Counter) add(amount: Int = 1): Counter ->
+    Counter(counter.value + amount).
+
+trait Flip[T] {
+    (mut item: T) flip(): T.
+}.
+
+struct Switch {enabled: Bool}.
+
+impl Flip for Switch {
+    (mut item: Switch) flip(): Switch ->
+        Switch(not item.enabled).
+}.
+
+identity[T](item: T): T ->
+    item.
+
+twice[T: Flip](item: T): T ->
+    identity(item).flip().flip().
+
+@test
+pub fresh_builders_preserve_local_replacements(): Bool ->
+    let current = make(2);
+    let saved = current;
+    let answer = make(3).add(current.add(5).value).add();
+    answer.value == 11 and current.value == 7 and saved.value == 2.
+
+@test
+pub receiver_calls_through_bounds_can_chain_fresh_results(): Bool ->
+    twice(Switch(true)).enabled and not twice(Switch(false)).enabled.

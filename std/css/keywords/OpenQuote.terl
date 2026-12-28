@@ -3,4 +3,4 @@
  */
 module std.css.keywords.OpenQuote.
 
-pub type OpenQuote = Atom["open-quote"].
+pub const OpenQuote = "open-quote".

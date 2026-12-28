@@ -203,11 +203,11 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_syntax::parse_module_as_syntax_output;
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
-    let blanket = "pub trait Portable[T] { (value: T) measure(): Int. }.\npub impl Portable for T { (value: T) measure(): Int -> 42. }.\npub struct LocalOnly { value: Int }.\n";
-    let direct = format!("{blanket}pub impl not Portable[LocalOnly].\ninvalid(value: LocalOnly): Int -> value.measure().");
-    let forwarded = format!("{blanket}pub impl not Portable[LocalOnly].\nuse_value[T: Portable](value: T): Int -> value.measure().\ninvalid[T](value: T): Int -> use_value(value).");
-    let callback = format!("{blanket}pub impl not Portable[LocalOnly].\nuse_value[T: Portable](value: T): Int -> value.measure().\napply[T](value: T, f: (T) -> Int): Int -> f(value).\ninvalid(value: LocalOnly): Int -> apply(value, use_value).");
-    let nested = format!("{blanket}pub struct Box[T] {{ item: T }}.\npub impl not Portable[Box[LocalOnly]].\ninvalid[T](value: T): Int -> (Box {{item: value}}).measure().");
+    let portable = "pub trait Portable[T] { (value: T) measure(): Int. }.\npub impl Portable for Int { (value: Int) measure(): Int -> 42. }.\npub struct LocalOnly { value: Int }.\n";
+    let direct = format!("{portable}invalid(value: LocalOnly): Int -> value.measure().");
+    let forwarded = format!("{portable}use_value[T: Portable](value: T): Int -> value.measure().\ninvalid[T](value: T): Int -> use_value(value).");
+    let callback = format!("{portable}use_value[T: Portable](value: T): Int -> value.measure().\napply[T](value: T, f: (T) -> Int): Int -> f(value).\ninvalid(value: LocalOnly): Int -> apply(value, use_value).");
+    let nested = format!("{portable}pub struct Box[T] {{ item: T }}.\ninvalid[T](value: T): Int -> (Box {{item: value}}).measure().");
     let carry = "pub trait Carry[T] { (value: T) carry[Item](item: Item): Item. }.\n";
     let explicit = |method: &str| {
         format!(
@@ -221,7 +221,7 @@ fn invalid_contracts_stop_before_vm_execution() {
     let stronger = "(value: Reading) carry[Element: Carry](item: Element): Element -> item.";
     let mutable = "(value: Reading) carry[Item](mut item: Item): Item -> item.";
     for (body, expected, actual) in [
-        (direct.as_str(), "explicitly denied", "Portable[LocalOnly]"),
+        (direct.as_str(), "measure", "LocalOnly"),
         (&explicit(extra), "carry", "expects 1 method type parameter"),
         (&declared(extra), "carry", "expects 1 method type parameter"),
         (&explicit(stronger), "additional bound", "Carry"),
@@ -235,16 +235,16 @@ fn invalid_contracts_stop_before_vm_execution() {
             "shadows an implementation parameter",
             "Element",
         ),
-        (callback.as_str(), "explicitly denied", "Portable[LocalOnly]"),
+        (callback.as_str(), "expected trait bound", "Portable[LocalOnly]"),
         (forwarded.as_str(), "expected trait bound", "Portable["),
-        (nested.as_str(), "expected trait bound", "Portable[Box["),
+        (nested.as_str(), "measure", "Box["),
         (
-            "import std.vm.Process.{ActorMessage, Process as Handle}.\nimport std.vm.{Message, Process}.\npub struct LocalOnly { value: Int }.\npub impl not ActorMessage[LocalOnly].\ninvalid[T](p: Handle[T], value: T): Unit -> Process.send[T](p, Message.wrap[T](value)).",
+            "import std.vm.Process.{ActorMessage, Process as Handle}.\nimport std.vm.{Message, Process}.\npub struct LocalOnly { value: Int }.\ninvalid[T](p: Handle[T], value: T): Unit -> Process.send[T](p, Message.wrap[T](value)).",
             "expected trait bound",
             "ActorMessage[",
         ),
         (
-            "import std.vm.Cluster.{Session, SendAcrossNode, SendResult, send}.\npub struct LocalOnly { value: Int }.\npub impl not SendAcrossNode[LocalOnly].\ninvalid[T](session: Session, value: T): SendResult -> session.send(\"test\", value).",
+            "import std.vm.Cluster.{Session, SendAcrossNode, SendResult, send}.\npub struct LocalOnly { value: Int }.\ninvalid[T](session: Session, value: T): SendResult -> session.send(\"test\", value).",
             "expected trait bound",
             "SendAcrossNode[",
         ),

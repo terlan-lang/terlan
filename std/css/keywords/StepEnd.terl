@@ -3,4 +3,4 @@
  */
 module std.css.keywords.StepEnd.
 
-pub type StepEnd = Atom["step-end"].
+pub const StepEnd = "step-end".

@@ -1,0 +1,34 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{InvalidPath}.
+import std.system.Arguments.
+import std.vm.Bytes.
+
+module io.DirectoryPaths.
+
+repeat(path: String, n: Int): Bool ->
+    if {
+        n == 0 -> true;
+        _ ->
+            when {
+                Ok(_) <- Directory.create_all(path + "/a/b/c/d/e");
+                Err(rejected) <- Directory.create_all(path + "/a/b/link/not-allowed")
+            } else {
+                _ -> false
+            };
+            rejected.code == InvalidPath and repeat(path, n - 1)
+    }.
+
+pub main(): Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(invalid) <- Directory.create_all(path + "/bad" + nul + "rest");
+        Ok(_) <- Directory.create_all(path + "//test/α//child/")
+    } else {
+        _ -> false
+    };
+    invalid.code == InvalidPath and File.exists(path + "/test/α/child")
+        and not File.exists(path + "/bad") and repeat(path, 64).

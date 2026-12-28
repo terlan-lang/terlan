@@ -1,4 +1,4 @@
-/// Static CoreIR contract expectations for a gate-backed LP8 compiler fixture.
+/// Static CoreIR contract expectations for a gate-backed compiler fixture.
 ///
 /// Inputs:
 /// - `module_name`: phase-contract fixture module name used to locate the
@@ -18,7 +18,7 @@ pub(crate) struct ContractBaseline {
     pub(crate) required_snippets: &'static [&'static str],
 }
 
-/// Static phase-manifest counter expectations for a gate-backed LP8 fixture.
+/// Static phase-manifest counter expectations for a gate-backed fixture.
 ///
 /// Inputs:
 /// - `module_name`: phase-contract fixture module name used to locate the
@@ -57,10 +57,10 @@ pub(crate) struct ManifestCount {
 mod contracts;
 mod manifests;
 
-pub(crate) use contracts::{contract_baselines, next_lean_model_candidate_baselines};
+pub(crate) use contracts::{contract_baselines, model_required_baselines};
 pub(crate) use manifests::{
-    manifest_baselines, next_lean_model_candidate_manifest_baselines,
-    RESOLVED_CONSTRUCTOR_COUNTER_FIELDS, UNRESOLVED_CONSTRUCTOR_COUNTER_FIELDS,
+    manifest_baselines, model_required_manifest_baselines, RESOLVED_CONSTRUCTOR_COUNTER_FIELDS,
+    UNRESOLVED_CONSTRUCTOR_COUNTER_FIELDS,
 };
 
 /// Validates CoreIR contract text against one gate-backed baseline.
@@ -190,7 +190,7 @@ pub(crate) fn validate_manifest_baseline_artifact_with_readiness(
     validate_manifest_baseline_counts(baseline, count_for)
 }
 
-/// Validates a Lean-covered phase manifest artifact against one baseline.
+/// Validates a core-subset phase manifest artifact against one baseline.
 ///
 /// Inputs:
 /// - `baseline`: static fixture manifest baseline.
@@ -200,14 +200,14 @@ pub(crate) fn validate_manifest_baseline_artifact_with_readiness(
 ///   `core_proof_coverage` field.
 ///
 /// Output:
-/// - `Ok(())` when the manifest has nonzero CoreIR hash, `lean-covered`
+/// - `Ok(())` when the manifest has nonzero CoreIR hash, `core-subset`
 ///   readiness, and matching counters.
 /// - `Err(String)` naming the failed artifact-level or counter-level
 ///   requirement.
 ///
 /// Transformation:
 /// - Delegates to `validate_manifest_baseline_artifact_with_readiness` with the
-///   Lean-ready readiness label.
+///   core-subset readiness label.
 pub(crate) fn validate_manifest_baseline_artifact(
     baseline: &ManifestBaseline,
     core_ir_hash: Option<u64>,
@@ -216,7 +216,7 @@ pub(crate) fn validate_manifest_baseline_artifact(
 ) -> Result<(), String> {
     validate_manifest_baseline_artifact_with_readiness(
         baseline,
-        "lean-covered",
+        "core-subset",
         core_ir_hash,
         readiness,
         count_for,

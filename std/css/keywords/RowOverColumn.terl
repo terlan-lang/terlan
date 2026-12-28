@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RowOverColumn.
 
-pub type RowOverColumn = Atom["row-over-column"].
+pub const RowOverColumn = "row-over-column".

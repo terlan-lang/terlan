@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Balance, Column, ColumnReverse, Nowrap, Row, RowReverse, Wrap, WrapReverse}.
 
 /**
@@ -44,8 +44,8 @@ pub type FlexWrapPart = Nowrap | Wrap | WrapReverse | Balance.
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          {Atom["row"] | Atom["row-reverse"] | Atom["column"] | Atom["column-reverse"], Atom["nowrap"] | Atom["wrap"] | Atom["wrap-reverse"] | Atom["balance"]}
+          CssParts,
+          {Row | RowReverse | Column | ColumnReverse, Nowrap | Wrap | WrapReverse | Balance}
       }.
 
 pub struct Property {
@@ -57,4 +57,4 @@ pub struct Property {
  * unit choices directly.
  */
 pub (flex_direction: FlexDirectionPart) compose(flex_wrap: FlexWrapPart): Checked ->
-    Checked({Atom["css_parts"], {flex_direction, flex_wrap}}).
+    Checked({CssParts, {flex_direction, flex_wrap}}).

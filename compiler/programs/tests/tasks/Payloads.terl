@@ -1,0 +1,93 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Task, Unit}.
+import std.vm.Process.
+import tasks.Side.{Side}.
+
+/**
+ * Hold aliases across suspension, start two observers on the same
+ * deferred callback, and check the nested outcomes for every payload.
+ */
+module tasks.Payloads.
+
+struct Position {x: Int, y: Int}.
+
+round_trip[T](value: T): Bool ->
+    let work = Task.deferred[T](() -> value);
+    let scheduled = Task.spawn(() -> work.result());
+    let observer = Task.spawn(() -> work.result());
+    let current = Task.done(value);
+    let alias = current;
+    let _first = Process.yield_now();
+    let nested = Task.done(current);
+    let _second = Process.yield_now();
+    case nested.result() {
+        Ok(inner) -> inner.result() == Ok(value) and alias.result() == Ok(value) and current.result() == Ok(value)
+            and scheduled.result() == Ok(Ok(value)) and observer.result() == Ok(Ok(value))
+            and work.result() == Ok(value) and scheduled.result() == observer.result();
+        _ -> false
+    }.
+
+@test
+pub integer_task(): Bool -> round_trip[Int](42).
+
+@test
+pub float_task(): Bool -> round_trip[Float](-1.25).
+
+@test
+pub boolean_task(): Bool -> round_trip[Bool](true).
+
+@test
+pub text_task(): Bool -> round_trip[String]("row").
+
+@test
+pub unit_task(): Bool -> round_trip[Unit](Unit).
+
+@test
+pub record_task(): Bool -> round_trip[Position](Position {x: 4, y: 1}).
+
+@test
+pub enumeration_task(): Bool -> round_trip[Side](Side.UP).
+
+@test
+pub tuple_task(): Bool -> round_trip[{Int, Bool}]({1, true}).
+
+@test
+pub nested_tuple_task(): Bool -> round_trip[{String, {Int, Bool}}]({"v", {2, true}}).
+
+@test
+pub integers_task(): Bool -> round_trip[List[Int]]([1, 2]).
+
+@test
+pub flags_task(): Bool -> round_trip[List[Bool]]([true]).
+
+@test
+pub strings_task(): Bool -> round_trip[List[String]](["a"]).
+
+@test
+pub nested_lists_task(): Bool -> round_trip[List[List[Int]]]([[1, 2]]).
+
+@test
+pub records_task(): Bool -> round_trip[List[Position]]([Position {x: 1, y: 2}]).
+
+@test
+pub dictionary_task(): Bool -> round_trip[Map[Int, Bool]](Map[Int, Bool]({1, true})).
+
+@test
+pub set_task(): Bool -> round_trip[Set[Int]](Set[Int](3, 1)).
+
+@test
+pub present_task(): Bool -> round_trip[Option[Bool]](Some(true)).
+
+@test
+pub absent_task(): Bool -> round_trip[Option[Int]](None).
+
+@test
+pub success_task(): Bool -> round_trip[Result[Bool, Int]](Ok(false)).
+
+@test
+pub failure_task(): Bool -> round_trip[Result[Int, String]](Err("bad")).
+
+@test
+pub optional_record_task(): Bool -> round_trip[Option[Position]](Some(Position {x: 9, y: 4})).

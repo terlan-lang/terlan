@@ -12,11 +12,19 @@
  */
 module std.js.Dom.WebAssembly.ValueType.
 
+pub type Anyfunc.
+pub type Externref.
+pub const F32 = "f32".
+pub const F64 = "f64".
+pub const I32 = "i32".
+pub const I64 = "i64".
+pub const V128 = "v128".
+
 pub type ValueType =
-      Atom["anyfunc"]
-    | Atom["externref"]
-    | Atom["f32"]
-    | Atom["f64"]
-    | Atom["i32"]
-    | Atom["i64"]
-    | Atom["v128"].
+      Anyfunc
+    | Externref
+    | F32
+    | F64
+    | I32
+    | I64
+    | V128.

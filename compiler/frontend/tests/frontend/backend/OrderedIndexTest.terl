@@ -1,0 +1,75 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Library.{Library, mapping, scalar}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.test.Fixture.{run as verify}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Start from standalone source and keep the same entry point after image
+ * decoding. Native emission must accept the decoded instruction graph.
+ */
+module frontend.backend.OrderedIndexTest.
+
+check(library: Library, path: String): Bool ->
+    when {
+        Ok(source) <- File.read_text_bounded("../programs/tests/" + path, 8192);
+        Ok(program) <- library.program(source, path);
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 4096, 128, 1048576);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 4096, 128, 1048576);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST)
+    } else {
+        _ -> false
+    };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub map_and_set_keys_preserve_checked_types(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/Matrix.terl")).
+
+@test
+pub map_take_distinguishes_none_from_absence(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/KeySnapshot.terl")).
+
+@test
+pub set_changes_leave_existing_membership_unchanged(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/SetSnapshot.terl")).
+
+@test
+pub replacement_and_reinsertion_preserve_iteration_order(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/Ordered.terl")).
+
+@test
+pub appending_to_an_older_prefix_forks_storage(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/Prefix.terl")).
+
+@test
+pub key_equality_preserves_float_text_and_integer_semantics(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/EqualKeys.terl")).
+
+@test
+pub replacements_and_removals_survive_backing_storage_growth(): Bool ->
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        check(library, "snapshots/Growth.terl")).

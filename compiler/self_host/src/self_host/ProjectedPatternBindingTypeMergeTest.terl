@@ -261,7 +261,7 @@ pub tagged_record_payload_specializes_a_generic_callable_result(): Bool ->
             [
                 "module demo.TaggedRecordGenericResult.\n",
                 "pub type BoxRuntimeTag = Atom[\"box\"].\n",
-                "pub type Box[Item] = {Atom[\"box\"], value: Item}.\n",
+                "pub type Box[Item](value: Item).\n",
                 "identity[T](value: T): T -> value.\n",
                 "pub select[Value](box: Box[Value]): Value -> case box {\n",
                 "    {BoxRuntimeTag, value} -> identity(value)\n",

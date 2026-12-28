@@ -1,0 +1,270 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Constraint, Definition, Implementation}.
+import frontend.linking.ImplementationHead.
+import frontend.linking.Imports.{Dependencies, Link}.
+import frontend.linking.Marker.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token, helpers}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * A binding uses the importing document's symbol as its key. The target
+ * symbol belongs to the defining document and survives local renaming.
+ * Module imports have no member symbol.
+ */
+module frontend.linking.Scopes.
+
+pub struct Binding {
+    qualified: Bool = false, // A module import also permits qualified member access.
+    target: Int,
+    member: Option[Int],
+}.
+
+pub struct Candidate {
+    origin: Int,
+    implementation: Implementation,
+}.
+
+/**
+ * Named calls use the local symbol index. Implicit calls can refer to
+ * a contract method whose spelling never appears in this document.
+ */
+pub struct Methods {
+    markers: List[{Int, Marker}],
+    named: Map[Int, List[Candidate]],
+    visible: List[Candidate],
+}.
+
+pub struct Scope {
+    platform: Bool = false, // Only modules supplied by the platform can expose runtime layouts.
+    // Import aliases share the same defining module and symbol.
+    imported: Set[{Int, Int}] = Set[{Int, Int}](),
+    headers: Map[Int, ImplementationHead] = Map[Int, ImplementationHead](),
+    bounds: Map[Int, List[Constraint]],
+    aliases: Map[Int, Binding],
+    extensions: Methods,
+    core: Map[Provider, Int],
+    names: Map[Int, Binding],
+    wildcards: List[Int],
+}.
+
+visible(group: List[Definition]): Bool ->
+    case group {
+        [] -> false;
+        [item | more] -> item.exported or visible(more)
+    }.
+
+pub member(text: String, token: Token, target: Source): Result[Int, DiagnosticCode] ->
+    when {
+        Some(symbol) <- Lexer.lookup(text, token, target.doc.text, target.doc.scan.symbols);
+        Some(group) <- target.definitions.get(symbol.id)
+    } else {
+        _ -> Err(DiagnosticCode.IMPORT_MEMBER)
+    };
+    if {
+        visible(group) -> Ok(symbol.id);
+        _ -> Err(DiagnosticCode.IMPORT_PRIVATE)
+    }.
+
+/**
+ * A module and its same-named export share one local spelling. Keep
+ * both capabilities regardless of import order. Aliasing a different
+ * export onto that spelling still conflicts.
+ */
+bind(source: Source, remote: Source, site: Int, key: Int, target: Binding, scope: Scope): Result[Scope, Failure] ->
+    let names = scope.names;
+    let selected = case names.get(key) {
+        None -> Some(target);
+        Some(previous) where previous.target != target.target -> None;
+        Some(previous) where previous.member == target.member ->
+            Some(previous {qualified: previous.qualified or target.qualified});
+        Some(previous) ->
+            let member = if { previous.member == None -> target.member; _ -> previous.member };
+            let name = remote.doc.tree.nodes[remote.declaration - 1].anchor.symbol;
+            if {
+                member == Some(name) and (previous.member == None or target.member == None) ->
+                    Some(target {member, qualified: true});
+                _ -> None
+            }
+    };
+    case selected {
+        Some(binding) ->
+            let imported = scope.imported;
+            let symbol = case binding.member {
+                Some(member) -> member;
+                None -> remote.doc.tree.nodes[remote.declaration - 1].anchor.symbol
+            };
+            let _remember = imported.add({binding.target, symbol});
+            let _bound = names.put(key, binding);
+            Ok(scope {names, imported});
+        None -> Err(source.failure(site, DiagnosticCode.IMPORT_CONFLICT))
+    }.
+
+/**
+ * Translate method symbols once while opening a trait. A renamed import
+ * still names the original contract in the implementation's document.
+ */
+markers(target: Source, index: Int, entries: List[Marker], selected: Option[Int], local: Bool, methods: Methods): Methods ->
+    case entries {
+        [] -> methods;
+        [entry | more] ->
+            let base = target.doc.tree.nodes[entry.interface].first;
+            let name = target.doc.tree.nodes[base].anchor.symbol;
+            let next = if {
+                (local or entry.exported) and (selected == None or selected == Some(name)) ->
+                    Methods {named: methods.named, visible: methods.visible, markers: [{index, entry} | methods.markers]};
+                _ -> methods
+            };
+            markers(target, index, more, selected, local, next)
+    }.
+
+extensions(source: Source, target: Source, index: Int, entries: List[Implementation], selected: Option[Int],
+    local: Bool, methods: Methods): Methods ->
+    case entries {
+        [] -> methods;
+        [item | more] ->
+            let base = target.doc.tree.nodes[item.interface].first;
+            let name = target.doc.tree.nodes[base].anchor.symbol;
+            if {
+                (not local and not item.method.exported) or (selected != None and selected != Some(name)) ->
+                    extensions(source, target, index, more, selected, local, methods);
+                _ ->
+                    let candidate = Candidate {origin: index, implementation: item};
+                    let groups = methods.named;
+                    let _index = case Lexer.lookup(target.doc.text, item.method.name, source.doc.text, source.doc.scan.symbols) {
+                        Some(key) ->
+                            let group = case groups.get(key.id) { Some(items) -> items; None -> [] };
+                            groups.put(key.id, [candidate | group]);
+                        None -> Unit
+                    };
+                    let next = Methods {markers: methods.markers, named: groups, visible: [candidate | methods.visible]};
+                    extensions(source, target, index, more, selected, local, next)
+            }
+    }.
+
+opened(source: Source, target: Source, index: Int, symbol: Option[Int], scope: Scope): Scope ->
+    let groups = extensions(source, target, index, target.implementations, symbol, false,
+        markers(target, index, target.markers, symbol, false, scope.extensions));
+    scope {extensions: groups}.
+
+selection(source: Source, target: Source, index: Int, ids: List[Int], scope: Scope): Result[Scope, Failure] ->
+    case ids {
+        [] -> Ok(scope);
+        [id | more] ->
+            let node = source.doc.tree.nodes[id];
+            if {
+                node.kind == Kind.IMPORT_ALL ->
+                    let stars = scope.wildcards;
+                    stars.push(index);
+                    let next = scope {wildcards: stars};
+                    Ok(opened(source, target, index, None, next));
+                node.kind == Kind.IMPORT_ALIAS -> selection(source, target, index, more, scope);
+                _ -> case member(source.doc.text, node.anchor, target) {
+                    Err(code) -> Err(source.failure(id, code));
+                    Ok(symbol) ->
+                        let local = case more {
+                            [alias | _] where source.doc.tree.nodes[alias].kind == Kind.IMPORT_ALIAS -> alias;
+                            _ -> id
+                        };
+                        let binding = Binding {target: index, member: Some(symbol)};
+                        case bind(source, target, local, source.doc.tree.nodes[local].anchor.symbol, binding, scope) {
+                            Err(issue) -> Err(issue);
+                            Ok(updated) -> selection(source, target, index, more, opened(source, target, index, Some(symbol), updated))
+                        }
+                }
+            }
+    }.
+
+module_path(source: Source, target: Source, index: Int, ids: List[Int], scope: Scope): Result[Scope, Failure] ->
+    case ids {
+        [id] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME or source.doc.tree.nodes[id].kind == Kind.IMPORT_ALIAS ->
+            bind(source, target, id, source.doc.tree.nodes[id].anchor.symbol, Binding {target: index, member: None, qualified: true}, scope);
+        [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
+            module_path(source, target, index, more, scope);
+        _ -> selection(source, target, index, ids, scope)
+    }.
+
+import_site(source: Source, target: Source, link: Link, scope: Scope): Result[Scope, Failure] ->
+    let id = link.site;
+    let node = source.doc.tree.nodes[id];
+    let binding = Binding {target: link.target, member: None, qualified: true};
+    if {
+        node.kind == Kind.ALIAS -> case member(source.doc.text, source.doc.tree.nodes[id - 1].anchor, target) {
+            Err(code) -> Err(source.failure(id - 1, code));
+            Ok(symbol) ->
+                let aliases = scope.aliases;
+                let _bound = aliases.put(id, Binding {target: link.target, member: Some(symbol)});
+                Ok(scope {aliases})
+        };
+        node.kind == Kind.IMPORT_PATH ->
+            module_path(source, target, link.target, source.doc.children(id), scope);
+        node.kind == Kind.IMPORT_ALL ->
+            let token = target.doc.tree.nodes[target.declaration - 1].anchor;
+            case Lexer.lookup(target.doc.text, token, source.doc.text, source.doc.scan.symbols) {
+                None -> Ok(scope);
+                Some(symbol) -> bind(source, target, id, symbol.id, binding, scope)
+            };
+        _ ->
+            let next = source.doc.tree.nodes[id + 1];
+            let local = if { next.kind == Kind.IMPORT_ALIAS -> id + 1; _ -> id };
+            bind(source, target, local, source.doc.tree.nodes[local].anchor.symbol, binding, scope)
+    }.
+
+bindings(sources: List[Source], source: Source, links: List[Link], scope: Scope): Result[Scope, Failure] ->
+    case links {
+        [] -> Ok(scope);
+        [item | more] -> case import_site(source, sources[item.target], item, scope) {
+            Err(issue) -> Err(issue);
+            Ok(updated) -> bindings(sources, source, more, updated)
+        }
+    }.
+
+prelude(source: Source, scope: Scope, ids: List[Provider], names: Map[Int, Binding]): Scope ->
+    case ids {
+        [] -> scope {names};
+        [id | more] -> case {source.doc.tree.providers.get(id), scope.core.get(id)} {
+            {Some(symbol), Some(target)} where symbol != 0 and not names.contains_key(symbol) -> (
+                names.put(symbol, Binding {target: target, member: None, qualified: true});
+                prelude(source, scope, more, names));
+            _ -> prelude(source, scope, more, names)
+        }
+    }.
+
+/**
+ * Resolve against the real public standard declarations. Lexical,
+ * local and explicitly imported names retain their normal precedence.
+ */
+assertion_bindings(sources: List[Source], source: Source, target: Int, tokens: List[Token], names: Map[Int, Binding]): Map[Int, Binding] ->
+    case tokens {
+        [] -> names;
+        [token | more] ->
+            let _bind = if {
+                names.contains_key(token.symbol) or source.definitions.contains_key(token.symbol) -> Unit;
+                _ -> case member(source.doc.text, token, sources[target]) {
+                    Ok(symbol) -> names.put(token.symbol, Binding {target: target, member: Some(symbol)});
+                    Err(_) -> Unit
+                }
+            };
+            assertion_bindings(sources, source, target, more, names)
+    }.
+
+pub build(sources: List[Source], index: Int, deps: Dependencies): Result[Scope, Failure] ->
+    let source = sources[index];
+    let empty = Methods {markers: [], named: Map[Int, List[Candidate]](), visible: []};
+    let groups = extensions(source, source, index, source.implementations, None, true,
+        markers(source, index, source.markers, None, true, empty));
+    let initial = Scope {bounds: Map[Int, List[Constraint]](), aliases: Map[Int, Binding](), extensions: groups, names: Map[Int, Binding](), wildcards: [], core: deps.core};
+    case bindings(sources, source, deps.links, initial) {
+        Err(issue) -> Err(issue);
+        Ok(scope) ->
+            let names = case deps.assertions {
+                Some(target) -> assertion_bindings(sources, source, target, source.assertions, scope.names);
+                None -> scope.names
+            };
+            Ok(prelude(source, scope, helpers(), names))
+    }.

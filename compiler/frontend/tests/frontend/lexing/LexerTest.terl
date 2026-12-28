@@ -1,0 +1,208 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.
+import frontend.syntax.Syntax.{Limits, Token, defaults}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+
+module frontend.lexing.LexerTest.
+
+@test
+pub spans_and_interning(): Bool ->
+    let lexed = Lexer.scan("/*λ*/ foo -> foo + 1.25e-2.", defaults());
+    case lexed.tokens {
+        [first, arrow, again, plus, number, dot, eof] ->
+            first.start == 7 and first.stop == 10 and first.symbol == again.symbol
+                and first.symbol > 0 and lexed.symbols.size() == 1 and lexed.hits == 1
+                and arrow.tag == Tag.ARROW and plus.tag == Tag.ADD and number.tag == Tag.DECIMAL
+                and dot.tag == Tag.DOT and eof.tag == Tag.END and lexed.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub bounded_scan(): Bool ->
+    let scan = Lexer.scan("a b c", Limits(20, 2, 20, 5, 1));
+    case scan.diagnostics {
+        [issue] -> scan.count == 2 and issue.code == DiagnosticCode.LIMIT_TOKENS and issue.start == 3;
+        _ -> false
+    }.
+
+@test
+pub literals_comments_and_unicode(): Bool ->
+    let source = "// µ\n0xFE 0b10 0o7 1_000 2e+3 \"hi λ\\\"x\"";
+    let scan = Lexer.scan(source, defaults());
+    scan.count == 6 and scan.diagnostics == [] and scan.scanned == source.byte_size().
+
+@test
+pub invalid_characters_and_literals(): Bool ->
+    let scan = Lexer.scan("µ 0b2 /* never closed", defaults());
+    case scan.diagnostics {
+        [a, b, c] -> a.start == 0 and a.stop == 2 and b.code == DiagnosticCode.LEX_NUMBER
+            and c.code == DiagnosticCode.LEX_UNTERMINATED_COMMENT;
+        _ -> false
+    }.
+
+@test
+pub reject_oversize_input_before_scanning(): Bool ->
+    let scan = Lexer.scan("abcd", Limits(3, 10, 10, 5, 5));
+    scan.count == 0 and scan.scanned == 0 and scan.diagnostics.length() == 1.
+
+/**
+ * The two equal-length identifiers have the same polynomial hash.
+ * Reversing their encounter order swaps their file-local slots.
+ */
+@test
+pub lookup_checks_collision_bytes_in_the_destination_document(): Bool ->
+    let text = "gcmeytqpf dzrbhuqhs dzrbhuqhs";
+    let other = "dzrbhuqhs gcmeytqpf";
+    let left = Lexer.scan(text, defaults());
+    let right = Lexer.scan(other, defaults());
+    when {
+        [first, second, again, _] <- left.tokens;
+        [b, a, _] <- right.tokens;
+        Some(x) <- Lexer.lookup(text, first, other, right.symbols);
+        Some(y) <- Lexer.lookup(text, again, other, right.symbols);
+        Some(z) <- Lexer.lookup(text, Token(Tag.NAME, 0, 9, 0), other, right.symbols)
+    } else {
+        _ -> false
+    };
+    first.symbol != second.symbol and second.symbol == again.symbol
+        and left.symbols.size() == 2 and left.hits == 1 and left.collisions == 2 and right.collisions == 1
+        and x.id == a.symbol and y.id == b.symbol and z == x
+        and Lexer.same_spelling(text, first, other, a) and not Lexer.same_spelling(text, first, other, b)
+        and Lexer.lookup(text, first, other, Lexer.scan("dzrbhuqhs", defaults()).symbols) == None.
+
+@test
+pub synthetic_names_must_match_the_entire_span(): Bool ->
+    let table = Lexer.scan("name", defaults()).symbols;
+    Lexer.lookup("name.", Token(Tag.NAME, 0, 5, 0), "name", table) == None
+        and Lexer.lookup("", Token(Tag.NAME, 0, 0, 0), "name", table) == None.
+
+matches(tokens: List[Token], expected: List[Tag]): Bool ->
+    case {tokens, expected} {
+        {[end], []} -> end.tag == Tag.END and end.start == end.stop;
+        {[token | rest], [tag | more]} -> token.tag == tag and matches(rest, more);
+        _ -> false
+    }.
+
+@test
+pub punctuation_uses_the_longest_valid_prefix(): Bool ->
+    let short = Lexer.scan("()[]{}.,:;|= < > + - * / ^ & ! ~ @ #", defaults());
+    let long = Lexer.scan(".... .. -> <- << >> => == != <= >=", defaults());
+    short.diagnostics == [] and long.diagnostics == []
+        and matches(short.tokens, [Tag.LP, Tag.RP, Tag.LB, Tag.RB, Tag.LC, Tag.RC, Tag.DOT, Tag.COMMA,
+            Tag.COLON, Tag.SEMI, Tag.BAR, Tag.ASSIGN, Tag.LT, Tag.GT, Tag.ADD, Tag.SUB, Tag.MUL,
+            Tag.SLASH, Tag.XOR, Tag.AMP, Tag.BANG, Tag.COMPLEMENT, Tag.AT, Tag.HASH])
+        and matches(long.tokens, [Tag.ELLIPSIS, Tag.DOT, Tag.RANGE, Tag.ARROW, Tag.BIND, Tag.SHL,
+            Tag.SHR, Tag.IMPLIES, Tag.EQUAL, Tag.UNEQUAL, Tag.LE, Tag.GE]).
+
+@test
+pub eof_after_each_ambiguous_operator_is_complete(): Bool ->
+    matches(Lexer.scan(".", defaults()).tokens, [Tag.DOT])
+        and matches(Lexer.scan("..", defaults()).tokens, [Tag.RANGE])
+        and matches(Lexer.scan("-", defaults()).tokens, [Tag.SUB])
+        and matches(Lexer.scan("!", defaults()).tokens, [Tag.BANG])
+        and matches(Lexer.scan("<", defaults()).tokens, [Tag.LT])
+        and matches(Lexer.scan(">", defaults()).tokens, [Tag.GT])
+        and matches(Lexer.scan("=", defaults()).tokens, [Tag.ASSIGN]).
+
+@test
+pub whitespace_preserves_source_spans_and_token_limit(): Bool ->
+    let text = " \t\r\nx    .  ";
+    let scan = Lexer.scan(text, defaults());
+    let stopped = Lexer.scan(text, Limits(20, 1, 10, 4, 4));
+    when {
+        [name, dot, end] <- scan.tokens;
+        [issue] <- stopped.diagnostics
+    } else {
+        _ -> false
+    };
+    name.start == 4 and dot.start == 9 and end.start == text.byte_size()
+        and scan.trivia_bytes == 10 and issue.code == DiagnosticCode.LIMIT_TOKENS
+        and issue.start == 5 and stopped.trivia_bytes == 4.
+
+
+@test
+pub short_names_have_exact_slots_but_external_ids_are_untrusted(): Bool ->
+    let text = "a a zzzz zzzz zzzZ a_0 a_0";
+    let scan = Lexer.scan(text, defaults());
+    when {
+        [first, again, high, repeated, different, digits, last, _] <- scan.tokens;
+        Some(checked) <- Lexer.lookup("zzzz", Token(Tag.NAME, 0, 4, high.symbol), text, scan.symbols)
+    } else {
+        _ -> false
+    };
+    first.symbol == again.symbol and high.symbol == repeated.symbol and high.symbol != different.symbol
+        and digits.symbol == last.symbol and checked.id == high.symbol
+        and scan.hits == 3 and scan.symbols.size() == 4 and scan.collisions == 0
+        and Lexer.lookup("zzzZ", Token(Tag.NAME, 0, 4, high.symbol), text, scan.symbols) == None.
+
+at_end(text: String, code: DiagnosticCode): Bool ->
+    let scan = Lexer.scan(text, defaults());
+    case scan.diagnostics {
+        [issue] -> issue.code == code and issue.start == text.byte_size() and issue.stop == issue.start
+            and scan.scanned == text.byte_size();
+        _ -> false
+    }.
+
+@test
+pub trailing_spaces_keep_the_unfinished_interpolation_owner(): Bool ->
+    let body = "$" + "{name \n\t ";
+    at_end("\"λ " + body, DiagnosticCode.LEX_INTERPOLATION)
+        and at_end("sql[List[Row]] { select " + body, DiagnosticCode.SQL_PARAMETER)
+        and at_end("template Card {} -> html {" + body, DiagnosticCode.TEMPLATE_VALUE)
+        and at_end("template Card { name: String \n", DiagnosticCode.DECL_CLOSE).
+
+@test
+pub raw_names_and_metadata_keep_distinct_brace_rules(): Bool ->
+    let adjacent = Lexer.scan("std{x} binary{x} md{x}", defaults());
+    let spaced = Lexer.scan("md {x} @meta.name{x}", defaults());
+    let path = Lexer.scan("@meta.name /* ok */ { x }", defaults());
+    matches(adjacent.tokens, [Tag.STD, Tag.RAW, Tag.BINARY_NS, Tag.RAW, Tag.NAME, Tag.RAW])
+        and matches(spaced.tokens, [Tag.NAME, Tag.LC, Tag.NAME, Tag.RC, Tag.AT, Tag.NAME, Tag.DOT, Tag.NAME, Tag.LC, Tag.NAME, Tag.RC])
+        and matches(path.tokens, [Tag.AT, Tag.NAME, Tag.DOT, Tag.NAME, Tag.LC, Tag.NAME, Tag.RC]).
+
+@test
+pub decimal_suffixes_preserve_delimiters_and_separators(): Bool ->
+    let scan = Lexer.scan("  1_234, 2.3_4E-5_6, 9..10, 0xFE, 1.e", defaults());
+    scan.diagnostics == [] and scan.trivia_bytes == 6 and matches(scan.tokens,
+        [Tag.INTEGER, Tag.COMMA, Tag.DECIMAL, Tag.COMMA, Tag.INTEGER, Tag.RANGE,
+            Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.DOT, Tag.NAME]).
+
+@test
+pub bad_numeric_parts_keep_their_own_byte_ranges(): Bool ->
+    let scan = Lexer.scan("  1e+   3.5_  0x_1", defaults());
+    case scan.diagnostics {
+        [a, b, c] -> a.code == DiagnosticCode.LEX_NUMBER and a.start == 2 and a.stop == 5
+            and b.code == DiagnosticCode.LEX_NUMBER and b.start == 8 and b.stop == 11
+            and c.code == DiagnosticCode.LEX_NUMBER and c.start == 14 and c.stop == 18
+            and scan.trivia_bytes == 7;
+        _ -> false
+    }.
+
+@test
+pub seven_eight_and_nine_byte_names_keep_disjoint_slots(): Bool ->
+    let text = "zzzzzzz A0000000 zzzzzzzz zzzzzzzzz zzzzzzzz zzzzzzzzz";
+    let scan = Lexer.scan(text, defaults());
+    when {
+        [seven, low, high, long, again, last, _] <- scan.tokens;
+        Some(checked) <- Lexer.lookup("zzzzzzzz", Token(Tag.NAME, 0, 8, 0), text, scan.symbols);
+        Some(extended) <- Lexer.lookup("zzzzzzzzz", Token(Tag.NAME, 0, 9, 0), text, scan.symbols)
+    } else {
+        _ -> false
+    };
+    scan.hits == 2 and scan.collisions == 0 and scan.symbols.size() == 4
+        and seven.symbol < long.symbol and long.symbol < low.symbol and low.symbol < high.symbol
+        and high.symbol == again.symbol and high.symbol == checked.id
+        and long.symbol == last.symbol and long.symbol == extended.id
+        and Lexer.lookup("zzzzzzzZ", Token(Tag.NAME, 0, 8, high.symbol), text, scan.symbols) == None
+        and Lexer.lookup("λzzzzzz", Token(Tag.NAME, 0, 8, 0), text, scan.symbols) == None.
+
+@test
+pub radix_boundaries_and_separators(): Bool ->
+    let good = Lexer.scan("0b10_01,0o7_0,0xAa_bF,0xf..0xF", defaults());
+    let bad = Lexer.scan("0b2 0o8 0xg 0xF_ 0b1_2", defaults());
+    good.diagnostics == [] and matches(good.tokens,
+        [Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.RANGE, Tag.INTEGER])
+        and bad.diagnostics.length() == 5 and matches(bad.tokens,
+            [Tag.BAD, Tag.INTEGER, Tag.BAD, Tag.INTEGER, Tag.BAD, Tag.NAME, Tag.BAD, Tag.WILD, Tag.BAD, Tag.NAME]).

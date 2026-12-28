@@ -1,0 +1,55 @@
+import std.collections.{List}.
+import std.core.Float.{FloatArithmeticError, FloatDomainError, FloatOverflow, FloatPole}.
+import std.core.Option.{None, Option, Some}.
+import vm.runtime.CallSite.
+import vm.runtime.ExecutionProfile.
+import vm.runtime.Remaining.
+import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module vm.runtime.Trap.
+
+pub struct TrapIssue {
+    code: TrapCode,
+    start: Int,
+    stop: Int,
+    numeric: Option[FloatArithmeticError] = None,
+    reason: Option[RuntimeValue] = None,
+}.
+
+/**
+ * Retain the arithmetic category for callers that handle traps by code.
+ * The typed cause is rendered only at the reporting boundary.
+ */
+pub (issue: TrapIssue) message(): String ->
+    case issue.numeric {
+        Some(FloatOverflow) -> "[exec.arithmetic] Floating-point overflow";
+        Some(FloatPole) -> "[exec.arithmetic] Floating-point pole";
+        Some(FloatDomainError) -> "[exec.arithmetic] Floating-point domain error";
+        None -> case issue.reason {
+            Some(reason) -> issue.code.message() + " (" + describe(reason) + ")";
+            None -> issue.code.message()
+        }
+    }.
+
+pub struct Trap {
+    address: {Int, Int},
+    issue: TrapIssue,
+    callers: List[CallSite],
+    remaining: Option[Remaining],
+    profile: ExecutionProfile,
+}.
+
+pub unmetered(address: {Int, Int}, code: TrapCode): Trap ->
+    Trap {address: address, callers: [], remaining: None, profile: ExecutionProfile(), issue: TrapIssue(code, 0, 0)}.
+
+pub invalid(address: {Int, Int}): Trap -> unmetered(address, TrapCode.INVALID).
+
+pub constructor Trap {
+    (address: {Int, Int}, issue: TrapIssue, remaining: Remaining, profile: ExecutionProfile): Trap ->
+        Trap {address: address, issue: issue, remaining: Some(remaining), profile: profile, callers: []}
+}.
+
+pub (trap: Trap) called_from(site: CallSite): Trap ->
+    Trap {address: trap.address, issue: trap.issue, remaining: trap.remaining,
+        profile: trap.profile, callers: [site | trap.callers]}.

@@ -1,5 +1,5 @@
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering, compare, from_string, to_string}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering, from_string}.
 import std.test.Test.{assert, assert_equal}.
 
 module std.core.OrderingTest.
@@ -13,7 +13,7 @@ pub equal(): Comparison ->
 pub greater(): Comparison ->
     Gt.
 
-compare_generic[T](left: Ordering[T], right: T): Comparison ->
+compare_generic[T: Ordering](left: T, right: T): Comparison ->
     left.compare(right).
 
 @test
@@ -30,23 +30,23 @@ pub greater_is_gt(): Bool ->
 
 @test
 pub compare_orders_lt_before_eq(): Bool ->
-    assert_equal(Lt, compare(Lt, Eq)).
+    assert_equal(Lt, Lt.compare(Eq)).
 
 @test
 pub compare_orders_eq_before_gt(): Bool ->
-    assert_equal(Lt, compare(Eq, Gt)).
+    assert_equal(Lt, Eq.compare(Gt)).
 
 @test
 pub compare_orders_gt_after_eq(): Bool ->
-    assert_equal(Gt, compare(Gt, Eq)).
+    assert_equal(Gt, Gt.compare(Eq)).
 
 @test
 pub compare_orders_eq_after_lt(): Bool ->
-    assert_equal(Gt, compare(Eq, Lt)).
+    assert_equal(Gt, Eq.compare(Lt)).
 
 @test
 pub compare_accepts_equal_comparison_values(): Bool ->
-    assert_equal(Eq, compare(Gt, Gt)).
+    assert_equal(Eq, Gt.compare(Gt)).
 
 @test
 pub generic_dispatch_reaches_every_standard_implementation(): Bool ->
@@ -61,15 +61,15 @@ pub generic_dispatch_reaches_every_standard_implementation(): Bool ->
 
 @test
 pub to_string_renders_lt(): Bool ->
-    assert_equal("lt", to_string(Lt)).
+    assert_equal("lt", Lt.to_string()).
 
 @test
 pub to_string_renders_eq(): Bool ->
-    assert_equal("eq", to_string(Eq)).
+    assert_equal("eq", Eq.to_string()).
 
 @test
 pub to_string_renders_gt(): Bool ->
-    assert_equal("gt", to_string(Gt)).
+    assert_equal("gt", Gt.to_string()).
 
 @test
 pub from_string_parses_lt(): Bool ->

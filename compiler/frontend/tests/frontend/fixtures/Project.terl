@@ -1,0 +1,111 @@
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{CheckSession, LinkSession, Package, PlatformScan, RootScan, begin_link, load_with_std, project_roots}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage}.
+import std.vm.Execution.
+
+/**
+ * Preserve discovery order and the missing-library diagnostic. Each
+ * resume point owns the same roots, including the duplicate path.
+ */
+module frontend.fixtures.Project.
+
+pub struct Project {
+    package: Package,
+    missing: Failure,
+}.
+
+pub closure_paths(): List[String] ->
+    let syntax = "src/frontend/syntax/";
+    let diagnostics = "src/frontend/diagnostics/";
+    let path = syntax + "Syntax.terl";
+    [
+        path, path, syntax + "Kind.terl", syntax + "Tag.terl", "../vm/src/vm/executable/Provider.terl",
+        diagnostics + "DiagnosticCode.terl", diagnostics + "ArgumentCounts.terl",
+    ].
+
+cold(): Option[Project] ->
+    let inputs = closure_paths();
+    when {
+        Ok(package) <- load_with_std(inputs, "../../std", defaults());
+        Err(error) <- load_with_std(inputs, "missing-stdlib", defaults())
+    } else { _ -> None };
+    Some(Project(package, error)).
+
+failed(): Stage[Option[Project]] -> Ready(() -> None).
+
+check(state: CheckSession, error: Failure, n: Int): Stage[Option[Project]] ->
+    if {
+        state.complete() -> case state.finish() {
+            Ok(package) -> Ready(() -> Some(Project(package, error)));
+            Err(_) -> failed()
+        };
+        Execution.remaining_fuel() < 565000 -> Pending(n, () -> check(state, error, n + 1));
+        _ -> case state.advance(1) {
+            Ok(next) -> check(next, error, n);
+            Err(_) -> failed()
+        }
+    }.
+
+resolve(state: LinkSession, error: Failure, n: Int): Stage[Option[Project]] ->
+    if {
+        Execution.remaining_fuel() < 565000 -> Pending(n, () -> resolve(state, error, n + 1));
+        state.resolved() -> case state.start_checks() {
+            Ok(next) -> check(next, error, n);
+            Err(_) -> failed()
+        };
+        _ -> case state.advance(128) {
+            Ok(next) -> resolve(next, error, n);
+            Err(_) -> failed()
+        }
+    }.
+
+scan(state: PlatformScan, error: Failure, n: Int): Stage[Option[Project]] ->
+    if {
+        state.complete() -> when {
+            Ok(files) <- state.finish();
+            Ok(next) <- begin_link(files)
+        } else { _ -> failed() };
+        resolve(next, error, n);
+        _ ->
+            let scanned = state.scan_next();
+            let small = Execution.remaining_fuel() > 790000;
+            case scanned {
+                Err(_) -> failed();
+                Ok(file) where small -> case file.advance(1) {
+                    Err(_) -> failed();
+                    Ok(next) -> Pending(n, () -> scan(next, error, n + 1))
+                };
+                Ok(file) -> Pending(n, () -> case file.advance(1) {
+                    Err(_) -> failed();
+                    Ok(next) -> Pending(n + 1, () -> scan(next, error, n + 2))
+                })
+            }
+    }.
+
+roots(start: RootScan, n: Int): Stage[Option[Project]] ->
+    if {
+        start.complete() -> when {
+            Err(issue) <- start.platform("missing-stdlib");
+            Ok(state) <- start.platform("../../std")
+        } else { _ -> failed() };
+        scan(state, issue, n);
+        _ -> case start.advance(1) {
+            Ok(next) -> Pending(n, () -> roots(next, n + 1));
+            Err(_) -> failed()
+        }
+    }.
+
+pub project(): Stage[Option[Project]] ->
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=project");
+            Ready(cold)
+    };
+    when { Ok(start) <- project_roots(closure_paths(), false, defaults()) } else { _ -> failed() };
+    roots(start, 1).

@@ -1,0 +1,102 @@
+import vm.backend.amd64.Assembler.
+import vm.backend.linux.PathBuffer.
+import vm.executable.Primitive.{Primitive}.
+
+/**
+ * Descriptor operations check regular-file status before changing data.
+ * The VM validates the launch grant before reaching these host calls.
+ */
+module vm.backend.linux.WriteSyscall.
+
+/**
+ * Write exactly the view, including embedded zeroes. A short write
+ * advances both the pointer and the remaining count. Retry EINTR only.
+ */
+transfer(out: Assembler, append: Bool, close: {Int, Int}): Assembler ->
+    let loop = {-83, out.position};
+    let failed = {-84, out.position};
+    let start = if {
+        append -> out;
+        _ -> out.emit([0x31, 0xf6, 0xb8, 77, 0, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x88], close)
+    };
+    let view = start.emit([0x4b, 0x8b, 0x14, 4, 0x4b, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6]);
+    let remaining = view.label(loop).emit([0x31, 0xc0, 0x48, 0x85, 0xd2]).branch([0x0f, 0x84], close);
+    let wrote = remaining.emit([0xb8, 1, 0, 0, 0, 0x0f, 5, 0x48, 0x83, 0xf8, 252]).branch([0x0f, 0x84], loop);
+    let progress = wrote.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], close).branch([0x0f, 0x84], failed);
+    let next = progress.emit([0x48, 1, 0xc6, 0x48, 0x29, 0xc2]).branch([0xe9], loop);
+    next.label(failed).emit([0xb8, 251, 255, 255, 255]).
+
+/**
+ * Linux timespec requires a nonnegative remainder even before the epoch.
+ * Signed division handles the minimum Int without negating it.
+ */
+instant(out: Assembler, offset: Int): Assembler ->
+    let store = {-85, out.position};
+    let parts = out.emit([0x48, 0x99, 0xb9, 0, 0xca, 0x9a, 0x3b, 0x48, 0xf7, 0xf9]);
+    let signed = parts.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x89], store);
+    let valid = signed.emit([0x48, 0xff, 0xc8, 0x48, 1, 0xca]).label(store);
+    valid.emit([0x48, 0x89, 0x44, 0x24, offset, 0x48, 0x89, 0x54, 0x24, offset + 8]).
+
+metadata(out: Assembler, times: Bool): Assembler ->
+    if {
+        times ->
+            // Reuse the stat area for two timespecs. A null pathname targets the open fd.
+            let first = instant(out.emit([0x4c, 0x89, 0xc0]), 8);
+            let second = instant(first.emit([0x4c, 0x89, 0xc8]), 24);
+            let args = second.emit([0x31, 0xf6, 0x48, 0x8d, 0x54, 0x24, 8, 0x45, 0x31, 0xd2]);
+            args.emit([0xb8, 24, 1, 0, 0, 0x0f, 5]);
+        _ ->
+            let apply = {-86, out.position};
+            let mode = out.emit([0x8b, 0x74, 0x24, 32, 0x83, 0xe6, 182, 0x45, 0x85, 0xc0]);
+            let bits = mode.branch([0x0f, 0x84], apply).emit([0x83, 0xce, 73]);
+            bits.label(apply).emit([0xb8, 91, 0, 0, 0, 0x0f, 5])
+    }.
+
+/**
+ * Open without truncating, following the final symlink or blocking on
+ * a FIFO. Preserve an operation error across close. Otherwise report
+ * close failures so a deferred write error cannot produce Ok.
+ */
+modify(name: Assembler, op: Primitive, failed: {Int, Int}): Assembler ->
+    let close = {-87, name.position};
+    let regular = {-88, name.position};
+    let meta = op == Primitive.SET_EXECUTABLE or op == Primitive.SET_TIMESTAMPS;
+    let append = op == Primitive.APPEND_TEXT;
+    let flags = if {
+        meta -> name.emit([0xbe, 0, 9, 10, 0]);
+        append -> name.emit([0xbe, 65, 13, 10, 0]);
+        _ -> name.emit([0xbe, 65, 9, 10, 0])
+    };
+    let open = PathBuffer.invoke(flags.emit([0xba, 182, 1, 0, 0, 0xb8, 2, 0, 0, 0]));
+    let fd = open.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed).emit([0x89, 0xc7, 0x48, 0x8d, 0x74, 0x24, 8]);
+    let stat = fd.emit([0xb8, 5, 0, 0, 0, 0x0f, 5, 0x85, 0xc0]).branch([0x0f, 0x88], close);
+    let mode = stat.emit([0x8b, 0x44, 0x24, 32, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
+    let checked = mode.branch([0x0f, 0x84], regular).emit([0xb8, 234, 255, 255, 255]).branch([0xe9], close).label(regular);
+    let changed = if {
+        meta -> metadata(checked, op == Primitive.SET_TIMESTAMPS);
+        _ -> transfer(checked, append, close)
+    };
+    let result = changed.label(close).emit([0x41, 0x89, 0xc0, 0xb8, 3, 0, 0, 0, 0x0f, 5]);
+    result.emit([0x45, 0x85, 0xc0, 0x41, 0x0f, 0x48, 0xc0]).
+
+pub request(out: Assembler, op: Primitive): Assembler ->
+    let id = case op {
+        Primitive.DELETE_FILE -> 0;
+        Primitive.SET_TIMESTAMPS -> 1;
+        Primitive.SET_EXECUTABLE -> 2;
+        Primitive.APPEND_TEXT -> 3;
+        _ -> 4
+    };
+    let entry = {-89, id};
+    let done = {-90, id};
+    let invalid = {-91, id};
+    let failed = {-92, id};
+    let call = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> call };
+    let name = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
+    let result = if {
+        op == Primitive.DELETE_FILE -> PathBuffer.invoke(name.emit([0xb8, 87, 0, 0, 0]));
+        _ -> modify(name, op, failed)
+    };
+    let bad = result.emit([0xc3]).label(invalid).emit([0xb8, 234, 255, 255, 255]);
+    bad.label(failed).emit([0xc3]).label(done).

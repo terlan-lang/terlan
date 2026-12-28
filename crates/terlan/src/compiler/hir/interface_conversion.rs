@@ -268,7 +268,6 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                 trait_ref,
                 for_type,
                 constants: impl_constants,
-                is_negative: false,
                 is_public: true,
                 ..
             } => {

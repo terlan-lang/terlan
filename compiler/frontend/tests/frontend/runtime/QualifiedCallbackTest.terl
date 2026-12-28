@@ -1,0 +1,63 @@
+import frontend.backend.Artifact.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Select a module member as a function value. A projection, an enum
+ * constant and a call on the same module take different paths.
+ */
+module frontend.runtime.QualifiedCallbackTest.
+
+compile(body: String): Result[Program, Failure] ->
+    let api = "module lib.Score. pub increment(n:Int):Int -> n+1. "
+        + "pub identity[T](n:T):T -> n. hidden(n:Int):Int -> n+2. "
+        + "pub wrong(n:Int):Bool -> n==7. "
+        + "pub extract(n:Int):Int -> n+4. pub extract(n:Int,k:Int):Int -> n+k.";
+    let head = "import lib.Score. module app.Main. apply(f:(Int)->Int):Int -> f(6). pub main():Bool -> ";
+    when {
+        Ok(one) <- read("lib/Score.terl", api, defaults());
+        Ok(two) <- read("app/Main.terl", head + body + ".", defaults());
+        Ok(package) <- assemble([one, two])
+    } else {
+        Err(problem) -> Err(problem)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub function_values_keep_the_selected_module_and_arity(): Bool ->
+    let text = "let f = Score.increment; apply(f)==7 and apply(Score.increment)==7 "
+        + "and apply(Score.identity)==6 and apply(Score.extract)==10 and Score.extract(3,4)==7";
+    when {
+        Ok(program) <- compile(text);
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 1000, 100, 1048576);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 1000, 100, 1048576);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else {
+        _ -> false
+    };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub private_and_incompatible_functions_are_rejected(): Bool ->
+    when {
+        Err(private_member) <- compile("apply(Score.hidden)==8");
+        Err(incompatible) <- compile("apply(Score.wrong)==7")
+    } else {
+        _ -> false
+    };
+    private_member.issue.code == DiagnosticCode.LOWER_TYPE
+        and incompatible.issue.code == DiagnosticCode.LOWER_TYPE.

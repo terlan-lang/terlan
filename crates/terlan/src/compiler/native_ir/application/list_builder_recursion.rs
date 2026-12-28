@@ -299,8 +299,8 @@ fn apply_plan(
                 Some(CorePattern::Var(output.to_string())),
             ],
             pattern_proof_coverage: vec![
-                CoreProofCoverage::LeanCovered,
-                CoreProofCoverage::LeanCovered,
+                CoreProofCoverage::CoreSubset,
+                CoreProofCoverage::CoreSubset,
             ],
             pattern_checked_preservation_evidence: vec![None, None],
             guard: None,
@@ -347,7 +347,7 @@ fn append_clause_parameter(clause: &mut CoreFunctionClause, name: &str) {
         .push(Some(CorePattern::Var(name.to_string())));
     clause
         .pattern_proof_coverage
-        .push(CoreProofCoverage::LeanCovered);
+        .push(CoreProofCoverage::CoreSubset);
     clause.pattern_checked_preservation_evidence.push(None);
 }
 
@@ -357,7 +357,7 @@ fn generated_summary(expression: CoreExpr) -> CoreExprSummary {
         kind: "native-list-builder-normalization".to_string(),
         core_expr: Some(expression),
         checked_preservation_evidence: None,
-        proof_coverage: CoreProofCoverage::LeanCovered,
+        proof_coverage: CoreProofCoverage::CoreSubset,
         text: None,
         remote: None,
         operator: None,

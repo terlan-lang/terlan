@@ -66,3 +66,45 @@ pub direct_mapped_descriptor_executes_at_vm_boundary(): Bool ->
 pub direct_flat_map_descriptor_executes_at_vm_boundary(): Bool ->
     let planned = FlatMap(Effect.succeed(7), next_effect);
     assert_equal(14, run_completed(planned)).
+
+struct Rejected {
+    code: Int,
+    description: String,
+}.
+
+unexpected(value: Int): Int -> 1 div (value - value).
+
+@test
+pub plan_construction_does_not_invoke_a_callback(): Bool ->
+    let planned = Effect.succeed(0).map(unexpected);
+    case planned {
+        Mapped(_) -> true;
+        _ -> false
+    }.
+
+@test
+pub failure_keeps_the_original_record_until_execution(): Bool ->
+    let reason = Rejected(23, "denied");
+    case Effect.fail[Rejected, Bool](reason) {
+        Failed(actual) -> case Effect.fail[Rejected, Int](reason) {
+            Failed(expected) -> expected == actual;
+            _ -> false
+        };
+        _ -> false
+    }.
+
+above_zero(value: Int): Bool -> value > 0.
+
+label(value: Bool): Effect[String] ->
+    Effect.succeed(if { value -> "yes"; _ -> "no" }).
+
+@test
+pub named_callbacks_change_the_result_type_across_a_chain(): Bool ->
+    let plan = Effect.succeed(8).map(above_zero).flat_map(label);
+    plan.run() == "yes" and plan.run() == "yes".
+
+@test
+pub captured_callbacks_observe_their_original_values(): Bool ->
+    let offset = 5;
+    let plan = Effect.succeed(4).map((value) -> value + offset);
+    plan.run() == 9.

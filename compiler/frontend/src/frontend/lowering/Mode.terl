@@ -1,0 +1,5 @@
+module frontend.lowering.Mode.
+
+pub type Mode: Int =
+    RUN = 1      // Select one public main function.
+    | TEST = 2.  // Select all tests and exclude benchmarks.

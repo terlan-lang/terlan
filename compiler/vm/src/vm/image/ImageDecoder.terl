@@ -1,0 +1,427 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.executable.BinaryOperands.
+import vm.executable.Binding.
+import vm.executable.EntryPoint.
+import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
+import vm.executable.FileResult.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Pattern.{Pattern}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.executable.ResultTags.
+import vm.executable.Rule.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.Variants.
+import vm.image.Codebook.
+import vm.image.ImageCodes.{ImageCodes, version}.
+import vm.image.LiteralKind.{LiteralKind}.
+import vm.image.Reader.
+import vm.numeric.Binary64.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue, tagged}.
+
+/**
+ * Reconstruct typed executable data without a lexer, parser or source tree.
+ * Invalid vocabulary indices, noncanonical widths and partial reads fail
+ * before the program is exposed to the runtime.
+ */
+module vm.image.ImageDecoder.
+
+scalar(kind: LiteralKind, input: Reader): Option[{RuntimeValue, Reader}] ->
+    case kind {
+        LiteralKind.TRUE -> Some({BoolValue(true), input});
+        LiteralKind.FALSE -> Some({BoolValue(false), input});
+        LiteralKind.INTEGER -> case input.number() {
+            Some({n, end}) -> Some({IntValue(n), end});
+            None -> None
+        };
+        LiteralKind.BINARY64 ->
+            when {
+                Some({word, end}) <- input.number();
+                Some(n) <- Binary64.from_bits(word)
+            } else {
+                _ -> None
+            };
+            Some({FloatValue(n), end});
+        LiteralKind.SYMBOL -> case input.text() {
+            Some({name, end}) -> Some({AtomValue(AtomName(name)), end});
+            None -> None
+        };
+        LiteralKind.TEXT -> case input.text() {
+            Some({text, end}) -> Some({StringValue(text), end});
+            None -> None
+        };
+        _ -> None
+    }.
+
+literal(codes: ImageCodes, input: Reader): Option[{Option[RuntimeValue], Reader}] ->
+    case codes.literals.read(input) {
+        None -> None;
+        Some({LiteralKind.ABSENT, start}) -> Some({None, start});
+        Some({LiteralKind.VARIANT, start}) ->
+            when {
+                Some({tag, a}) <- start.pair();
+                Some({kind, b}) <- codes.literals.read(a);
+                Some({item, end}) <- scalar(kind, b)
+            } else {
+                _ -> None
+            };
+            Some({Some(tagged(tag, [item])), end});
+        Some({kind, start}) -> case scalar(kind, start) {
+            Some({item, end}) -> Some({Some(item), end});
+            None -> None
+        }
+    }.
+
+pattern(codes: ImageCodes, input: Reader, depth: Int): Option[{Pattern, Reader}] ->
+    when {
+        true <- depth > 0;
+        Some({kind, a}) <- codes.patterns.read(input);
+        Some({slot, b}) <- a.number();
+        Some({tag, c}) <- b.address();
+        Some({constant, d}) <- literal(codes, c);
+        Some({n, e}) <- d.count();
+        Some({parts, end}) <- fields(codes, e, n, [], depth - 1)
+    } else {
+        _ -> None
+    };
+    let item = Pattern(kind, slot, tag, constant, parts);
+    if {
+        kind == TestKind.MAP and not item.valid_map() -> None;
+        _ -> Some({item, end})
+    }.
+
+fields(codes: ImageCodes, input: Reader, n: Int, items: List[Pattern], depth: Int): Option[{List[Pattern], Reader}] ->
+    if {
+        n == 0 -> Some({items, input});
+        _ -> case pattern(codes, input, depth) {
+            None -> None;
+            Some({part, next}) -> (items.push(part); fields(codes, next, n - 1, items, depth))
+        }
+    }.
+
+rules(codes: ImageCodes, input: Reader, n: Int, items: List[Rule]): Option[{List[Rule], Reader}] ->
+    if {
+        n == 0 -> Some({items, input});
+        _ ->
+            when {
+                Some({part, a}) <- pattern(codes, input, 128);
+                Some({guard, b}) <- a.slot();
+                Some({expr, next}) <- b.number()
+            } else {
+                _ -> None
+            };
+            let _item = items.push(Rule(part, guard, expr));
+            rules(codes, next, n - 1, items)
+    }.
+
+errors(codes: ImageCodes, input: Reader, n: Int, tags: Map[Atom, AtomName]): Option[{Map[Atom, AtomName], Reader}] ->
+    if {
+        n == 0 -> Some({tags, input});
+        _ ->
+            when {
+                Some({key, a}) <- codes.errors.read(input);
+                false <- tags.contains_key(key);
+                Some({text, next}) <- a.text()
+            } else {
+                _ -> None
+            };
+            let _tag = tags.put(key, AtomName(text));
+            errors(codes, next, n - 1, tags)
+    }.
+
+file_payload(tag: Int, input: Reader): Option[{FilePayload, Reader}] ->
+    case tag {
+        1 -> Some({FileScalar, input});
+        2 -> case input.text() {
+            Some({name, next}) -> Some({FileUnit(AtomName(name)), next});
+            None -> None
+        };
+        3 -> case input.pair() {
+            Some({{module_id, declaration}, next}) where module_id >= 0 and declaration >= 0 ->
+                Some({FileRecord({module_id, declaration}), next});
+            _ -> None
+        };
+        _ -> None
+    }.
+
+matches_file(op: Primitive, result: FileResult): Bool ->
+    case result.payload {
+        FileScalar -> op.file_result() and not op.file_unit() and not op.file_record();
+        FileUnit(_) -> op.file_unit();
+        FileRecord(_) -> op.file_record()
+    }.
+
+file_result(codes: ImageCodes, input: Reader): Option[{Option[FileResult], Reader}] ->
+    case input.number() {
+        Some({0, start}) -> Some({None, start});
+        Some({tag, start}) ->
+            when {
+                Some({payload, head}) <- file_payload(tag, start);
+                Some({ok, a}) <- head.pair();
+                Some({err, b}) <- a.pair();
+                Some({record, c}) <- b.pair();
+                Some({n, d}) <- c.count();
+                Some({tags, next}) <- errors(codes, d, n, Map[Atom, AtomName]())
+            } else {
+                _ -> None
+            };
+            Some({Some(FileResult(ok, err, record, tags, payload)), next});
+        None -> None
+    }.
+
+variants(input: Reader): Option[{Option[Variants], Reader}] ->
+    case input.number() {
+        Some({0, start}) -> Some({None, start});
+        Some({1, start}) ->
+            when {
+                Some({key, a}) <- start.pair();
+                Some({name, next}) <- a.text()
+            } else {
+                _ -> None
+            };
+            Some({Some(Variants(key, AtomName(name))), next});
+        _ -> None
+    }.
+
+binding(codes: ImageCodes, input: Reader): Option[{Option[Binding], Reader}] ->
+    case input.number() {
+        Some({0, start}) -> Some({None, start});
+        Some({1, start}) ->
+            when {
+                Some({op, a}) <- codes.primitives.read(start);
+                Some({result, linked}) <- read_result(a, op.result_tags());
+                Some({slot, b}) <- linked.slot();
+                true <- op.writes() or slot == None;
+                Some({tags, c}) <- variants(b);
+                Some({file, next}) <- file_result(codes, c);
+                true <- case file {
+                    Some(result) -> matches_file(op, result);
+                    None -> not op.file_result()
+                }
+            } else {
+                _ -> None
+            };
+            let value = Binding(op, tags, slot, file, result);
+            Some({Some(value), next});
+        _ -> None
+    }.
+
+optional_name(tag: Int, start: Reader): Option[{Option[AtomName], Reader}] ->
+    case tag {
+        0 -> Some({None, start});
+        1 -> case start.text() {
+            Some({name, next}) -> Some({Some(AtomName(name)), next});
+            None -> None
+        };
+        _ -> None
+    }.
+
+instruction(codes: ImageCodes, input: Reader): Option[{Instruction, Reader}] ->
+    when {
+        Some({op, a}) <- codes.operations.read(input);
+        Some({provider, b}) <- codes.providers.read(a);
+        Some({operator, c}) <- codes.operators.read(b);
+        Some({{start, stop}, d}) <- c.pair();
+        Some({inputs, e}) <- d.ids();
+        Some({flag, head}) <- e.number()
+    } else {
+        _ -> None
+    };
+    if {
+        flag == 3 -> when {
+            Some({mask, first}) <- head.number();
+            Some({left, second}) <- codes.providers.read(first);
+            Some({right, next}) <- codes.providers.read(second)
+        } else {
+            _ -> None
+        };
+        let base = Instruction(op, None, provider, None, [], [], inputs, [], operator, None, None, start, stop);
+        let item = base {binary: Some(BinaryOperands(mask, left, right))};
+        if { item.valid_form() -> Some({item, next}); _ -> None };
+        flag == 0 ->
+            let item = Instruction(op, None, provider, None, [], [], inputs, [], operator, None, None, start, stop);
+            if { item.valid_form() -> Some({item, head}); _ -> None };
+        flag == 1 or flag == 2 -> operands(codes, head, op, provider, operator, start, stop, inputs, flag);
+        _ -> None
+    }.
+
+/**
+ * A zero marker ends the instruction. Markers one and two carry extra
+ * operands without or with the linked Unit name. Marker three carries a
+ * binary slot mask and both input types. Reject a redundant tail.
+ */
+operands(codes: ImageCodes, head: Reader, op: Op, provider: Provider, operator: Operator,
+    start: Int, stop: Int, inputs: List[Int], flag: Int): Option[{Instruction, Reader}] ->
+    when {
+        Some({unit, f}) <- optional_name(flag - 1, head);
+        Some({layout, g}) <- f.ids();
+        Some({target, h}) <- g.address();
+        Some({constant, i}) <- literal(codes, h);
+        Some({intrinsic, j}) <- binding(codes, i);
+        Some({first, k}) <- j.count();
+        Some({clauses, l}) <- rules(codes, k, first, []);
+        Some({second, m}) <- l.count();
+        Some({arms, next}) <- rules(codes, m, second, [])
+    } else {
+        _ -> None
+    };
+    let item = Instruction(op, intrinsic, provider, unit, clauses, arms, inputs, layout, operator, constant, target, start, stop);
+    if { not item.inputs_only() and item.valid_form() -> Some({item, next}); _ -> None }.
+
+body(codes: ImageCodes, input: Reader, n: Int, code: Map[Int, Instruction]): Option[{Map[Int, Instruction], Reader}] ->
+    if {
+        n == 0 -> Some({code, input});
+        _ ->
+            when {
+                Some({id, start}) <- input.number();
+                false <- code.contains_key(id);
+                Some({item, next}) <- instruction(codes, start)
+            } else {
+                _ -> None
+            };
+            let _emit = code.put(id, item);
+            body(codes, next, n - 1, code)
+    }.
+
+tails(ids: List[Int], code: Map[Int, Instruction], result: Set[Int]): Option[Set[Int]] ->
+    case ids {
+        [] -> Some(result);
+        [id | more] where code.contains_key(id) and not result.contains(id) ->
+            (result.add(id); tails(more, code, result));
+        _ -> None
+    }.
+
+/**
+ * A zero instruction count refers to the enclosing function, which is
+ * emitted before its callbacks. Only a declared closure can reuse a body.
+ */
+instructions(codes: ImageCodes, input: Reader, size: Int, table: Map[{Int, Int}, Function],
+    key: {Int, Int}, result: Int, params: List[Int]): Option[{Option[{Int, Int}], Map[Int, Instruction], Reader}] ->
+    if {
+        size > 0 -> case body(codes, input, size, Map[Int, Instruction]()) {
+            Some({code, next}) -> Some({None, code, next});
+            None -> None
+        };
+        _ ->
+            let {origin, id} = key;
+            when {
+                Some({owner, next}) <- input.pair();
+                {module_id, _} <- owner;
+                true <- module_id == origin;
+                Some(parent) <- table.get(owner);
+                None <- parent.owner;
+                Some(closure) <- parent.code.get(id);
+                Op.CLOSURE <- closure.op;
+                true <- closure.target == Some(key) and closure.inputs == [result | params]
+            } else {
+                _ -> None
+            };
+            Some({Some(owner), parent.code, next})
+    }.
+
+functions(codes: ImageCodes, input: Reader, n: Int, table: Map[{Int, Int}, Function], count: Int): Option[{Map[{Int, Int}, Function], Int}] ->
+    if {
+        n == 0 -> if { input.remaining() == 0 -> Some({table, count}); _ -> None };
+        _ ->
+            when {
+                Some({key, a}) <- input.pair();
+                false <- table.contains_key(key);
+                Some({result, b}) <- a.number();
+                Some({slot, c}) <- b.slot();
+                Some({params, d}) <- c.ids();
+                Some({ids, e}) <- d.ids();
+                Some({size, f}) <- e.count();
+                Some({owner, code, next}) <- instructions(codes, f, size, table, key, result, params);
+                true <- owner == None or slot == None;
+                true <- code.contains_key(result);
+                Some(marked) <- tails(ids, code, Set[Int]())
+            } else {
+                _ -> None
+            };
+            let _fn = table.put(key, Function(owner, marked, slot, params, code, result));
+            functions(codes, next, n - 1, table, count + size)
+    }.
+
+read_result(input: Reader, required: Bool): Option[{Option[ResultTags], Reader}] ->
+    when { true <- required } else { _ -> Some({None, input}) };
+    when {
+        Some({success, a}) <- input.pair();
+        Some({failure, next}) <- a.pair();
+        true <- success != failure
+    } else {
+        _ -> None
+    };
+    Some({Some(ResultTags(success, failure)), next}).
+
+entry_contract(input: Reader, tests: Bool): Option[{Option[ResultTags], Bool, Reader}] ->
+    case input.number() {
+        Some({0, next}) -> Some({None, false, next});
+        Some({2, next}) where tests -> Some({None, true, next});
+        Some({1, start}) where not tests -> when {
+            Some({tags, next}) <- read_result(start, true)
+        } else { _ -> None };
+        Some({tags, false, next});
+        _ -> None
+    }.
+
+entries(input: Reader, tests: Bool, n: Int, items: List[EntryPoint]): Option[{List[EntryPoint], Reader}] ->
+    if {
+        n == 0 -> Some({items, input});
+        _ ->
+            when {
+                Some({key, a}) <- input.pair();
+                Some({name, b}) <- a.text();
+                false <- name == "";
+                Some({tags, fixture, next}) <- entry_contract(b, tests)
+            } else {
+                _ -> None
+            };
+            let _entry = items.push(EntryPoint(key, name, tags, fixture));
+            entries(next, tests, n - 1, items)
+    }.
+
+valid_fixture(entry: EntryPoint, body: Function, table: Map[{Int, Int}, Function]): Bool ->
+    when {
+        Some({_, address}) <- entry.initializer(body);
+        Some(setup) <- table.get(address);
+        true <- setup.parameters.is_empty() and setup.owner == None and setup.writeback == None;
+        Some(call) <- body.code.get(body.result);
+        Some(target) <- call.target;
+        Some(apply) <- table.get(target)
+    } else { _ -> false };
+    apply.parameters.length() == 2 and apply.owner == None and apply.writeback == None.
+
+linked(items: List[EntryPoint], table: Map[{Int, Int}, Function], seen: Set[{Int, Int}]): Bool ->
+    case items {
+        [] -> true;
+        [entry | more] -> case table.get(entry.address) {
+            Some(func) where func.parameters.is_empty() and not seen.contains(entry.address)
+                and (not entry.fixture or valid_fixture(entry, func, table)) ->
+                (seen.add(entry.address); linked(more, table, seen));
+            _ -> false
+        }
+    }.
+
+pub decode(data: Bytes): Option[{Program, Bool}] ->
+    when {
+        Some({"TERL", a}) <- Reader(data).text();
+        Some({format, b}) <- a.number();
+        true <- format == version();
+        Some({mode, c}) <- b.number();
+        Some({n, d}) <- c.count();
+        true <- (mode == 0 and n == 1) or (mode == 1 and n > 0);
+        Some({items, e}) <- entries(d, mode == 1, n, []);
+        Some({size, start}) <- e.count();
+        Some({table, instructions}) <- functions(ImageCodes(), start, size, Map[{Int, Int}, Function](), 0);
+        true <- linked(items, table, Set[{Int, Int}]())
+    } else {
+        _ -> None
+    };
+    Some({Program(table, items, instructions), mode == 1}).

@@ -20,19 +20,7 @@ pub struct Duration {
     /**
      * Elapsed time in milliseconds, including fractional milliseconds.
      */
-    milliseconds: Float,
-}.
-
-/**
- * Constructs a duration from milliseconds.
- *
- * Input: finite millisecond count, defaulting to zero.
- * Output: `Duration` carrying the supplied millisecond value.
- * Transformation: stores the numeric payload without unit conversion.
- */
-pub constructor Duration {
-    (milliseconds: Float = 0.0): Duration ->
-        Duration {milliseconds: milliseconds}
+    milliseconds: Float = 0.0,
 }.
 
 /**

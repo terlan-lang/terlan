@@ -416,11 +416,6 @@ fn type_check_syntax_module_with_inputs<'a>(
     let constructor_aliases = imported_type_names.clone();
     let trait_method_calls = inputs.trait_method_calls;
     let trait_bound_impl_type_args = collect_trait_bound_impl_type_args(&trait_method_calls);
-    let negative_trait_impl_type_args = collect_visible_negative_trait_impl_type_args(
-        inputs.syntax_function_module,
-        resolved,
-        &alias_names,
-    );
     let trait_lookup_cache = RefCell::new(TraitLookupCache::default());
     let fresh_type_var_floor = enclosing_type_var_floor(&function_signatures, &struct_fields);
     let next_inference_var = std::cell::Cell::new(fresh_type_var_floor);
@@ -459,7 +454,6 @@ fn type_check_syntax_module_with_inputs<'a>(
         receiver_methods: &receiver_methods,
         trait_method_calls: &trait_method_calls,
         trait_bound_impl_type_args: &trait_bound_impl_type_args,
-        negative_trait_impl_type_args: &negative_trait_impl_type_args,
         trait_signatures: &trait_signatures,
         alias_names: &alias_names,
         current_bounds: &[],
@@ -624,12 +618,6 @@ fn type_check_prepared_syntax_module_output(
     timings.mark("aliases-and-traits");
 
     let mut diagnostics = collect_syntax_unsupported_raw_declaration_diagnostics(module);
-    diagnostics.extend(check_syntax_negative_trait_impls(
-        module,
-        &trait_signatures,
-        &alias_names,
-        resolved,
-    ));
     diagnostics.extend(check_syntax_public_constructor_return_visibility(
         module,
         resolved,
@@ -730,8 +718,8 @@ pub use core_sql_lowering::sql_query_core_expr_from_syntax;
 
 #[cfg(test)]
 pub(crate) use core_expr_proof::{
-    constructor_chain_proof_coverage_policy, core_expr_is_lean_modeled, core_expr_proof_coverage,
-    remote_call_is_promoted_to_lean_covered, remote_call_proof_coverage_policy,
+    constructor_chain_proof_coverage_policy, core_expr_is_in_core_subset, core_expr_proof_coverage,
+    remote_call_is_promoted_to_core_subset, remote_call_proof_coverage_policy,
 };
 #[cfg(test)]
 pub(crate) use core_intrinsic_lowering::{
@@ -882,7 +870,7 @@ mod test_support;
 mod trait_test;
 
 #[cfg(test)]
-mod trait_negative_test;
+mod trait_bound_test;
 
 #[cfg(test)]
 mod type_model_test;

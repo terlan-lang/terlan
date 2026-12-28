@@ -1,4 +1,3 @@
-import std.collections.Iterator.{next}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 
@@ -29,7 +28,7 @@ pub type Assertion = Bool.
  * Transformation: keeps table rows as normal source values while preserving
  * generic input and expected-result types on the current compiler path.
  */
-pub type Row[T, E] = {Binary, T, E}.
+pub type Row[T, E] = {String, T, E}.
 
 /**
  * TableResultFailure records the first failed expected-value table row.
@@ -39,7 +38,7 @@ pub type Row[T, E] = {Binary, T, E}.
  * Transformation: keeps row diagnostics as typed Terlan data so runners and
  * editors can render useful failures without parsing text.
  */
-pub type TableResultFailure[E] = {Int, Binary, E, E}.
+pub type TableResultFailure[E] = {Int, String, E, E}.
 
 /**
  * TableResultReport records expected-value table execution diagnostics.
@@ -68,7 +67,7 @@ pub type LifecycleResult = {Assertion, Assertion, Assertion}.
  * Output: a `Row[T, E]`.
  * Transformation: stores test data as an ordinary tuple value.
  */
-pub row[T, E](name: Binary, input: T, expected: E): Row[T, E] ->
+pub row[T, E](name: String, input: T, expected: E): Row[T, E] ->
     {name, input, expected}.
 
 /**
@@ -165,7 +164,7 @@ pub each_result_report[T, E](rows: List[Row[T, E]], actual: (T) -> E): TableResu
  * that currently load public std functions only.
  */
 pub each_iterator[T](iterator: Iterator[T], assertion: (T) -> Assertion): Assertion ->
-    case next(iterator) {
+    case iterator.next() {
         None -> true;
         Some({value: current, next: rest}) ->
             case assertion(current) {
@@ -185,7 +184,7 @@ pub each_iterator[T](iterator: Iterator[T], assertion: (T) -> Assertion): Assert
  * that currently load public std functions only.
  */
 pub each_result_iterator[T, E](iterator: Iterator[Row[T, E]], actual: (T) -> E): Assertion ->
-    case next(iterator) {
+    case iterator.next() {
         None -> true;
         Some({value: {_name, input, expected}, next: rest}) ->
             case assert_equal(expected, actual(input)) {
@@ -209,7 +208,7 @@ pub each_result_report_iterator[T, E](
     index: Int,
     actual: (T) -> E,
 ): TableResultReport[E] ->
-    case next(iterator) {
+    case iterator.next() {
         None -> {true, None};
         Some({value: {name, input, expected}, next: rest}) ->
             let observed = actual(input);

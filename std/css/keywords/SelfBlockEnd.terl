@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SelfBlockEnd.
 
-pub type SelfBlockEnd = Atom["self-block-end"].
+pub const SelfBlockEnd = "self-block-end".

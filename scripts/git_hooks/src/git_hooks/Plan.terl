@@ -823,50 +823,6 @@ pub summaries(paths: List[String]): Bool ->
         or affected(paths, "scripts/self_validation/JsBindingsDriftTest.terl", "")
         or affected(paths, "scripts/git_hooks/stdlib_summaries.sh", "").
 
-pub proofs(paths: List[String]): Bool ->
-    syntax_authority(paths)
-        or affected(paths, "proofs/lean/", "")
-        or affected(paths, "docs/compiler/", "")
-        or affected(paths, "docs/runtime/", "")
-        or stdlib_proof_input(paths)
-        or native_boundary_proof_implementation(paths)
-        or lean_proof_implementation(paths)
-        or affected(paths, "crates/terlan/src/backends/wasm/README.md", "")
-        or affected(paths, "scripts/self_validation/LeanProof", "")
-        or affected(paths, "scripts/git_hooks/proofs.sh", "").
-
-lean_proof_implementation(paths: List[String]): Bool ->
-    case paths {
-        [] -> false;
-        [path | rest] ->
-            String.starts_with(path, "crates/terlan/src/quality/lean_proof")
-                and not String.ends_with(path, "_test.rs")
-                or lean_proof_implementation(rest)
-    }.
-
-native_boundary_proof_implementation(paths: List[String]): Bool ->
-    case paths {
-        [] -> false;
-        [path | rest] ->
-            String.starts_with(path, "crates/terlan/src/runtime/native_boundary/")
-                and not String.ends_with(path, "_test.rs")
-                and not String.contains(path, "/dispatch_test/")
-                or native_boundary_proof_implementation(rest)
-    }.
-
-stdlib_proof_input(paths: List[String]): Bool ->
-    case paths {
-        [] -> false;
-        [path | rest] ->
-            stdlib_interface_source([path])
-                or String.starts_with(path, "std/")
-                    and (String.ends_with(path, ".typi.deps")
-                        or String.ends_with(path, ".native_boundary.json")
-                        or String.starts_with(path, "std/js/manifests/")
-                        or path == "std/NATIVE_BOUNDARY_SECURITY.tsv")
-                or stdlib_proof_input(rest)
-    }.
-
 stdlib_interface_source(paths: List[String]): Bool ->
     case paths {
         [] -> false;
@@ -1027,11 +983,6 @@ pub lanes(paths: List[String]): List[String] ->
             release_contract(paths) -> ["release-contract" | tooling];
             _ -> tooling
         };
-    let proved =
-        if {
-            proofs(paths) -> ["proofs" | bootstrapped];
-            _ -> bootstrapped
-        };
     let native =
         if {
             native_bindings(paths) -> ["native-bindings"];
@@ -1052,7 +1003,7 @@ pub lanes(paths: List[String]): List[String] ->
             typed_css(paths) -> ["typed-css"];
             _ -> List[String]()
         };
-    append(["shell" | native], append(vm, append(core, append(css, append(proved, contracted))))).
+    append(["shell" | native], append(vm, append(core, append(css, append(bootstrapped, contracted))))).
 
 /**
  * Removes exact generated-summary and workflow-syntax duplicates from the
@@ -1062,22 +1013,16 @@ pub hosted_lanes(paths: List[String]): List[String] ->
     without_hosted_lanes(lanes(paths)).
 
 /**
- * Runs cheap static checks before changed-code tests and broad proof gates,
+ * Runs cheap static checks before changed-code tests,
  * after removing narrower Rust lanes whose selected superset proves the same
  * declarations. Ownership remains expressed by lanes/1; execution never
  * repeats a subset.
  */
 pub execution_lanes(paths: List[String]): List[String] ->
-    prioritize_test_lanes(minimal_test_lanes(include_proof_workspace(lanes(paths)))).
+    prioritize_test_lanes(minimal_test_lanes(lanes(paths))).
 
 pub hosted_execution_lanes(paths: List[String]): List[String] ->
-    prioritize_test_lanes(minimal_test_lanes(include_proof_workspace(hosted_lanes(paths)))).
-
-include_proof_workspace(values: List[String]): List[String] ->
-    if {
-        contains_lane(values, "proofs") and not contains_lane(values, "workspace") -> ["workspace" | values];
-        _ -> values
-    }.
+    prioritize_test_lanes(minimal_test_lanes(hosted_lanes(paths))).
 
 minimal_test_lanes(values: List[String]): List[String] ->
     retain_minimal_test_lanes(values, values).

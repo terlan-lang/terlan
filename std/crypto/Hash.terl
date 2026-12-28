@@ -1,5 +1,5 @@
 import std.core.Result.
-import std.io.File.FileError.
+import std.io.File.{FileError}.
 
 /**
  * Deterministic cryptographic digests for validation and application code.

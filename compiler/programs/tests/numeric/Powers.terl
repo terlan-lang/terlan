@@ -1,0 +1,48 @@
+import std.core.Float.
+
+/**
+ * Preserve signed zeros, odd powers and tiny differences across calls.
+ * Values near the exponent limits need more range than a binary64
+ * intermediate can provide.
+ */
+module numeric.Powers.
+
+close(x: Float, y: Float): Bool -> (x - y).abs() < 1e-14.
+
+negative_zero(x: Float): Bool -> x == 0.0 and x.atan2(-1.0) < 0.0.
+
+@test
+pub powers_and_real_cube_roots(): Bool ->
+    (-3.0).pow(3.0) == -27.0 and (-3.0).pow(2.0) == 9.0
+        and (-2.0).pow(-3.0) == -0.125 and 4.0.pow(0.5) == 2.0
+        and 0.0.pow(0.0) == 1.0 and (-0.0).pow(0.5) == 0.0
+        and negative_zero((-0.0).pow(3.0)) and negative_zero((-2.0).pow(-1075.0))
+        and (-1.0).pow(9007199254740991.0) == -1.0
+        and (-1.0).pow(9007199254740992.0) == 1.0
+        and 2.0.pow(-1074.0) == 5e-324 and (-8.0).cbrt() == -2.0
+        and close(2.0.cbrt(), 1.2599210498948732) and negative_zero((-0.0).cbrt())
+        and 5e-324.cbrt() > 1e-108 and 1e308.cbrt() > 1e102.
+
+@test
+pub hyperbolic_values_and_limits(): Bool ->
+    close(1.0.sinh(), 1.1752011936438014) and close((-1.0).cosh(), 1.5430806348152437)
+        and close((-1.0).tanh(), -0.7615941559557649)
+        and 1e-30.sinh() == 1e-30 and 5e-324.tanh() == 5e-324
+        and negative_zero((-0.0).sinh()) and negative_zero((-0.0).tanh())
+        and 710.0.cosh() > 1e308 and (-710.0).sinh() < -1e308
+        and 1e308.tanh() == 1.0 and (-1e308).tanh() == -1.0.
+
+@test
+pub inverse_hyperbolic_domains(): Bool ->
+    close((-1.0).asinh(), -0.881373587019543)
+        and close(1.5.acosh(), 0.9624236501192069)
+        and close(0.5.atanh(), 0.5493061443340548)
+        and 1.0.acosh() == 0.0 and close(1.0000000000000002.acosh(), 2.1073424255447014e-8)
+        and close(0.9999999999999999.atanh(), 18.714973875118524)
+        and close((-0.9999999999999999).atanh(), -18.714973875118524)
+        and negative_zero((-0.0).asinh()) and negative_zero((-0.0).atanh())
+        and (-5e-324).atanh() == -5e-324 and 1e-30.asinh() == 1e-30
+        and 1e308.acosh() > 709.0 and (-1e308).asinh() < -709.0.
+
+pub main(): Bool ->
+    powers_and_real_cube_roots() and hyperbolic_values_and_limits() and inverse_hyperbolic_domains().

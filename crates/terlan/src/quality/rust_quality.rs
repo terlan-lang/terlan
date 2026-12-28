@@ -58,13 +58,6 @@ pub use super::js_type_emission_contract::{
 pub use super::language_feature_full_coverage::{
     run_language_feature_coverage_100, LanguageFeatureCoverage100Summary,
 };
-pub use super::lean_proof_feature_cull::{
-    run_lean_proof_feature_cull, LeanProofFeatureCullSummary,
-};
-pub use super::lean_proof_pr::{run_lean_proof_pr, LeanProofPrSummary};
-pub use super::lean_proof_regression::{run_lean_proof_regression, LeanProofRegressionSummary};
-pub use super::lean_proof_runtime::{run_lean_proof_runtime, LeanProofRuntimeSummary};
-pub use super::lean_proof_track::{run_lean_proof_track, LeanProofTrackSummary};
 pub use super::module_readmes::{run_module_readmes, ModuleReadmeSummary};
 pub use super::native_binding_generator_contract::{
     run_native_binding_generator_contract, NativeBindingGeneratorContractSummary,

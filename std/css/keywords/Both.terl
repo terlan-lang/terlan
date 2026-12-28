@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Both.
 
-pub type Both.
+pub const Both = "both".

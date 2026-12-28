@@ -1,8 +1,9 @@
-import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
+import std.vm.Bytes.{InvalidUtf8}.
 import std.vm.{BitString, Bytes}.
 
 module std.binary.BinaryTest.
@@ -32,7 +33,7 @@ pub counted_length_rejects_nonpreceding_sources(): Bool ->
             ),
             false,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         _ -> false
     }.
@@ -52,12 +53,12 @@ pub test_decoded_protocol(fields: List[DecodedField], body: Bytes): DecodedProto
 @test
 pub decoded_protocol_int_value_finds_a_typed_integer_field(): Bool ->
     let decoded = test_decoded_protocol(List(test_decoded_int_field("version", 1)), Bytes.from_list([]));
-    decoded_protocol_int_value(decoded, "version") == Some(1).
+    decoded.decoded_protocol_int_value("version") == Some(1).
 
 @test
 pub decoded_protocol_int_value_returns_none_for_a_missing_field(): Bool ->
     let decoded = test_decoded_protocol(List(test_decoded_int_field("version", 1)), Bytes.from_list([]));
-    decoded_protocol_int_value(decoded, "missing") == None.
+    decoded.decoded_protocol_int_value("missing") == None.
 
 pub accepts_uint_16(value: UInt[16]): UInt[16] ->
     value.
@@ -132,8 +133,8 @@ pub rest_descriptor_width_is_zero(): Bool ->
 @test
 pub valid_descriptors_pass_validation(): Bool ->
     when {
-        Ok(uint_descriptor) <- validate_descriptor(make_uint(16));
-        Ok(rest_descriptor) <- validate_descriptor(make_rest())
+        Ok(uint_descriptor) <- make_uint(16).validate_descriptor();
+        Ok(rest_descriptor) <- make_rest().validate_descriptor()
     } else {
         _ -> false
     };
@@ -142,28 +143,28 @@ pub valid_descriptors_pass_validation(): Bool ->
 
 @test
 pub zero_width_descriptor_is_rejected(): Bool ->
-    case validate_descriptor(make_uint(0)) {
+    case make_uint(0).validate_descriptor() {
         Err(reason) -> assert_equal(InvalidWidth, reason);
         Ok(_descriptor) -> false
     }.
 
 @test
 pub negative_width_descriptor_is_rejected(): Bool ->
-    case validate_descriptor(make_bit_span(-1)) {
+    case make_bit_span(-1).validate_descriptor() {
         Err(reason) -> assert_equal(InvalidWidth, reason);
         Ok(_descriptor) -> false
     }.
 
 @test
 pub rest_descriptor_requires_zero_width(): Bool ->
-    case validate_descriptor(BinaryDescriptor(RestSegment, 1, true)) {
+    case BinaryDescriptor(RestSegment, 1, true).validate_descriptor() {
         Err(reason) -> assert_equal(InvalidWidth, reason);
         Ok(_descriptor) -> false
     }.
 
 @test
 pub rest_descriptor_must_be_terminal(): Bool ->
-    case validate_descriptor(BinaryDescriptor(RestSegment, 0, false)) {
+    case BinaryDescriptor(RestSegment, 0, false).validate_descriptor() {
         Err(reason) -> assert_equal(RestNotTerminal, reason);
         Ok(_descriptor) -> false
     }.
@@ -215,14 +216,14 @@ pub construct_error_variants_are_matchable(): Bool ->
 
 @test
 pub decode_exact_returns_typed_value(): Bool ->
-    case decode_exact(uint_codec(8, BigEndian), BitString.from_uint_be(42, 8)) {
+    case uint_codec(8, BigEndian).decode_exact(BitString.from_uint_be(42, 8)) {
         Ok(value) -> assert_equal(42, value);
         Err(_reason) -> false
     }.
 
 @test
 pub decode_prefix_returns_value_and_suffix(): Bool ->
-    case decode_prefix(uint_codec(4, BigEndian), BitString.from_uint_be(171, 8)) {
+    case uint_codec(4, BigEndian).decode_prefix(BitString.from_uint_be(171, 8)) {
         Ok({value, suffix}) ->
             assert_equal(10, value)
                 and assert_equal(4, suffix.bit_length())
@@ -232,7 +233,7 @@ pub decode_prefix_returns_value_and_suffix(): Bool ->
 
 @test
 pub construct_returns_exact_bits(): Bool ->
-    case construct(uint_codec(3, BigEndian), 5) {
+    case uint_codec(3, BigEndian).construct(5) {
         Ok(value) -> assert_equal(3, value.bit_length()) and assert_equal(5, value.to_uint_be());
         Err(_reason) -> false
     }.
@@ -305,8 +306,8 @@ pub protocol_shape_set_resolves_direct_and_alias_names(): Bool ->
             );
         {Ok(header), Ok(frame)} <-
             {
-                protocol_shape_set_resolve(set, "tcp_header"),
-                protocol_shape_set_resolve(set, "current"),
+                set.protocol_shape_set_resolve("tcp_header"),
+                set.protocol_shape_set_resolve("current"),
             }
     } else {
         _ -> false
@@ -326,9 +327,9 @@ pub protocol_shape_set_resolves_prefix_collisions_exactly(): Bool ->
             );
         {Ok(first), Ok(second), Ok(alias)} <-
             {
-                protocol_shape_set_resolve(set, "frame"),
-                protocol_shape_set_resolve(set, "frame_v2"),
-                protocol_shape_set_resolve(set, "latest"),
+                set.protocol_shape_set_resolve("frame"),
+                set.protocol_shape_set_resolve("frame_v2"),
+                set.protocol_shape_set_resolve("latest"),
             }
     } else {
         _ -> false
@@ -408,7 +409,7 @@ pub protocol_shape_set_rejects_alias_chains_and_missing_targets(): Bool ->
 pub protocol_shape_set_reports_unknown_resolution(): Bool ->
     when {
         Ok(set) <- protocol_shape_set("wire", List(tcp_header_shape()), List[ProtocolShapeAlias]());
-        Err(reason) <- protocol_shape_set_resolve(set, "absent")
+        Err(reason) <- set.protocol_shape_set_resolve("absent")
     } else {
         _ -> false
     };
@@ -426,18 +427,18 @@ pub protocol_shape_set_decodes_direct_and_alias_names(): Bool ->
             );
         {Ok(direct), Ok(alias)} <-
             {
-                protocol_shape_set_decode(set, "compact_frame", payload),
-                protocol_shape_set_decode(set, "current", payload),
+                set.protocol_shape_set_decode("compact_frame", payload),
+                set.protocol_shape_set_decode("current", payload),
             }
     } else {
         _ -> false
     };
-    decoded_protocol_int_value(direct, "version") == Some(1)
-        and decoded_protocol_int_value(alias, "length") == Some(2)
-        and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(direct))
+    direct.decoded_protocol_int_value("version") == Some(1)
+        and alias.decoded_protocol_int_value("length") == Some(2)
+        and assert_equal(Bytes.from_list([170, 187]), direct.decoded_protocol_remaining_bytes())
         and assert_equal(
-            decoded_protocol_remaining_bytes(direct),
-            decoded_protocol_remaining_bytes(alias),
+            direct.decoded_protocol_remaining_bytes(),
+            alias.decoded_protocol_remaining_bytes(),
         ).
 
 @test
@@ -458,18 +459,18 @@ pub protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip(): Bool ->
                 List(compact_frame_shape()),
                 List(ProtocolShapeAlias("current", "compact_frame")),
             );
-        Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", decoded)
+        Ok(encoded) <- set.protocol_shape_set_encode_exact("current", decoded)
     } else {
         _ -> false
     };
     assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
-        and (case protocol_shape_set_decode(set, "current", encoded) {
+        and (case set.protocol_shape_set_decode("current", encoded) {
             Err(_reason) -> false;
             Ok(roundtrip) ->
-                decoded_protocol_int_value(roundtrip, "kind") == Some(2)
+                roundtrip.decoded_protocol_int_value("kind") == Some(2)
                     and assert_equal(
                         Bytes.from_list([170, 187]),
-                        decoded_protocol_remaining_bytes(roundtrip),
+                        roundtrip.decoded_protocol_remaining_bytes(),
                     )
         }).
 
@@ -493,8 +494,8 @@ pub protocol_shape_set_encodes_prefix_for_direct_and_alias_names(): Bool ->
             );
         {Ok(direct), Ok(alias)} <-
             {
-                protocol_shape_set_encode_prefix(set, "compact_frame", decoded),
-                protocol_shape_set_encode_prefix(set, "current", decoded),
+                set.protocol_shape_set_encode_prefix("compact_frame", decoded),
+                set.protocol_shape_set_encode_prefix("current", decoded),
             }
     } else {
         _ -> false
@@ -516,9 +517,9 @@ pub protocol_shape_set_codecs_reject_unknown_names(): Bool ->
         Ok(set) <- protocol_shape_set("wire", List(compact_frame_shape()), List[ProtocolShapeAlias]());
         {Err(decode_reason), Err(exact_reason), Err(prefix_reason)} <-
             {
-                protocol_shape_set_decode(set, "absent", Bytes.from_list([16, 0, 0])),
-                protocol_shape_set_encode_exact(set, "absent", decoded),
-                protocol_shape_set_encode_prefix(set, "absent", decoded),
+                set.protocol_shape_set_decode("absent", Bytes.from_list([16, 0, 0])),
+                set.protocol_shape_set_encode_exact("absent", decoded),
+                set.protocol_shape_set_encode_prefix("absent", decoded),
             }
     } else {
         _ -> false
@@ -529,14 +530,14 @@ pub protocol_shape_set_codecs_reject_unknown_names(): Bool ->
 
 @test
 pub tcp_header_shape_passes_validation(): Bool ->
-    case validate_protocol_shape(tcp_header_shape()) {
+    case tcp_header_shape().validate_protocol_shape() {
         Ok(shape) -> assert_equal("tcp_header", shape.name);
         Err(_reason) -> false
     }.
 
 @test
 pub compact_frame_shape_passes_validation(): Bool ->
-    case validate_protocol_shape(compact_frame_shape()) {
+    case compact_frame_shape().validate_protocol_shape() {
         Ok(shape) -> assert_equal(true, shape.terminal_rest);
         Err(_reason) -> false
     }.
@@ -544,7 +545,7 @@ pub compact_frame_shape_passes_validation(): Bool ->
 @test
 pub protocol_shape_rejects_empty_name(): Bool ->
     let shape = ProtocolShape("", BigEndian, List(ProtocolField("id", make_uint(8))), false);
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
     }.
@@ -552,7 +553,7 @@ pub protocol_shape_rejects_empty_name(): Bool ->
 @test
 pub protocol_shape_rejects_empty_field_list(): Bool ->
     let shape = ProtocolShape("empty", BigEndian, List(), false);
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
     }.
@@ -566,7 +567,7 @@ pub protocol_shape_rejects_duplicate_field_names(): Bool ->
             List(ProtocolField("id", make_uint(8)), ProtocolField("id", make_uint(16))),
             false,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(DuplicateField, reason);
         Ok(_shape) -> false
     }.
@@ -580,7 +581,7 @@ pub protocol_shape_rejects_multiple_rest_fields(): Bool ->
             List(ProtocolField("payload", make_rest()), ProtocolField("extra", make_rest())),
             true,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(MultipleRest, reason);
         Ok(_shape) -> false
     }.
@@ -594,7 +595,7 @@ pub protocol_shape_rejects_non_terminal_rest_field(): Bool ->
             List(ProtocolField("payload", make_rest()), ProtocolField("checksum", make_uint(16))),
             true,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(RestNotTerminal, reason);
         Ok(_shape) -> false
     }.
@@ -608,7 +609,7 @@ pub protocol_shape_rejects_terminal_flag_drift(): Bool ->
             List(ProtocolField("id", make_uint(8))),
             true,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
     }.
@@ -616,7 +617,7 @@ pub protocol_shape_rejects_terminal_flag_drift(): Bool ->
 @test
 pub decode_fixed_header_returns_encoded_header_and_body(): Bool ->
     let payload = Bytes.from_list([18, 52, 86, 120, 154]);
-    case decode_fixed_header(compact_frame_shape(), payload) {
+    case compact_frame_shape().decode_fixed_header(payload) {
         Err(_reason) -> false;
         Ok({header, body}) ->
             assert_equal(Bytes.from_list([18, 52, 86]), header)
@@ -627,12 +628,12 @@ pub decode_fixed_header_returns_encoded_header_and_body(): Bool ->
 pub decode_prefixed_body_decodes_big_endian_scalars_and_body(): Bool ->
     let payload = Bytes.from_list([18, 0, 2, 170, 187]);
     when {
-        Ok(decoded) <- decode_prefixed_body(compact_frame_shape(), payload);
+        Ok(decoded) <- compact_frame_shape().decode_prefixed_body(payload);
         {Some(version), Some(kind), Some(length)} <-
             {
-                decoded_protocol_int_value(decoded, "version"),
-                decoded_protocol_int_value(decoded, "kind"),
-                decoded_protocol_int_value(decoded, "length"),
+                decoded.decoded_protocol_int_value("version"),
+                decoded.decoded_protocol_int_value("kind"),
+                decoded.decoded_protocol_int_value("length"),
             }
     } else {
         _ -> false
@@ -640,35 +641,35 @@ pub decode_prefixed_body_decodes_big_endian_scalars_and_body(): Bool ->
     version == 1
         and kind == 2
         and length == 2
-        and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(decoded)).
+        and assert_equal(Bytes.from_list([170, 187]), decoded.decoded_protocol_remaining_bytes()).
 
 @test
 pub decode_prefixed_body_exposes_compact_frame_version(): Bool ->
-    case decode_prefixed_body(compact_frame_shape(), Bytes.from_list([18, 0, 2, 170, 187])) {
+    case compact_frame_shape().decode_prefixed_body(Bytes.from_list([18, 0, 2, 170, 187])) {
         Err(_reason) -> false;
-        Ok(decoded) -> decoded_protocol_int_value(decoded, "version") == Some(1)
+        Ok(decoded) -> decoded.decoded_protocol_int_value("version") == Some(1)
     }.
 
 @test
 pub decode_prefixed_body_exposes_compact_frame_kind(): Bool ->
-    case decode_prefixed_body(compact_frame_shape(), Bytes.from_list([18, 0, 2, 170, 187])) {
+    case compact_frame_shape().decode_prefixed_body(Bytes.from_list([18, 0, 2, 170, 187])) {
         Err(_reason) -> false;
-        Ok(decoded) -> decoded_protocol_int_value(decoded, "kind") == Some(2)
+        Ok(decoded) -> decoded.decoded_protocol_int_value("kind") == Some(2)
     }.
 
 @test
 pub decode_prefixed_body_exposes_compact_frame_length(): Bool ->
-    case decode_prefixed_body(compact_frame_shape(), Bytes.from_list([18, 0, 2, 170, 187])) {
+    case compact_frame_shape().decode_prefixed_body(Bytes.from_list([18, 0, 2, 170, 187])) {
         Err(_reason) -> false;
-        Ok(decoded) -> decoded_protocol_int_value(decoded, "length") == Some(2)
+        Ok(decoded) -> decoded.decoded_protocol_int_value("length") == Some(2)
     }.
 
 @test
 pub decode_prefixed_body_exposes_compact_frame_body(): Bool ->
-    case decode_prefixed_body(compact_frame_shape(), Bytes.from_list([18, 0, 2, 170, 187])) {
+    case compact_frame_shape().decode_prefixed_body(Bytes.from_list([18, 0, 2, 170, 187])) {
         Err(_reason) -> false;
         Ok(decoded) ->
-            assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(decoded))
+            assert_equal(Bytes.from_list([170, 187]), decoded.decoded_protocol_remaining_bytes())
     }.
 
 @test
@@ -686,18 +687,18 @@ pub decode_prefixed_body_decodes_little_endian_signed_scalars(): Bool ->
         );
     let payload = Bytes.from_list([52, 18, 0, 128, 170]);
     when {
-        Ok(decoded) <- decode_prefixed_body(shape, payload);
+        Ok(decoded) <- shape.decode_prefixed_body(payload);
         {Some(unsigned), Some(signed)} <-
             {
-                decoded_protocol_int_value(decoded, "unsigned"),
-                decoded_protocol_int_value(decoded, "signed"),
+                decoded.decoded_protocol_int_value("unsigned"),
+                decoded.decoded_protocol_int_value("signed"),
             }
     } else {
         _ -> false
     };
     unsigned == 4_660
         and signed == -32_768
-        and assert_equal(Bytes.from_list([170]), decoded_protocol_remaining_bytes(decoded)).
+        and assert_equal(Bytes.from_list([170]), decoded.decoded_protocol_remaining_bytes()).
 
 @test
 pub decode_prefixed_body_decodes_fixed_byte_fields(): Bool ->
@@ -710,13 +711,13 @@ pub decode_prefixed_body_decodes_fixed_byte_fields(): Bool ->
         );
     let payload = Bytes.from_list([1, 2, 3]);
     when {
-        Ok(decoded) <- decode_prefixed_body(shape, payload);
-        Some(prefix) <- decoded_protocol_bytes_value(decoded, "prefix")
+        Ok(decoded) <- shape.decode_prefixed_body(payload);
+        Some(prefix) <- decoded.decoded_protocol_bytes_value("prefix")
     } else {
         _ -> false
     };
     prefix == Bytes.from_list([1, 2])
-        and assert_equal(Bytes.from_list([3]), decoded_protocol_remaining_bytes(decoded)).
+        and assert_equal(Bytes.from_list([3]), decoded.decoded_protocol_remaining_bytes()).
 
 @test
 pub decode_prefixed_body_decodes_adjacent_bit_spans(): Bool ->
@@ -731,11 +732,11 @@ pub decode_prefixed_body_decodes_adjacent_bit_spans(): Bool ->
             false,
         );
     when {
-        Ok(decoded) <- decode_prefixed_body(shape, Bytes.from_list([184]));
+        Ok(decoded) <- shape.decode_prefixed_body(Bytes.from_list([184]));
         {Some(prefix), Some(suffix)} <-
             {
-                decoded_protocol_bits_value(decoded, "prefix"),
-                decoded_protocol_bits_value(decoded, "suffix"),
+                decoded.decoded_protocol_bits_value("prefix"),
+                decoded.decoded_protocol_bits_value("suffix"),
             }
     } else {
         _ -> false
@@ -761,10 +762,10 @@ pub decode_prefixed_body_rejects_truncated_oversized_and_unaligned_fields(): Boo
             true,
         );
     case {
-        decode_prefixed_body(compact_frame_shape(), Bytes.from_list([18, 0])),
-        decode_prefixed_body(oversized, Bytes.from_list([0, 0, 0, 0, 0, 0, 0, 0])),
-        decode_prefixed_body(truncated_bits, Bytes.from_list([255])),
-        decode_prefixed_body(unaligned_rest, Bytes.from_list([16])),
+        compact_frame_shape().decode_prefixed_body(Bytes.from_list([18, 0])),
+        oversized.decode_prefixed_body(Bytes.from_list([0, 0, 0, 0, 0, 0, 0, 0])),
+        truncated_bits.decode_prefixed_body(Bytes.from_list([255])),
+        unaligned_rest.decode_prefixed_body(Bytes.from_list([16])),
     } {
         {Err(truncated), Err(invalid_width), Err(bit_truncated), Err(invalid_alignment)} ->
             assert_equal(TruncatedPayload, truncated)
@@ -785,19 +786,19 @@ pub encode_exact_roundtrips_compact_frame(): Bool ->
             ),
             Bytes.from_list([170, 187]),
         );
-    case encode_exact(compact_frame_shape(), decoded) {
+    case compact_frame_shape().encode_exact(decoded) {
         Err(_reason) -> false;
         Ok(encoded) ->
             assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
-                and (case decode_prefixed_body(compact_frame_shape(), encoded) {
+                and (case compact_frame_shape().decode_prefixed_body(encoded) {
                     Err(_reason) -> false;
                     Ok(roundtrip) ->
-                        decoded_protocol_int_value(roundtrip, "version") == Some(1)
-                            and decoded_protocol_int_value(roundtrip, "kind") == Some(2)
-                            and decoded_protocol_int_value(roundtrip, "length") == Some(2)
+                        roundtrip.decoded_protocol_int_value("version") == Some(1)
+                            and roundtrip.decoded_protocol_int_value("kind") == Some(2)
+                            and roundtrip.decoded_protocol_int_value("length") == Some(2)
                             and assert_equal(
                                 Bytes.from_list([170, 187]),
-                                decoded_protocol_remaining_bytes(roundtrip),
+                                roundtrip.decoded_protocol_remaining_bytes(),
                             )
                 })
     }.
@@ -813,7 +814,7 @@ pub encode_prefix_omits_terminal_body(): Bool ->
             ),
             Bytes.from_list([170, 187]),
         );
-    case encode_prefix(compact_frame_shape(), decoded) {
+    case compact_frame_shape().encode_prefix(decoded) {
         Err(_reason) -> false;
         Ok(encoded) -> assert_equal(Bytes.from_list([18, 0, 2]), encoded)
     }.
@@ -840,7 +841,7 @@ pub encode_exact_applies_little_endian_and_fixed_bytes(): Bool ->
             ),
             Bytes.from_list([]),
         );
-    case encode_exact(shape, decoded) {
+    case shape.encode_exact(decoded) {
         Err(_reason) -> false;
         Ok(encoded) -> assert_equal(Bytes.from_list([52, 18, 0, 128, 170, 187]), encoded)
     }.
@@ -865,7 +866,7 @@ pub encode_exact_roundtrips_adjacent_bit_spans(): Bool ->
             ),
             Bytes.from_list([]),
         );
-    case encode_exact(shape, decoded) {
+    case shape.encode_exact(decoded) {
         Err(_reason) -> false;
         Ok(encoded) -> assert_equal(Bytes.from_list([184]), encoded)
     }.
@@ -887,10 +888,10 @@ pub encode_rejects_invalid_values_and_bit_value_types(): Bool ->
     let unaligned_shape = ProtocolShape("unaligned", BigEndian, List(ProtocolField("value", make_uint(7))), false);
     let unaligned = test_decoded_protocol(List(test_decoded_int_field("value", 1)), Bytes.from_list([]));
     case {
-        encode_exact(compact_frame_shape(), overflow),
-        encode_exact(compact_frame_shape(), missing),
-        encode_exact(bits_shape, bits),
-        encode_exact(unaligned_shape, unaligned),
+        compact_frame_shape().encode_exact(overflow),
+        compact_frame_shape().encode_exact(missing),
+        bits_shape.encode_exact(bits),
+        unaligned_shape.encode_exact(unaligned),
     } {
         {Err(invalid_width), Err(unknown), Err(bit_type), Err(invalid_alignment)} ->
             assert_equal(InvalidWidth, invalid_width)
@@ -914,7 +915,7 @@ pub encode_rejects_bitstring_width_mismatch_and_unaligned_output(): Bool ->
             List(test_decoded_bits_field("value", BitString.from_bytes(Bytes.from_list([160]), 3))),
             Bytes.from_list([]),
         );
-    case {encode_exact(aligned_shape, short_value), encode_exact(partial_shape, partial_value)} {
+    case {aligned_shape.encode_exact(short_value), partial_shape.encode_exact(partial_value)} {
         {Err(invalid_width), Err(invalid_alignment)} ->
             assert_equal(InvalidWidth, invalid_width)
                 and assert_equal(InvalidAlignment, invalid_alignment);
@@ -923,7 +924,7 @@ pub encode_rejects_bitstring_width_mismatch_and_unaligned_output(): Bool ->
 
 @test
 pub compose_header_body_preserves_shape_metadata(): Bool ->
-    case compose_header_body(tcp_header_shape(), compact_frame_shape()) {
+    case tcp_header_shape().compose_header_body(compact_frame_shape()) {
         Err(_reason) -> false;
         Ok(shape) ->
             assert_equal("tcp_header_compact_frame", shape.name)
@@ -934,7 +935,7 @@ pub compose_header_body_preserves_shape_metadata(): Bool ->
 
 @test
 pub compose_header_body_rejects_terminal_rest_header(): Bool ->
-    case compose_header_body(compact_frame_shape(), tcp_header_shape()) {
+    case compact_frame_shape().compose_header_body(tcp_header_shape()) {
         Err(reason) -> assert_equal(RestNotTerminal, reason);
         Ok(_shape) -> false
     }.
@@ -948,7 +949,7 @@ pub compose_header_body_rejects_mixed_endian_shapes(): Bool ->
             List(ProtocolField("value", make_uint(16))),
             false,
         );
-    case compose_header_body(tcp_header_shape(), body) {
+    case tcp_header_shape().compose_header_body(body) {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
     }.
@@ -988,7 +989,7 @@ pub split_protocol_header_uses_fixed_shape_width(): Bool ->
         Bytes.from_list(
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
         );
-    case split_protocol_header(tcp_header_shape(), payload) {
+    case tcp_header_shape().split_protocol_header(payload) {
         Err(_reason) -> false;
         Ok({header, body}) ->
             header.length() == 20 and assert_equal(Bytes.from_list([20, 21]), body)
@@ -997,7 +998,7 @@ pub split_protocol_header_uses_fixed_shape_width(): Bool ->
 @test
 pub split_protocol_header_stops_before_terminal_rest(): Bool ->
     let payload = Bytes.from_list([18, 52, 86, 120, 154]);
-    case split_protocol_header(compact_frame_shape(), payload) {
+    case compact_frame_shape().split_protocol_header(payload) {
         Err(_reason) -> false;
         Ok({header, body}) ->
             assert_equal(Bytes.from_list([18, 52, 86]), header)
@@ -1017,7 +1018,7 @@ pub split_protocol_header_counts_byte_descriptors(): Bool ->
             ),
             true,
         );
-    case split_protocol_header(shape, Bytes.from_list([1, 2, 3, 4])) {
+    case shape.split_protocol_header(Bytes.from_list([1, 2, 3, 4])) {
         Err(_reason) -> false;
         Ok({header, body}) ->
             assert_equal(Bytes.from_list([1, 2, 3]), header)
@@ -1027,14 +1028,14 @@ pub split_protocol_header_counts_byte_descriptors(): Bool ->
 @test
 pub split_protocol_header_rejects_unaligned_shapes(): Bool ->
     let shape = ProtocolShape("unaligned", BigEndian, List(ProtocolField("flags", make_uint(7))), false);
-    case split_protocol_header(shape, Bytes.from_list([127])) {
+    case shape.split_protocol_header(Bytes.from_list([127])) {
         Err(reason) -> assert_equal(InvalidAlignment, reason);
         Ok(_parts) -> false
     }.
 
 @test
 pub split_protocol_header_rejects_short_frames(): Bool ->
-    case split_protocol_header(tcp_header_shape(), Bytes.from_list([1, 2, 3])) {
+    case tcp_header_shape().split_protocol_header(Bytes.from_list([1, 2, 3])) {
         Err(reason) -> assert_equal(TruncatedPayload, reason);
         Ok(_parts) -> false
     }.
@@ -1048,14 +1049,14 @@ pub split_protocol_header_rejects_invalid_shapes_before_slicing(): Bool ->
             List(ProtocolField("id", make_uint(8)), ProtocolField("id", make_uint(8))),
             false,
         );
-    case split_protocol_header(shape, Bytes.from_list([1, 2])) {
+    case shape.split_protocol_header(Bytes.from_list([1, 2])) {
         Err(reason) -> assert_equal(DuplicateField, reason);
         Ok(_parts) -> false
     }.
 
 @test
 pub decode_exact_rejects_trailing_payload(): Bool ->
-    case decode_exact(uint_codec(3, BigEndian), BitString.from_uint_be(182, 8)) {
+    case uint_codec(3, BigEndian).decode_exact(BitString.from_uint_be(182, 8)) {
         Err(reason) -> assert_equal(TrailingPayload, reason);
         _ -> false
     }.

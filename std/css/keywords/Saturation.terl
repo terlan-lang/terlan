@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Saturation.
 
-pub type Saturation.
+pub const Saturation = "saturation".

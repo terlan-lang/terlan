@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SRGB.
 
-pub type SRGB = Atom["sRGB"].
+pub const SRGB = "sRGB".

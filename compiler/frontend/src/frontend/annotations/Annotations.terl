@@ -1,0 +1,118 @@
+import frontend.analysis.Suite.{Entry, discover}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.annotations.Binding.
+import frontend.annotations.MetadataValues.{category}.
+import frontend.annotations.Schemas.{Schema, allowed, arguments}.
+import frontend.annotations.ValueKind.{ValueKind}.
+import frontend.annotations.Vocabulary.{classify, identity, is_target, owner, word}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+module frontend.annotations.Annotations.
+
+accepts(policy: Annotation, target: Word): Bool ->
+    let callable = target == Word.FUNCTION or target == Word.METHOD;
+    if {
+        policy == Annotation.TEST or policy == Annotation.BENCHMARK -> target == Word.FUNCTION;
+        policy == Annotation.PURE or policy == Annotation.BINDING -> callable;
+        target == Word.CONFIG -> policy == Annotation.VM or policy == Annotation.JS;
+        _ -> is_target(target) and target != Word.MODULE and target != Word.IMPORT
+    }.
+
+target_key(policy: Annotation, key: Word): Bool ->
+    if {
+        policy == Annotation.VM -> key == Word.APPLICATION or key == Word.PROCESS_MAILBOX;
+        _ -> key == Word.NAME or key == Word.SOURCE_MODULE or key == Word.NAMESPACE
+            or key == Word.PROFILE or key == Word.GLOBAL
+    }.
+
+target_value(key: Word, value: ValueKind): Bool ->
+    if {
+        key == Word.APPLICATION or key == Word.GLOBAL -> value == ValueKind.BOOL;
+        key == Word.PROCESS_MAILBOX and value == ValueKind.BOOL -> true;
+        _ -> value == ValueKind.NAME or value == ValueKind.STRING
+    }.
+
+target_entries(doc: Document, policy: Annotation, ids: List[Int], seen: Set[Word]): Option[Diagnostic] ->
+    case ids {
+        [] -> None;
+        [id | more] -> if {
+            doc.tree.nodes[id].kind != Kind.METADATA_ENTRY -> Some(doc.issue(id, DiagnosticCode.ANNOTATION_METADATA));
+            _ ->
+                let value = id - 1;
+                let path = doc.tree.nodes[value].first - 1;
+                let key = word(doc, path);
+                if {
+                    not target_key(policy, key) -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_KEY));
+                    seen.contains(key) -> Some(doc.issue(path, DiagnosticCode.META_DUPLICATE));
+                    not target_value(key, category(doc, value)) -> Some(doc.issue(value, DiagnosticCode.ANNOTATION_TYPE));
+                    _ ->
+                        seen.add(key);
+                        target_entries(doc, policy, more, seen)
+                }
+        }
+    }.
+
+annotation_use(doc: Document, id: Int, path: Int, args: List[Int], policy: Annotation, target: Word, schemas: Map[List[Int], Schema]): Option[Diagnostic] ->
+    if {
+        policy == Annotation.RESERVED -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_RESERVED));
+        policy == Annotation.USER -> case schemas.get(identity(doc, path)) {
+            None -> None;
+            Some(schema) -> if {
+                not allowed(schema.targets, target) -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_TARGET));
+                _ -> arguments(doc, path, args, schema, target, Set[List[Int]](), schema.required)
+            }
+        };
+        not accepts(policy, target) -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_TARGET));
+        args.is_empty() -> None;
+        policy == Annotation.VM or policy == Annotation.JS -> target_entries(doc, policy, args, Set[Word]());
+        policy == Annotation.BINDING -> case args {
+            [key] -> if {
+                doc.tree.nodes[key].kind == Kind.METADATA_PATH and category(doc, key) == ValueKind.NAME -> None;
+                _ -> Some(doc.issue(key, DiagnosticCode.ANNOTATION_METADATA))
+            };
+            _ -> Some(doc.issue(id, DiagnosticCode.ANNOTATION_METADATA))
+        };
+        _ -> Some(doc.issue(id, DiagnosticCode.ANNOTATION_METADATA))
+    }.
+
+uses(doc: Document, ids: List[Int], target: Word, schemas: Map[List[Int], Schema], marker: Option[Annotation], pure: Bool, binding: Option[Binding]): Result[{Option[Entry], Bool, Option[Binding]}, Diagnostic] ->
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.ANNOTATION ->
+            case doc.children(id) {
+                [] -> Err(doc.issue(id, DiagnosticCode.META_NAME));
+                [path | args] ->
+                    let policy = classify(doc, path);
+                    case annotation_use(doc, id, path, args, policy, target, schemas) {
+                        Some(issue) -> Err(issue);
+                        None -> if {
+                            policy == Annotation.BINDING and binding != None -> Err(doc.issue(id, DiagnosticCode.META_DUPLICATE));
+                            policy == Annotation.BINDING ->
+                                let key = case args { [node | _] -> Some(node); [] -> None };
+                                let selected = Binding(word(doc, path - 1), key);
+                                uses(doc, more, target, schemas, marker, pure, Some(selected));
+                            policy != Annotation.TEST and policy != Annotation.BENCHMARK ->
+                                uses(doc, more, target, schemas, marker, pure or policy == Annotation.PURE, binding);
+                            marker != None and marker != Some(policy) -> Err(doc.issue(id, DiagnosticCode.TEST_MARKERS));
+                            _ -> uses(doc, more, target, schemas, Some(policy), pure, binding)
+                        }
+                    }
+            };
+        [id | _] -> case marker {
+            Some(kind) -> case discover(doc, id, kind) {
+                Err(issue) -> Err(issue);
+                Ok(entry) -> Ok({entry, pure, binding})
+            };
+            None -> Ok({None, pure, binding})
+        };
+        [] -> Ok({None, pure, binding})
+    }.
+
+pub validate(doc: Document, id: Int, schemas: Map[List[Int], Schema]): Result[{Option[Entry], Bool, Option[Binding]}, Diagnostic] ->
+    uses(doc, doc.children(id), owner(doc, id), schemas, None, false, None).

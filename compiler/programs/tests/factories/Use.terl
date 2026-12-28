@@ -1,0 +1,23 @@
+import factories.Model.{Approve as Verified, Entries, Open, Seal, Ticket}.
+
+module factories.Use.
+
+@test
+pub independent_factories_keep_implicit_field_construction(): Bool ->
+    let supplied = Ticket(valid = false, count = 7);
+    let positional = Ticket(8, true);
+    let omitted = Ticket(9);
+    let factory = Open(10);
+    supplied.count == 7 and not supplied.valid and positional.valid
+        and not omitted.valid and factory.count == 10 and factory.valid.
+
+inspect(value: Seal[String]): Bool ->
+    value.valid and value.item == "ok".
+
+@test
+pub renamed_factories_call_private_constructors_in_the_defining_module(): Bool ->
+    inspect(Verified("ok")) and Verified[Bool](true).item.
+
+@test
+pub factories_preserve_overloads_and_default_parameters(): Bool ->
+    Entries().count == 1 and Entries(3).count == 3 and Entries(extra = 2, count = 4).count == 6.

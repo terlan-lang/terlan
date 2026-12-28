@@ -1,0 +1,11 @@
+module structural.Fields.
+
+pub trait Measure[T] {
+    (row: T) measure(): Int.
+}.
+
+pub score[T => {quantity: Int}: Measure](row: T): Int ->
+    row.quantity + row.measure().
+
+pub forward[T => {quantity: Int}: Measure](row: T): () -> Int ->
+    () -> score(row).

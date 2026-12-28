@@ -1,0 +1,6 @@
+module frontend.typing.InferenceMode.
+
+pub type InferenceMode: Int =
+    DECLARED = 1      // Infer only the type parameters named by a generic declaration.
+    | RECEIVER = 2    // Infer free names from the method's receiver pattern.
+    | SIGNATURE = 3.  // Give each free receiver name a stable local identity.

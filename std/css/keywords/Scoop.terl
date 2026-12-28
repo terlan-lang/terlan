@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Scoop.
 
-pub type Scoop.
+pub const Scoop = "scoop".

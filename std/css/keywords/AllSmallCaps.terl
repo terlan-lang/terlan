@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AllSmallCaps.
 
-pub type AllSmallCaps = Atom["all-small-caps"].
+pub const AllSmallCaps = "all-small-caps".

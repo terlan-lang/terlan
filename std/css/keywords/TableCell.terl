@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TableCell.
 
-pub type TableCell = Atom["table-cell"].
+pub const TableCell = "table-cell".

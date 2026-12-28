@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Inside.
 
-pub type Inside.
+pub const Inside = "inside".

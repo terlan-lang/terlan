@@ -1,0 +1,120 @@
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import vm.image.Codebook.
+import vm.image.Writer.
+import vm.numeric.Binary64.
+import vm.runtime.CaptureKind.{CaptureKind, vocabulary}.
+import vm.runtime.Closure.
+import vm.runtime.Ownership.{managed}.
+import vm.runtime.ReferencePlan.{ReferencePlan, span}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+
+/**
+ * Emit completed values in postorder. A later occurrence may refer
+ * to either the inherited prefix or an earlier value in this reply.
+ */
+module vm.runtime.CaptureWriter.
+
+struct Sink {
+    out: Writer,
+    refs: ReferencePlan,
+}.
+
+values(book: Codebook[CaptureKind], sink: Sink, items: List[RuntimeValue], depth: Int): Option[Sink] ->
+    case items {
+        [] -> Some(sink);
+        [item | more] -> when {
+            Some(next) <- write_value(book, sink, item, depth)
+        } else {
+            _ -> None
+        };
+        values(book, next, more, depth)
+    }.
+
+fields(book: Codebook[CaptureKind], sink: Sink, kind: CaptureKind, tag: Option[{Int, Int}],
+    items: List[RuntimeValue], depth: Int): Option[Sink] ->
+    when { Some(head) <- book.write(sink.out, kind) } else { _ -> None };
+    let start = case tag { Some(key) -> head.pair(key); None -> head };
+    values(book, sink {out: start.number(items.length())}, items, depth - 1).
+
+/**
+ * The 15 data tags occupy the start of the one-byte number space.
+ * Tag 15 names an earlier allocation. Codes 16 to 143 store a small integer directly.
+ * Codes 144 to 251 supply the high digit of a two-byte base-252 value.
+ * Larger and negative numbers retain the signed representation.
+ */
+scalar(book: Codebook[CaptureKind], out: Writer, item: RuntimeValue): Option[Writer] ->
+    case item {
+        IntValue(n) where n >= 0 and n < 128 -> Some(out.number(n + 16));
+        IntValue(n) where n >= 128 and n < 27344 -> Some(out.number(144 + (n - 128) div 252).number((n - 128) rem 252));
+        IntValue(n) -> when { Some(start) <- book.write(out, CaptureKind.INTEGER) } else { _ -> None }; Some(start.number(n));
+        BoolValue(flag) -> book.write(out, if { flag -> CaptureKind.TRUE; _ -> CaptureKind.FALSE });
+        AtomValue(key) -> when { Some(start) <- book.write(out, CaptureKind.ATOM) } else { _ -> None }; Some(start.text(key.text));
+        StringValue(text) -> when { Some(start) <- book.write(out, CaptureKind.TEXT) } else { _ -> None }; Some(start.text(text));
+        FloatValue(value) -> when {
+            Some(start) <- book.write(out, CaptureKind.FLOAT);
+            Some(bits) <- Binary64.bits(value)
+        } else { _ -> None };
+        Some(start.number(bits));
+        BytesValue(data) -> when { Some(start) <- book.write(out, CaptureKind.BYTES) } else { _ -> None };
+            Some(start.number(data.length()).raw(data));
+        BitsValue(bits) -> when { Some(start) <- book.write(out, CaptureKind.BITS) } else { _ -> None };
+            Some(start.number(bits.width).raw(bits.data));
+        _ -> None
+    }.
+
+payload(book: Codebook[CaptureKind], sink: Sink, item: RuntimeValue, depth: Int): Option[Sink] ->
+    case item {
+        RecordValue(key, data) -> fields(book, sink, CaptureKind.RECORD, Some(key), data.fields, depth);
+        VariantValue(key, data) -> fields(book, sink, CaptureKind.VARIANT, Some(key), data.fields, depth);
+        StructuralValue(data) -> fields(book, sink, CaptureKind.STRUCTURE, None, data.fields, depth);
+        TupleValue(data) -> fields(book, sink, CaptureKind.TUPLE, None, data.fields, depth);
+        ListValue(data) -> fields(book, sink, CaptureKind.LIST, None, data.snapshot(), depth);
+        SetValue(data) -> fields(book, sink, CaptureKind.SET, None, data.order(data.entries.size()).snapshot(), depth);
+        MapValue(data) -> fields(book, sink, CaptureKind.MAP, None, data.order(data.entries.size()).snapshot(), depth);
+        _ -> case scalar(book, sink.out, item) {
+            Some(out) -> Some(sink {out});
+            None -> None
+        }
+    }.
+
+write_value(book: Codebook[CaptureKind], sink: Sink, item: RuntimeValue, depth: Int): Option[Sink] ->
+    when { true <- depth > 0 } else { _ -> None };
+    when { true <- managed(item) } else { _ -> payload(book, sink, item, depth) };
+    let refs = sink.refs;
+    let at = refs.at;
+    when { true <- at < refs.first.length() } else { _ -> None };
+    let first = refs.first[at];
+    let next = refs {at: at + 1};
+    if {
+        first < refs.anchors ->
+            Some(Sink(sink.out.number(15).number(first + 1), refs {at: at + span(item)}));
+        first < at -> case refs.links.get(first) {
+            Some({index, span}) -> Some(Sink(sink.out.number(15).number(index + 1), refs {at: at + span}));
+            None -> None
+        };
+        _ -> when {
+            Some(done) <- payload(book, sink {refs: next}, item, depth)
+        } else { _ -> None };
+        let complete = done.refs;
+        let links = complete.links;
+        let _slot = if {
+            refs.repeated.contains_key(at) -> links.put(at, {complete.defined, complete.at - at});
+            _ -> Unit
+        };
+        Some(done {refs: complete {links, defined: complete.defined + 1}})
+    }.
+
+write_slots(book: Codebook[CaptureKind], sink: Sink, slots: Iterator[{Int, RuntimeValue}]): Option[Writer] ->
+    case slots.next() {
+        None where sink.refs.at == sink.refs.first.length() -> Some(sink.out);
+        None -> None;
+        Some({value: {slot, item}, next}) -> when {
+            Some(after) <- write_value(book, sink {out: sink.out.number(slot)}, item, 128)
+        } else { _ -> None };
+        write_slots(book, after, next)
+    }.
+
+pub encode(out: Writer, callback: Closure, refs: ReferencePlan): Option[Writer] ->
+    let header = out.pair(callback.address).number(callback.captures.size());
+    write_slots(vocabulary(), Sink(header, refs), callback.captures.iterator()).

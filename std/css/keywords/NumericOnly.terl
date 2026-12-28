@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NumericOnly.
 
-pub type NumericOnly = Atom["numeric-only"].
+pub const NumericOnly = "numeric-only".

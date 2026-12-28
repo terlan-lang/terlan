@@ -1,0 +1,5 @@
+import std.scalars.Counter.{seed}.
+
+module prepared.CounterMain.
+
+pub main(): Bool -> seed() == 7.

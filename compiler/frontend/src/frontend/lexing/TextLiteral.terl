@@ -1,0 +1,76 @@
+import frontend.lexing.Numerals.{unsigned}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.vm.BitString.
+
+/**
+ * Decode quoted strings and atom payloads with the same escape rules.
+ */
+module frontend.lexing.TextLiteral.
+
+hex(text: String, start: Int): Option[Int] ->
+    if {
+        start + 4 > text.byte_size() -> None;
+        _ -> unsigned(text, start, start + 4, 16, false)
+    }.
+
+unicode(text: String, start: Int): Option[{Int, Int}] ->
+    case hex(text, start) {
+        None -> None;
+        Some(c) where c < 0xD800 or c > 0xDFFF -> Some({c, start + 4});
+        Some(c) -> if {
+            c >= 0xDC00 or start + 10 > text.byte_size() or text.utf8_byte_at(start + 4) != 92 or text.utf8_byte_at(start + 5) != 117 -> None;
+            _ -> case hex(text, start + 6) {
+                Some(low) where low >= 0xDC00 and low <= 0xDFFF ->
+                    Some({65536 + (c - 0xD800) * 1024 + low - 0xDC00, start + 10});
+                _ -> None
+            }
+        }
+    }.
+
+escape(text: String, i: Int): Option[{Int, Int}] ->
+    if {
+        i >= text.byte_size() -> None;
+        _ -> case text.utf8_byte_at(i) {
+            34 -> Some({34, i + 1});
+            47 -> Some({47, i + 1});
+            92 -> Some({92, i + 1});
+            98 -> Some({8, i + 1});
+            102 -> Some({12, i + 1});
+            110 -> Some({10, i + 1});
+            114 -> Some({13, i + 1});
+            116 -> Some({9, i + 1});
+            117 -> unicode(text, i + 1);
+            36 -> if {
+                i + 1 < text.byte_size() and text.utf8_byte_at(i + 1) == 123 -> Some({36, i + 1});
+                _ -> None
+            };
+            _ -> None
+        }
+    }.
+
+decode(text: String, start: Int, parts: List[String]): Option[String] ->
+    let next = text.utf8_find_any_byte(start, "\\");
+    if {
+        next < 0 and start == 0 -> Some(text);
+        next < 0 ->
+            parts.push(text.utf8_slice(start, text.byte_size() - start));
+            Some(String.concat(parts));
+        _ -> when {
+            Some({c, resume}) <- escape(text, next + 1);
+            Ok(chunk) <- BitString.utf8_scalar(c).to_bytes().to_utf8()
+        } else {
+            _ -> None
+        };
+        parts.push(text.utf8_slice(start, next - start));
+        parts.push(chunk);
+        decode(text, resume, parts)
+    }.
+
+pub literal(source: String, token: Token): Option[String] ->
+    let closing = if { token.tag == Tag.TEXT_HEAD or token.tag == Tag.TEXT_MIDDLE -> 2; _ -> 1 };
+    decode(source.utf8_slice(token.start + 1, token.stop - token.start - 1 - closing), 0, []).

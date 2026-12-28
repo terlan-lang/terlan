@@ -7,7 +7,7 @@ import std.vm.Cluster.{AcceptResult, Accepted, AcknowledgeResult, Active, Alread
 
 module std.vm.ClusterTest.
 
-transfer_value[T](message: SendAcrossNode[T]): T ->
+transfer_value[T: SendAcrossNode](message: T): T ->
     message.transfer().
 
 @test

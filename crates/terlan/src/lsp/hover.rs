@@ -75,22 +75,10 @@ fn local_hover_markdown(module: &SyntaxModuleOutput, identifier: &str) -> Option
     }
 
     let known_pure = infer_pure_callables(module);
-    module.declarations.iter().find_map(|declaration| {
-        let markdown = declaration_hover_markdown(declaration, identifier, &known_pure)?;
-        let is_target_type = matches!(
-            &declaration.payload,
-            SyntaxDeclarationPayload::Type { name, .. }
-                | SyntaxDeclarationPayload::Struct { name, .. }
-                if name == identifier
-        );
-        if !is_target_type {
-            return Some(markdown);
-        }
-        Some(append_negative_trait_impls(
-            markdown,
-            local_negative_trait_impl_signatures(module, identifier),
-        ))
-    })
+    module
+        .declarations
+        .iter()
+        .find_map(|declaration| declaration_hover_markdown(declaration, identifier, &known_pure))
 }
 
 /// Builds hover Markdown from one source declaration.
@@ -550,16 +538,12 @@ fn interface_member_hover_markdown(
             } else {
                 "type"
             };
-            let markdown = hover_markdown(
+            return hover_markdown(
                 kind,
                 &format!("{module_name}.{identifier}"),
                 &format!("pub {kind} {identifier}{params}"),
                 docs,
-            )?;
-            return Some(append_negative_trait_impls(
-                markdown,
-                interface_negative_trait_impl_signatures(interface, identifier),
-            ));
+            );
         }
     }
 
@@ -622,71 +606,6 @@ fn interface_member_hover_markdown(
         &interface_function_signature(signature),
         &signature.docs,
     )
-}
-
-/// Collects source-like negative impl facts for one local target type.
-fn local_negative_trait_impl_signatures(
-    module: &SyntaxModuleOutput,
-    type_name: &str,
-) -> Vec<String> {
-    let mut signatures = module
-        .declarations
-        .iter()
-        .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::TraitImpl {
-                trait_ref,
-                for_type,
-                is_negative: true,
-                is_public,
-                ..
-            } if Backend::base_type_name(&for_type.text) == type_name => Some(format!(
-                "{}impl not {}[{}].",
-                visibility_prefix(*is_public),
-                trait_ref.text,
-                for_type.text
-            )),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    signatures.sort();
-    signatures.dedup();
-    signatures
-}
-
-/// Collects exported negative impl facts for one imported target type.
-fn interface_negative_trait_impl_signatures(
-    interface: &ModuleInterface,
-    type_name: &str,
-) -> Vec<String> {
-    let mut signatures = interface
-        .trait_conformances
-        .iter()
-        .filter(|conformance| {
-            conformance.is_negative
-                && conformance.public
-                && Backend::base_type_name(&conformance.for_type) == type_name
-        })
-        .map(|conformance| {
-            format!(
-                "pub impl not {}[{}].",
-                conformance.trait_ref, conformance.for_type
-            )
-        })
-        .collect::<Vec<_>>();
-    signatures.sort();
-    signatures.dedup();
-    signatures
-}
-
-/// Appends visible negative impl metadata to a type hover.
-fn append_negative_trait_impls(mut markdown: String, signatures: Vec<String>) -> String {
-    if signatures.is_empty() {
-        return markdown;
-    }
-    markdown.push_str("\n\n**Negative trait implementations**\n\n```terlan\n");
-    markdown.push_str(&signatures.join("\n"));
-    markdown.push_str("\n```");
-    markdown
 }
 
 /// Renders the source-facing signature for one trait method hover entry.

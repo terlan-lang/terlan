@@ -1,0 +1,106 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.ByteClass.{word_byte}.
+import frontend.linking.Modules.{Failure}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Read the manifest directly from its bounded UTF-8 snapshot. Only the
+ * TOML forms understood by the package planner are accepted. Offsets
+ * refer to the original input, including whitespace and comments.
+ */
+module frontend.packages.Reader.
+
+pub struct Reader {
+    path: String,
+    text: String,
+}.
+
+pub (r: Reader) issue(start: Int, code: DiagnosticCode): Failure ->
+    Failure(r.path, r.text, start, code).
+
+pub (r: Reader) byte(pos: Int): Int ->
+    if { pos >= r.text.byte_size() -> -1; _ -> r.text.utf8_byte_at(pos) }.
+
+line_end(r: Reader, i: Int): Int ->
+    let c = r.byte(i);
+    if {
+        c < 0 or c == 10 or c == 13 -> i;
+        _ -> line_end(r, i + 1)
+    }.
+
+pub (r: Reader) spaces(i: Int): Int ->
+    let c = r.byte(i);
+    if { c == 32 or c == 9 -> r.spaces(i + 1); _ -> i }.
+
+pub (r: Reader) skip(i: Int): Int ->
+    let j = r.spaces(i);
+    case r.byte(j) {
+        35 -> r.skip(line_end(r, j + 1));
+        10 -> r.skip(j + 1);
+        13 where r.byte(j + 1) == 10 -> r.skip(j + 2);
+        _ -> j
+    }.
+
+pub (r: Reader) end_line(i: Int): Result[Int, Failure] ->
+    let stop = r.spaces(i);
+    let c = r.byte(stop);
+    if {
+        c == -1 or c == 35 or c == 10 or (c == 13 and r.byte(stop + 1) == 10) -> Ok(r.skip(stop));
+        _ -> Err(r.issue(stop, DiagnosticCode.MANIFEST_SYNTAX))
+    }.
+
+key_end(r: Reader, i: Int): Int ->
+    let c = r.byte(i);
+    if { c == 45 or word_byte(c) -> key_end(r, i + 1); _ -> i }.
+
+pub (r: Reader) key(i: Int): Result[{String, Int}, Failure] ->
+    let end = key_end(r, i);
+    if {
+        i == end -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX));
+        _ -> Ok({r.text.utf8_slice(i, end - i), r.spaces(end)})
+    }.
+
+pub (r: Reader) expect(i: Int, c: Int): Result[Int, Failure] ->
+    if {
+        r.byte(i) == c -> Ok(r.spaces(i + 1));
+        _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX))
+    }.
+
+quoted(r: Reader, first: Int, i: Int, delimiter: Int): Result[{String, Int}, Failure] ->
+    let c = r.byte(i);
+    if {
+        c == delimiter -> Ok({r.text.utf8_slice(first, i - first), r.spaces(i + 1)});
+        c < 32 or c == 127 or (delimiter == 34 and c == 92) -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX));
+        _ -> quoted(r, first, i + 1, delimiter)
+    }.
+
+pub (r: Reader) string(i: Int): Result[{String, Int}, Failure] ->
+    let c = r.byte(i);
+    if {
+        c == 34 or c == 39 -> quoted(r, i + 1, i + 1, c);
+        _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX))
+    }.
+
+items(r: Reader, i: Int, values: List[String]): Result[{List[String], Int}, Failure] ->
+    if {
+        r.byte(i) == 93 -> Ok({values, r.spaces(i + 1)});
+        _ -> when {
+            Ok({text, end}) <- r.string(i)
+        } else {
+            Err(issue) -> Err(issue)
+        };
+        let _value = values.push(text);
+        let stop = r.skip(end);
+        case r.byte(stop) {
+            44 -> items(r, r.skip(stop + 1), values);
+            93 -> Ok({values, r.spaces(stop + 1)});
+            _ -> Err(r.issue(stop, DiagnosticCode.MANIFEST_SYNTAX))
+        }
+    }.
+
+pub (r: Reader) strings(i: Int): Result[{List[String], Int}, Failure] ->
+    case r.expect(i, 91) {
+        Ok(start) -> items(r, r.skip(start), []);
+        Err(issue) -> Err(issue)
+    }.

@@ -1,0 +1,51 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Scopes.{Candidate}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.typing.ValueTypes.{Context}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Some}.
+
+/**
+ * Only the defining module can publish its own implementations.
+ * A bound supplies its contract. A direct call must have the contract
+ * in scope, even if the implementation travels with the receiver.
+ */
+module frontend.typing.Published.
+
+opened(ids: List[Int], target: Int): Bool ->
+    case ids {
+        [] -> false;
+        [id | more] -> id == target or opened(more, target)
+    }.
+
+visible(context: Context, item: Candidate): Bool ->
+    when {
+        Some(head) <- context.scopes[item.origin].headers.get(item.implementation.interface);
+        Some(contract) <- head.contract.owner
+    } else {
+        _ -> false
+    };
+    let scope = context.scopes[context.current];
+    contract.module_id == context.current
+        or scope.imported.contains({contract.module_id, contract.symbol})
+        or opened(scope.wildcards, contract.module_id).
+
+published(context: Context, origin: Int, ids: List[Candidate], direct: Bool, matches: List[Candidate]): List[Candidate] ->
+    case ids {
+        [] -> matches;
+        [item | more] where item.origin == origin and item.implementation.method.exported
+            and (not direct or visible(context, item)) ->
+            published(context, origin, more, direct, [item | matches]);
+        [_ | more] -> published(context, origin, more, direct, matches)
+    }.
+
+pub published_in(context: Context, origin: Int, text: String, name: Token, direct: Bool, matches: List[Candidate]): List[Candidate] ->
+    when {
+        true <- origin != context.current;
+        doc <- context.sources[origin].doc;
+        Some(key) <- Lexer.lookup(text, name, doc.text, doc.scan.symbols);
+        Some(group) <- context.scopes[origin].extensions.named.get(key.id)
+    } else {
+        _ -> matches
+    };
+    published(context, origin, group, direct, matches).

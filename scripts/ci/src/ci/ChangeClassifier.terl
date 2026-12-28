@@ -63,7 +63,6 @@ pub is_product_file(path: String): Bool ->
                     "compiler/",
                     "crates/",
                     "mk/",
-                    "proofs/",
                     "std/",
                     "tests/",
                     "tools/",

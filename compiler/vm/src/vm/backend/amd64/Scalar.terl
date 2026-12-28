@@ -1,0 +1,54 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Equality.
+import vm.executable.Operator.{Operator}.
+
+/**
+ * All operands have already been checked by lowering. Binary operators
+ * take payloads in RAX and RCX with discriminators in R8 and RDX.
+ */
+module vm.backend.amd64.Scalar.
+
+pub unary(out: Assembler, tag: Operator): Option[Assembler] ->
+    case tag {
+        Operator.SUB -> Some(out.emit([0x48, 0xf7, 0xd8]).branch([0x0f, 0x80], {-2, 70}));
+        Operator.COMPLEMENT -> Some(out.emit([0x48, 0xf7, 0xd0]));
+        Operator.NOT -> Some(out.emit([0x48, 0x83, 0xf0, 1]));
+        _ -> None
+    }.
+
+comparison(out: Assembler, condition: Int): Assembler ->
+    // cmp rax, rcx / setcc al / movzx eax, al
+    out.emit([0x48, 0x39, 0xc8, 0x0f, condition, 0xc0, 0x0f, 0xb6, 0xc0]).
+
+division(out: Assembler, remainder: Bool): Assembler ->
+    // idiv faults on zero and on MIN / -1. Test both before executing it.
+    let valid = {-1, out.position};
+    let checked = out.emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], {-2, 70});
+    let negative = checked.emit([0x48, 0x83, 0xf9, 0xff]).branch([0x0f, 0x85], valid);
+    let minimum = negative.emit([0x48, 0xba]).emit(little(1 << 63, 8));
+    let safe = minimum.emit([0x48, 0x39, 0xd0]).branch([0x0f, 0x84], {-2, 70});
+    let quotient = safe.label(valid).emit([0x48, 0x99, 0x48, 0xf7, 0xf9]);
+    if { remainder -> quotient.emit([0x48, 0x89, 0xd0]); _ -> quotient }.
+
+pub binary(out: Assembler, tag: Operator): Option[Assembler] ->
+    case tag {
+        Operator.ADD -> Some(out.emit([0x48, 0x01, 0xc8]).branch([0x0f, 0x80], {-2, 70}));
+        Operator.SUB -> Some(out.emit([0x48, 0x29, 0xc8]).branch([0x0f, 0x80], {-2, 70}));
+        Operator.MUL -> Some(out.emit([0x48, 0x0f, 0xaf, 0xc1]).branch([0x0f, 0x80], {-2, 70}));
+        Operator.QUOTIENT -> Some(division(out, false));
+        Operator.SLASH -> Some(division(out, false));
+        Operator.MODULO -> Some(division(out, true));
+        Operator.AMP -> Some(out.emit([0x48, 0x21, 0xc8]));
+        Operator.BAR -> Some(out.emit([0x48, 0x09, 0xc8]));
+        Operator.XOR -> Some(out.emit([0x48, 0x31, 0xc8]));
+        Operator.SHL -> Some(out.emit([0x48, 0x83, 0xf9, 63]).branch([0x0f, 0x87], {-2, 70}).emit([0x48, 0xd3, 0xe0]));
+        Operator.SHR -> Some(out.emit([0x48, 0x83, 0xf9, 63]).branch([0x0f, 0x87], {-2, 70}).emit([0x48, 0xd3, 0xf8]));
+        Operator.EQUAL -> Some(Equality.compare(out, false));
+        Operator.UNEQUAL -> Some(Equality.compare(out, true));
+        Operator.LT -> Some(comparison(out, 0x9c));
+        Operator.GT -> Some(comparison(out, 0x9f));
+        Operator.LE -> Some(comparison(out, 0x9e));
+        Operator.GE -> Some(comparison(out, 0x9d));
+        _ -> None
+    }.

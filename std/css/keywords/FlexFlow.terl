@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlexFlow.
 
-pub type FlexFlow = Atom["flex-flow"].
+pub const FlexFlow = "flex-flow".

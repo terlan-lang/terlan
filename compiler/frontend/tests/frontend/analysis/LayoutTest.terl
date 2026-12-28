@@ -1,0 +1,110 @@
+import frontend.analysis.Checks.{Analysis, check}.
+import frontend.analysis.Encoding.{Encoding}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+module frontend.analysis.LayoutTest.
+
+analyze(text: String): Analysis ->
+    check(Document(text, SourceKind.MODULE, defaults())).
+
+layout(fields: String): Analysis ->
+    analyze("module wire.Packet. make(): Binary -> Binary[big] {" + fields + "}.").
+
+rejects(fields: String, expected: DiagnosticCode): Bool ->
+    let result = layout(fields);
+    case result.errors {
+        [issue] -> result.layouts.is_empty() and issue.code == expected;
+        _ -> false
+    }.
+
+@test
+pub values_are_resolved_once(): Bool ->
+    let result = layout("a: UInt[0x1_0], b: IntBits[0b1000], c: Bytes[0o12], d: Bits[1_0], e: Rest");
+    case result.layouts {
+        [item] -> result.errors.is_empty() and item.order == Tag.BIG and (case item.fields {
+            [a, b, c, d, e] -> a.encoding == Encoding.UINT and a.width == Some(16)
+                and b.encoding == Encoding.INT_BITS and b.width == Some(8)
+                and c.encoding == Encoding.BYTES and c.width == Some(10)
+                and d.encoding == Encoding.BITS and d.width == Some(10)
+                and e.encoding == Encoding.REST and e.width == None
+                and a.node < b.node and e.node < item.node;
+            _ -> false
+        });
+        _ -> false
+    }.
+
+@test
+pub qualified_descriptors_and_field_scope(): Bool ->
+    let result = analyze("module wire.Packet. f(Binary[little] {x: std.binary.Binary.Utf8, y: Utf16}): Binary -> Binary[big] {x: std.binary.Utf32, y: std.binary.Binary.Bytes[2]}.");
+    case result.layouts {
+        [input, output] -> result.errors.is_empty() and input.order == Tag.LITTLE and output.order == Tag.BIG
+            and input.fields.length() == 2 and output.fields.length() == 2;
+        _ -> false
+    }.
+
+@test
+pub invalid_descriptor_shapes(): Bool ->
+    rejects("x: U8", DiagnosticCode.LAYOUT_DESCRIPTOR)
+        and rejects("x: other.Bytes[3]", DiagnosticCode.LAYOUT_DESCRIPTOR)
+        and rejects("x: Utf8[3]", DiagnosticCode.LAYOUT_DESCRIPTOR)
+        and rejects("x: Rest[2]", DiagnosticCode.LAYOUT_DESCRIPTOR)
+        and rejects("x: UInt", DiagnosticCode.LAYOUT_WIDTH)
+        and rejects("x: Bytes[1,2]", DiagnosticCode.LAYOUT_WIDTH)
+        and rejects("x: UInt[T]", DiagnosticCode.LAYOUT_WIDTH).
+
+@test
+pub width_must_be_a_positive_int(): Bool ->
+    rejects("x: Bits[0]", DiagnosticCode.LAYOUT_WIDTH)
+        and rejects("x: UInt[0x0]", DiagnosticCode.LAYOUT_WIDTH)
+        and rejects("x: UInt[9223372036854775808]", DiagnosticCode.LAYOUT_WIDTH)
+        and rejects("x: Bytes[0xffffffffffffffff]", DiagnosticCode.LAYOUT_WIDTH)
+        and layout("x: UInt[9223372036854775807]").errors.is_empty().
+
+@test
+pub names_and_rest_are_unique(): Bool ->
+    rejects("x: UInt[8], x: UInt[16]", DiagnosticCode.LAYOUT_DUPLICATE)
+        and rejects("\"tag\": Utf8, \"tag\": Utf16", DiagnosticCode.LAYOUT_DUPLICATE)
+        and rejects("payload: Rest, x: Utf32", DiagnosticCode.LAYOUT_REST)
+        and rejects("x: Rest, y: Rest", DiagnosticCode.LAYOUT_REPEAT_REST).
+
+@test
+pub descriptor_spans_use_original_bytes(): Bool ->
+    let source = "module wire.Packet. /*λ*/ read(x: Binary): Int -> case x { Binary[big] {k: UInt[0x00]} -> 1; _ -> 2 }.";
+    let result = analyze(source);
+    case result.errors {
+        [issue] -> issue.code == DiagnosticCode.LAYOUT_WIDTH
+            and source.utf8_slice(issue.start, issue.stop - issue.start) == "0x00";
+        _ -> false
+    }.
+
+@test
+pub skip_invalid_syntax(): Bool ->
+    rejects("x: UInt[]", DiagnosticCode.TYPE_ARGUMENT).
+
+@test
+pub script_layout_uses_the_same_arena(): Bool ->
+    let text = "Binary[little] {head: UInt[8], body: Rest}.";
+    let doc = Document(text, SourceKind.SCRIPT, defaults());
+    let result = check(doc);
+    case result.layouts {
+        [item] -> result.errors.is_empty() and item.order == Tag.LITTLE
+            and doc.tree.nodes[item.node].start == 0 and doc.scan.scanned == text.byte_size();
+        _ -> false
+    }.
+
+@test
+pub semantic_errors_share_the_diagnostic_limit(): Bool ->
+    let text = "module wire.Bad. a(): Binary -> Binary[big] {x: Bad}. b(): Binary -> Binary[big] {y: UInt[0]}.";
+    let doc = Document(text, SourceKind.MODULE, Limits(512, 128, 128, 16, 1));
+    let result = check(doc);
+    case result.errors {
+        [issue] -> issue.code == DiagnosticCode.LAYOUT_DESCRIPTOR
+            and text.utf8_slice(issue.start, issue.stop - issue.start) == "Bad";
+        _ -> false
+    }.

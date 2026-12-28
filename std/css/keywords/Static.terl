@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Static.
 
-pub type Static.
+pub const Static = "static".

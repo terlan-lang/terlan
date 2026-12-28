@@ -1,0 +1,18 @@
+/**
+ * The method slot retained by forward must survive an unrelated import.
+ */
+module std.dispatch.Relay.
+
+pub struct Packet {}.
+
+trait Echo[T] {
+    (value: T) echo(): T.
+}.
+
+impl Echo for Packet {
+    (value: Packet) echo(): Packet -> value.
+}.
+
+forward[T: Echo](value: T): T -> value.echo().
+
+pub relay(): Packet -> forward(Packet()).

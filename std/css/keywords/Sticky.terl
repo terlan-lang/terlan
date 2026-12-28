@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Sticky.
 
-pub type Sticky.
+pub const Sticky = "sticky".

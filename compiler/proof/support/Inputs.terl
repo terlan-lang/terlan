@@ -1,0 +1,21 @@
+import std.core.Option.{None, Option, Some}.
+import std.system.Arguments.
+import verification.Certificate.{Build, Request}.
+
+module verification.Inputs.
+
+// The driver supplies build identities separately from candidate evidence.
+pub request(): Option[Request] ->
+    when {
+        Some(root) <- Arguments.get(1);
+        Some(platform) <- Arguments.get(2);
+        Some(image) <- Arguments.get(3);
+        Some(producer) <- Arguments.get(4);
+        Some(checker) <- Arguments.get(5);
+        Some(vm) <- Arguments.get(6);
+        Some(sources) <- Arguments.get(7);
+        Some(imports) <- Arguments.get(8);
+        Some(digest) <- Arguments.get(9)
+    } else { _ -> None };
+    Some(Request(root, platform, image, "admission", "Positive", "Positive",
+        Build(producer, checker, vm, sources, imports, digest))).

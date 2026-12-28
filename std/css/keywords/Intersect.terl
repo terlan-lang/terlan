@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Intersect.
 
-pub type Intersect.
+pub const Intersect = "intersect".

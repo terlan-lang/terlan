@@ -223,7 +223,6 @@ fn fixture() -> Fixture {
         "node",
         "npm",
         "jq",
-        "lake",
         "clang",
         "flock",
         "sha256sum",

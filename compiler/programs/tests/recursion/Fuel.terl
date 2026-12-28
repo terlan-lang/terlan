@@ -1,0 +1,11 @@
+/**
+ * The standalone VM must reach the guest's fuel trap and report its
+ * source location. A direct native build of this program exits 71.
+ */
+module recursion.Fuel.
+
+again(n: Int): Int ->
+    if { n == 0 -> 0; _ -> again(n - 1) }.
+
+pub main(): Int ->
+    again(500000).

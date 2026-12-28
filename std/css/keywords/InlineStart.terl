@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineStart.
 
-pub type InlineStart = Atom["inline-start"].
+pub const InlineStart = "inline-start".

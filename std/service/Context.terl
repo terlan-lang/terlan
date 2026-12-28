@@ -1,5 +1,4 @@
-import std.core.Option.
-import std.core.Option.None.
+import std.core.Option.{None, Option}.
 import std.time.Clock.
 
 /**
@@ -49,25 +48,7 @@ pub struct RequestContext {
     actor_id: Option[String],
     source: Source,
     trace: Option[Trace],
-    deadline: Option[Deadline],
-}.
-
-/**
- * Test-created identities have no host deadline. Host projection supplies it directly.
- */
-pub constructor RequestContext {
-    (request_id: String, connection_id: String, route_id: String, handler_id: String, release_id: String, actor_id: Option[String], source: Source, trace: Option[Trace]): RequestContext ->
-        RequestContext {
-            request_id: request_id,
-            connection_id: connection_id,
-            route_id: route_id,
-            handler_id: handler_id,
-            release_id: release_id,
-            actor_id: actor_id,
-            source: source,
-            trace: trace,
-            deadline: None,
-        }
+    deadline: Option[Deadline] = None,
 }.
 
 /**

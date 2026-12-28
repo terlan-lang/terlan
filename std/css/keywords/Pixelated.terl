@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Pixelated.
 
-pub type Pixelated.
+pub const Pixelated = "pixelated".

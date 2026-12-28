@@ -1,0 +1,22 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{NotFound}.
+
+/**
+ * Start with a nested tree, a link inside it to the retained directory
+ * and a second link to that directory at the root of the fixture.
+ */
+module io.DirectoryRemoval.
+
+pub main(): Bool ->
+    when {
+        Ok(_) <- Directory.remove_all("tree");
+        Err(missing) <- Directory.remove_all("tree");
+        Ok(_) <- Directory.remove_all("alias");
+        Ok(kept) <- File.read_text("retained/keep")
+    } else {
+        _ -> false
+    };
+    missing.code == NotFound and missing.path == "tree" and kept == "safe"
+        and not File.exists("tree") and not File.exists("alias").

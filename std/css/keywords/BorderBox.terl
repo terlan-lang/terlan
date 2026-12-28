@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BorderBox.
 
-pub type BorderBox = Atom["border-box"].
+pub const BorderBox = "border-box".

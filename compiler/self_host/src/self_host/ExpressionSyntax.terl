@@ -14,8 +14,6 @@ pub type LetExpression.
 
 pub type RefutableExpression.
 
-pub type QuoteExpression.
-
 pub type AssignmentExpression.
 
 pub type ConstructorChainExpression.
@@ -49,10 +47,6 @@ pub type CaseExpression.
 pub type TryExpression.
 
 pub type IfExpression.
-
-pub type MacroExpression.
-
-pub type UnquoteExpression.
 
 pub type IntegerExpression.
 
@@ -89,7 +83,6 @@ pub type ExpressionClass =
     | LambdaExpression
     | LetExpression
     | RefutableExpression
-    | QuoteExpression
     | AssignmentExpression
     | ConstructorChainExpression
     | OrExpression
@@ -107,8 +100,6 @@ pub type ExpressionClass =
     | CaseExpression
     | TryExpression
     | IfExpression
-    | MacroExpression
-    | UnquoteExpression
     | IntegerExpression
     | FloatExpression
     | StringExpression

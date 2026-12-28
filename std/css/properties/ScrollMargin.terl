@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 /**
  * The `scroll-margin` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
@@ -24,7 +24,7 @@ module std.css.properties.ScrollMargin.
 
 pub type Component = Length.
 
-pub opaque type Checked = {Atom["css_parts"], List[std.css.Values.Length]}.
+pub opaque type Checked = {CssParts, List[Length]}.
 
 pub struct Property {
     scroll_margin: Length | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -34,22 +34,22 @@ pub struct Property {
  * Applies to all four sides.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * First sets top/bottom; second sets left/right.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).
 
 /**
  * First sets top; second sets left/right; third sets bottom.
  */
 pub (first: Component) triple(second: Component, third: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third]}).
+    Checked({CssParts, [first, second, third]}).
 
 /**
  * Sets top, right, bottom, and left in that order.
  */
 pub (first: Component) quad(second: Component, third: Component, fourth: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third, fourth]}).
+    Checked({CssParts, [first, second, third, fourth]}).

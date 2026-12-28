@@ -309,31 +309,37 @@ pub struct ReconnectResult {
 }.
 
 /**
- * SendAcrossNode marks payloads that may cross a VM cluster boundary.
- *
- * Input: distributed payload type `T`.
- * Output: an identity proof method used by generic node transport boundaries.
- * Transformation: lets ordinary values use the default transport encoding
- * while allowing a concrete `impl not SendAcrossNode[LocalType]` declaration
- * to prohibit cross-node delivery at compile time.
+ * A payload must implement SendAcrossNode to enter cluster messages.
+ * The receiver preserves the original type and value.
  */
 @target.vm {process_mailbox: true}
 pub trait SendAcrossNode[T] {
     (value: T) transfer(): T.
 }.
 
-/**
- * Provides cross-node transfer evidence for payloads without a denial.
- *
- * Input: any source value of type `T`.
- * Output: the same typed value.
- * Transformation: supplies compile-time evidence only; framing, encoding,
- * capability validation, and transport lifecycle remain VM-owned.
- */
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode for T {
-    (value: T) transfer(): T ->
-        value.
+pub impl SendAcrossNode for Bool {
+    (value: Bool) transfer(): Bool -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl SendAcrossNode for Int {
+    (value: Int) transfer(): Int -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl SendAcrossNode for Float {
+    (value: Float) transfer(): Float -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl SendAcrossNode for String {
+    (value: String) transfer(): String -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl SendAcrossNode for Unit {
+    (value: Unit) transfer(): Unit -> value.
 }.
 
 /**
@@ -576,7 +582,7 @@ pub (local: Profile) open(remote: Profile, max_message_bytes: Int): Session.
  */
 @target.vm {process_mailbox: true}
 @compiler.native
-pub (session: Session) send[Payload](capability: String, payload: SendAcrossNode[Payload]): SendResult.
+pub (session: Session) send[Payload: SendAcrossNode](capability: String, payload: Payload): SendResult.
 
 /**
  * Sends one message with an explicit closed delivery policy.
@@ -589,9 +595,9 @@ pub (session: Session) send[Payload](capability: String, payload: SendAcrossNode
  */
 @target.vm {process_mailbox: true}
 @compiler.native
-pub (session: Session) send_with[Payload](
+pub (session: Session) send_with[Payload: SendAcrossNode](
     capability: String,
-    payload: SendAcrossNode[Payload],
+    payload: Payload,
     delivery: Delivery,
 ): SendResult.
 

@@ -1,0 +1,82 @@
+import atoms.Policy.{NamedReject, Policy, Queue, Spill, code, read}.
+
+module atoms.Membership.
+
+type CountTag.
+type NameTag.
+type Named = Queue | NamedReject | Spill.
+type Mixed = Queue | NamedReject | Spill.
+
+struct Request {
+    attempt: Int,
+    policy: Policy = Queue,
+}.
+
+identity[T](value: T): T -> value.
+
+policy(): Policy -> Spill.
+
+named(value: Named): Bool ->
+    case value {
+        Queue -> false;
+        NamedReject -> true;
+        Spill -> false
+    }.
+
+mixed(value: Mixed): Bool ->
+    case value {
+        Queue -> false;
+        NamedReject -> true;
+        Spill -> false
+    }.
+
+is_spill(value: Policy): Bool ->
+    case value {
+        Spill -> true;
+        _ -> false
+    }.
+
+@test
+pub imported_members_keep_their_literal_identity(): Bool ->
+    code(Queue) == 1 and code(NamedReject) == 2 and code(Spill) == 3.
+
+@test
+pub named_cases_match_imported_constants(): Bool ->
+    code(NamedReject) == 2 and named(NamedReject) and mixed(NamedReject) and not mixed(Spill).
+
+@test
+pub escaped_constants_retain_their_external_spelling(): Bool ->
+    NamedReject.to_string() == "reject" and Queue.to_string() == "queue" and read(Queue).
+
+@test
+pub singleton_information_survives_generic_and_local_bindings(): Bool ->
+    let value = identity(NamedReject);
+    code(value) == 2 and code(policy()) == 3 and is_spill(policy()).
+
+@test
+pub literal_defaults_keep_the_declared_domain(): Bool ->
+    let a = Request(1);
+    let b = Request {attempt: 2};
+    let c = b {policy: Spill};
+    code(a.policy) == 1 and code(b.policy) == 1 and code(c.policy) == 3.
+
+type Event = {CountTag, Int} | {NameTag, String}.
+
+same[T](first: T, second: T): Bool -> first == second.
+
+read_event(event: Event): Bool ->
+    case event {
+        {CountTag, total} -> total == 4;
+        {NameTag, text} -> text == "queue"
+    }.
+
+@test
+pub literal_comparisons_keep_a_common_atom_domain(): Bool ->
+    let queue = identity[Policy](Queue);
+    let spill = identity[Policy](Spill);
+    let reject = identity[Policy](NamedReject);
+    queue != spill and not same(queue, reject).
+
+@test
+pub tuple_patterns_select_their_own_payload_types(): Bool ->
+    read_event({CountTag, 4}) and read_event({NameTag, "queue"}).

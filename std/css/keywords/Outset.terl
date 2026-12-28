@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Outset.
 
-pub type Outset.
+pub const Outset = "outset".

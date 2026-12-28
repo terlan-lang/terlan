@@ -1,0 +1,208 @@
+import frontend.linking.Relocation.
+import frontend.lowering.LoweredBody.
+import frontend.typing.CallTargets.{Target}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Binding.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Pattern.{Pattern}.
+import vm.executable.Rule.
+import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
+
+/**
+ * A retained body has three coordinate systems. Local nodes move with
+ * the declaration, generated instructions follow the document size, and
+ * references to other declarations follow their own addresses.
+ */
+module frontend.lowering.BodyRelocation.
+
+struct Shift {
+    change: Relocation,
+    nodes: Int,
+    bytes: Int,
+    witnesses: Map[Int, Int],
+}.
+
+(slot: Shift) instruction(id: Int): Int ->
+    if {
+        // A witness occupies the same call site in a higher arena-sized block.
+        id >= slot.change.prior_size and slot.change.prior_size > 0 ->
+            id + slot.nodes + (id div slot.change.prior_size) * slot.change.growth;
+        id >= 0 -> id + slot.nodes;
+        id < -slot.change.prior_size -> id - slot.change.growth;
+        _ -> id - slot.nodes
+    }.
+
+/**
+ * Trait witnesses live in the lexical environment. Their negative slots
+ * depend on both the constraint and the referenced trait method.
+ */
+witnesses(before: List[Int], current_ids: List[Int], result: Map[Int, Int]): Option[Map[Int, Int]] ->
+    case {before, current_ids} {
+        {[], []} -> Some(result);
+        {[a | more], [_ | rest]} where a >= 0 -> witnesses(more, rest, result);
+        {[a | more], [b | rest]} -> (result.put(a, b); witnesses(more, rest, result));
+        _ -> None
+    }.
+
+(s: Shift) local(id: Int): Int ->
+    if {
+        id >= 0 -> id + s.nodes;
+        _ -> case s.witnesses.get(id) {
+            Some(slot) -> slot;
+            None -> s.instruction(id)
+        }
+    }.
+
+(s: Shift) optional(id: Option[Int]): Option[Int] ->
+    case id {
+        Some(value) -> Some(s.instruction(value));
+        None -> None
+    }.
+
+slots(s: Shift, ids: List[Int], lexical: Bool, result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [id | more] ->
+            let next = if { lexical -> s.local(id); _ -> s.instruction(id) };
+            let _slot = result.push(next);
+            slots(s, more, lexical, result)
+    }.
+
+(s: Shift) address(key: Option[{Int, Int}]): Option[{Int, Int}] ->
+    case key {
+        Some({0, id}) -> Some({0, s.change.destination(id)});
+        _ -> key
+    }.
+
+(s: Shift) literal(value: Option[RuntimeValue]): Option[RuntimeValue] ->
+    case value {
+        Some(VariantValue({0, id}, fields)) -> Some(VariantValue({0, s.change.destination(id)}, fields));
+        _ -> value
+    }.
+
+(s: Shift) pattern(item: Pattern): Pattern ->
+    Pattern(item.kind, s.instruction(item.slot), s.address(item.tag), s.literal(item.constant), fields(s, item.fields, [])).
+
+fields(s: Shift, items: List[Pattern], result: List[Pattern]): List[Pattern] ->
+    case items {
+        [] -> result;
+        [item | more] -> (result.push(s.pattern(item)); fields(s, more, result))
+    }.
+
+rules(s: Shift, items: List[Rule], result: List[Rule]): List[Rule] ->
+    case items {
+        [] -> result;
+        [item | more] ->
+            let rule = Rule(s.pattern(item.pattern), s.optional(item.predicate), s.instruction(item.expression));
+            let _rule = result.push(rule);
+            rules(s, more, result)
+    }.
+
+(s: Shift) binding(item: Option[Binding]): Option[Binding] ->
+    case item {
+        Some(op) where op.destination != None ->
+            Some(op {destination: s.optional(op.destination)});
+        _ -> item
+    }.
+
+(s: Shift) arguments(ids: List[Int], mask: Int, result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [id | more] ->
+            let next = if { (mask & 1) != 0 -> s.local(id); _ -> s.instruction(id) };
+            let _added = result.push(next);
+            s.arguments(more, mask >> 1, result)
+    }.
+
+(s: Shift) operands(item: Instruction): List[Int] ->
+    case item.inputs {
+        _ where item.binary != None or item.op == Op.LOCAL_CALL or item.op.masked_fields() -> s.arguments(item.inputs, item.local_mask(), []);
+        [first, position] where item.op == Op.FIELD_READ or item.op == Op.PROJECT ->
+            [s.instruction(first), position];
+        _ -> slots(s, item.inputs, item.op == Op.LOCAL or item.op == Op.LOCAL_LITERAL or item.op == Op.LOCAL_RECORD, [])
+    }.
+
+/**
+ * A membership call evaluates its operands in source order but names
+ * the callee's parameter slots in reverse. Field layouts are positions.
+ */
+(s: Shift) layout(item: Instruction, target: Option[{Int, Int}]): Option[List[Int]] ->
+    case target {
+        Some({0, id}) where item.op == Op.CALL and not item.layout.is_empty() -> when {
+            Some(head) <- s.change.signatures.get(id);
+            Some(receiver) <- head.receiver;
+            [value] <- head.parameters
+        } else {
+            _ -> None
+        };
+        Some([value, receiver]);
+        _ where item.op == Op.CLOSURE -> Some(slots(s, item.layout, true, []));
+        _ -> Some(item.layout)
+    }.
+
+instructions(s: Shift, items: Iterator[{Int, Instruction}], result: Map[Int, Instruction]): Option[Map[Int, Instruction]] ->
+    case items.next() {
+        None -> Some(result);
+        Some({value: {id, item}, next: more}) ->
+            let target = if {
+                item.op == Op.CLOSURE and not item.inputs.is_empty() -> Some({0, s.instruction(id)});
+                _ -> s.address(item.target)
+            };
+            when { Some(layout) <- s.layout(item, target) } else { _ -> None };
+            let next = Instruction(item.op, s.binding(item.intrinsic), item.provider, item.unit,
+                rules(s, item.clauses, []), rules(s, item.arms, []), s.operands(item), layout,
+                item.operator, s.literal(item.constant), target, item.start + s.bytes, item.stop + s.bytes);
+            let _item = result.put(s.instruction(id), if { item.binary == None -> next; _ -> next {binary: item.binary} });
+            instructions(s, more, result)
+    }.
+
+tails(s: Shift, items: Iterator[Int], result: Set[Int]): Set[Int] ->
+    case items.next() {
+        None -> result;
+        Some({value: id, next: more}) -> (result.add(s.instruction(id)); tails(s, more, result))
+    }.
+
+(s: Shift) entry(body: Function, params: List[Int], code: Map[Int, Instruction]): Function ->
+    Function(s.address(body.owner), tails(s, body.tails.iterator(), Set[Int]()), s.optional(body.writeback),
+        params, code, s.instruction(body.result)).
+
+callbacks(s: Shift, items: List[{{Int, Int}, Function}], code: Map[Int, Instruction],
+    result: List[{{Int, Int}, Function}]): List[{{Int, Int}, Function}] ->
+    case items {
+        [] -> result;
+        [{{origin, id}, body} | more] ->
+            let moved = s.entry(body, slots(s, body.parameters, false, []), code);
+            let key = {origin, s.instruction(id)};
+            let callback = {key, moved};
+            let _callback = result.push(callback);
+            callbacks(s, more, code, result)
+    }.
+
+dependencies(change: Relocation, items: List[Target], result: List[Target]): Option[List[Target]] ->
+    case items {
+        [] -> Some(result);
+        [target | more] where target.module_id != 0 -> (result.push(target); dependencies(change, more, result));
+        [target | more] ->
+            let id = change.destination(target.function);
+            when { Some(head) <- change.signatures.get(id) } else { _ -> None };
+            let _edge = result.push(Target(0, id, head));
+            dependencies(change, more, result)
+    }.
+
+pub translate(change: Relocation, body: LoweredBody, nodes: Int, bytes: Int, params: List[Int]): Option[LoweredBody] ->
+    when {
+        Some(hidden) <- witnesses(body.function.parameters, params, Map[Int, Int]());
+        Some(edges) <- dependencies(change, body.dependencies, [])
+    } else {
+        _ -> None
+    };
+    let s = Shift {change: change, nodes: nodes, bytes: bytes, witnesses: hidden};
+    when {
+        Some(code) <- instructions(s, body.function.code.iterator(), Map[Int, Instruction]())
+    } else {
+        _ -> None
+    };
+    Some(LoweredBody(s.entry(body.function, params, code), callbacks(s, body.callbacks, code, []), edges)).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Math.
 
-pub type Math.
+pub const Math = "math".

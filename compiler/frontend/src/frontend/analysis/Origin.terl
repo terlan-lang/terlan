@@ -1,0 +1,5 @@
+module frontend.analysis.Origin.
+
+pub type Origin: Int =
+    INLINE = 1    // A format identifier followed by a body in the current document.
+    | FILE = 2.   // A quoted path relative to the declaring source.

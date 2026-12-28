@@ -1,4 +1,4 @@
-import std.core.Error.{Error, to_string}.
+import std.core.Error.
 import std.test.Test.{assert_equal}.
 
 module std.core.ErrorTest.
@@ -18,4 +18,4 @@ pub new_populates_error_message(): Bool ->
 
 @test
 pub to_string_returns_error_message(): Bool ->
-    assert_equal("invalid input", to_string(sample_error())).
+    assert_equal("invalid input", sample_error().to_string()).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Pair.
 
-pub type Pair.
+pub const Pair = "pair".

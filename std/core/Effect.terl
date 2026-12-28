@@ -1,130 +1,102 @@
+import std.core.Unit.
+
 /**
- * Core effect description type.
- *
- * `std.core.Effect` represents an effect description that can be composed as a
- * value. Execution is designed to cross an explicit VM-owned boundary.
- *
- * AOT execution supports concrete native plans built with `succeed`, `map`,
- * `flat_map`, `fail`, and `cancelled`, and checked direct `Mapped` and `FlatMap`
- * constructors. Callbacks execute on the owning VM actor and can suspend;
- * constructing a description does not invoke them.
- *
- * Callbacks must have concrete checked signatures. Incorrect callback arity,
- * non-callable values, and non-Effect flat-map results fail native admission.
- * Failure payloads must be materializable VM values;
- * executable functions and opaque resource handles are not supported as errors.
- * These limits are not general Dynamic execution support.
+ * Constructing a plan is pure. Running it invokes its callbacks on the
+ * owning execution and preserves its first failure or cancellation.
  */
 module std.core.Effect.
 
 /**
- * Pure represents a completed effect description.
- *
- * Input: one contained value.
- * Output: a tagged effect descriptor.
- * Transformation: records a value in the effect context without performing
- * runtime work.
+ * A failure retains the original VM value, including nested record and
+ * variant tags. Only the execution boundary may consume this value.
  */
-pub type Pure[T] = {Atom["pure"], value: T}.
+pub opaque type FailureReason.
+
+pub type Pure[T](value: T).
+pub type Failed(error: FailureReason).
+pub type Cancelled(marker: Unit).
+
+type Outcome[T] = Pure[T] | Failed | Cancelled.
 
 /**
- * Mapped records a mapper without invoking it.
- *
- * The descriptor deliberately erases its internal input type at the runtime
- * boundary. The public `Effect[T]` result retains the eventual output type.
+ * The closure captures the input type and the matching callback together.
+ * Its only public type parameter is the eventual result.
  */
-pub type Mapped = {Atom["mapped"], effect: Dynamic, mapper: Dynamic}.
+pub type Mapped[T](resume: () -> Outcome[T]).
+pub type FlatMap[T](resume: () -> Outcome[T]).
 
-/**
- * FlatMap records an effect-producing continuation without invoking it.
- */
-pub type FlatMap = {Atom["flat_map"], effect: Dynamic, next: Dynamic}.
+pub type Effect[T] = Pure[T] | Mapped[T] | FlatMap[T] | Failed | Cancelled.
 
-/**
- * Failed records a typed VM-boundary failure without throwing in source.
- */
-pub type Failed = {Atom["failed"], error: Dynamic}.
+pub constructor Mapped[A, B] {
+    (effect: Effect[A], mapper: (A) -> B): Mapped[B] ->
+        Mapped(() -> transform(effect, mapper))
+}.
 
-/**
- * Cancelled records cooperative cancellation for VM-owned scheduling.
- */
-pub type Cancelled = {Atom["cancelled"], marker: Unit}.
+pub constructor FlatMap[A, B] {
+    (effect: Effect[A], next: (A) -> Effect[B]): FlatMap[B] ->
+        FlatMap(() -> chain(effect, next))
+}.
 
-/**
- * Effect represents a composable effect description.
- *
- * Input: type parameter for the eventual value.
- * Output: an effect descriptor that can be mapped or sequenced.
- * Transformation: keeps effect composition explicit without requiring ordinary
- * Terlan code to use monadic style.
- */
-pub type Effect[T] = Pure[T] | Mapped | FlatMap | Failed | Cancelled.
-
-/**
- * Lifts a plain value into an effect description.
- *
- * Input: one value.
- * Output: completed effect descriptor.
- * Transformation: wraps the value without executing runtime work.
- */
 @pure
 pub succeed[T](value: T): Effect[T] ->
     Pure(value).
 
-/**
- * Maps the eventual value inside an effect description.
- *
- * Input: effect descriptor and pure mapper function.
- * Output: mapped effect descriptor.
- * Transformation: records the mapper without invoking it. The mapper executes
- * only when the resulting description crosses `Effect.run`.
- */
 @pure
 pub (effect: Effect[A]) map[B](mapper: (A) -> B): Effect[B] ->
     Mapped(effect, mapper).
 
-/**
- * Chains an effect into another effect-producing computation.
- *
- * Input: effect descriptor and continuation.
- * Output: flattened effect descriptor.
- * Transformation: records the continuation without invoking it. The
- * continuation and its returned description execute only at `Effect.run`.
- */
 @pure
 pub (effect: Effect[A]) flat_map[B](next: (A) -> Effect[B]): Effect[B] ->
     FlatMap(effect, next).
 
-/**
- * Creates an inert typed failure description.
- * At `run`, a supported failure terminates the owning actor and preserves its
- * value for VM exit propagation. Payloads must be materializable VM values;
- * executable functions and opaque resource handles are not supported as errors.
- */
+@compiler.intrinsic
+failure_reason[E](error: E): FailureReason.
+
 @pure
 pub fail[E, T](error: E): Effect[T] ->
-    Failed(error).
+    Failed(failure_reason(error)).
 
-/**
- * Creates a cooperatively cancelled effect description.
- */
 @pure
 pub cancelled[T](): Effect[T] ->
     Cancelled(Unit).
 
-/**
- * Declares the VM-owned execution boundary for an effect description.
- *
- * Input: one effect descriptor.
- * Output: the eventual value after executing a supported concrete native plan.
- * Callbacks run on the owning VM actor and may suspend. Failure and cancellation
- * terminate that actor without running later callbacks. This boundary is
- * effectful, unlike inert description construction.
- *
- * Typed combinators and checked direct constructors are supported; arbitrary
- * Dynamic execution is not. Failure payloads must be materializable VM values,
- * not executable functions or opaque resource handles.
- */
+(effect: Effect[T]) evaluate(): Outcome[T] ->
+    case effect {
+        Pure(value) -> Pure(value);
+        Mapped(resume) -> resume();
+        FlatMap(resume) -> resume();
+        Failed(reason) -> Failed(reason);
+        Cancelled(marker) -> Cancelled(marker)
+    }.
+
+transform[A, B](effect: Effect[A], mapper: (A) -> B): Outcome[B] ->
+    case effect.evaluate() {
+        Pure(value) -> Pure(mapper(value));
+        Failed(reason) -> Failed(reason);
+        Cancelled(marker) -> Cancelled(marker)
+    }.
+
+chain[A, B](effect: Effect[A], next: (A) -> Effect[B]): Outcome[B] ->
+    case effect.evaluate() {
+        Pure(value) -> next(value).evaluate();
+        Failed(reason) -> Failed(reason);
+        Cancelled(marker) -> Cancelled(marker)
+    }.
+
 @compiler.intrinsic
+exit_failure[T](reason: FailureReason): T.
+
+@compiler.intrinsic
+exit_cancelled[T](): T.
+
+/**
+ * Execute the plan once. Failure and cancellation terminate its owner
+ * before any subsequent callback can run.
+ */
 @target.vm {process_mailbox: true}
-pub (effect: Effect[T]) run(): T.
+pub (effect: Effect[T]) run(): T ->
+    case effect.evaluate() {
+        Pure(value) -> value;
+        Failed(reason) -> exit_failure[T](reason);
+        Cancelled(_) -> exit_cancelled[T]()
+    }.

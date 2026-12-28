@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Bolder.
 
-pub type Bolder.
+pub const Bolder = "bolder".

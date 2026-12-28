@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Clone.
 
-pub type Clone.
+pub const Clone = "clone".

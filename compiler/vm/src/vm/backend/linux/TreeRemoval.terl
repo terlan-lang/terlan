@@ -1,0 +1,188 @@
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.backend.linux.PathBuffer.
+
+/**
+ * Descriptor-relative, postorder removal. A frame stores its descriptor,
+ * the name in its parent's buffer, the opened device and inode, two
+ * directory cursors and one page of entries. RBX identifies the active
+ * frame. R14 is a name in a pinned buffer and R15 bounds scratch space.
+ * Keep R13 unchanged and erase every borrowed byte before returning.
+ */
+module vm.backend.linux.TreeRemoval.
+
+pub request(out: Assembler): Assembler ->
+    let entry = {-103, 0};
+    let done = {-103, 1};
+    let invalid = {-103, 2};
+    let failed = {-103, 3};
+    let call = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> call };
+    let path = PathBuffer.prepare(call.branch([0xe9], done).label(entry), invalid, failed);
+    let bound = path.emit([0x41, 0xbb]).emit(little(Storage.capacity(out), 4));
+    let removed = assembled(bound);
+    let result = removed.label(invalid).emit([0xb8, 234, 255, 255, 255]);
+    result.label(failed).emit([0xc3]).label(done).
+
+/**
+ * Reject root, dot and dot-dot targets before any mutation. Pin the parent with RESOLVE_NO_SYMLINKS.
+ */
+root(out: Assembler): Assembler ->
+    let entry_point = {-102, 0};
+    let missing_point = {-102, 20};
+    let trim_point = {-102, 1};
+    let invalid_point = {-102, 22};
+    let split_point = {-102, 2};
+    let back_point = {-102, 3};
+    let name_point = {-102, 6};
+    let parent_point = {-102, 4};
+    let pin_point = {-102, 5};
+    let finish_point = {-102, 23};
+    let inspect_point = {-102, 7};
+    let entry_step = out.label(entry_point);
+    let frame_code = entry_step.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0xe8, 0, 0, 0]);
+    let bounds_code = frame_code.emit([0x4b, 0x8d, 0x1c, 0x2c, 0x4f, 0x8d, 0x3c, 0x1c, 0x48, 0x89, 0x5d, 0xe0, 0x48, 0x89, 0x5d, 0xd8]);
+    let init_code = bounds_code.emit([0xc7, 0x45, 0xd0, 0x9c, 0xff, 0xff, 0xff, 0x48, 0x89, 0xfe, 0x48, 0xc7, 0xc1, 0xff, 0xff, 0xff, 0xff, 0x31, 0xc0, 0xf2, 0xae, 0x48, 0xff, 0xcf, 0x48, 0x39, 0xf7]);
+    let missing_step = init_code.branch([0xf, 0x84], missing_point).label(trim_point);
+    let check_code = missing_step.emit([0x48, 0x39, 0xf7]).branch([0xf, 0x84], invalid_point);
+    let slash_code = check_code.emit([0x80, 0x7f, 0xff, 0x2f]).branch([0xf, 0x85], split_point);
+    let cut_code = slash_code.emit([0x48, 0xff, 0xcf, 0xc6, 7, 0]).branch([0xe9], trim_point).label(split_point);
+    let base_code = cut_code.emit([0x49, 0x89, 0xfe]).label(back_point);
+    let relative_code = base_code.emit([0x49, 0x39, 0xf6]).branch([0xf, 0x84], name_point);
+    let separator_code = relative_code.emit([0x41, 0x80, 0x7e, 0xff, 0x2f]).branch([0xf, 0x84], parent_point);
+    let previous_code = separator_code.emit([0x49, 0xff, 0xce]).branch([0xe9], back_point).label(parent_point);
+    let prefix_code = previous_code.emit([0x41, 0xc6, 0x46, 0xff, 0, 0x80, 0x3e, 0]).branch([0xf, 0x85], pin_point);
+    let absolute_code = prefix_code.emit([0x48, 0xc7, 0x45, 0xc8, 0x2f, 0, 0, 0, 0x48, 0x8d, 0x75, 0xc8]).label(pin_point);
+    let flags_code = absolute_code.emit([0x48, 0xc7, 0x45, 0xb0, 0, 0, 0x29, 0, 0x48, 0xc7, 0x45, 0xb8, 0, 0, 0, 0, 0x48, 0xc7, 0x45, 0xc0, 4, 0, 0, 0]);
+    let open_code = flags_code.emit([0xbf, 0x9c, 0xff, 0xff, 0xff, 0x48, 0x8d, 0x55, 0xb0, 0x41, 0xba, 0x18, 0, 0, 0, 0xb8, 0xb5, 1, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step = open_code.branch([0xf, 0x88], finish_point);
+    let save_code = finish_step.emit([0x89, 0x45, 0xd0]).label(name_point);
+    let dot_code = save_code.emit([0x66, 0x41, 0x83, 0x3e, 0x2e]).branch([0xf, 0x84], invalid_point);
+    let dots_code = dot_code.emit([0x66, 0x41, 0x81, 0x3e, 0x2e, 0x2e]).branch([0xf, 0x85], inspect_point);
+    dots_code.emit([0x41, 0x80, 0x7e, 2, 0]).branch([0xf, 0x84], invalid_point).
+
+/**
+ * Only symlinks and directories are valid roots. Verify each opened directory before visiting its contents.
+ */
+descend(out: Assembler): Assembler ->
+    let inspect_point = {-102, 7};
+    let classify_point = {-102, 8};
+    let finish_point = {-102, 23};
+    let descend_point = {-102, 10};
+    let leaf_point = {-102, 9};
+    let invalid_point = {-102, 22};
+    let next_point = {-102, 14};
+    let limit_point = {-102, 21};
+    let opened_point = {-102, 11};
+    let same_point = {-102, 12};
+    let refill_point = {-102, 15};
+    let changed_point = {-102, 13};
+    let inspect_step = out.label(inspect_point);
+    let owner_code = inspect_step.emit([0x8b, 0x7d, 0xd0]).label(classify_point);
+    let stat_code = owner_code.emit([0x4c, 0x89, 0xf6, 0x48, 0x8d, 0x95, 0x10, 0xff, 0xff, 0xff, 0x41, 0xba, 0, 1, 0, 0, 0xb8, 6, 1, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step = stat_code.branch([0xf, 0x88], finish_point);
+    let mode_code = finish_step.emit([0x8b, 0x85, 0x28, 0xff, 0xff, 0xff, 0x25, 0, 0xf0, 0, 0, 0x3d, 0, 0x40, 0, 0]);
+    let descend_step = mode_code.branch([0xf, 0x84], descend_point);
+    let root_code = descend_step.emit([0x48, 0x3b, 0x5d, 0xe0]).branch([0xf, 0x85], leaf_point);
+    let link_code = root_code.emit([0x3d, 0, 0xa0, 0, 0]).branch([0xf, 0x85], invalid_point).label(leaf_point);
+    let unlink_code = link_code.emit([0x31, 0xd2, 0xb8, 7, 1, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], finish_point);
+    let removed_code = unlink_code.emit([0x48, 0x3b, 0x5d, 0xe0]).branch([0xf, 0x84], finish_point).branch([0xe9], next_point);
+    let descend_step_next = removed_code.label(descend_point);
+    let room_code = descend_step_next.emit([0x48, 0x8d, 0x83, 0x30, 0x10, 0, 0, 0x4c, 0x39, 0xf8]).branch([0xf, 0x87], limit_point);
+    let directory_code = room_code.emit([0xba, 0, 0, 0xb, 0, 0x45, 0x31, 0xd2, 0xb8, 1, 1, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step_next = directory_code.branch([0xf, 0x88], finish_point);
+    let new_code = finish_step_next.emit([0x89, 3, 0x4c, 0x89, 0x73, 8, 0x48, 0x8b, 0x8d, 0x10, 0xff, 0xff, 0xff, 0x48, 0x89, 0x4b, 0x10]);
+    let identity_code = new_code.emit([0x48, 0x8b, 0x8d, 0x18, 0xff, 0xff, 0xff, 0x48, 0x89, 0x4b, 0x18, 0x48, 0x81, 0xc3, 0x30, 0x10, 0, 0, 0x48, 0x3b, 0x5d, 0xd8]);
+    let opened_step = identity_code.branch([0xf, 0x86], opened_point);
+    let high_code = opened_step.emit([0x48, 0x89, 0x5d, 0xd8]).label(opened_point);
+    let verify_code = high_code.emit([0x89, 0xc7, 0x48, 0x8d, 0xb5, 0x10, 0xff, 0xff, 0xff, 0xb8, 5, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step_next_next = verify_code.branch([0xf, 0x88], finish_point).branch([0xe8], same_point).branch([0xe9], refill_point);
+    let same_step = finish_step_next_next.label(same_point);
+    let device_code = same_step.emit([0x48, 0x8b, 0x85, 0x10, 0xff, 0xff, 0xff, 0x48, 0x3b, 0x83, 0xe0, 0xef, 0xff, 0xff]);
+    let changed_step = device_code.branch([0xf, 0x85], changed_point);
+    let inode_code = changed_step.emit([0x48, 0x8b, 0x85, 0x18, 0xff, 0xff, 0xff, 0x48, 0x3b, 0x83, 0xe8, 0xef, 0xff, 0xff]);
+    let changed_step_next = inode_code.branch([0xf, 0x85], changed_point);
+    let match_code = changed_step_next.emit([0xc3]).label(changed_point);
+    match_code.emit([0x48, 0x83, 0xc4, 8]).branch([0xe9], invalid_point).
+
+/**
+ * Save the next entry before opening a child. Never interpret a name beyond its own record.
+ */
+visit(out: Assembler): Assembler ->
+    let next_point = {-102, 14};
+    let record_point = {-102, 16};
+    let refill_point = {-102, 15};
+    let finish_point = {-102, 23};
+    let empty_point = {-102, 18};
+    let invalid_point = {-102, 22};
+    let child_point = {-102, 17};
+    let classify_point = {-102, 8};
+    let next_step = out.label(next_point);
+    let cursor_code = next_step.emit([0x48, 0x8b, 0xb3, 0xf0, 0xef, 0xff, 0xff, 0x48, 0x8b, 0x8b, 0xf8, 0xef, 0xff, 0xff, 0x48, 0x29, 0xf1]);
+    let record_step = cursor_code.branch([0xf, 0x85], record_point).label(refill_point);
+    let batch_code = record_step.emit([0x8b, 0xbb, 0xd0, 0xef, 0xff, 0xff, 0x48, 0x8d, 0xb3, 0, 0xf0, 0xff, 0xff, 0xba, 0, 0x10, 0, 0, 0xb8, 0xd9, 0, 0, 0, 0xf, 5, 0x83, 0xf8, 0xfc]);
+    let refill_step = batch_code.branch([0xf, 0x84], refill_point);
+    let size_code = refill_step.emit([0x85, 0xc0]).branch([0xf, 0x88], finish_point).branch([0xf, 0x84], empty_point);
+    let end_code = size_code.emit([0x48, 0x8d, 0xc, 6, 0x48, 0x89, 0x8b, 0xf8, 0xef, 0xff, 0xff, 0x48, 0x89, 0xc1]);
+    let record_step_next = end_code.label(record_point);
+    let minimum_code = record_step_next.emit([0x48, 0x83, 0xf9, 0x14]).branch([0xf, 0x82], invalid_point);
+    let width_code = minimum_code.emit([0xf, 0xb7, 0x46, 0x10, 0x83, 0xf8, 0x14]).branch([0xf, 0x82], invalid_point);
+    let fits_code = width_code.emit([0x48, 0x39, 0xc8]).branch([0xf, 0x87], invalid_point);
+    let advance_code = fits_code.emit([0x48, 0x8d, 0x3c, 6, 0x48, 0x89, 0xbb, 0xf0, 0xef, 0xff, 0xff, 0x4c, 0x8d, 0x76, 0x13, 0x8d, 0x48, 0xed]);
+    let terminator_code = advance_code.emit([0x4c, 0x89, 0xf7, 0x31, 0xc0, 0xf2, 0xae]).branch([0xf, 0x85], invalid_point);
+    let basename_code = terminator_code.emit([0x41, 0x80, 0x3e, 0]).branch([0xf, 0x84], invalid_point);
+    let dot_code = basename_code.emit([0x66, 0x41, 0x83, 0x3e, 0x2e]).branch([0xf, 0x84], next_point);
+    let dots_code = dot_code.emit([0x66, 0x41, 0x81, 0x3e, 0x2e, 0x2e]).branch([0xf, 0x85], child_point);
+    let parent_code = dots_code.emit([0x41, 0x80, 0x7e, 2, 0]).branch([0xf, 0x84], next_point).label(child_point);
+    parent_code.emit([0x8b, 0xbb, 0xd0, 0xef, 0xff, 0xff]).branch([0xe9], classify_point).
+
+/**
+ * Recheck the named inode before unlinkat with AT_REMOVEDIR. Retain the parent until the deletion completes.
+ */
+ascend(out: Assembler): Assembler ->
+    let empty_point = {-102, 18};
+    let recheck_point = {-102, 19};
+    let finish_point = {-102, 23};
+    let same_point = {-102, 12};
+    let next_point = {-102, 14};
+    let empty_step = out.label(empty_point);
+    let target_code = empty_step.emit([0x8b, 0x7d, 0xd0, 0x48, 0x8d, 0x83, 0xd0, 0xef, 0xff, 0xff, 0x48, 0x3b, 0x45, 0xe0]);
+    let recheck_step = target_code.branch([0xf, 0x84], recheck_point);
+    let parent_code = recheck_step.emit([0x8b, 0xbb, 0xa0, 0xdf, 0xff, 0xff]).label(recheck_point);
+    let stat_code = parent_code.emit([0x48, 0x8b, 0xb3, 0xd8, 0xef, 0xff, 0xff, 0x48, 0x8d, 0x95, 0x10, 0xff, 0xff, 0xff, 0x41, 0xba, 0, 1, 0, 0, 0xb8, 6, 1, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step = stat_code.branch([0xf, 0x88], finish_point).branch([0xe8], same_point);
+    let remove_code = finish_step.emit([0xba, 0, 2, 0, 0, 0xb8, 7, 1, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], finish_point);
+    let close_code = remove_code.emit([0x48, 0x81, 0xeb, 0x30, 0x10, 0, 0, 0x8b, 0x3b, 0xb8, 3, 0, 0, 0, 0xf, 5, 0x85, 0xc0]);
+    let finish_step_next = close_code.branch([0xf, 0x88], finish_point);
+    finish_step_next.emit([0x48, 0x3b, 0x5d, 0xe0]).branch([0xf, 0x85], next_point).branch([0xe9], finish_point).
+
+/**
+ * Unwind descriptors from leaf to root on failure. Clear through the high water mark even on success.
+ */
+cleanup(out: Assembler): Assembler ->
+    let missing_point = {-102, 20};
+    let finish_point = {-102, 23};
+    let limit_point = {-102, 21};
+    let invalid_point = {-102, 22};
+    let release_point = {-102, 24};
+    let base_point = {-102, 25};
+    let clear_point = {-102, 26};
+    let missing_step = out.label(missing_point);
+    let absent_code = missing_step.emit([0xb8, 0xfe, 0xff, 0xff, 0xff]).branch([0xe9], finish_point).label(limit_point);
+    let overflow_code = absent_code.emit([0xb8, 0xf4, 0xff, 0xff, 0xff]).branch([0xe9], finish_point).label(invalid_point);
+    let problem_code = overflow_code.emit([0xb8, 0xea, 0xff, 0xff, 0xff]).label(finish_point);
+    let save_code = problem_code.emit([0x41, 0x89, 0xc6]).label(release_point);
+    let owned_code = save_code.emit([0x48, 0x3b, 0x5d, 0xe0]).branch([0xf, 0x84], base_point);
+    let pop_code = owned_code.emit([0x48, 0x81, 0xeb, 0x30, 0x10, 0, 0, 0x8b, 0x3b, 0xb8, 3, 0, 0, 0, 0xf, 5]);
+    let release_step = pop_code.branch([0xe9], release_point).label(base_point);
+    let parent_code = release_step.emit([0x8b, 0x7d, 0xd0, 0x85, 0xff]).branch([0xf, 0x88], clear_point);
+    let close_code = parent_code.emit([0xb8, 3, 0, 0, 0, 0xf, 5]).label(clear_point);
+    let erase_code = close_code.emit([0x48, 0x89, 0xdf, 0x48, 0x8b, 0x4d, 0xd8, 0x48, 0x29, 0xd9, 0x31, 0xc0, 0xf3, 0xaa, 0x44, 0x89, 0xf0]);
+    erase_code.emit([0x48, 0x8d, 0x65, 0xe8, 0x41, 0x5f, 0x41, 0x5e, 0x5b, 0x5d, 0x48, 0x81, 0xc4, 0, 0x10, 0, 0, 0xc3]).
+
+assembled(out: Assembler): Assembler ->
+    let root_part = root(out);
+    let descend_part = descend(root_part);
+    let visit_part = visit(descend_part);
+    let ascend_part = ascend(visit_part);
+    cleanup(ascend_part).

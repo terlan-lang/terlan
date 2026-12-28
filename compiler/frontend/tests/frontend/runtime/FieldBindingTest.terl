@@ -1,0 +1,71 @@
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.runtime.FieldBindingTest.
+
+check(text: String, valid: Bool): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Ok(package) <- assemble([source])
+    } else {
+        _ -> false
+    };
+    case lower_package(package, Mode.RUN) {
+        Err(_) -> not valid;
+        Ok(program) -> when {
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+        } else {
+            _ -> false
+        };
+        valid and done.value == BoolValue(true)
+    }.
+
+@test
+pub tuple_patterns_are_positional_even_when_names_look_like_labels(): Bool ->
+    check("pub main():Bool -> case {true, 7} { {next, value} -> next and value == 7 }.", true).
+
+@test
+pub structural_patterns_bind_by_name_and_allow_renaming(): Bool ->
+    let head = "pub main():Bool -> case {value:7, next:true} { ";
+    check(head + "{value, next} -> next and value == 7 }.", true)
+        and check(head + "{next: rest, value} -> rest and value == 7 }.", true)
+        and check(head + "{value, next: rest} -> rest and value == 7 }.", true)
+        and check(head + "{value} -> value == 7 }.", true).
+
+@test
+pub nominal_patterns_use_the_declared_slots(): Bool ->
+    let head = "struct Step {next:Bool, value:Int}. pub main():Bool -> case Step {next:true, value:7} { ";
+    check(head + "{value, next} -> next and value == 7 }.", true).
+
+@test
+pub option_payloads_preserve_named_bindings(): Bool ->
+    let head = "type Some[T](value:T). type None. type Step = Some[{next:Bool, value:Int}] | None. "
+        + "step():Step -> Some({next:true, value:7}). pub main():Bool -> case step() { ";
+    check(head + "Some({value, next}) -> next and value == 7; None -> false }.", true)
+        and check(head + "Some({value, next: rest}) -> rest and value == 7; None -> false }.", true).
+
+@test
+pub misspelled_or_repeated_fields_never_fall_back_to_positions(): Bool ->
+    let head = "pub main():Bool -> case {value:7, next:true} { ";
+    check(head + "{other, next} -> true }.", false)
+        and check(head + "{next, next: rest} -> true }.", false).
+
+@test
+pub same_typed_fields_are_not_swapped_by_source_order(): Bool ->
+    let row = "pub main():Bool -> let step = {value:7, next:12}; ";
+    check(row + "let {value, next} = step; value == 7 and next == 12.", true)
+        and check(row + "case step { {next, value: current} -> current == 7 and next == 12 }.", true).
+
+@test
+pub anonymous_payload_type_preserves_labels_for_projection(): Bool ->
+    let head = "type Some[T](value:T). type None. type Step = Some[{next:Bool, value:Int}] | None. "
+        + "step():Step -> Some({next:true, value:7}). pub main():Bool -> case step() { ";
+    check(head + "Some(row) -> row.next and row.value == 7; None -> false }.", true)
+        and check(head + "Some({missing, next}) -> next; None -> false }.", false).

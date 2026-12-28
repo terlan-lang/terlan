@@ -2,7 +2,7 @@ import std.core.Option.{None, Some}.
 import std.data.Json.
 import std.http.Cookies.{delete_header, parse, set_header_with_options}.
 import std.http.Response.
-import std.http.Response.{Deny, FrameOptions, NoReferrer, ReferrerPolicy, Response, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
+import std.http.Response.{Deny, FrameOptions, NoReferrer, ReferrerPolicy, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
 import std.template.Template.{Html, trusted}.
 import std.test.Test.{assert}.
 
@@ -98,9 +98,6 @@ pub sample_delete_cookie(response: Response): Response ->
     response.delete_cookie("session");
     response.
 
-@compiler.native {std.test.fixture.http_response_header}
-response_header(response: Response, name: String): String.
-
 pub text_response_has_body(value: Response): Bool ->
     value == Response.text("ok", 200) and value != Response.text("wrong", 200).
 
@@ -162,11 +159,20 @@ pub response_chainable_metadata_helpers_record_metadata(): Bool ->
         and assert(header_response_has_metadata(sample_with_header(sample_text()))).
 
 @test
+pub ordered_mixed_case_values_preserve_the_original(): Bool ->
+    let original = Response.text("ok");
+    let response = original;
+    response.header("X-List", "one");
+    response.header("Unrelated", "skip");
+    response.header("x-list", "two");
+    response.header_values("X-LiSt") == ["one", "two"]
+        and response.header_values("missing") == []
+        and original.header_values("x-list") == [].
+
+@test
 pub cache_control_override_replaces_the_secure_default(): Bool ->
-    response_header(
-        Response.text("ok").with_header("Cache-Control", "public, max-age=60"),
-        "Cache-Control",
-    ) == "public, max-age=60".
+    let response = Response.text("ok").with_header("Cache-Control", "public, max-age=60");
+    response.header_values("cache-control") == ["public, max-age=60"].
 
 @test
 pub response_security_headers_record_typed_policy_metadata(): Bool ->

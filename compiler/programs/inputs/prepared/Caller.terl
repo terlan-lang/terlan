@@ -1,0 +1,34 @@
+import std.core.Memory.
+import std.core.Result.{Err, Ok, Result}.
+import std.time.Clock.
+
+/**
+ * This caller adds private fields and local default initializers.
+ * Neither may leak into the platform or another worker.
+ */
+module app.Main.
+
+struct Point {x: Int, y: Int}.
+struct Box[T] {#value: T, ready: Bool = true}.
+
+constructor Box[T] {
+    (item: T): Box[T] -> Box {#value: item}
+}.
+
+wrap[T](value: T): Result[Box[T], Int] -> Ok(Box(value)).
+check[T](value: T): Bool ->
+    case wrap(value) {
+        Ok(box) -> box.ready and box.#value == value;
+        Err(_) -> false
+    }.
+
+pub main(): Bool ->
+    check(42) and check(true) and check(-1.25) and check("row")
+        and check(Point(1, 2)) and check({1, true}) and check({"a", {1, false}})
+        and check(Box(4)) and check(Box(true)) and check(Box(Point(4, 5)))
+        and check(Ok(true)) and check(Err("fail")) and check(Ok({1, "b"}))
+        and check({Point(3, 4), Box(false)}) and check(Box(1.25))
+        and check({"b", 1.25}) and check(Ok(Box(42))) and check(Err({1, "msg"}))
+        and check(Box({1, true})) and check(Box("text")) and check(Box(Box(2)))
+        and check(Memory.layout_of[Point]()) and check(Clock.monotonic_time_ns() > 0)
+        and check(Ok(Point(8, 9))) and check(Box(Err(3))).

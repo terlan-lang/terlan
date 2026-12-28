@@ -1,0 +1,4 @@
+module phase_core_identity.
+
+pub id(X: Int): Int ->
+    X.

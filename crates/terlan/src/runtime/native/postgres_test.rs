@@ -234,7 +234,7 @@ fn query_operations_return_stable_vm_driver_unavailable_error() {
 ///
 /// Transformation:
 /// - Locks a minimal transport-boundary guard without introducing SQL parsing
-///   or semantic validation into the NativeBoundary proof-track adapter.
+///   or semantic validation into the NativeBoundary adapter.
 #[test]
 fn query_operations_reject_empty_sql_before_adapter_dispatch() {
     let pool = pool_fixture();

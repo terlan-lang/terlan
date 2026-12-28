@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Recto.
 
-pub type Recto.
+pub const Recto = "recto".

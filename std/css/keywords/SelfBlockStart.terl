@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SelfBlockStart.
 
-pub type SelfBlockStart = Atom["self-block-start"].
+pub const SelfBlockStart = "self-block-start".

@@ -1,0 +1,56 @@
+import frontend.lowering.RuntimeTypes.{Shape}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, atom_name, substitute}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Variants.
+
+module frontend.lowering.Intrinsics.
+
+pub variants(context: Context, kind: Shape): Option[Variants] ->
+    when {
+        Some(item) <- kind.applied;
+        Some(target) <- item.owner;
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        [a, b] <- data.alternatives;
+        Some(left) <- substitute(context, target.module_id, a, item.bindings).owner;
+        Some(right) <- substitute(context, target.module_id, b, item.bindings).owner
+    } else {
+        _ -> None
+    };
+    case {atom_name(context, left), atom_name(context, right)} {
+        {Some(name), None} -> Some(Variants({right.module_id, right.declaration}, name));
+        {None, Some(name)} -> Some(Variants({left.module_id, left.declaration}, name));
+        _ -> None
+    }.
+
+pub named(context: Context, target: Owner, name: String): Bool ->
+    let doc = context.sources[target.module_id].doc;
+    let token = doc.tree.nodes[doc.tree.nodes[target.declaration].first].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start) == name.
+
+/**
+ * Only std.core.Result owns the process success and failure convention.
+ * Resolve aliases before comparing declaration identities.
+ */
+pub result_owners(context: Context, item: ValueType): Option[{Owner, Owner}] ->
+    when {
+        Some(target) <- item.owner;
+        source <- context.sources[target.module_id];
+        doc <- source.doc;
+        [root, namespace, name] <- doc.children(source.declaration);
+        true <- doc.tree.nodes[root].anchor.tag == Tag.STD;
+        group <- doc.tree.nodes[namespace].anchor;
+        member <- doc.tree.nodes[name].anchor;
+        true <- doc.text.utf8_slice(group.start, group.stop - group.start) == "core";
+        true <- doc.text.utf8_slice(member.start, member.stop - member.start) == "Result";
+        true <- named(context, target, "Result");
+        Some(data) <- source.data.get(target.declaration);
+        [a, b] <- data.alternatives;
+        Some(ok) <- substitute(context, target.module_id, a, item.bindings).owner;
+        Some(err) <- substitute(context, target.module_id, b, item.bindings).owner;
+        true <- ok.module_id == target.module_id and err.module_id == target.module_id;
+        true <- named(context, ok, "Ok") and named(context, err, "Err")
+    } else {
+        _ -> None
+    };
+    Some({ok, err}).

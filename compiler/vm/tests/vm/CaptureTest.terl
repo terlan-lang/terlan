@@ -1,0 +1,223 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.executable.Binding.
+import vm.executable.Function.
+import vm.executable.FunctionTable.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.Capture.
+import vm.runtime.Checkpoint.
+import vm.runtime.Closure.
+import vm.runtime.ExecutionProfile.
+import vm.runtime.ListRoot.
+import vm.runtime.OrderedIndex.
+import vm.runtime.Ownership.
+import vm.runtime.PackedBits.
+import vm.runtime.PreparationWorker.
+import vm.runtime.Remaining.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, JsonHandle, ListValue, MapValue, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TaskHandle, TupleValue, VariantValue}.
+import vm.runtime.StageCost.
+import vm.runtime.ValueFields.
+
+module vm.CaptureTest.
+
+capture(item: RuntimeValue): Closure ->
+    Closure({4, 17}, Map[Int, RuntimeValue]({3, item})).
+
+@test
+pub copying_captures_keeps_shapes_keys_order_and_signed_data(): Bool ->
+    let text = StringValue("Été");
+    let pair = TupleValue(ValueFields([IntValue(3), BoolValue(true)]));
+    let members = OrderedIndex().including(pair, ValueFields([])).including(text, ValueFields([]));
+    let flags = SetValue(members);
+    let cell = ValueFields([pair, flags]);
+    let index = OrderedIndex().including(pair, cell);
+    let values = ListRoot().appended(MapValue(index)).appended(AtomValue(AtomName("unit")));
+    let payload = ValueFields([FloatValue(-1.25), IntValue(-9223372036854775807), ListValue(values)]);
+    let row = RecordValue({15, 11}, payload);
+    let tagged = VariantValue({3, 5}, ValueFields([row, BoolValue(false)]));
+    let bits = BitsValue(PackedBits(Bytes.from_list([160]), 3));
+    let bytes = BytesValue(Bytes.from_list([255, 0, 1]));
+    let callback = capture(StructuralValue(ValueFields([tagged, bits, bytes])));
+    when {
+        Some(out) <- Capture.write(Writer(), callback);
+        data <- out.finish();
+        Some(copy) <- Capture.read(Reader(data));
+        Some(StructuralValue(body)) <- copy.captures.get(3);
+        [VariantValue(_, variant), _, _] <- body.fields;
+        [RecordValue(_, fields), _] <- variant.fields;
+        [_, _, ListValue(items)] <- fields.fields;
+        Some(MapValue(map)) <- items.get(0);
+        Some(entry) <- map.entries.get(pair);
+        [_, SetValue(keys)] <- entry.fields
+    } else { _ -> false };
+    copy == callback and keys.order(2).snapshot() == [pair, text]
+        and Capture.read(Reader(data.slice(0, data.length() - 1))) == None
+        and Capture.read(Reader(data.concat(Bytes.from_list([1])))) == None.
+
+/**
+ * Cover the first and last value of each private wire form and reject
+ * aliases, incomplete pairs, out-of-range digits and the reserved tag.
+ */
+@test
+pub compact_integers_have_one_checked_representation(): Bool ->
+    let callback = capture(TupleValue(ValueFields([IntValue(-1), IntValue(0), IntValue(127), IntValue(128), IntValue(379), IntValue(380),
+        IntValue(27343), IntValue(27344), IntValue(9223372036854775807)])));
+    let head = Writer().pair({4, 17}).number(1).number(3);
+    when {
+        Some(out) <- Capture.write(Writer(), callback);
+        Some(copy) <- Capture.read(Reader(out.finish()));
+        Some(first) <- Capture.write(Writer(), capture(IntValue(0)));
+        Some(last) <- Capture.write(Writer(), capture(IntValue(27343)))
+    } else { _ -> false };
+    copy == callback and first.finish() == head.number(16).finish()
+        and last.finish() == head.number(251).number(251).finish()
+        and Capture.read(Reader(head.number(15).finish())) == None
+        and Capture.read(Reader(head.number(144).finish())) == None
+        and Capture.read(Reader(head.number(251).number(252).finish())) == None
+        and Capture.read(Reader(head.number(0).number(27343).finish())) == None
+        and Capture.read(Reader(head.number(252).finish())) == None.
+
+rejected(item: RuntimeValue): Bool ->
+    Capture.write(Writer(), capture(TupleValue(ValueFields([item])))) == None.
+
+@test
+pub captures_have_no_wire_form_for_handles_or_nested_code(): Bool ->
+    rejected(ClosureValue(capture(IntValue(1)))) and rejected(TaskHandle(1))
+        and rejected(ProcessHandle([2])) and rejected(JsonHandle(3)).
+
+@test
+pub preparation_reports_bound_counts_and_preserve_file_samples(): Bool ->
+    let read = Checkpoint({3, 4}, 8, Some(99), Remaining(8, 77));
+    let clock = Checkpoint({1, 2}, 10, None, Remaining(7, 66));
+    let stats = StageCost(43, 7, 123, ExecutionProfile([read, clock], 2, Set({3, 4}, {1, 2})));
+    let data = stats.write(Writer()).finish();
+    when {
+        Some({copy, next}) <- StageCost.read(Reader(data))
+    } else { _ -> false };
+    copy == stats and next.remaining() == 0 and copy.profile.file_reads() == 1
+        and StageCost.read(Reader((stats {steps: 1, inspected: 1}).write(Writer()).finish())) == None
+        and StageCost.read(Reader((stats {inspected: 44}).write(Writer()).finish())) == None
+        and StageCost.read(Reader(data.slice(0, data.length() - 1))) == None.
+
+allowed(operation: Primitive): Bool ->
+    let binding = Binding(operation, None, None, None, None);
+    let query = Instruction(Op.INTRINSIC, Some(binding), Provider.INTEGER, None, [], [], [1], [],
+        Operator.NONE, None, None, 2, 9);
+    let body = Function(None, Set[Int](), None, [1], Map[Int, Instruction]({2, query}), 2);
+    PreparationWorker.accepts(FunctionTable(Map[{Int, Int}, Function]({{1, 3}, body})), {1, 3}).
+
+@test
+pub identity_observers_require_an_in_process_snapshot(): Bool ->
+    allowed(Primitive.SHALLOW_SIZE) and not allowed(Primitive.RETAINED_SIZE)
+        and not allowed(Primitive.SAME_ALLOCATION) and not allowed(Primitive.FIRST_REFERENCES).
+
+/**
+ * A hand-built function table can contain constants outside the image
+ * grammar. Neither an executable constant nor an absent callee can
+ * establish that copying the setup is unobservable.
+ */
+@test
+pub worker_checks_constant_payloads_and_missing_targets(): Bool ->
+    let integer = IntValue(5);
+    let scalar = VariantValue({3, 5}, ValueFields([integer]));
+    let hidden = VariantValue({3, 5}, ValueFields([ClosureValue(capture(integer))]));
+    let valid = Instruction(Op.CONSTANT, None, Provider.ORDINARY, None, [], [], [], [],
+        Operator.NONE, Some(scalar), None, 2, 9);
+    let absent = Instruction(Op.CALL, None, Provider.BOOL, None, [], [], [], [],
+        Operator.NONE, None, Some({4, 17}), 2, 9);
+    let direct = Function(None, Set[Int](), None, [], Map[Int, Instruction]({2, valid}), 2);
+    let missing = direct {code: Map[Int, Instruction]({2, absent})};
+    let indirect = direct {code: Map[Int, Instruction]({2, valid {constant: Some(hidden)}})};
+    let functions = FunctionTable(Map[{Int, Int}, Function]({{1, 3}, direct}, {{2, 4}, missing}, {{3, 5}, indirect}));
+    PreparationWorker.accepts(functions, {1, 3})
+        and not PreparationWorker.accepts(functions, {2, 4})
+        and not PreparationWorker.accepts(functions, {3, 5}).
+
+/**
+ * A literal can occur both inside a captured value and in the parent
+ * code. Structural equality cannot distinguish it from a fresh value.
+ */
+@test
+pub transfer_preserves_shared_roots_subtrees_and_external_literals(): Bool ->
+    let text = StringValue("shared");
+    let other = StringValue("shared");
+    let row = TupleValue(ValueFields([text, other]));
+    let later = TupleValue(ValueFields([text, other]));
+    let nested = ListValue(ListRoot().appended(row).appended(later).appended(row));
+    let slots = Map[Int, RuntimeValue]({3, nested}, {9, row}, {11, other});
+    let callback = Closure({4, 17}, slots);
+    when {
+        Some(out) <- Capture.write(Writer(), callback, [text]);
+        Some(copy) <- Capture.read(Reader(out.finish()), [text]);
+        Some(ListValue(list)) <- copy.captures.get(3);
+        Some(a) <- list.get(0);
+        Some(b) <- list.get(1);
+        Some(c) <- list.get(2);
+        Some(d) <- copy.captures.get(9);
+        Some(e) <- copy.captures.get(11);
+        TupleValue(fields) <- d;
+        [first, second] <- fields.fields;
+        Ok(before) <- Ownership.measure(nested, true, 200);
+        Ok(after) <- Ownership.measure(ListValue(list), true, 200)
+    } else { _ -> false };
+    copy == callback and before == after and Ownership.shared(a, c) and Ownership.shared(c, d)
+        and not Ownership.shared(a, b) and Ownership.shared(first, text)
+        and Ownership.shared(second, e) and not Ownership.shared(first, second).
+
+@test
+pub references_cannot_point_forward_into_an_unfinished_definition(): Bool ->
+    let head = Writer().pair({4, 17}).number(1).number(3).number(15);
+    let loop = Writer().pair({4, 17}).number(1).number(3).number(11).number(1).number(15).number(1);
+    Capture.read(Reader(head.number(1).finish())) == None
+        and Capture.read(Reader(head.number(1).finish()), [TaskHandle(1)]) == None
+        and Capture.write(Writer(), capture(TaskHandle(1)), [TaskHandle(1)]) == None
+        and Capture.read(Reader(head.number(-1).finish())) == None
+        and Capture.read(Reader(head.number(0).number(16).finish())) == None
+        and Capture.read(Reader(loop.finish())) == None.
+
+/**
+ * A later handoff can refer to an entire checked subtree and a child of
+ * it. Siblings with equal contents retain independent storage. A failed
+ * message cannot publish new indices or consume the previous snapshot.
+ */
+@test
+pub handoff_references_are_local_to_the_checked_prefix(): Bool ->
+    let text = StringValue("this payload is retained across two independent handoffs");
+    let row = TupleValue(ValueFields([IntValue(27), text]));
+    when {
+        Some(empty) <- Capture.snapshot([]);
+        Some(full) <- empty.emit(Writer(), capture(row));
+        Some({first, base}) <- empty.restore(Reader(full.finish()));
+        Some(saved) <- first.captures.get(3);
+        TupleValue(fields) <- saved;
+        [_, child] <- fields.fields;
+        second <- capture(ListValue(ListRoot().appended(saved).appended(child).appended(row).appended(saved)));
+        Some(fresh) <- empty.emit(Writer(), second);
+        Some(delta) <- base.emit(Writer(), second);
+        data <- delta.finish();
+        true <- data.length() < fresh.finish().length();
+        None <- empty.restore(Reader(data));
+        None <- base.restore(Reader(data.slice(0, data.length() - 1)));
+        Some({copy, next}) <- base.restore(Reader(data));
+        Some(ListValue(items)) <- copy.captures.get(3);
+        Some(a) <- items.get(0);
+        Some(b) <- items.get(1);
+        Some(c) <- items.get(2);
+        Some(d) <- items.get(3);
+        Some(again) <- next.emit(Writer(), copy);
+        Some({third, _}) <- next.restore(Reader(again.finish()));
+        Some(left) <- copy.captures.get(3);
+        Some(right) <- third.captures.get(3)
+    } else { _ -> false };
+    copy == second and third == second and Ownership.shared(a, saved)
+        and Ownership.shared(b, child) and Ownership.shared(a, d)
+        and not Ownership.shared(a, c) and Ownership.shared(left, right).

@@ -1,0 +1,8 @@
+/**
+ * The resolved path of a library source within one compilation session.
+ */
+module frontend.linking.SourcePath.
+
+pub struct SourcePath {
+    path: String,
+}.

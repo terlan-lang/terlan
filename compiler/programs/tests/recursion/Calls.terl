@@ -1,0 +1,45 @@
+module recursion.Calls.
+
+struct Point {x: Int, y: Int, label: String}.
+
+advance(p: Point, n: Int): Point ->
+    if {
+        n == 0 -> p;
+        _ ->
+            let x = p.x + 1;
+            let y = p.y + 2;
+            advance(p {x, y}, n - 1)
+    }.
+
+@test
+pub keep_the_original_and_omitted_fields_across_tail_calls(): Bool ->
+    let p = Point {x: 2, y: 3, label: "home"};
+    let next = advance(p, 200);
+    p.x == 2 and p.y == 3 and next.x == 202 and next.y == 403 and next.label == p.label.
+
+@test
+pub read_both_fields_from_one_snapshot(): Bool ->
+    let p = Point {x: 2, y: 3, label: "home"};
+    let x = p.y;
+    let swapped = p {x, y: p.x};
+    p.x = 9;
+    swapped.x == 3 and swapped.y == 2 and p.x == 9 and p.y == 3.
+
+even(n: Int): Bool ->
+    case n { 0 -> true; other -> odd(other - 1) }.
+
+odd(n: Int): Bool ->
+    when { 0 <- n } else { other -> even(other - 1) };
+    false.
+
+@test
+pub matched_and_failed_guards_return_across_mutual_calls(): Bool ->
+    even(1000) and not even(999).
+
+count(n: Int): Int ->
+    if { n == 0 -> 0; _ -> count(n - 1) }.
+
+@test
+pub caller_still_owns_its_local_after_a_chain(): Bool ->
+    let n = 7;
+    count(1000) + n == 7.

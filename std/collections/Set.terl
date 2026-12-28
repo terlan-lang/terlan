@@ -34,27 +34,15 @@ pub constructor Set[T] {
 from_list[T](values: List[T]): Set[T].
 
 /**
- * Returns whether a set contains no values.
- *
- * Input: one `Set[T]`.
- * Output: `true` when the set is empty;
- * otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.set.is_empty`
- * intrinsic and observes the receiver without changing its contents.
+ * Returns true when the set has no entries.
  */
-@compiler.intrinsic
-pub (set: Set[T]) is_empty(): Bool.
+pub (set: Set[T]) is_empty(): Bool -> set.size() == 0.
 
 /**
- * Returns the number of unique values in a set.
- *
- * Input: one `Set[T]`.
- * Output: the number of unique values currently visible in the set.
- * Transformation: lowers through the compiler-owned `core.set.size`
- * intrinsic and observes the receiver without changing its contents.
+ * Count distinct values using the stored length of this snapshot's order index.
  */
-@compiler.intrinsic
-pub (set: Set[T]) size(): Int.
+@pure
+pub (set: Set[T]) size(): Int -> set.ordered_items().length().
 
 /**
  * Returns whether a value exists in a set.
@@ -69,16 +57,17 @@ pub (set: Set[T]) size(): Int.
 pub (set: Set[T]) contains(value: T): Bool.
 
 /**
- * Creates an iterator over set values.
- *
- * Input: one `Set[T]`.
- * Output: an `Iterator[T]` yielding each unique value.
- * Transformation: lowers through the compiler-owned `core.set.iterator`
- * intrinsic. Backends choose their own traversal order and representation while
- * preserving the portable value-yielding contract.
+ * Read the persistent insertion-order index of the current root.
  */
+@pure
 @compiler.intrinsic
-pub (set: Set[T]) iterator(): Iterator[T].
+(set: Set[T]) ordered_items(): List[T].
+
+/**
+ * Start at the first surviving insertion in this snapshot.
+ */
+pub (set: Set[T]) iterator(): Iterator[T] ->
+    Iterator[T](set.ordered_items()).
 
 /**
  * Adds a value to a set.

@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import std.css.Values.
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
+import std.css.Values.{Color, CssParts, CurrentColor, Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Auto, Blink, Dashed, Dotted, Double, FromFont, GrammarError, LineThrough, Overline, Solid, SpellingError, Underline, Wavy}.
 
 /**
@@ -81,7 +81,7 @@ pub type TextDecorationColorPart = Color | Transparent | CurrentColor.
 
 pub opaque type Checked =
       SerializedValue
-    | {Atom["css_parts"], {Atom["none"] | Atom["underline"] | Atom["overline"] | Atom["line-through"] | Atom["blink"] | Atom["spelling-error"] | Atom["grammar-error"], Atom["auto"] | Atom["from-font"] | Length | Percentage | SerializedValue, Atom["solid"] | Atom["double"] | Atom["dotted"] | Atom["dashed"] | Atom["wavy"], std.css.Values.Color | Atom["transparent"] | Atom["currentColor"]}}.
+    | {CssParts, {None | Underline | Overline | LineThrough | Blink | SpellingError | GrammarError, Auto | FromFont | Length | Percentage | SerializedValue, Solid | Double | Dotted | Dashed | Wavy, Color | Transparent | CurrentColor}}.
 
 pub struct Property {
     text_decoration: None | Underline | Overline | LineThrough | Blink | SpellingError | GrammarError | Auto | FromFont | Solid | Double | Dotted | Dashed | Wavy | Length | Percentage | Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -108,7 +108,7 @@ pub text_decoration_thickness_length(value: Length): Option[CheckedTextDecoratio
 
 text_decoration_thickness_value(
     value: TextDecorationThicknessPart,
-): Atom["auto"] | Atom["from-font"] | Length | Percentage | SerializedValue ->
+): Auto | FromFont | Length | Percentage | SerializedValue ->
     value.
 
 /**
@@ -123,7 +123,7 @@ pub (text_decoration_line: TextDecorationLinePart) compose(
 ): Checked ->
     Checked(
         {
-            Atom["css_parts"],
+            CssParts,
             {
                 text_decoration_line,
                 text_decoration_thickness_value(text_decoration_thickness),

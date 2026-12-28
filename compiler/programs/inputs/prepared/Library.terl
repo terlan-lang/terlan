@@ -1,0 +1,42 @@
+import frontend.linking.SourceSession.
+import frontend.syntax.Syntax.{defaults}.
+import prepared.Worker.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.system.Arguments.
+import std.vm.Bytes.
+
+/**
+ * Each stage retains only the checked inputs for its successor.
+ * The application sent to a worker must get fresh call and lowering tables.
+ */
+module prepared.Library.
+
+pub main(): () -> () -> () -> () -> Bytes ->
+    let session = SourceSession("../../std", defaults());
+    when {
+        Some(seed) <- Arguments.get(0);
+        Ok(scan) <- session.start_library("app/Seed.terl", seed);
+        Ok(partial) <- scan.advance(3)
+    } else {
+        _ -> () -> () -> () -> () -> Bytes.from_utf8("")
+    };
+    () ->
+        when {
+            Ok(input) <- partial.start_link();
+            Ok(first) <- input.advance(32);
+            Ok(next) <- first.advance(128)
+        } else {
+            _ -> () -> () -> () -> Bytes.from_utf8("")
+        };
+        () ->
+            when {
+                Ok(checks) <- next.start_checks();
+                Ok(pending) <- checks.advance(1);
+                false <- pending.complete()
+            } else {
+                _ -> () -> () -> Bytes.from_utf8("")
+            };
+            () ->
+                when { Ok(library) <- pending.finish() } else { _ -> () -> Bytes.from_utf8("") };
+                () -> Worker.compile(library).

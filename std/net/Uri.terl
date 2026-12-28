@@ -32,7 +32,7 @@ pub struct Uri {
     #fragment: Option[String],
 }.
 
-type ParseFailure = Atom["uri.parse"].
+const ParseFailure = "uri.parse".
 
 @compiler.native
 parse_parts(text: String): Result[Uri, String].

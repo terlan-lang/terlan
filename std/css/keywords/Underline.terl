@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Underline.
 
-pub type Underline.
+pub const Underline = "underline".

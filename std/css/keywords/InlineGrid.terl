@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineGrid.
 
-pub type InlineGrid = Atom["inline-grid"].
+pub const InlineGrid = "inline-grid".

@@ -1,0 +1,38 @@
+import std.collections.List.
+
+/**
+ * Use the position in this hand-ordered alphabet as an independent oracle.
+ * The left operand is rebuilt at runtime, even when both positions match.
+ */
+module text.Ordering.
+
+struct Sample {
+    text: String,
+    rank: Int,
+}.
+
+(left: Sample) agrees_with(right: String, rank: Int): Bool ->
+    let a = left.text;
+    let i = left.rank;
+    (a < right) == (i < rank) and (a <= right) == (i <= rank)
+        and (a == right) == (i == rank) and (a != right) == (i != rank)
+        and (a >= right) == (i >= rank) and (a > right) == (i > rank).
+
+(left: Sample) check_row(rest: List[String], rank: Int): Bool ->
+    case rest {
+        [] -> rank == 20;
+        [right | more] -> left.agrees_with(right, rank) and left.check_row(more, rank + 1)
+    }.
+
+check_rows(all: List[String], rest: List[String], rank: Int): Bool ->
+    case rest {
+        [] -> rank == 20;
+        [text | more] ->
+            let left = Sample {text: "" + text, rank: rank};
+            left.check_row(all, 0) and check_rows(all, more, rank + 1)
+    }.
+
+pub main(): Bool ->
+    let values = ["", "\t", "\n", "\"", "\\", "a", "a\nb", "aa", "aaa", "aλ",
+        "a🌍", "e\u0301", "é", "Ω", "λ", "€", "生", "𐐷", "🌍", "🙂"];
+    check_rows(values, values, 0).

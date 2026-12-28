@@ -1,35 +1,32 @@
-import std.core.Bool.{equal}.
 import std.core.Equal.{Equal}.
-import std.core.Float.{equal}.
-import std.core.Int.{equal}.
-import std.core.Ordering.{Comparison, Eq, Gt, Lt, compare}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.test.Test.{assert, assert_equal}.
 
 module std.core.EqualTest.
 
 @test
 pub equal_accepts_matching_bool_values(): Bool ->
-    assert(equal(true, true)).
+    assert(true.equal(true)).
 
 @test
 pub equal_rejects_different_bool_values(): Bool ->
-    assert_equal(false, equal(true, false)).
+    assert_equal(false, true.equal(false)).
 
 @test
 pub equal_accepts_matching_int_values(): Bool ->
-    assert(equal(42, 42)).
+    assert(42.equal(42)).
 
 @test
 pub equal_rejects_different_int_values(): Bool ->
-    assert_equal(false, equal(42, 7)).
+    assert_equal(false, 42.equal(7)).
 
 @test
 pub equal_accepts_matching_float_values(): Bool ->
-    assert(equal(1.5, 1.5)).
+    assert(1.5.equal(1.5)).
 
 @test
 pub equal_rejects_different_float_values(): Bool ->
-    assert_equal(false, equal(1.5, 2.5)).
+    assert_equal(false, 1.5.equal(2.5)).
 
 @test
 pub equal_accepts_matching_string_values(): Bool ->
@@ -41,15 +38,15 @@ pub equal_rejects_different_string_values(): Bool ->
 
 @test
 pub equal_accepts_unit_values(): Bool ->
-    assert(std.core.Unit.equal(Unit, Unit)).
+    assert(Unit.equal(Unit)).
 
 @test
 pub equal_accepts_matching_comparison_values(): Bool ->
-    assert_equal(Eq, compare(Eq, Eq)).
+    assert_equal(Eq, Eq.compare(Eq)).
 
 @test
 pub equal_rejects_different_comparison_values(): Bool ->
-    assert_equal(Gt, compare(Eq, Lt)).
+    assert_equal(Gt, Eq.compare(Lt)).
 
 same[T: Equal](left: T, right: T): Bool ->
     left.equal(right).

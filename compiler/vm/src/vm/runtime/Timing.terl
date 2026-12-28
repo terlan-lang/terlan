@@ -1,0 +1,23 @@
+import std.core.String.
+
+/**
+ * Keep the cost of printing a live duration independent of the clock.
+ * A nonnegative nanosecond interval fits in 19 decimal digits. Extract
+ * every digit at the same width so a nested compiler charges the same
+ * instructions and bytes even across powers of ten.
+ */
+module vm.runtime.Timing.
+
+digit(value: Int): String -> "0123456789".utf8_slice(value rem 10, 1).
+
+triple(value: Int): String ->
+    "${digit(value div 100)}${digit(value div 10)}${digit(value)}".
+
+nine(value: Int): String ->
+    "${triple(value div 1000000)}${triple(value div 1000)}${triple(value)}".
+
+pub nanoseconds(value: Int): String ->
+    if {
+        value < 0 -> value.to_string();
+        _ -> "${digit(value div 1000000000000000000)}${nine(value div 1000000000)}${nine(value)}"
+    }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Collapse.
 
-pub type Collapse.
+pub const Collapse = "collapse".

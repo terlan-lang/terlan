@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AllScroll.
 
-pub type AllScroll = Atom["all-scroll"].
+pub const AllScroll = "all-scroll".

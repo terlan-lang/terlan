@@ -3,7 +3,7 @@
  */
 module self_host.Projection.
 
-import self_host.ProjectionSyntax.{AndProjection, ArrowProjection, AsProjection, AtomProjection, BangProjection, BinaryProjection, CastTypeLBracketProjection, ColonProjection, CommaProjection, CommentProjection, ConfigRawDeclarationProjection, DocProjection, DotProjection, EndProjection, ExpressionRawMacroProjection, FloatProjection, FunctionBodyArrowProjection, GtProjection, HeadConstraintListProjection, IfClauseSemicolonProjection, IfProjection, IntProjection, LBraceProjection, LBracketProjection, LParenProjection, LambdaOpeningProjection, LambdaSequenceSemicolonProjection, LetProjection, LtProjection, MinusProjection, ModuleProjection, NativeRawDeclarationProjection, OrProjection, ProjectionClass, ProjectionMark, ProjectionToken, ProjectionTokenKind, RBraceProjection, RBracketProjection, RParenProjection, SemicolonProjection, StringProjection, TypedLambdaPatternProjection, VarProjection, WhenProjection, WhereProjection}.
+import self_host.ProjectionSyntax.{AndProjection, ArrowProjection, AsProjection, AtomProjection, BangProjection, BinaryProjection, CastTypeLBracketProjection, ColonProjection, CommaProjection, CommentProjection, ConfigRawDeclarationProjection, DocProjection, DotProjection, EndProjection, ExpressionRawBlockProjection, FloatProjection, FunctionBodyArrowProjection, GtProjection, HeadConstraintListProjection, IfClauseSemicolonProjection, IfProjection, IntProjection, LBraceProjection, LBracketProjection, LParenProjection, LambdaOpeningProjection, LambdaSequenceSemicolonProjection, LetProjection, LtProjection, MinusProjection, ModuleProjection, NativeRawDeclarationProjection, OrProjection, ProjectionClass, ProjectionMark, ProjectionToken, ProjectionTokenKind, RBraceProjection, RBracketProjection, RParenProjection, SemicolonProjection, StringProjection, TypedLambdaPatternProjection, VarProjection, WhenProjection, WhereProjection}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int}.
@@ -172,10 +172,10 @@ after_bracket_opening(
     }.
 
 /**
- * Returns one complete expression-level raw macro starting at its name.
+ * Returns one complete expression-level raw block starting at its name.
  */
 @pure
-pub expression_raw_macro(values: List[ProjectionToken]): Option[ProjectionMark] ->
+pub expression_raw_block(values: List[ProjectionToken]): Option[ProjectionMark] ->
     case leading_significant(values) {
         [name | rest] -> expression_raw_name(name, rest);
         [] -> None
@@ -211,7 +211,7 @@ expression_raw_brace(
     rest: List[ProjectionToken],
 ): Option[ProjectionMark] ->
     case balanced_brace([opening | rest]) {
-        Some(close) -> Some(mark(ExpressionRawMacroProjection, name, close));
+        Some(close) -> Some(mark(ExpressionRawBlockProjection, name, close));
         None -> None
     }.
 

@@ -1,0 +1,43 @@
+import frontend.linking.Modules.{Source}.
+import frontend.linking.SourcePath.
+import std.collections.{List, Map}.
+import std.core.Option.{Option}.
+
+/**
+ * Raw documents precede named argument and field default synthesis.
+ * Each project refresh validates paths and contents before reusing them.
+ */
+module frontend.linking.ProjectFiles.
+
+pub struct ProjectFiles {
+    sources: List[Source],
+    entry_start: Int,
+    platform_start: Option[Int],
+    scans: Int,
+}.
+
+index(sources: List[Source], found: Map[SourcePath, Source]): Map[SourcePath, Source] ->
+    case sources {
+        [] -> found;
+        [source | more] ->
+            let _slot = found.put(SourcePath(source.path), source);
+            index(more, found)
+    }.
+
+pub (project: ProjectFiles) by_path(): Map[SourcePath, Source] ->
+    index(project.sources, Map[SourcePath, Source]()).
+
+paths(left: List[Source], right: List[Source]): Bool ->
+    case {left, right} {
+        {[], []} -> true;
+        {[a | more], [b | rest]} -> a.path == b.path and paths(more, rest);
+        _ -> false
+    }.
+
+/**
+ * Zero scans means every file matched its former contents. Removing
+ * or reordering roots can still change addresses and entry selection.
+ */
+pub (project: ProjectFiles) unchanged(previous: ProjectFiles): Bool ->
+    project.scans == 0 and project.entry_start == previous.entry_start
+        and project.platform_start == previous.platform_start and paths(project.sources, previous.sources).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Move.
 
-pub type Move.
+pub const Move = "move".

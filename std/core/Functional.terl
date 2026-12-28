@@ -1,6 +1,7 @@
+import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
+import std.core.Result.{Result}.
 
 /**
  * Core functional abstraction traits.
@@ -57,7 +58,7 @@ pub trait Monad[F[_]] extends Apply[F] {
  * type lambdas can express `Result[E, _]` as a unary `Monad`.
  */
 pub trait ResultFunctor[F[_, _]] {
-    (value: F[A, E]) map[A, B, E](f: (A) -> B): F[B, E].
+    (value: F[A, E]) map[B](f: (A) -> B): F[B, E].
     (value: F[A, E]) map_error[G](f: (E) -> G): F[A, G].
 }.
 
@@ -70,7 +71,7 @@ pub trait ResultFunctor[F[_, _]] {
  * computation while preserving errors unchanged.
  */
 pub trait ResultMonad[F[_, _]] extends ResultFunctor[F] {
-    (value: F[A, E]) flat_map[A, B, E](f: (A) -> F[B, E]): F[B, E].
+    (value: F[A, E]) flat_map[B](f: (A) -> F[B, E]): F[B, E].
 }.
 
 /**
@@ -81,11 +82,8 @@ pub trait ResultMonad[F[_, _]] extends ResultFunctor[F] {
  * Transformation: preserves `None`; applies callbacks only for `Some`.
  */
 pub impl Functor for Option {
-    (value: Option[A]) map(f: (A) -> B): Option[B] ->
-        case value {
-            None -> None;
-            Some(x) -> Some(f(x))
-        }.
+    (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
+        value.map(f).
 }.
 
 /**
@@ -97,19 +95,10 @@ pub impl Functor for Option {
  * missing; otherwise applies the wrapped function to the wrapped value.
  */
 pub impl Apply for Option {
-    (value: Option[A]) map(f: (A) -> B): Option[B] ->
-        case value {
-            None -> None;
-            Some(x) -> Some(f(x))
-        }.
+    (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
+        value.map(f).
     (f: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->
-        when {
-            Some(unwrapped) <- f;
-            Some(x) <- value
-        } else {
-            _ -> None
-        };
-        Some(unwrapped(x)).
+        f.apply(value).
 }.
 
 /**
@@ -120,24 +109,12 @@ pub impl Apply for Option {
  * Transformation: preserves `None`; invokes the callback only for `Some`.
  */
 pub impl Monad for Option {
-    (value: Option[A]) map(f: (A) -> B): Option[B] ->
-        case value {
-            None -> None;
-            Some(x) -> Some(f(x))
-        }.
+    (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
+        value.map(f).
     (f: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->
-        when {
-            Some(unwrapped) <- f;
-            Some(x) <- value
-        } else {
-            _ -> None
-        };
-        Some(unwrapped(x)).
-    (value: Option[A]) flat_map(f: (A) -> Option[B]): Option[B] ->
-        case value {
-            None -> None;
-            Some(x) -> f(x)
-        }.
+        f.apply(value).
+    (value: Option[A]) flat_map[B](f: (A) -> Option[B]): Option[B] ->
+        value.and_then(f).
 }.
 
 /**
@@ -149,15 +126,15 @@ pub impl Monad for Option {
  * to each value in source order.
  */
 pub impl Functor for List {
-    (value: List[A]) map(f: (A) -> B): List[B] ->
-        map_list(value, f).
+    (value: List[A]) map[B](f: (A) -> B): List[B] ->
+        value.map(f).
 }.
 
 /**
  * Maps set values while preserving uniqueness in the result container.
  */
 pub impl Functor for Set {
-    (value: Set[A]) map(f: (A) -> B): Set[B] ->
+    (value: Set[A]) map[B](f: (A) -> B): Set[B] ->
         map_iterator(value.iterator(), f).to_set().
 }.
 
@@ -169,10 +146,10 @@ pub impl Functor for Set {
  * Transformation: applies every function to every value in source order.
  */
 pub impl Apply for List {
-    (value: List[A]) map(f: (A) -> B): List[B] ->
-        map_list(value, f).
+    (value: List[A]) map[B](f: (A) -> B): List[B] ->
+        value.map(f).
     (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
-        apply_list(f, value).
+        f.apply(value).
 }.
 
 /**
@@ -184,12 +161,12 @@ pub impl Apply for List {
  * source order.
  */
 pub impl Monad for List {
-    (value: List[A]) map(f: (A) -> B): List[B] ->
-        map_list(value, f).
+    (value: List[A]) map[B](f: (A) -> B): List[B] ->
+        value.map(f).
     (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
-        apply_list(f, value).
-    (value: List[A]) flat_map(f: (A) -> List[B]): List[B] ->
-        flat_map_list(value, f).
+        f.apply(value).
+    (value: List[A]) flat_map[B](f: (A) -> List[B]): List[B] ->
+        value.flat_map(f).
 }.
 
 /**
@@ -201,16 +178,10 @@ pub impl Monad for List {
  * binary-constructor trait remains behaviorally aligned with the ordinary API.
  */
 pub impl ResultFunctor for Result {
-    (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
-        case value {
-            Ok(x) -> Ok(f(x));
-            Err(reason) -> Err(reason)
-        }.
-    (value: Result[A, E]) map_error(f: (E) -> G): Result[A, G] ->
-        case value {
-            Ok(x) -> Ok(x);
-            Err(reason) -> Err(f(reason))
-        }.
+    (value: Result[A, E]) map[B](f: (A) -> B): Result[B, E] ->
+        value.map(f).
+    (value: Result[A, E]) map_error[G](f: (E) -> G): Result[A, G] ->
+        value.map_error(f).
 }.
 
 /**
@@ -222,60 +193,13 @@ pub impl ResultFunctor for Result {
  * and sequencing successes.
  */
 pub impl ResultMonad for Result {
-    (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
-        case value {
-            Ok(x) -> Ok(f(x));
-            Err(reason) -> Err(reason)
-        }.
-    (value: Result[A, E]) map_error(f: (E) -> G): Result[A, G] ->
-        case value {
-            Ok(x) -> Ok(x);
-            Err(reason) -> Err(f(reason))
-        }.
-    (value: Result[A, E]) flat_map(f: (A) -> Result[B, E]): Result[B, E] ->
-        case value {
-            Ok(x) -> f(x);
-            Err(reason) -> Err(reason)
-        }.
+    (value: Result[A, E]) map[B](f: (A) -> B): Result[B, E] ->
+        value.map(f).
+    (value: Result[A, E]) map_error[G](f: (E) -> G): Result[A, G] ->
+        value.map_error(f).
+    (value: Result[A, E]) flat_map[B](f: (A) -> Result[B, E]): Result[B, E] ->
+        value.and_then(f).
 }.
-
-/**
- * Maps a list with a callback.
- *
- * Input: one `List[A]` and a callback from `A` to `B`.
- * Output: a `List[B]`.
- * Transformation: creates an iterator and recursively maps each yielded value.
- */
-map_list[A, B](value: List[A], f: (A) -> B): List[B] ->
-    map_iterator(List.iterator(value), f).
-
-/**
- * Applies a list of functions to a list of values.
- *
- * Input: one `List[(A) -> B]` and one `List[A]`.
- * Output: a `List[B]` containing every function/value application.
- * Transformation: flat-maps the function list and maps the value list for each
- * function.
- */
-apply_list[A, B](functions: List[(A) -> B], values: List[A]): List[B] ->
-    case functions {
-        [] -> [];
-        [function | rest] ->
-            let mapped = map_list(values, function);
-            let remaining = apply_list(rest, values);
-            append_list(mapped, remaining)
-    }.
-
-/**
- * Flat-maps a list with a callback returning lists.
- *
- * Input: one `List[A]` and a callback from `A` to `List[B]`.
- * Output: a flattened `List[B]`.
- * Transformation: recursively maps values to lists and concatenates each
- * result with the remaining flattened tail.
- */
-flat_map_list[A, B](value: List[A], f: (A) -> List[B]): List[B] ->
-    flat_map_iterator(List.iterator(value), f).
 
 /**
  * Maps iterator values into a list.
@@ -286,47 +210,7 @@ flat_map_list[A, B](value: List[A], f: (A) -> List[B]): List[B] ->
  * list using cons.
  */
 map_iterator[A, B](iterator: Iterator[A], f: (A) -> B): List[B] ->
-    case Iterator.next(iterator) {
-        Some({value: value, next: next}) -> [f(value) | map_iterator(next, f)];
+    case iterator.next() {
+        Some({value, next}) -> [f(value) | map_iterator(next, f)];
         None -> []
-    }.
-
-/**
- * Flat-maps iterator values into a list.
- *
- * Input: one iterator and a callback returning lists.
- * Output: a flattened list.
- * Transformation: appends the callback result for each item to the recursive
- * flattened tail.
- */
-flat_map_iterator[A, B](iterator: Iterator[A], f: (A) -> List[B]): List[B] ->
-    case Iterator.next(iterator) {
-        Some({value: value, next: next}) -> append_list(f(value), flat_map_iterator(next, f));
-        None -> []
-    }.
-
-/**
- * Appends two lists.
- *
- * Input: two `List[A]` values.
- * Output: a list containing all values from `left` followed by all values from
- * `right`.
- * Transformation: recursively consumes the left iterator and conses values in
- * order before returning the right tail.
- */
-append_list[A](left: List[A], right: List[A]): List[A] ->
-    append_iterator(List.iterator(left), right).
-
-/**
- * Appends iterator values to a list tail.
- *
- * Input: one iterator and one list tail.
- * Output: a list containing all iterator values followed by the tail.
- * Transformation: recursively consumes explicit iterator state and conses
- * values until exhausted.
- */
-append_iterator[A](iterator: Iterator[A], tail: List[A]): List[A] ->
-    case Iterator.next(iterator) {
-        Some({value: value, next: next}) -> [value | append_iterator(next, tail)];
-        None -> tail
     }.

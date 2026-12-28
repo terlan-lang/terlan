@@ -1,0 +1,8 @@
+import verification.Certificate.{OwnerJudgment}.
+
+module proof.ForgeOwner.
+
+pub forge(): OwnerJudgment -> OwnerJudgment(0).
+
+@test
+pub use_forgery(): Bool -> forge() == forge().

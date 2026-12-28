@@ -1,0 +1,86 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.String.
+
+module std.core.StringRangeTest.
+
+@test
+pub contains_handles_empty_exact_and_longer_patterns(): Bool ->
+    "".contains("") and "a".contains("") and "🌍".contains("🌍")
+        and not "".contains("a") and not "a".contains("ab") and not "a".contains("b").
+
+@test
+pub contains_preserves_overlapping_prefixes_without_normalization(): Bool ->
+    "abababaca".contains("ababaca") and "aaaaaaaaaab".contains("aaaaab")
+        and "λ🌍λ🌍λa".contains("🌍λa") and not "é".contains("é")
+        and not "aaaaaaaaaab".contains("aaaaac") and not "🙂x".contains("🙃").
+
+@test
+pub prefix_and_suffix_are_exact_utf8_ranges(): Bool ->
+    let text = "λ🌍aλ";
+    text.starts_with("λ🌍") and text.ends_with("aλ")
+        and text.starts_with("") and text.ends_with("")
+        and text.starts_with(text) and text.ends_with(text)
+        and not text.starts_with("a") and not text.ends_with("a")
+        and not text.starts_with(text + "a") and not text.ends_with("a" + text)
+        and not "λ".starts_with("μ") and not "λ".ends_with("μ").
+
+@test
+pub balanced_joins_keep_order_and_empty_elements(): Bool ->
+    let parts = ["", "λ", "", "a", "🌍", ""];
+    String.concat(parts) == "λa🌍" and String.join(parts, "|") == "|λ||a|🌍|"
+        and String.concat(List[String]()) == "" and String.join(["one"], "|") == "one".
+
+@test
+pub byte_search_uses_utf8_offsets_and_includes_the_start(): Bool ->
+    let text = "λ🔥 alpha\nnext";
+    text.utf8_find_any_byte(0, " /\n") == 6 and text.utf8_find_any_byte(1, "  ") == 6
+        and text.utf8_find_any_byte(6, " ") == 6 and text.utf8_find_any_byte(7, " /\n") == 12
+        and text.utf8_find_any_byte(13, " /\n") == -1 and text.utf8_find_any_byte(0, "") == -1
+        and text.utf8_find_any_byte(text.byte_size(), "t") == -1.
+
+@test
+pub length_counts_leading_bytes_across_split_scalars(): Bool ->
+    let mixed = "aµ水🌍";
+    let split = "12345678🌍12345678";
+    "".length() == 0 and mixed.length() == 4 and mixed.byte_size() == 10
+        and "é".length() == 2 and "é".length() == 1
+        and split.length() == 17 and (split + split).length() == 34.
+
+@test
+pub split_preserves_scalar_boundaries_and_empty_segments(): Bool ->
+    "".split("") == ["", ""] and "λ🌍a".split("") == ["", "λ", "🌍", "a", ""]
+        and "🌍λ🌍🌍".split("🌍") == ["", "λ", "", ""]
+        and "ababa".split("aba") == ["", "ba"] and "aaaa".split("aa") == ["", "", ""]
+        and "aaaaaab".split("aaab") == ["aaa", ""] and "".split("x") == [""]
+        and "abc".split("xy") == ["abc"].
+
+@test
+pub split_once_keeps_the_rest_of_the_input(): Bool ->
+    "λ🌍".split_once("") == Some({"", "λ🌍"})
+        and "xλaλ".split_once("λ") == Some({"x", "aλ"})
+        and "aaa".split_once("aa") == Some({"", "a"})
+        and "a".split_once("ab") == None and "aaa".split_once("b") == None.
+
+@test
+pub reversal_splits_after_a_wide_initial_scalar_and_preserves_combining_marks(): Bool ->
+    "🙂a".reverse() == "a🙂" and "á界".reverse() == "界́a"
+        and "".reverse() == "" and "🙂".reverse() == "🙂".
+
+@test
+pub characters_and_codepoints_count_each_scalar_once(): Bool ->
+    "aé界🙂".codepoints() == [97, 233, 30028, 128578]
+        and "aé界🙂".characters() == ["a", "é", "界", "🙂"]
+        and "".characters() == [] and "".codepoints() == [].
+
+@test
+pub trimming_understands_unicode_whitespace_without_eating_format_characters(): Bool ->
+    let padded = "\t\u0085\u00A0\u1680\u2009🙂 x\u2028\u2029\u202F\u205F\u3000";
+    padded.trim() == "🙂 x" and padded.trim_start().trim_end() == "🙂 x"
+        and "\u200Btext\uFEFF".trim() == "\u200Btext\uFEFF"
+        and "  ".trim() == "" and "".trim_end() == "".
+
+@test
+pub replacement_is_non_overlapping_and_respects_scalar_boundaries(): Bool ->
+    "aaa".replace("aa", "x") == "xa" and "é🙂".replace("", "|") == "|é|🙂|"
+        and "".replace("", "x") == "x" and "a.b.".replace(".", "") == "ab".

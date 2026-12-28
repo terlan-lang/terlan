@@ -1,0 +1,59 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Visible signatures can have disjoint arities. Keep exact counts in
+ * ascending order and at most one open range for variadic parameters.
+ * A receiver is never part of these explicit argument counts.
+ */
+module frontend.diagnostics.ArgumentCounts.
+
+pub struct ArgumentCounts {
+    provided: Int,
+    exact: List[Int],
+    minimum: Option[Int],
+}.
+
+insert(items: List[Int], count: Int): List[Int] ->
+    case items {
+        [] -> [count];
+        [n | _] where count == n -> items;
+        [n | _] where count < n -> [count | items];
+        [n | more] -> [n | insert(more, count)]
+    }.
+
+below(items: List[Int], limit: Int): List[Int] ->
+    case items {
+        [n | more] where n < limit -> [n | below(more, limit)];
+        _ -> []
+    }.
+
+pub expected(prior: Option[ArgumentCounts], provided: Int, count: Int, variadic: Bool): Option[ArgumentCounts] ->
+    let current = case prior {
+        Some(found) -> found;
+        None -> ArgumentCounts {provided: provided, exact: [], minimum: None}
+    };
+    let value = if { variadic -> count - 1; _ -> count };
+    case current.minimum {
+        Some(start) where start <= value -> prior;
+        _ where variadic -> Some(ArgumentCounts {provided: provided, exact: below(current.exact, value), minimum: Some(value)});
+        _ -> Some(ArgumentCounts {provided: provided, exact: insert(current.exact, value), minimum: current.minimum})
+    }.
+
+alternatives(items: List[Int], minimum: Option[Int]): String ->
+    case {items, minimum} {
+        {[], Some(start)} -> "at least ${start}";
+        {[], None} -> "";
+        {[n], None} -> "${n}";
+        {[n | more], _} -> "${n} or " + alternatives(more, minimum)
+    }.
+
+pub (counts: ArgumentCounts) describe(): String ->
+    let allowed = alternatives(counts.exact, counts.minimum);
+    let supplied = counts.provided;
+    let noun = case {counts.exact, counts.minimum} {
+        {[1], None} -> "argument";
+        {[], Some(1)} -> "argument";
+        _ -> "arguments"
+    };
+    "Expected ${allowed} explicit ${noun}, found ${supplied}".

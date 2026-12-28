@@ -245,7 +245,7 @@ pub(crate) fn refresh_core_evidence_in_function_clauses(
 /// Transformation:
 /// - Recomputes the current summary's evidence from its final typed Core
 ///   payload.
-/// - Promotes resolved constructor calls to Lean-covered proof coverage while
+/// - Promotes resolved constructor calls to the CoreV0 subset while
 ///   leaving unresolved constructor-call candidates partial.
 /// - Recursively refreshes all child summaries.
 fn refresh_core_evidence_in_expr_summary(summary: &mut CoreExprSummary) {
@@ -259,7 +259,7 @@ fn refresh_core_evidence_in_expr_summary(summary: &mut CoreExprSummary) {
     }) = &summary.core_expr
     {
         summary.proof_coverage = if constructor_identity.is_some() {
-            CoreProofCoverage::LeanCovered
+            CoreProofCoverage::CoreSubset
         } else {
             CoreProofCoverage::Partial
         };

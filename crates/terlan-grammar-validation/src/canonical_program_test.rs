@@ -318,9 +318,7 @@ fn trait_members_and_implementations_match_production_declaration_forms() {
         "module sample.Main. trait Sample[T] { create(): T }.",
         "module sample.Main. impl Sample[Value] for Value { (value: Value) get(): Value -> value. }.",
         "module sample.Main. impl Sample[Value] for Value { create(value: Value): Value -> value. const SIZE: Int = 1. }.",
-        "module sample.Main. impl Sample[Value].",
         "module sample.Main. make(): std.core.Option[Value] -> None.",
-        "module sample.Main. impl not Sample[Value].",
     ] {
         SyntaxSpecParser::new().parse(source_tokens(source).unwrap())
             .unwrap_or_else(|error| panic!("{source}: {error:?}"));

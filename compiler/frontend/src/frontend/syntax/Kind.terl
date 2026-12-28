@@ -1,0 +1,145 @@
+module frontend.syntax.Kind.
+
+pub type Kind: Int =
+    MODULE_NAME = 1            // Qualified name declared by the module.
+    | IMPORT_PATH = 2          // Imported path with any selected symbols and aliases.
+    | FUNCTION = 3             // A function or method including all of its clauses.
+    | RECEIVER = 4             // Explicit receiver with its declared type.
+    | PARAM = 5                // One parameter of a callable.
+    | STRUCTURE = 6            // Structure declaration with its fields and parent types.
+    | FIELD = 7                // A named field and its type or default value.
+    | ALIAS = 8                // Type declaration, including opaque and valued types.
+    | CONSTANT = 9             // Constant declaration with its optional type and value.
+    | TRAIT_DECL = 10          // Trait definition with its required members.
+    | IMPLEMENTATION = 11      // Trait implementation for a concrete owner.
+    | CONSTRUCTOR_DECL = 12    // Constructor declaration containing one or more clauses.
+    | ANNOTATION = 13          // Annotation path and optional arguments.
+    | TYPE_NAME = 14           // One name in a type or qualified path.
+    | TYPE_APPLY = 15          // Type constructor applied to type arguments.
+    | TYPE_GROUP = 16          // Delimited group of component types.
+    | TYPE_UNION = 17          // Alternatives joined by the type union operator.
+    | FUNCTION_TYPE = 18       // Function parameter types and return type.
+    | GENERIC = 19             // A generic parameter with its variance, slots and bounds.
+    | BINDING = 20             // Name introduced by a declaration or pattern.
+    | WILDCARD = 21            // Pattern that discards the matched value.
+    | PATTERN_GROUP = 22       // Delimited group of component patterns.
+    | CONS_PATTERN = 23        // List pattern with an explicit tail.
+    | VARIANT = 24             // Named variant or constructor matched by a pattern.
+    | LITERAL = 25             // Literal value or text segment in an expression.
+    | REF = 26                 // Reference to a name in an expression.
+    | UNARY = 27               // Prefix operator and its operand.
+    | BINARY = 28              // Infix operator with its two operands.
+    | APPLY = 29               // Call with a callee and its arguments.
+    | SELECT = 30              // Public member selected from a receiver.
+    | GROUP = 31               // Parenthesized expression or lambda parameter group.
+    | LIST = 32                // List expression and its elements.
+    | RECORD = 33              // Named record constructed from field values.
+    | TUPLE = 34               // Brace-delimited tuple or anonymous record.
+    | PAIR = 35                // Field label and value, or one shared reference in a named record.
+    | LET_BINDING = 36         // Pattern and initializer introduced by let.
+    | SEQUENCE = 37            // Expressions evaluated in source order.
+    | MATCH = 38               // Case expression with a subject and pattern arms.
+    | CONDITIONAL = 39         // If expression with condition arms.
+    | ARM = 40                 // A pattern or condition and the expression it selects.
+    | GUARD = 41               // A where condition or a guarded when expression.
+    | CLAUSE = 42              // A refutable binding inside a when block.
+    | RECOVERED = 43           // Placeholder spanning a rejected token during recovery.
+    | INDEX = 44               // Subscript applied to a collection.
+    | CONS = 45                // List head and explicit tail separated by a bar.
+    | ARRAY = 46               // Fixed array literal introduced by a hash.
+    | LAMBDA = 47              // Anonymous function with parameters and a body.
+    | SCRIPT = 48              // Top-level expression sequence of a script.
+    | PATTERN_LITERAL = 49     // Literal value matched by a pattern.
+    | INTERPOLATION = 50       // String containing embedded expressions.
+    | SHAPE_DECL = 51          // Named pattern shape and optional guard.
+    | RAW_BLOCK = 53           // Embedded content retained as a single source span.
+    | TYPE_ARGUMENTS = 54      // Explicit type arguments supplied at a call site.
+    | IMPORT_ALIAS = 55        // Local name chosen for an import.
+    | IMPORT_ALL = 56          // Wildcard selecting every exported symbol.
+    | INCLUDED_TYPE = 57       // Types contributing fields through an includes clause.
+    | PRIVATE_SELECT = 59      // Private field selected using a dot and hash.
+    | TEMPLATE_DECL = 60       // Template properties and an external path or inline body.
+    | TYPE_SLOT = 61           // One argument position of a higher-kinded parameter.
+    | VARIANCE = 62            // Positive or negative variance on a parameter or slot.
+    | CONSTRAINT = 63          // Trait bound or evidence required by a generic parameter.
+    | CONST_PARAM = 64         // Compile-time value parameter with a declared kind.
+    | REFUTABLE = 66           // A pattern binding whose failure leaves the current expression.
+    | GENERATOR = 67           // A pattern and source collection in a list comprehension.
+    | COMPREHENSION = 68       // List projection with generators and optional filters.
+    | SCHEMA = 69              // An annotation schema and its key declarations.
+    | METADATA_NAME = 70       // A segment of a qualified annotation or metadata name.
+    | METADATA_ENTRY = 71      // A metadata key paired with its value.
+    | METADATA_LIST = 72       // An ordered collection of metadata values.
+    | METADATA_OBJECT = 73     // Nested key and value entries in a metadata block.
+    | KEY_OPTIONS = 74         // Constraints attached to one annotation schema key.
+    | TARGET_DECL = 75         // A target name with optional settings or a named policy.
+    | MACHINE_DECL = 76        // Machine selection for a module.
+    | STATIC_DECL = 77         // A static name with an optional path or typed initializer.
+    | SQL_QUERY = 78           // A SQL block with its declared result type.
+    | BINARY_LAYOUT = 80       // A binary layout in an expression or a pattern.
+    | BYTE_ORDER = 81          // Byte order shared by the layout fields.
+    | DESCRIPTOR = 82          // A binary field name paired with its descriptor type.
+    | SQL_PARAMETER = 83       // A Terlan expression bound as a SQL parameter.
+    | SQL_FRAGMENT = 84        // The original SQL text between parameter expressions.
+    | METADATA_PATH = 85       // An ordered sequence of interned metadata name segments.
+    | ANNOTATED = 86           // Annotations and the declaration or member they decorate.
+    | EXISTENTIAL = 87         // Type variables bound within a hidden representation.
+    | TYPE_SUM = 88            // Two type expressions joined by + in a type argument.
+    | RETURN_TYPE = 89         // A callable’s explicit result type and its full path.
+    | TEMPLATE_FORMAT = 90     // The format identifier of an inline template.
+    | TEMPLATE_FRAGMENT = 91   // A static span surrounding a template interpolation.
+    | TEMPLATE_VALUE = 92      // An embedded Terlan expression in a template.
+    | PROPERTY_TYPE = 93       // The complete declared type of a template property.
+    | EXPORTED = 94            // A public declaration including its annotations.
+    | FUNCTION_CLAUSE = 95     // An additional clause belonging to one function.
+    | CONSTRUCTOR_CLAUSE = 96  // One constructor signature and body within a named group.
+    | REST_PARAM = 97          // A variadic parameter collecting trailing arguments.
+    | PARAM_TYPE = 98          // The complete declared type of a parameter or receiver.
+    | TYPE_ARGUMENT = 99       // One argument to a type or function application.
+    | MEMBER_TYPE = 100        // The complete type of a struct or tuple member.
+    | PATTERN_FIELD = 101      // A field label paired with the pattern that binds its value.
+    | RECORD_UPDATE = 102      // Copy a named value with selected field replacements.
+    | INTERPOLATED_VALUE = 103 // Render one expression through its Show implementation.
+    | LAMBDA_PARAMS = 104      // Bind callback arguments in the lambda's lexical scope.
+    | ITERABLE = 105           // The collection supplying one generator's elements.
+    | PROJECTION = 106         // The singleton list produced by a successful comprehension.
+    | FILTER = 107             // A Boolean condition on a comprehension's current bindings.
+    | ENUM_PATTERN = 108       // Match a qualified member of a valued type.
+    | NAMED_ARGUMENT = 109     // One labelled argument wrapping only its value expression.
+    | NEGATIVE_LITERAL = 110   // Numeric literal spanning the minus and anchored at its numeric token.
+    | RECORD_PATTERN = 111     // Destructure named fields of an explicitly identified struct.
+    | VARIANT_FIELDS = 112.    // Named payload fields of a type constructor.
+
+pub (kind: Kind) enum_literal(): Bool ->
+    kind == Kind.LITERAL or kind == Kind.NEGATIVE_LITERAL.
+
+/**
+ * These patterns own nested bindings. Their parent emits the match.
+ */
+pub (kind: Kind) pattern_container(): Bool ->
+    kind == Kind.VARIANT or kind == Kind.PATTERN_GROUP or kind == Kind.CONS_PATTERN or kind == Kind.RECORD_PATTERN.
+
+pub (kind: Kind) literal_pattern(): Bool ->
+    kind == Kind.PATTERN_LITERAL or kind == Kind.NEGATIVE_LITERAL.
+
+/**
+ * Type annotations inside an executable body have no runtime slot.
+ * Include nested callback results and higher-kinded arguments.
+ */
+pub (kind: Kind) type_syntax(): Bool ->
+    case kind {
+        Kind.TYPE_NAME -> true;
+        Kind.TYPE_APPLY -> true;
+        Kind.TYPE_GROUP -> true;
+        Kind.TYPE_UNION -> true;
+        Kind.FUNCTION_TYPE -> true;
+        Kind.TYPE_ARGUMENTS -> true;
+        Kind.TYPE_ARGUMENT -> true;
+        Kind.TYPE_SLOT -> true;
+        Kind.TYPE_SUM -> true;
+        Kind.RETURN_TYPE -> true;
+        Kind.PROPERTY_TYPE -> true;
+        Kind.PARAM_TYPE -> true;
+        Kind.MEMBER_TYPE -> true;
+        _ -> false
+    }.

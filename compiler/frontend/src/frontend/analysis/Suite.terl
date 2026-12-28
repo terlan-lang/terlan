@@ -1,0 +1,62 @@
+import frontend.analysis.Outcome.{Outcome}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.annotations.Vocabulary.{word}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Discover runnable declarations from the checked annotation and signature.
+ * Keep node IDs and interned tokens for lowering. Only the CLI needs spelling.
+ */
+module frontend.analysis.Suite.
+
+pub struct Entry {
+    function: Int,
+    name: Token,
+    marker: Annotation,
+    outcome: Outcome,
+}.
+
+outcome(doc: Document, parts: List[Int]): Option[Outcome] ->
+    case parts {
+        [id] where doc.tree.nodes[id].kind == Kind.TYPE_NAME -> case word(doc, id) {
+            Word.BOOL -> Some(Outcome.BOOL);
+            Word.ASSERTION -> Some(Outcome.ASSERTION);
+            _ -> None
+        };
+        [root, ns, owner, member] -> if {
+            doc.tree.nodes[root].anchor.tag == Tag.STD and word(doc, ns) == Word.TEST
+                and word(doc, owner) == Word.TEST_MODULE and word(doc, member) == Word.ASSERTION ->
+                Some(Outcome.ASSERTION);
+            _ -> None
+        };
+        _ -> None
+    }.
+
+signature(doc: Document, function: Int, marker: Annotation, ids: List[Int]): Result[Option[Entry], Diagnostic] ->
+    case ids {
+        [id | more] ->
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                kind == Kind.BINDING or kind == Kind.GENERIC -> signature(doc, function, marker, more);
+                kind == Kind.PARAM or kind == Kind.REST_PARAM -> Err(doc.issue(id, DiagnosticCode.TEST_PARAMETERS));
+                kind == Kind.RETURN_TYPE -> case outcome(doc, doc.children(id)) {
+                    Some(result) ->
+                        let name = doc.tree.nodes[function].anchor;
+                        Ok(Some(Entry {function: function, name: name, marker: marker, outcome: result}));
+                    None -> Err(doc.issue(id, DiagnosticCode.TEST_RETURN))
+                };
+                _ -> Err(doc.issue(function, DiagnosticCode.TEST_RETURN))
+            };
+        [] -> Err(doc.issue(function, DiagnosticCode.TEST_RETURN))
+    }.
+
+pub discover(doc: Document, function: Int, marker: Annotation): Result[Option[Entry], Diagnostic] ->
+    signature(doc, function, marker, doc.children(function)).

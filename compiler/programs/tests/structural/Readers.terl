@@ -1,0 +1,27 @@
+module structural.Readers.
+
+pub struct Row {
+    last: Int,
+    unrelated: Bool,
+    first: Int,
+}.
+
+difference[T => {first: Int, last: Int}](value: T): Int ->
+    value.last - value.first.
+
+forward[T => {last: Int, first: Int}](row: T): Int ->
+    difference(row).
+
+capture[T => {first: Int}](row: T): () -> Int ->
+    () -> row.first.
+
+apply(row: Row, reader: (Row) -> Int): Int -> reader(row).
+
+pub main(): Bool ->
+    let row = Row {last: 19, first: 7, unrelated: true};
+    difference(row) == 12 and forward(row) == 12 and capture(row)() == 7
+        and apply(row, difference) == 12
+        and difference({first: 9, last: 10, extra: true}) == 1.
+
+@test
+pub declared_and_structural_fields_preserve_layout_through_callbacks(): Bool -> main().

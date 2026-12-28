@@ -1,0 +1,55 @@
+import qualified.Functions.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * A qualified function used as a value must retain its declaration.
+ * Exercise monomorphic, overloaded and generic callbacks.
+ */
+module qualified.Calls.
+
+type Ready.
+
+struct Point {x: Int, y: Int}.
+
+struct Box[T] {value: T}.
+
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+apply[T](value: T, f: (T) -> T): T -> f(value).
+
+roundtrip[T](value: T): Bool ->
+    apply[T](value, Functions.identity) == value.
+
+primitive_and_literal_payloads(): Bool ->
+    roundtrip(3) and roundtrip(2.5) and roundtrip(false)
+        and roundtrip("λ") and roundtrip(Unit) and roundtrip(Ready).
+
+nominal_and_product_payloads(): Bool ->
+    roundtrip(Point(1, 2)) and roundtrip(Side.ASK)
+        and roundtrip({3, false}) and roundtrip({"a", {1, true}})
+        and roundtrip(Box[Point](Point(3, 5))).
+
+collection_payloads(): Bool ->
+    roundtrip([1, 2]) and roundtrip([false]) and roundtrip(["a"])
+        and roundtrip([[1], [2]]) and roundtrip([Point(1, 2)])
+        and roundtrip(Map[Int, Bool]({1, true})) and roundtrip(Set[Int](2, 1)).
+
+union_payloads(): Bool ->
+    roundtrip[Option[Bool]](Some(true)) and roundtrip[Option[Int]](None)
+        and roundtrip[Result[Bool, Int]](Ok(false))
+        and roundtrip[Result[Int, String]](Err("bad"))
+        and roundtrip[Option[Point]](Some(Point(1, 3))).
+
+pub main(): Bool ->
+    let invert = Functions.flip;
+    apply(true, invert) == false and apply(4, Functions.measure) == 5
+        and primitive_and_literal_payloads() and nominal_and_product_payloads()
+        and collection_payloads() and union_payloads().
+
+@test
+pub qualified_function_values(): Bool -> main().

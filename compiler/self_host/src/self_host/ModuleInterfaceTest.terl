@@ -44,7 +44,7 @@ constructor_and_union_contract(): Bool ->
                     "pub opaque type Bag[T].\n",
                     "pub constructor Bag[T] { (...items: T): Bag[T] -> items }.\n",
                     "pub type Ready.\n",
-                    "pub type Failed = {Atom[\"failed\"], message: String}.\n",
+                    "pub type Failed(message: String).\n",
                     "pub type State = Ready | Failed.\n",
                 ],
             ),

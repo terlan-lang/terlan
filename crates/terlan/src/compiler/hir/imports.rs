@@ -296,9 +296,6 @@ fn selector_error(
         }
     }
     for implementation in &iface.trait_conformances {
-        if implementation.is_negative {
-            continue;
-        }
         let reference = implementation
             .trait_ref
             .split('[')

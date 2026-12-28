@@ -3,4 +3,4 @@
  */
 module std.css.keywords.CrispEdges.
 
-pub type CrispEdges = Atom["crispEdges"].
+pub const CrispEdges = "crispEdges".

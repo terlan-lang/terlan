@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MarginBox.
 
-pub type MarginBox = Atom["margin-box"].
+pub const MarginBox = "margin-box".

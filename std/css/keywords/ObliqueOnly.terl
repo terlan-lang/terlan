@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ObliqueOnly.
 
-pub type ObliqueOnly = Atom["oblique-only"].
+pub const ObliqueOnly = "oblique-only".

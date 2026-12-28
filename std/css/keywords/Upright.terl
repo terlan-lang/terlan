@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Upright.
 
-pub type Upright.
+pub const Upright = "upright".

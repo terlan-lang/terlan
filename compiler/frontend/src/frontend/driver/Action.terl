@@ -1,0 +1,29 @@
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Option, Some}.
+
+module frontend.driver.Action.
+
+pub type Action: Int =
+    PACKAGE = 1      // Resolve sources and report the package without lowering.
+    | SESSION = 2    // Compile consecutive edits against one library snapshot.
+    | RUN = 3        // Execute the main entry directly.
+    | TEST = 4       // Execute all discovered tests directly.
+    | BUILD = 5      // Publish a program for the selected target.
+    | BUILD_TESTS = 6  // Publish a test suite as a VM image.
+    | SESSION_TESTS = 7 // Test successive project snapshots in the same process.
+    | FORMAT = 8        // Organize imports and shorten unambiguous type paths.
+    | FORMAT_CHECK = 9. // Report files that would change without editing them.
+
+pub (action: Action) formatting(): Bool ->
+    action == Action.FORMAT or action == Action.FORMAT_CHECK.
+
+pub (action: Action) mode(): Option[Mode] ->
+    case action {
+        Action.PACKAGE -> None;
+        Action.FORMAT -> None;
+        Action.FORMAT_CHECK -> None;
+        Action.TEST -> Some(Mode.TEST);
+        Action.SESSION_TESTS -> Some(Mode.TEST);
+        Action.BUILD_TESTS -> Some(Mode.TEST);
+        _ -> Some(Mode.RUN)
+    }.

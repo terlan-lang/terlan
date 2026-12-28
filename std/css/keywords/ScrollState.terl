@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ScrollState.
 
-pub type ScrollState = Atom["scroll-state"].
+pub const ScrollState = "scroll-state".

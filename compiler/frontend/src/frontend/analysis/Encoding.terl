@@ -1,0 +1,11 @@
+module frontend.analysis.Encoding.
+
+pub type Encoding: Int =
+    UINT = 1       // Unsigned integer with a width in bits.
+    | INT_BITS = 2 // Signed integer with a width in bits.
+    | BYTES = 3    // A fixed number of bytes.
+    | BITS = 4     // A fixed number of bits.
+    | UTF8 = 5     // One UTF-8 scalar.
+    | UTF16 = 6    // One UTF-16 scalar.
+    | UTF32 = 7    // One UTF-32 scalar.
+    | REST = 8.    // The remaining input after all fixed fields.

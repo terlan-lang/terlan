@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Sub.
 
-pub type Sub.
+pub const Sub = "sub".

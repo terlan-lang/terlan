@@ -26,36 +26,32 @@ pub type Temporary.
 
 pub type RestartClass = Permanent | Transient | Temporary.
 
-pub type SupervisorTag = Atom["supervisor"].
+pub const SupervisorTag = "supervisor".
 
-pub type ChildSpecTag = Atom["supervisor_child"].
+pub const ChildSpecTag = "supervisor_child".
 
 /**
  * Immutable policy identity for one VM-owned supervisor node.
  */
-pub type Supervisor =
-      {
-          Atom["supervisor"],
-          name: Int,
-          strategy: RestartStrategy,
-          restart_limit: Int,
-          restart_window: Int
-      }.
+pub type Supervisor(
+    name: Int,
+    strategy: RestartStrategy,
+    restart_limit: Int,
+    restart_window: Int
+).
 
 /**
  * Typed child declaration consumed by VM-owned supervision admission.
  */
-pub type ChildSpec[P] =
-      {
-          Atom["supervisor_child"],
-          id: Int,
-          value: P,
-          restart_class: RestartClass,
-          order: Int,
-          initial_backoff: Int,
-          maximum_backoff: Int,
-          shutdown_timeout: Int
-      }.
+pub type ChildSpec[P](
+    id: Int,
+    value: P,
+    restart_class: RestartClass,
+    order: Int,
+    initial_backoff: Int,
+    maximum_backoff: Int,
+    shutdown_timeout: Int
+).
 
 /**
  * A rejected admission, lookup, persistence, or shutdown operation.
@@ -133,14 +129,12 @@ pub (supervisor: Supervisor) snapshot(): Result[SupervisorSnapshot, SupervisorEr
  * Durable recovery binding. The restore entry runs after a restart and calls
  * restore() to load the validated snapshot and committed event suffix.
  */
-pub type Recovery[T] =
-      {
-          Atom["supervisor_recovery"],
-          path: String,
-          schema: String,
-          version: Int,
-          restore_entry: Entry[T]
-      }.
+pub type Recovery[T](
+    path: String,
+    schema: String,
+    version: Int,
+    restore_entry: Entry[T]
+).
 
 /**
  * Registers a durable child with distinct initial and recovery entry points.

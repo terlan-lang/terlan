@@ -1,4 +1,4 @@
-import std.core.Error.
+import std.core.{Error, ErrorCode}.
 
 /**
  * Portable HTTP error contract.
@@ -32,6 +32,6 @@ pub struct HttpError includes Error {
  * Constructs a HttpError value.
  */
 pub constructor HttpError {
-    (code: Atom, message: String, status: Int): HttpError ->
+    (code: ErrorCode, message: String, status: Int): HttpError ->
         HttpError {code: code, message: message, status: status}
 }.

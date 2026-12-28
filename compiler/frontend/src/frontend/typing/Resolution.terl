@@ -1,0 +1,13 @@
+module frontend.typing.Resolution.
+
+pub type Resolution: Int =
+    DIRECT = 1        // One callable matches the name, owner and argument count.
+    | LEXICAL = 2     // A parameter or pattern binding supplies the callable.
+    | RECEIVER = 3    // A receiver expression needs its value type checked.
+    | CONSTRUCTOR = 4 // A type or variant name requires constructor selection.
+    | COMPUTED = 5    // Another expression supplies the callable value.
+    | CANDIDATES = 6  // The declared group needs further signature checks.
+    | UNBOUND = 7     // No local declaration or imported member supplied a target.
+    | TRAIT = 8       // The method contract is known and the implementation depends on the receiver.
+    | RECORD = 9      // A complete linked layout supplies the implicit constructor.
+    | PRIVATE_CONSTRUCTOR = 10. // The type is visible but its constructor group is private.

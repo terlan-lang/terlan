@@ -1,0 +1,117 @@
+import std.collections.List.
+import std.core.Result.{Result}.
+import std.proof.Kernel.{Absurd, Apply, Assume, Binding, Both, Cases, Checked, Discharge, Evidence, Failure, First, Left, Proof, Right, Second, Symbols, check}.
+import std.proof.Proposition.{Conj, Disj, Implies, Proposition, negate}.
+
+/**
+ * Construct ordinary trees. IDs 0, 1 and 2 designate premises, independent
+ * of citation order. Local IDs start at 3. No rule issues a theorem.
+ */
+module std.proof.Rules.
+
+pub struct Rule {
+    premises: List[Binding],
+    goal: Proposition,
+    tree: Proof,
+}.
+
+/** Check a candidate against independently supplied citations and goal. */
+pub replay(rule: Rule, table: Symbols, citations: List[Binding], goal: Proposition): Result[Checked, Failure] ->
+    check(table, citations, goal, Evidence(table, rule.tree)).
+
+two(a: Proposition, b: Proposition, goal: Proposition, tree: Proof): Rule ->
+    Rule([Binding(0, a), Binding(1, b)], goal, tree).
+
+/** Apply the cited implication to its antecedent. */
+pub modus_ponens(p: Proposition, q: Proposition): Rule ->
+    let arrow = Implies(p, q);
+    two(arrow, p, q, Apply(Assume(0, arrow), Assume(1, p))).
+
+/** Select either conjunct. */
+pub simplify(p: Proposition, q: Proposition, first: Bool): Rule ->
+    let pair = Conj(p, q);
+    let source = Assume(0, pair);
+    if {
+        first -> Rule([Binding(0, pair)], p, First(source));
+        _ -> Rule([Binding(0, pair)], q, Second(source))
+    }.
+
+/** Combine two premises in their indicated order. */
+pub conjunction(p: Proposition, q: Proposition): Rule ->
+    two(p, q, Conj(p, q), Both(Assume(0, p), Assume(1, q))).
+
+/** Introduce either side of a disjunction. */
+pub addition(p: Proposition, q: Proposition, first: Bool): Rule ->
+    if {
+        first -> Rule([Binding(0, p)], Disj(p, q), Left(Assume(0, p), q));
+        _ -> Rule([Binding(0, q)], Disj(p, q), Right(p, Assume(0, q)))
+    }.
+
+/** Derive a contradiction with the consequent or its negation. */
+pub modus_tollens(p: Proposition, q: Proposition, negative_result: Bool): Rule ->
+    let arrow = Implies(p, if { negative_result -> negate(q); _ -> q });
+    let other = if { negative_result -> q; _ -> negate(q) };
+    let from_p = Apply(Assume(0, arrow), Assume(3, p));
+    let premise = Assume(1, other);
+    let clash = if { negative_result -> Apply(from_p, premise); _ -> Apply(premise, from_p) };
+    two(arrow, other, negate(p), Discharge(Binding(3, p), clash)).
+
+/** Compose two implications under a temporary assumption. */
+pub hypothetical(p: Proposition, q: Proposition, r: Proposition): Rule ->
+    let a = Implies(p, q);
+    let b = Implies(q, r);
+    let step = Apply(Assume(1, b), Apply(Assume(0, a), Assume(3, p)));
+    two(a, b, Implies(p, r), Discharge(Binding(3, p), step)).
+
+either(p: Proposition, q: Proposition, first: Bool): Proposition ->
+    if { first -> Disj(p, q); _ -> Disj(q, p) }.
+
+split(choice: Proof, first: Bool, id: Int, x: Proof, y: Proof): Proof ->
+    if { first -> Cases(choice, id, x, id + 1, y); _ -> Cases(choice, id + 1, y, id, x) }.
+
+/** The eliminated literal may be P or its negation, in either position. */
+pub syllogism(p: Proposition, q: Proposition, first: Bool, negative: Bool): Rule ->
+    let pivot = if { negative -> negate(p); _ -> p };
+    let other = if { negative -> p; _ -> negate(p) };
+    let choice = either(pivot, q, first);
+    let x = Assume(3, pivot);
+    let y = Assume(1, other);
+    let clash = if { negative -> Apply(x, y); _ -> Apply(y, x) };
+    two(choice, other, q, split(Assume(0, choice), first, 3, Absurd(clash, q), Assume(4, q))).
+
+/** Resolve P against its negation in all four pairs of positions. */
+pub resolution(p: Proposition, q: Proposition, r: Proposition, first: Bool, second: Bool): Rule ->
+    let a = either(p, q, first);
+    let b = either(negate(p), r, second);
+    let goal = Disj(q, r);
+    let clash = Apply(Assume(5, negate(p)), Assume(3, p));
+    let inner = split(Assume(1, b), second, 5, Absurd(clash, goal), Right(q, Assume(6, r)));
+    two(a, b, goal, split(Assume(0, a), first, 3, inner, Left(Assume(4, q), r))).
+
+/** Map both alternatives through the corresponding implications. */
+pub dilemma(p: Proposition, q: Proposition, r: Proposition, s: Proposition): Rule ->
+    let a = Implies(p, r);
+    let b = Implies(q, s);
+    let choice = Disj(p, q);
+    let x = Left(Apply(Assume(0, a), Assume(3, p)), s);
+    let y = Right(r, Apply(Assume(1, b), Assume(4, q)));
+    Rule([Binding(0, a), Binding(1, b), Binding(2, choice)], Disj(r, s), Cases(Assume(2, choice), 3, x, 4, y)).
+
+/** Eliminate the falsehood obtained from contradictory premises. */
+pub contradiction(p: Proposition, q: Proposition): Rule ->
+    two(p, negate(p), q, Absurd(Apply(Assume(1, negate(p)), Assume(0, p)), q)).
+
+/** Constructively derive (P implies not P) implies not P. */
+pub clavius(p: Proposition): Rule ->
+    let arrow = Implies(p, negate(p));
+    let x = Assume(4, p);
+    let clash = Apply(Apply(Assume(3, arrow), x), x);
+    Rule([], Implies(arrow, negate(p)), Discharge(Binding(3, arrow), Discharge(Binding(4, p), clash))).
+
+/** Retain explicit decidability as an open assumption. */
+pub decidable_clavius(p: Proposition): Rule ->
+    let decision = Disj(p, negate(p));
+    let arrow = Implies(negate(p), p);
+    let branch = Apply(Assume(3, arrow), Assume(5, negate(p)));
+    let proof = Cases(Assume(0, decision), 4, Assume(4, p), 5, branch);
+    Rule([Binding(0, decision)], Implies(arrow, p), Discharge(Binding(3, arrow), proof)).

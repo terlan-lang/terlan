@@ -3,4 +3,4 @@
  */
 module std.css.keywords.GridRows.
 
-pub type GridRows = Atom["grid-rows"].
+pub const GridRows = "grid-rows".

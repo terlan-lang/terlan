@@ -691,22 +691,13 @@ impl Backend {
                 trait_ref,
                 generic_params,
                 for_type,
-                is_negative,
                 is_public,
                 ..
             } => {
-                let detail = Self::visibility_detail(
-                    *is_public,
-                    if *is_negative {
-                        "negative impl"
-                    } else {
-                        "impl"
-                    },
-                );
+                let detail = Self::visibility_detail(*is_public, "impl");
                 Some((
                     format!(
-                        "{}{} for {}",
-                        if *is_negative { "not " } else { "" },
+                        "{} for {}",
                         crate::terlan_syntax::render_trait_impl_ref(
                             &trait_ref.text,
                             generic_params

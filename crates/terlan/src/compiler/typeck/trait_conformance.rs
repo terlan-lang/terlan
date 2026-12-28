@@ -9,14 +9,9 @@ use super::*;
 mod impls;
 mod method_contract;
 use method_contract::{mutability_mismatch, original_contract, MethodScope};
-mod negative_impls;
 mod syntax;
 
 use impls::{check_parsed_trait_impl_signature, TraitImplSignatureContext};
-pub(super) use negative_impls::{
-    check_syntax_negative_trait_impls, collect_visible_negative_trait_impl_type_args,
-    syntax_trait_impl_to_parsed,
-};
 pub(super) use syntax::{
     check_syntax_macro_decl_signatures, check_syntax_public_constructor_return_visibility,
     collect_syntax_kind_diagnostics,
@@ -452,7 +447,6 @@ fn collect_syntax_positive_trait_impl_keys(
             trait_ref,
             generic_params,
             for_type,
-            is_negative: false,
             ..
         } = &declaration.payload
         else {
@@ -533,7 +527,6 @@ pub(super) fn check_syntax_trait_impl_signatures(
         let SyntaxDeclarationPayload::TraitImpl {
             for_type,
             trait_ref,
-            is_negative: false,
             ..
         } = &declaration.payload
         else {
@@ -808,4 +801,84 @@ pub(super) fn check_syntax_receiver_methods(
     }
 
     diagnostics
+}
+
+/// Convert implementation declarations into checker summaries.
+pub(crate) fn syntax_trait_impl_to_parsed(
+    declaration: &SyntaxDeclarationOutput,
+    imported_type_refs: &HashMap<String, String>,
+) -> Option<ParsedTraitImpl> {
+    let SyntaxDeclarationPayload::TraitImpl {
+        trait_ref,
+        generic_params,
+        for_type,
+        methods,
+        ..
+    } = &declaration.payload
+    else {
+        return None;
+    };
+
+    let trait_ref = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        &trait_ref.text,
+        imported_type_refs,
+        generic_params,
+    );
+    let for_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        &for_type.text,
+        imported_type_refs,
+        generic_params,
+    );
+    let target = parse_trait_instance_from_text(&trait_ref)?;
+    Some(ParsedTraitImpl {
+        target,
+        generic_params: generic_params.clone(),
+        for_type: Some(normalize_trait_type_text(&for_type)),
+        methods: methods
+            .iter()
+            .map(|method| syntax_impl_method_signature(method, imported_type_refs, generic_params))
+            .collect(),
+    })
+}
+
+/// Drops impl method bodies into the signature shape used by conformance checks.
+fn syntax_impl_method_signature(
+    method: &SyntaxImplMethodOutput,
+    imported_type_refs: &HashMap<String, String>,
+    generic_params: &[String],
+) -> ParsedMethodSignature {
+    let binders = generic_params
+        .iter()
+        .chain(&method.generic_params)
+        .cloned()
+        .collect::<Vec<_>>();
+    let generic_params = &binders;
+    ParsedMethodSignature {
+        generic_params: method.generic_params.clone(),
+        generic_bounds: method.generic_bounds.clone(),
+        name: method.name.clone(),
+        has_receiver: method.has_receiver,
+        params: method
+            .params
+            .iter()
+            .map(|param| {
+                normalize_trait_type_text(
+                    &crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                        &param.annotation.text,
+                        imported_type_refs,
+                        generic_params,
+                    ),
+                )
+            })
+            .collect(),
+        mutable_params: method.params.iter().map(|param| param.is_mutable).collect(),
+        return_type: normalize_trait_type_text(
+            &crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &method.return_type.text,
+                imported_type_refs,
+                generic_params,
+            ),
+        ),
+        span: method.span.into(),
+    }
 }

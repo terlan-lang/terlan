@@ -1,0 +1,485 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.PackageTest.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.vm.{Bytes, Execution}.
+import vm.executable.EntryPoint.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+import vm.runtime.Prepared.{Prepared, prepare}.
+import vm.runtime.Runner.
+import vm.runtime.RuntimeValue.{BytesValue}.
+import vm.runtime.StageCost.
+import vm.runtime.TestSetup.{Group, start}.
+
+/**
+ * Each worker starts two isolated machines, one from live compiler code
+ * and one from an admitted image. Only the project entry may read its application file.
+ * Neither entry may read the platform again.
+ */
+worker(direct: Prepared, saved: Prepared, args: List[String], expected_reads: Int): Bytes ->
+    let launch = Launch(args, profile = true);
+    when {
+        false <- Execution.supports_isolation();
+        Ok(first) <- direct.run(launch);
+        Ok(second) <- saved.run(launch);
+        true <- first.steps == second.steps and first.allocated_bytes == second.allocated_bytes;
+        true <- first.profile.file_reads() == expected_reads and first.profile.dropped == 0;
+        true <- second.profile.file_reads() == expected_reads and second.profile.dropped == 0;
+        BytesValue(data) <- first.value;
+        true <- first.value == second.value
+    } else {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); Bytes.from_utf8(""));
+        _ -> Bytes.from_utf8("")
+    };
+    let _row = Console.println("prepared_steps=${first.steps} allocated_bytes=${first.allocated_bytes} reads=${expected_reads} image_bytes=${data.length()}");
+    data.
+
+compare(direct: Prepared, saved: Prepared, input: String, project: Bool): Bool ->
+    let args = if { project -> ["--project", input]; _ -> [input] };
+    let count = if { project -> 1; _ -> 0 };
+    let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Ok({_, _, reference}) <- if {
+            project -> cold.project([input]);
+            _ -> cold.compile("app/Main.terl", input)
+        };
+        Some(expected) <- ImageEncoder.encode(reference, false);
+        Some(actual) <- Execution.isolate(() -> worker(direct, saved, args, count));
+        true <- actual == expected;
+        Some({copy, false}) <- ImageDecoder.decode(actual);
+        [entry] <- copy.entries;
+        Ok(result) <- copy.run_entry(entry, Launch([]))
+    } else {
+        _ -> false
+    };
+    result.passed_test().
+
+/**
+ * The module check and caller check build the same compiler sources.
+ * Revalidate the graph and replace just the entry. The two independent
+ * VM initializers still inspect and charge their own complete captures.
+ */
+replay(host: CompilerSession): Bool ->
+    let inputs = ["src", "../vm/src", "../programs/inputs/prepared/Worker.terl", "../programs/inputs/prepared/Guest.terl"];
+    let launch = Launch([], profile = true);
+    when {
+        Ok({session, _, program}) <- host.project(inputs);
+        true <- not session.program_reused and session.sources().scans == 1 and session.sources().resolved == 1;
+        _stats <- Console.println("fresh_scans=${session.sources().scans} resolved=${session.sources().resolved} host_remaining=${Execution.remaining_fuel()}");
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes)
+    } else {
+        _ -> false
+    };
+    when {
+        Ok(direct) <- prepare(program, launch);
+        Ok(saved) <- prepare(copy, launch);
+        true <- direct.steps == saved.steps and direct.allocated_bytes == saved.allocated_bytes;
+        true <- direct.inspected == saved.inspected and saved.inspected > 0;
+        true <- direct.profile.file_reads() == 4;
+        true <- saved.profile.file_reads() == 4
+    } else {
+        Err(issue) -> (Console.eprintln(issue.issue.message()); false);
+        _ -> false
+    };
+    let _report = Console.println("setup_steps=${direct.steps} inspected=${direct.inspected} allocated_bytes=${direct.allocated_bytes}");
+    let path = "../programs/inputs/prepared/Caller.terl";
+    when { Ok(text) <- File.read_text_bounded(path, defaults().bytes) } else { _ -> false };
+    let head = "import std.core.Memory. import std.core.Result.{Err, Ok, Result}. import std.time.Clock. module app.Main. ";
+    compare(direct, saved, text, false)
+        and compare(direct, saved, path, true)
+        and compare(direct, saved, head + "struct Box {valid: Bool}. pub main(): Bool -> Box(Clock.unix_time_ns() > 0).valid.", false).
+
+/**
+ * The initializer's arguments never become worker arguments.
+ * Run the same captured data after both a false and a true result.
+ */
+payloads(): Bool ->
+    let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "../programs/inputs/prepared/Payloads.terl";
+    let setup = Launch(["setup"]);
+    let caller = Launch(["worker"]);
+    when {
+        Ok({_, _, program}) <- host.project([path]);
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(first) <- prepare(program, setup);
+        Ok(second) <- prepare(copy, setup);
+        true <- first.steps == second.steps and first.inspected >= 21 and first.inspected == second.inspected;
+        Ok(before) <- first.run(caller);
+        Ok(other) <- first.run(setup);
+        Ok(after) <- first.run(caller);
+        Ok(saved) <- second.run(caller)
+    } else {
+        _ -> false
+    };
+    let _row = Console.println("payloads=21 setup_steps=${first.steps} inspected=${first.inspected} steps=${before.steps} allocated_bytes=${before.allocated_bytes}");
+    before.passed_test() and not other.passed_test() and before == after and before == saved.
+
+permissions(): Bool ->
+    let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Some(path) <- Arguments.get(0);
+        Ok("original") <- File.read_text(path);
+        grant <- Set({FilePermission.WRITE, path});
+        Ok({_, _, program}) <- host.project(["../programs/inputs/prepared/Permissions.terl"]);
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(factory) <- prepare(copy, Launch([path], grant));
+        Ok(denied) <- factory.run(Launch([]));
+        true <- denied.passed_test();
+        Ok("original") <- File.read_text(path);
+        Ok(allowed) <- factory.run(Launch(["worker"], grant));
+        true <- allowed.passed_test();
+        Ok("updated") <- File.read_text(path);
+        Ok(again) <- factory.run(Launch([]))
+    } else {
+        _ -> false
+    };
+    again == denied.
+
+/**
+ * This is a per-module transfer check. Each initializer pays for its own
+ * read, parse, indexing and capture validation within a single VM entry.
+ */
+probe(direct: Program, saved: Program, path: String): Bytes ->
+    let launch = Launch([path], profile = true);
+    when {
+        Ok(first) <- prepare(direct, launch);
+        Ok(second) <- prepare(saved, launch);
+        true <- first.steps == second.steps and first.allocated_bytes == second.allocated_bytes;
+        true <- first.inspected > 0 and first.inspected == second.inspected;
+        true <- first.profile.file_reads() == 1 and second.profile.file_reads() == 1;
+        Ok(before) <- first.run(launch);
+        Ok(wrong) <- first.run(Launch([]));
+        Ok(after) <- first.run(launch);
+        Ok(copy) <- second.run(launch);
+        true <- before.passed_test() and not wrong.passed_test() and before == after and before == copy;
+        true <- before.profile.file_reads() == 0
+    } else {
+        Err(trap) -> (Console.eprintln(path + " " + trap.issue.message()); Bytes.from_utf8(""));
+        _ -> (Console.eprintln(path); Bytes.from_utf8(""))
+    };
+    let _row = Console.println("module=${path} setup_steps=${first.steps} inspected=${first.inspected} allocated_bytes=${first.allocated_bytes} register_steps=${before.steps}");
+    Bytes.from_utf8(path).
+
+modules(direct: Program, saved: Program, sources: List[Source], index: Int): Bool ->
+    if {
+        index == sources.length() -> true;
+        _ ->
+            let path = sources[index].path;
+            when {
+                Some(result) <- Execution.isolate(() -> probe(direct, saved, path));
+                true <- result == Bytes.from_utf8(path)
+            } else {
+                _ -> false
+            };
+            modules(direct, saved, sources, index + 1)
+    }.
+
+module_replay(): Bool ->
+    let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let inputs = ["src", "../vm/src", "../programs/inputs/prepared/Worker.terl", "../programs/inputs/prepared/Module.terl"];
+    when {
+        Ok({session, package, direct}) <- host.project(inputs);
+        Some(bytes) <- ImageEncoder.encode(direct, false);
+        Some({saved, false}) <- ImageDecoder.decode(bytes);
+        true <- package.platform_start < package.sources.length()
+    } else {
+        _ -> false
+    };
+    modules(direct, saved, package.sources, package.platform_start) and replay(session).
+
+same_stage(first: Prepared, second: Prepared, expected_reads: Int): Bool ->
+    let count = first.profile.file_reads();
+    let _row = Console.println("library_steps=${first.steps} inspected=${first.inspected} allocated_bytes=${first.allocated_bytes} reads=${count} remaining=${Execution.remaining_fuel()}");
+    first.steps == second.steps and first.allocated_bytes == second.allocated_bytes
+        and first.inspected > 0 and first.inspected == second.inspected
+        and first.profile.dropped == 0 and second.profile.dropped == 0
+        and count == expected_reads and second.profile.file_reads() == count.
+
+/**
+ * Discovery, partial resolution and completion are independent launches.
+ * No worker can observe the seed's private declarations or reuse a caller.
+ */
+staged(): Bool ->
+    let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let inputs = ["src", "../vm/src", "../programs/inputs/prepared/Worker.terl", "../programs/inputs/prepared/Library.terl"];
+    let head = "import std.core.Unit. import std.core.Memory. import std.core.Result.{Err, Ok, Result}. import std.time.Clock. ";
+    let seed = head + "module app.Seed. pub struct Reserved {}. @pure pub main(): Unit -> helper(). helper(): Unit -> Unit.";
+    let launch = Launch([seed], profile = true);
+    let next = Launch([], profile = true);
+    when {
+        Ok({_, _, program}) <- host.project(inputs);
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(text) <- File.read_text_bounded("../programs/inputs/prepared/Caller.terl", defaults().bytes)
+    } else {
+        _ -> false
+    };
+    when {
+        Ok(direct) <- prepare(program, launch);
+        Ok(saved) <- prepare(copy, launch);
+        true <- same_stage(direct, saved, 3);
+        Ok(a) <- direct.advance(next);
+        Ok(b) <- saved.advance(next);
+        true <- same_stage(a, b, 4);
+        Ok(left) <- a.advance(next);
+        Ok(right) <- b.advance(next);
+        true <- same_stage(left, right, 0);
+        Ok(first) <- left.advance(next);
+        Ok(second) <- right.advance(next);
+        true <- same_stage(first, second, 0)
+    } else {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); false);
+        _ -> false
+    };
+    let app = head + "module app.Main. struct Reserved {ok: Bool}. pub main(): Bool -> Reserved(Unit == Unit).ok.";
+    let other = head + "module app.Main. pub main(): Bool -> Clock.monotonic_time_ns() > 0.";
+    compare(first, second, app, false) and compare(first, second, "import std.core.Unit. " + text, false)
+        and compare(first, second, other, false) and compare(first, second, app, false).
+
+/**
+ * The original discovery and linking work must run exactly once.
+ * Only the immutable callback belongs to the next launch.
+ */
+report(stages: List[StageCost], count: Int): Int ->
+    case stages {
+        [] -> count;
+        [stage | more] ->
+            let files = stage.profile.file_reads();
+            let hits = stage.profile.entered.size();
+            let _row = Console.println("dependency_steps=${stage.steps} inspected=${stage.inspected} allocated_bytes=${stage.allocated_bytes} reads=${files} entered=${hits}");
+            if {
+                stage.profile.dropped != 0 or stage.inspected <= 0 -> -1;
+                _ -> report(more, count + files)
+            }
+    }.
+
+group(entry: Prepared, count: Int, expected_reads: Int): Option[Prepared] ->
+    when {
+        Some({next, costs, size}) <- entry.isolate(count);
+        true <- costs.length() == count and report(costs, 0) == expected_reads
+    } else { _ -> None };
+    let _row = Console.println("worker_bytes=${size} host_remaining=${Execution.remaining_fuel()}");
+    Some(next).
+
+remaining(entry: Prepared, count: Int): Option[Prepared] ->
+    if {
+        count == 0 -> Some(entry);
+        _ -> when {
+            Ok(next) <- entry.advance(Launch([], profile = true));
+            cost <- StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
+            true <- report([cost], 0) == 0
+        } else {
+            Err(issue) -> (Console.eprintln(issue.issue.message()); None);
+            _ -> None
+        };
+        remaining(next, count - 1)
+    }.
+
+caller(entry: Prepared, text: String, valid: Bool): Bool ->
+    let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    when {
+        Ok(done) <- entry.run(Launch([text], profile = true));
+        true <- done.profile.file_reads() == 0 and done.profile.dropped == 0;
+        BytesValue(data) <- done.value;
+        expected <- cold.compile("app/Main.terl", text)
+    } else { _ -> false };
+    let _row = Console.println("worker_steps=${done.steps} allocated_bytes=${done.allocated_bytes} reads=0 response_bytes=${data.length()}");
+    when {
+        Ok({_, _, reference}) <- expected
+    } else {
+        Err(problem) -> not valid and data == Bytes.from_utf8(Diagnostics.render(problem.issue, problem.path, problem.text))
+    };
+    when {
+        true <- valid and ImageEncoder.encode(reference, false) == Some(data);
+        Some({program, false}) <- ImageDecoder.decode(data);
+        [main] <- program.entries;
+        Ok(result) <- program.run_entry(main, Launch([]))
+    } else {
+        _ -> false
+    };
+    result.passed_test().
+
+isolated(entry: Prepared, text: String, valid: Bool): Bool ->
+    let passed = Bytes.from_utf8("passed");
+    Execution.isolate(() -> if {
+        caller(entry, text, valid) -> passed;
+        _ -> Bytes.from_utf8("")
+    }) == Some(passed).
+
+preparation_program(inputs: List[String], image: Option[String], mode: Mode): Option[Program] ->
+    if {
+        image == None ->
+            let host = CompilerSession(SourceSession("../../std", defaults()), mode);
+            when {
+                Ok({_, _, live}) <- host.project(inputs)
+            } else { _ -> None };
+            Some(live);
+        _ -> when {
+            Some(path) <- image;
+            Ok(data) <- File.read_bytes_bounded(path, 67108864);
+            Some({program, testing}) <- ImageDecoder.decode(data);
+            true <- testing == (mode == Mode.TEST)
+        } else { _ -> None };
+        Some(program)
+    }.
+
+/**
+ * Replay actual test entries. Resolve the initializer from the checked
+ * call site, then bind the same immutable preparation separately for
+ * every assertion. Repetition must preserve both argument isolation
+ * and the worker's coverage of the original entry.
+ */
+find_test(entries: List[EntryPoint], name: String): Option[EntryPoint] ->
+    case entries {
+        [] -> None;
+        [entry | more] where entry.name == name and entry.fixture -> Some(entry);
+        [_ | more] -> find_test(more, name)
+    }.
+
+package_cases(entries: List[EntryPoint], ready: Prepared, names: List[String]): Bool ->
+    case names {
+        [] -> true;
+        [name | more] -> when {
+            Some(entry) <- find_test(entries, name);
+            Some(worker) <- ready.assertion(entry)
+        } else { _ -> false };
+        let launch = Launch([name], profile = true, coverage = true);
+        let done = Runner.run_test(worker, name, launch);
+        let hits = done.entered.size();
+        let _row = Console.println("package_test=${name} steps=${done.completed_steps} allocated_bytes=${done.allocated_bytes} reads=${done.sampled_reads} entered=${hits}");
+        done.executed == 1 and done.failed == 0 and done.unmetered == 0 and done.sampled_reads == 0
+            and done.dropped_samples == 0 and done.entered.contains(entry.address)
+            and package_cases(entries, ready, more)
+    }.
+
+covered(stages: List[StageCost]): Bool ->
+    case stages {
+        [] -> true;
+        [stage | more] -> not stage.profile.entered.is_empty() and covered(more)
+    }.
+
+charges(groups: List[Group], expected: Int, files: Int): Bool ->
+    case groups {
+        [] -> files == 0;
+        [group | more] ->
+            let count = report(group.stages, 0);
+            let _row = Console.println("first_stage=${group.first} stages=${group.stages.length()} worker_bytes=${group.worker_bytes} host_remaining=${group.host_remaining}");
+            group.first == expected and not group.stages.is_empty() and covered(group.stages) and count >= 0 and files >= count
+                and charges(more, expected + group.stages.length(), files - count)
+    }.
+
+prepare_cases(program: Program, files: Int, names: List[String]): Bool ->
+    when {
+        [first | _] <- names;
+        Some(entry) <- find_test(program.entries, first);
+        Some(body) <- program.functions.get(entry.address);
+        Some({_, address}) <- entry.initializer(body)
+    } else { _ -> false };
+    let initial = Prepared(program.functions, address);
+    let setup = start(initial, Launch([], profile = true, coverage = true), 2300000, 266000);
+    let valid = charges(setup.groups, 1, files);
+    case setup.result {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); false);
+        Ok(ready) -> valid and package_cases(program.entries, ready, names)
+    }.
+
+replay_twice(program: Program, files: Int, name: String): Bool ->
+    prepare_cases(program, files, [name, name]).
+
+package_tests(): Bool ->
+    let files = ["src", "../vm/src", "tests/frontend/fixtures", "tests/frontend/linking/PackageTest.terl"];
+    when { Some(program) <- preparation_program(files, Arguments.get(2), Mode.TEST) } else { _ -> false };
+    case Arguments.get(1) {
+        Some("project") -> replay_twice(program, 22, "load_real_std_closure_with_deduplication");
+        Some("scalar") ->
+            let first = "lists_keep_elements_distinct_from_the_remaining_list";
+            prepare_cases(program, 15, [first, "primitive_owners_survive_inference_and_explicit_imports",
+                "collection_literals_and_partial_tuple_results_retain_their_types",
+                "list_heads_keep_expected_types_separate_from_inferred_types", first]);
+        Some("text") -> replay_twice(program, 15, "literal_only_source_tracks_its_provider");
+        Some("map") -> replay_twice(program, 16, "map_iterator_keeps_the_entry_and_continuation_types");
+        _ -> false
+    }.
+
+scalar(): Bool ->
+    when {
+        Some(program) <- preparation_program(["src", "../vm/src", "../programs/inputs/prepared/Scalar.terl"], Arguments.get(1), Mode.RUN);
+        [entry] <- program.entries;
+        None <- entry.result;
+        Some(first) <- group(Prepared(program.functions, entry.address), 5, 3);
+        Some(second) <- group(first, 5, 12);
+        Some(linking) <- group(second, 6, 0);
+        Some(worker) <- remaining(linking, 11);
+        Ok(example) <- File.read_text_bounded("../programs/tests/numeric/Arithmetic.terl", 4096)
+    } else { _ -> false };
+    let a = "module app.Main. pub main(): Bool -> 3.min(5) == 3.";
+    let b = "module app.Main. pub main(): Bool -> 7.max(9) == 9.";
+    let bad = "module app.Main. pub main(): Bool -> 3.min(false) == 3.";
+    isolated(worker, a, true) and isolated(worker, b, true) and isolated(worker, bad, false)
+        and isolated(worker, example, true) and isolated(worker, a, true).
+
+/**
+ * Change a dependency between lexing and parsing. The suspended walk
+ * must finish with its captured text and a new walk must see the edit.
+ */
+replace_input(): Bool ->
+    let original = "module std.Marker. pub original(): Bool -> true.";
+    let changed = "module std.Marker. pub updated(): Bool -> true.";
+    let source = "import std.Marker.{original}. module app.Main. pub main(): Bool -> original().";
+    let path = "app/Main.terl";
+    when {
+        Some(dir) <- Arguments.get(1);
+        file <- dir + "/Marker.terl";
+        Ok(_) <- File.write_text(file, original);
+        session <- SourceSession(dir, defaults());
+        Ok(start) <- session.start_library(path, source);
+        Ok(lexed) <- start.scan_next();
+        Ok(_) <- File.write_text(file, changed);
+        Ok(saved) <- lexed.start_link();
+        Ok(library) <- saved.finish();
+        Ok({compiled, package, program}) <- CompilerSession(library, Mode.RUN).compile(path, source);
+        true <- compiled.sources().files_read == 0 and package.sources[1].doc.text == original;
+        [entry] <- program.entries;
+        Ok(done) <- program.run_entry(entry, Launch([]));
+        Err(cold) <- session.link(path, source);
+        Err(updated) <- start.start_link()
+    } else {
+        _ -> false
+    };
+    done.passed_test() and cold.path == path and updated == cold.
+
+/**
+ * Retain the cold application path alongside detached library tests.
+ * No assertion receives the previous caller's linked package.
+ */
+cold_packages(): Bool ->
+    let empty = SourceSession("../../std", defaults());
+    PackageTest.lists_keep_elements_distinct_from_the_remaining_list_with(empty)
+        and PackageTest.primitive_owners_survive_inference_and_explicit_imports_with(empty)
+        and PackageTest.collection_literals_and_partial_tuple_results_retain_their_types_with(empty)
+        and PackageTest.list_heads_keep_expected_types_separate_from_inferred_types_with(empty).
+
+assert(case Arguments.get(0) {
+    Some("--snapshot") -> replace_input();
+    Some("--scalar") -> scalar();
+    Some("--cold-packages") -> cold_packages();
+    Some("--packages") -> package_tests();
+    Some("--library") -> staged();
+    _ -> permissions() and payloads() and module_replay()
+});
+Unit.

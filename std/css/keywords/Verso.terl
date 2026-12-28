@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Verso.
 
-pub type Verso.
+pub const Verso = "verso".

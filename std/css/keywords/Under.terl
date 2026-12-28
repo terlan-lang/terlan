@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Under.
 
-pub type Under.
+pub const Under = "under".

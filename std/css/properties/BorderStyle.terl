@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
 
 /**
@@ -75,8 +75,8 @@ pub type Component =
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          List[Atom["none"] | Atom["hidden"] | Atom["dotted"] | Atom["dashed"] | Atom["solid"] | Atom["double"] | Atom["groove"] | Atom["ridge"] | Atom["inset"] | Atom["outset"]]
+          CssParts,
+          List[None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset]
       }.
 
 pub struct Property {
@@ -87,22 +87,22 @@ pub struct Property {
  * Applies to all four sides.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * First sets top/bottom; second sets left/right.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).
 
 /**
  * First sets top; second sets left/right; third sets bottom.
  */
 pub (first: Component) triple(second: Component, third: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third]}).
+    Checked({CssParts, [first, second, third]}).
 
 /**
  * Sets top, right, bottom, and left in that order.
  */
 pub (first: Component) quad(second: Component, third: Component, fourth: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third, fourth]}).
+    Checked({CssParts, [first, second, third, fourth]}).

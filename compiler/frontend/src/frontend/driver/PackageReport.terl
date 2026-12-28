@@ -1,0 +1,133 @@
+import frontend.analysis.Suite.{Entry}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Document.{Document}.
+import frontend.typing.Calls.{Table}.
+import frontend.typing.Resolution.{Resolution}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.io.Console.
+import vm.runtime.Timing.{nanoseconds}.
+
+/**
+ * Only application entries are runnable. Include the transitive library
+ * closure in work totals and keep measurements separate from launch time.
+ */
+module frontend.driver.PackageReport.
+
+report_line(stream: Bool, text: String): Unit ->
+    if { stream -> Console.eprintln(text); _ -> Console.println(text) }.
+
+pub report_entries(stream: Bool, entries: List[Entry], text: String): Unit ->
+    case entries {
+        [] -> Unit;
+        [entry | more] ->
+            let name = text.utf8_slice(entry.name.start, entry.name.stop - entry.name.start);
+            let kind = if { entry.marker == Annotation.TEST -> "test"; _ -> "benchmark" };
+            let _print = report_line(stream, "${kind} ${name}");
+            report_entries(stream, more, text)
+    }.
+
+count(package: Package, kind: Resolution, id: Int, n: Int): Int ->
+    if {
+        id >= package.calls.length() -> n;
+        _ -> count(package, kind, id + 1, n + package.calls[id].count(kind))
+    }.
+
+/**
+ * Report pending sites in arena order, without depending on hash-map order.
+ * Byte offsets refer to the source snapshot used during linking.
+ */
+pending_sites(stream: Bool, doc: Document, table: Table, path: String, id: Int): Unit ->
+    if {
+        id >= doc.tree.nodes.length() -> Unit;
+        _ ->
+            let _expected = case table.expected.get(id) {
+                Some(item) ->
+                    let node = doc.tree.nodes[id];
+                    report_line(stream, "expected ${path} ${node.start} ${node.stop} type_module=${item.module_id} type_node=${item.node}");
+                None -> Unit
+            };
+            let _listed = case table.sites.get(id) {
+                Some(site) where site.decision.kind != Resolution.DIRECT and site.decision.kind != Resolution.RECORD ->
+                    let node = doc.tree.nodes[site.callee];
+                    let name = doc.text.utf8_slice(node.start, node.stop - node.start);
+                    let reason = case site.decision.kind {
+                        Resolution.LEXICAL -> "lexical";
+                        Resolution.RECEIVER -> "receiver";
+                        Resolution.CONSTRUCTOR -> "constructor";
+                        Resolution.PRIVATE_CONSTRUCTOR -> "private_constructor";
+                        Resolution.COMPUTED -> "computed";
+                        Resolution.CANDIDATES -> "candidates";
+                        Resolution.UNBOUND -> "unbound";
+                        Resolution.TRAIT -> "trait";
+                        Resolution.RECORD -> "record";
+                        Resolution.DIRECT -> "direct"
+                    };
+                    report_line(stream, "pending ${reason} ${path} ${node.start} ${name}");
+                _ -> Unit
+            };
+            pending_sites(stream, doc, table, path, id + 1)
+    }.
+
+report_pending(stream: Bool, package: Package, id: Int): Unit ->
+    if {
+        id >= package.sources.length() -> Unit;
+        _ ->
+            let source = package.sources[id];
+            let table = package.calls[id];
+            let _sites = if {
+                table.expected.is_empty() and table.sites.size() == table.count(Resolution.DIRECT) + table.count(Resolution.RECORD) -> Unit;
+                _ -> pending_sites(stream, source.doc, table, source.path, 0)
+            };
+            report_pending(stream, package, id + 1)
+    }.
+
+obligations(package: Package, id: Int, callbacks: Int, expected: Int): {Int, Int} ->
+    if {
+        id >= package.calls.length() -> {callbacks, expected};
+        _ -> obligations(package, id + 1, callbacks + package.calls[id].indirect_calls,
+            expected + package.calls[id].expected.size())
+    }.
+
+report_sites(stream: Bool, package: Package, methods: Int, constructed: Int, typed: Int): Unit ->
+    let contracts = count(package, Resolution.TRAIT, 0, 0);
+    let {callbacks, expected} = obligations(package, 0, 0, 0);
+    let lexical = count(package, Resolution.LEXICAL, 0, 0);
+    let receiver = count(package, Resolution.RECEIVER, 0, 0);
+    let constructors = count(package, Resolution.CONSTRUCTOR, 0, 0);
+    let records = count(package, Resolution.RECORD, 0, 0);
+    let computed = count(package, Resolution.COMPUTED, 0, 0);
+    let candidates = count(package, Resolution.CANDIDATES, 0, 0);
+    let unbound = count(package, Resolution.UNBOUND, 0, 0);
+    report_line(stream, "direct_methods=${methods} direct_constructors=${constructed} typed_nodes=${typed} trait=${contracts} typed_indirect=${callbacks} pending_types=${expected} lexical=${lexical} receiver=${receiver} constructors=${constructors} layout_constructors=${records} computed=${computed} candidates=${candidates} unbound=${unbound}").
+
+report(stream: Bool, package: Package, listing: Bool, id: Int, dependencies: Int, platform: Int, entries: Int, calls: Int, methods: Int, constructed: Int, typed: Int, bytes: Int, tokens: Int, lex_ns: Int, index_ns: Int, parse_ns: Int, elapsed: Int): Unit ->
+    if {
+        id >= package.sources.length() ->
+            let _detail = report_sites(stream, package, methods, constructed, typed);
+            let resolved = count(package, Resolution.DIRECT, 0, 0);
+            let frontend_ns = lex_ns + index_ns + parse_ns;
+            let other = elapsed - frontend_ns;
+            report_line(stream, "modules=${id} dependencies=${dependencies} platform_imports=${platform} entries=${entries} calls=${calls} direct=${resolved} bytes=${bytes} tokens=${tokens} frontend_ns=${nanoseconds(frontend_ns)} load_and_link_ns=${nanoseconds(other)} lex_ns=${nanoseconds(lex_ns)} index_ns=${nanoseconds(index_ns)} parse_ns=${nanoseconds(parse_ns)}");
+        _ ->
+            let source = package.sources[id];
+            let doc = source.doc;
+            let deps = package.outgoing[id];
+            let local = id >= package.entry_start and id < package.platform_start;
+            let count = if { local -> source.analysis.entries.length(); _ -> 0 };
+            let _listed = if { local and listing -> report_entries(stream, source.analysis.entries, doc.text); _ -> Unit };
+            let _profile = if {
+                stream -> report_line(true, "phase=source path=${source.path} bytes=${doc.text.byte_size()} tokens=${doc.scan.count} nodes=${doc.tree.parsed_nodes} lex_ns=${nanoseconds(doc.lex_ns)} index_ns=${nanoseconds(doc.index_ns)} parse_ns=${nanoseconds(doc.parse_ns)}");
+                _ -> Unit
+            };
+            report(stream, package, listing, id + 1, dependencies + deps.unique.length(), platform + deps.platform.length(),
+                entries + count, calls + package.calls[id].sites.size(),
+                methods + package.calls[id].methods, constructed + package.calls[id].constructors,
+                typed + package.calls[id].values.size(), bytes + doc.text.byte_size(), tokens + doc.scan.count,
+                lex_ns + doc.lex_ns, index_ns + doc.index_ns, parse_ns + doc.parse_ns, elapsed)
+    }.
+
+pub describe(package: Package, listing: Bool, pending: Bool, profile: Bool, elapsed: Int): Unit ->
+    let _sites = if { pending -> report_pending(profile, package, 0); _ -> Unit };
+    report(profile, package, listing, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, elapsed).

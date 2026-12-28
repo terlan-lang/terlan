@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Filled.
 
-pub type Filled.
+pub const Filled = "filled".

@@ -1,0 +1,80 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.Value.
+import vm.backend.linux.{ChildProcess, Process, TestCoverage}.
+import vm.executable.CoveragePlan.
+import vm.executable.EntryPoint.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+/**
+ * Fork one case at a time from the pristine entry frame. Every child
+ * inherits the same empty arena, arguments and work counters. The parent
+ * never executes application code and waits for that exact child.
+ */
+module vm.backend.linux.TestProcess.
+
+report(out: Assembler, message: String): Option[Assembler] ->
+    case Value.literal(out, Some(StringValue(message))) {
+        Some({next, value}) -> Some(Process.line(value.load(next), false));
+        None -> None
+    }.
+
+/**
+ * The two private stack words contain wait status and the failure count.
+ * Remove both before entering a case. Any signal, trap or false result
+ * fails that case. Restart an interrupted wait without launching it again.
+ */
+run(out: Assembler, entry: EntryPoint): Option[Assembler] ->
+    let parent = {-111, out.position};
+    let wait = {-112, out.position};
+    let failed = {-113, out.position};
+    let done = {-114, out.position};
+    let child = ChildProcess.split(out, parent);
+    let result = child.emit([0x48, 0x83, 0xc4, 16]).branch([0xe8], entry.address);
+    let truth = result.emit([0x48, 0x83, 0xf8, 1]).branch([0x0f, 0x85], {-2, 80});
+    let exited = Process.terminate(truth, 0);
+    let checked = ChildProcess.wait_for(exited.label(parent), wait);
+    let passed = checked.emit([0x83, 0x3c, 0x24, 0]).branch([0x0f, 0x85], failed);
+    let {origin, _} = entry.address;
+    let name = "${origin} ${entry.name}";
+    when {
+        Some(ok) <- report(passed, name + " = ok");
+        count <- ok.branch([0xe9], done).label(failed).emit([0x48, 0xff, 0x44, 0x24, 8]);
+        Some(bad) <- report(count, name + " = failed")
+    } else {
+        _ -> None
+    };
+    Some(bad.label(done)).
+
+cases(program: Program, entries: List[EntryPoint], out: Assembler): Option[Assembler] ->
+    case entries {
+        [] -> Some(out);
+        [entry | more] -> when {
+            None <- entry.result;
+            Some(body) <- program.functions.get(entry.address);
+            None <- body.owner;
+            None <- body.writeback;
+            [] <- body.parameters;
+            Some(item) <- body.code.get(body.result);
+            Provider.BOOL <- item.provider;
+            Some(next) <- run(out, entry)
+        } else {
+            _ -> None
+        };
+        cases(program, more, next)
+    }.
+
+pub start(program: Program, space: Int, plan: CoveragePlan): Option[Assembler] ->
+    when {
+        false <- program.entries.is_empty();
+        ready <- TestCoverage.prepare(Process.prepare(space, true), plan.declarations.length());
+        Some(done) <- cases(program, program.entries, ready.emit([0x6a, 0, 0x6a, 0]));
+        Some(checked) <- TestCoverage.report(done, plan)
+    } else {
+        _ -> None
+    };
+    let result = checked.emit([0x48, 0x83, 0x7c, 0x24, 8, 0]).branch([0x0f, 0x85], {-2, 80});
+    Some(Process.finish(Process.terminate(result, 0))).

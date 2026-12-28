@@ -1,0 +1,183 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.PatternBindings.
+import frontend.typing.Primitives.
+import frontend.typing.TupleConstructors.
+import frontend.typing.Unification.{tagged_parts, tuple_parts, variant}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, element, owner, projection, substitute, tuple_value}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Pattern variables refer to the matched type in its original document.
+ * Only select a variant that belongs to the subject union. A matching
+ * payload shape alone cannot identify a union alternative.
+ */
+module frontend.typing.PatternTypes.
+
+members(context: Context, patterns: List[Int], origin: Int, ids: List[Int], bindings: Map[Int, ValueType], values: PatternBindings): PatternBindings ->
+    case {patterns, ids} {
+        {[pattern | more], [id | rest]} ->
+            let actual = substitute(context, origin, id, bindings);
+            let next = assign(context, pattern, actual, values);
+            members(context, more, origin, rest, bindings, next);
+        _ -> values
+    }.
+
+payload(context: Context, id: Int, item: ValueType, values: PatternBindings): PatternBindings ->
+    let doc = context.sources[context.current].doc;
+    when { [group] <- doc.children(id) } else { _ -> values };
+    let patterns = doc.children(group);
+    let label = owner(context, context.current, doc.tree.nodes[id].anchor);
+    when {
+        Some(target) <- label;
+        Some(actual) <- variant(context, item, target)
+    } else {
+        _ -> when {
+            Some(arm) <- TupleConstructors.resolve(context, id, item, label);
+            [_ | payloads] <- arm.components
+        } else {
+            _ -> values
+        };
+        let types = values.values;
+        let _arm = types.put(id, arm);
+        components(context, patterns, payloads, PatternBindings(types, values.projections))
+    };
+    when {
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+    } else {
+        _ -> values
+    };
+    if {
+        not data.tagged or doc.tree.nodes[group].anchor.tag != Tag.LP or patterns.length() != data.members.length() -> values;
+        _ -> members(context, patterns, target.module_id, data.members,
+            arguments(context, actual, target, data.variables), values)
+    }.
+
+/**
+ * Aliases preserve the linked Map owner. Only the platform's own opaque
+ * declaration provides keyed lookup, regardless of spelling at the use site.
+ */
+pub map_types(context: Context, item: ValueType): Option[{ValueType, ValueType}] ->
+    when {
+        Some(target) <- item.owner;
+        true <- context.scopes[target.module_id].platform;
+        source <- context.sources[target.module_id];
+        node <- source.doc.tree.nodes[target.declaration];
+        true <- node.kind == Kind.ALIAS and node.start < node.anchor.start;
+        Some(data) <- source.data.get(target.declaration);
+        [key, value] <- data.variables;
+        Some({"collections", "Map"}) <- Primitives.platform_type(source, target.symbol);
+        bindings <- arguments(context, item, target, data.variables);
+        Some(k) <- bindings.get(binder(source.doc, key));
+        Some(v) <- bindings.get(binder(source.doc, value))
+    } else { _ -> None };
+    Some({k, v}).
+
+keyed(context: Context, ids: List[Int], part: ValueType, values: PatternBindings): PatternBindings ->
+    case ids {
+        [] -> values;
+        [field | more] ->
+            let node = context.sources[context.current].doc.tree.nodes[field];
+            let child = if { node.kind == Kind.PATTERN_FIELD -> field - 1; _ -> field };
+            keyed(context, more, part, assign(context, child, part, values))
+    }.
+
+/**
+ * A bare label also binds its value. An explicit label delegates binding
+ * to its nested pattern. Both forms share the same visibility and slot check.
+ */
+named(context: Context, ids: List[Int], item: ValueType, values: PatternBindings): PatternBindings ->
+    case ids {
+        [] -> values;
+        [id | more] ->
+            let field = context.sources[context.current].doc.tree.nodes[id];
+            if {
+                field.kind != Kind.PATTERN_FIELD and field.kind != Kind.BINDING -> values;
+                _ -> case projection(context, item, field.anchor, field.start < field.anchor.start) {
+                    None -> named(context, more, item, values);
+                    Some({position, part}) ->
+                        let slots = values.projections;
+                        let types = values.values;
+                        let _slot = slots.put(id, position);
+                        let _field = types.put(id, part);
+                        let next = PatternBindings(types, slots);
+                        let bound = if { field.kind == Kind.BINDING -> next; _ -> assign(context, id - 1, part, next) };
+                        named(context, more, item, bound)
+                }
+            }
+    }.
+
+components(context: Context, ids: List[Int], items: List[Option[ValueType]], values: PatternBindings): PatternBindings ->
+    case {ids, items} {
+        {[id | more], [Some(item) | rest]} -> components(context, more, rest, assign(context, id, item, values));
+        {[_ | more], [None | rest]} -> components(context, more, rest, values);
+        _ -> values
+    }.
+
+list_items(context: Context, ids: List[Int], tail: Bool, item: ValueType, part: ValueType, values: PatternBindings): PatternBindings ->
+    case ids {
+        [] -> values;
+        [id] where tail -> assign(context, id, item, values);
+        [id | more] -> list_items(context, more, tail, item, part, assign(context, id, part, values))
+    }.
+
+/**
+ * Store one resolved owner and one slot per selected field. A type name
+ * in the pattern constrains the subject. It never supplies its type.
+ */
+record(context: Context, id: Int, ids: List[Int], item: ValueType, values: PatternBindings): PatternBindings ->
+    let types = values.values;
+    let _type = types.put(id, item);
+    let bound = PatternBindings(types, values.projections);
+    case map_types(context, item) {
+        Some({_, part}) -> keyed(context, ids, part, bound);
+        None -> named(context, ids, item, bound)
+    }.
+
+pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings): PatternBindings ->
+    let node = context.sources[context.current].doc.tree.nodes[id];
+    if {
+        node.kind == Kind.BINDING ->
+            let types = values.values;
+            let _type = types.put(id, item);
+            PatternBindings(types, values.projections);
+        node.kind == Kind.CONS_PATTERN or (node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LB) ->
+            case element(context, item) {
+                Some(part) -> list_items(context, context.sources[context.current].doc.children(id),
+                    node.kind == Kind.CONS_PATTERN, item, part, values);
+                None -> values
+            };
+        node.kind == Kind.RECORD_PATTERN -> when {
+            Some(target) <- owner(context, context.current, node.anchor);
+            Kind.STRUCTURE <- context.sources[target.module_id].doc.tree.nodes[target.declaration].kind;
+            Some(member) <- variant(context, item, target)
+        } else {
+            _ -> values
+        };
+        record(context, id, context.sources[context.current].doc.children(id), member, values);
+        node.kind == Kind.VARIANT -> payload(context, id, item, values);
+        node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC ->
+            let doc = context.sources[context.current].doc;
+            let ids = doc.children(id);
+            let parts = tuple_parts(context, item);
+            // Braces alone cannot distinguish field shorthand from a positional tuple.
+            if {
+                not parts.is_empty() and ids.length() == parts.length() -> components(context, ids, parts, values);
+                parts.is_empty() and not ids.is_empty() and doc.tree.nodes[ids[0]].kind == Kind.VARIANT -> when {
+                    Some(tag) <- owner(context, context.current, doc.tree.nodes[ids[0]].anchor);
+                    fields <- tagged_parts(context, item, tag);
+                    true <- fields.length() == ids.length()
+                } else {
+                    _ -> values
+                };
+                let types = values.values;
+                let _arm = types.put(id, tuple_value(context.current, id, fields));
+                components(context, ids, fields, PatternBindings(types, values.projections));
+                parts.is_empty() and (item.owner != None or not item.labels.is_empty()) ->
+                    record(context, id, ids, item, values);
+                _ -> values
+            };
+        _ -> values
+    }.

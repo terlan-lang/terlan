@@ -1,11 +1,13 @@
 import std.core.Unit.
-import std.http.Error.HttpError.
-import std.http.Router.{LifecycleDecision, LifecycleEvent, MiddlewareResult, RouteInfo, run_request_pipeline, run_response_pipeline}.
-import std.http.Sse.{Handler as SseHandler}.
-import std.http.WebSocket.{Handler as WebSocketHandler}.
+import std.http.Error.{HttpError}.
+import std.http.Router.{Continue, LifecycleAllow, LifecycleDecision, LifecycleEvent, MiddlewareResult, Reject, Respond, RouteInfo, WorkerStart, run_request_pipeline, run_response_pipeline}.
+import std.http.Sse.{Endpoint as SseChannel, Handler as SseHandler}.
+import std.http.WebSocket.{Endpoint as WebSocketChannel, Handler as WebSocketHandler}.
 import std.http.{Request, Response, Router, Sse, WebSocket}.
 
 module std.http.RouterTest.
+
+const RequestValue = "request".
 
 pub home(_request: Request): Response ->
     Response.text("home").
@@ -16,16 +18,16 @@ pub not_found(_request: Request): Response ->
 pub render_error(_error: HttpError): Response ->
     Response.text("error").
 
-pub require_user(_request: Request): MiddlewareResult -> Atom["continue"].
+pub require_user(_request: Request): MiddlewareResult -> Continue.
 
 pub add_response_context(_request: Request, response: Response): Response ->
     response.
 
 pub stop_request(_request: Request): MiddlewareResult ->
-    {Atom["respond"], Response.text("stopped")}.
+    Respond(Response.text("stopped")).
 
 pub should_not_run(_request: Request): MiddlewareResult ->
-    {Atom["respond"], Response.text("late")}.
+    Respond(Response.text("late")).
 
 pub inner_response(_request: Request, response: Response): Response ->
     if {
@@ -39,10 +41,10 @@ pub outer_response(_request: Request, response: Response): Response ->
         _ -> Response.text("wrong")
     }.
 
-@compiler.native {std.test.fixture.http_request}
-request_fixture(cookie_header: String): Request.
+request_fixture(cookie_header: String): Request ->
+    Request(headers = [{"cookie", cookie_header}]).
 
-pub lifecycle_policy(_event: LifecycleEvent): LifecycleDecision -> Atom["lifecycle_allow"].
+pub lifecycle_policy(_event: LifecycleEvent): LifecycleDecision -> LifecycleAllow.
 
 pub users(router: Router): Router ->
     router.use(require_user).get("/:id", home).
@@ -51,7 +53,7 @@ pub sample_router(): Router ->
     let router = Router().get("/", home);
     let router_2 = router.map_response(add_response_context);
     let router_3 = router_2.options("/", home);
-    let router_4 = router_3.overload(Atom["reject"], 64);
+    let router_4 = router_3.overload(Reject, 64);
     let router_5 = router_4.lifecycle(lifecycle_policy);
     let router_6 = router_5.sse("/events", Sse.endpoint_with_keep_alive(16, 4_096, 15_000));
     let router_7 = router_6.websocket("/socket", WebSocket.endpoint(16, 4_096));
@@ -79,9 +81,9 @@ pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->
     let request = request_fixture("");
     let continued = run_request_pipeline([require_user, require_user], request);
     let stopped = run_request_pipeline([require_user, stop_request, should_not_run], request);
-    continued == Atom["continue"]
+    continued == Continue
         and (case stopped {
-            {Atom["respond"], response} -> response == Response.text("stopped");
+            Respond(response) -> response == Response.text("stopped");
             _ -> false
         }).
 
@@ -98,12 +100,12 @@ pub type Feed.
 pub type Socket.
 
 pub impl SseHandler for Feed {
-    (_feed: Feed) endpoint(_request: Request): Sse.Endpoint ->
+    (_feed: Feed) endpoint(_request: Request): SseChannel ->
         Sse.endpoint().
 }.
 
 pub impl WebSocketHandler for Socket {
-    (_socket: Socket) endpoint(_request: Request): WebSocket.Endpoint ->
+    (_socket: Socket) endpoint(_request: Request): WebSocketChannel ->
         WebSocket.endpoint().
 }.
 
@@ -140,8 +142,8 @@ pub router_handlers_accept_the_registered_request_and_event_types(): Bool ->
     let response = run_response_pipeline([add_response_context], request, home(request));
     response == Response.text("home")
         and not_found(request) == Response.text("not found", status = 404)
-        and render_error(HttpError(Atom["request"], "invalid", 400)) == Response.text("error")
-        and lifecycle_policy({Atom["worker_start"], 7}) == Atom["lifecycle_allow"].
+        and render_error(HttpError(RequestValue, "invalid", 400)) == Response.text("error")
+        and lifecycle_policy({WorkerStart, 7}) == LifecycleAllow.
 
 @test
 pub channel_factories_select_the_declared_handler(): Bool ->
@@ -151,6 +153,6 @@ pub channel_factories_select_the_declared_handler(): Bool ->
 @test
 pub late_middleware_handles_requests_that_reach_it(): Bool ->
     case run_request_pipeline([require_user, should_not_run], request_fixture("")) {
-        {Atom["respond"], response} -> response == Response.text("late");
+        Respond(response) -> response == Response.text("late");
         _ -> false
     }.

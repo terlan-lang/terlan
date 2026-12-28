@@ -130,15 +130,6 @@ fn aot_release_default_feature_check_records_an_owned_cargo_launch() {
 }
 
 #[test]
-fn proof_release_uses_direct_execution_without_evidence_composers() {
-    let source = crate::support::read_make_sources();
-    assert!(source.contains("release-proof-evidence-check: proof-repro-check"));
-    assert!(source.contains("lean-proof-lanes-check: proof-repro-check"));
-    assert!(!source.contains("TERLAN_OWNED_PROOF_"));
-    assert!(!source.contains("terlan-proof-release-bootstrap"));
-}
-
-#[test]
 fn every_typed_aot_release_producer_declares_the_compiler_owner() {
     let source = crate::support::read_make_sources();
     let producers = [
@@ -169,15 +160,10 @@ fn every_typed_aot_release_producer_declares_the_compiler_owner() {
 
 /// Execute the production dependency edges with fixture-owned leaf commands.
 #[test]
-fn hosted_proof_failure_blocks_parallel_distribution() {
+fn hosted_source_failure_blocks_parallel_distribution() {
     let source = crate::support::read_make_sources();
     let stages = [
         "publish-evidence-source-prerequisites",
-        "lean-proof-track-runtime-check",
-        "proof-repro-check",
-        "lean-proof-track-pr-gate",
-        "lean-proof-track-regression-check",
-        "lean-proof-lanes-check",
         "publish-evidence-staged-inputs",
     ];
     let mut graph = format!(".PHONY: {}\n", stages.join(" "));
@@ -197,10 +183,7 @@ fn hosted_proof_failure_blocks_parallel_distribution() {
     }
     for stage in stages {
         let prerequisite = match stage {
-            "proof-repro-check" => Some("lean-proof-track-runtime-check"),
-            "lean-proof-track-regression-check" => Some("lean-proof-track-pr-gate"),
-            "lean-proof-lanes-check" => Some("proof-repro-check"),
-            "publish-evidence-staged-inputs" => Some("lean-proof-lanes-check"),
+            "publish-evidence-staged-inputs" => Some("publish-evidence-source-prerequisites"),
             _ => None,
         };
         graph.push_str(&format!("{stage}:\n"));
@@ -211,20 +194,19 @@ fn hosted_proof_failure_blocks_parallel_distribution() {
             "\ttest \"$(FAULT)\" != \"{stage}\"\n\tprintf 'pass\\n' > passed-{stage}\n"
         ));
     }
-    for fault in ["", "proof-repro-check"] {
+    for fault in ["", "publish-evidence-source-prerequisites"] {
         let fixture = fixture();
-        fs::write(fixture.0.join("Proof.mk"), &graph).unwrap();
+        fs::write(fixture.0.join("Staging.mk"), &graph).unwrap();
         let mut command = Command::new("make");
         command
             .current_dir(&fixture.0)
             .args([
                 "--no-print-directory",
                 "-f",
-                "Proof.mk",
+                "Staging.mk",
                 "-j8",
                 "-k",
                 "publish-evidence-staged-inputs",
-                "lean-proof-lanes-check",
             ])
             .arg(format!("FAULT={fault}"))
             .env_remove("MAKEFLAGS")
@@ -240,7 +222,7 @@ fn hosted_proof_failure_blocks_parallel_distribution() {
                 .join("passed-publish-evidence-staged-inputs")
                 .is_file(),
             fault.is_empty(),
-            "distribution must wait for all proof consumers"
+            "distribution must wait for source admission"
         );
     }
 }
@@ -265,10 +247,6 @@ fn owner_graph_closeout_has_one_entry_point_for_every_rehearsal() {
         "release-preparation-multicore-check",
         "release-preparation-readiness-check",
         "release-preparation-staged-distribution-check",
-        "release-preparation-proof-check",
-        "release-preparation-proof-smoke-check",
-        "release-preparation-proof-native-boundary-check",
-        "release-preparation-proof-lanes-check",
     ] {
         assert!(
             recipe.contains(target),
@@ -467,8 +445,8 @@ fn preparation_branches_share_one_resource_admission() {
     assert!(
         covered
             .split_whitespace()
-            .any(|dependency| dependency == "lean-proof-lanes-check"),
-        "the canonical refresh owner must include smoke/lane/native-boundary gates"
+            .any(|dependency| dependency == "publish-staged-distribution-prepare"),
+        "the canonical refresh owner must prepare staged distribution inputs"
     );
     assert!(make_recipe(&source, "rust-build-resource-admission")
         .contains("$(TERLAN_PREPARATION_OWNER) timeout 120s"));

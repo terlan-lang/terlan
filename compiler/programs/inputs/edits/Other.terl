@@ -1,0 +1,5 @@
+module edits.Other.
+
+pub struct Independent {}.
+
+pub make(): Independent -> Independent().

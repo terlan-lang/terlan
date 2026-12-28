@@ -1,0 +1,54 @@
+import std.collections.{Iterator, Map}.
+import std.core.Option.{None, Some}.
+import vm.runtime.ListRoot.
+import vm.runtime.RuntimeValue.{RuntimeValue, TupleValue}.
+import vm.runtime.ValueFields.
+
+/**
+ * Share a persistent lookup index and insertion order across map and set snapshots.
+ */
+module vm.runtime.OrderedIndex.
+
+pub struct OrderedIndex {
+    entries: Map[RuntimeValue, ValueFields] = Map[RuntimeValue, ValueFields](),
+}.
+
+/**
+ * Set members are their own keys. Map lookups and iteration share the
+ * same key-value pair, including across replacements and removals.
+ */
+ordered_item(key: RuntimeValue, cell: ValueFields): RuntimeValue ->
+    case cell.fields {
+        [] -> key;
+        _ -> TupleValue(cell)
+    }.
+
+/**
+ * The backing map already preserves insertion order. Keeping a second
+ * list would make nested values and keys compare by insertion order.
+ */
+pub (data: OrderedIndex) including(key: RuntimeValue, cell: ValueFields): OrderedIndex ->
+    let entries = data.entries;
+    let _insert = entries.put(key, cell);
+    OrderedIndex {entries}.
+
+pub (data: OrderedIndex) removing(key: RuntimeValue): OrderedIndex ->
+    let {_, entries} = data.entries.take(key);
+    OrderedIndex {entries}.
+
+/**
+ * Only traversal needs a sequence. Limit the prefix to the caller's
+ * remaining visits when validating a failure reason.
+ */
+pub (data: OrderedIndex) order(limit: Int): ListRoot ->
+    collect(data.entries.iterator(), limit, ListRoot()).
+
+collect(items: Iterator[{RuntimeValue, ValueFields}], limit: Int, result: ListRoot): ListRoot ->
+    if {
+        limit <= 0 -> result;
+        _ -> case items.next() {
+            None -> result;
+            Some({value: {key, cell}, next}) ->
+                collect(next, limit - 1, result.appended(ordered_item(key, cell)))
+        }
+    }.

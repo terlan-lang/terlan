@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Markers.
 
-pub type Markers.
+pub const Markers = "markers".

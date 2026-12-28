@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Unicase.
 
-pub type Unicase.
+pub const Unicase = "unicase".

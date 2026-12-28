@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Blink.
 
-pub type Blink.
+pub const Blink = "blink".

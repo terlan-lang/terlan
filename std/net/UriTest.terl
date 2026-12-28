@@ -1,6 +1,6 @@
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Atom, Option, Result}.
+import std.core.{Option, Result}.
 import std.net.Uri.
 import std.net.Uri.{Uri, UriError}.
 import std.test.Test.{assert, assert_equal}.
@@ -98,7 +98,7 @@ pub query_pairs_preserve_order_duplicates_and_decoding(): Bool ->
 pub parse_builds_portable_error_in_terlan(): Bool ->
     case Uri.parse("https://[::1") {
         Err(reason) ->
-            Atom.to_string(reason.code) == "uri.parse"
+            reason.code.to_string() == "uri.parse"
                 and reason.offset == 0
                 and reason.message != "";
         Ok(_uri) -> false

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ProportionalWidth.
 
-pub type ProportionalWidth = Atom["proportional-width"].
+pub const ProportionalWidth = "proportional-width".

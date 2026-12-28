@@ -200,7 +200,7 @@ fn run_check_single_file_reports_include_expansion_phase_error() {
 /// Verifies a successful single-file check emits a Core phase and debug trace.
 ///
 /// Inputs:
-/// - Temporary source file whose function body lowers into Lean-covered
+/// - Temporary source file whose function body lowers into core-subset
 ///   CoreIR.
 ///
 /// Output:
@@ -288,12 +288,12 @@ fn run_check_single_file_success_emits_core_phase_ok() {
         manifest_json["core_proof_coverage"]["readiness"]
             .as_str()
             .expect("core proof readiness"),
-        "lean-covered"
+        "core-subset"
     );
     assert_eq!(
-        manifest_json["core_proof_coverage"]["lean_covered"]
+        manifest_json["core_proof_coverage"]["core_subset"]
             .as_u64()
-            .expect("lean-covered proof count"),
+            .expect("core-subset proof count"),
         1
     );
     assert_eq!(
@@ -303,9 +303,9 @@ fn run_check_single_file_success_emits_core_phase_ok() {
         0
     );
     assert_eq!(
-        manifest_json["core_proof_coverage"]["pattern_lean_covered"]
+        manifest_json["core_proof_coverage"]["pattern_core_subset"]
             .as_u64()
-            .expect("lean-covered pattern proof count"),
+            .expect("core-subset pattern proof count"),
         0
     );
     assert_eq!(

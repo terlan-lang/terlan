@@ -3,4 +3,4 @@
  */
 module std.css.keywords.EaseIn.
 
-pub type EaseIn = Atom["ease-in"].
+pub const EaseIn = "ease-in".

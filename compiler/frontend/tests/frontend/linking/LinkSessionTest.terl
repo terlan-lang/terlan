@@ -1,0 +1,202 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{LinkSession, begin_link, link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.linking.LinkSessionTest.
+
+drain(session: LinkSession, steps: Int): Result[LinkSession, Failure] ->
+    if {
+        session.resolved() -> Ok(session);
+        _ ->
+            when { Ok(next) <- session.advance(steps) } else { Err(issue) -> Err(issue) };
+            drain(next, steps)
+    }.
+
+/**
+ * Fork before callback argument types are known. Compare every table,
+ * including unused declarations, before lowering and executing the result.
+ */
+@test
+pub suspended_callbacks_keep_bindings_across_modules_and_branches(): Bool ->
+    let helper = "module app.Tools. pub apply[A,B](a: A, f: (A) -> B): B -> f(a).";
+    let main = "import app.Tools. module app.Main. struct Flag {ok: Bool}. "
+        + "wrap[T](x: T): T -> Tools.apply(x, (item) -> item). "
+        + "pub main(): Bool -> let expected = true; let f = wrap(Flag(true)); "
+        + "Tools.apply(f, (flag) -> flag.ok == expected) and wrap({true, 2}) == {true, 2}.";
+    when {
+        Ok(a) <- read("app/Main.terl", main, defaults());
+        Ok(b) <- read("app/Tools.terl", helper, defaults());
+        project <- ProjectFiles([a, b], 0, None, 2);
+        Ok(reference) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(idle) <- start.advance(0);
+        Ok(branch) <- idle.advance(13);
+        false <- branch.resolved();
+        Ok(fine) <- drain(branch, 1);
+        Ok(complete) <- fine.advance(2);
+        Ok(first) <- complete.finish();
+        Ok(second) <- branch.finish();
+        Ok(whole) <- start.finish();
+        true <- first == reference and second == reference and whole == reference;
+        Ok(program) <- lower_package(first, Mode.RUN);
+        Ok(cold) <- lower_package(reference, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        true <- Some(data) == ImageEncoder.encode(cold, false);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 5000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).
+
+@test
+pub resumed_missing_bound_keeps_the_first_failure_and_source_span(): Bool ->
+    let text = "module app.Main. trait Valid[T] { (x: T) valid(): Bool. }. struct Flag {ok: Bool}. "
+        + "run[T: Valid](x: T): Bool -> x.valid(). pub main(): Bool -> run(Flag(true)).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        project <- ProjectFiles([source], 0, None, 1);
+        Err(expected) <- link_project(project, None);
+        Ok(session) <- begin_link(project);
+        Ok(branch) <- session.advance(4);
+        Err(first) <- drain(branch, 1);
+        Err(second) <- branch.finish();
+        Err(third) <- session.advance(500)
+    } else {
+        _ -> false
+    };
+    expected.issue.code == DiagnosticCode.LOWER_GENERIC and expected.issue.stop > expected.issue.start
+        and first == expected and second == expected and third == expected.
+
+@test
+pub completing_call_tables_never_skips_effect_checks(): Bool ->
+    let app = "import std.time.Clock. module app.Main. @pure unused(): Int -> hidden(). hidden(): Int -> Clock.unix_time_ns(). pub main(): Bool -> true.";
+    let library = "module std.time.Clock. @compiler.native pub unix_time_ns(): Int.";
+    when {
+        Ok(a) <- read("app/Main.terl", app, defaults());
+        Ok(b) <- read("../../std/time/Clock.terl", library, defaults());
+        project <- ProjectFiles([a, b], 0, Some(1), 2);
+        Err(expected) <- link_project(project, None);
+        Ok(session) <- begin_link(project);
+        Ok(ready) <- drain(session, 3);
+        Err(actual) <- ready.finish();
+        Ok(checks) <- ready.start_checks();
+        Ok(partial) <- checks.advance(1);
+        false <- partial.complete();
+        Err(resumed) <- partial.advance(1);
+        Err(fork) <- partial.finish()
+    } else {
+        _ -> false
+    };
+    expected.issue.code == DiagnosticCode.EFFECT_PURE and actual == expected
+        and resumed == expected and fork == expected.
+
+@test
+pub paused_effects_keep_recursive_edges_and_named_callbacks(): Bool ->
+    let text = "module app.Main. struct Flag {ok: Bool}. "
+        + "apply(f: (Flag) -> Flag, v: Flag): Flag -> f(v). "
+        + "identity[T](x: T): T -> x. "
+        + "repeat(x: Flag): Flag -> if { x.ok -> apply(identity, x); _ -> repeat(Flag(true)) }. "
+        + "@pure pub main(): Bool -> repeat(Flag(false)).ok and repeat(Flag(true)).ok.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        project <- ProjectFiles([source], 0, None, 1);
+        Ok(cold) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(checks) <- start.start_checks();
+        Ok(idle) <- checks.advance(0);
+        true <- idle == checks;
+        Ok(partial) <- checks.advance(1);
+        false <- partial.complete();
+        Ok(next) <- partial.advance(1);
+        false <- next.complete();
+        Ok(done) <- next.advance(50);
+        true <- done.complete();
+        Ok(same) <- done.advance(1);
+        true <- same == done;
+        Ok(first) <- done.finish();
+        Ok(second) <- partial.finish();
+        true <- first == cold and second == cold;
+        Ok(program) <- lower_package(first, Mode.RUN);
+        Ok(reference) <- lower_package(cold, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        true <- Some(data) == ImageEncoder.encode(reference, false);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 5000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    result.value == BoolValue(true).
+
+/**
+ * A receiver, callback and rest parameter each need their own declared
+ * type. The guard must see the arm binding even when it shadows a slot.
+ */
+@test
+pub single_step_parameters_keep_receivers_callbacks_and_shadowing(): Bool ->
+    let text = "module app.Main. struct Flag {ok: Bool}. "
+        + "pub (flag: Flag) check(f: (Bool) -> Bool): Bool -> f(flag.ok). "
+        + "pub choose(flag: Bool, ...items: Flag): Bool -> case items { "
+        + "[flag | _] where flag.ok -> flag.check((x) -> x); _ -> flag }. "
+        + "pub main(): Bool -> choose(false, Flag(true)) and choose(true, Flag(false)).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(library) <- read("../../std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        project <- ProjectFiles([source, library], 0, Some(1), 2);
+        Ok(reference) <- link_project(project, None);
+        Ok(start) <- begin_link(project);
+        Ok(done) <- drain(start, 1);
+        Ok(package) <- done.finish();
+        true <- package.calls == reference.calls;
+        [table, _] <- package.calls;
+        true <- table.methods > 0 and table.indirect_calls > 0;
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 5000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    result.value == BoolValue(true).
+
+/**
+ * A dependency moves while its caller keeps the same arena IDs. Compare
+ * both directions with fresh linking. A failed edit cannot poison either
+ * immutable snapshot or let an old call hide a changed signature.
+ */
+@test
+pub revalidated_calls_follow_moved_modules_and_reject_invalid_edits(): Bool ->
+    let client = "import lib.Tools.{inc}. module app.Main. pub main():Bool -> let n=1; inc(n)==2.";
+    let path = "lib/Tools.terl";
+    let header = "module lib.Tools. pub inc(";
+    when {
+        Ok(a) <- read("app/Main.terl", client, defaults());
+        Ok(b) <- read(path, header + "n:Int):Int -> n+1.", defaults());
+        Ok(c) <- read("lib/Other.terl", "module lib.Other. pub inc(n:Int):Int -> n+2.", defaults());
+        Ok(d) <- read(path, header + "):Int -> 2.", defaults());
+        left <- ProjectFiles([a, b, c], 0, None, 3);
+        right <- ProjectFiles([a, c, b], 0, None, 3);
+        Ok(before) <- link_project(left, None);
+        Ok(after) <- link_project(right, Some(before));
+        Ok(cold) <- link_project(right, None);
+        Err(bad) <- link_project(ProjectFiles([a, c, d], 0, None, 3), Some(after));
+        Ok(back) <- link_project(left, Some(after));
+        true <- before.calls != after.calls and after.calls == cold.calls and back.calls == before.calls;
+        true <- after.calls[0].references == before.calls[0].references and not after.calls[0].references.is_empty();
+        Ok(fresh) <- lower_package(cold, Mode.RUN);
+        Ok(warm) <- lower_package(after, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(fresh, false);
+        true <- Some(data) == ImageEncoder.encode(warm, false);
+        [entry] <- warm.entries;
+        Ok(done) <- warm.execute(entry.address, 1000, 100, 1048576)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and bad.issue.code == DiagnosticCode.ARGUMENT_COUNT.

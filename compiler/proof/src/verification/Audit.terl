@@ -1,0 +1,197 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.proof.Kernel.{Binding, Symbols, assumptions, check, dependencies}.
+import std.proof.Proposition.{Disj, Falsum, Implies, PropVar}.
+import verification.Claim.{Argument, Candidate, Interval, Path}.
+import verification.Constructor.{Input, Literal, Return, Subject}.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/**
+ * Validate a proposed judgment against the function from the decoded image.
+ * The caller resolves the subject independently of the untrusted candidate.
+ * Only PROVED authorizes a safety claim. Witnesses still require VM replay.
+ */
+module verification.Audit.
+
+pub type Decision: Int =
+    PROVED = 1 | ZERO_WITNESS = 2 | POSITIVE_WITNESS = 3 | NEGATIVE_WITNESS = 4
+    | SUBJECT = 5 | EDGES = 6 | UNSUPPORTED = 7 | RANGE = 8 | ORDER = 9
+    | OPERAND = 10 | PAYLOAD = 11 | PROOF = 12 | PARTITION = 13
+    | NEGATIVE_PREMISE = 14 | ZERO_PREMISE = 15 | POSITIVE_PREMISE = 16
+    | UNSAFE_PREMISE = 17.
+
+struct Pick {
+    index: Int,
+    result: Return,
+}.
+
+struct Routes {
+    negative: Pick,
+    zero: Pick,
+    positive: Pick,
+}.
+
+plain(item: Instruction): Bool ->
+    item.binary == None and item.intrinsic == None and item.unit == None
+        and item.dispatch == None and item.arms.is_empty() and item.clauses.is_empty().
+
+unary(item: Instruction): Bool ->
+    item.op == Op.CONSTRUCT and plain(item) and item.constant == None
+        and item.inputs.length() == 1.
+
+// For a unary construct the only permitted mask is bit zero. Read the
+// layout directly and resolve all references from the decoded function.
+integer(s: Subject, node: Int, consumer: Int, item: Instruction, success: Bool): Option[Return] ->
+    when { true <- unary(item); [id] <- item.inputs } else { _ -> None };
+    case item.layout {
+        [1] where id == s.slot -> Some(Return(node, consumer, id, 1, success, Input));
+        [] -> when {
+            Some(literal) <- s.body.code.get(id);
+            true <- literal.op == Op.CONSTANT and plain(literal);
+            true <- literal.inputs.is_empty() and literal.layout.is_empty() and literal.target == None;
+            Some(IntValue(n)) <- literal.constant
+        } else { _ -> None };
+        Some(Return(node, consumer, id, 0, success, Literal(n)));
+        _ -> None
+    }.
+
+read_return(s: Subject, node: Int): Option[Return] ->
+    when {
+        Some(item) <- s.body.code.get(node);
+        true <- unary(item)
+    } else { _ -> None };
+    if {
+        item.target == Some(s.failure) -> integer(s, node, node, item, false);
+        item.target == Some(s.success) and item.layout.is_empty() -> when {
+            [id] <- item.inputs;
+            Some(wrap) <- s.body.code.get(id);
+            true <- wrap.target == Some(s.alias)
+        } else { _ -> None };
+        integer(s, node, id, wrap, true);
+        _ -> None
+    }.
+
+// Fold backward from the wildcard. Each earlier guard overrides the suffix
+// on exactly the signs it accepts. Even a shadowed return must decode.
+routes(s: Subject, ids: List[Int], index: Int): Option[Routes] ->
+    case ids {
+        [last] -> when {
+            Some(result) <- read_return(s, last)
+        } else { _ -> None };
+        let pick = Pick(index, result);
+        Some(Routes(pick, pick, pick));
+        [test, node | rest] -> when {
+            true <- index < 16;
+            Some(guard) <- s.body.code.get(test);
+            true <- guard.op == Op.LOCAL_LITERAL and plain(guard);
+            true <- guard.inputs == [s.slot] and guard.constant == Some(IntValue(0));
+            true <- guard.target == None and guard.layout.is_empty();
+            Some(result) <- read_return(s, node);
+            Some(later) <- routes(s, rest, index + 1)
+        } else { _ -> None };
+        let pick = Pick(index, result);
+        case guard.operator {
+            Operator.LE -> Some(Routes(pick, pick, later.positive));
+            Operator.LT -> Some(Routes(pick, later.zero, later.positive));
+            _ -> None
+        };
+        _ -> None
+    }.
+
+root_edges(s: Subject): Option[List[Int]] ->
+    when {
+        true <- s.body.parameters == [s.slot] and s.body.writeback == None;
+        Some(local) <- s.body.code.get(s.slot);
+        true <- local.op == Op.LOCAL and local.inputs == [s.slot] and local.inputs_only() and plain(local);
+        Some(root) <- s.body.code.get(s.body.result)
+    } else { _ -> None };
+    case root.op {
+        Op.CONSTRUCT -> Some([s.body.result]);
+        Op.CHOICE where plain(root) and root.inputs_only() and root.inputs.length() <= 33 -> Some(root.inputs);
+        _ -> None
+    }.
+
+matches(actual: Pick, path: Path): Option[Decision] ->
+    let a = actual.result;
+    let b = path.result;
+    if {
+        actual.index != path.index or a.node != b.node -> Some(Decision.ORDER);
+        a.consumer != b.consumer or a.mask != b.mask or a.input != b.input -> Some(Decision.OPERAND);
+        a.success != b.success or a.value != b.value -> Some(Decision.PAYLOAD);
+        _ -> None
+    }.
+
+// A propositional check alone accepts consistent deductions from false premises.
+pub logical(a: Argument): Bool ->
+    logical_for(a, Symbols("signed-positive/v1", 5)).
+
+logical_for(a: Argument, table: Symbols): Bool ->
+    case check(table, a.context, Implies(PropVar(3), PropVar(4)), a.evidence) {
+        Ok(proof) -> assumptions(proof) == a.context and dependencies(proof).is_empty();
+        _ -> false
+    }.
+
+expected(sign: Int, pick: Pick): Binding ->
+    let target = if { pick.result.success -> PropVar(4); _ -> Falsum };
+    Binding(sign + 1, Implies(PropVar(sign), Implies(PropVar(3), target))).
+
+violates(pick: Pick, positive_input: Bool): Bool ->
+    pick.result.success and case pick.result.value {
+        Input -> not positive_input;
+        Literal(n) -> n <= 0
+    }.
+
+judge(r: Routes, proof: Option[Argument], table: Symbols): Decision ->
+    let bad_zero = violates(r.zero, false);
+    let bad_positive = violates(r.positive, true);
+    let bad_negative = violates(r.negative, false);
+    case proof {
+        None -> if {
+            bad_zero -> Decision.ZERO_WITNESS;
+            bad_positive -> Decision.POSITIVE_WITNESS;
+            bad_negative -> Decision.NEGATIVE_WITNESS;
+            _ -> Decision.PROOF
+        };
+        Some(a) -> when {
+            true <- logical_for(a, table);
+            [domain, n, z, p] <- a.context
+        } else { _ -> Decision.PROOF };
+        if {
+            domain != Binding(0, Disj(PropVar(0), Disj(PropVar(1), PropVar(2)))) -> Decision.PARTITION;
+            n != expected(0, r.negative) -> Decision.NEGATIVE_PREMISE;
+            z != expected(1, r.zero) -> Decision.ZERO_PREMISE;
+            p != expected(2, r.positive) -> Decision.POSITIVE_PREMISE;
+            bad_zero or bad_positive or bad_negative -> Decision.UNSAFE_PREMISE;
+            _ -> Decision.PROVED
+        }
+    }.
+
+/** Use only decoded edges to compute routes. No candidate ID indexes the program. */
+pub review(s: Subject, c: Candidate): Decision ->
+    review_for(s, c, Symbols("signed-positive/v1", 5)).
+
+/** The expected table comes from the current invocation, never the candidate. */
+pub review_for(s: Subject, c: Candidate, table: Symbols): Decision ->
+    if {
+        c.address != s.address or c.root != s.body.result or c.slot != s.slot -> Decision.SUBJECT;
+        c.negative.range != Interval(-9223372036854775808, -1, -1)
+            or c.zero.range != Interval(0, 0, 0)
+            or c.positive.range != Interval(1, 9223372036854775807, 1) -> Decision.RANGE;
+        _ -> when {
+            Some(ids) <- root_edges(s);
+            true <- ids == c.edges
+        } else { _ -> Decision.EDGES };
+        when {
+            Some(r) <- routes(s, ids, 0)
+        } else { _ -> Decision.UNSUPPORTED };
+        when {
+            None <- matches(r.negative, c.negative);
+            None <- matches(r.zero, c.zero);
+            None <- matches(r.positive, c.positive)
+        } else { Some(reason) -> reason };
+        judge(r, c.argument, table)
+    }.

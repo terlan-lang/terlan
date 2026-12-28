@@ -1,0 +1,10 @@
+module example.ScopeTest.
+
+@test
+pub scope_restores_outer(): Bool ->
+    let x = 7;
+    let y = if {
+        true -> (let x = 11; x);
+        _ -> 0
+    };
+    y == 11 and x == 7.

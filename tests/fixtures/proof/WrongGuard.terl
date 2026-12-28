@@ -1,0 +1,5 @@
+module proof.WrongGuard.
+
+@test
+pub exercise(): Bool ->
+    if { 1 -> true; _ -> false }.

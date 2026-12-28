@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Balance, Nowrap, Pretty, Stable, Wrap}.
 
 /**
@@ -48,8 +48,8 @@ pub type TextWrapStylePart = Auto | Balance | Stable | Pretty.
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          {Atom["wrap"] | Atom["nowrap"], Atom["auto"] | Atom["balance"] | Atom["stable"] | Atom["pretty"]}
+          CssParts,
+          {Wrap | Nowrap, Auto | Balance | Stable | Pretty}
       }.
 
 pub struct Property {
@@ -61,4 +61,4 @@ pub struct Property {
  * typed unit choices directly.
  */
 pub (text_wrap_mode: TextWrapModePart) compose(text_wrap_style: TextWrapStylePart): Checked ->
-    Checked({Atom["css_parts"], {text_wrap_mode, text_wrap_style}}).
+    Checked({CssParts, {text_wrap_mode, text_wrap_style}}).

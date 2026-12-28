@@ -52,12 +52,12 @@ pub(crate) const RESOLVED_CONSTRUCTOR_COUNTER_FIELDS: &[&str] = &[
 ];
 
 const PHASE_BASIC_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -84,13 +84,13 @@ const PHASE_BASIC_MANIFEST_COUNTS: &[ManifestCount] = &[
     count("unresolved_constructor_pattern_candidate", 0),
 ];
 
-const PHASE_CORE_LEAN_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 1),
+const PHASE_CORE_IDENTITY_MANIFEST_COUNTS: &[ManifestCount] = &[
+    count("core_subset", 1),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -118,12 +118,12 @@ const PHASE_CORE_LEAN_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_ATOM_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 1),
+    count("core_subset", 1),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -151,12 +151,12 @@ const PHASE_ATOM_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_INT_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 1),
+    count("core_subset", 1),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -184,12 +184,12 @@ const PHASE_INT_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_CORE_LAMBDA_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 2),
+    count("core_subset", 2),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -217,12 +217,12 @@ const PHASE_CORE_LAMBDA_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_CONSTRUCTOR_RESOLUTION_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 4),
+    count("core_subset", 4),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -250,12 +250,12 @@ const PHASE_CONSTRUCTOR_RESOLUTION_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_CONSTRUCTOR_PATTERN_RESOLUTION_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 6),
+    count("core_subset", 6),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -283,12 +283,12 @@ const PHASE_CONSTRUCTOR_PATTERN_RESOLUTION_MANIFEST_COUNTS: &[ManifestCount] = &
 ];
 
 const PHASE_LITERAL_PATTERN_CASE_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 4),
+    count("core_subset", 4),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -316,12 +316,12 @@ const PHASE_LITERAL_PATTERN_CASE_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_UNARY_OPERATOR_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 2),
+    count("core_subset", 2),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -349,12 +349,12 @@ const PHASE_UNARY_OPERATOR_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_LIST_CONS_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -382,12 +382,12 @@ const PHASE_LIST_CONS_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_IF_EXPR_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -415,12 +415,12 @@ const PHASE_IF_EXPR_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_FIELD_ACCESS_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 2),
+    count("core_subset", 2),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -448,12 +448,12 @@ const PHASE_FIELD_ACCESS_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 1),
+    count("core_subset", 1),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -481,12 +481,12 @@ const PHASE_BINARY_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_TUPLE_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -514,12 +514,12 @@ const PHASE_TUPLE_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_LIST_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 0),
+    count("pattern_core_subset", 0),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -547,12 +547,12 @@ const PHASE_LIST_LITERAL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_NAMED_CALL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 4),
+    count("core_subset", 4),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 1),
+    count("pattern_core_subset", 1),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -580,12 +580,12 @@ const PHASE_NAMED_CALL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_EQ_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -613,12 +613,12 @@ const PHASE_BINARY_EQ_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_LT_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -646,12 +646,12 @@ const PHASE_BINARY_LT_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_LTE_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -679,12 +679,12 @@ const PHASE_BINARY_LTE_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_GT_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -712,12 +712,12 @@ const PHASE_BINARY_GT_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_GTE_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -745,12 +745,12 @@ const PHASE_BINARY_GTE_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_MUL_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -778,12 +778,12 @@ const PHASE_BINARY_MUL_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_BINARY_SUB_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 0),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -811,12 +811,12 @@ const PHASE_BINARY_SUB_MANIFEST_COUNTS: &[ManifestCount] = &[
 ];
 
 const PHASE_TRAIT_MANIFEST_COUNTS: &[ManifestCount] = &[
-    count("lean_covered", 3),
+    count("core_subset", 3),
     count("partial", 0),
     count("proof_model_required", 1),
     count("runtime_boundary", 0),
     count("artifact_only", 0),
-    count("pattern_lean_covered", 2),
+    count("pattern_core_subset", 2),
     count("pattern_partial", 0),
     count("pattern_proof_model_required", 0),
     count("pattern_runtime_boundary", 0),
@@ -877,8 +877,8 @@ const MANIFEST_BASELINES: &[ManifestBaseline] = &[
         counts: PHASE_BINARY_SUB_MANIFEST_COUNTS,
     },
     ManifestBaseline {
-        module_name: "phase_core_lean",
-        counts: PHASE_CORE_LEAN_MANIFEST_COUNTS,
+        module_name: "phase_core_identity",
+        counts: PHASE_CORE_IDENTITY_MANIFEST_COUNTS,
     },
     ManifestBaseline {
         module_name: "phase_int_literal",
@@ -949,7 +949,7 @@ const NEXT_MODEL_CANDIDATE_MANIFEST_BASELINES: &[ManifestBaseline] = &[ManifestB
 /// - None.
 ///
 /// Output:
-/// - Static slice of LP8 compiler fixtures and their expected
+/// - Static slice of compiler fixtures and their expected
 ///   `core_proof_coverage` counters.
 ///
 /// Transformation:
@@ -959,18 +959,18 @@ pub(crate) const fn manifest_baselines() -> &'static [ManifestBaseline] {
     MANIFEST_BASELINES
 }
 
-/// Returns phase-manifest baselines for the next Lean model candidates.
+/// Returns phase-manifest baselines for the next model-required fixtures.
 ///
 /// Inputs:
 /// - None.
 ///
 /// Output:
 /// - Static slice of compiler fixtures and expected `core_proof_coverage`
-///   counters for typed forms that are intentionally not Lean-covered yet.
+///   counters for typed forms that are intentionally not core-subset yet.
 ///
 /// Transformation:
 /// - Exposes immutable candidate proof-counter expectations for callers that
 ///   already know how to run `check --emit-phase-manifest` and decode JSON.
-pub(crate) const fn next_lean_model_candidate_manifest_baselines() -> &'static [ManifestBaseline] {
+pub(crate) const fn model_required_manifest_baselines() -> &'static [ManifestBaseline] {
     NEXT_MODEL_CANDIDATE_MANIFEST_BASELINES
 }

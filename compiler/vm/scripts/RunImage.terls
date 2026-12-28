@@ -1,0 +1,102 @@
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.time.Clock.
+import vm.backend.HostImage.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.image.ImageDecoder.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+import vm.runtime.Runner.
+import vm.runtime.RuntimeValue.{describe}.
+import vm.runtime.Timing.{nanoseconds}.
+import vm.runtime.Trap.{Trap, TrapIssue}.
+
+arguments(index: Int, items: List[String]): List[String] ->
+    case Arguments.get(index) {
+        None -> items;
+        Some(item) -> (items.push(item); arguments(index + 1, items))
+    }.
+
+diagnostic(trap: Trap): String ->
+    let {index, id} = trap.address;
+    "${trap.issue.message()} at ${index}/${id} bytes ${trap.issue.start}..${trap.issue.stop}".
+
+permission(flag: String): Option[FilePermission] ->
+    case flag {
+        "--allow-create" -> Some(FilePermission.CREATE);
+        "--allow-write" -> Some(FilePermission.WRITE);
+        "--allow-delete" -> Some(FilePermission.DELETE);
+        "--allow-metadata" -> Some(FilePermission.METADATA);
+        "--allow-remove-tree" -> Some(FilePermission.REMOVE_TREE);
+        _ -> None
+    }.
+
+options(index: Int, grants: Set[{FilePermission, String}]): Option[Launch] ->
+    case Arguments.get(index) {
+        None -> Some(Launch([], grants));
+        Some("--") -> Some(Launch(arguments(index + 1, []), grants));
+        Some(flag) ->
+            when {
+                Some(right) <- permission(flag);
+                Some(path) <- Arguments.get(index + 1);
+                true <- path != "" and not path.starts_with("--")
+            } else {
+                _ -> None
+            };
+            let _allow = grants.add({right, path});
+            options(index + 2, grants)
+    }.
+
+emit_host(target: OutputTarget): Bool ->
+    when {
+        Some(path) <- Arguments.get(1);
+        Some(destination) <- Arguments.get(2);
+        None <- Arguments.get(3)
+    } else {
+        _ -> (Console.eprintln("Pass --emit-host or --emit-tests followed by a trusted image and a new executable path"); false)
+    };
+    case File.read_bytes_bounded(path, 67108864) {
+        Err(_) -> (Console.eprintln("Cannot read ${path} within 64 MiB"); false);
+        Ok(data) -> case HostImage.materialize(data, destination, target) {
+            Ok(_) -> true;
+            Err(issue) -> (Console.eprintln(issue); false)
+        }
+    }.
+
+entry(): Bool ->
+    when { Some(path) <- Arguments.get(0) } else { _ -> (Console.eprintln("Pass an executable image"); false) };
+    when { false <- path == "--emit-host" or path == "--emit-tests" } else {
+        _ -> emit_host(if { path == "--emit-host" -> OutputTarget.LINUX_X86_64_HOST; _ -> OutputTarget.LINUX_X86_64_TESTS })
+    };
+    let started = Clock.monotonic_time_ns();
+    let profile = Arguments.get(1) == Some("--profile");
+    let offset = if { profile -> 2; _ -> 1 };
+    when {
+        Some(launch) <- options(offset, Set[{FilePermission, String}]())
+    } else {
+        _ -> (Console.eprintln("Pass an image [--profile] [--allow-create <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+    };
+    when {
+        Ok(data) <- File.read_bytes_bounded(path, 67108864)
+    } else {
+        _ -> (Console.eprintln("Cannot read ${path} within 64 MiB"); false)
+    };
+    let ready = Clock.monotonic_time_ns();
+    when {
+        Some({program, tests}) <- ImageDecoder.decode(data)
+    } else {
+        _ -> (Console.eprintln("Invalid executable image"); false)
+    };
+    let loaded = Clock.monotonic_time_ns();
+    let io = ready - started;
+    let decode = loaded - ready;
+    let _print = Console.println("bytes=${data.length()} instructions=${program.instructions} read_ns=${nanoseconds(io)} decode_ns=${nanoseconds(decode)}");
+    let total = Runner.run(program, launch.profiled(profile), tests, (index: Int) -> None, describe, diagnostic);
+    total.failed == 0.
+
+assert(entry());
+Unit.

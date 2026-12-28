@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AlternateReverse.
 
-pub type AlternateReverse = Atom["alternate-reverse"].
+pub const AlternateReverse = "alternate-reverse".

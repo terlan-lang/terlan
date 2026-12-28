@@ -1,0 +1,11 @@
+/**
+ * A membership points to a trait application and either an explicit
+ * implementation target or the struct declaring its own contracts.
+ */
+module frontend.linking.Marker.
+
+pub struct Marker {
+    interface: Int,
+    subject: Int,
+    exported: Bool,
+}.

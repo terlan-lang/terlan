@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Content.
 
-pub type Content.
+pub const Content = "content".

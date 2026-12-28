@@ -10,14 +10,10 @@ module std.core.Option.
 /**
  * None represents a missing optional value.
  *
- * `None` is a typed alias for the language-neutral atom primitive
- * `Atom["none"]`.
- *
  * ```terlan
  * module none_type_example.
  *
- * pub type None =
- *    Atom["none"].
+ * pub type None.
  *
  * pub missing(): None ->
  *    None.
@@ -28,19 +24,16 @@ pub type None.
 /**
  * Some represents a present optional value.
  *
- * `Some[T]` is a typed alias for the tuple `{Atom["some"], value}`.
- *
  * ```terlan
  * module some_type_example.
  *
- * pub type Some[T] =
- *    {Atom["some"], value: T}.
+ * pub type Some[T](value: T).
  *
  * pub present(value: Int): Some[Int] ->
  *    Some(value).
  * ```
  */
-pub type Some[T] = {Atom["some"], value: T}.
+pub type Some[T](value: T).
 
 /**
  * Option represents an optional value.
@@ -51,11 +44,9 @@ pub type Some[T] = {Atom["some"], value: T}.
  * ```terlan
  * module option_example.
  *
- * pub type None =
- *    Atom["none"].
+ * pub type None.
  *
- * pub type Some[T] =
- *    {Atom["some"], value: T}.
+ * pub type Some[T](value: T).
  *
  * pub type Option[T] =
  *      None
@@ -118,11 +109,9 @@ pub (value: Option[A]) is_none(): Bool ->
  * ```terlan
  * module option_map_example.
  *
- * pub type None =
- *    Atom["none"].
+ * pub type None.
  *
- * pub type Some[T] =
- *    {Atom["some"], value: T}.
+ * pub type Some[T](value: T).
  *
  * pub type Option[T] =
  *      None
@@ -149,6 +138,15 @@ pub (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
     }.
 
 /**
+ * Apply a wrapped function only when both inputs are present.
+ */
+pub (callback: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->
+    case {callback, value} {
+        {Some(f), Some(x)} -> Some(f(x));
+        _ -> None
+    }.
+
+/**
  * Chains a present value into another optional computation.
  *
  * `and_then` returns `None` when the input is missing. When the input is
@@ -158,9 +156,9 @@ pub (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
  * ```terlan
  * module option_and_then_example.
  *
- * pub type None = Atom["none"].
+ * pub type None.
  *
- * pub type Some[T] = {Atom["some"], value: T}.
+ * pub type Some[T](value: T).
  *
  * pub type Option[T] =
  *      None
@@ -198,7 +196,7 @@ pub (value: Option[A]) and_then[B](f: (A) -> Option[B]): Option[B] ->
  * ```terlan
  * module option_compare_example.
  *
- * import std.core.Ordering.Comparison.
+ * import std.core.Ordering.{Comparison}.
  *
  * pub compare_int(left: Int, right: Int): Comparison ->
  *    std.core.Int.compare(left, right).
@@ -228,11 +226,9 @@ pub (left: Option[A]) compare(right: Option[A], value_compare: (A, A) -> Compari
  * ```terlan
  * module option_with_default_example.
  *
- * pub type None =
- *    Atom["none"].
+ * pub type None.
  *
- * pub type Some[T] =
- *    {Atom["some"], value: T}.
+ * pub type Some[T](value: T).
  *
  * pub type Option[T] =
  *      None

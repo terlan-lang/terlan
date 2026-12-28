@@ -1,0 +1,57 @@
+import frontend.linking.Package.{PlatformScan, begin_link, project_roots}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.system.Arguments.
+import std.vm.Bytes.
+import vm.image.ImageEncoder.
+import vm.runtime.Launch.
+
+/**
+ * A diamond dependency contributes three library modules and a single
+ * application. The false test in the shared base must remain unreachable.
+ * Compare the emitted bytes to ordinary discovery from the same manifest.
+ */
+verify(scan: PlatformScan, reference: Bytes): Bool ->
+    if {
+        scan.complete() -> when {
+            Ok(files) <- scan.finish();
+            true <- files.entry_start == 3 and files.platform_start == Some(4);
+            true <- files.scans == files.sources.length();
+            Ok(link) <- begin_link(files);
+            Ok(package) <- link.finish();
+            Ok(program) <- lower_package(package, Mode.TEST);
+            [entry] <- program.entries;
+            true <- entry.name == "area";
+            Some(data) <- ImageEncoder.encode(program, true);
+            true <- data == reference;
+            Ok(done) <- program.run_entry(entry, Launch([]))
+        } else { _ -> false };
+        done.passed_test();
+        _ -> when {
+            Ok(lexed) <- scan.scan_next();
+            Ok(next) <- lexed.advance(1)
+        } else { _ -> false };
+        verify(next, reference)
+    }.
+
+check(): Bool ->
+    when {
+        Some(directory) <- Arguments.get(0);
+        Some(path) <- Arguments.get(1);
+        Ok(reference) <- File.read_bytes_bounded(path, 67108864);
+        Ok(start) <- project_roots([directory], true, defaults());
+        Ok(base) <- start.advance(1);
+        Ok(libraries) <- base.advance(2);
+        false <- libraries.complete();
+        Ok(app) <- libraries.advance(1);
+        true <- app.complete();
+        Ok(scan) <- app.platform("../../std")
+    } else { _ -> false };
+    verify(scan, reference).
+
+assert(check());
+Unit.

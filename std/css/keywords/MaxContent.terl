@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MaxContent.
 
-pub type MaxContent = Atom["max-content"].
+pub const MaxContent = "max-content".

@@ -1,0 +1,61 @@
+import frontend.linking.Declarations.{Definition, Implementation, Signature}.
+import frontend.linking.Modules.{Source}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+
+/**
+ * Only the application document moves. The retained library suffix uses
+ * the same addresses in both snapshots. Look up reusable bodies by their
+ * new ID, but translate their outgoing edges from the previous snapshot.
+ */
+module frontend.linking.Relocation.
+
+pub struct Relocation {
+    changed: List[Int] = [], // Top-level roots with a new body and the same signature.
+    previous: Map[Int, {Int, Int}] = Map[Int, {Int, Int}](),
+    moved: Map[Int, Int] = Map[Int, Int](),
+    signatures: Map[Int, Signature] = Map[Int, Signature](),
+    prior_size: Int = 0,
+    growth: Int = 0,
+}.
+
+pub linked(source: Source, previous: Map[Int, {Int, Int}], moved: Map[Int, Int], prior_size: Int): Relocation ->
+    let empty = Map[Int, Signature]();
+    let signatures = if {
+        moved.is_empty() -> empty;
+        _ -> methods(source.implementations, groups(source.definitions.iterator(), source.defaults.bodies))
+    };
+    Relocation {previous: previous, moved: moved, signatures: signatures,
+        prior_size: prior_size, growth: source.doc.tree.nodes.length() - prior_size}.
+
+pub (change: Relocation) destination(id: Int): Int ->
+    case change.moved.get(id) {
+        Some(next) -> next;
+        None -> id
+    }.
+
+/**
+ * Use the newly linked signatures, including constructor clauses and
+ * implementation methods. Parameter slots can move even if a function's
+ * final node stays at the same address.
+ */
+definitions(items: List[Definition], result: Map[Int, Signature]): Map[Int, Signature] ->
+    case items {
+        [] -> result;
+        [entry | rest] -> case entry.signature {
+            Some(head) -> (result.put(entry.node, head); definitions(rest, result));
+            None -> definitions(rest, result)
+        }
+    }.
+
+groups(items: Iterator[{Int, List[Definition]}], result: Map[Int, Signature]): Map[Int, Signature] ->
+    case items.next() {
+        None -> result;
+        Some({value: {_, group}, next: rest}) -> groups(rest, definitions(group, result))
+    }.
+
+methods(items: List[Implementation], result: Map[Int, Signature]): Map[Int, Signature] ->
+    case items {
+        [] -> result;
+        [entry | rest] -> methods(rest, definitions([entry.method], result))
+    }.

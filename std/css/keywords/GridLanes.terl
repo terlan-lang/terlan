@@ -3,4 +3,4 @@
  */
 module std.css.keywords.GridLanes.
 
-pub type GridLanes = Atom["grid-lanes"].
+pub const GridLanes = "grid-lanes".

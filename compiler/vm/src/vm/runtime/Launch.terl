@@ -1,0 +1,21 @@
+import std.collections.{List, Set}.
+import vm.runtime.FilePermission.{FilePermission}.
+
+/**
+ * Only arguments following the runner's separator reach the application.
+ * Each host mutation requires a matching operation and exact path.
+ */
+module vm.runtime.Launch.
+
+pub struct Launch {
+    arguments: List[String],
+    grants: Set[{FilePermission, String}] = Set[{FilePermission, String}](),
+    profile: Bool = false,
+    coverage: Bool = false,
+}.
+
+pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
+    launch.grants.contains({right, path}).
+
+pub (launch: Launch) profiled(enabled: Bool): Launch ->
+    launch {profile: enabled}.

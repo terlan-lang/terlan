@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Dotted.
 
-pub type Dotted.
+pub const Dotted = "dotted".

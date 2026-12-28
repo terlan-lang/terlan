@@ -160,7 +160,6 @@ pub(super) fn declaration_payload(
             trait_ref: type_output(&decl.trait_ref),
             generic_params: decl.generic_params.clone(),
             for_type: type_output(&decl.for_type),
-            is_negative: decl.is_negative,
             is_public: decl.is_public,
             methods: decl.methods.iter().map(impl_method_output).collect(),
             constants: decl

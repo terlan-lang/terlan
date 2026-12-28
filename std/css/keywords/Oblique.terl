@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Oblique.
 
-pub type Oblique.
+pub const Oblique = "oblique".

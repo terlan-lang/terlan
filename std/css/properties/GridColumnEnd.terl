@@ -42,6 +42,6 @@ pub struct Property {
  */
 pub integer(value: Int): Option[Checked] ->
     case value <= -1 or value >= 1 {
-        true -> Some(Checked(serialize("grid-column-end", std.core.Int.to_string(value))));
+        true -> Some(Checked(serialize("grid-column-end", Int.to_string(value))));
         false -> Absent
     }.

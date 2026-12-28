@@ -1,0 +1,55 @@
+import frontend.lexing.ByteClass.{digit}.
+import frontend.lexing.TextLiteral.{literal}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+
+/**
+ * Derive a singleton's public spelling once in the defining document.
+ * An explicit name takes precedence over the identifier. Imports and
+ * patterns use the same value even when an alias has been renamed.
+ */
+module frontend.linking.AtomNames.
+
+lower(c: Int): Bool -> c >= 97 and c <= 122.
+
+upper(c: Int): Bool -> c >= 65 and c <= 90.
+
+spelling(text: String, at: Int, stop: Int, previous: Int, bytes: List[Int]): Option[AtomName] ->
+    if {
+        at == stop -> case Bytes.from_list(bytes).to_utf8() {
+            Ok(name) -> Some(AtomName(name));
+            _ -> None
+        };
+        _ ->
+            let c = text.utf8_byte_at(at);
+            let boundary = if {
+                upper(c) and previous >= 0 ->
+                    lower(previous) or digit(previous) or (at + 1 < stop and lower(text.utf8_byte_at(at + 1)));
+                digit(c) -> lower(previous) or upper(previous);
+                _ -> false
+            };
+            let _separator = if { boundary -> bytes.push(95); _ -> Unit };
+            let byte = if { upper(c) -> c + 32; _ -> c };
+            let _byte = bytes.push(byte);
+            spelling(text, at + 1, stop, c, bytes)
+    }.
+
+pub declared_name(doc: Document, id: Int): Option[AtomName] ->
+    let node = doc.tree.nodes[id];
+    let name = doc.tree.nodes[node.first].anchor;
+    if {
+        node.anchor.tag == Tag.CONST -> when {
+            token <- doc.tree.nodes[id - 1].anchor;
+            Some(text) <- literal(doc.text, token)
+        } else {
+            _ -> None
+        };
+        Some(AtomName(text));
+        node.first == id - 1 -> spelling(doc.text, name.start, name.stop, -1, []);
+        _ -> None
+    }.

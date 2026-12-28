@@ -1,0 +1,134 @@
+import frontend.driver.Action.{Action}.
+import std.collections.List.
+import std.core.Int.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import std.system.Arguments.
+import vm.backend.OutputTarget.{OutputTarget}.
+
+/**
+ * Decode command options before opening a source or output. The first
+ * separator ends the compiler input. Everything after it belongs to the
+ * application, even when an argument looks like a compiler flag.
+ */
+module frontend.driver.Command.
+
+pub struct Command {
+    output: OutputTarget,
+    action: Action,
+    platform: Option[String],
+    destination: Option[String],
+    roots: List[String],
+    arguments: List[String],
+    listing: Bool,
+    pending: Bool,
+    profile: Bool,
+    coverage: Bool,
+    coverage_sources: List[String],
+    threshold: Int,
+}.
+
+struct Options {
+    platform: Option[String] = None,
+    target: Option[String] = None,
+    listing: Bool = false,
+    pending: Bool = false,
+    profile: Bool = false,
+    coverage: Bool = false,
+    coverage_sources: List[String] = [],
+    threshold: Option[Int] = None,
+}.
+
+path(value: String): Bool ->
+    value != "" and not value.starts_with("--").
+
+/**
+ * Options can appear in any order before the first path. Consume each
+ * at most once. An unknown, duplicate or incomplete option must never
+ * become an output filename or an input directory.
+ */
+options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
+    case items {
+        ["--target", name | more] where seen.target == None and path(name) ->
+            options(more, seen {target: Some(name)});
+        ["--std", root | more] where seen.platform == None and path(root) ->
+            options(more, seen {platform: Some(root)});
+        ["--list" | more] where not seen.listing ->
+            options(more, seen {listing: true});
+        ["--pending" | more] where not seen.pending ->
+            options(more, seen {pending: true});
+        ["--coverage" | more] where not seen.coverage ->
+            options(more, seen {coverage: true});
+        ["--coverage-source", root | more] where path(root) ->
+            let selected = seen.coverage_sources;
+            let _path = selected.push(root);
+            options(more, seen {coverage_sources: selected});
+        ["--coverage-threshold", raw | more] where seen.threshold == None -> case Int.from_string(raw) {
+            Some(n) where n >= 0 and n <= 100 -> options(more, seen {threshold: Some(n)});
+            _ -> None
+        };
+        ["--profile" | more] where not seen.profile ->
+            options(more, seen {profile: true});
+        [first | _] where path(first) -> Some({seen, items});
+        _ -> None
+    }.
+
+split(items: List[String], paths: List[String]): Option[{List[String], List[String]}] ->
+    case items {
+        [] -> Some({paths, []});
+        ["--" | args] -> Some({paths, args});
+        [root | more] where path(root) -> (paths.push(root); split(more, paths));
+        _ -> None
+    }.
+
+pub parse(items: List[String]): Option[Command] ->
+    when {
+        [flag | rest] <- items;
+        Some(action) <- case flag {
+            "--build" -> Some(Action.BUILD);
+            "--build-tests" -> Some(Action.BUILD_TESTS);
+            "--run" -> Some(Action.RUN);
+            "--test" -> Some(Action.TEST);
+            "--package" -> Some(Action.PACKAGE);
+            "--fmt" -> Some(Action.FORMAT);
+            "--fmt-check" -> Some(Action.FORMAT_CHECK);
+            "--session" -> Some(Action.SESSION);
+            "--session-tests" -> Some(Action.SESSION_TESTS);
+            _ -> None
+        };
+        build <- action == Action.BUILD or action == Action.BUILD_TESTS;
+        Some({flags, inputs}) <- options(rest, Options());
+        true <- not action.formatting() or flags == Options();
+        coverage <- flags.coverage or not flags.coverage_sources.is_empty() or flags.threshold != None;
+        true <- (action != Action.SESSION and action != Action.SESSION_TESTS) or (flags.platform != None and not flags.pending and not flags.listing);
+        Some(output) <- case flags.target {
+            None -> Some(OutputTarget.VM);
+            Some("linux-x86_64-tests") where action == Action.BUILD_TESTS -> Some(OutputTarget.LINUX_X86_64_TESTS);
+            Some("linux-x86_64-host") where action == Action.BUILD -> Some(OutputTarget.LINUX_X86_64_HOST);
+            Some("linux-x86_64") where action == Action.BUILD -> Some(OutputTarget.LINUX_X86_64);
+            Some("vm") where build -> Some(OutputTarget.VM);
+            _ -> None
+        };
+        true <- not coverage or action == Action.TEST or action == Action.SESSION_TESTS or output == OutputTarget.LINUX_X86_64_TESTS;
+        Some({paths, args}) <- split(inputs, []);
+        true <- args.is_empty() or action == Action.RUN or action == Action.TEST;
+        Some({destination, roots}) <- case paths {
+            [file | sources] where build -> Some({Some(file), sources});
+            _ where not build -> Some({None, paths});
+            _ -> None
+        };
+        false <- roots.is_empty()
+    } else {
+        _ -> None
+    };
+    let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
+    Some(Command {output, action, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
+        arguments: args, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
+
+roots(index: Int, paths: List[String]): List[String] ->
+    case Arguments.get(index) {
+        None -> paths;
+        Some(path) -> (paths.push(path); roots(index + 1, paths))
+    }.
+
+pub arguments(): List[String] -> roots(0, []).

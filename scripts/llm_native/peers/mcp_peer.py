@@ -252,14 +252,10 @@ async def validate(args):
                 trait = next(row for row in entities if row["kind"] == "trait" and row["name"] == "Encode")
                 trait_result = await call(query(entity=trait, fact="conformance"))
                 definition = next(row["value"]["evidence"] for row in trait_result["facts"] if row["value"]["relation_kind"] == "trait_definition")
-                negative = next(row["value"] for row in trait_result["facts"] if row["value"]["relation_kind"] == "trait_conformance" and row["value"]["evidence"]["is_negative"])
                 assert definition["methods"][0]["name"] == "encode"
-                assert negative["scope"] == "containing_module" and negative["evidence"]["is_negative"] is True
-                passed("mcp.negative-trait-conformance", trait_result)
-                positive = next(row["value"] for row in trait_result["facts"] if row["value"]["relation_kind"] == "trait_conformance" and not row["value"]["evidence"]["is_negative"])
+                positive = next(row["value"] for row in trait_result["facts"] if row["value"]["relation_kind"] == "trait_conformance")
                 assert positive["scope"] == "containing_module"
                 assert positive["evidence"]["source"] == "explicit_impl" and positive["evidence"]["for_type"] == "Int"
-                assert positive["evidence"]["is_negative"] is False
                 passed("mcp.positive-trait-conformance", positive)
                 display = next(row for row in entities if row["kind"] == "function" and row["name"] == "display")
                 implication = await call(query(entity=display, fact="conformance"))

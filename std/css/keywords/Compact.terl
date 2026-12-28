@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Compact.
 
-pub type Compact.
+pub const Compact = "compact".

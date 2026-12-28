@@ -1,0 +1,157 @@
+import std.collections.{Iterator, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+
+/**
+ * Collection updates preserve earlier values and cursors.
+ */
+module std.collections.SnapshotTest.
+
+@test
+pub clear_only_rebinds_the_receiver_and_returns_unit(): Bool ->
+    let a = [1];
+    let b = a;
+    let result = a.clear();
+    result == Unit and a.is_empty() and b == [1].
+
+@test
+pub appending_after_sharing_preserves_the_original(): Bool ->
+    let a = [1];
+    let b = a;
+    let result = a.push(2);
+    result == Unit and a == [1, 2] and b == [1].
+
+@test
+pub list_cursor_keeps_the_tail_after_the_receiver_changes(): Bool ->
+    let values = [1, 2];
+    let cursor = values.iterator();
+    values.clear();
+    when {
+        Some(first) <- cursor.next();
+        Some(second) <- first.next.next();
+        None <- second.next.next()
+    } else {
+        _ -> false
+    };
+    values.is_empty() and first.value == 1 and second.value == 2.
+
+@test
+pub map_take_preserves_existing_cursors(): Bool ->
+    let data = Map[Int, Bool]({1, true}, {2, false});
+    let cursor = data.iterator();
+    let {taken, rest} = data.take(1);
+    when {
+        Some(flag) <- taken;
+        Some(first) <- cursor.next();
+        Some(second) <- rest.iterator().next();
+        None <- second.next.next()
+    } else {
+        _ -> false
+    };
+    flag and first.value == {1, true} and second.value == {2, false} and data.size() == 2.
+
+@test
+pub cleared_set_keeps_prior_cursors_and_rejects_duplicate_values(): Bool ->
+    let values = Set[Int](4, 4);
+    let cursor = values.iterator();
+    values.clear();
+    when {
+        Some(first) <- cursor.next();
+        None <- first.next.next();
+        None <- values.iterator().next()
+    } else {
+        _ -> false
+    };
+    first.value == 4 and values.is_empty().
+
+struct Point {
+    x: Int,
+    y: Int,
+}.
+
+@test
+pub updating_a_point_keeps_the_stored_snapshot(): Bool ->
+    let p = Point {x: 1, y: 2};
+    let saved = [p];
+    let x = 7;
+    let y = 8;
+    let next = p {x, y};
+    let swapped = p {x: p.y, y: p.x};
+    let original = p;
+    let result = p.x = x;
+    result == Unit and saved[0] == original and saved[0].x == 1
+        and swapped.x == 2 and swapped.y == 1
+        and p.x == 7 and p.y == 2 and next.x == 7 and next.y == 8.
+
+@test
+pub map_size_counts_live_keys_in_each_snapshot(): Bool ->
+    let m = Map[Int, String]({1, "first"}, {1, "second"}, {2, "third"});
+    let before = m;
+    m.put(2, "replaced");
+    m.remove(9);
+    let unchanged = m.size();
+    let {taken, rest} = m.take(1);
+    m.remove(2);
+    let smaller = m;
+    m.put(2, "again");
+    let restored = m.size();
+    m.clear();
+    before.size() == 2 and unchanged == 2 and taken == Some("second") and rest.size() == 1
+        and smaller.size() == 1 and restored == 2 and m.size() == 0.
+
+@test
+pub set_size_counts_live_values_in_each_snapshot(): Bool ->
+    let s = Set[String]("a", "a", "b");
+    let before = s;
+    s.add("a");
+    s.remove("missing");
+    let unchanged = s.size();
+    s.remove("a");
+    let smaller = s;
+    s.add("a");
+    let restored = s.size();
+    s.clear();
+    before.size() == 2 and unchanged == 2 and smaller.size() == 1 and restored == 2 and s.size() == 0.
+
+@test
+pub map_take_distinguishes_absent_keys_from_present_none(): Bool ->
+    let m = Map[String, Option[Int]]({"x", None}, {"y", Some(3)});
+    let {missing, same} = m.take("missing");
+    let {present, next} = m.take("x");
+    missing == None and same == m and m.contains_key("x") and not m.contains_key("missing")
+        and present == Some(None) and not next.contains_key("x") and next.get("y") == Some(Some(3))
+        and m.size() == 2 and next.size() == 1.
+
+@test
+pub clearing_a_map_rebinds_only_the_receiver(): Bool ->
+    let m = Map[Int, String]({1, "one"});
+    let alias = m;
+    let cleared = m.clear();
+    cleared == Unit and m.is_empty() and alias.get(1) == Some("one").
+
+grow(m: Map[Int, Int], n: Int): Map[Int, Int] ->
+    if {
+        n == 0 -> m;
+        _ -> (
+            m.put(n, n + 4);
+            grow(m, n - 1))
+    }.
+
+@test
+pub keep_snapshots_across_indexed_and_flat_roots(): Bool ->
+    let m = grow(Map[Int, Int](), 129);
+    let before = m;
+    m.put(128, 9);
+    m.remove(130);
+    let {old, at_limit} = m.take(129);
+    let smaller = at_limit;
+    smaller.remove(128);
+    let flat = smaller;
+    smaller.put(128, 10);
+    let restored = smaller;
+    smaller.clear();
+    before.size() == 129 and before.get(128) == Some(132) and m.get(128) == Some(9)
+        and m.size() == 129 and old == Some(133) and at_limit.size() == 128
+        and not at_limit.contains_key(129) and at_limit.contains_key(128)
+        and flat.size() == 127 and not flat.contains_key(128) and flat.get(1) == Some(5)
+        and restored.size() == 128 and restored.get(128) == Some(10) and smaller.is_empty().

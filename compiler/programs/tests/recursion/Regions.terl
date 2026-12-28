@@ -1,0 +1,37 @@
+/**
+ * Allocate closures and records across mutually recursive tail calls.
+ * A collector must keep the original snapshot, both aliases of the
+ * current record and the captured environment of the pending callback.
+ */
+module recursion.Regions.
+
+struct Point {
+    x: Int,
+    y: Int,
+}.
+
+struct Pair {
+    first: Point,
+    second: Point,
+}.
+
+apply(next: (Int) -> Point, count: Int): Point ->
+    next(count).
+
+advance(state: Pair, n: Int): Point ->
+    if {
+        n == 0 -> state.first;
+        state.first != state.second -> Point {x: 0, y: 0};
+        _ ->
+            let p = state.first;
+            let x = p.x + 1;
+            let y = p.y + 2;
+            let current = Point {x, y};
+            let pair = Pair {first: current, second: current};
+            apply((remaining) -> advance(pair, remaining), n - 1)
+    }.
+
+pub main(): Bool ->
+    let original = Point {x: 7, y: 11};
+    let point = advance(Pair {first: original, second: original}, 90000);
+    original.x == 7 and original.y == 11 and point.x == 90007 and point.y == 180011.

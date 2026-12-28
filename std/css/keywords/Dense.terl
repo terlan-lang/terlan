@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Dense.
 
-pub type Dense.
+pub const Dense = "dense".

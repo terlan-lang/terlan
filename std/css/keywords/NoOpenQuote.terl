@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoOpenQuote.
 
-pub type NoOpenQuote = Atom["no-open-quote"].
+pub const NoOpenQuote = "no-open-quote".

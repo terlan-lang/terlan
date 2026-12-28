@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Menu.
 
-pub type Menu.
+pub const Menu = "menu".

@@ -32,7 +32,7 @@ such as `Timeout` do not themselves require runtime services.
   adapter, snapshot, lifecycle-outcome, and capability descriptors.
 - `std.vm.ModelSync`: VM-owned model key, optimistic version, write/delete,
   conflict, and adapter capability descriptors.
-- `std.vm.PersistentActor`: VM-owned persistent actor id, typed snapshot schema
+- `std.vm.PersistentActor`: Terlan-owned persistent actor ID, typed snapshot schema
   id, retention policy, redaction policy, snapshot plan, replay plan, mailbox
   checkpoint, mailbox restore plan, timer checkpoint, timer restore plan, and
   package store binding descriptors.
@@ -198,19 +198,21 @@ select that earlier reply.
 
 `PersistentActor.ActorId`, `PersistentActor.SchemaId`,
 `PersistentActor.SchemaDeclaration`, `PersistentActor.RetentionPolicy`,
-`PersistentActor.RedactionPolicy`, `PersistentActor.SnapshotPlan`,
+`PersistentActor.RedactionPolicy`, `PersistentActor.SnapshotPlan[State]`,
 `PersistentActor.ReplayPlan`,
 `PersistentActor.ResourceCheckpoint`, `PersistentActor.ResourceRestorePlan`,
 `PersistentActor.MailboxCheckpoint`, `PersistentActor.MailboxRestorePlan`,
 `PersistentActor.TimerCheckpoint`, `PersistentActor.TimerRestorePlan`,
 `PersistentActor.PackageStoreBinding`
-: Runtime-owned persistent actor descriptors for source-visible actor
+: Immutable Terlan descriptors for actor
   identity, typed snapshot schema identity, schema declarations, snapshot write
   plans, retention policies, redaction policies, replay schema expectations,
   durable resource checkpoints, restart resource restore plans, mailbox
   checkpoints, restart mailbox restore plans, actor-owned timer checkpoints,
-  restart timer restore
-  plans, and package-owned storage bindings.
+  restart timer restore plans, and package-owned storage bindings.
+  A snapshot retains the original state and its type. The state must implement
+  Persistable. Descriptor creation validates text and counters before returning
+  a plan. It performs no storage operations.
 
 `Policy`, `State`, `Transition`, `Recovery`, `Failure`, `Rollback`
 : Runtime-owned distributed fault and recovery descriptors for heartbeat

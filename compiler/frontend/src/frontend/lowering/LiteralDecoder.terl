@@ -1,0 +1,81 @@
+import frontend.annotations.Vocabulary.{word}.
+import frontend.annotations.Word.{Word}.
+import frontend.lexing.TextLiteral.{literal}.
+import frontend.syntax.Document.{Document, integer_value}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Float.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, tagged}.
+
+/**
+ * Decode constants once while their original source spans are available.
+ */
+module frontend.lowering.LiteralDecoder.
+
+/**
+ * The scanner has already checked digit separators. Pass a single token
+ * to the finite binary64 conversion and never search the rest of the file.
+ */
+decimal(text: String, start: Int, parts: List[String]): Option[Float] ->
+    let at = text.utf8_find_any_byte(start, "_");
+    if {
+        at < 0 and start == 0 -> Float.from_string(text);
+        at < 0 ->
+            let _tail = parts.push(text.utf8_slice(start, text.byte_size() - start));
+            Float.from_string(String.concat(parts));
+        _ ->
+            let _prefix = parts.push(text.utf8_slice(start, at - start));
+            decimal(text, at + 1, parts)
+    }.
+
+/**
+ * A direct numeric operand can be decoded with its sign before range
+ * checking. A surrounding call, selection or group keeps its normal
+ * evaluation order and the enclosing minus remains an operation.
+ */
+pub signed_literal(doc: Document, id: Int): Bool ->
+    let node = doc.tree.nodes[id];
+    node.kind == Kind.UNARY and node.anchor.tag == Tag.SUB and node.first == id - 1
+        and doc.tree.nodes[id - 1].kind == Kind.LITERAL
+        and (doc.tree.nodes[id - 1].anchor.tag == Tag.INTEGER or doc.tree.nodes[id - 1].anchor.tag == Tag.DECIMAL).
+
+pub numeric(doc: Document, token: Token, negative: Bool): Option[RuntimeValue] ->
+    case token.tag {
+        Tag.DECIMAL -> case decimal(doc.text.utf8_slice(token.start, token.stop - token.start), 0, []) {
+            Some(n) -> Some(FloatValue(if { negative -> -n; _ -> n }));
+            None -> None
+        };
+        Tag.INTEGER -> case integer_value(doc.text, token, negative) {
+            Some(n) -> Some(IntValue(n));
+            _ -> None
+        };
+        _ -> None
+    }.
+
+pub decoded(doc: Document, id: Int): Option[RuntimeValue] ->
+    let node = doc.tree.nodes[id];
+    let negative = node.kind == Kind.NEGATIVE_LITERAL;
+    let token = node.anchor;
+    case token.tag {
+        Tag.BOOLEAN -> Some(BoolValue(word(doc, id) == Word.TRUE));
+        tag where tag == Tag.INTEGER or tag == Tag.DECIMAL -> numeric(doc, token, negative);
+        tag where tag.literal_provider() == Provider.STRING -> case literal(doc.text, token) {
+            Some(s) -> Some(StringValue(s));
+            _ -> None
+        };
+        _ -> None
+    }.
+
+pub enumeration(doc: Document, index: Int, declaration: Int, id: Int): Option[RuntimeValue] ->
+    if {
+        not doc.tree.nodes[id].kind.enum_literal() -> None;
+        _ -> case decoded(doc, id) {
+            Some(raw) -> Some(tagged({index, declaration}, [raw]));
+            None -> None
+        }
+    }.

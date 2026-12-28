@@ -1,0 +1,5 @@
+module proof.MissingFallback.
+
+@test
+pub exercise(): Bool ->
+    if { false -> true }.

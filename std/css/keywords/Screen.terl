@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Screen.
 
-pub type Screen.
+pub const Screen = "screen".

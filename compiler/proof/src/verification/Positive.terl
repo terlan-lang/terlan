@@ -1,0 +1,112 @@
+import frontend.linking.Package.{Package, load_project}.
+import std.vm.Bytes.
+import std.proof.Kernel.{Symbols}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import verification.Artifact.{test_image}.
+import verification.Claim.{Candidate, Path, propose}.
+import verification.Constructor.{Body, Input, Literal, Subject, extract}.
+import verification.Audit.{Decision, review_for}.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{IntValue, VariantValue}.
+
+/**
+ * All negative, zero and positive signed inputs are considered. A witness is
+ * executed only after classification. It cannot justify a universal claim.
+ */
+module verification.Positive.
+
+pub type Safe(input: Int, payload: Int).
+pub type Refuted(input: Int, payload: Int).
+pub type Vacuous.
+pub type Unverified.
+pub type Verdict = Safe | Refuted | Vacuous | Unverified.
+
+// Call the original function in a two-function VM program. The only new
+// code is a nullary driver with one literal and one direct call. No other
+// functions or effects are allowed in the verified fragment.
+/** Observe one supplied body in isolation. This does not authenticate
+ * the subject and cannot issue a judgment. */
+pub observe(s: Subject, input: Int): Option[Int] ->
+    let code = Map[Int, Instruction]();
+    let literal = Instruction(Op.CONSTANT, None, Provider.INTEGER, None, [], [], [], [], Operator.NONE, Some(IntValue(input)), None, 0, 0);
+    let call = Instruction(Op.CALL, None, Provider.ORDINARY, None, [], [], [0], [], Operator.NONE, None, Some(s.address), 0, 0);
+    let _a = code.put(0, literal);
+    let _b = code.put(1, call);
+    let driver = Function(None, Set[Int](), None, [], code, 1);
+    let functions = Map[{Int, Int}, Function]();
+    let _driver = functions.put({0, 0}, driver);
+    let _subject = functions.put(s.address, s.body);
+    let program = Program(functions, [], s.body.code.size() + 2);
+    when {
+        Ok(output) <- program.execute({0, 0}, 10000, 128, 1048576);
+        VariantValue(tag, fields) <- output.value;
+        true <- tag == s.success;
+        [VariantValue(owner, payload)] <- fields.fields;
+        true <- owner == s.alias;
+        [IntValue(n)] <- payload.fields
+    } else { _ -> None };
+    Some(n).
+
+witness(s: Subject, path: Path, expect_safe: Bool): Verdict ->
+    let x = path.range.witness;
+    let v = case path.result.value { Input -> x; Literal(n) -> n };
+    if {
+        (v > 0) != expect_safe or observe(s, x) != Some(v) -> Unverified;
+        v <= 0 -> Refuted(x, v);
+        _ -> Safe(x, v)
+    }.
+
+/** Replay a candidate against a resolved subject. This diagnostic is not a certificate. */
+pub classify(s: Subject, c: Candidate, table: Symbols): Verdict ->
+    case review_for(s, c, table) {
+        Decision.ZERO_WITNESS -> witness(s, c.zero, false);
+        Decision.POSITIVE_WITNESS -> witness(s, c.positive, false);
+        Decision.NEGATIVE_WITNESS -> witness(s, c.negative, false);
+        Decision.PROVED -> if {
+            c.positive.result.success -> witness(s, c.positive, true);
+            c.zero.result.success -> witness(s, c.zero, true);
+            c.negative.result.success -> witness(s, c.negative, true);
+            _ -> Vacuous
+        };
+        _ -> Unverified
+    }.
+
+describe(path: Path): String ->
+    let i = path.index;
+    let tag = if { path.result.success -> "Ok"; _ -> "Err" };
+    let value = case path.result.value { Input -> "x"; Literal(literal) -> "${literal}" };
+    "${i}/${tag}/${value}".
+
+/** Hold one decoded function and its resolved identities fixed for the audit. */
+pub lower(package: Package, image: String, group: String, member: String, symbol: String): Option[{Package, Program, Bytes, Body}] ->
+    when {
+        Some({p, artifact, bytes}) <- test_image(package, image);
+        Some(body) <- extract(p, artifact, group, member, symbol)
+    } else { _ -> None };
+    Some({p, artifact, bytes, body}).
+
+/** Open an ordinary non-reusable check with the local standard library. */
+pub load(root: String, image: String, group: String, member: String, symbol: String): Option[Body] ->
+    when {
+        Ok(package) <- load_project([root], Some("std"), true, defaults());
+        Some({_, _, _, body}) <- lower(package, image, group, member, symbol)
+    } else { _ -> None };
+    Some(body).
+
+/** Check the proposed proof and replay the selected witness on the same body. */
+pub verify(root: String, image: String, group: String, member: String, symbol: String): Option[{{Int, Int}, String, Verdict}] ->
+    when {
+        Some(body) <- load(root, image, group, member, symbol);
+        Some(c) <- propose(body)
+    } else { _ -> None };
+    let count = body.arms.length() + 1;
+    let paths = "arms=${count} N=${describe(c.negative)} Z=${describe(c.zero)} P=${describe(c.positive)}";
+    Some({body.subject.address, paths, classify(body.subject, c, Symbols("signed-positive/v1", 5))}).

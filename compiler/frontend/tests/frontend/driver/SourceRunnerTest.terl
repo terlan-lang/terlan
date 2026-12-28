@@ -1,0 +1,80 @@
+import frontend.driver.Coverage.
+import frontend.driver.SourceRunner.{run_program}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.Launch.
+import vm.runtime.Runner.
+import vm.runtime.RuntimeValue.{describe}.
+import vm.runtime.Trap.{Trap, TrapIssue}.
+
+module frontend.driver.SourceRunnerTest.
+
+run(body: String, mode: Mode, profile: Bool, expected: Bool): Bool ->
+    when {
+        Ok(source) <- read("sample/Example.terl", "module sample.Example. " + body, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, mode)
+    } else {
+        _ -> false
+    };
+    run_program(package, program, [], mode, 0, 0, profile, "", Coverage()) == expected.
+
+@test
+pub source_runner_distinguishes_false_results_from_failed_tests(): Bool ->
+    run("pub main(): Bool -> false.", Mode.RUN, false, true)
+        and run("@test pub yes(): Bool -> true. @test pub no(): Bool -> false.", Mode.TEST, true, false)
+        and run("@test pub yes(): Bool -> true.", Mode.TEST, false, true).
+
+@test
+pub source_runner_retains_nominal_names_and_trap_locations(): Bool ->
+    let main = "struct Cell {number: Int}. pub main(): Cell -> Cell {number: 7}.";
+    let trap = "divide(x: Int): Int -> 3 div x. pub main(): Int -> 1 + divide(0).";
+    run(main, Mode.RUN, false, true) and run(trap, Mode.RUN, true, false).
+
+@test
+pub coverage_counts_unreachable_bodies_and_deduplicates_test_calls(): Bool ->
+    let text = "module app.Trial. shared(): Bool -> true. unused(): Bool -> false. ";
+    let tests = "@test pub first(): Bool -> shared(). @test pub second(): Bool -> shared().";
+    when {
+        Ok(source) <- read("app/Trial.terl", text + tests, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.TEST)
+    } else {
+        _ -> false
+    };
+    let coverage = Coverage(true, ["app", "app/Trial.terl"], 75);
+    run_program(package, program, [], Mode.TEST, 0, 0, false, "", coverage)
+        and not run_program(package, program, [], Mode.TEST, 0, 0, true, "", coverage {threshold: 76})
+        and not run_program(package, program, [], Mode.TEST, 0, 0, false, "", Coverage(true, ["app", "missing"])).
+
+/**
+ * The failed expression allocates its input before the arithmetic trap.
+ * Both execution paths must charge that allocation and run the next test.
+ */
+@test
+pub failed_entries_retain_their_cost_and_coverage(): Bool ->
+    let text = "module app.Trial. @test pub rejected():Bool -> false. "
+        + "divide(pair:{Int,Int}):Bool -> let {a,b} = pair; a div b == 1. "
+        + "@test pub trapped():Bool -> divide({1,0}). @test pub after_trap():Bool -> true.";
+    when {
+        Ok(source) <- read("app/Trial.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.TEST);
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(data)
+    } else {
+        _ -> false
+    };
+    let launch = Launch([], coverage = true);
+    let direct = Runner.run(program, launch, true, (id: Int) -> Some("app/Trial.terl"), describe, (trap: Trap) -> trap.issue.message());
+    let copy = Runner.run(saved, launch, true, (id: Int) -> None, describe, (trap: Trap) -> trap.issue.message());
+    direct == copy and direct.executed == 3 and direct.failed == 2 and direct.completed_steps == 2
+        and direct.trapped_steps > 0 and direct.allocated_bytes > 0 and direct.unmetered == 0
+        and direct.entered.size() == 4.

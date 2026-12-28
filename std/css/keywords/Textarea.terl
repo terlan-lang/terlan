@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Textarea.
 
-pub type Textarea.
+pub const Textarea = "textarea".

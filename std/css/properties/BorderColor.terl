@@ -1,4 +1,4 @@
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+import std.css.Values.{Color, CssParts, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 /**
  * The `border-color` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
@@ -23,7 +23,7 @@ module std.css.properties.BorderColor.
 
 pub type Component = Color | Transparent | CurrentColor.
 
-pub opaque type Checked = {Atom["css_parts"], List[std.css.Values.Color | Atom["transparent"] | Atom["currentColor"]]}.
+pub opaque type Checked = {CssParts, List[Color | Transparent | CurrentColor]}.
 
 pub struct Property {
     border_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -33,22 +33,22 @@ pub struct Property {
  * Applies to all four sides.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * First sets top/bottom; second sets left/right.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).
 
 /**
  * First sets top; second sets left/right; third sets bottom.
  */
 pub (first: Component) triple(second: Component, third: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third]}).
+    Checked({CssParts, [first, second, third]}).
 
 /**
  * Sets top, right, bottom, and left in that order.
  */
 pub (first: Component) quad(second: Component, third: Component, fourth: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second, third, fourth]}).
+    Checked({CssParts, [first, second, third, fourth]}).

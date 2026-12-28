@@ -1,6 +1,33 @@
+include compiler/toolchain.mk
+
+PROOF_GATES := proof-opaque-check proof-kernel-check proof-constructor-check \
+               proof-certificate-check proof-correspondence-check proof-owner-check
+.PHONY: proof-check $(PROOF_GATES)
+proof-check: $(PROOF_GATES)
+
+proof-owner-check:
+	bash compiler/proof/owner.sh
+
+proof-correspondence-check:
+	bash compiler/proof/correspondence.sh
+
+proof-certificate-check:
+	bash compiler/proof/certificate.sh
+
+proof-kernel-check:
+	bash compiler/proof/kernel.sh
+
+proof-constructor-check:
+	bash compiler/proof/check.sh
+
+proof-opaque-check:
+	bash compiler/frontend/scripts/opaque.sh
+
+# Building and testing the compiler needs only its Terlan sources and seed.
+# Load packaging and auxiliary rules only for explicitly requested targets.
+ifneq ($(strip $(filter-out build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES),$(MAKECMDGOALS))),)
 CARGO := cargo --locked
 RUST_TEST := $(CARGO) test --profile dev
-.DEFAULT_GOAL := terlan-serve-runtime-bootstrap
 RELEASE_VERSION ?= $(shell sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
 EXACT_CARGO_TEST := bash scripts/run_exact_cargo_test.sh
 # Requests with explicit execution policy must run, even with hosted coverage.
@@ -10,8 +37,6 @@ TERLAN_BOOTSTRAP_COMPILER_BUILD := $(TERLAN_BOOTSTRAP_COMPILER) build --incremen
 TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm
 TERLAN_RUST_SUITE_NATIVE_WORKER ?= $(CURDIR)/target/debug/terlan-native-worker
 TERLAN_VALIDATION_VM := target/release/terlan-vm
-TERLAN_SELF_HOST_IMAGE ?= target/quality/self-host/bin/terlan-self-host
-TERLAN_SELF_HOST_PHASE2_EVIDENCE ?= target/quality/self-host/evidence/phase2
 TERLAN_BUILD_CACHE := target/debug/terlan-build-cache
 TERLAN_SERVE_RUNTIME_PROFILE := serve-runtime
 TERLAN_SERVE_RUNTIME_BIN := $(CURDIR)/target/$(TERLAN_SERVE_RUNTIME_PROFILE)/terlan-serve-runtime
@@ -134,7 +159,7 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	safe-rust-runtime-check \
 	abi1-pre-freeze-check \
 	syntax-parser-check \
-	lean-proof-parser-shape-check \
+	generated-parser-contract-check \
 	tvm-aot-package-install-consumer-check \
 	tvm-aot-multicore-migration-check \
 	vm-multicore-fixed-placement-check \
@@ -168,10 +193,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	binary-syntax-scaffold-check \
 	binary-runtime-suite-check \
 	binary-protocol-benchmark-check \
-	lean-proof-smoke-check \
-	lean-proof-counterexample-check \
-	lean-proof-feature-cull-check \
-	proof-repro-check \
 	shape-implications-check \
 	tvm-aot-runtime-workload-benchmark-check \
 	vm-float-native-arithmetic-check \
@@ -384,7 +405,7 @@ node-security-audit-check:
 .PHONY: type-alias-shorthand-check
 .PHONY: compiler-purity-metadata-check
 .PHONY: comprehension-guards-source-check comprehension-guards-rust-check
-.PHONY: syntax-parser-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
+.PHONY: syntax-parser-check release-artifacts-closeout-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
 .PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-parameters-hardening-check
 .PHONY: syntax-contract-check syntax-contract-artifacts syntax-contract-artifacts-check shape-implications-check
 .PHONY: shape-synonyms-check
@@ -445,7 +466,6 @@ CHECK_GATES := \
 	aot-developer-hot-reload-check \
 	stdlib-check \
 	language-feature-coverage-100-check \
-	lean-proof-track-check \
 	runtime-aot-only-check \
 	terlan-vm-artifact-format-check \
 	tvm-direct-aot-backend-check \
@@ -904,12 +924,6 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 endif
 # Adds the compiler-bootstrap prerequisite to the whole compiler-consumer gate list.
 $(TERLAN_COMPILER_CONSUMER_GATES): | terlan-compiler-bootstrap
-# Adds the quality-tools bootstrap prerequisite to these lean-proof and proof-repro checks.
-lean-proof-parser-shape-check lean-proof-feature-cull-check lean-proof-native-boundary-check lean-proof-smoke-check proof-repro-check lean-proof-track-runtime-check lean-proof-track-pr-gate lean-proof-track-regression-check: | terlan-quality-tools-bootstrap
-# Adds the compiler-bootstrap prerequisite to the Lean proof contract checks.
-lean-proof-lanes-check: | terlan-compiler-bootstrap
-# Also adds the quality-tools bootstrap prerequisite to the same lean-proof lanes.
-lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check: | terlan-quality-tools-bootstrap
 
 # Each invocation has one correctness owner; ambiguous aggregate requests must
 # not run one suite with whichever target-specific environment happens to win.
@@ -1097,7 +1111,7 @@ publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-a
 
 # Cold preparation must seal the same inputs as warm preparation. Wait for
 # restored artifacts before the first consumer, even under parallel Make.
-publish-evidence-covered-gates: publish-staged-distribution-prepare lean-proof-lanes-check
+publish-evidence-covered-gates: publish-staged-distribution-prepare
 release-readiness-attestation-refresh: publish-evidence-staged-inputs
 # Release-profile measurements execute under their own producer, never debug coverage.
 tvm-managed-list-profile-benchmark-check: TERLAN_MANAGED_LIST_PROFILE_RUN = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-managed-list-profile
@@ -1111,12 +1125,11 @@ release-artifacts-closeout-check: publish-evidence-staged-inputs | terlan-releas
 release-readiness-attestation-check: release-artifacts-closeout-check
 
 # Report and distribution consumers wait for this producer, while independent
-# source/proof gates may share prerequisites with source admission in parallel.
+# source gates may share prerequisites with source admission in parallel.
 # These are data dependencies, so -k cannot seal evidence after staging fails.
 terlan-release-closeout-bootstrap release-generated-artifacts-check: | publish-evidence-staged-inputs
 
-# Finish the proof consumers before another producer takes the same lease.
-publish-evidence-staged-inputs: publish-evidence-source-prerequisites lean-proof-lanes-check
+publish-evidence-staged-inputs: publish-evidence-source-prerequisites
 	TERLAN_RELEASE_ROOT="$(CURDIR)" $(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-stage "$$(git rev-parse HEAD)"
 	$(TERLAN_PREPARATION_OWNER) \
 		timeout 900s $(TERLAN_RELEASE_PROMOTION) prepare-release-reports \
@@ -1158,23 +1171,7 @@ else
 endif
 
 
-.PHONY: check check-gates test test-release rust-test-suite clean
-
-# Runs the Rust test suite, builds the quality/self-validation tooling, then runs all check gates.
-check: rust-test-suite
-	$(MAKE) --no-print-directory \
-		terlan-quality-tools-bootstrap
-	TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
-		$(MAKE) --no-print-directory --jobs=$(TERLAN_VALIDATOR_BUILD_JOBS) \
-		terlan-self-validation-bootstrap
-	TERLAN_RUST_SUITE_REPORT=$(CURDIR)/target/quality/rust-test-suite-report.json \
-		$(TERLAN_RUST_ORCHESTRATOR) --with-cargo-coverage \
-		$(CURDIR)/target/quality/rust-test-suite-report.json \
-		--graph-timeout-seconds "$(TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS)" -- \
-		$(MAKE) --no-print-directory \
-		check-gates $(if $(filter 1,$(TERLAN_CHECK_RELEASE_EVIDENCE)),release-evidence-compose)
-	$(MAKE) --no-print-directory rust-artifact-retention-check
-
+.PHONY: check-gates test-release rust-test-suite clean
 
 # Aggregates every target listed in CHECK_GATES.
 check-gates: $(CHECK_GATES)
@@ -1245,11 +1242,10 @@ check-experimental: check
 		$(MAKE) --no-print-directory external-package-execution-matrix-check
 
 .PHONY: value-lifecycle-contract-check
-# Runs value-lifecycle/const-eval/macro/REPL/completion Rust tests plus VM and JS target compiler tests.
+# Runs value-lifecycle/const-eval/REPL/completion Rust tests plus VM and JS target compiler tests.
 value-lifecycle-contract-check: validate-ebnf tree-sitter-cli-check editor-check
 	$(RUST_TEST) -p terlan --lib value_lifecycle_test -- --nocapture
 	$(RUST_TEST) -p terlan --lib const_eval_test -- --nocapture
-	$(RUST_TEST) -p terlan --lib expression_macro -- --nocapture
 	$(RUST_TEST) -p terlan --lib value_lifecycle_ -- --nocapture
 	$(RUST_TEST) -p terlan --lib repl_rejects_local_constants_but_accepts_constant_imports -- --nocapture
 	$(RUST_TEST) -p terlan --lib --features validation-union completion_items_include_local_and_imported_shapes_and_functions -- --nocapture
@@ -1257,9 +1253,6 @@ value-lifecycle-contract-check: validate-ebnf tree-sitter-cli-check editor-check
 	$(TERLC) test tests/language/ValueLifecycleTest.terl --target terlan-vm
 	$(TERLC) --target-profile js.shared test tests/language/ValueLifecycleTest.terl --target js
 
-
-# Alias for the cli-test target.
-test: cli-test
 
 
 # Runs the release CLI test, release-train check, and release stdlib check.
@@ -1277,9 +1270,6 @@ dev-vm-check: terlan-vm-run-command-check vm-diagnostics-quality-check
 # Fast developer loop for web/editor-focused changes: tree-sitter CLI, debugger surface, and browser build tools.
 dev-web-check: tree-sitter-cli-check editor-debugger-surface-check browser-toolchain-test
 
-
-# Alias for the cli-build target.
-build: cli-build
 
 .PHONY: formal-cloud-deploy-plan-check formal-cloud-release-bundle-check formal-cloud-dashboard-toolchain-check
 # Runs deploy-manifest Rust tests and the cloud deploy plan v2 shell check.
@@ -1506,7 +1496,7 @@ generated-parser-contract-check:
 syntax-parser-check: tree-sitter-package-check tree-sitter-cli-check editor-check generated-parser-contract-check
 	$(POLICY_CARGO_TEST) --locked -p terlan --lib compiler::syntax:: -- --test-threads=1
 
-.PHONY: generated-contract-artifacts release-proof-evidence-check
+.PHONY: generated-contract-artifacts
 # Umbrella target gathering generated syntax-contract artifacts
 generated-contract-artifacts: syntax-contract-artifacts
 
@@ -1884,8 +1874,8 @@ include mk/std-checks.mk
 include mk/web-checks.mk
 include mk/rust-quality-checks.mk
 include mk/self-host-checks.mk
-include mk/lean-proof-checks.mk
 include mk/accelerator-checks.mk
 include mk/registry-package-checks.mk
 include mk/vm-checks.mk
 include mk/release-publish.mk
+endif

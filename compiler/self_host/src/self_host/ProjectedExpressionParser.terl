@@ -1451,24 +1451,12 @@ parse_unary_operator(
     rest: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
     if {
-        operator.text == "quote" -> parse_unary_operand("quote", operator, rest);
-        _ -> parse_regular_unary(values, operator, rest)
-    }.
-
-@pure
-parse_regular_unary(
-    values: List[ProjectedCanonicalToken],
-    operator: ProjectedCanonicalToken,
-    rest: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    if {
-        operator.text == "-" or operator.text == "!" or operator.text == "not" -> parse_unary_operand("unary", operator, rest);
+        operator.text == "-" or operator.text == "!" or operator.text == "not" -> parse_unary_operand(operator, rest);
         _ -> parse_postfix_at(parse_primary(values))
     }.
 
 @pure
 parse_unary_operand(
-    kind: String,
     operator: ProjectedCanonicalToken,
     rest: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
@@ -1477,7 +1465,7 @@ parse_unary_operand(
         Some(value) ->
             ProjectedExpressionResult(
                 valid = operand.valid,
-                node = Some(node(kind, operator.text, operator.start_byte, value.end_byte, [value])),
+                node = Some(node("unary", operator.text, operator.start_byte, value.end_byte, [value])),
                 rest = operand.rest,
                 message = operand.message,
             );

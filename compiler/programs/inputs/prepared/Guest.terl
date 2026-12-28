@@ -1,0 +1,43 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import prepared.Worker.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.system.Arguments.
+import std.vm.Bytes.
+import vm.image.ImageEncoder.
+
+/**
+ * Capture only the independent library. The caller arrives later with
+ * its own arguments, local declarations and compilation state.
+ */
+module prepared.Guest.
+
+project(library: SourceSession, path: String): Bytes ->
+    when {
+        Ok({session, package, program}) <- CompilerSession(library, Mode.RUN).project([path]);
+        sources <- session.sources();
+        true <- sources.files_read == 1 and sources.scans == 1 and sources.parses == 1
+            and sources.closure_reused and package.linked_modules == 1 and sources.resolved == 1
+            and package.sources.length() == 5 and not session.program_reused;
+        Some(data) <- ImageEncoder.encode(program, false)
+    } else {
+        _ -> Bytes.from_utf8("")
+    };
+    data.
+
+pub main(): () -> Bytes ->
+    let session = SourceSession("../../std", defaults());
+    let seed = "import std.core.Memory. import std.core.Result.{Err, Ok, Result}. import std.time.Clock. module app.Seed. pub main(): Bool -> Clock.monotonic_time_ns() > 0.";
+    when {
+        Ok({first, _}) <- session.link("app/Seed.terl", seed);
+        library <- first.library()
+    } else {
+        _ -> () -> Bytes.from_utf8("")
+    };
+    () -> case Arguments.get(1) {
+        Some(path) -> project(library, path);
+        None -> Worker.compile(library)
+    }.

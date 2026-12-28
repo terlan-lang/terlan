@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Table.
 
-pub type Table.
+pub const Table = "table".

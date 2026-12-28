@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContentHeight.
 
-pub type ContentHeight = Atom["content-height"].
+pub const ContentHeight = "content-height".

@@ -1,0 +1,76 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.InstructionReuse.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.vm.Storage.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/**
+ * Start with two independent compilations so the prior instruction
+ * storage is never an accidental alias of the new one.
+ */
+module frontend.linking.InstructionReuseTest.
+
+@test
+pub replay_preserves_fresh_instruction_order_and_nested_match_rules(): Bool ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let text = "module app.Main. pub main(): Int -> case {1, 2} { {1, v} -> v; _ -> 0 }.";
+    when {
+        Ok({_, _, a}) <- session.compile(path, text);
+        Ok({_, _, b}) <- session.compile(path, text);
+        [entry] <- a.entries;
+        Some(first) <- a.functions.get(entry.address);
+        Some(second) <- b.functions.get(entry.address);
+        false <- Storage.same_allocation(first.code, second.code);
+        shared <- InstructionReuse.compact(second.code, first.code);
+        true <- Storage.same_allocation(first.code, shared);
+        Some({value: {id, slot}, next: _}) <- second.code.iterator().next();
+        {Some(_), moved} <- second.code.take(id);
+        _restored <- moved.put(id, slot);
+        false <- moved.iterator() == second.code.iterator();
+        ordered <- InstructionReuse.compact(moved, first.code);
+        Ok(done) <- b.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    ordered.iterator() == moved.iterator() and done.value == IntValue(2).
+
+@test
+pub equal_numeric_values_cannot_replace_the_sign_bit_in_an_edited_body(): Bool ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let head = "module app.Main. pub main(): Float -> ";
+    when {
+        Ok({first, _, before}) <- session.compile(path, head + " 0.0.");
+        Ok({_, _, changed}) <- first.compile(path, head + "-0.0.");
+        Ok({_, _, fresh}) <- session.compile(path, head + "-0.0.");
+        Some(old) <- ImageEncoder.encode(before, false);
+        Some(after) <- ImageEncoder.encode(changed, false);
+        Some(reference) <- ImageEncoder.encode(fresh, false)
+    } else { _ -> false };
+    old != after and after == reference.
+
+@test
+pub changing_mailbox_requirements_updates_unchanged_callers(): Bool ->
+    let session = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let head = "import std.vm.Process. module app.Main. read[T](value: T): T -> ";
+    let tail = " relay[A](x: A): A -> read(x). pub main(): Int -> relay(9).";
+    let plain = head + "value." + tail;
+    let typed = head + "let p = Process.current[T](); value." + tail;
+    when {
+        Ok({first, _, initial}) <- session.compile(path, plain);
+        Ok({second, _, updated}) <- first.compile(path, typed);
+        Ok({_, _, reference}) <- session.compile(path, typed);
+        Ok({_, _, restored}) <- second.compile(path, plain);
+        Some(original) <- ImageEncoder.encode(initial, false);
+        Some(warm) <- ImageEncoder.encode(updated, false);
+        Some(cold) <- ImageEncoder.encode(reference, false);
+        Some(again) <- ImageEncoder.encode(restored, false);
+        [entry] <- updated.entries;
+        Ok(done) <- updated.execute(entry.address, 500, 60, 4096)
+    } else { _ -> false };
+    original != warm and warm == cold and again == original and done.value == IntValue(9).

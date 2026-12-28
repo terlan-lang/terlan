@@ -1,0 +1,28 @@
+import std.core.Option.{None, Some}.
+import std.system.Arguments.
+
+/**
+ * Compiler switches and the process name are outside application arguments.
+ * The selected text must remain valid across another call.
+ */
+module process.Input.
+
+read(index: Int): String ->
+    case Arguments.get(index) {
+        Some(text) -> text;
+        None -> "missing"
+    }.
+
+apply(fetch: (Int) -> String): String -> fetch(Arguments.count() - 1).
+
+pub main(): String ->
+    let last = apply(read);
+    let first = read(0);
+    when {
+        None <- Arguments.get(-1);
+        None <- Arguments.get(Arguments.count());
+        true <- last == read(Arguments.count() - 1)
+    } else {
+        _ -> "bad bounds"
+    };
+    first + "|" + last.

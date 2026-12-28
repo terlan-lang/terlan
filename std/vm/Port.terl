@@ -78,30 +78,6 @@ pub struct Command {
 pub opaque type Port.
 
 /**
- * Builds an environment variable assignment.
- *
- * Input: variable key and value.
- * Output: `EnvVar`.
- * Transformation: stores both strings in a typed value used by `Command`.
- */
-pub constructor EnvVar {
-    (key: String, value: String): EnvVar ->
-        EnvVar {key: key, value: value}
-}.
-
-/**
- * Builds a command description.
- *
- * Input: executable path, arguments, and environment additions.
- * Output: `Command`.
- * Transformation: stores command startup data without starting a process.
- */
-pub constructor Command {
-    (executable: String, arguments: List[String], environment: List[EnvVar]): Command ->
-        Command {executable: executable, arguments: arguments, environment: environment}
-}.
-
-/**
  * Starts an external process.
  *
  * Input: one command description.

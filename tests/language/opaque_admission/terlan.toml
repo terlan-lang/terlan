@@ -1,5 +1,6 @@
 [package]
 name = "opaque-admission-regressions"
+namespace = "admission"
 version = "0.0.11"
 
 [build]

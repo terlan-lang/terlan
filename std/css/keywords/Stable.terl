@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Stable.
 
-pub type Stable.
+pub const Stable = "stable".

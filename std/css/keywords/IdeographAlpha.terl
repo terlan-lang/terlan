@@ -3,4 +3,4 @@
  */
 module std.css.keywords.IdeographAlpha.
 
-pub type IdeographAlpha = Atom["ideograph-alpha"].
+pub const IdeographAlpha = "ideograph-alpha".

@@ -61,12 +61,145 @@ On Windows, use PowerShell:
 iwr https://raw.githubusercontent.com/terlan-lang/terlan/main/install.ps1 -UseBasicParsing | iex
 ```
 
-Install from a checkout with Rust:
+### Build from source on Linux x86-64
+
+The default build starts from a trusted pair of `RunImage` and `compiler.bin`
+in `compiler/frontend/_build/native/`. Run `make build` with that pair. For a
+clean checkout with only a trusted self-hosted native compiler, use the
+`TERLAN_SEED` option on the first build.
 
 ```sh
-cargo install --path crates/terlan --bin terlc --force
-terlc --version
+make build TERLAN_SEED=/absolute/path/to/Compile
+./bin/terlc --run --std std compiler/programs/tests/numeric/Arithmetic.terl
+./bin/terlc --build --std std example.bin compiler/programs/tests/numeric/Arithmetic.terl
+./bin/terlan-vm example.bin
 ```
+
+The build uses Bash, GNU Make, coreutils, flock and readelf. Each generation
+builds the VM and compiler image from source. The rebuilt VM compiles that
+image ahead of time. Two generations must agree byte for byte, including
+a separate direct compilation of the compiler from the same sources.
+
+Run `make seed` with GNU tar and gzip to export the verified VM and portable
+compiler image. The build prints the SHA-256 digest of
+`compiler/frontend/_build/terlan-seed-linux-x86_64.tar.gz`. Keep that digest
+in a trusted location. The archive contains only `RunImage` and `compiler.bin`.
+
+To bootstrap another checkout, supply the archive and its SHA-256 digest
+from a trusted source. The build verifies a private copy before reading either
+tool. It also checks that the next generation reproduces the same tools.
+
+```sh
+make test test-image TERLAN_SEED=/absolute/path/to/terlan-seed-linux-x86_64.tar.gz \
+    TERLAN_SEED_SHA256="$trusted_digest"
+```
+
+You can also set `TERLAN_SEED` to a trusted directory containing the extracted
+pair, which can be read-only. Omit `TERLAN_SEED_SHA256` for directories and
+native compiler executables. Generated tools stay in the checkout.
+
+`make test` runs the compiler and VM tests as a native executable.
+`make test-image` runs the same suite from a saved image compiled ahead
+of time and compares the compiler programs package on the direct and
+saved interpreters. Run that package alone from the frontend directory
+so the tests can find their sample files.
+
+```sh
+(cd compiler/frontend && ../../bin/terlc --test --std ../../std ../programs)
+```
+
+`make test-direct` and `make test-saved` exercise the compiler and VM
+suites under the interpreter's per-entry limits. `make check` runs all
+four paths. Some tests that compile the standard library inside the
+interpreter still exhaust the instruction budget.
+
+Run `make proof-check` to exercise the constructive proof library and
+[verify the Positive constructor](compiler/proof/README.md) on fresh VM
+images from both self-hosted compiler paths. This focused gate also runs
+during `make check`. It uses the current toolchain without rebuilding it.
+
+Run `make test-sources` to rebuild the compiler and test images from
+sources read and parsed by the interpreter. Each guest reads its file once.
+Large files share that snapshot across workers and split at declaration
+boundaries. Each stage has its own budget. Totals include checkpoint
+transfers. The native Terlan host pauses and resumes call resolution
+inside declarations. It compares call tables, layouts and effect plans
+with an uninterrupted link. The host then lowers functions in slices
+of up to 48 syntax nodes, preserving local types and pending dependencies.
+After encoding, it checks syntax trees against an independent parse.
+The compiler, VM and test images must match the reference builds byte for byte.
+The rebuilt compiler and the staged test image both run the full suite.
+
+Run `./bin/terlc --fmt-check path` to list files with import changes.
+Run `./bin/terlc --fmt path` to apply them. Both commands accept source files
+and project directories. Formatting merges and sorts imports, reuses aliases
+and shortens unambiguous type paths. Repeated qualified types can introduce
+an import. The formatter leaves wildcard imports, commented import groups
+and files marked `@do-not-edit true` alone.
+
+Use a session to run successive revisions in one compiler process. Each
+path is a separate revision. Project directories and manifests refresh
+source files and dependencies on each pass. Single-file `--session` runs
+keep a fixed snapshot of the standard library, so restart the session
+after editing that library.
+
+```sh
+./bin/terlc --session-tests --std std compiler/programs/tests/traits compiler/programs/tests/traits
+```
+
+The second pass can reuse the compiled program. It still runs all 21 tests
+and charges their execution again. The session reports file reads, scans,
+resolution, lowering and reuse counts for each revision.
+
+When test projects change, the compiler reopens each file. It can reuse
+checked standard-library modules if their paths, contents and positions
+are unchanged and their imports are independent of the application.
+It rebuilds application bindings and runs the tests again. A new process
+starts cold.
+
+### Tasks on the self-hosted VM
+
+`Task.spawn` queues work immediately. `Task.deferred` waits for the first
+call to `task.result()`. Observers share one callback execution and receive
+the same typed result. Observing a cancelled task propagates cancellation
+to the caller. A child cancelled before observation leaves its parent
+running. Tasks share the entry's execution and allocation budgets and
+cannot outlive it.
+
+Each VM entry owns one mailbox shared by its tasks. A receive waits for
+the oldest message of the requested type. Other types stay queued, even
+when they have the same storage layout. A waiting task gives up its turn
+until a sender wakes it. If no runnable sender remains, the VM reports
+`exec.blocked` at the receive.
+
+```terlan
+import std.core.Task.
+import std.vm.{Message, Process}.
+
+module example.Inbox.
+
+pub main(): Bool ->
+    let target = Process.current[Int]();
+    let sender = Task.spawn(() -> target.send(Message.wrap[Int](42)));
+    Process.receive[Int]().unwrap() == 42.
+```
+
+Use a concrete payload type at `current` and `receive`. The sender
+requires an `ActorMessage` implementation. The VM rejects callbacks
+and execution-local handles inside messages. The entry's allocation
+budget bounds queued messages. Spawning separate actors, filtering with
+`receive_where` and sending to other actors remain unsupported on this VM.
+
+Standalone native applications can read completed tasks created with
+`Task.done` or `Task.failed`. Scheduled work requires the VM.
+
+`./bin/terlan-vm --emit-host trusted.bin new-executable` creates a standalone
+native host without running it. Only use this for trusted tool images.
+Use `--emit-tests` for a trusted test image. Both commands reject the
+wrong image kind. Running the executable gives it native filesystem access. Launching an
+image normally retains the VM's permission checks and guest limits.
+
+The installed release commands below refer to the packaged toolchain.
 
 Once installed, update the complete toolchain from GitHub:
 
@@ -118,6 +251,30 @@ Expected output:
 ```text
 hello from Terlan
 ```
+
+## Packages and receiver methods
+
+A package namespace is a prefix for the modules under its source roots.
+Two local packages with different names can share that prefix. Each fully
+qualified module must have a single provider. Two different package roots
+cannot claim the same package name and namespace.
+
+Declare an inherent receiver method in the module that defines its type.
+To add behavior to an imported type, implement a trait. To use methods
+that share a name, import the types and call the method on each receiver.
+
+```terlan
+import measure.{Height, Width}.
+
+module measure.Example.
+
+pub dimensions(h: Height, w: Width): {Int, Int} ->
+    {h.plus(Height(4)), w.plus(Width(4))}.
+```
+
+Here each type defines its own `plus` method. Importing both methods under
+the bare name `plus` creates a conflicting binding. A public type may have
+a private constructor. In that case, use a public factory from its module.
 
 ## Function Head Migration
 
@@ -280,55 +437,26 @@ methods, and generated standard-library declarations.
 
 ## Development Checks
 
-Install the native OS packages Cargo build scripts require (a C toolchain,
-pkg-config, and libpq's development headers) once per machine:
+Run `make test` to rebuild from the local seed and run the complete compiler
+and VM test set as a standalone Linux executable. Every test starts in its
+own process. A failure or signal fails the suite after the remaining tests
+run. The test target can also be used independently.
 
 ```sh
-make setup
+./bin/terlc --build-tests --target linux-x86_64-tests --std std suite tests
+./suite
 ```
 
-Install the repository's pre-commit hook once per checkout:
+Use a new output path for each build. To run the compiler tests with their
+relative input paths, use the Make targets from the repository root.
 
-```sh
-bash scripts/git_hooks.sh install
-```
-
-Run it manually with `bash scripts/git_hooks.sh check`. It validates the staged
-Git tree in `target/git-hooks/source`, preserving unstaged and untracked work.
-It checks Rust formatting, builds the staged compiler, and uses a tested Terlan
-policy to select suites. Grammar and compiler changes include phase-contract
-goldens; broader Rust or dependency changes run workspace tests. Terlan source
-changes build their owning packages and run adjacent `*Test.terl` suites; editor/workflow changes
-run their tooling checks. See [local hook checks](scripts/git_hooks/README.md)
-for prerequisites, scope, and troubleshooting. Full CI remains required before
-release publication.
-
-Useful focused checks:
-
-```sh
-make std-test-honesty-check
-make std-test-table-check
-make std-test-property-check
-make std-package-coverage-100-check
-make stdlib-release-tests-vm-default-check
-make all-terlan-tests-vm-check
-make terlan-vm-run-command-check
-make vm-release-install-validation-check
-make wasm-coreir-lowering-check
-make vm-performance-baseline-check
-make vm-coverage-100-check
-make vm-coverage-source-lines-check
-```
-
-Broader local validation:
-
-```sh
-make check
-```
-
-Release correctness is defined by semantic validation aggregates and their
-candidate-bound evidence. Roadmaps describe planning history and are not build
-inputs.
+| Command | Execution |
+|---|---|
+| `make test` | Native suite with 100% declaration coverage, discovery comparison, failure isolation and host image checks |
+| `make test-image` | Check project replay against a cold build, then compile a saved test image ahead of time and run every test |
+| `make test-direct` | Direct VM execution with 100% declaration coverage required |
+| `make test-saved` | Portable test image executed by the rebuilt VM |
+| `make check` | All four paths, reporting failure if any path fails |
 
 ### Publication
 
@@ -365,7 +493,3 @@ Language and runtime references
 - `docs/runtime/TERLAN_VM_OWNERSHIP.md`
 - `docs/runtime/TERLAN_VM_RUNTIME_CONCEPTS.md`
 - `docs/runtime/EDITOR_DEBUGGER_SURFACE.md`
-
-Lean and formal-spec work are part of the long-term quality track. They are not
-required for ordinary end-user compilation, but compiler behavior should keep
-moving toward a documented, checkable type and runtime model.

@@ -1,0 +1,61 @@
+import frontend.driver.{Command, Compiler}.
+import std.core.Int.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.
+import std.system.Arguments.
+
+/**
+ * Resume call resolution and lowering in separate launches. Encode once
+ * and retain only the sealed publication for each attempted write.
+ */
+module prepared.Link.
+
+transitions(): Int ->
+    when {
+        Some(text) <- Arguments.get(0);
+        Some(n) <- Int.from_string(text);
+        true <- n > 0
+    } else {
+        _ -> 0
+    };
+    n.
+
+pub main(): () -> () -> () -> () -> () -> () -> () -> Bool ->
+    when { Ok(input) <- Compiler.prepare(Command.arguments()) } else {
+        Err(issue) -> () -> () -> () -> () -> () -> () -> () -> (Console.eprintln(issue); false)
+    };
+    () ->
+        when {
+            Ok(session) <- input.start_link();
+            Ok(first) <- session.advance(transitions())
+        } else {
+            Err(issue) -> () -> () -> () -> () -> () -> () -> (Console.eprintln(issue); false)
+        };
+        () ->
+            when { Ok(second) <- first.advance(transitions()) } else {
+                Err(issue) -> () -> () -> () -> () -> () -> (Console.eprintln(issue); false)
+            };
+            () ->
+                when { Ok(linked) <- second.finish() } else {
+                    Err(issue) -> () -> () -> () -> () -> (Console.eprintln(issue); false)
+                };
+                () ->
+                    when {
+                        Ok(plan) <- linked.start_lower();
+                        Ok(partial) <- plan.advance(transitions())
+                    } else {
+                        Err(issue) -> () -> () -> () -> (Console.eprintln(issue); false)
+                    };
+                    () ->
+                        when { Ok(next) <- partial.advance(transitions()) } else {
+                            Err(issue) -> () -> () -> (Console.eprintln(issue); false)
+                        };
+                        () ->
+                            when { Ok(artifact) <- next.encode() } else {
+                                Err(issue) -> () -> (Console.eprintln(issue); false)
+                            };
+                            () -> case artifact.publish() {
+                                Ok(_) -> true;
+                                Err(message) -> (Console.eprintln(message); false)
+                            }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SystemUi.
 
-pub type SystemUi = Atom["system-ui"].
+pub const SystemUi = "system-ui".

@@ -1,0 +1,49 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.system.Arguments.
+import vm.executable.Program.
+import vm.image.ImageEncoder.
+
+/**
+ * Drop one directory from the compiler's own test project. The platform
+ * modules move, so cached addresses must be invalidated even though no
+ * remaining file needs to be scanned again. Compare the resulting image
+ * to a cold build in the test driver.
+ */
+save(program: Program): Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Some(data) <- ImageEncoder.encode(program, true);
+        Ok(_) <- File.write_bytes(path, data)
+    } else {
+        _ -> false
+    };
+    true.
+
+remove_directory(session: CompilerSession, count: Int): Bool ->
+    when {
+        Ok({next, _, program}) <- session.project(["src", "../vm/src", "tests"]);
+        true <- next.sources().scans == 0 and not next.program_reused;
+        true <- program.entries.length() < count
+    } else {
+        _ -> false
+    };
+    save(program).
+
+replay(): Bool ->
+    let compiler = CompilerSession(SourceSession("../../std", defaults()), Mode.TEST);
+    when {
+        Ok({first, _, program}) <- compiler.project(["src", "../vm/src", "tests", "../vm/tests"])
+    } else {
+        _ -> false
+    };
+    remove_directory(first, program.entries.length()).
+
+assert(replay());
+Unit.

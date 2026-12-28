@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Bevel.
 
-pub type Bevel.
+pub const Bevel = "bevel".

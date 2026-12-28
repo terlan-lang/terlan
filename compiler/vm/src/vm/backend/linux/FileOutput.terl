@@ -1,0 +1,78 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Value.
+import vm.backend.linux.DirectoryOutput.
+import vm.backend.linux.FileReply.
+import vm.backend.linux.PathBuffer.
+import vm.backend.linux.Publication.
+import vm.backend.linux.TreeRemoval.
+import vm.backend.linux.WriteSyscall.
+import vm.executable.Binding.
+import vm.executable.FilePayload.{FileUnit}.
+import vm.executable.Primitive.{Primitive}.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * Keep the original tagged path on the stack until the operation has
+ * produced either the caller's Unit or a complete FileError.
+ */
+module vm.backend.linux.FileOutput.
+
+publishes(op: Primitive): Bool ->
+    op == Primitive.COPY_FILE or op == Primitive.COPY_MANY
+        or op == Primitive.WRITE_TEXT_MANY or op == Primitive.WRITE_BYTES_MANY.
+
+integer(out: Assembler): Assembler ->
+    out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73}).
+
+pub save_time(out: Assembler): Assembler ->
+    Value.push(integer(out)).
+
+/**
+ * R8 carries a buffer offset, an executable flag or the access time.
+ * R9 holds the modification time. Check both tags before touching a file.
+ */
+arguments(out: Assembler, op: Primitive): Option[Assembler] ->
+    case op {
+        _ where publishes(op) -> Publication.arguments(out, op);
+        Primitive.DELETE_FILE -> Some(out);
+        Primitive.CREATE_DIRECTORY -> Some(out);
+        Primitive.REMOVE_TREE -> Some(out);
+        Primitive.SET_TIMESTAMPS -> Some(integer(out).emit([0x49, 0x89, 0xc1, 0x41, 0x58, 0x5a]));
+        Primitive.SET_EXECUTABLE ->
+            let flag = out.emit([0x83, 0xfa, 1]).branch([0x0f, 0x85], {-2, 73});
+            Some(flag.emit([0x49, 0x89, 0xc0]));
+        Primitive.WRITE_BYTES -> Some(Buffers.require_kind(out, BufferKind.RAW).emit([0x49, 0x89, 0xc0]));
+        _ where op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT ->
+            Some(Buffers.require_kind(out, BufferKind.TEXT).emit([0x49, 0x89, 0xc0]));
+        _ -> None
+    }.
+
+pub request(out: Assembler, binding: Binding): Option[Assembler] ->
+    let failed = {-81, out.position};
+    let done = {-82, out.position};
+    when {
+        Some(file) <- binding.file;
+        FileUnit(unit) <- file.payload;
+        Some(ready) <- arguments(out, binding.operation);
+        Some({start, value}) <- Value.literal(ready, Some(symbol(unit)))
+    } else {
+        _ -> None
+    };
+    let scratch = PathBuffer.reserve(start);
+    let call = if {
+        publishes(binding.operation) -> Publication.request(scratch);
+        binding.operation == Primitive.CREATE_DIRECTORY -> DirectoryOutput.request(scratch);
+        binding.operation == Primitive.REMOVE_TREE -> TreeRemoval.request(scratch);
+        _ -> WriteSyscall.request(scratch, binding.operation)
+    };
+    let status = PathBuffer.release(call).emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    when {
+        Some(ok) <- FileReply.wrap(value.load(status), file.success);
+        Some(error) <- FileReply.failure(ok.branch([0xe9], done).label(failed), file)
+    } else {
+        _ -> None
+    };
+    Some(error.label(done).emit([0x48, 0x83, 0xc4, 16])).

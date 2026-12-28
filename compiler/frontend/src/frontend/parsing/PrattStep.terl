@@ -1,0 +1,17 @@
+import frontend.parsing.Cursor.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+
+/**
+ * Preserve the caller's binding power and delimiter while reading an
+ * operand. Suspended parts of a single logical run share one source
+ * depth, regardless of how many equal-rank subtrees are combined.
+ */
+module frontend.parsing.PrattStep.
+
+pub type InfixStep(start: Cursor, minimum: Int, mode: Tag, operator: Token).
+pub type LogicalStep(start: Cursor, minimum: Int, mode: Tag, operator: Token, right: Cursor, rank: Int).
+pub type UnaryStep(start: Cursor, minimum: Int, mode: Tag).
+pub type GroupStep(start: Cursor, minimum: Int, mode: Tag).
+
+pub type PrattStep = InfixStep | LogicalStep | UnaryStep | GroupStep.

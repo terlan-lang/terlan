@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RowReverse.
 
-pub type RowReverse = Atom["row-reverse"].
+pub const RowReverse = "row-reverse".

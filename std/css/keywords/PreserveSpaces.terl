@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PreserveSpaces.
 
-pub type PreserveSpaces = Atom["preserve-spaces"].
+pub const PreserveSpaces = "preserve-spaces".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Icon.
 
-pub type Icon.
+pub const Icon = "icon".

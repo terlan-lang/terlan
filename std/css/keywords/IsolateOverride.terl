@@ -3,4 +3,4 @@
  */
 module std.css.keywords.IsolateOverride.
 
-pub type IsolateOverride = Atom["isolate-override"].
+pub const IsolateOverride = "isolate-override".

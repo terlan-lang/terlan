@@ -96,8 +96,8 @@ fn phase_contract_fixtures() -> Vec<PhaseContractFixture> {
             source_path: "phase_binary_sub.terl",
         },
         PhaseContractFixture {
-            module_name: "phase_core_lean",
-            source_path: "phase_core_lean.terl",
+            module_name: "phase_core_identity",
+            source_path: "phase_core_identity.terl",
         },
         PhaseContractFixture {
             module_name: "phase_int_literal",
@@ -470,15 +470,15 @@ fn run_phase_contract_fixtures_match_golden() {
     }
 }
 
-/// Verifies LP8 CoreIR-to-Lean conformance baselines stay Lean-covered.
+/// Verifies CoreIR contract baselines stay within CoreV0.
 ///
 /// Inputs:
-/// - `phase_core_lean`: simple function fixture that exercises direct
-///   Lean-covered variable CoreIR.
+/// - `phase_core_identity`: simple function fixture that exercises direct
+///   core-subset variable CoreIR.
 /// - `phase_core_lambda`: anonymous-function fixture that exercises
 ///   runtime-binding freshness evidence for lambda lowering.
 /// - `phase_constructor_resolution`: resolved constructor-call fixture
-///   that exercises Lean-covered constructor values.
+///   that exercises core-subset constructor values.
 /// - `phase_constructor_pattern_resolution`: resolved constructor-pattern
 ///   fixture that exercises case-pattern runtime-binding freshness.
 ///
@@ -488,14 +488,19 @@ fn run_phase_contract_fixtures_match_golden() {
 /// Transformation:
 /// - Lowers each fixture through the formal parse/resolve/typecheck/CoreIR
 ///   path and checks the resulting CoreIR contract text for the proof
-///   readiness and freshness snippets required by the Lean handoff.
+///   readiness and freshness snippets required by the manifest checks.
 #[test]
-fn run_phase_contract_lean_conformance_baselines_are_lean_covered() {
+fn run_phase_contract_core_subset_baselines_are_core_subset() {
     for baseline in validation::proof_baseline::contract_baselines() {
         let fixture = phase_contract_fixtures()
             .into_iter()
             .find(|fixture| fixture.module_name == baseline.module_name)
-            .unwrap_or_else(|| panic!("missing Lean conformance fixture {}", baseline.module_name));
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing CoreIR conformance fixture {}",
+                    baseline.module_name
+                )
+            });
         let core_contract = phase_contract_core_contract_text(&fixture);
 
         validation::proof_baseline::validate_contract_baseline(baseline, &core_contract)
@@ -503,11 +508,11 @@ fn run_phase_contract_lean_conformance_baselines_are_lean_covered() {
     }
 }
 
-/// Verifies the next LP8 Lean-model candidate has stable typed CoreIR.
+/// Verifies the next model-required fixture has stable typed CoreIR.
 ///
 /// Inputs:
 /// - `phase_basic`: arithmetic fixture that currently lowers to typed
-///   `BinaryOp` CoreIR with Lean-covered variable children.
+///   `BinaryOp` CoreIR with core-subset variable children.
 ///
 /// Output:
 /// - Test assertion only; no source or golden files are modified.
@@ -516,14 +521,14 @@ fn run_phase_contract_lean_conformance_baselines_are_lean_covered() {
 /// - Lowers each candidate fixture through the formal
 ///   parse/resolve/typecheck/CoreIR path and checks that the resulting
 ///   contract remains typed, preservation-backed, and
-///   `proof-model-required` until Lean models that CoreIR form.
+///   `proof-model-required` until the compiler supports that CoreIR form.
 #[test]
-fn run_phase_contract_next_lean_model_candidates_are_pinned() {
-    for baseline in validation::proof_baseline::next_lean_model_candidate_baselines() {
+fn run_phase_contract_model_requireds_are_pinned() {
+    for baseline in validation::proof_baseline::model_required_baselines() {
         let fixture = phase_contract_fixtures()
             .into_iter()
             .find(|fixture| fixture.module_name == baseline.module_name)
-            .unwrap_or_else(|| panic!("missing Lean model candidate {}", baseline.module_name));
+            .unwrap_or_else(|| panic!("missing model-required fixture {}", baseline.module_name));
         let core_contract = phase_contract_core_contract_text(&fixture);
 
         validation::proof_baseline::validate_contract_baseline(baseline, &core_contract)
@@ -531,13 +536,13 @@ fn run_phase_contract_next_lean_model_candidates_are_pinned() {
     }
 }
 
-/// Verifies LP8 Lean conformance baselines are visible in phase manifests.
+/// Verifies CoreIR conformance baselines are visible in phase manifests.
 ///
 /// Inputs:
-/// - `phase_core_lean`: simple function fixture that should emit one
-///   Lean-covered expression and one Lean-covered pattern.
+/// - `phase_core_identity`: simple function fixture that should emit one
+///   core-subset expression and one core-subset pattern.
 /// - `phase_core_lambda`: anonymous-function fixture that should emit two
-///   Lean-covered expressions with one runtime-binding freshness
+///   core-subset expressions with one runtime-binding freshness
 ///   obligation.
 /// - `phase_constructor_resolution`: resolved constructor-call fixture
 ///   that should emit one resolved constructor-call identity.
@@ -551,14 +556,19 @@ fn run_phase_contract_next_lean_model_candidates_are_pinned() {
 /// Transformation:
 /// - Runs each fixture through command-level `check --emit-phase-manifest`
 ///   and verifies the manifest `core_proof_coverage` counters match the
-///   CoreIR Lean-conformance baseline expected by external proof tooling.
+///   CoreIR CoreIR conformance baseline expected by external proof tooling.
 #[test]
-fn run_check_phase_contract_lean_conformance_baselines_emit_manifest_evidence() {
+fn run_check_phase_contract_core_subset_baselines_emit_manifest_evidence() {
     for baseline in validation::proof_baseline::manifest_baselines() {
         let fixture = phase_contract_fixtures()
             .into_iter()
             .find(|fixture| fixture.module_name == baseline.module_name)
-            .unwrap_or_else(|| panic!("missing Lean conformance fixture {}", baseline.module_name));
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing CoreIR conformance fixture {}",
+                    baseline.module_name
+                )
+            });
         let manifest_json = phase_contract_check_manifest_json(&fixture);
 
         validation::proof_baseline::validate_manifest_baseline_artifact(
@@ -571,11 +581,11 @@ fn run_check_phase_contract_lean_conformance_baselines_emit_manifest_evidence() 
     }
 }
 
-/// Verifies next LP8 Lean-model candidates are visible in phase manifests.
+/// Verifies next model-required fixtures are visible in phase manifests.
 ///
 /// Inputs:
 /// - `phase_trait`: trait fixture that should emit one
-///   proof-model-required remote/scoped-call expression and Lean-covered
+///   proof-model-required remote/scoped-call expression and core-subset
 ///   variable argument children.
 ///
 /// Output:
@@ -587,12 +597,12 @@ fn run_check_phase_contract_lean_conformance_baselines_emit_manifest_evidence() 
 ///   `core_proof_coverage` counters match the candidate baseline while the
 ///   readiness remains `proof-model-required`.
 #[test]
-fn run_check_phase_contract_next_lean_model_candidates_emit_manifest_evidence() {
-    for baseline in validation::proof_baseline::next_lean_model_candidate_manifest_baselines() {
+fn run_check_phase_contract_model_requireds_emit_manifest_evidence() {
+    for baseline in validation::proof_baseline::model_required_manifest_baselines() {
         let fixture = phase_contract_fixtures()
             .into_iter()
             .find(|fixture| fixture.module_name == baseline.module_name)
-            .unwrap_or_else(|| panic!("missing Lean model candidate {}", baseline.module_name));
+            .unwrap_or_else(|| panic!("missing model-required fixture {}", baseline.module_name));
         let manifest_json = phase_contract_check_manifest_json(&fixture);
 
         validation::proof_baseline::validate_manifest_baseline_artifact_with_readiness(

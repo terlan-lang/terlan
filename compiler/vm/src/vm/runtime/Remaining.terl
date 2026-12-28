@@ -1,0 +1,10 @@
+/**
+ * The unspent resources at the failing instruction. A rejected operation
+ * may have requested more than the remaining budget without consuming it.
+ */
+module vm.runtime.Remaining.
+
+pub struct Remaining {
+    fuel: Int,
+    bytes: Int,
+}.

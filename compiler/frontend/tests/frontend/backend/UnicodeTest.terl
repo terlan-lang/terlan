@@ -1,0 +1,71 @@
+import frontend.backend.Artifact.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.backend.UnicodeTest.
+
+check(path: String, text: String, expected: Option[TrapCode]): Bool ->
+    when {
+        Ok(source) <- read(path, text, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+        [entry] <- copy.entries
+    } else {
+        _ -> false
+    };
+    let direct = program.execute(entry.address, 5000, 128, 16384);
+    let saved = copy.execute(entry.address, 5000, 128, 16384);
+    direct == saved and case saved {
+        Ok(done) -> expected == None and done.value == BoolValue(true);
+        Err(failure) -> expected == Some(failure.issue.code)
+    }.
+
+@test
+pub native_scalar_boundaries_preserve_bit_lengths_and_views(): Bool ->
+    case File.read_text_bounded("../programs/tests/output/Unicode.terl", 4096) {
+        Ok(text) -> check("output/Unicode.terl", text, None);
+        Err(_) -> false
+    }.
+
+@test
+pub native_scalars_reject_surrogates_before_publication(): Bool ->
+    check("output/Unicode.terl", "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0xD800).byte_length().", Some(TrapCode.UTF8)).
+
+@test
+pub native_scalars_validate_before_narrowing_to_one_word(): Bool ->
+    check("output/Unicode.terl", "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8)).
+
+@test
+pub native_search_finds_ascii_at_byte_offsets(): Bool ->
+    case File.read_text_bounded("../programs/tests/output/ByteSearch.terl", 4096) {
+        Ok(text) -> check("output/ByteSearch.terl", text, None);
+        Err(_) -> false
+    }.
+
+invalid_search(expression: String): Bool ->
+    let head = "import std.core.String. module output.ByteSearch. pub main(): Int -> ";
+    check("output/ByteSearch.terl", head + expression + ".", Some(TrapCode.BYTE_SEARCH)).
+
+@test
+pub native_search_rejects_non_ascii_even_after_an_early_match(): Bool ->
+    invalid_search("\"abc\".utf8_find_any_byte(0, \"aβ\")").
+
+@test
+pub native_search_checks_offsets_before_empty_candidates(): Bool ->
+    invalid_search("\"\".utf8_find_any_byte(-1, \"\")")
+        and invalid_search("\"x\".utf8_find_any_byte(2, \"\")").

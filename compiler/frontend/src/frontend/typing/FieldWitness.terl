@@ -1,0 +1,14 @@
+import frontend.typing.ValueTypes.{ValueType}.
+
+/**
+ * A checked field reader has the receiver and result types at the call
+ * site. A nonnegative position selects a physical field. A negative
+ * position forwards an existing reader from the enclosing generic body.
+ */
+module frontend.typing.FieldWitness.
+
+pub struct FieldWitness {
+    receiver: ValueType,
+    result: ValueType,
+    position: Int,
+}.

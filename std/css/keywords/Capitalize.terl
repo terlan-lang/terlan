@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Capitalize.
 
-pub type Capitalize.
+pub const Capitalize = "capitalize".

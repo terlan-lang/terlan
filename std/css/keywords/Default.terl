@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Default.
 
-pub type Default.
+pub const Default = "default".

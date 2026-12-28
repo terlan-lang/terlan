@@ -132,7 +132,7 @@ module profile_test_constructor_call_candidate.\n\npub constructor Ok {\n    (va
 /// Verifies unresolved constructor-call metadata blocks backend validation.
 ///
 /// Inputs:
-/// - A directly constructed Lean-covered Core module whose metadata reports
+/// - A directly constructed core-subset Core module whose metadata reports
 ///   one unresolved constructor-call candidate.
 ///
 /// Output:
@@ -154,7 +154,7 @@ pub(super) fn target_profile_rejects_unresolved_constructor_call_candidate() {
 /// Verifies unresolved constructor-pattern metadata blocks backend validation.
 ///
 /// Inputs:
-/// - A directly constructed Lean-covered Core module whose metadata reports
+/// - A directly constructed core-subset Core module whose metadata reports
 ///   one unresolved constructor-pattern candidate.
 ///
 /// Output:
@@ -176,7 +176,7 @@ pub(super) fn target_profile_rejects_unresolved_constructor_pattern_candidate() 
 /// Verifies unresolved constructor-chain metadata blocks backend validation.
 ///
 /// Inputs:
-/// - A directly constructed Lean-covered Core module whose metadata reports
+/// - A directly constructed core-subset Core module whose metadata reports
 ///   one unresolved constructor-chain candidate.
 ///
 /// Output:
@@ -199,7 +199,7 @@ pub(super) fn target_profile_rejects_unresolved_constructor_chain_candidate() {
 /// metadata before JavaScript lowering.
 ///
 /// Inputs:
-/// - A directly constructed Lean-covered Core module whose metadata reports
+/// - A directly constructed core-subset Core module whose metadata reports
 ///   unresolved constructor call, chain, and pattern candidates.
 ///
 /// Output:
@@ -742,7 +742,7 @@ module profile_test_record_pattern_core_v0.\n\npub f(value: Dynamic): Dynamic ->
     );
 }
 
-/// Verifies the portable CoreIR v0 profile accepts a Lean-covered arithmetic
+/// Verifies the portable CoreIR v0 profile accepts a core-subset arithmetic
 /// expression.
 ///
 /// Inputs:
@@ -766,7 +766,7 @@ module profile_test_core_v0_sub.\n\npub f(x: Int, y: Int): Int ->\n    x - y.\n"
 
     assert!(
         core_v0.is_empty(),
-        "Core v0 profile should accept Lean-covered subtraction: {:?}",
+        "Core v0 profile should accept core-subset subtraction: {:?}",
         core_v0
     );
 }

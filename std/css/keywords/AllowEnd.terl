@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AllowEnd.
 
-pub type AllowEnd = Atom["allow-end"].
+pub const AllowEnd = "allow-end".

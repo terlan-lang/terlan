@@ -1,0 +1,33 @@
+module enums.Signed.
+
+pub type Relation: Int =
+    BEFORE = -1                      // Sort before the comparison point.
+    | SAME = 0                       // Sort at the comparison point.
+    | AFTER = 1                      // Sort after the comparison point.
+    | MINIMUM = -9223372036854775808. // Smallest signed discriminator.
+
+pub type Offset: Float =
+    LOWER = -0.5    // Half a unit below the reference.
+    | HIGHER = 0.5. // Half a unit above the reference.
+
+classify(value: Relation): Int ->
+    case value {
+        Relation.BEFORE -> -1;
+        Relation.SAME -> 0;
+        Relation.AFTER -> 1;
+        Relation.MINIMUM -> -2
+    }.
+
+below(value: Offset): Bool ->
+    case value {
+        Offset.LOWER -> true;
+        Offset.HIGHER -> false
+    }.
+
+pub main(): Bool ->
+    classify(Relation.BEFORE) == -1 and classify(Relation.SAME) == 0
+        and classify(Relation.AFTER) == 1 and classify(Relation.MINIMUM) == -2
+        and below(Offset.LOWER) and not below(Offset.HIGHER).
+
+@test
+pub signed_discriminants_preserve_their_sign_and_owner(): Bool -> main().

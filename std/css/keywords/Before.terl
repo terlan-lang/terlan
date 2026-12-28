@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Before.
 
-pub type Before.
+pub const Before = "before".

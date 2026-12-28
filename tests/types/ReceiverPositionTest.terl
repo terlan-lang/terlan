@@ -25,7 +25,7 @@ pub impl Measure[Bool] for Gauge {
         value.reading + 3.
 }.
 
-direct[I, O](target: O, value: Measure[O, I]): Int ->
+direct[O](target: O, value: Measure[O]): Int ->
     value.mode().
 
 bounded[I: Measure[O], O](target: O, value: I): Int ->

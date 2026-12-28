@@ -5,7 +5,7 @@
 //! module captures the pure part of that contract: each admitted error kind
 //! maps to a stable code and message pair.
 
-/// Closed set of proof-track NativeBoundary error categories.
+/// Closed set of NativeBoundary error categories.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ErrorKind {
     /// A caller supplied a stale or mismatched resource handle.

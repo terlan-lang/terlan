@@ -3,4 +3,4 @@
  */
 module std.css.keywords.YEnd.
 
-pub type YEnd = Atom["y-end"].
+pub const YEnd = "y-end".

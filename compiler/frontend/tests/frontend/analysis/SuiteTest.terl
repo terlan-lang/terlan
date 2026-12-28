@@ -1,0 +1,45 @@
+import frontend.analysis.Checks.{Analysis, check}.
+import frontend.analysis.Outcome.{Outcome}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+
+module frontend.analysis.SuiteTest.
+
+analyze(body: String): Analysis ->
+    check(Document("module demo.Spec. " + body, SourceKind.MODULE, defaults())).
+
+rejects(body: String, expected: DiagnosticCode): Bool ->
+    let result = analyze(body);
+    case result.errors {
+        [issue] -> result.entries.is_empty() and issue.code == expected;
+        _ -> false
+    }.
+
+@test
+pub discovers_only_marked_declarations_in_order(): Bool ->
+    let text = "module demo.Spec. @docs.test helper(): Bool -> true. @pure @test pub one(): Bool -> helper(). @benchmark two(): Assertion -> verify(). @test @docs.about three(): std.test.Test.Assertion -> verify().";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    let result = check(doc);
+    case result.entries {
+        [a, b, c] -> result.errors.is_empty() and a.marker == Annotation.TEST
+            and b.marker == Annotation.BENCHMARK and c.marker == Annotation.TEST
+            and a.outcome == Outcome.BOOL and b.outcome == Outcome.ASSERTION and c.outcome == Outcome.ASSERTION
+            and a.function < b.function and b.function < c.function
+            and doc.tree.nodes[a.function].kind == Kind.FUNCTION
+            and a.name.symbol != b.name.symbol and text.utf8_slice(a.name.start, a.name.stop - a.name.start) == "one";
+        _ -> false
+    }.
+
+@test
+pub invalid_entries_are_diagnostics(): Bool ->
+    rejects("@test @benchmark both(): Bool -> true.", DiagnosticCode.TEST_MARKERS)
+        and rejects("@benchmark run(n: Int): Bool -> true.", DiagnosticCode.TEST_PARAMETERS)
+        and rejects("@test check(): Int -> 1.", DiagnosticCode.TEST_RETURN)
+        and rejects("@test check(): example.test.Test.Assertion -> pass().", DiagnosticCode.TEST_RETURN)
+        and rejects("@test check(): Bool[Int] -> true.", DiagnosticCode.TEST_RETURN)
+        and rejects("@test check(): Bool | Int -> true.", DiagnosticCode.TEST_RETURN).

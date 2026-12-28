@@ -1,0 +1,51 @@
+import std.core.Option.{None, Some}.
+import std.vm.Bytes.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.LabelTable.
+import vm.image.Writer.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+module frontend.backend.RelocationTest.
+
+@test
+pub routing_collisions_keep_the_full_key_and_prior_table(): Bool ->
+    let first = LabelTable().marked({-1, 0}, 7);
+    let next = first.marked({4095, 0}, 21).marked({-1, 16777216}, 55);
+    let replaced = next.marked({-1, 0}, 12);
+    first.get({4095, 0}) == None and first.get({-1, 0}) == Some(7)
+        and next.get({-1, 0}) == Some(7) and replaced.get({-1, 0}) == Some(12)
+        and replaced.get({4095, 0}) == Some(21) and replaced.get({-1, 16777216}) == Some(55)
+        and replaced.get({-1, 33554432}) == None.
+
+@test
+pub signed_displacements_are_relative_to_the_end_of_each_branch(): Bool ->
+    let forward = Assembler().label({-1, 0}).branch([0xe9], {4095, 0});
+    let complete = forward.emit([0x90]).label({4095, 0}).branch([0xe9], {-1, 0}).emit([0xc3]);
+    forward.finish() == None and complete.position == 12
+        and complete.finish() == Some(Bytes.from_list([0xe9, 1, 0, 0, 0, 0x90, 0xe9, 245, 255, 255, 255, 0xc3]))
+        and Assembler().finish() == Some(Bytes.from_list([])).
+
+@test
+pub raw_blocks_do_not_insert_lengths_or_modify_the_prefix(): Bool ->
+    let prefix = Writer().number(252);
+    let joined = prefix.raw(Bytes.from_list([])).raw(Bytes.from_list([8, 7])).number(5)
+        .raw(Bytes.from_list([4])).raw(Bytes.from_list([3, 2])).number(1);
+    prefix.finish() == Bytes.from_list([252, 0, 252])
+        and joined.finish() == Bytes.from_list([252, 0, 252, 8, 7, 5, 4, 3, 2, 1]).
+
+@test
+pub literal_labels_include_exact_utf8_bytes_and_empty_headers(): Bool ->
+    let {one, id} = Assembler().intern(StringValue("λ"));
+    let {both, last} = one.intern(StringValue(""));
+    let entry = both.branch([0xe9], {-12, last}).emit([0xc3]);
+    when {
+        Some(code) <- entry.finish_image(22)
+    } else {
+        _ -> false
+    };
+    id == 0 and last == 1 and code.length() == 40
+        and code.slice(0, 6) == Bytes.from_list([0xe9, 19, 0, 0, 0, 0xc3])
+        and code.slice(6, 8) == Bytes.from_list([2, 0, 0, 0, 0, 0, 0, 0])
+        and code.slice(14, 8) == Bytes.from_list([0, 0, 0, 0, 0, 0, 0, 0])
+        and code.slice(22, 2) == Bytes.from_utf8("λ")
+        and code.slice(32, 8) == Bytes.from_list([18, 0, 0, 0, 0, 0, 0, 0]).

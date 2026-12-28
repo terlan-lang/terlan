@@ -1,0 +1,45 @@
+/**
+ * Classify source bytes without allocating a one-character string.
+ * The width helper receives the leading byte of a validated UTF-8 scalar.
+ */
+module frontend.lexing.ByteClass.
+
+pub digit(c: Int): Bool -> c >= 48 and c <= 57.
+
+/**
+ * ASCII letters and the underscore can start identifiers. A continuation
+ * also admits digits. Select one range per byte, including at EOF.
+ */
+pub letter(c: Int): Bool ->
+    if { c < 65 -> false; c >= 97 -> c <= 122; _ -> c <= 90 or c == 95 }.
+
+pub word_byte(c: Int): Bool ->
+    if {
+        c >= 97 -> c <= 122;
+        c < 65 -> c >= 48 and c <= 57;
+        _ -> c <= 90 or c == 95
+    }.
+
+pub space(c: Int): Bool ->
+    case c {
+        32 -> true;
+        10 -> true;
+        13 -> true;
+        9 -> true;
+        _ -> false
+    }.
+
+pub digit_value(c: Int): Int ->
+    if {
+        digit(c) -> c - 48;
+        c >= 65 and c <= 70 -> c - 55;
+        c >= 97 and c <= 102 -> c - 87;
+        _ -> -1
+    }.
+
+pub valid_digit(c: Int, base: Int): Bool ->
+    let value = digit_value(c);
+    value >= 0 and value < base.
+
+pub scalar_width(c: Int): Int ->
+    if { c >= 240 -> 4; c >= 224 -> 3; c >= 192 -> 2; _ -> 1 }.

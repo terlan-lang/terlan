@@ -212,7 +212,7 @@ impl<T> ResourceRegistry<T> {
     /// - `Err(ResourceError)` when the handle is stale or missing.
     ///
     /// Transformation:
-    /// - Applies the same stale-handle rule as the proof-track handle module.
+    /// - Applies the same stale-handle rule as the runtime handle registry.
     fn slot(&self, handle: NativeResourceHandle) -> Result<&ResourceSlot<T>, ResourceError> {
         match self.resources.get(&handle.id) {
             Some(slot) if slot.generation == handle.generation => Ok(slot),

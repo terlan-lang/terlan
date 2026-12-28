@@ -3,4 +3,4 @@
  */
 module std.css.keywords.First.
 
-pub type First.
+pub const First = "first".

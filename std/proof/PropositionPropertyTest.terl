@@ -1,0 +1,20 @@
+import std.proof.Proposition.{Conj, Disj, PropVar, same, substitute}.
+
+module std.proof.PropositionPropertyTest.
+
+check_ids(i: Int): Bool ->
+    if {
+        i > 8 -> true;
+        _ ->
+            let p = PropVar(i);
+            let q = PropVar(i + 1);
+            let term = Conj(p, Disj(q, p));
+            same(substitute(term, i, p), term)
+                and same(substitute(term, i, q), Conj(q, Disj(q, q)))
+                and check_ids(i + 1)
+    }.
+
+/** Substitution preserves a distinct neighbor across signed variable IDs. */
+@test
+pub substitution_over_small_ids(): Bool ->
+    check_ids(-8).

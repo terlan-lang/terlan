@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlexVisual.
 
-pub type FlexVisual = Atom["flex-visual"].
+pub const FlexVisual = "flex-visual".

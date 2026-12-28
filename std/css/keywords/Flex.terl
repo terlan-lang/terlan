@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Flex.
 
-pub type Flex.
+pub const Flex = "flex".

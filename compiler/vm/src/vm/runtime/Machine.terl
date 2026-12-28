@@ -1,0 +1,795 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import vm.executable.Instruction.{Instruction, local_operand_width}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.Rule.
+import vm.runtime.CallSite.
+import vm.runtime.Continuation.{Argument, Branch, Clause, Continuation, Elements, Fields, Fragments, Operand, Predicate, Prefix, ReturnTo, Right, Statements}.
+import vm.runtime.Dispatch.{Deliver, Dispatch, Evaluate, Suspend}.
+import vm.runtime.Fiber.
+import vm.runtime.Frame.
+import vm.runtime.Launch.
+import vm.runtime.ListRoot.
+import vm.runtime.OrderedIndex.
+import vm.runtime.Output.
+import vm.runtime.Prepared.
+import vm.runtime.Remaining.
+import vm.runtime.RunQueue.
+import vm.runtime.RuntimeValue.{ProcessHandle, TaskHandle, TupleValue, symbol, tuple, VariantValue, BoolValue, ClosureValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue}.
+import vm.runtime.Scheduled.
+import vm.runtime.State.
+import vm.runtime.Transfer.{check_transfer}.
+import vm.runtime.Trap.{Trap, invalid}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.ValueFields.
+
+/**
+ * The scheduler owns the continuation stack. A launch returns only its
+ * terminal result, never a resumable copy of a running machine.
+ */
+module vm.runtime.Machine.
+
+/**
+ * Dispatch records the next transition without retaining the last instruction.
+ * Continuations carry the depth to restore, independent of the quantum.
+ */
+struct Machine {
+    frame: Frame,
+    state: State,
+    next: Dispatch,
+    depth: Int,
+    stack: List[{Int, Continuation}],
+}.
+
+/**
+ * Follow the statically verified path. Rebuild only records on that path,
+ * retaining every other value and leaving older roots intact.
+ */
+changed_fields(fields: List[RuntimeValue], slot: Int, path: List[Int], replacement: RuntimeValue, result: List[RuntimeValue]): Option[ValueFields] ->
+    case fields {
+        [] -> if { slot < 0 -> Some(ValueFields(result)); _ -> None };
+        [field | more] where slot == 0 -> when {
+            Some(next) <- changed(field, path, replacement)
+        } else {
+            _ -> None
+        };
+        (result.push(next);
+        changed_fields(more, -1, path, replacement, result));
+        [field | more] -> (
+            result.push(field);
+            changed_fields(more, slot - 1, path, replacement, result))
+    }.
+
+changed(base: RuntimeValue, path: List[Int], replacement: RuntimeValue): Option[RuntimeValue] ->
+    case path {
+        [] -> Some(replacement);
+        [slot | more] -> case base {
+            RecordValue(tag, data) -> case changed_fields(data.fields, slot, more, replacement, []) {
+                Some(next) -> Some(RecordValue(tag, next));
+                None -> None
+            };
+            StructuralValue(data) -> case changed_fields(data.fields, slot, more, replacement, []) {
+                Some(next) -> Some(StructuralValue(next));
+                None -> None
+            };
+            _ -> None
+        }
+    }.
+
+(m: Machine) context(state: State): Machine ->
+    Machine {frame: m.frame, state: state, next: Deliver, depth: m.depth, stack: m.stack}.
+
+(m: Machine) complete(result: Result[State, Trap]): Result[Machine, Trap] ->
+    case result {
+        Ok(done) -> Ok(m.context(done));
+        Err(issue) -> Err(issue)
+    }.
+
+(m: Machine) forward(id: Int): Result[Machine, Trap] ->
+    Ok(Machine {frame: m.frame, state: m.state, next: Evaluate(id), depth: m.depth, stack: m.stack}).
+
+(m: Machine) descend(id: Int, action: Continuation): Result[Machine, Trap] ->
+    Ok(Machine {frame: m.frame, state: m.state, next: Evaluate(id), depth: m.depth - 1,
+        stack: [{m.depth, action} | m.stack]}).
+
+(m: Machine) clauses(item: Instruction, rules: List[Rule], rest: List[Int], saved: Map[Int, RuntimeValue]): Result[Machine, Trap] ->
+    case rules {
+        [] -> Ok(m {next: Deliver, stack: [{m.depth, Statements(rest)} | m.stack]});
+        [rule | _] ->
+            let action = Clause(item, rules, rest, saved);
+            Ok(Machine {frame: m.frame, state: m.state, next: Evaluate(rule.expression), depth: m.depth - 2,
+                stack: [{m.depth, action} | m.stack]})
+    }.
+
+(m: Machine) select_arm(arms: List[Rule]): Result[Machine, Trap] ->
+    case arms {
+        [] -> Err(invalid(m.frame.address));
+        [arm | more] -> case arm.pattern.bind(m.state.value, m.state.locals) {
+            None -> m.select_arm(more);
+            Some(locals) ->
+                let bound = m.context(m.state.with_locals(locals));
+                case arm.predicate {
+                    None -> bound.forward(arm.expression);
+                    Some(id) -> bound.descend(id, Predicate(arm.expression, more, m.state.value, m.state.locals))
+                }
+        }
+    }.
+
+(m: Machine) dispatch(item: Instruction): Result[Machine, Trap] ->
+    case item.dispatch {
+        None -> m.select_arm(item.arms);
+        Some(index) -> case index.target(m.state.value) {
+            Some(body) -> m.forward(body);
+            None -> m.select_arm(index.rest)
+        }
+    }.
+
+/**
+ * A size query only observes the length of the ordered snapshot. Both
+ * instructions have already consumed fuel and passed the depth check.
+ * Restore the parent's depth exactly as deliver would, without copying
+ * every key into a temporary list.
+ */
+(m: Machine) ordered(data: OrderedIndex): Result[Machine, Trap] ->
+    let count = data.entries.size();
+    when {
+        [{depth, Fields(parent, [], [])} | rest] <- m.stack;
+        Op.INTRINSIC <- parent.op;
+        Some(binding) <- parent.intrinsic;
+        Primitive.LIST_SIZE <- binding.operation
+    } else {
+        _ -> Ok(m.context(m.state.with_value(ListValue(data.order(count)))))
+    };
+    Ok(Machine {frame: m.frame, state: m.state.with_value(IntValue(count)), next: Deliver, depth, stack: rest}).
+
+/**
+ * Collect each operand once. A suspension between arguments retains the
+ * prepared slots and never repeats an earlier host operation.
+ */
+(m: Machine) fields(item: Instruction, ids: List[Int], items: List[RuntimeValue]): Result[Machine, Trap] ->
+    case ids {
+        [] -> case item.intrinsic {
+            Some(binding) where binding.operation == Primitive.PROCESS_SEND -> m.send(item, items);
+            Some(binding) where binding.operation.task() -> case items {
+                [value] -> m.task_request(item, binding.operation, value);
+                _ -> Err(invalid(m.frame.address))
+            };
+            Some(binding) where binding.operation == Primitive.MAP_ORDER -> case items {
+                [MapValue(data)] -> m.ordered(data);
+                _ -> Err(invalid(m.frame.address))
+            };
+            Some(binding) where binding.operation == Primitive.SET_ORDER -> case items {
+                [SetValue(data)] -> m.ordered(data);
+                _ -> Err(invalid(m.frame.address))
+            };
+            _ -> m.complete(m.frame.construct(item, items, m.state))
+        };
+        [id | more] where not item.layout.is_empty() and items.length() < local_operand_width() and ((item.local_mask() >> items.length()) & 1) != 0 -> case m.state.locals.get(id) {
+            None -> Err(invalid(m.frame.address));
+            Some(value) -> (items.push(value); m.fields(item, more, items))
+        };
+        [id | more] -> m.descend(id, Fields(item, more, items))
+    }.
+
+(m: Machine) elements(ids: List[Int], root: ListRoot): Result[Machine, Trap] ->
+    case ids {
+        [] -> Ok(m.context(m.state.with_value(ListValue(root))));
+        [id | more] -> m.descend(id, Elements(more, root))
+    }.
+
+(m: Machine) fragments(item: Instruction, ids: List[Int], parts: List[String]): Result[Machine, Trap] ->
+    case ids {
+        [] -> Ok(m.context(m.state.with_value(StringValue(String.concat(parts)))));
+        [id | more] -> m.descend(id, Fragments(item, more, parts))
+    }.
+
+(m: Machine) fragment(item: Instruction, ids: List[Int], parts: List[String]): Result[Machine, Trap] ->
+    case m.state.value {
+        StringValue(text) ->
+            let size = text.byte_size();
+            if {
+                size > m.state.bytes -> Err(m.frame.trap(item, m.state, TrapCode.LIMIT));
+                _ ->
+                    let _part = parts.push(text);
+                    m.context(m.state.allocated(m.state.value, size)).fragments(item, ids, parts)
+            };
+        _ -> Err(invalid(m.frame.address))
+    }.
+
+/**
+ * Call addresses come from the admitted program or the saved closure.
+ * Enter a tail callee with the existing return stack. A regular call
+ * saves the caller's slots after evaluating its actuals in source order.
+ */
+(m: Machine) invoke(item: Instruction, tail_call: Bool, callee: Frame, args: List[Int],
+    params: List[Int], bound: Map[Int, RuntimeValue]): Result[Machine, Trap] ->
+    case {args, params} {
+        {[id | more], [slot | rest]} where item.op == Op.LOCAL_CALL
+            and (item.local_mask() & (1 << (item.inputs.length() - args.length()))) != 0 -> case m.state.locals.get(id) {
+            Some(value) -> (bound.put(slot, value); m.invoke(item, tail_call, callee, more, rest, bound));
+            None -> Err(invalid(m.frame.address))
+        };
+        {[id | more], [_ | _]} -> m.descend(id, Argument(item, tail_call, callee, more, params, bound));
+        {[], []} ->
+            let body = callee.body;
+            let caller = m.state;
+            let start = caller {value: IntValue(0), locals: bound};
+            if {
+                tail_call -> Ok(Machine {frame: callee, state: start, next: Evaluate(body.result), depth: m.depth, stack: m.stack});
+                _ ->
+                    let action = ReturnTo(item, m.frame, m.state.locals, body.writeback);
+                    Ok(Machine {frame: callee, state: start, next: Evaluate(body.result), depth: m.depth - 1,
+                        stack: [{m.depth, action} | m.stack]})
+            };
+        _ -> Err(invalid(m.frame.address))
+    }.
+
+(m: Machine) call(id: Int, item: Instruction): Result[Machine, Trap] ->
+    when {
+        Some(address) <- item.target;
+        Some(callee) <- m.frame.resolve(address)
+    } else {
+        _ -> Err(invalid(m.frame.address))
+    };
+    let positional = item.op == Op.LOCAL_CALL or item.layout.is_empty();
+    when { true <- positional or item.call_order(callee.body.parameters) != None } else {
+        _ -> Err(invalid(m.frame.address))
+    };
+    let slots = if { positional -> callee.body.parameters; _ -> item.layout };
+    let tail_call = (item.op == Op.CALL or item.op == Op.LOCAL_CALL) and m.frame.body.tails.contains(id);
+    m.invoke(item, tail_call, callee, item.inputs, slots, Map[Int, RuntimeValue]()).
+
+(m: Machine) callback(id: Int, item: Instruction): Result[Machine, Trap] ->
+    when {
+        [_ | args] <- item.inputs;
+        ClosureValue(saved) <- m.state.value;
+        Some(callee) <- m.frame.resolve(saved.address)
+    } else {
+        _ -> Err(invalid(m.frame.address))
+    };
+    let tail_call = item.op == Op.INVOKE and m.frame.body.tails.contains(id);
+    m.invoke(item, tail_call, callee, args, callee.body.parameters, saved.captures).
+
+/**
+ * Rebind a receiver only on successful return. A callback's first input
+ * is its closure, which cannot be the receiver destination.
+ */
+(m: Machine) finish_call(item: Instruction, frame: Frame, saved: Map[Int, RuntimeValue], writeback: Option[Int]): Result[Machine, Trap] ->
+    when {
+        Some(result) <- case writeback { None -> Some(m.state.value); Some(id) -> m.state.locals.get(id) }
+    } else {
+        _ -> Err(invalid(m.frame.address))
+    };
+    let done = m.state.with_value(result).with_locals(saved);
+    let next = Machine {frame: frame, state: done, depth: m.depth, next: Deliver, stack: m.stack};
+    if {
+        item.op == Op.CALL or item.op == Op.LOCAL_CALL or item.op == Op.INVOKE -> Ok(next);
+        item.op == Op.CHECK_CALL -> case result {
+            BoolValue(true) -> Ok(next);
+            BoolValue(false) -> Err(frame.trap(item, done, TrapCode.ASSERTION));
+            _ -> Err(invalid(frame.address))
+        };
+        _ -> when {
+            position <- if { item.target == None -> 1; _ -> 0 };
+            true <- position < item.inputs.length();
+            Some(local) <- frame.body.code.get(item.inputs[position]);
+            Op.LOCAL <- local.op;
+            [slot] <- local.inputs
+        } else {
+            _ -> Err(invalid(frame.address))
+        };
+        next.complete(frame.updated(item, Some(slot), result, done))
+    }.
+
+/**
+ * Only records along the path are copied. Count all their fields before
+ * building any replacement, so a failed nested write keeps the old root.
+ */
+copied_slots(base: RuntimeValue, path: List[Int], count: Int): Option[Int] ->
+    case path {
+        [] -> Some(count);
+        [slot | more] -> when {
+            Some(data) <- case base {
+                RecordValue(_, fields) -> Some(fields);
+                StructuralValue(fields) -> Some(fields);
+                _ -> None
+            };
+            true <- slot >= 0 and slot < data.fields.length()
+        } else {
+            _ -> None
+        };
+        copied_slots(data.fields[slot], more, count + data.fields.length())
+    }.
+
+(m: Machine) write_field(item: Instruction): Result[Machine, Trap] ->
+    let slot = item.inputs[0];
+    when {
+        Some(base) <- m.state.locals.get(slot);
+        Some(size) <- copied_slots(base, item.layout, 0);
+        Ok(ready) <- m.state.reserve_slots(m.frame.address, item, size);
+        Some(next) <- changed(base, item.layout, m.state.value)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(invalid(m.frame.address))
+    };
+    m.complete(m.frame.updated(item, Some(slot), next, ready)).
+
+(m: Machine) operand(id: Int, item: Instruction): Result[Machine, Trap] ->
+    let actual = m.state.value;
+    case item.op {
+        Op.UNARY -> m.complete(m.frame.unary(item, m.state));
+        Op.BINARY -> if {
+            item.operator == Operator.AND and actual == BoolValue(false) -> Ok(m);
+            item.operator == Operator.OR and actual == BoolValue(true) -> Ok(m);
+            (item.local_mask() & 2) != 0 -> case m.state.locals.get(item.inputs[1]) {
+                None -> Err(invalid(m.frame.address));
+                Some(value) where item.operator == Operator.AND or item.operator == Operator.OR ->
+                    Ok(m.context(m.state.with_value(value)));
+                Some(value) -> m.complete(m.frame.apply(item, actual, m.state.with_value(value)))
+            };
+            item.operator == Operator.AND or item.operator == Operator.OR -> m.forward(item.inputs[1]);
+            _ -> m.descend(item.inputs[1], Right(item, actual))
+        };
+        Op.MATCH -> m.dispatch(item);
+        Op.FIELD_WRITE -> m.write_field(item);
+        Op.PROJECT -> m.complete(m.frame.field(actual, item.inputs[1], m.state));
+        Op.INVOKE -> m.callback(id, item);
+        Op.COMMAND -> m.callback(id, item);
+        Op.UPDATE -> m.callback(id, item);
+        _ -> Err(invalid(m.frame.address))
+    }.
+
+/**
+ * Resume exactly one suspended operation. A failed predicate restores
+ * the subject and locals, retaining all work charged during the test.
+ */
+(m: Machine) resume(action: Continuation, slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    let actual = m.state.value;
+    case action {
+        Statements(rest) -> sequence(m.frame, m.state, rest, m.depth, m.stack, slots);
+        Branch(body, rest) -> if {
+            actual == BoolValue(false) -> branch(m.frame, m.state, rest, m.depth, m.stack, slots);
+            _ -> step(m.frame, m.state, body, m.depth, m.stack, slots)
+        };
+        Operand(id, item) where item.op == Op.STORE -> case item.clauses {
+            [] ->
+                let locals = m.state.locals;
+                let _slot = locals.put(id, actual);
+                deliver(m.frame, m.state.with_locals(locals), m.depth, m.stack, slots);
+            [clause | _] -> case clause.pattern.bind(actual, m.state.locals) {
+                None -> Err(trace(m.frame.address, m.stack, invalid(m.frame.address)));
+                Some(bound) -> deliver(m.frame, m.state.with_locals(bound), m.depth, m.stack, slots)
+            }
+        };
+        Operand(id, item) -> m.advance(m.operand(id, item), slots);
+        Right(item, left) -> m.advance(m.complete(m.frame.apply(item, left, m.state)), slots);
+        Fields(item, rest, items) -> m.advance((items.push(actual); m.fields(item, rest, items)), slots);
+        Elements(rest, root) -> m.advance(m.elements(rest, root.appended(actual)), slots);
+        Prefix(rest, reversed) -> m.advance(case rest {
+            [id | more] -> m.descend(id, Prefix(more, [actual | reversed]));
+            [] -> case actual {
+                ListValue(root) -> Ok(m.context(m.state.with_value(ListValue(root.prepended(reversed)))));
+                _ -> Err(invalid(m.frame.address))
+            }
+        }, slots);
+        Fragments(item, rest, parts) -> m.advance(m.fragment(item, rest, parts), slots);
+        Predicate(body, rest, subject, saved) -> m.advance(case actual {
+            BoolValue(true) -> m.forward(body);
+            BoolValue(false) -> m.context(m.state.with_value(subject).with_locals(saved)).select_arm(rest);
+            _ -> Err(invalid(m.frame.address))
+        }, slots);
+        Clause(item, rules, rest, saved) -> m.advance(case rules {
+            [rule | more] -> case rule.pattern.bind(actual, m.state.locals) {
+                None -> m.context(m.state.with_locals(saved)).dispatch(item);
+                Some(locals) -> m.context(m.state.with_locals(locals)).clauses(item, more, rest, saved)
+            };
+            [] -> Err(invalid(m.frame.address))
+        }, slots);
+        Argument(item, tail_call, callee, args, params, bound) -> m.advance(case params {
+            [slot | more] -> (bound.put(slot, actual); m.invoke(item, tail_call, callee, args, more, bound));
+            [] -> Err(invalid(m.frame.address))
+        }, slots);
+        ReturnTo(item, caller, saved, writeback) -> m.advance(m.finish_call(item, caller, saved, writeback), slots)
+    }.
+
+(m: Machine) advance(result: Result[Machine, Trap], slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    case result {
+        Err(issue) -> Err(trace(m.frame.address, m.stack, issue));
+        Ok(next) -> next.slice(slots)
+    }.
+
+/**
+ * Charge once on entry, before scheduling operands. All continuations
+ * inherit the reservation. A cons shares its tail and a record copy
+ * allocates its final layout, regardless of how many fields changed.
+ */
+(m: Machine) aggregate(item: Instruction, slots: Int): Result[Machine, Trap] ->
+    when {
+        Ok(state) <- m.state.reserve_slots(m.frame.address, item, slots)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    let ready = m.context(state);
+    case item.op {
+        Op.CONS -> case item.inputs {
+            [head | rest] -> ready.descend(head, Prefix(rest, []));
+            [] -> Err(invalid(m.frame.address))
+        };
+        Op.LIST -> ready.elements(item.inputs, ListRoot());
+        Op.LOCAL_RECORD -> ready.complete(m.frame.local_record(item, state, item.inputs, []));
+        Op.CLOSURE -> ready.complete(m.frame.capture(item, state, item.layout, Map[Int, RuntimeValue]()));
+        _ -> ready.fields(item, item.inputs, [])
+    }.
+
+(m: Machine) evaluate(id: Int, item: Instruction): Result[Machine, Trap] ->
+    let state = m.state;
+    let frame = m.frame;
+    case item.op {
+        Op.GUARD -> case m.stack {
+            [{depth, Statements(rest)} | stack] ->
+                let block = Machine {frame: frame, state: state, depth: depth, next: Deliver, stack: stack};
+                block.clauses(item, item.clauses, rest, state.locals);
+            _ -> Err(invalid(frame.address))
+        };
+        Op.INTERPOLATE -> m.fragments(item, item.inputs, []);
+        Op.LOCAL_RECORD -> m.aggregate(item, item.inputs.length());
+        Op.BINARY where (item.local_mask() & 1) != 0 -> case state.locals.get(item.inputs[0]) {
+            Some(left) -> m.context(state.with_value(left)).operand(id, item);
+            None -> Err(invalid(frame.address))
+        };
+        Op.FIELD_READ -> case state.locals.get(item.inputs[0]) {
+            Some(base) -> m.complete(frame.field(base, item.inputs[1], state));
+            None -> Err(invalid(frame.address))
+        };
+        Op.FIELD_WRITE -> m.descend(item.inputs[1], Operand(id, item));
+        Op.CONS -> m.aggregate(item, item.inputs.length() - 1);
+        Op.LIST -> m.aggregate(item, item.inputs.length());
+        Op.TUPLE -> m.aggregate(item, item.inputs.length());
+        Op.RECORD_COPY -> m.aggregate(item, item.layout.length());
+        Op.RECORD -> m.aggregate(item, item.layout.length());
+        Op.STRUCTURAL -> m.aggregate(item, item.layout.length());
+        Op.INTRINSIC -> m.fields(item, item.inputs, []);
+        Op.CONSTRUCT -> m.aggregate(item, item.inputs.length());
+        Op.CLOSURE -> m.aggregate(item, item.layout.length());
+        Op.CALL -> m.call(id, item);
+        Op.LOCAL_CALL -> m.call(id, item);
+        Op.CHECK_CALL -> m.call(id, item);
+        Op.COMMAND where item.target != None -> m.call(id, item);
+        Op.UPDATE where item.target != None -> m.call(id, item);
+        _ -> case item.inputs {
+            [first | _] -> m.descend(first, Operand(id, item));
+            [] -> Err(invalid(frame.address))
+        }
+    }.
+
+/**
+ * Only the last statement can replace the sequence. A guard still needs
+ * its continuation so a failed match can select an alternative.
+ */
+sequence(frame: Frame, state: State, ids: List[Int], depth: Int, stack: List[{Int, Continuation}], slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    case ids {
+        [] -> deliver(frame, state, depth, stack, slots);
+        [id] -> case frame.body.code.get(id) {
+            Some(item) where item.op == Op.GUARD -> step(frame, state, id, depth - 1, [{depth, Statements([])} | stack], slots);
+            _ -> step(frame, state, id, depth, stack, slots)
+        };
+        [id | more] -> step(frame, state, id, depth - 1, [{depth, Statements(more)} | stack], slots)
+    }.
+
+branch(frame: Frame, state: State, inputs: List[Int], depth: Int, stack: List[{Int, Continuation}], slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    case inputs {
+        [id] -> step(frame, state, id, depth, stack, slots);
+        [test, body | more] -> step(frame, state, test, depth - 1, [{depth, Branch(body, more)} | stack], slots);
+        [] -> Err(trace(frame.address, stack, invalid(frame.address)))
+    }.
+
+/**
+ * Drain completed continuations even at the last slot of a quantum.
+ * Only an explicit yield parks a value before this handoff.
+ */
+deliver(frame: Frame, state: State, current: Int, pending: List[{Int, Continuation}], slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    case pending {
+        [] -> Ok({Machine {frame, state, next: Deliver, depth: current, stack: []}, None});
+        [{depth, action} | stack] ->
+            let parent = Machine {frame, state, next: Deliver, depth, stack};
+            parent.resume(action, slots)
+    }.
+
+site(caller: {Int, Int}, item: Instruction, depth: Int, issue: Trap): Trap ->
+    let here = CallSite(caller, item.start, item.stop, depth - 1);
+    issue.called_from(here).
+
+trace(address: {Int, Int}, stack: List[{Int, Continuation}], issue: Trap): Trap ->
+    case stack {
+        [] -> issue;
+        [{depth, ReturnTo(item, caller, _, _)} | more] ->
+            trace(caller.address, more, site(caller.address, item, depth, issue));
+        [{depth, Argument(item, _, _, _, _, _)} | more] ->
+            trace(address, more, site(address, item, depth, issue));
+        [_ | more] -> trace(address, more, issue)
+    }.
+
+(m: Machine) failure(item: Instruction, code: TrapCode): Trap ->
+    trace(m.frame.address, m.stack, m.frame.trap(item, m.state, code)).
+
+/**
+ * Only admitted instructions consume a scheduling slot. Primitive work
+ * also consumes the entry's total fuel according to its own cost. Yielding
+ * never restores fuel, bytes, locals, depth, launch grants or samples.
+ */
+(m: Machine) slice(slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    when { Evaluate(id) <- m.next } else {
+        Deliver -> deliver(m.frame, m.state, m.depth, m.stack, slots);
+        Suspend(item) -> Ok({m {next: Deliver}, Some(item)})
+    };
+    step(m.frame, m.state, id, m.depth, m.stack, slots).
+
+/**
+ * Admit and charge each instruction once. Pass the next instruction
+ * directly between steps until the scheduler needs a resumable machine.
+ */
+step(frame: Frame, current: State, id: Int, depth: Int, stack: List[{Int, Continuation}], slots: Int): Result[{Machine, Option[Instruction]}, Trap] ->
+    if {
+        slots <= 0 -> Ok({Machine {frame, state: current, next: Evaluate(id), depth, stack}, None});
+        _ -> when {
+            Some(item) <- frame.body.code.get(id)
+        } else {
+            _ -> Err(trace(frame.address, stack, invalid(frame.address)))
+        };
+        when {
+            true <- current.fuel > 0;
+            true <- depth > 0
+        } else {
+            _ ->
+                let code = if { current.fuel <= 0 -> TrapCode.FUEL; _ -> TrapCode.DEPTH };
+                Err(trace(frame.address, stack, frame.trap(item, current, code)))
+        };
+        let state = if {
+            frame.launch.coverage and id == frame.body.result ->
+                current {fuel: current.fuel - 1, profile: current.profile.enter(frame.address)};
+            _ -> current {fuel: current.fuel - 1}
+        };
+        case item.op {
+            Op.CONSTANT -> case item.constant {
+                Some(value) -> deliver(frame, state.with_value(value), depth, stack, slots - 1);
+                None -> Err(trace(frame.address, stack, invalid(frame.address)))
+            };
+            Op.LOCAL ->
+                let value = case item.inputs {
+                    [slot] -> state.locals.get(slot);
+                    _ -> None
+                };
+                case value {
+                    Some(actual) -> deliver(frame, state.with_value(actual), depth, stack, slots - 1);
+                    None -> Err(trace(frame.address, stack, invalid(frame.address)))
+                };
+            Op.SEQUENCE -> sequence(frame, state, item.inputs, depth, stack, slots - 1);
+            Op.CHOICE -> branch(frame, state, item.inputs, depth, stack, slots - 1);
+            Op.STORE -> case item.inputs {
+                [first | _] -> step(frame, state, first, depth - 1, [{depth, Operand(id, item)} | stack], slots - 1);
+                _ -> Err(trace(frame.address, stack, invalid(frame.address)))
+            };
+            Op.LOCAL_LITERAL -> case {state.locals.get(item.inputs[0]), item.constant} {
+                {Some(lhs), Some(rhs)} -> case frame.apply(item, lhs, state.with_value(rhs)) {
+                    Ok(done) -> deliver(frame, done, depth, stack, slots - 1);
+                    Err(issue) -> Err(trace(frame.address, stack, issue))
+                };
+                _ -> Err(trace(frame.address, stack, invalid(frame.address)))
+            };
+            Op.INTRINSIC where item.inputs.is_empty() -> case item.intrinsic {
+                None -> Err(trace(frame.address, stack, invalid(frame.address)));
+                Some(binding) where binding.operation == Primitive.EXIT_CANCELLED or binding.operation == Primitive.PROCESS_RECEIVE ->
+                    Ok({Machine {frame, state, next: Deliver, depth, stack}, Some(item)});
+                Some(binding) where binding.operation == Primitive.PROCESS_CURRENT ->
+                    deliver(frame, state.with_value(ProcessHandle(item.layout)), depth, stack, slots - 1);
+                Some(binding) -> case frame.nullary(item, binding, state) {
+                    Ok(done) where item.yields() -> Ok({Machine {frame, state: done, next: Deliver, depth, stack}, Some(item)});
+                    Ok(done) -> deliver(frame, done, depth, stack, slots - 1);
+                    Err(issue) -> Err(trace(frame.address, stack, issue))
+                }
+            };
+            _ ->
+                let machine = Machine {frame, state, next: Deliver, depth, stack};
+                machine.advance(machine.evaluate(id, item), slots - 1)
+        }
+    }.
+
+stopped(count: Int, issue: Trap): Scheduled ->
+    Scheduled(count, Err(issue)).
+
+/**
+ * A completed task wraps its declared Result. Suspended work must
+ * return the same linked nominal variant before any observer can resume.
+ */
+outcome(item: Instruction, value: RuntimeValue): Bool ->
+    when {
+        Some(binding) <- item.intrinsic;
+        Some(tags) <- binding.result;
+        VariantValue(tag, payload) <- value;
+        true <- payload.fields.length() == 1
+    } else {
+        _ -> false
+    };
+    tag == tags.success or tag == tags.failure.
+
+(m: Machine) task_request(item: Instruction, op: Primitive, value: RuntimeValue): Result[Machine, Trap] ->
+    case value {
+        VariantValue(_, wrapper) where op == Primitive.TASK_OBSERVE -> when {
+            [result] <- wrapper.fields;
+            true <- outcome(item, result)
+        } else {
+            _ -> Err(m.frame.trap(item, m.state, TrapCode.INVALID))
+        };
+        Ok(m.context(m.state.with_value(result)));
+        TaskHandle(_) where op == Primitive.TASK_OBSERVE ->
+            Ok(m {next: Suspend(item), state: m.state.with_value(value)});
+        ClosureValue(_) where op == Primitive.TASK_DEFER or op == Primitive.TASK_SPAWN ->
+            // Reserve the handle and the queue's callback slot together.
+            // Captures and the eventual Result have their own reservations.
+            when {
+                Ok(charged) <- m.state.reserve_slots(m.frame.address, item, 2)
+            } else {
+                Err(issue) -> Err(issue)
+            };
+            Ok(m {next: Suspend(item), state: charged.with_value(value)});
+        _ -> Err(m.frame.trap(item, m.state, TrapCode.INVALID))
+    }.
+
+/**
+ * Charge the envelope and validate nested ownership before publishing.
+ * Immutable payloads can share storage within the launch.
+ */
+(m: Machine) send(item: Instruction, items: List[RuntimeValue]): Result[Machine, Trap] ->
+    when {
+        [ProcessHandle(_), message] <- items;
+        Ok(charged) <- m.state.reserve_slots(m.frame.address, item, 2)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(m.failure(item, TrapCode.INVALID))
+    };
+    case check_transfer(message, charged.fuel, TrapCode.MESSAGE_VALUE) {
+        Err(code) -> Err(m.failure(item, code));
+        Ok(cost) -> Ok(m {next: Suspend(item), state: charged.charge(cost, 0).with_value(tuple(items))})
+    }.
+
+(m: Machine) park(id: Int, item: Option[Instruction]): Fiber ->
+    Fiber(id, m.frame, m.depth, m.stack, m.next, m.state.locals, m.state.value, item).
+
+/**
+ * Accept only a zero-argument closure without receiver writeback. The
+ * child inherits the remaining depth at the call site and shares the
+ * launch budget. A fresh call stack cannot extend the recursion limit.
+ */
+(m: Machine) request(queue: RunQueue, id: Int, item: Instruction): Option[RunQueue] ->
+    when { Some(binding) <- item.intrinsic } else { _ -> None };
+    when { false <- binding.operation == Primitive.EXIT_CANCELLED } else {
+        _ -> queue.complete(id, Err(m.failure(item, TrapCode.CANCELLED)))
+    };
+    let caller = m.park(id, Some(item));
+    when { false <- binding.operation == Primitive.PROCESS_RECEIVE } else {
+        _ -> Some(queue.receive(item.layout, caller))
+    };
+    case m.state.value {
+        TupleValue(data) where binding.operation == Primitive.PROCESS_SEND -> when {
+            [ProcessHandle(key), message] <- data.fields;
+            Some(unit) <- item.unit
+        } else {
+            _ -> None
+        };
+        Some(queue.post(key, message).enqueue(caller {value: symbol(unit)}));
+        TaskHandle(slot) where binding.operation == Primitive.TASK_OBSERVE ->
+            queue.observe(slot, caller);
+        ClosureValue(saved) -> when {
+            Some(frame) <- m.frame.resolve(saved.address);
+            true <- frame.body.parameters.is_empty() and frame.body.writeback == None
+        } else {
+            _ -> None
+        };
+        let slot = queue.next_id();
+        let work = Fiber(slot, frame, m.depth - 1, [], Evaluate(frame.body.result), saved.captures, IntValue(0), None);
+        let submitted = queue.submit(work, binding.operation == Primitive.TASK_DEFER);
+        Some(submitted.enqueue(caller {value: TaskHandle(slot)}));
+        _ -> None
+    }.
+
+(m: Machine) boundary(parked: Option[Instruction], code: TrapCode): Trap ->
+    let current = case {parked, m.next} {
+        {Some(_), _} -> parked;
+        {_, Evaluate(id)} -> m.frame.body.code.get(id);
+        _ -> None
+    };
+    case current {
+        Some(item) -> m.failure(item, code);
+        None -> invalid(m.frame.address)
+    }.
+
+(m: Machine) rotate(queue: RunQueue, id: Int, parked: Option[Instruction]): Option[RunQueue] ->
+    case parked {
+        Some(item) where not item.yields() -> m.request(queue, id, item);
+        None where m.next == Deliver -> queue.complete(id, Ok(m.state.value));
+        _ -> Some(queue.enqueue(m.park(id, parked)))
+    }.
+
+cancels(item: Instruction): Bool ->
+    case item.intrinsic {
+        Some(binding) -> binding.operation == Primitive.EXIT_CANCELLED;
+        None -> false
+    }.
+
+valid_observation(job: Fiber): Bool ->
+    when {
+        Some(item) <- job.parked;
+        Some(binding) <- item.intrinsic;
+        true <- binding.operation == Primitive.TASK_OBSERVE
+    } else {
+        _ -> true
+    };
+    outcome(item, job.value).
+
+(m: Machine) schedule(kind: Provider, initial: Remaining, quantum: Int, cancel_after: Option[Int], count: Int,
+    parked: Option[Instruction], queue: RunQueue, id: Int): Scheduled ->
+    if {
+        cancel_after == Some(count) -> stopped(count, m.boundary(parked, TrapCode.CANCELLED));
+        _ -> case m.slice(quantum) {
+            Err(issue) -> stopped(count + 1, issue);
+            Ok({next, Some(item)}) where id == 0 and cancels(item) ->
+                stopped(count + 1, next.failure(item, TrapCode.CANCELLED));
+            Ok({next, None}) where next.next == Deliver and id == 0 ->
+                Scheduled(count + 1, Ok(Output(kind, initial, next.state)));
+            Ok({next, None}) where next.next != Deliver and queue.idle() ->
+                next.schedule(kind, initial, quantum, cancel_after, count + 1, None, queue, id);
+            Ok({next, suspended}) -> when {
+                Some(ready) <- next.rotate(queue, id, suspended)
+            } else {
+                _ -> stopped(count + 1, next.boundary(suspended, TrapCode.INVALID))
+            };
+            when { Some({job, rest}) <- ready.take() } else {
+                _ -> when {
+                    Some(waiter) <- ready.blocked();
+                    Some(read) <- waiter.parked
+                } else {
+                    _ -> stopped(count + 1, next.boundary(suspended, TrapCode.INVALID))
+                };
+                let blocked = waiter.frame.trap(read, next.state, TrapCode.BLOCKED);
+                stopped(count + 1, trace(waiter.frame.address, waiter.stack, blocked))
+            };
+            let state = next.state;
+            let resumed = Machine {frame: job.frame, state: state {locals: job.locals, value: job.value},
+                depth: job.depth, stack: job.stack, next: job.next};
+            case job.cancelled {
+                Some(issue) ->
+                    let remaining = Some(Remaining(state.fuel, state.bytes));
+                    stopped(count + 1, issue {remaining, profile: state.profile});
+                None where not valid_observation(job) -> stopped(count + 1, resumed.boundary(job.parked, TrapCode.INVALID));
+                None -> resumed.schedule(kind, initial, quantum, cancel_after, count + 1, job.parked, rest, job.id)
+            }
+        }
+    }.
+
+/**
+ * Keep the continuation private to one scheduler. Only terminal data is
+ * returned, so cancellation cannot expose a replayable snapshot of grants
+ * or locals. The cancellation boundary counts completed quanta.
+ */
+pub start(prepared: Prepared, launch: Launch, fuel: Int, depth: Int, bytes: Int,
+    quantum: Int, cancel_after: Option[Int]): Scheduled ->
+    let {functions, entry} = prepared.binding();
+    let address = entry.address;
+    when {
+        true <- quantum > 0 and fuel >= 0 and depth >= 0 and bytes >= 0;
+        true <- case cancel_after { Some(n) -> n >= 0; None -> true };
+        Some(body) <- prepared.root();
+        true <- body.parameters.is_empty();
+        Some(item) <- body.code.get(body.result)
+    } else {
+        _ -> stopped(0, invalid(address))
+    };
+    let frame = Frame(launch, functions, address, body);
+    let start = State(fuel, bytes, entry.captures);
+    let machine = Machine {frame: frame, state: start, next: Evaluate(body.result), depth: depth, stack: []};
+    machine.schedule(item.provider, Remaining(fuel, bytes), quantum, cancel_after, 0, None, RunQueue(), 0).

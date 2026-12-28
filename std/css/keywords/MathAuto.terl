@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MathAuto.
 
-pub type MathAuto = Atom["math-auto"].
+pub const MathAuto = "math-auto".

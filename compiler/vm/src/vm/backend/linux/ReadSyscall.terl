@@ -1,0 +1,77 @@
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.backend.linux.PathBuffer.
+
+/**
+ * Linux x86-64 stat and bounded snapshot calls. On entry the caller has
+ * reserved a 144-byte struct stat above the return address. The tagged
+ * source path follows that buffer. All return paths restore the stack.
+ */
+module vm.backend.linux.ReadSyscall.
+
+path(out: Assembler, read: Bool, invalid: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let name = PathBuffer.prepare(out, invalid, failed);
+    let request = if {
+        read -> name.emit([0xbe, 0, 8, 8, 0, 0x31, 0xd2, 0xb8, 2, 0, 0, 0]);
+        _ -> name.emit([0x48, 0x8d, 0xb4, 0x24, 8, 16, 0, 0, 0xb8, 4, 0, 0, 0])
+    };
+    PathBuffer.invoke(request).
+
+/**
+ * r8 holds the original cap clamped to physical room for the snapshot,
+ * its header, the Result and one extra byte. A changing file can shrink
+ * or grow after fstat. Only EOF within the cap publishes a value.
+ */
+snapshot(out: Assembler, failed: {Int, Int}): Assembler ->
+    let close = {-53, 0};
+    let loop = {-53, 1};
+    let bad = {-53, 2};
+    let large = {-53, 3};
+    let loaded = {-53, 4};
+    let opened = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let fd = opened.emit([0x89, 0xc7, 0x45, 0x31, 0xd2, 0x48, 0x8d, 0x74, 0x24, 8]);
+    let metadata = fd.emit([0xb8, 5, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], close);
+    let mode = metadata.emit([0x8b, 0x44, 0x24, 32, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
+    let regular = mode.branch([0x0f, 0x85], bad);
+    let size = regular.emit([0x4c, 0x39, 0x44, 0x24, 56]).branch([0x0f, 0x87], large);
+    // RSI advances within the unpublished bytes. R10 counts bytes read.
+    let buffer = size.emit([0x4b, 0x8d, 0x74, 0x2c, 16]);
+    let room = buffer.label(loop).emit([0x49, 0x8d, 0x50, 1, 0x4c, 0x29, 0xd2]);
+    let call = room.emit([0x31, 0xc0, 0x0f, 5, 0x48, 0x83, 0xf8, 252]).branch([0x0f, 0x84], loop);
+    let received = call.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x8e], close);
+    let next = received.emit([0x48, 0x01, 0xc6, 0x49, 0x01, 0xc2, 0x4d, 0x39, 0xc2]);
+    let overflow = next.branch([0x0f, 0x86], loop).label(large).emit([0xb8, 229, 255, 255, 255]).branch([0xe9], close);
+    let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
+    let closed = error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0x85, 0xc0]);
+    // Zero any abandoned bytes. Other arena layouts rely on zero-filled spare slots.
+    let clear = closed.branch([0x0f, 0x84], loaded).emit([0x50, 0x4b, 0x8d, 0x7c, 0x2c, 16]);
+    let erased = clear.emit([0x4c, 0x89, 0xd1, 0x31, 0xc0, 0xf3, 0xaa, 0x58]).branch([0xe9], failed);
+    let header = erased.label(loaded).emit([0x4f, 0x89, 0x14, 0x2c, 0x49, 0x8d, 0x4d, 16]);
+    let data = header.emit([0x4b, 0x89, 0x4c, 0x2c, 8, 0x4c, 0x89, 0xe8, 0x4e, 0x8d, 0x2c, 0x11]);
+    data.emit([0xba, 6, 0, 0, 0, 0xc3]).
+
+/**
+ * Use one subroutine per operation family. On success stat returns
+ * zero and a read returns the arena offset. On error EAX is -errno.
+ */
+pub request(out: Assembler, read: Bool): Assembler ->
+    let id = if { read -> 1; _ -> 0 };
+    let entry = {-54, id};
+    let done = {-55, id};
+    let called = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> called };
+    let invalid = {-56, id};
+    let failed = {-57, id};
+    let begin = called.branch([0xe9], done).label(entry);
+    let setup = if {
+        not read -> begin;
+        _ ->
+            let valid = {-58, 0};
+            let size = begin.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x89], valid);
+            let negative = size.emit([0xb8, 222, 255, 255, 255, 0xc3]);
+            let maximum = negative.label(valid).emit([0x41, 0xb8]).emit(little(Storage.capacity(out) - 49, 4));
+            maximum.emit([0x4d, 0x29, 0xe8, 0x49, 0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0])
+    };
+    let result = path(setup, read, invalid, failed);
+    let returned = if { read -> snapshot(result, failed); _ -> result.emit([0xc3]) };
+    returned.label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed).emit([0xc3]).label(done).

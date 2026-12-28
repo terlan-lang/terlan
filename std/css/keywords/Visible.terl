@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Visible.
 
-pub type Visible.
+pub const Visible = "visible".

@@ -1,0 +1,75 @@
+import frontend.linking.LibraryPreparation.{Complete, LibraryPreparation, Scan}.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.Console.
+import std.system.Arguments.
+import std.test.Fixture.{Pending, Ready, Stage}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Use the ordinary compiler session for a cold comparison. Preparation
+ * must never replace a caller's source or change dependency order.
+ */
+module frontend.fixtures.Library.
+
+pub struct Library {
+    session: SourceSession,
+}.
+
+prepare(state: LibraryPreparation, n: Int): Stage[Result[Library, Failure]] ->
+    case state.advance() {
+        Ok(Complete(session)) -> Ready(() -> Ok(Library(session)));
+        Ok(next) -> Pending(n, () -> prepare(next, n + 1));
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
+    when { false <- Arguments.get(0) == Some("--cold-library") } else {
+        _ ->
+            let _marker = Console.println("cold_library=" + kind);
+            Ready(() -> Ok(Library(SourceSession("../../std", defaults()))))
+    };
+    case SourceSession("../../std", defaults()).start_library("app/Seed.terl", text) {
+        Ok(start) -> prepare(Scan(start), 1);
+        Err(issue) -> Ready(() -> Err(issue))
+    }.
+
+pub scalar(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Main. pub main(): Bool -> 3.min(5) == 3.", "scalar").
+
+pub text_library(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use(x: String) -> x.length().", "text").
+
+pub lists(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use[T](xs: List[T]) -> xs.length().", "list").
+
+pub floats(): Stage[Result[Library, Failure]] ->
+    from_seed("module app.Seed. use(x: Float) -> x.sqrt().", "float").
+
+pub mapping(): Stage[Result[Library, Failure]] ->
+    let imports = "import std.collections.Map. import std.core.Option.{Some, None}. ";
+    from_seed(imports + "module app.Main. pub main(): Bool -> Map({1,true}).size() == 1.", "map").
+
+pub (library: Library) program(text: String, path: String = "app/Main.terl"): Result[Program, Failure] ->
+    when {
+        Ok({_, package}) <- library.session.link(path, text)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+pub (library: Library) executes(text: String): Bool ->
+    when {
+        Ok(program) <- library.program(text);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 500, 60, 4096)
+    } else {
+        _ -> false
+    };
+    result.value == BoolValue(true).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Central.
 
-pub type Central.
+pub const Central = "central".

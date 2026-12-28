@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Cover.
 
-pub type Cover.
+pub const Cover = "cover".

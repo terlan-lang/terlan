@@ -1,0 +1,75 @@
+import defaults.Parent.{Echo, Hidden, Parent}.
+
+module defaults.Inherited.
+
+struct First[T] {value: T}.
+
+struct Second {score: Int}.
+
+struct Pair[T] includes First[T], Second {flag: Bool}.
+
+struct Nested[T] includes Pair[T] {total: Int}.
+
+struct Gauge {n: Int}.
+
+(mut g: Gauge) advance(delta: Int): Gauge ->
+    Gauge(g.n + delta).
+
+@test
+pub multiple_parents_keep_the_declared_order(): Bool ->
+    let expected = Pair {value: 7, score: 9, flag: true};
+    expected == Pair(7, 9, true) and expected == Pair(7, flag = true, score = 9)
+        and expected == Pair(flag = true, score = 9, value = 7).
+
+@test
+pub generic_slots_keep_their_types_through_two_includes(): Bool ->
+    let item = Nested(total = 9, flag = false, value = "text", score = 4);
+    item.value == "text" and not item.flag and item.score == 4 and item.total == 9.
+
+@test
+pub field_order_does_not_change_argument_evaluation_order(): Bool ->
+    let g = Gauge(0);
+    let result = Pair(score = g.advance(1).n, value = g.advance(2), flag = true);
+    result.score == 1 and result.value.n == 3 and result.flag and g.n == 3.
+
+seed(): Int -> 9.
+
+struct Child includes Parent[Int] {active: Bool = true}.
+
+struct Tagged[T] includes Echo[T] {tag: Int = seed()}.
+
+struct Combined[T] includes Hidden, Tagged[T] {enabled: Bool = true}.
+
+@test
+pub inherited_defaults_resolve_in_the_declaring_module(): Bool ->
+    let short = Child(7);
+    let supplied = Child(7, 4);
+    let skipped = Child(7, active = false);
+    short.value == 7 and short.stamp == 3 and short.active
+        and supplied.stamp == 4 and supplied.active
+        and not skipped.active and skipped.stamp == 3.
+
+@test
+pub generic_default_reads_the_supplied_input_once(): Bool ->
+    let g = Gauge(0);
+    let record = Tagged(tag = g.advance(1).n, input = g.advance(2));
+    record.input.n == 3 and record.output == record.input and record.tag == 1 and g.n == 3.
+
+@test
+pub nested_default_slots_are_relative_to_the_declaring_record(): Bool ->
+    let record = Combined(input = "sample");
+    record.exposed == 4 and record.output == "sample" and record.tag == 9 and record.enabled.
+
+struct Guarded includes Parent[Int] {count: Int = 1 div 0}.
+
+@test
+pub overridden_child_defaults_are_never_evaluated(): Bool ->
+    let item = Guarded(7, count = 8);
+    item.value == 7 and item.stamp == 3 and item.count == 8.
+
+@test
+pub literal_defaults_keep_the_owning_module_and_generic_substitution(): Bool ->
+    let child = Child {value: 7};
+    let nested = Combined {input: "sample"};
+    child.stamp == 3 and child.active and child == Child(7)
+        and nested.exposed == 4 and nested.output == "sample" and nested.tag == 9 and nested.enabled.

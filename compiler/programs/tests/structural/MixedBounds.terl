@@ -1,0 +1,14 @@
+import structural.Fields.{Measure, forward}.
+
+module structural.MixedBounds.
+
+struct Item {name: String, quantity: Int}.
+
+impl Measure for Item {
+    (row: Item) measure(): Int -> row.quantity + 1.
+}.
+
+@test
+pub closure_forwards_field_and_method_across_modules(): Bool ->
+    let value = Item("test", 4);
+    forward(value)() == 9.

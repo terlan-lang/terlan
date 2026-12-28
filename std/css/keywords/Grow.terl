@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Grow.
 
-pub type Grow.
+pub const Grow = "grow".

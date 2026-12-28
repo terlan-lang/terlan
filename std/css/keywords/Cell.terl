@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Cell.
 
-pub type Cell.
+pub const Cell = "cell".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Round.
 
-pub type Round.
+pub const Round = "round".

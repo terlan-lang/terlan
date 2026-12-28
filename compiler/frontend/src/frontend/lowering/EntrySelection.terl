@@ -1,0 +1,156 @@
+import frontend.analysis.Outcome.{Outcome}.
+import frontend.analysis.Suite.{Entry}.
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.annotations.Vocabulary.{word}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{declaration, script_signature}.
+import frontend.linking.Modules.{Failure}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Intrinsics.{result_owners}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.typing.CallTargets.{Target, entry_target}.
+import frontend.typing.Primitives.
+import frontend.typing.ValueTypes.{Context, type_at}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.EntryPoint.
+import vm.executable.ResultTags.
+
+/**
+ * Resolve entry signatures in source order before traversing dependencies.
+ * Only application modules may contribute roots to the executable.
+ */
+module frontend.lowering.EntrySelection.
+
+pub struct EntrySelection {
+    targets: List[Target],
+    entries: List[EntryPoint],
+}.
+
+entry_result(package: Package, target: Target): Option[ResultTags] ->
+    let context = Context(package.sources, target.module_id, package.scopes, package.layouts);
+    when {
+        Some(item) <- case target.signature.result {
+            Some(id) -> Some(type_at(context, target.module_id, id));
+            None -> package.calls[target.module_id].values.get(target.function - 1)
+        };
+        Some(owner) <- item.owner;
+        true <- owner.module_id >= package.platform_start;
+        Some({ok, err}) <- result_owners(context, item)
+    } else {
+        _ -> None
+    };
+    Some(ResultTags({ok.module_id, ok.declaration}, {err.module_id, err.declaration})).
+
+/**
+ * Select the linked platform declaration, independent of aliases. Only a
+ * direct zero-argument initializer at the start of the entire assertion
+ * qualifies. Other uses retain ordinary function-call semantics.
+ */
+uses_fixture(package: Package, index: Int, id: Int): Bool ->
+    let table = package.calls[index];
+    when {
+        Some(site) <- table.sites.get(id - 1);
+        Some(target) <- site.decision.target;
+        true <- target.module_id >= package.platform_start and target.owner == None;
+        true <- site.receiver == None and site.defaults.is_empty() and site.witnesses.is_empty() and site.readers.is_empty();
+        [input, _] <- site.arguments;
+        Some(setup) <- table.sites.get(input);
+        true <- setup.arguments.is_empty() and setup.receiver == None and setup.defaults.is_empty();
+        true <- setup.witnesses.is_empty() and setup.readers.is_empty();
+        Some(initializer) <- setup.decision.target;
+        true <- initializer.signature.parameters.is_empty() and initializer.owner == None
+            and initializer.signature.generics.is_empty();
+        source <- package.sources[target.module_id];
+        doc <- source.doc;
+        name <- doc.tree.nodes[source.declaration - 1].anchor;
+        Some({"test", "Fixture"}) <- Primitives.platform_type(source, name.symbol)
+    } else { _ -> false };
+    let token = doc.tree.nodes[target.function].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start) == "run".
+
+add(package: Package, index: Int, id: Int, mode: Mode, roots: EntrySelection): Result[EntrySelection, Failure] ->
+    let source = package.sources[index];
+    let token = source.doc.tree.nodes[id].anchor;
+    when {
+        Some(group) <- source.definitions.get(token.symbol);
+        Some(target) <- entry_target(group, index, id)
+    } else {
+        _ -> Err(source.failure(id, DiagnosticCode.LOWER_ENTRY))
+    };
+    let entries = roots.entries;
+    let targets = roots.targets;
+    let name = source.doc.text.utf8_slice(token.start, token.stop - token.start);
+    let result = if { mode == Mode.RUN -> entry_result(package, target); _ -> None };
+    let _entry = entries.push(EntryPoint({index, id}, name, result, mode == Mode.TEST and uses_fixture(package, index, id)));
+    let _target = targets.push(target);
+    Ok(EntrySelection {targets: targets, entries: entries}).
+
+tests(package: Package, index: Int, items: List[Entry], roots: EntrySelection): Result[EntrySelection, Failure] ->
+    case items {
+        [] -> Ok(roots);
+        [item | more] where item.marker != Annotation.TEST -> tests(package, index, more, roots);
+        [item | more] where item.outcome != Outcome.BOOL -> Err(package.sources[index].failure(item.function, DiagnosticCode.LOWER_FORM));
+        [item | more] -> case add(package, index, item.function, Mode.TEST, roots) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> tests(package, index, more, next)
+        }
+    }.
+
+/**
+ * The script root already owns the expression in the arena. Use its
+ * inferred type and original address without manufacturing source text.
+ */
+script_entry(package: Package, index: Int, id: Int, roots: EntrySelection): Result[EntrySelection, Failure] ->
+    when { [] <- roots.entries } else {
+        _ -> Err(package.sources[index].failure(id, DiagnosticCode.LOWER_ENTRY))
+    };
+    let target = Target(index, id, script_signature());
+    let entry = EntryPoint({index, id}, "main", entry_result(package, target));
+    Ok(EntrySelection {targets: [target], entries: [entry]}).
+
+main_entry(package: Package, index: Int, ids: List[Int], roots: EntrySelection): Result[EntrySelection, Failure] ->
+    case ids {
+        [] -> Ok(roots);
+        [root | more] ->
+            let doc = package.sources[index].doc;
+            let id = declaration(doc, root);
+            if {
+                doc.tree.nodes[id].kind == Kind.SCRIPT -> script_entry(package, index, id, roots);
+                doc.kind == SourceKind.SCRIPT and doc.tree.nodes[id].kind == Kind.FUNCTION and word(doc, id) == Word.MAIN ->
+                    Err(package.sources[index].failure(id, DiagnosticCode.LOWER_ENTRY));
+                doc.tree.nodes[root].kind != Kind.EXPORTED or doc.tree.nodes[id].kind != Kind.FUNCTION
+                    or word(doc, id) != Word.MAIN -> main_entry(package, index, more, roots);
+                not roots.entries.is_empty() -> Err(package.sources[index].failure(id, DiagnosticCode.LOWER_ENTRY));
+                _ -> case add(package, index, id, Mode.RUN, roots) {
+                    Err(issue) -> Err(issue);
+                    Ok(next) -> main_entry(package, index, more, next)
+                }
+            }
+    }.
+
+collect(package: Package, mode: Mode, index: Int, roots: EntrySelection): Result[EntrySelection, Failure] ->
+    if {
+        index >= package.platform_start ->
+            if {
+                roots.entries.is_empty() -> Err(Failure("", DiagnosticCode.LOWER_ENTRY));
+                _ -> Ok(roots)
+            };
+        _ ->
+            let source = package.sources[index];
+            let gathered = case mode {
+                Mode.TEST -> tests(package, index, source.analysis.entries, roots);
+                Mode.RUN -> main_entry(package, index, source.doc.roots(), roots)
+            };
+            case gathered {
+                Err(issue) -> Err(issue);
+                Ok(next) -> collect(package, mode, index + 1, next)
+            }
+    }.
+
+pub select(package: Package, mode: Mode): Result[EntrySelection, Failure] ->
+    collect(package, mode, package.entry_start, EntrySelection {targets: [], entries: []}).

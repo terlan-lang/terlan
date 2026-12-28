@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Button.
 
-pub type Button.
+pub const Button = "button".

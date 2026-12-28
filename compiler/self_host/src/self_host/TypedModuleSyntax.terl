@@ -9,23 +9,23 @@ import std.collections.List.
 import std.core.String.
 
 
-pub type ImportPayload = {Atom["import_payload"], value: ImportSyntax}.
-pub type ConfigPayload = {Atom["config_payload"], value: ConfigSyntax}.
-pub type AnnotationSchemaPayload = {Atom["annotation_schema_payload"], value: AnnotationSchemaSyntax}.
-pub type ExportPayload = {Atom["export_payload"], value: ExportSyntax}.
-pub type ConstantPayload = {Atom["constant_payload"], value: ConstantSyntax}.
-pub type FunctionPayload = {Atom["function_payload"], value: FunctionSyntax}.
-pub type TypePayload = {Atom["type_payload"], value: TypeDeclarationSyntax}.
-pub type ValuedUnionPayload = {Atom["valued_union_payload"], value: ValuedUnionSyntax}.
-pub type StructPayload = {Atom["struct_payload"], value: StructSyntax}.
-pub type ConstructorPayload = {Atom["constructor_payload"], value: ConstructorSyntax}.
-pub type MethodPayload = {Atom["method_payload"], value: MethodSyntax}.
-pub type NativePayload = {Atom["native_payload"], value: NativeSyntax}.
-pub type TraitPayload = {Atom["trait_payload"], value: TraitSyntax}.
-pub type TraitImplPayload = {Atom["trait_impl_payload"], value: TraitImplSyntax}.
-pub type TemplatePayload = {Atom["template_payload"], value: TemplateSyntax}.
-pub type ShapePayload = {Atom["shape_payload"], value: ShapeSyntax}.
-pub type UnsupportedPayload = {Atom["unsupported_payload"], value: DeclarationSyntax}.
+pub type ImportPayload(value: ImportSyntax).
+pub type ConfigPayload(value: ConfigSyntax).
+pub type AnnotationSchemaPayload(value: AnnotationSchemaSyntax).
+pub type ExportPayload(value: ExportSyntax).
+pub type ConstantPayload(value: ConstantSyntax).
+pub type FunctionPayload(value: FunctionSyntax).
+pub type TypePayload(value: TypeDeclarationSyntax).
+pub type ValuedUnionPayload(value: ValuedUnionSyntax).
+pub type StructPayload(value: StructSyntax).
+pub type ConstructorPayload(value: ConstructorSyntax).
+pub type MethodPayload(value: MethodSyntax).
+pub type NativePayload(value: NativeSyntax).
+pub type TraitPayload(value: TraitSyntax).
+pub type TraitImplPayload(value: TraitImplSyntax).
+pub type TemplatePayload(value: TemplateSyntax).
+pub type ShapePayload(value: ShapeSyntax).
+pub type UnsupportedPayload(value: DeclarationSyntax).
 
 pub type TypedDeclarationPayload =
     ImportPayload

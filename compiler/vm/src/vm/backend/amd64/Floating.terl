@@ -1,0 +1,86 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Binary64 payloads stay in ordinary value slots between operations.
+ * Load both operands in source order. Only an integer operand requires
+ * conversion to binary64. All published values must be finite.
+ */
+module vm.backend.amd64.Floating.
+
+pub discriminator(): Int -> 8.
+
+pub negate(out: Assembler): Assembler ->
+    out.emit([0x48, 0x0f, 0xba, 0xf8, 63]).
+
+operands(out: Assembler, lhs: Provider, rhs: Provider): Option[Assembler] ->
+    when {
+        Some(left) <- case lhs {
+            Provider.FLOAT -> Some(out.emit([0x66, 0x48, 0x0f, 0x6e, 0xc0]));
+            Provider.INTEGER -> Some(out.emit([0xf2, 0x48, 0x0f, 0x2a, 0xc0]));
+            _ -> None
+        }
+    } else {
+        _ -> None
+    };
+    if {
+        rhs == Provider.FLOAT -> Some(left.emit([0x66, 0x48, 0x0f, 0x6e, 0xc9]));
+        rhs == Provider.INTEGER -> Some(left.emit([0xf2, 0x48, 0x0f, 0x2a, 0xc9]));
+        _ -> None
+    }.
+
+/**
+ * A negative input produces a non-finite result. Use the same trap as
+ * arithmetic and preserve the sign of either zero.
+ */
+pub square_root(out: Assembler): Assembler ->
+    let value = out.emit([0x66, 0x48, 0x0f, 0x6e, 0xc0]);
+    finite(value.emit([0xf2, 0x0f, 0x51, 0xc0])).
+
+/**
+ * CVTTSD2SI returns the minimum integer for overflow and for the valid
+ * lower endpoint. Converting R8 back to binary64 distinguishes those
+ * cases and rejects fractional inputs. Either sign of zero is exact.
+ */
+pub exact(out: Assembler, missing: {Int, Int}): Assembler ->
+    let value = out.emit([0x66, 0x48, 0x0f, 0x6e, 0xc0]);
+    let integer = value.emit([0xf2, 0x4c, 0x0f, 0x2c, 0xc0]);
+    let converted = integer.emit([0xf2, 0x49, 0x0f, 0x2a, 0xc8]);
+    let compared = converted.emit([0x66, 0x0f, 0x2e, 0xc1]);
+    compared.branch([0x0f, 0x8a], missing).branch([0x0f, 0x85], missing).
+
+pub integer_payload(out: Assembler): Assembler ->
+    out.emit([0x4c, 0x89, 0xc0, 0x31, 0xd2]).
+
+arithmetic(out: Assembler, opcode: Int): Assembler ->
+    finite(out.emit([0xf2, 0x0f, opcode, 0xc1])).
+
+/**
+ * Inspect the result exponent before returning the payload. This also
+ * catches division by either signed zero, including zero over zero.
+ */
+pub finite(out: Assembler): Assembler ->
+    let result = out.emit([0x66, 0x48, 0x0f, 0x7e, 0xc0]);
+    let exponent = result.emit([0x48, 0x89, 0xc2, 0x48, 0xc1, 0xea, 52, 0x81, 0xe2, 0xff, 7, 0, 0]);
+    exponent.emit([0x81, 0xfa, 0xff, 7, 0, 0]).branch([0x0f, 0x84], {-2, 70}).
+
+comparison(out: Assembler, condition: Int): Assembler ->
+    out.emit([0x66, 0x0f, 0x2e, 0xc1, 0x0f, condition, 0xc0, 0x0f, 0xb6, 0xc0]).
+
+pub binary(out: Assembler, op: Operator, lhs: Provider, rhs: Provider): Option[Assembler] ->
+    when { Some(values) <- operands(out, lhs, rhs) } else { _ -> None };
+    case op {
+        Operator.ADD -> Some(arithmetic(values, 0x58));
+        Operator.SUB -> Some(arithmetic(values, 0x5c));
+        Operator.MUL -> Some(arithmetic(values, 0x59));
+        Operator.SLASH -> Some(arithmetic(values, 0x5e));
+        Operator.EQUAL -> Some(comparison(values, 0x94));
+        Operator.UNEQUAL -> Some(comparison(values, 0x95));
+        Operator.LT -> Some(comparison(values, 0x92));
+        Operator.GT -> Some(comparison(values, 0x97));
+        Operator.LE -> Some(comparison(values, 0x96));
+        Operator.GE -> Some(comparison(values, 0x93));
+        _ -> None
+    }.

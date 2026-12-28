@@ -80,7 +80,7 @@ pub type TypedLambdaPatternProjection.
 pub type LambdaSequenceSemicolonProjection.
 pub type IfClauseSemicolonProjection.
 pub type CastTypeLBracketProjection.
-pub type ExpressionRawMacroProjection.
+pub type ExpressionRawBlockProjection.
 pub type NativeRawDeclarationProjection.
 pub type ConfigRawDeclarationProjection.
 
@@ -92,7 +92,7 @@ pub type ProjectionClass =
     | LambdaSequenceSemicolonProjection
     | IfClauseSemicolonProjection
     | CastTypeLBracketProjection
-    | ExpressionRawMacroProjection
+    | ExpressionRawBlockProjection
     | NativeRawDeclarationProjection
     | ConfigRawDeclarationProjection.
 

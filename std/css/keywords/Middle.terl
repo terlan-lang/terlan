@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Middle.
 
-pub type Middle.
+pub const Middle = "middle".

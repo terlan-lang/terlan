@@ -1,0 +1,175 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.image.Codebook.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.numeric.Binary64.
+import vm.runtime.CaptureKind.{CaptureKind, vocabulary}.
+import vm.runtime.CaptureWriter.
+import vm.runtime.Closure.
+import vm.runtime.ListRoot.
+import vm.runtime.OrderedIndex.
+import vm.runtime.Ownership.{managed}.
+import vm.runtime.PackedBits.
+import vm.runtime.ReferencePlan.{plan, valid_roots}.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.ValueFields.
+
+/**
+ * Copy immutable values from an isolated preparation into the parent.
+ * This is a private same-process protocol, never an image loader.
+ */
+module vm.runtime.Capture.
+
+pub write(out: Writer, callback: Closure, roots: List[RuntimeValue] = []): Option[Writer] ->
+    when { Some(base) <- snapshot(roots) } else { _ -> None };
+    base.emit(out, callback).
+
+/**
+ * A worker and its supervisor inherit the same immutable prefix.
+ * Only validated literals or complete decoded values enter this table.
+ * No table is stored in the program, the image or the guest's closure.
+ */
+pub struct Base {
+    #items: List[RuntimeValue],
+    #literals: List[RuntimeValue],
+}.
+
+pub snapshot(roots: List[RuntimeValue]): Option[Base] ->
+    if {
+        valid_roots(roots) -> Some(Base {#items: roots, #literals: roots});
+        _ -> None
+    }.
+
+pub (base: Base) emit(out: Writer, callback: Closure): Option[Writer] ->
+    when { Some(refs) <- plan(callback, base.#items) } else { _ -> None };
+    CaptureWriter.encode(out, callback, refs).
+
+read_values(book: Codebook[CaptureKind], input: Reader, count: Int, items: List[RuntimeValue], depth: Int, roots: List[RuntimeValue]): Option[{List[RuntimeValue], Reader, List[RuntimeValue]}] ->
+    if {
+        count == 0 -> Some({items, input, roots});
+        _ -> when {
+            Some({value, next, seen}) <- read_value(book, input, depth, roots)
+        } else { _ -> None };
+        (items.push(value); read_values(book, next, count - 1, items, depth, seen))
+    }.
+
+entries(items: List[RuntimeValue], data: OrderedIndex, pairs: Bool): Option[RuntimeValue] ->
+    case items {
+        [] -> if { pairs -> Some(MapValue(data)); _ -> Some(SetValue(data)) };
+        [item | more] where not pairs -> entries(more, data.including(item, ValueFields([])), false);
+        [TupleValue(cell) | more] -> case cell.fields {
+            [key, _] -> entries(more, data.including(key, cell), true);
+            _ -> None
+        };
+        _ -> None
+    }.
+
+assemble(kind: CaptureKind, key: {Int, Int}, items: List[RuntimeValue]): Option[RuntimeValue] ->
+    case kind {
+        CaptureKind.RECORD -> Some(RecordValue(key, ValueFields(items)));
+        CaptureKind.VARIANT -> Some(VariantValue(key, ValueFields(items)));
+        CaptureKind.STRUCTURE -> Some(StructuralValue(ValueFields(items)));
+        CaptureKind.TUPLE -> Some(TupleValue(ValueFields(items)));
+        CaptureKind.LIST -> Some(ListValue(ListRoot().prepended(items.reverse())));
+        CaptureKind.SET -> entries(items, OrderedIndex(), false);
+        CaptureKind.MAP -> entries(items, OrderedIndex(), true);
+        _ -> None
+    }.
+
+/**
+ * Only earlier complete definitions and program literals can be named.
+ * A pending definition is invisible to its children. The receiver
+ * rechecks the full expanded traversal against the original charge.
+ */
+read_value(book: Codebook[CaptureKind], input: Reader, depth: Int, roots: List[RuntimeValue]): Option[{RuntimeValue, Reader, List[RuntimeValue]}] ->
+    when {
+        true <- depth > 0;
+        Some({index, start}) <- input.number()
+    } else { _ -> None };
+    if {
+        index == 15 -> case start.number() {
+            Some({id, next}) where id > 0 and id <= roots.length() -> Some({roots[id - 1], next, roots});
+            _ -> None
+        };
+        _ -> when {
+            Some({value, next, seen}) <- read_item(book, index, start, depth, roots)
+        } else { _ -> None };
+        let _index = if { managed(value) -> seen.push(value); _ -> Unit };
+        Some({value, next, seen})
+    }.
+
+read_item(book: Codebook[CaptureKind], index: Int, start: Reader, depth: Int, roots: List[RuntimeValue]): Option[{RuntimeValue, Reader, List[RuntimeValue]}] ->
+    if {
+        index >= 16 and index < 144 -> Some({IntValue(index - 16), start, roots});
+        index >= 144 and index < 252 ->
+            when { Some({low, rest}) <- start.number(); true <- low >= 0 and low < 252 } else { _ -> None };
+            Some({IntValue(128 + (index - 144) * 252 + low), rest, roots});
+        index < 0 or index >= book.items.length() -> None;
+        _ -> read_tagged(book, book.items[index], start, depth, roots)
+    }.
+
+read_tagged(book: Codebook[CaptureKind], kind: CaptureKind, start: Reader, depth: Int, roots: List[RuntimeValue]): Option[{RuntimeValue, Reader, List[RuntimeValue]}] ->
+    case kind {
+        CaptureKind.INTEGER -> when { Some({n, next}) <- start.number(); true <- n < 0 or n >= 27344 } else { _ -> None }; Some({IntValue(n), next, roots});
+        CaptureKind.FALSE -> Some({BoolValue(false), start, roots});
+        CaptureKind.TRUE -> Some({BoolValue(true), start, roots});
+        CaptureKind.TEXT -> when { Some({text, next}) <- start.text() } else { _ -> None }; Some({StringValue(text), next, roots});
+        CaptureKind.ATOM -> when { Some({text, next}) <- start.text() } else { _ -> None }; Some({AtomValue(AtomName(text)), next, roots});
+        CaptureKind.FLOAT -> when {
+            Some({bits, next}) <- start.number();
+            Some(value) <- Binary64.from_bits(bits)
+        } else { _ -> None };
+        Some({FloatValue(value), next, roots});
+        CaptureKind.BYTES -> when { Some({size, data}) <- start.count() } else { _ -> None };
+            Some({BytesValue(data.data.slice(data.at, size)), data {at: data.at + size}, roots});
+        CaptureKind.BITS -> when {
+            Some({width, data}) <- start.number();
+            true <- width >= 0 and width <= data.remaining() * 8
+        } else { _ -> None };
+        let size = PackedBits.storage(width);
+        Some({BitsValue(PackedBits(data.data.slice(data.at, size), width)), data {at: data.at + size}, roots});
+        _ ->
+            when {
+                Some({key, body}) <- if {
+                    kind == CaptureKind.RECORD or kind == CaptureKind.VARIANT -> start.pair();
+                    _ -> Some({{0, 0}, start})
+                };
+                Some({count, first}) <- body.count();
+                Some({items, next, seen}) <- read_values(book, first, count, [], depth - 1, roots);
+                Some(value) <- assemble(kind, key, items)
+            } else { _ -> None };
+            Some({value, next, seen})
+    }.
+
+read_slots(book: Codebook[CaptureKind], input: Reader, count: Int, slots: Map[Int, RuntimeValue], roots: List[RuntimeValue]): Option[{Map[Int, RuntimeValue], Reader, List[RuntimeValue]}] ->
+    if {
+        count == 0 -> Some({slots, input, roots});
+        _ -> when {
+            Some({slot, start}) <- input.number();
+            false <- slots.contains_key(slot);
+            Some({item, next, seen}) <- read_value(book, start, 128, roots)
+        } else { _ -> None };
+        (slots.put(slot, item); read_slots(book, next, count - 1, slots, seen))
+    }.
+
+pub read(input: Reader, roots: List[RuntimeValue] = []): Option[Closure] ->
+    when {
+        Some(base) <- snapshot(roots);
+        Some({callback, _}) <- base.restore(input)
+    } else { _ -> None };
+    Some(callback).
+
+pub (base: Base) restore(input: Reader): Option[{Closure, Base}] ->
+    when {
+        Some({address, head}) <- input.pair();
+        Some({count, first}) <- head.count();
+        Some({slots, end, items}) <- read_slots(vocabulary(), first, count, Map[Int, RuntimeValue](), base.#items);
+        true <- end.remaining() == 0
+    } else { _ -> None };
+    // Retain at most 4 MiB of extra 16-byte slots across handoffs.
+    // The guest charge still covers every descendant of every reference.
+    let saved = if { items.length() > 262144 -> base.#literals; _ -> items };
+    Some({Closure(address, slots), base {#items: saved}}).

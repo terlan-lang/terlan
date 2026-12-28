@@ -1,0 +1,125 @@
+import overloads.Shapes.{Position, Side, identify, verify}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Task, Unit}.
+import std.vm.Process.
+
+/**
+ * Resolve an imported overload after extracting a typed value from a
+ * task. Its declaration must survive a yield and generic substitution.
+ */
+module overloads.Calls.
+
+restore[T](value: T): T ->
+    let task = Task.done(value);
+    let _parked = Process.yield_now();
+    case task.result() {
+        Ok(saved) -> saved;
+        _ -> value
+    }.
+
+@test
+pub integer_overload(): Bool ->
+    let value = restore[Int](42);
+    identify(true, value) == 1 and verify(value, true, false) and not verify[Int](value, "a", "b").
+
+@test
+pub float_overload(): Bool ->
+    let value = restore[Float](-1.25);
+    identify(true, value) == 2 and verify(value, true, false) and not verify[Float](value, "a", "b").
+
+@test
+pub boolean_overload(): Bool ->
+    let value = restore[Bool](true);
+    identify(true, value) == 3 and verify(value, true, false) and not verify[Bool](value, "a", "b").
+
+@test
+pub text_overload(): Bool ->
+    let value = restore[String]("row");
+    identify(true, value) == 4 and verify(value, true, false) and not verify[String](value, "a", "b").
+
+@test
+pub unit_overload(): Bool ->
+    let value = restore[Unit](Unit);
+    identify(true, value) == 5 and verify(value, true, false) and not verify[Unit](value, "a", "b").
+
+@test
+pub record_overload(): Bool ->
+    let value = restore[Position](Position(4, 1));
+    identify(true, value) == 6 and verify(value, true, false) and not verify[Position](value, "a", "b").
+
+@test
+pub enumeration_overload(): Bool ->
+    let value = restore[Side](Side.UP);
+    identify(true, value) == 7 and verify(value, true, false) and not verify[Side](value, "a", "b").
+
+@test
+pub tuple_overload(): Bool ->
+    let value = restore[{Int, Bool}]({1, true});
+    identify(true, value) == 8 and verify(value, true, false) and not verify[{Int, Bool}](value, "a", "b").
+
+@test
+pub nested_tuple_overload(): Bool ->
+    let value = restore[{String, {Int, Bool}}]({"v", {2, true}});
+    identify(true, value) == 9 and verify(value, true, false) and not verify[{String, {Int, Bool}}](value, "a", "b").
+
+@test
+pub integers_overload(): Bool ->
+    let value = restore[List[Int]]([1, 2]);
+    identify(true, value) == 10 and verify(value, true, false) and not verify[List[Int]](value, "a", "b").
+
+@test
+pub flags_overload(): Bool ->
+    let value = restore[List[Bool]]([true]);
+    identify(true, value) == 11 and verify(value, true, false) and not verify[List[Bool]](value, "a", "b").
+
+@test
+pub strings_overload(): Bool ->
+    let value = restore[List[String]](["a"]);
+    identify(true, value) == 12 and verify(value, true, false) and not verify[List[String]](value, "a", "b").
+
+@test
+pub nested_lists_overload(): Bool ->
+    let value = restore[List[List[Int]]]([[1, 2]]);
+    identify(true, value) == 13 and verify(value, true, false) and not verify[List[List[Int]]](value, "a", "b").
+
+@test
+pub records_overload(): Bool ->
+    let value = restore[List[Position]]([Position(1, 2)]);
+    identify(true, value) == 14 and verify(value, true, false) and not verify[List[Position]](value, "a", "b").
+
+@test
+pub dictionary_overload(): Bool ->
+    let value = restore[Map[Int, Bool]](Map[Int, Bool]({1, true}));
+    identify(true, value) == 15 and verify(value, true, false) and not verify[Map[Int, Bool]](value, "a", "b").
+
+@test
+pub set_overload(): Bool ->
+    let value = restore[Set[Int]](Set[Int](3, 1));
+    identify(true, value) == 16 and verify(value, true, false) and not verify[Set[Int]](value, "a", "b").
+
+@test
+pub present_overload(): Bool ->
+    let value = restore[Option[Bool]](Some(true));
+    identify(true, value) == 17 and verify(value, true, false) and not verify[Option[Bool]](value, "a", "b").
+
+@test
+pub absent_overload(): Bool ->
+    let value = restore[Option[Int]](None);
+    identify(true, value) == 18 and verify(value, true, false) and not verify[Option[Int]](value, "a", "b").
+
+@test
+pub success_overload(): Bool ->
+    let value = restore[Result[Bool, Int]](Ok(false));
+    identify(true, value) == 19 and verify(value, true, false) and not verify[Result[Bool, Int]](value, "a", "b").
+
+@test
+pub failure_overload(): Bool ->
+    let value = restore[Result[Int, String]](Err("bad"));
+    identify(true, value) == 20 and verify(value, true, false) and not verify[Result[Int, String]](value, "a", "b").
+
+@test
+pub optional_record_overload(): Bool ->
+    let value = restore[Option[Position]](Some(Position(9, 4)));
+    identify(true, value) == 21 and verify(value, true, false) and not verify[Option[Position]](value, "a", "b").

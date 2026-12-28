@@ -63,7 +63,7 @@ pub text(): String -> Identity[String]("value").
 ///
 /// Output:
 /// - Test passes when the function body has a typed constructor-call Core
-///   payload with `constructor_identity = Some("Ok")` and Lean-covered
+///   payload with `constructor_identity = Some("Ok")` and core-subset
 ///   proof coverage.
 ///
 /// Transformation:
@@ -103,7 +103,7 @@ pub make(): Dynamic ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert_eq!(core.metadata.resolved_constructor_call_identity_count, 1);
     assert_eq!(core.metadata.resolved_constructor_chain_identity_count, 0);
@@ -205,7 +205,7 @@ pub make(): Dynamic ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert_eq!(core.metadata.resolved_constructor_call_identity_count, 1);
     assert_eq!(core.metadata.unresolved_constructor_call_candidate_count, 0);
@@ -290,7 +290,7 @@ pub make(): Dynamic ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert_eq!(core.metadata.resolved_constructor_call_identity_count, 1);
     assert_eq!(core.metadata.unresolved_constructor_call_candidate_count, 0);
@@ -362,7 +362,7 @@ pub make(): Dynamic ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert_eq!(core.metadata.resolved_constructor_call_identity_count, 1);
     assert_eq!(core.metadata.unresolved_constructor_call_candidate_count, 0);

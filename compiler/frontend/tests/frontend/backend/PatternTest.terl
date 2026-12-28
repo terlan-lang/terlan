@@ -1,0 +1,605 @@
+import frontend.backend.Artifact.
+import frontend.fixtures.Library.{Library, lists, scalar, text_library}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble, link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.image.ImageDecoder.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue, StringValue}.
+
+module frontend.backend.PatternTest.
+
+check(body: String, expected: RuntimeValue): Bool ->
+    check_program("", body, expected).
+
+check_program(imports: String, body: String, expected: RuntimeValue): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", imports + "module app.Main. " + body, defaults());
+        Ok(package) <- if {
+            imports == "" -> assemble([source]);
+            _ -> link_source(source, "../../std", defaults())
+        };
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else { _ -> false };
+    emitted(program, expected).
+
+check_with(library: Library, imports: String, body: String, expected: RuntimeValue): Bool ->
+    when {
+        Ok(program) <- library.program(imports + "module app.Main. " + body)
+    } else { _ -> false };
+    emitted(program, expected).
+
+emitted(program: Program, expected: RuntimeValue): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 1000, 128, 4096);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else {
+        _ -> false
+    };
+    done.value == expected and data.slice(0, 7) == Bytes.from_list([127, 69, 76, 70, 2, 1, 1]).
+
+@test
+pub native_scalar_match_preserves_subject_across_a_false_predicate(): Bool ->
+    let guard = "reject(n: Int): Bool -> n div 2 == 0. ";
+    let body = "pub main(): Int -> case 37 { n where reject(n) -> 0; 37 -> 37; _ -> 1 div 0 }.";
+    check(guard + body, IntValue(37)).
+
+@test
+pub native_guard_failure_keeps_the_outer_binding(): Bool ->
+    let main = "pub main(): Int -> let x = 41; when { x <- 6; true <- false } ";
+    check(main + "else { false -> x; _ -> 1 div 0 }; x.", IntValue(41)).
+
+@test
+pub native_guard_success_binds_each_clause_once(): Bool ->
+    let main = "pub main(): Bool -> when { x <- 7; 8 <- x + 1; true <- x == 7 } ";
+    check(main + "else { _ -> false }; x == 7.", BoolValue(true)).
+
+@test
+pub native_guard_distinguishes_boolean_and_integer_subjects(): Bool ->
+    let guard = "negative(n: Int): Bool -> n rem 3 == 2. ";
+    let main = "pub main(): Int -> when { true <- true; 0 <- 1 } ";
+    let arms = "else { 1 where negative(1) -> 4; true -> 6; 1 -> 5; _ -> 3 }; 11.";
+    check(guard + main + arms, IntValue(5)).
+
+@test
+pub native_pattern_captures_are_lexical_across_recursive_calls(): Bool ->
+    let fact = "fact(n: Int): Int -> case n { 0 -> 1; x -> x * fact(x - 1) }. ";
+    check(fact + "pub main(): Int -> fact(5).", IntValue(120)).
+
+@test
+pub native_enum_matches_keep_their_declaring_type(): Bool ->
+    let types = "type Side: Int = LEFT = 1 | RIGHT = 2. type Flag: Int = ON = 1 | OFF = 2. ";
+    let guard = "pub main(): Int -> when { Side.LEFT <- Side.LEFT; Flag.OFF <- Flag.ON } ";
+    let arms = "else { Side.LEFT -> 1; Flag.ON -> 2; _ -> 0 }; 11.";
+    check(types + guard + arms, IntValue(2)).
+
+@test
+pub native_enum_zero_and_integer_zero_are_distinct(): Bool ->
+    let head = "type Side: Int = LEFT = 0 | RIGHT = 1. pub main(): Int -> ";
+    check(head + "when { 1 <- 1; Side.RIGHT <- Side.LEFT } else { 0 -> 9; Side.LEFT -> 4; _ -> 0 }; 11.", IntValue(4)).
+
+@test
+pub native_enum_arguments_and_results_survive_tail_transfers(): Bool ->
+    let types = "type Side: Int = LEFT = 1 | RIGHT = 2. ";
+    let body = "go(n: Int, s: Side, t: Side): Side -> case n { 0 -> s; k -> go(k - 1, t, s) }. ";
+    check(types + body + "pub main(): Bool -> go(5, Side.RIGHT, Side.LEFT) == Side.LEFT.", BoolValue(true)).
+
+@test
+pub native_generic_calls_preserve_each_scalar_kind(): Bool ->
+    let types = "type Side: Int = LEFT = 1 | RIGHT = 2. keep[T](item: T): T -> item. ";
+    let main = "pub main(): Bool -> keep(Side.RIGHT) == Side.RIGHT and keep(5) == 5 and keep(true).";
+    check(types + main, BoolValue(true)).
+
+@test
+pub native_string_enums_match_their_original_utf8_payload(): Bool ->
+    let types = "type Side: String = LEFT = \"α\" | RIGHT = \"β\". ";
+    check(types + "pub main(): Bool -> case Side.RIGHT { Side.LEFT -> false; Side.RIGHT -> true }.", BoolValue(true)).
+
+@test
+pub native_arithmetic_replaces_the_scratch_discriminator(): Bool ->
+    let main = "pub main(): Bool -> when { 3 <- 13 div 4; 1 <- 13 rem 4; true <- 33 > 7 } else { _ -> false }; true.";
+    check(main, BoolValue(true)).
+
+@test
+pub native_text_equality_compares_joined_contents(): Bool ->
+    check("pub main(): Bool -> (\"a\" + \"b\") == \"ab\".", BoolValue(true)).
+
+@test
+pub native_text_results_preserve_empty_and_multibyte_values(): Bool ->
+    check("pub main(): String -> \"\".", StringValue(""))
+        and check("pub main(): String -> \"λ\" + \"🌍\".", StringValue("λ🌍")).
+
+@test
+pub native_text_patterns_retry_with_the_original_subject(): Bool ->
+    let select = "which(s: String): Int -> case s { \"ax\" -> 0; \"aλ\" -> 42; _ -> 1 }. ";
+    check(select + "pub main(): Int -> which(\"a\" + \"λ\").", IntValue(42)).
+
+@test
+pub native_text_guards_keep_the_failed_value(): Bool ->
+    let main = "pub main(): Bool -> let s = \"a\" + \"b\"; ";
+    check(main + "when { \"ax\" <- s } else { \"ab\" -> true; _ -> false }; false.", BoolValue(true)).
+
+@test
+pub native_text_order_breaks_prefix_ties_by_byte_length(): Bool ->
+    let first = "pub main(): Bool -> \"\" < \"a\" and \"a\" <= \"a\" and \"b\" > \"aa\" ";
+    check(first + "and \"λ\" >= \"x\" and \"abc\" < \"abcd\" and \"🌍\" > \"λ\".", BoolValue(true)).
+
+@test
+pub native_text_equality_descends_through_named_fields(): Bool ->
+    let row = "struct Row {s: String, n: Int}. pub main(): Bool -> let s = \"x\" + \"λ\"; ";
+    let test = "{Row {s, n: 1}, s} == {Row {n: 1, s: \"xλ\"}, \"xλ\"} and {s, 1} != {\"xβ\", 1}.";
+    check(row + test, BoolValue(true)).
+
+@test
+pub native_singleton_text_resolves_the_selected_case_after_linking(): Bool ->
+    verify(text_library(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let types = "type FirstChoice. const Utf8 = \"scope.λ-42\". type Choice = FirstChoice | Utf8. ";
+        let read = "render(x: Choice): String -> x.to_string(). ";
+        let body = "pub main(): Bool -> render(FirstChoice) == \"first_choice\" and render(Utf8) == \"scope.λ-42\".";
+        check_with(library, "import std.core.String. ", types + read + body, BoolValue(true))).
+
+@test
+pub native_interpolation_keeps_fragment_order(): Bool ->
+    verify(text_library(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): String -> let x = \"λ\"; let y = \"🌍\"; ";
+        let text = "\"a" + "$" + "{x}b" + "$" + "{y}\".";
+        check_with(library, "import std.core.String. ", body + text, StringValue("aλb🌍"))).
+
+@test
+pub native_utf8_views_use_byte_offsets_into_joined_data(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let s = (\"a\" + \"λ🌍\").utf8_slice(1, 6); ";
+        let test = "s.byte_size() == 6 and s.utf8_byte_at(0) == 206 and s.utf8_slice(2, 4) == \"🌍\".";
+        check_with(library, "import std.core.String. ", body + test, BoolValue(true))).
+
+@test
+pub native_raw_views_can_split_multibyte_characters(): Bool ->
+    let body = "pub main(): Bool -> let x = Bytes.from_utf8(\"λ\"); ";
+    let test = "x.slice(0, 1).concat(x.slice(1, 1)) == x and x.slice(2, 0).length() == 0.";
+    check_program("import std.vm.Bytes. ", body + test, BoolValue(true)).
+
+@test
+pub native_pack_reads_only_live_list_elements(): Bool ->
+    let imports = "import std.collections.List. import std.vm.Bytes. ";
+    let pack = "pack(xs: List[Int]): Bytes -> case xs { [_ | rest] -> Bytes.from_list(rest); [] -> Bytes.from_list([]) }. ";
+    let body = "pub main(): Bool -> let xs = [33, 65, 66]; let b = pack(xs); xs.push(67); ";
+    let test = "b == Bytes.from_utf8(\"AB\") and pack(xs) == Bytes.from_utf8(\"ABC\") and pack([]).length() == 0.";
+    check_program(imports, pack + body + test, BoolValue(true)).
+
+@test
+pub native_bit_reads_use_the_view_and_the_declared_sign_bit(): Bool ->
+    let head = "pub main(): Bool -> let b = Bytes.from_utf8(\"!\").concat(Bytes.from_list([128, 1, 2])).slice(1, 3); ";
+    let test = "b.read_int_be(0, 1) == -1 and b.read_uint_be(7, 10) == 2 and b.read_int_be(23, 1) == 0.";
+    check_program("import std.vm.Bytes. ", head + test, BoolValue(true)).
+
+@test
+pub native_bit_reads_span_nine_bytes_at_an_unaligned_offset(): Bool ->
+    let head = "pub main(): Bool -> let b = Bytes.from_list([1, 255, 255, 255, 255, 255, 255, 255, 252]); ";
+    let test = "b.read_uint_be(7, 63) == 9223372036854775807 and b.read_int_be(7, 63) == -1.";
+    check_program("import std.vm.Bytes. ", head + test, BoolValue(true)).
+
+@test
+pub native_utf8_rejects_malformed_and_truncated_sequences_separately(): Bool ->
+    let imports = "import std.vm.Bytes. import std.vm.Bytes.{InvalidUtf8, TruncatedUtf8}. import std.core.Result.{Err}. ";
+    let begin = "pub main(): Bool -> when { Err(InvalidUtf8) <- Bytes.from_list([237, 160]).to_utf8(); ";
+    let end = "Err(TruncatedUtf8) <- Bytes.from_list([65, 240, 159]).to_utf8() } else { _ -> false }; true.";
+    check_program(imports, begin + end, BoolValue(true)).
+
+@test
+pub native_utf8_decoder_resumes_after_a_partial_scalar(): Bool ->
+    let imports = "import std.vm.Bytes. import std.vm.Bytes.{TruncatedUtf8}. import std.core.Result.{Ok, Err}. ";
+    let head = "pub main(): Bool -> let d = Bytes.utf8_decoder(); when { Ok({a, d1}) <- d.feed(Bytes.from_list([65, 240, 159])); ";
+    let more = "Err(TruncatedUtf8) <- d1.finish(); Ok({b, d2}) <- d1.feed(Bytes.from_list([140, 141, 66])); ";
+    let end = "Ok(_) <- d2.finish() } else { _ -> false }; a == \"A\" and b == \"🌍B\".";
+    check_program(imports, head + more + end, BoolValue(true)).
+
+@test
+pub native_record_returns_preserve_nested_slots(): Bool ->
+    let types = "struct Cell { value: Int }. struct Row { a: Cell, b: Int }. ";
+    let make = "make(n: Int): Row -> Row {b: 2, a: Cell {value: n}}. ";
+    check(types + make + "pub main(): Int -> make(40).a.value + make(3).b.", IntValue(42)).
+
+@test
+pub native_record_captures_follow_declaration_order(): Bool ->
+    let head = "struct Cell { x: Int, y: Int }. pub main(): Int -> let x = 40; let c = Cell {x, y: 2}; ";
+    check(head + "case c { {y: a, x: b} -> a + b }.", IntValue(42)).
+
+@test
+pub native_structural_fields_preserve_names(): Bool ->
+    check("pub main(): Int -> let p = {y: 2, x: 40}; p.x + p.y.", IntValue(42)).
+
+@test
+pub native_copy_preserves_omitted_fields_and_original_bindings(): Bool ->
+    let head = "struct Point {x: Int, y: Int, visible: Bool}. pub main(): Bool -> ";
+    let point = "let p = Point {x: 1, y: 2, visible: true}; let x = 7; let next = p {x}; let y = 8; ";
+    let copy = "let both = p {y, x}; let swapped = p {y: p.x, x: p.y}; let mixed = p {x, y: x + 1}; ";
+    let test = "p.x == 1 and p.y == 2 and next.x == 7 and next.y == 2 and next.visible and ";
+    check(head + point + copy + test + "both == mixed and both.visible and swapped.x == 2 and swapped.y == 1.", BoolValue(true)).
+
+@test
+pub native_nested_writes_rebind_only_the_selected_root(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let types = "struct Point {x: Int, y: Int}. struct Box {p: Point, n: Int}. ";
+        let body = "pub main(): Bool -> let b = Box {p: Point {x: 1, y: 2}, n: 3}; let saved = b; ";
+        let update = "let result = b.p.x = 7; b.n = 4; result == Unit and saved.p.x == 1 and ";
+        let test = "b.p.x == 7 and b.p.y == 2 and b.n == 4 and saved.n == 3.";
+        check_with(library, "import std.collections.List. ", types + body + update + test, BoolValue(true))).
+
+@test
+pub native_tail_calls_carry_updated_records(): Bool ->
+    let head = "struct Pair {x: Int, y: Int}. advance(p: Pair): Int -> ";
+    let body = "if { p.x == 0 -> p.y; _ -> advance(p {x: p.x - 1, y: p.y + 1}) }. ";
+    check(head + body + "pub main(): Int -> advance(Pair {x: 40, y: 2}).", IntValue(42)).
+
+@test
+pub native_failed_variant_pattern_restores_parent_and_scope(): Bool ->
+    let types = "type Cell(x: Int). type Pair(cell: Cell, on: Bool). ";
+    let head = "pub main(): Bool -> let x = 7; case Pair(Cell(9), false) { ";
+    let arms = "Pair(Cell(x), true) -> false; Pair(Cell(y), _) -> x == 7 and y == 9; _ -> false }.";
+    check(types + head + arms, BoolValue(true)).
+
+@test
+pub native_when_failure_preserves_tagged_payload(): Bool ->
+    let types = "type Success(value: Int). type Failure(code: Int). ";
+    let get = "type Outcome = Success | Failure. get(x: Int): Outcome -> Failure(x). ";
+    let body = "pub main(): Int -> when { Success(n) <- get(42) } else { Failure(e) -> e }; 0.";
+    check(types + get + body, IntValue(42)).
+
+@test
+pub native_nested_equality_compares_contents(): Bool ->
+    let head = "type Cell(x: Int). pub main(): Bool -> ";
+    let body = "Cell(4) == Cell(4) and Cell(4) != Cell(5) and {{1, true}, 2} == {{1, true}, 2} and ";
+    check(head + body + "{{1, true}, 2} != {{1, false}, 2}.", BoolValue(true)).
+
+@test
+pub native_guard_failure_restores_tuple_subject(): Bool ->
+    check("pub main(): Int -> case {42, 0} { {n, 0} where n < 30 -> 1; {x, _} -> x }.", IntValue(42)).
+
+@test
+pub native_list_prefix_round_trip_preserves_shared_tail(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "pub main(): Bool -> let xs = [1, 2, 3]; case xs { [a, b | more] -> let ys = [a, b | more]; ";
+        let test = "a == 1 and b == 2 and more == [3] and ys == xs and xs == [1, 2, 3]; _ -> false }.";
+        check_with(library, "import std.collections.List. ", head + test, BoolValue(true))).
+
+@test
+pub native_list_tail_recursion_stops_at_empty_suffix(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "sum(xs: List[Int], n: Int): Int -> case xs { [] -> n; [a | rest] -> sum(rest, n + a) }. ";
+        let body = "pub main(): Int -> sum([10, 20, 12], 0).";
+        check_with(library, "import std.collections.List. ", head + body, IntValue(42))).
+
+@test
+pub native_named_functions_pass_through_callback_slots(): Bool ->
+    let helper = "inc(n: Int): Int -> n + 1. apply(n: Int, f: (Int) -> Int): Int -> f(n). ";
+    let main = "pub main(): Int -> apply(41, inc).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_tail_recursion_preserves_captured_slots(): Bool ->
+    let helper = "again[T](x: T, f: (T) -> Int, n: Int): Int -> if { n == 0 -> f(x); _ -> again(x, f, n - 1) }. ";
+    let main = "pub main(): Int -> let extra = 2; again(40, (s) -> s + extra, 15).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_callbacks_outlive_their_defining_frame(): Bool ->
+    let helper = "factory[T](x: T): () -> T -> () -> x. ";
+    let main = "pub main(): Int -> factory(42)().";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_nested_callbacks_retain_outer_slots(): Bool ->
+    let helper = "apply[T](value: T, f: (T) -> Bool): Bool -> f(value). ";
+    let main = "pub main(): Bool -> let flag = true; apply(true, (x) -> apply(false, (y) -> flag and x and not y)).";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_inner_invocations_preserve_the_outer_callee(): Bool ->
+    let helper = "twice(f: (Int) -> Int, n: Int): Int -> f(f(n)). ";
+    let main = "pub main(): Int -> let delta = 7; twice((x) -> x + delta, 28).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_multi_argument_callbacks_preserve_capture_order(): Bool ->
+    let helper = "run(f: (Int, Int) -> Int): Int -> f(6, 2). ";
+    let main = "pub main(): Int -> let a = 8; let b = 4; run((x, y) -> a * x - b - y).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_different_environments_share_one_function(): Bool ->
+    let helper = "factory[T](x: T): () -> T -> () -> x. ";
+    let main = "pub main(): Bool -> let a = factory(3); let b = factory(42); b() == 42 and a() == 3 and b() == 42.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_generic_callbacks_keep_distinct_signatures(): Bool ->
+    let helper = "both[T](f: (T) -> Bool, x: T, g: (Bool) -> T): Bool -> f(x) and g(true) == x. ";
+    let main = "pub main(): Bool -> both((n) -> n > 0, 7, (ok) -> if { ok -> 7; _ -> 0 }).";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_receiver_calls_use_callback_arguments(): Bool ->
+    let helper = "struct Box {flag: Bool}. (b: Box) get(): Bool -> b.flag. apply[T](value: T, f: (T) -> Bool): Bool -> f(value). ";
+    let main = "pub main(): Bool -> apply(Box {flag: true}, (box) -> box.get()).";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_predicates_invoke_saved_callbacks(): Bool ->
+    let helper = "pick(n: Int, p: (Int) -> Bool): Int -> case n { x where p(x) -> x; _ -> 0 }. ";
+    let main = "pub main(): Int -> let k = 39; pick(42, (x) -> x > k).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_callbacks_evaluate_arguments_before_dispatch(): Bool ->
+    let helper = "sub(a: Int, b: Int): Int -> a - b. call(f: (Int, Int) -> Int, g: (Int) -> Int): Int -> f(g(25), g(4)). ";
+    let main = "pub main(): Int -> call(sub, (n) -> n * 2).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_tail_calls_across_indirect_and_direct_targets(): Bool ->
+    let helper = "run(n: Int, f: (Int) -> Int): Int -> f(n). step(n: Int): Int -> if { n == 0 -> 42; _ -> run(n - 1, step) }. ";
+    let main = "pub main(): Int -> step(10).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_callback_selection_preserves_function_identity(): Bool ->
+    let helper = "inc(n: Int): Int -> n + 1. dec(n: Int): Int -> n - 1. run(f: (Int) -> Int, g: (Int) -> Int): Int -> f(g(42)). ";
+    let main = "pub main(): Int -> run(inc, dec).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_repeated_named_callbacks_share_one_entry(): Bool ->
+    let helper = "inc(n: Int): Int -> n + 1. run(f: (Int) -> Int, g: (Int) -> Int): Int -> f(g(40)). ";
+    let main = "pub main(): Int -> run(inc, inc).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_callback_parameters_shadow_outer_slots(): Bool ->
+    let helper = "apply[T](value: T, f: (T) -> Bool): Bool -> f(value). ";
+    let main = "pub main(): Bool -> let x = false; apply(true, (x) -> x) and not x.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_closures_copy_records_without_rebinding_the_caller(): Bool ->
+    let helper = "struct Point {x: Int, y: Int}. change(p: Point, f: (Point) -> Point): Point -> f(p). ";
+    let main = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let n = 7; let next = change(p, (q) -> q {x: n}); next.x == 7 and next.y == 2 and p.x == 1.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_zero_and_two_argument_callbacks_share_the_dispatcher(): Bool ->
+    let helper = "call(f: (Int, Int) -> Int, g: () -> Int): Int -> f(g(), g()). ";
+    let main = "pub main(): Int -> let v = 21; call((x, y) -> x + y, () -> v).";
+    check(helper + main, IntValue(42)).
+
+@test
+pub native_callback_results_keep_their_variant_tag(): Bool ->
+    let helper = "type Ok(value: Int). type Err(value: Int). type Reply = Ok | Err. apply(x: Int, f: (Int) -> Reply): Reply -> f(x). ";
+    let main = "pub main(): Bool -> case apply(42, (n) -> Ok(n)) { Ok(v) -> v == 42; _ -> false }.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_unchosen_callbacks_do_not_execute(): Bool ->
+    let helper = "choose(flag: Bool, f: (Int) -> Bool, g: (Int) -> Bool): Bool -> if {flag -> f(42); _ -> g(1)}. ";
+    let main = "pub main(): Bool -> choose(true, (x) -> x == 42, (x) -> 1 div 0 == x).";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_returned_closures_keep_the_original_record(): Bool ->
+    let types = "struct Point {x: Int, y: Int}. factory(p: Point): () -> Int -> () -> p.x. ";
+    let body = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let f = factory(p); p.x = 9; ";
+    check_program("import std.core.Unit. ", types + body + "f() == 1 and p.x == 9.", BoolValue(true)).
+
+@test
+pub native_value_returning_methods_publish_the_same_snapshot(): Bool ->
+    let helper = "struct Cell {n: Int}. (mut cell: Cell) add(n: Int): Cell -> Cell {n: cell.n + n}. ";
+    let main = "pub main(): Bool -> let cell = Cell {n: 1}; let before = cell; let after = cell.add(2); "
+        + "cell.n == 3 and before.n == 1 and after.n == 3.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_only_mutable_methods_replace_the_caller_binding(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let helper = "struct Point {x: Int, y: Int}. (mut p: Point) move(x: Int): Unit -> p.x = x. "
+            + "(p: Point) local(x: Int): Unit -> p.x = x. ";
+        let main = "pub main(): Bool -> let p = Point {x: 1, y: 2}; let old = p; let done = p.move(7); p.local(9); "
+            + "p.x == 7 and old.x == 1 and p.y == 2 and done == Unit.";
+        check_with(library, "import std.core.Unit. ", helper + main, BoolValue(true))).
+
+@test
+pub native_trait_method_updates_keep_the_original_argument(): Bool ->
+    let helper = "trait Flip[T] { (mut v: T) flip(): T. }. struct Flag {ok: Bool}. "
+        + "impl Flip for Flag { (mut v: Flag) flip(): Flag -> Flag {ok: not v.ok}. }. "
+        + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
+    let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_trait_commands_return_unit_after_rebinding(): Bool ->
+    let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
+        + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> Flag {ok: not v.ok}. }. "
+        + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
+    let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+    check_program("import std.core.Unit.{Unit}. ", helper + main, BoolValue(true)).
+
+@test
+pub native_trait_commands_return_the_modified_receiver_slot(): Bool ->
+    let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
+        + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> v.ok = not v.ok. }. "
+        + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
+    let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+    check_program("import std.core.Unit.{Unit}. ", helper + main, BoolValue(true)).
+
+@test
+pub native_nested_commands_publish_the_final_receiver(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let helper = "struct Cell {x: Int}. (mut c: Cell) set(n: Int): Unit -> c.x = n. "
+            + "(mut c: Cell) inc(): Unit -> c.set(c.x + 1). ";
+        let main = "pub main(): Bool -> let c = Cell {x: 40}; let saved = c; c.inc(); c.inc(); c.x == 42 and saved.x == 40.";
+        check_with(library, "import std.core.Unit. ", helper + main, BoolValue(true))).
+
+@test
+pub native_only_the_selected_branch_updates_the_receiver(): Bool ->
+    let helper = "struct Cell {x: Int}. (mut c: Cell) inc(): Cell -> c {x: c.x + 1}. "
+        + "check(flag: Bool): Bool -> let c = Cell {x: 41}; let before = c; let v = if { flag -> c.inc(); _ -> c }; "
+        + "before.x == 41 and v == c and (c.x == 42) == flag. ";
+    let main = "pub main(): Bool -> check(true) and check(false).";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_mutable_method_arguments_see_the_old_receiver(): Bool ->
+    let helper = "struct Point {x: Int, y: Int}. (mut p: Point) shift(y: Int): Point -> p {x: p.x + 1, y}. ";
+    let main = "pub main(): Bool -> let p = Point {x: 40, y: 1}; let saved = p; let result = p.shift(p.x + 2); "
+        + "saved.x == 40 and result == p and p.y == 42 and p.x == 41.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_generic_receiver_updates_keep_the_nested_payload(): Bool ->
+    let helper = "type Item[T](v: T).  struct Cell[T] {value: T, flag: Bool}. "
+        + "(mut c: Cell[A]) flip(): Cell[A] -> Cell {value: c.value, flag: not c.flag}. ";
+    let main = "pub main(): Bool -> let value = {{1, false}, Item(13)}; let c = Cell {value, flag: false}; let old = c; "
+        + "let after = c.flip(); after == c and c.flag and not old.flag and c.value == value and old.value == value.";
+    check(helper + main, BoolValue(true)).
+
+@test
+pub native_list_subtraction_removes_only_the_requested_entries(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let items = [1, 2, 1, 4]; items.subtract([1, 4]) == [2, 1] and items == [1, 2, 1, 4].";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_list_callbacks_use_real_concat_and_index_bodies(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let n = 2; let xs = [1, 4]; xs.flat_map((x) -> [x, x + n]) == [1, 3, 4, 6].";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_list_growth_keeps_order_across_capacity_changes(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "grow(xs: List[Int], n: Int): List[Int] -> if { n == 0 -> xs; _ -> xs.push(n); grow(xs, n - 1) }. "
+            + "pub main(): Bool -> let xs = grow([], 24); xs.length() == 24 and xs[0] == 24 and xs[23] == 1.";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_list_prefix_and_suffix_grow_independently(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let a = [2, 3]; let b = [1 | a]; b.push(4); a.push(5); a == [2, 3, 5] and b == [1, 2, 3, 4].";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_list_append_after_slicing_does_not_replace_aliases(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let a = [1]; a.push(2); let b = a; case a { [_, x | rest] -> let done = rest.push(3); "
+            + "let left = a.push(4); let right = b.push(5); rest == [3] and x == 2 and a == [1, 2, 4] and b == [1, 2, 5]; _ -> false }.";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_list_growth_forks_each_live_snapshot(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let a = [1]; a.push(2); a.push(3); let b = a; a.push(4); let c = a; a.push(5); b.push(6); "
+            + "c.push(7); a == [1, 2, 3, 4, 5] and b == [1, 2, 3, 6] and c == [1, 2, 3, 4, 7].";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_empty_list_append_rebinds_only_one_alias(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let a = List[Int](); let b = a; a.push(1); b.push(2); "
+            + "a == [1] and b == [2] and not a.is_empty().";
+        check_with(library, "import std.collections.List. import std.core.Unit. ", body, BoolValue(true))).
+
+@test
+pub native_clocks_keep_epoch_and_elapsed_time_separate(): Bool ->
+    let body = "pub main(): Bool -> let start = Clock.monotonic_time_ns(); let epoch = Clock.unix_time_ns(); "
+        + "let end = Clock.monotonic_time_ns(); start >= 0 and end >= start and epoch > end.";
+    check_program("import std.time.Clock. ", body, BoolValue(true)).
+
+@test
+pub native_clock_aliases_can_be_called_between_live_operands(): Bool ->
+    let body = "elapsed(start: Int): Int -> now() - start. pub main(): Bool -> let start = now(); 7 + elapsed(start) >= 7.";
+    check_program("import std.time.Clock.{monotonic_time_ns as now}. ", body, BoolValue(true)).
+
+@test
+pub native_arguments_exclude_the_executable_name(): Bool ->
+    check_program("import std.system.Arguments. ", "pub main(): Int -> Arguments.count().", IntValue(0)).
+
+@test
+pub native_arguments_preserve_option_identity_across_callbacks(): Bool ->
+    let head = "import std.system.Arguments. import std.core.Option.{None, Some}. ";
+    let read = "read(i: Int): String -> case Arguments.get(i) { Some(s) -> s; None -> \"absent\" }. ";
+    let call = "apply(f: (Int) -> String): String -> f(Arguments.count() - 1). ";
+    check_program(head, read + call + "pub main(): Bool -> apply(read) == \"absent\" and Arguments.get(0) == None.", BoolValue(true)).
+
+entry_type(text: String, expected: Provider): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        [entry] <- saved.entries;
+        Some(body) <- saved.functions.get(entry.address);
+        Some(item) <- body.code.get(body.result);
+        true <- item.provider == expected
+    } else {
+        _ -> false
+    };
+    case Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64) {
+        Some(_) -> expected == Provider.UNIT;
+        None -> expected == Provider.ORDINARY
+    }.
+
+@test
+pub native_unit_identity_survives_indirect_console_calls(): Bool ->
+    let head = "import std.core.Unit. import std.io.Console. module app.Main. ";
+    let body = "emit(text: String): Unit -> Console.println(text). apply(f: (String) -> Unit): Unit -> f(\"λ\"). ";
+    entry_type(head + body + "pub main(): Unit -> let u = apply(emit); if { u == Unit -> Console.eprintln(\"done\"); _ -> Unit }.", Provider.UNIT).
+
+@test
+pub native_unit_survives_a_silent_local_return(): Bool ->
+    entry_type("import std.core.Unit. module app.Main. pub main(): Unit -> let u = Unit; u.", Provider.UNIT).
+
+@test
+pub native_unit_does_not_accept_a_local_singleton(): Bool ->
+    entry_type("module app.Main. type Unit. pub main(): Unit -> Unit.", Provider.ORDINARY).
+
+@test
+pub native_packed_fields_keep_unaligned_width_and_byte_order(): Bool ->
+    let imports = "import std.vm.{BitString, Bytes}. ";
+    let head = "pub main(): Bool -> let bits = BitString.from_bytes(Bytes.from_list([0xFF, 0xEF]), 12); ";
+    let parts = "let a = bits.slice(0, 5); let b = bits.slice(5, 7); ";
+    let reads = "a.concat(b) == bits and bits.to_int_le() == -257 and bits.to_uint_le() == 0xEFF ";
+    let more = "and bits.to_int_be() == -2 and bits.to_uint_be() == 0xFFE ";
+    let big = "and bits == BitString.from_int_be(-2, 12) and bits == BitString.from_uint_be(0xFFE, 12) ";
+    let small = "and bits == BitString.from_int_le(-257, 12) and bits == BitString.from_uint_le(0xEFF, 12).";
+    check_program(imports, head + parts + reads + more + big + small, BoolValue(true)).
+
+@test
+pub membership_passes_the_receiver_first_in_guards_and_tail_calls(): Bool ->
+    let model = "struct Row {x: Int}. (row: Row) contains(n: Int): Bool -> row.x == n. ";
+    let tail = "matches(n: Int, row: Row): Bool -> n in row. ";
+    let body = "pub main():Bool -> let p = Row(2); ";
+    let guard = "case p.x { n where n in Row(2) -> ";
+    check(model + tail + body + guard + "matches(n, Row(2)); _ -> false }.", BoolValue(true)).

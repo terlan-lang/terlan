@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Chain.
 
-pub type Chain.
+pub const Chain = "chain".

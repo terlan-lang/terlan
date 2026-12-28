@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Show.
 
-pub type Show.
+pub const Show = "show".

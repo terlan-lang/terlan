@@ -144,7 +144,6 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
     let empty_receiver_methods = HashMap::new();
     let empty_trait_method_calls = HashMap::new();
     let empty_trait_bound_impls = HashMap::new();
-    let empty_negative_trait_impls = HashMap::new();
     let empty_trait_signatures = HashMap::new();
     let empty_alias_names = HashSet::new();
     let trial_trait_cache = RefCell::new(TraitLookupCache::default());
@@ -181,7 +180,6 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         receiver_methods: &empty_receiver_methods,
         trait_method_calls: &empty_trait_method_calls,
         trait_bound_impl_type_args: &empty_trait_bound_impls,
-        negative_trait_impl_type_args: &empty_negative_trait_impls,
         trait_signatures: &empty_trait_signatures,
         alias_names: &empty_alias_names,
         current_bounds: &[],

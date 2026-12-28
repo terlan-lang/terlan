@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MessageBox.
 
-pub type MessageBox = Atom["message-box"].
+pub const MessageBox = "message-box".

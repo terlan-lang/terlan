@@ -123,7 +123,6 @@ pub echo(value: Alias): Box -> value.
         "Mark[sample.Box]",
         "sample.Box",
         TraitConformanceSource::ExplicitImpl,
-        false,
     );
     let signature = &interface.functions[&("echo".to_string(), 1)];
     assert_eq!(signature.return_type, "sample.Box");
@@ -797,7 +796,6 @@ pub constructor ExternalUser {\n\
 /// - `trait_ref`: expected normalized trait reference.
 /// - `for_type`: expected normalized implementation type.
 /// - `source`: expected conformance source category.
-/// - `is_negative`: expected conformance polarity.
 ///
 /// Output:
 /// - Panics when the conformance fact is missing.
@@ -809,13 +807,11 @@ pub(super) fn assert_trait_conformance(
     trait_ref: &str,
     for_type: &str,
     source: TraitConformanceSource,
-    is_negative: bool,
 ) {
     assert!(
         interface.trait_conformances.iter().any(|conformance| {
             conformance.trait_ref == trait_ref
                 && conformance.for_type == for_type
-                && conformance.is_negative == is_negative
                 && conformance.source == source
                 && conformance.public
         }),

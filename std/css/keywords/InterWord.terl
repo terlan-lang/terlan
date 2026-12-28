@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InterWord.
 
-pub type InterWord = Atom["inter-word"].
+pub const InterWord = "inter-word".

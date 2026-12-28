@@ -1,0 +1,102 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.io.{Console, File}.
+import std.vm.{Bytes, Execution}.
+import vm.executable.EntryPoint.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.Launch.
+import vm.runtime.Output.
+
+/**
+ * A detached library must never keep the preparing application's code.
+ * Recompile all receiver owners and callbacks, then compare the complete
+ * test image and each execution with an independent cold compilation.
+ */
+compare(entries: List[EntryPoint], cold: Program, warm: Program, steps: Int, bytes: Int): Bool ->
+    case entries {
+        [] ->
+            let _print = Console.println("entries=${warm.entries.length()} completed_steps=${steps} allocated_bytes=${bytes}");
+            true;
+        [entry | more] -> when {
+            Ok(first) <- cold.run_entry(entry, Launch([]));
+            Ok(second) <- warm.run_entry(entry, Launch([]));
+            true <- first.passed_test() and first == second
+        } else {
+            _ -> false
+        };
+        compare(more, cold, warm, steps + first.steps, bytes + first.allocated_bytes)
+    }.
+
+/**
+ * Each worker inherits only the checked platform as compiler input.
+ * Compile the program from scratch in the child. Return its image once,
+ * then compare all reachable callbacks and guest charges in the parent.
+ */
+worker(library: SourceSession, path: String, text: String): Bytes ->
+    when {
+        false <- Execution.supports_isolation();
+        Ok({session, package, program}) <- CompilerSession(library, Mode.TEST).compile(path, text);
+        sources <- session.sources();
+        Some(data) <- ImageEncoder.encode(program, true)
+    } else {
+        _ -> Bytes.from_utf8("")
+    };
+    let _row = Console.println("worker_reads=${sources.files_read} probes=${sources.probes} scans=${sources.scans} resolved=${sources.resolved} linked=${package.linked_modules} reused=${sources.closure_reused} package_ns=${session.package_ns} lower_ns=${session.lower_ns}");
+    if {
+        sources.closure_reused and sources.files_read == 0 and sources.probes == 0 and sources.scans == 1
+            and sources.resolved == 1 and package.linked_modules == 1 and not session.program_reused and session.reused == 0 -> data;
+        _ -> Bytes.from_utf8("")
+    }.
+
+isolated(library: SourceSession, path: String, text: String, cold: Bytes, reference: Program): Bool ->
+    when {
+        Some(data) <- Execution.isolate(() -> worker(library, path, text));
+        true <- data == cold;
+        Some({copy, true}) <- ImageDecoder.decode(data)
+    } else {
+        _ -> false
+    };
+    copy.entries == reference.entries and compare(copy.entries, reference, copy, 0, 0).
+
+replay(): Bool ->
+    let session = SourceSession("../../std", defaults());
+    let path = "../programs/tests/traits/Receivers.terl";
+    when {
+        Ok(text) <- File.read_text_bounded(path, defaults().bytes);
+        Ok({first, _, reference}) <- CompilerSession(session, Mode.TEST).compile(path, text);
+        library <- first.sources().library();
+        Ok({second, package, result}) <- CompilerSession(library, Mode.TEST).compile(path, text);
+        Some(cold) <- ImageEncoder.encode(reference, true);
+        Some(warm) <- ImageEncoder.encode(result, true)
+    } else {
+        _ -> false
+    };
+    let before = first.sources();
+    let after = second.sources();
+    let _print = Console.println("library_reads=${before.files_read},${after.files_read} resolved=${before.resolved},${after.resolved} linked=${package.linked_modules} package_ns=${first.package_ns},${second.package_ns}");
+    before.files_read > 0 and after.files_read == 0 and after.probes == 0 and after.scans == 1
+        and after.closure_reused and not second.program_reused and second.reused == 0
+        and after.resolved == 1 and package.linked_modules == 1 and reference.entries.length() == 21
+        and reference.entries == result.entries and cold == warm and compare(result.entries, reference, result, 0, 0)
+        and isolated(library, path, text, cold, reference)
+        and varied(library, path, "import std.core.Bool. " + text).
+
+varied(library: SourceSession, path: String, text: String): Bool ->
+    let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.TEST);
+    when {
+        Ok({_, _, reference}) <- cold.compile(path, text);
+        Some(data) <- ImageEncoder.encode(reference, true)
+    } else {
+        _ -> false
+    };
+    isolated(library, path, text, data, reference).
+
+assert(replay());
+Unit.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.HardLight.
 
-pub type HardLight = Atom["hard-light"].
+pub const HardLight = "hard-light".

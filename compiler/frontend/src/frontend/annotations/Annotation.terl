@@ -1,0 +1,12 @@
+module frontend.annotations.Annotation.
+
+pub type Annotation: Int =
+    USER = 0         // A path that may resolve to a local schema.
+    | TEST = 1       // A function run by the test runner.
+    | PURE = 2       // A function or method without side effects.
+    | INLINE = 3     // A declaration marked for inline expansion.
+    | BINDING = 4    // A compiler native or intrinsic binding.
+    | VM = 5         // Virtual machine metadata.
+    | JS = 6         // JavaScript binding metadata.
+    | RESERVED = 7   // An unrecognized path in a compiler-owned namespace.
+    | BENCHMARK = 8. // A function measured by the benchmark runner.

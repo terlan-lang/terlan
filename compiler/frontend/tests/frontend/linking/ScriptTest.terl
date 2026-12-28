@@ -1,0 +1,217 @@
+import frontend.backend.Artifact.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble, link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.linking.ScriptTest.
+
+compile(text: String, platform: Bool): Result[Program, Failure] ->
+    when {
+        Ok(source) <- read("scripts/Probe.terls", text, defaults());
+        Ok(package) <- if { platform -> link_source(source, "../../std", defaults()); _ -> assemble([source]) }
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub script_helpers_and_bindings_preserve_the_final_value(): Bool ->
+    let text = "#!/usr/bin/env terlc\nincrement(value: Int): Int -> value + 1.\nlet n = increment(41); n.";
+    when {
+        Ok(program) <- compile(text, false);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 128, 24, 128)
+    } else {
+        _ -> false
+    };
+    entry.name == "main" and done.value == IntValue(42) and program.functions.size() == 2.
+
+@test
+pub script_entry_requires_one_body_and_no_explicit_main(): Bool ->
+    when {
+        Err(header) <- compile("module scripts.Probe. false.", false);
+        Err(empty) <- compile("helper(): Bool -> true.", false);
+        Err(duplicate) <- compile("main(): Int -> 2. 1.", false);
+        Err(module_error) <- read("src/Probe.terl", "let x = 3; x.", defaults())
+    } else {
+        _ -> false
+    };
+    header.issue.code == DiagnosticCode.SCRIPT_MODULE and empty.issue.code == DiagnosticCode.SCRIPT_BODY
+        and duplicate.issue.code == DiagnosticCode.LOWER_ENTRY and module_error.issue.code == DiagnosticCode.MODULE_MISSING.
+
+@test
+pub script_shebang_preserves_utf8_byte_offsets(): Bool ->
+    let prefix = "#!/usr/bin/env terlc\n// λ\n";
+    when {
+        Ok(program) <- compile(prefix + "3 div 0.", false);
+        [entry] <- program.entries;
+        Err(trap) <- program.execute(entry.address, 100, 24, 128)
+    } else {
+        _ -> false
+    };
+    trap.issue.code == TrapCode.ARITHMETIC and trap.issue.start == prefix.byte_size()
+        and trap.issue.stop == prefix.byte_size() + 7.
+
+@test
+pub script_assertion_exits_before_the_remaining_body(): Bool ->
+    let prefix = "#!/usr/bin/env terlc\nlet n = 1;\n";
+    when {
+        Ok(program) <- compile(prefix + "assert_equal(n, 2); 3 div 0.", true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        Err(original) <- program.execute(entry.address, 500, 48, 2048);
+        Err(saved) <- copy.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    saved == original and saved.issue.code == TrapCode.ASSERTION
+        and saved.issue.start == prefix.byte_size() and saved.issue.stop == prefix.byte_size() + 18.
+
+@test
+pub native_script_checks_only_the_selected_final_assertion(): Bool ->
+    let text = "assert(true); if { false -> assert(false); _ -> assert(true) }.";
+    when {
+        Ok(program) <- compile(text, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 500, 48, 2048);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).
+
+@test
+pub assertions_in_value_positions_remain_boolean(): Bool ->
+    let helper = "check(): Bool -> assert(false). ";
+    let body = "let saved = assert(false); assert_false(saved); assert_true(true); assert_not_equal(2, 3); check().";
+    when {
+        Ok(program) <- compile(helper + body, true);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(false).
+
+/**
+ * These escapes belong to the outer test. The script compiler receives
+ * literal form-feed bytes in both the text and the separator.
+ */
+@test
+pub literal_page_breaks_reach_native_and_saved_programs(): Bool ->
+    let text = "import std.core.String.\nlet pages = \"first λ\fsecond 漢\";\n"
+        + "let parts = pages.split(\"\f\");\nparts == [\"first λ\",\"second 漢\"] and pages.utf8_byte_at(8) == 12.\n";
+    when {
+        Ok(program) <- compile(text, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 5000, 64, 4096);
+        Ok(done) <- copy.execute(entry.address, 5000, 64, 4096)
+    } else {
+        _ -> false
+    };
+    before == done and done.value == BoolValue(true).
+
+@test
+pub script_imports_and_form_feeds_survive_serialization(): Bool ->
+    let header = "import std.core.String.\n";
+    let setup = "let page = \"a\\fλ\\u000c\"; assert(\"financial\".contains(\"fin\")); ";
+    let check = "assert_equal(page.split(\"\\f\"), [\"a\", \"λ\", \"\"]); page.utf8_byte_at(1).";
+    when {
+        Ok(program) <- compile(header + setup + check, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 10000, 64, 4096);
+        Ok(done) <- copy.execute(entry.address, 10000, 64, 4096)
+    } else {
+        _ -> false
+    };
+    before == done and done.value == IntValue(12).
+
+
+@test
+pub binary_reads_charge_the_exact_payload_once(): Bool ->
+    let header = "import std.io.File. import std.core.Result.{Err, Ok}. import std.vm.Bytes. ";
+    let body = "case File.read_bytes_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(data) -> data.length(); Err(_) -> -1 }.";
+    let launch = Launch([]).profiled(true);
+    when {
+        Ok(program) <- compile(header + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute_with(entry.address, launch, 500, 48, 4096);
+        [point] <- before.profile.samples;
+        Some(size) <- point.read_bytes;
+        Ok(done) <- copy.execute_with(entry.address, launch, 500, 48, size);
+        Err(short) <- copy.execute(entry.address, 500, 48, 2)
+    } else {
+        _ -> false
+    };
+    size > 0 and before.value == IntValue(size) and before.allocated_bytes == size
+        and done.value == before.value and done.allocated_bytes == size and done.steps == before.steps
+        and short.issue.code == TrapCode.LIMIT.
+
+@test
+pub binary_reads_preserve_file_errors_and_paths(): Bool ->
+    let header = "import std.io.File. import std.io.File.{InvalidLimit, LimitExceeded, NotFound}. import std.core.Result.{Err}. ";
+    let path = "let path = \"src/frontend/lexing/ByteClass.terl\"; let absent = path + \".missing\"; ";
+    let limits = "when { Err(small) <- File.read_bytes_bounded(path, 1); Err(bad) <- File.read_bytes_bounded(path, -1); ";
+    let missing = "Err(missing) <- File.read_bytes_bounded(absent, 10) } else { _ -> false }; ";
+    let codes = "small.code == LimitExceeded and bad.code == InvalidLimit and missing.code == NotFound ";
+    let paths = "and small.path == path and bad.path == path and missing.path == absent.";
+    when {
+        Ok(program) <- compile(header + path + limits + missing + codes + paths, true);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 48, 4096)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).
+
+@test
+pub console_calls_return_unit_after_serialization(): Bool ->
+    let header = "import std.io.Console. ";
+    let body = "let out = Console.println(\"λ stdout\"); let err = Console.eprintln(\"β stderr\"); out == Unit and err == Unit.";
+    when {
+        Ok(program) <- compile(header + body, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 100, 24, 128)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).
+
+@test
+pub pure_scripts_cannot_observe_binary_files_or_write_output(): Bool ->
+    let output = "import std.io.Console. @pure leak(): Unit -> Console.";
+    let input = "import std.io.File. @pure probe(): Bool -> let data = File.read_bytes_bounded(\"missing\", 1); true. probe().";
+    when {
+        Err(out) <- compile(output + "println(\"stdout\"). leak().", true);
+        Err(err) <- compile(output + "eprintln(\"stderr\"). leak().", true);
+        Err(file) <- compile(input, true)
+    } else {
+        _ -> false
+    };
+    out.issue.code == DiagnosticCode.EFFECT_PURE and err.issue.code == DiagnosticCode.EFFECT_PURE
+        and file.issue.code == DiagnosticCode.EFFECT_PURE.

@@ -1,0 +1,18 @@
+import std.core.Float.
+import std.core.Option.{None, Option, Some}.
+
+module numeric.Fraction.
+
+exact(n: Float): Option[Int] -> n.to_int_exact().
+
+pub main(): Bool ->
+    exact(0.0) == Some(0) and exact(-0.0) == Some(0)
+        and exact(42.0) == Some(42) and exact(-1.0) == Some(-1)
+        and exact(-9223372036854775808.0) == Some(-9223372036854775807 - 1)
+        and exact(9223372036854774784.0) == Some(9223372036854774784)
+        and exact(9223372036854775808.0) == None
+        and exact(-9223372036854777856.0) == None
+        and exact(42.5) == None and exact(-7.25) == None and exact(5e-324) == None.
+
+@test
+pub integer_conversion_bounds(): Bool -> main().

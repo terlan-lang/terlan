@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Top.
 
-pub type Top.
+pub const Top = "top".

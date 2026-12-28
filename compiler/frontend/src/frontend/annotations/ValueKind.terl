@@ -1,0 +1,10 @@
+module frontend.annotations.ValueKind.
+
+pub type ValueKind: Int =
+    NAME = 1       // A symbol or qualified reference.
+    | BOOL = 2     // An unqualified boolean literal.
+    | INTEGER = 3  // An integer within the supported Int range.
+    | FLOAT = 4    // A decimal or exponent literal.
+    | STRING = 5   // Quoted text.
+    | LIST = 6     // An ordered collection of values.
+    | OBJECT = 7.  // Named metadata entries.

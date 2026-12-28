@@ -1,0 +1,17 @@
+import frontend.annotations.Word.{Word}.
+import std.core.Option.{None, Option}.
+
+/**
+ * A named binding points to the validated metadata path in the declaring
+ * document. Its interned segments and original span stay available to the
+ * linker. Only a bare annotation can select a platform primitive by name.
+ */
+module frontend.annotations.Binding.
+
+pub struct Binding {
+    kind: Word,
+    path: Option[Int],
+}.
+
+pub (binding: Binding) bare(key: Word): Bool ->
+    binding.kind == key and binding.path == None.

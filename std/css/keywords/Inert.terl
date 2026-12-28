@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Inert.
 
-pub type Inert.
+pub const Inert = "inert".

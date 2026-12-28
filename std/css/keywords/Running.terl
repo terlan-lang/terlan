@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Running.
 
-pub type Running.
+pub const Running = "running".

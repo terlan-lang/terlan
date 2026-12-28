@@ -1,8 +1,10 @@
 module a0_13_constructor_pattern.
 
+const SomeTag = "some".
+
 pub constructor Some {
     (value: Dynamic): Dynamic ->
-        {Atom["some"], value}
+        {SomeTag, value}
 }.
 
 pub unwrap(input: Dynamic): Dynamic ->

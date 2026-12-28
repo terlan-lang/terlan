@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Avoid.
 
-pub type Avoid.
+pub const Avoid = "avoid".

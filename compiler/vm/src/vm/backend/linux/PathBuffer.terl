@@ -1,0 +1,35 @@
+import vm.backend.amd64.Assembler.
+
+/**
+ * All path syscalls reserve the same stat scratch area. The return
+ * address precedes it and the original tagged path follows it. Keep
+ * the original path available to construct a linked error on failure.
+ */
+module vm.backend.linux.PathBuffer.
+
+pub reserve(out: Assembler): Assembler ->
+    out.emit([0x48, 0x81, 0xec, 144, 0, 0, 0]).
+
+pub release(out: Assembler): Assembler ->
+    out.emit([0x48, 0x81, 0xc4, 144, 0, 0, 0]).
+
+/**
+ * Make one temporary NUL-terminated copy. Do not truncate an embedded
+ * NUL or address bytes outside a slice. O_NONBLOCK prevents waiting on
+ * a FIFO before the regular-file check. O_CLOEXEC keeps descriptors local.
+ */
+pub prepare(out: Assembler, invalid: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let root = out.emit([0x48, 0x8b, 0x84, 0x24, 152, 0, 0, 0]);
+    let length = root.emit([0x49, 0x8b, 0x0c, 0x04, 0x48, 0x81, 0xf9, 255, 15, 0, 0]);
+    let fits = {-51, out.position};
+    let ok = length.branch([0x0f, 0x86], fits).emit([0xb8, 220, 255, 255, 255]).branch([0xe9], failed);
+    let source = ok.label(fits).emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    // With RCX zero the flags from XOR must not be interpreted as a match.
+    let copy = {-52, out.position};
+    let scan = source.emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], copy);
+    let nul = scan.emit([0x48, 0x89, 0xf7, 0x31, 0xc0, 0x51, 0xf2, 0xae, 0x59]).branch([0x0f, 0x84], invalid);
+    let buffer = nul.label(copy).emit([0x48, 0x81, 0xec, 0, 16, 0, 0, 0x48, 0x89, 0xe7]);
+    buffer.emit([0xf3, 0xa4, 0xc6, 7, 0, 0x48, 0x89, 0xe7]).
+
+pub invoke(out: Assembler): Assembler ->
+    out.emit([0x0f, 5, 0x48, 0x81, 0xc4, 0, 16, 0, 0]).

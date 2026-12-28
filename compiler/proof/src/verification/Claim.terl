@@ -1,0 +1,122 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.proof.Kernel.{Absurd, Apply, Assume, Binding, Cases, Discharge, Evidence, Proof, Symbols}.
+import std.proof.Proposition.{Disj, Falsum, Implies, PropVar, Proposition}.
+import verification.Constructor.{Arm, Body, Input, Literal, Return}.
+import vm.executable.Operator.{Operator}.
+
+/** Untrusted translation of one extracted constructor into a proposed proof or counterexample. */
+module verification.Claim.
+
+pub struct Interval {
+    low: Int,
+    high: Int,
+    witness: Int,
+}.
+
+/** Only this ordered partition licenses the three propositional variables. */
+pub partition(n: Interval, z: Interval, p: Interval): Bool ->
+    n.low == -9223372036854775808 and n.high == -1
+        and z.low == 0 and z.high == 0
+        and p.low == 1 and p.high == 9223372036854775807
+        and n.low <= n.witness and n.witness <= n.high
+        and z.witness == 0 and p.low <= p.witness and p.witness <= p.high.
+
+pub struct Path {
+    index: Int,
+    range: Interval,
+    result: Return,
+}.
+
+pub struct Argument {
+    context: List[Binding],
+    evidence: Evidence,
+}.
+
+pub struct Candidate {
+    address: {Int, Int},
+    slot: Int,
+    root: Int,
+    edges: List[Int],
+    negative: Path,
+    zero: Path,
+    positive: Path,
+    argument: Option[Argument],
+}.
+
+// Both endpoints must select the same edge. These two comparisons are
+// monotone on signed integers. The decoder rejects all other operators.
+select(arms: List[Arm], fallback: Return, range: Interval, index: Int): Option[Path] ->
+    case arms {
+        [] -> Some(Path(index, range, fallback));
+        [arm | more] -> if {
+            arm.operator == Operator.LE and range.high <= 0 -> Some(Path(index, range, arm.result));
+            arm.operator == Operator.LE and range.low > 0 -> select(more, fallback, range, index + 1);
+            arm.operator == Operator.LT and range.high < 0 -> Some(Path(index, range, arm.result));
+            arm.operator == Operator.LT and range.low >= 0 -> select(more, fallback, range, index + 1);
+            _ -> None
+        }
+    }.
+
+positive(path: Path): Bool ->
+    case path.result.value {
+        Input -> path.range.low > 0;
+        Literal(n) -> n > 0
+    }.
+
+// A fixed interpretation per invocation. 0..2 are the input ranges,
+// 3 is success, 4 is success carrying a strictly positive signed payload.
+premise(id: Int, success: Bool): Proposition ->
+    let target = if { success -> PropVar(4); _ -> Falsum };
+    Implies(PropVar(id), Implies(PropVar(3), target)).
+
+branch(id: Int, fact: Proposition, success: Bool): Proof ->
+    let instance = Apply(Assume(id + 1, fact), Assume(id + 5, PropVar(id)));
+    let result = Apply(instance, Assume(4, PropVar(3)));
+    if { success -> result; _ -> Absurd(result, PropVar(4)) }.
+
+/** Construct syntax only. Even a false premise can give a valid deduction. */
+pub argument(n: Bool, z: Bool, p: Bool): Argument ->
+    build_argument(n, z, p, Symbols("signed-positive/v1", 5)).
+
+build_argument(n: Bool, z: Bool, p: Bool, table: Symbols): Argument ->
+    let rest = Disj(PropVar(1), PropVar(2));
+    let partition = Disj(PropVar(0), rest);
+    let a = premise(0, n);
+    let b = premise(1, z);
+    let c = premise(2, p);
+    let env = [Binding(0, partition), Binding(1, a), Binding(2, b), Binding(3, c)];
+    let tail = Cases(Assume(8, rest), 6, branch(1, b, z), 7, branch(2, c, p));
+    let cases = Cases(Assume(0, partition), 5, branch(0, a, n), 8, tail);
+    let tree = Discharge(Binding(4, PropVar(3)), cases);
+    Argument(env, Evidence(table, tree)).
+
+edges(arms: List[Arm], fallback: Return): List[Int] ->
+    case arms {
+        [] -> [fallback.node];
+        [a | rest] -> [a.guard | [a.result.node | edges(rest, fallback)]]
+    }.
+
+/** Propose paths in signed order. Unsafe paths need a replayed witness. */
+pub propose(body: Body): Option[Candidate] ->
+    propose_for(body, Symbols("signed-positive/v1", 5)).
+
+/** Stamp newly constructed evidence with the current replay environment. */
+pub propose_for(body: Body, table: Symbols): Option[Candidate] ->
+    let negative = Interval(-9223372036854775808, -1, -1);
+    let zero = Interval(0, 0, 0);
+    let positive_range = Interval(1, 9223372036854775807, 1);
+    when {
+        true <- partition(negative, zero, positive_range);
+        Some(n) <- select(body.arms, body.fallback, negative, 0);
+        Some(z) <- select(body.arms, body.fallback, zero, 0);
+        Some(p) <- select(body.arms, body.fallback, positive_range, 0)
+    } else { _ -> None };
+    let proof = if {
+        n.result.success and not positive(n) -> None;
+        z.result.success and not positive(z) -> None;
+        p.result.success and not positive(p) -> None;
+        _ -> Some(build_argument(n.result.success, z.result.success, p.result.success, table))
+    };
+    let s = body.subject;
+    Some(Candidate(s.address, s.slot, s.body.result, edges(body.arms, body.fallback), n, z, p, proof)).

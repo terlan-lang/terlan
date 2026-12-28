@@ -1,97 +1,5 @@
 use super::*;
 
-/// Checks concrete trait arguments against visible explicit denials.
-pub(crate) fn trait_bound_is_explicitly_denied(
-    trait_name: &str,
-    bound_args: &[Type],
-    ctx: &ExprInferContext<'_>,
-) -> bool {
-    if bound_args
-        .iter()
-        .any(|arg| !trait_bound_type_is_concrete(arg))
-    {
-        return false;
-    }
-    ctx.negative_trait_impl_type_args
-        .iter()
-        .filter(|(name, _)| trait_names_match(name, trait_name, ctx))
-        .flat_map(|(_, candidates)| candidates)
-        .any(|candidate| {
-            let expanded = candidate
-                .iter()
-                .map(|arg| expand_type_aliases(arg, ctx.aliases))
-                .collect::<Vec<_>>();
-            types_unify_with_renaming(bound_args, &expanded).is_ok()
-        })
-}
-
-/// A blanket impl proves a generic call only if no visible denial can
-/// match an instantiation of its owner. Check the reverse direction here
-/// so the open owner can specialize while the denied target stays fixed.
-pub(super) fn needs_explicit_evidence(
-    name: &str,
-    owner: &Type,
-    ctx: &ExprInferContext<'_>,
-) -> bool {
-    !trait_bound_type_is_concrete(owner)
-        && ctx
-            .negative_trait_impl_type_args
-            .iter()
-            .filter(|(trait_name, _)| trait_names_match(name, trait_name, ctx))
-            .flat_map(|(_, candidates)| candidates)
-            .any(|args| {
-                let [denied] = args.as_slice() else {
-                    return false;
-                };
-                types_unify_with_renaming(
-                    &[expand_type_aliases(denied, ctx.aliases)],
-                    std::slice::from_ref(owner),
-                )
-                .is_ok()
-            })
-}
-
-/// Returns whether a bound argument is resolved enough for denial matching.
-fn trait_bound_type_is_concrete(ty: &Type) -> bool {
-    match ty {
-        Type::Var(_) | Type::Apply { .. } | Type::Placeholder | Type::Existential { .. } => false,
-        Type::Named { args, .. } => args.iter().all(trait_bound_type_is_concrete),
-        Type::List(inner) => trait_bound_type_is_concrete(inner),
-        Type::Array { size, elem } => {
-            matches!(size, crate::terlan_typeck::types::ArraySize::Known(_))
-                && trait_bound_type_is_concrete(elem)
-        }
-        Type::Tuple(items) | Type::Union(items) => items.iter().all(trait_bound_type_is_concrete),
-        Type::Map(fields) => fields
-            .iter()
-            .all(|field| trait_bound_type_is_concrete(&field.value)),
-        Type::Function { params, ret } => params
-            .iter()
-            .chain(std::iter::once(ret.as_ref()))
-            .all(trait_bound_type_is_concrete),
-        Type::Callable {
-            params,
-            ret,
-            effects,
-        } => params
-            .iter()
-            .chain([ret.as_ref(), effects.as_ref()])
-            .all(trait_bound_type_is_concrete),
-        Type::Int
-        | Type::Float
-        | Type::Number
-        | Type::Binary
-        | Type::Atom
-        | Type::Bool
-        | Type::Term
-        | Type::Dynamic
-        | Type::Never
-        | Type::LiteralAtom(_)
-        | Type::LiteralInt(_)
-        | Type::LiteralBool(_) => true,
-    }
-}
-
 /// Probe each declared contract independently. Aliases of the same applied
 /// trait supply one witness. Distinct arguments or providers require a
 /// unique match before we record dispatch or commit any substitutions.
@@ -400,10 +308,7 @@ fn append_interface_conformances(
     let leaf = trait_name.rsplit('.').next().unwrap_or(trait_name);
     for interface in ctx.interface_map.values() {
         for conformance in &interface.trait_conformances {
-            if !conformance.public
-                || conformance.is_negative
-                || !conformance.trait_ref.contains(leaf)
-            {
+            if !conformance.public || !conformance.trait_ref.contains(leaf) {
                 continue;
             }
             let Some(implemented_trait) = parse_trait_instance_from_text(&conformance.trait_ref)

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Luminance.
 
-pub type Luminance.
+pub const Luminance = "luminance".

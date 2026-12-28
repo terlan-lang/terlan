@@ -424,35 +424,32 @@ contract_diagnostics(
     implementation: TraitImplSyntax,
     arguments: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
-    if {
-        implementation.is_negative -> List[ProjectedExpressionTypeDiagnostic]();
-        _ -> append(
-            required_member_diagnostics(
+    append(
+    required_member_diagnostics(
+        contract.name,
+        contract.members,
+        implementation,
+        contract.type_parameters,
+        arguments,
+    ),
+    append(
+        extra_method_diagnostics(contract.name, implementation.methods, contract.members),
+        append(
+            extra_constant_diagnostics(
                 contract.name,
+                implementation.constants,
                 contract.members,
-                implementation,
+            ),
+            method_signature_diagnostics(
+                contract.name,
+                implementation.methods,
+                contract.members,
                 contract.type_parameters,
                 arguments,
             ),
-            append(
-                extra_method_diagnostics(contract.name, implementation.methods, contract.members),
-                append(
-                    extra_constant_diagnostics(
-                        contract.name,
-                        implementation.constants,
-                        contract.members,
-                    ),
-                    method_signature_diagnostics(
-                        contract.name,
-                        implementation.methods,
-                        contract.members,
-                        contract.type_parameters,
-                        arguments,
-                    ),
-                ),
-            ),
-        )
-    }.
+        ),
+    ),
+).
 
 @pure
 implementation_diagnostics(

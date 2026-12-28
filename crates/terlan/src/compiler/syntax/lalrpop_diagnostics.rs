@@ -137,7 +137,7 @@ pub(super) fn module_preflight(source: &str, tokens: &[Token]) -> Option<Lalrpop
     }
     if let Some(start) = source.find("=> not {") {
         return Some(diagnostic(
-            "negative structural implications are not supported; use negative trait implementations for denied capabilities",
+            "negative structural implications are not supported",
             start,
             start + 9,
         ));
@@ -320,19 +320,6 @@ pub(super) fn module_preflight(source: &str, tokens: &[Token]) -> Option<Lalrpop
                 "Contract impl syntax is reserved for Terlan 0.0.7; use ordinary trait impls for now",
                 start,
                 start + "impl Contract".len(),
-            ));
-        }
-    }
-    if let Some(start) = source.find("impl not ") {
-        if source[start..]
-            .split_once('.')
-            .map_or(&source[start..], |(head, _)| head)
-            .contains('{')
-        {
-            return Some(diagnostic(
-                "negative trait impl declarations cannot have a body",
-                start,
-                start + "impl not".len(),
             ));
         }
     }

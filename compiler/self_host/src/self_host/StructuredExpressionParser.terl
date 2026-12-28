@@ -1339,77 +1339,6 @@ build_list_cons(
     ).
 
 @pure
-parse_macro_call(
-    marker: ProjectedCanonicalToken,
-    values: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    case values {
-        [name | rest] -> parse_macro_name(marker, name, rest);
-        [] -> invalid(values, "macro marker is missing its name")
-    }.
-
-@pure
-parse_macro_name(
-    marker: ProjectedCanonicalToken,
-    name: ProjectedCanonicalToken,
-    values: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    case values {
-        [opening | rest] where opening.text == "(" ->
-            parse_macro_arguments(marker, name, opening, rest);
-        _ ->
-            ProjectedExpressionResult(
-                true,
-                Some(
-                    node(
-                        "macro-call",
-                        name.text,
-                        marker.start_byte,
-                        name.end_byte,
-                        List[ProjectedExpressionNode](),
-                    ),
-                ),
-                values,
-                "",
-            )
-    }.
-
-@pure
-parse_macro_arguments(
-    marker: ProjectedCanonicalToken,
-    name: ProjectedCanonicalToken,
-    opening: ProjectedCanonicalToken,
-    values: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    let arguments = group(opening, values);
-    case arguments.close {
-        Some(close) -> finish_macro_arguments(marker, name, arguments, close);
-        None -> invalid(values, "macro call is missing )")
-    }.
-
-@pure
-finish_macro_arguments(
-    marker: ProjectedCanonicalToken,
-    name: ProjectedCanonicalToken,
-    arguments: GroupSlice,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    let children = token_nodes(arguments.inner);
-    ProjectedExpressionResult(
-        arguments.valid,
-        Some(node("macro-call", name.text, marker.start_byte, close.end_byte, children)),
-        arguments.rest,
-        macro_message(arguments.valid),
-    ).
-
-@pure
-macro_message(valid: Bool): String ->
-    if {
-        valid -> "";
-        _ -> "macro argument list is invalid"
-    }.
-
-@pure
 finish_structured(result: ProjectedExpressionResult): ProjectedExpressionResult ->
     case result.node {
         Some(value) where result.valid and result.rest != [] ->
@@ -1518,16 +1447,5 @@ parse_list_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "[" -> parse_list_form(first, rest);
-        _ -> parse_macro_initial(first, rest, original)
-    }.
-
-@pure
-parse_macro_initial(
-    first: ProjectedCanonicalToken,
-    rest: List[ProjectedCanonicalToken],
-    original: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    if {
-        first.text == "?" -> parse_macro_call(first, rest);
         _ -> parse_sequence(original)
     }.

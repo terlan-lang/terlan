@@ -1,0 +1,46 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Some}.
+import std.core.String.
+import std.vm.Bytes.
+
+/**
+ * Keep prior list prefixes while the newest list grows. The
+ * original aliases cross a call boundary and the updated list escapes
+ * through its return value. Verify collection data and an unaligned
+ * UTF-8 byte view after repeated collections.
+ */
+module recursion.RegionViews.
+
+struct Snapshot {
+    values: List[String],
+    keys: Set[Int],
+    table: Map[Int, String],
+    view: Bytes,
+}.
+
+grow(s: Snapshot, n: Int): Snapshot ->
+    if {
+        n == 0 -> s;
+        _ ->
+            let values = s.values;
+            let keys = s.keys;
+            let table = s.table;
+            let label = if { n == 1 -> "last"; _ -> "body" };
+            let _slot = values.push(label);
+            let _seen = keys.add(n rem 11);
+            let _key = table.put(n rem 11, label);
+            grow(Snapshot {values, keys, table, view: s.view}, n - 1)
+    }.
+
+pub main(): Bool ->
+    let values = ["one", "two"];
+    let _next = values.push("three");
+    let start = Snapshot {values, keys: Set[Int](), table: Map[Int, String](), view: Bytes.from_utf8("aδb").slice(1, 2)};
+    let saved = start.values;
+    let result = grow(start, 12000);
+    let branch = saved;
+    let _new = branch.push("four");
+    branch == ["one", "two", "three", "four"] and start.values == ["one", "two", "three"]
+        and result.values.length() == 12003 and result.values[12002] == "last"
+        and result.keys.size() == 11 and result.table.get(1) == Some("last")
+        and result.view == Bytes.from_utf8("δ").

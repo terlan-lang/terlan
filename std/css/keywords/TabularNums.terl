@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TabularNums.
 
-pub type TabularNums = Atom["tabular-nums"].
+pub const TabularNums = "tabular-nums".

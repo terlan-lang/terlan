@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import std.css.Values.
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
+import std.css.Values.{Color, CssParts, CurrentColor, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Auto, Dashed, Dotted, Double, Groove, Inset, Medium, Outset, Ridge, Solid, Thick, Thin}.
 
 /**
@@ -74,7 +74,7 @@ pub type OutlineColorPart = Auto | Color | Transparent | CurrentColor.
 
 pub opaque type Checked =
       SerializedValue
-    | {Atom["css_parts"], {Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue, Atom["auto"] | Atom["none"] | Atom["dotted"] | Atom["dashed"] | Atom["solid"] | Atom["double"] | Atom["groove"] | Atom["ridge"] | Atom["inset"] | Atom["outset"], Atom["auto"] | std.css.Values.Color | Atom["transparent"] | Atom["currentColor"]}}.
+    | {CssParts, {Thin | Medium | Thick | SerializedValue, Auto | None | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset, Auto | Color | Transparent | CurrentColor}}.
 
 pub struct Property {
     outline: Thin | Medium | Thick | Auto | None | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -100,7 +100,7 @@ pub outline_width_length(value: Length): Option[CheckedOutlineWidth] ->
 
 outline_width_value(
     value: OutlineWidthPart,
-): Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue ->
+): Thin | Medium | Thick | SerializedValue ->
     value.
 
 /**
@@ -108,4 +108,4 @@ outline_width_value(
  * keyword or typed unit choices directly.
  */
 pub (outline_width: OutlineWidthPart) compose(outline_style: OutlineStylePart, outline_color: OutlineColorPart): Checked ->
-    Checked({Atom["css_parts"], {outline_width_value(outline_width), outline_style, outline_color}}).
+    Checked({CssParts, {outline_width_value(outline_width), outline_style, outline_color}}).

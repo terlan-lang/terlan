@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ColorDodge.
 
-pub type ColorDodge = Atom["color-dodge"].
+pub const ColorDodge = "color-dodge".

@@ -19,7 +19,7 @@ fn fresh_runtime_consumers_produce_reports_once_and_propagate_failure() {
     let mut makefile = String::from(
         "POLICY_CARGO_TEST = bash scripts/run_exact_cargo_test.sh\n\
          EXACT_CARGO_TEST = true\nRUST_TEST = true\n\
-         vm-process-model-check vm-resource-ownership-check vm-scheduler-contract-check lean-proof-track-check:\n\t@:\n",
+         vm-process-model-check vm-resource-ownership-check vm-scheduler-contract-check:\n\t@:\n",
     );
     for target in [
         "vm-runtime-report-artifacts:",

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MostBlockSize.
 
-pub type MostBlockSize = Atom["most-block-size"].
+pub const MostBlockSize = "most-block-size".

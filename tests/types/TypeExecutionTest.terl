@@ -4,6 +4,11 @@ import std.vm.{BitString, Bytes}.
 
 module tests.types.TypeExecutionTest.
 
+const ReadyTag = "ready".
+const NoneTag = "none".
+const RowTag = "row".
+const WaitingTag = "waiting".
+
 identity[T](value: T): T ->
     value.
 
@@ -19,10 +24,10 @@ float_value(value: Float): Float ->
 bool_value(value: Bool): Bool ->
     value.
 
-atom_value(value: Atom): Atom ->
+atom_value(value: ReadyTag): ReadyTag ->
     value.
 
-literal_tag(value: Atom["ready"]): Atom["ready"] ->
+literal_tag(value: ReadyTag): ReadyTag ->
     value.
 
 string_value(value: String): String ->
@@ -63,12 +68,12 @@ pub struct Row {
     score: Int,
 }.
 
-type Choice = Atom["none"] | {Atom["row"], Row}.
+type Choice = NoneTag | {RowTag, Row}.
 
 read(choice: Choice): Int ->
     case choice {
-        {Atom["row"], row} -> row.score;
-        Atom["none"] -> 0
+        {RowTag, row} -> row.score;
+        NoneTag -> 0
     }.
 
 @test
@@ -78,7 +83,7 @@ pub scalar_values(): Bool ->
         and float_value(1.75) == 1.75
         and bool_value(true)
         and not bool_value(false)
-        and atom_value(Atom["ready"]) == literal_tag(Atom["ready"])
+        and atom_value(ReadyTag) == literal_tag(ReadyTag)
         and next_value(literal_value()) == 8
         and dynamic_value() == 19.
 
@@ -102,8 +107,8 @@ pub aggregate_values(): Bool ->
         and record.score == 42
         and values[1] == 9
         and empty_value([]) == []
-        and read({Atom["row"], identity(row)}) == 41
-        and read(Atom["none"]) == 0.
+        and read({RowTag, identity(row)}) == 41
+        and read(NoneTag) == 0.
 
 @test
 pub generic_and_function_values(): Bool ->
@@ -173,7 +178,7 @@ pub existential_container(): Bool ->
 
 type TypeProbeReady.
 
-is_ready(tag: Atom): Bool ->
+is_ready(tag: TypeProbeReady | WaitingTag): Bool ->
     case tag {
         TypeProbeReady -> true;
         _ -> false
@@ -181,7 +186,7 @@ is_ready(tag: Atom): Bool ->
 
 @test
 pub pattern_narrowing(): Bool ->
-    is_ready(TypeProbeReady) and not is_ready(Atom["waiting"]).
+    is_ready(TypeProbeReady) and not is_ready(WaitingTag).
 
 at(values: Array[3, Int], index: Int): Int ->
     values[index].

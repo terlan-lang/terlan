@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ColorKeyword.
 
-pub type ColorKeyword = Atom["color"].
+pub const ColorKeyword = "color".

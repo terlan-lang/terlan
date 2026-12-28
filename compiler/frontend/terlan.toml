@@ -1,0 +1,11 @@
+[package]
+name = "terlan-frontend"
+version = "0.0.1"
+namespace = "frontend"
+
+[build]
+source_roots = ["src"]
+artifact = "library"
+
+[dependencies]
+vm = { path = "../vm" }

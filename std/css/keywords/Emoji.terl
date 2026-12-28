@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Emoji.
 
-pub type Emoji.
+pub const Emoji = "emoji".

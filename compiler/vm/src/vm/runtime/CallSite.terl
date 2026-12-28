@@ -1,0 +1,12 @@
+/**
+ * The enclosing call expression and its remaining evaluation budget.
+ * A site holds source coordinates only, never locals or captured values.
+ */
+module vm.runtime.CallSite.
+
+pub struct CallSite {
+    address: {Int, Int},
+    start: Int,
+    stop: Int,
+    depth: Int,
+}.

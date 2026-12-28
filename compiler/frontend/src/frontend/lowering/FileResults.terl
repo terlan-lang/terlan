@@ -1,0 +1,133 @@
+import frontend.lexing.Lexer.
+import frontend.lowering.Intrinsics.{named, result_owners}.
+import frontend.lowering.RuntimeTypes.{Shape, payload, shape}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_name, element, owner}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
+import vm.executable.AtomName.
+import vm.executable.FilePayload.{FilePayload, FileRecord, FileScalar, FileUnit}.
+import vm.executable.FileResult.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Bind host results to declarations in the program being compiled. Only
+ * known platform codes cross the boundary. Paths and messages remain text.
+ */
+module frontend.lowering.FileResults.
+
+code_tags(context: Context, index: Int, entries: List[{Atom, String}], tags: Map[Atom, AtomName]): Option[Map[Atom, AtomName]] ->
+    case entries {
+        [] -> Some(tags);
+        [{code, name} | more] ->
+            let doc = context.sources[index].doc;
+            when {
+                Some(key) <- Lexer.lookup(name, Token(Tag.UPPER, 0, name.byte_size(), 0), doc.text, doc.scan.symbols);
+                Some(target) <- owner(context, index, Token(Tag.UPPER, 0, 0, key.id));
+                Some(atom) <- atom_name(context, target)
+            } else {
+                _ -> None
+            };
+            let _tag = tags.put(code, atom);
+            code_tags(context, index, more, tags)
+    }.
+
+field(context: Context, item: ValueType, name: String, position: Int, kind: Provider): Bool ->
+    when {
+        Some({index, actual}) <- context.public_field(item, name)
+    } else {
+        _ -> false
+    };
+    index == position and shape(context, actual).primitive == kind.
+
+directory_value(context: Context, value: Shape): Bool ->
+    when {
+        Some(list) <- value.applied;
+        Some(item) <- element(context, list)
+    } else {
+        _ -> false
+    };
+    shape(context, item).primitive == Provider.STRING.
+
+file_codes(): List[{Atom, String}] ->
+    [{InvalidLimit, "InvalidLimit"}, {LimitExceeded, "LimitExceeded"}, {StorageFull, "StorageFull"}].
+
+standard_codes(): List[{Atom, String}] ->
+    [{NotFound, "NotFound"}, {InvalidPath, "InvalidPath"}, {PermissionDenied, "PermissionDenied"}, {Unknown, "Unknown"}].
+
+/**
+ * A host record is only admissible when its field types and positions
+ * agree with the program. Never infer the owner from a runtime string.
+ */
+success_record(context: Context, value: Shape, op: Primitive): Option[FilePayload] ->
+    when {
+        Some(actual) <- value.applied;
+        Some(record) <- if { op == Primitive.TIMESTAMPS -> Some(actual); _ -> element(context, actual) };
+        Some(owner) <- record.owner;
+        Some(2) <- context.record_size(record)
+    } else {
+        _ -> None
+    };
+    let valid = if {
+        op == Primitive.TIMESTAMPS -> named(context, owner, "FileTimestamps")
+            and field(context, record, "accessed_unix_ns", 0, Provider.INTEGER)
+            and field(context, record, "modified_unix_ns", 1, Provider.INTEGER);
+        _ -> named(context, owner, "TextFile") and field(context, record, "path", 0, Provider.STRING)
+            and field(context, record, "contents", 1, Provider.STRING)
+    };
+    if { valid -> Some(FileRecord({owner.module_id, owner.declaration})); _ -> None }.
+
+pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult] ->
+    when {
+        Some(item) <- kind.applied;
+        Some({ok, err}) <- result_owners(context, item);
+        Some([value]) <- payload(context, kind, ok);
+        Some([problem]) <- payload(context, kind, err);
+        Some(record) <- problem.applied;
+        Some(error) <- record.owner;
+        Some(3) <- context.record_size(record);
+        true <- field(context, record, "code", 0, Provider.ATOM)
+            and field(context, record, "message", 1, Provider.STRING) and field(context, record, "path", 2, Provider.STRING)
+    } else {
+        _ -> None
+    };
+    let unit = case value.applied {
+        Some(actual) where op.file_unit() -> case actual.owner {
+            Some(target) where context.sources[target.module_id].provider == Provider.UNIT -> atom_name(context, target);
+            _ -> None
+        };
+        _ -> None
+    };
+    let binary = case value.applied {
+        Some(actual) where op == Primitive.READ_BYTES -> case actual.owner {
+            Some(target) -> named(context, target, "Bytes");
+            None -> false
+        };
+        _ -> false
+    };
+    let output = if {
+        op.file_record() -> success_record(context, value, op);
+        op.file_unit() -> case unit { Some(name) -> Some(FileUnit(name)); None -> None };
+        _ -> Some(FileScalar)
+    };
+    let directory = op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE;
+    let entries = standard_codes();
+    let codes = if {
+        named(context, error, "FileError") and (binary or (op == Primitive.READ_TEXT and value.primitive == Provider.STRING)
+            or (op == Primitive.FILE_SIZE and value.primitive == Provider.INTEGER)
+            or (op == Primitive.IS_EXECUTABLE and value.primitive == Provider.BOOL)
+            or op.file_record() or (op.file_unit() and not directory and unit != None)) ->
+            code_tags(context, error.module_id, entries.concat(file_codes()), Map[Atom, AtomName]());
+        named(context, error, "DirectoryError") and ((directory and unit != None)
+            or ((op == Primitive.ENTRIES or op == Primitive.FILES) and directory_value(context, value))) ->
+            code_tags(context, error.module_id, entries, Map[Atom, AtomName]());
+        _ -> None
+    };
+    case {codes, output} {
+        {Some(tags), Some(result)} -> Some(FileResult({ok.module_id, ok.declaration}, {err.module_id, err.declaration},
+            {error.module_id, error.declaration}, tags, result));
+        _ -> None
+    }.

@@ -1,0 +1,210 @@
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.backend.amd64.LabelTable.
+import vm.image.Writer.
+import vm.runtime.RuntimeValue.{AtomValue, RuntimeValue, StringValue}.
+
+/**
+ * Function labels are the original module and function IDs. Negative
+ * namespaces are reserved for branches inside the generated image.
+ * Each unresolved displacement ends one fragment. Resolve the labels
+ * once in source order without rewriting any previously published code.
+ */
+module vm.backend.amd64.Assembler.
+
+struct Fragment {
+    prefix: Bytes,
+    owner: Int,
+    id: Int,
+}.
+
+pub struct Assembler {
+    host: Bool = false,
+    #callbacks: Map[{Int, Int}, Int] = Map[{Int, Int}, Int](),
+    #targets: List[{Int, Int}] = [],
+    #shapes: Map[{Int, Int}, Int] = Map[{Int, Int}, Int](),
+    #literals: Map[RuntimeValue, Int] = Map[RuntimeValue, Int](),
+    #labels: LabelTable = LabelTable(),
+    #fragments: List[Fragment] = [],
+    #tail: List[Int] = [],
+    position: Int = 0,
+}.
+
+pub hosted(): Assembler -> Assembler {host: true}.
+
+/**
+ * Assign a stable image-local number in first-use order. The key is the
+ * entire checked value, so equal payloads from distinct types cannot alias.
+ */
+pub (out: Assembler) intern(key: RuntimeValue): {Assembler, Int} ->
+    case out.#literals.get(key) {
+        Some(id) -> {out, id};
+        None ->
+            let literals = out.#literals;
+            let id = literals.size();
+            let _key = literals.put(key, id);
+            {Assembler {host: out.host, #callbacks: out.#callbacks, #targets: out.#targets,
+                #shapes: out.#shapes, #literals: literals, #labels: out.#labels, #fragments: out.#fragments,
+                #tail: out.#tail, position: out.position}, id}
+    }.
+
+/**
+ * Number declarations independently of their values. Constructors and
+ * patterns share this table even if the declaration has no empty value.
+ */
+pub (out: Assembler) shape_id(owner: {Int, Int}): {Assembler, Int} ->
+    case out.#shapes.get(owner) {
+        Some(id) -> {out, id};
+        None ->
+            let shapes = out.#shapes;
+            let id = shapes.size();
+            let _key = shapes.put(owner, id);
+            {Assembler {host: out.host, #callbacks: out.#callbacks, #targets: out.#targets,
+                #shapes: shapes, #literals: out.#literals, #labels: out.#labels,
+                #fragments: out.#fragments, #tail: out.#tail, position: out.position}, id}
+    }.
+
+/**
+ * Index callbacks while emitting their first reference. Record that
+ * order explicitly so table layout never depends on map iteration.
+ */
+pub (out: Assembler) callback(key: {Int, Int}): {Assembler, Int} ->
+    case out.#callbacks.get(key) {
+        Some(id) -> {out, id};
+        None ->
+            let callbacks = out.#callbacks;
+            let id = callbacks.size();
+            let _key = callbacks.put(key, id);
+            {Assembler {host: out.host, #callbacks: callbacks, #targets: [key | out.#targets],
+                #shapes: out.#shapes, #literals: out.#literals, #labels: out.#labels,
+                #fragments: out.#fragments, #tail: out.#tail, position: out.position}, id}
+    }.
+
+pub (out: Assembler) callback_targets(): List[{Int, Int}] -> out.#targets.reverse().
+
+pub little(value: Int, size: Int): List[Int] ->
+    if {
+        size == 0 -> [];
+        _ -> [value & 255 | little(value >> 8, size - 1)]
+    }.
+
+pub (out: Assembler) emit(bytes: List[Int]): Assembler ->
+    Assembler {host: out.host, #callbacks: out.#callbacks, #targets: out.#targets,
+                #shapes: out.#shapes, #literals: out.#literals, #labels: out.#labels, #fragments: out.#fragments, #tail: out.#tail.concat(bytes),
+        position: out.position + bytes.length()}.
+
+pub (out: Assembler) defined(key: {Int, Int}): Bool -> out.#labels.get(key) != None.
+
+pub (out: Assembler) label(key: {Int, Int}): Assembler ->
+    let labels = out.#labels.marked(key, out.position);
+    Assembler {host: out.host, #callbacks: out.#callbacks, #targets: out.#targets,
+                #shapes: out.#shapes, #literals: out.#literals, #labels: labels, #fragments: out.#fragments, #tail: out.#tail, position: out.position}.
+
+pub (out: Assembler) branch(opcode: List[Int], key: {Int, Int}): Assembler ->
+    let fragments = out.#fragments;
+    let end = out.position + opcode.length() + 4;
+    let {owner, id} = key;
+    let part = Fragment {prefix: Bytes.from_list(out.#tail.concat(opcode)), owner, id};
+    let _save = fragments.push(part);
+    Assembler {host: out.host, #callbacks: out.#callbacks, #targets: out.#targets,
+                #shapes: out.#shapes, #literals: out.#literals, #labels: out.#labels, #fragments: fragments, #tail: [], position: end}.
+
+/**
+ * Pack each fragment when the branch closes it. Linking only writes
+ * its four displacement bytes and merges bounded runs. Derive the
+ * branch end from the running position. Both target components fit in
+ * the fragment without retaining a tuple allocation per branch.
+ */
+link(parts: List[Fragment], labels: LabelTable, bytes: Writer, last: List[Int], start: Int, pool: Bytes): Option[Bytes] ->
+    case parts {
+        [] -> Some(bytes.raw(Bytes.from_list(last)).raw(pool).finish());
+        [part | more] -> case labels.get({part.owner, part.id}) {
+            None -> None;
+            Some(position) ->
+                let end = start + part.prefix.length() + 4;
+                let displacement = Bytes.from_list(little(position - end, 4));
+                link(more, labels, bytes.raw(part.prefix.concat(displacement)), last, end, pool)
+        }
+    }.
+
+pub (out: Assembler) finish(): Option[Bytes] ->
+    if {
+        out.position > 67108864 -> None;
+        _ -> link(out.#fragments, out.#labels, Writer(), out.#tail, 0, Bytes.from_list([]))
+    }.
+
+
+/**
+ * A literal pool can exceed the maximum size of a single list of tagged
+ * words. Keep source bytes packed throughout. Compute labels in first-use
+ * order, then resolve code references against the completed table.
+ */
+pool(items: Iterator[{RuntimeValue, Int}], base: Int, position: Int, labels: LabelTable,
+    data: Writer): Option[{LabelTable, Bytes}] ->
+    case items.next() {
+        None -> Some({labels, data.finish()});
+        Some({value: {StringValue(text), id}, next}) ->
+            let start = position + 16;
+            let stop = start + text.byte_size();
+            when { true <- stop <= 67108864 } else { _ -> None };
+            let header = little(text.byte_size(), 8).concat(little(start - base, 8));
+            let block = data.raw(Bytes.from_list(header)).raw(Bytes.from_utf8(text));
+            pool(next, base, stop, labels.marked({-12, id}, position), block);
+        Some({next}) -> pool(next, base, position, labels, data)
+    }.
+
+/**
+ * Only images that render singleton names need a lookup table. The
+ * ordinal belongs to the whole literal pool, including ordinary strings.
+ * A zero slot rejects any non-singleton ordinal. The returned descriptor
+ * is immutable and uses the same arena-relative offsets as a text literal.
+ */
+pub (out: Assembler) singleton_text(): Assembler ->
+    let used = {-130, 0};
+    let start = if { out.defined(used) -> out; _ -> out.label(used) };
+    let typed = start.emit([0x83, 0xfa, 2]).branch([0x0f, 0x85], {-2, 73});
+    let table = typed.branch([0x48, 0x8d, 0x0d], {-130, 1});
+    let checked = table.emit([0x48, 0x3b, 0x01]).branch([0x0f, 0x83], {-2, 73});
+    let address = checked.emit([0x48, 0x8b, 0x44, 0xc1, 8, 0x48, 0x85, 0xc0]);
+    address.branch([0x0f, 0x84], {-2, 73}).emit([0xba, 5, 0, 0, 0]).
+
+names(items: Iterator[{RuntimeValue, Int}], id: Int, base: Int, position: Int, offsets: Writer,
+    strings: Writer): Option[Bytes] ->
+    case items.next() {
+        None -> Some(offsets.raw(strings.finish()).finish());
+        Some({value: {AtomValue(name), index}, next}) where index == id ->
+            let start = position + 16;
+            let size = name.text.byte_size();
+            when { true <- start + size <= 67108864 } else { _ -> None };
+            let header = little(size, 8).concat(little(start - base, 8));
+            let block = strings.raw(Bytes.from_list(header)).raw(Bytes.from_utf8(name.text));
+            names(next, id + 1, base, start + size, offsets.raw(Bytes.from_list(little(position - base, 8))), block);
+        Some({value: {_, index}, next}) where index == id ->
+            names(next, id + 1, base, position, offsets.raw(Bytes.from_list(little(0, 8))), strings);
+        _ -> None
+    }.
+
+pub (out: Assembler) finish_image(base: Int): Option[Bytes] ->
+    when {
+        true <- out.position <= 67108864;
+        Some({labels, data}) <- pool(out.#literals.iterator(), base, out.position, out.#labels, Writer())
+    } else {
+        _ -> None
+    };
+    // Only the unlinked suffix remains live as the output runs merge.
+    if {
+        not out.defined({-130, 0}) -> link(out.#fragments, labels, Writer(), out.#tail, 0, data);
+        _ ->
+            let start = out.position + data.length();
+            let count = out.#literals.size();
+            let position = start + (count + 1) * 8;
+            let header = Writer().raw(data).raw(Bytes.from_list(little(count, 8)));
+            when {
+                true <- position <= 67108864;
+                Some(block) <- names(out.#literals.iterator(), 0, base, position, header, Writer())
+            } else {
+                _ -> None
+            };
+            link(out.#fragments, labels.marked({-130, 1}, start), Writer(), out.#tail, 0, block)
+    }.

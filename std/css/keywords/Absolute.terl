@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Absolute.
 
-pub type Absolute.
+pub const Absolute = "absolute".

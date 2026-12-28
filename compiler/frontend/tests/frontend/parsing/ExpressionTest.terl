@@ -1,0 +1,118 @@
+import frontend.diagnostics.DiagnosticCode.
+import frontend.lexing.Lexer.
+import frontend.parsing.Cursor.
+import frontend.parsing.Expression.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+
+module frontend.parsing.ExpressionTest.
+
+@test
+pub precedence(): Bool ->
+    let limits = defaults();
+    let p = Cursor.begin(Lexer.scan("a+b*c", limits), limits);
+    let result = Expression.parse(p, 1);
+    case result.nodes {
+        [a, b, c, product, sum] ->
+            result.errors == [] and result.at(Tag.END)
+                and product.kind == Kind.BINARY and product.anchor.tag == Tag.MUL
+                and product.first == 1 and sum.first == 0 and sum.anchor.tag == Tag.ADD
+                and a.start == 0 and b.start == 2 and c.stop == 5;
+        _ -> false
+    }.
+
+@test
+pub subtraction_groups_to_the_left(): Bool ->
+    let limits = defaults();
+    let p = Cursor.begin(Lexer.scan("a-b-c", limits), limits);
+    let parsed = Expression.parse(p, 1);
+    case parsed.nodes {
+        [first, second, difference, third, outer] ->
+            parsed.errors == [] and first.start == 0 and second.start == 2 and third.start == 4
+                and difference.first == 0 and difference.stop == 3 and outer.first == 0
+                and outer.anchor.start == 3 and outer.stop == 5;
+        _ -> false
+    }.
+
+@test
+pub grouped_subtraction_preserves_right_operands_and_ranges(): Bool ->
+    let limits = defaults();
+    let parsed = Expression.parse(Cursor.begin(Lexer.scan("a-(b-(c-d))", limits), limits), 1);
+    case parsed.nodes {
+        [_, _, _, _, inner, nested, middle, group, outer] ->
+            parsed.errors == [] and parsed.at(Tag.END) and parsed.peak == 6
+                and inner.kind == Kind.BINARY and inner.first == 2 and inner.anchor.start == 7
+                and nested.kind == Kind.GROUP and nested.start == 5 and nested.stop == 10
+                and middle.first == 1 and middle.anchor.start == 4 and middle.stop == 10
+                and group.kind == Kind.GROUP and group.first == 1 and group.stop == 11
+                and outer.first == 0 and outer.anchor.start == 1 and outer.stop == 11;
+        _ -> false
+    }.
+
+@test
+pub nested_prefixes_keep_the_source_depth_limit(): Bool ->
+    let text = "!!!!!!!!!!!!!!!!!!!!!!!!(a-b)";
+    let exact = Limits(100, 64, 64, 27, 8);
+    let parsed = Expression.parse(Cursor.begin(Lexer.scan(text, exact), exact), 1);
+    let short = Limits(100, 64, 64, 26, 8);
+    let limited = Expression.parse(Cursor.begin(Lexer.scan(text, short), short), 1);
+    case limited.errors {
+        [issue] -> parsed.errors == [] and parsed.at(Tag.END) and parsed.peak == 27
+            and parsed.nodes.length() == 28 and parsed.nodes[27].kind == Kind.UNARY
+            and issue.code == DiagnosticCode.LIMIT_DEPTH and issue.start == 27 and issue.stop == 28
+            and limited.peak == 26;
+        _ -> false
+    }.
+
+@test
+pub separated_terminals_resume_at_the_first_compound_expression(): Bool ->
+    let limits = defaults();
+    let input = Lexer.scan("[foo, 42, true, value + 1, tail]", limits);
+    let parsed = Expression.parse(Cursor.begin(input, limits), 1);
+    case parsed.nodes {
+        [name, number, flag, lhs, rhs, sum, tail, list] ->
+            parsed.errors == [] and parsed.at(Tag.END) and parsed.peak == 3
+                and name.kind == Kind.REF and name.start == 1 and name.stop == 4
+                and number.kind == Kind.LITERAL and number.first == 1 and number.start == 6
+                and flag.kind == Kind.LITERAL and flag.anchor.tag == Tag.BOOLEAN
+                and lhs.start == 16 and rhs.stop == 25 and sum.first == 3 and sum.anchor.start == 22
+                and tail.first == 6 and tail.start == 27 and tail.stop == 31
+                and list.kind == Kind.LIST and list.first == 0 and list.stop == 32;
+        _ -> false
+    }.
+
+@test
+pub separated_terminals_stop_before_exceeding_the_arena(): Bool ->
+    let limits = Limits(100, 64, 2, 8, 8);
+    let parsed = Expression.parse(Cursor.begin(Lexer.scan("[x,2,y,4]", limits), limits), 1);
+    case parsed.errors {
+        [issue] -> parsed.nodes.length() == 2 and parsed.peak == 2 and parsed.at(Tag.END)
+            and issue.code == DiagnosticCode.LIMIT_NODES and issue.start == 6 and issue.stop == 7;
+        _ -> false
+    }.
+
+@test
+pub final_terminals_preserve_closers_and_postfixes(): Bool ->
+    let limits = defaults();
+    let result = Expression.parse(Cursor.begin(Lexer.scan("f([x,2],y).z", limits), limits), 1);
+    case result.nodes {
+        [callee, x, two, list, y, call, field] ->
+            result.errors == [] and result.at(Tag.END) and result.peak == 3
+                and callee.kind == Kind.REF and x.start == 3 and two.kind == Kind.LITERAL and two.stop == 6
+                and list.kind == Kind.LIST and list.first == 1 and list.stop == 7
+                and y.kind == Kind.REF and y.start == 8 and y.stop == 9
+                and call.kind == Kind.APPLY and call.first == 0 and call.stop == 10
+                and field.kind == Kind.SELECT and field.first == 0 and field.stop == 12;
+        _ -> false
+    }.
+
+@test
+pub standalone_literals_leave_the_separator_to_their_owner(): Bool ->
+    let limits = defaults();
+    let arm = Expression.parse(Cursor.begin(Lexer.scan("true; false", limits), limits), 1);
+    let block = Expression.parse(Cursor.begin(Lexer.scan("(true; false)", limits), limits), 1);
+    arm.errors == [] and arm.at(Tag.SEMI) and arm.nodes.length() == 1 and arm.nodes[0].kind == Kind.LITERAL
+        and block.errors == [] and block.at(Tag.END) and block.nodes.length() == 4
+        and block.nodes[2].kind == Kind.SEQUENCE and block.nodes[3].kind == Kind.GROUP.

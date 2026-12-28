@@ -1,0 +1,100 @@
+import frontend.linking.Imports.{module_path}.
+import frontend.linking.LibraryIndex.
+import frontend.linking.LibraryPlan.
+import frontend.linking.LinkedLibrary.
+import frontend.linking.Modules.{Catalog, Source, index_modules}.
+import frontend.linking.NamedArguments.
+import frontend.linking.SourcePath.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+
+/**
+ * Preserve unadapted library sources in discovery order. Linking may
+ * synthesize forwarding bodies for a particular caller, so retaining
+ * the linked modules here would leak those bodies into later edits.
+ */
+module frontend.linking.LibrarySnapshot.
+
+pub struct LibrarySnapshot {
+    index: LibraryIndex = LibraryIndex(),
+    catalog: Option[Catalog] = None,
+    linked: Option[LinkedLibrary] = None,
+    other: Map[SourcePath, Source] = Map[SourcePath, Source](),
+    imports: LibraryPlan = LibraryPlan(),
+    sources: List[Source] = [],
+}.
+
+/**
+ * A path belongs either to the current ordered dependency graph or to
+ * the other immutable files from earlier graphs. Build a lookup map only
+ * when discovery needs one. Reattachment uses the ordered list directly.
+ */
+pub (snapshot: LibrarySnapshot) count(): Int -> snapshot.other.size() + snapshot.sources.length().
+
+index_files(files: Map[SourcePath, Source], sources: List[Source]): Map[SourcePath, Source] ->
+    case sources {
+        [] -> files;
+        [source | more] -> (files.put(SourcePath(source.path), source); index_files(files, more))
+    }.
+
+pub (snapshot: LibrarySnapshot) files(): Map[SourcePath, Source] ->
+    index_files(snapshot.other, snapshot.sources).
+
+exclude(files: Map[SourcePath, Source], sources: List[Source]): Map[SourcePath, Source] ->
+    case sources {
+        [] -> files;
+        [source | more] ->
+            let {_, rest} = files.take(SourcePath(source.path));
+            exclude(rest, more)
+    }.
+
+pub (snapshot: LibrarySnapshot) discovered(index: LibraryIndex, imports: LibraryPlan, sources: List[Source]): LibrarySnapshot ->
+    let other = exclude(snapshot.files(), sources);
+    LibrarySnapshot {index, other, imports, sources}.
+
+/**
+ * Path deduplication starts with the application itself. If it moves
+ * into or out of the platform tree it may shadow a library file.
+ */
+pub (snapshot: LibrarySnapshot) reusable(root: String, previous: String, path: String, imports: LibraryPlan): Bool ->
+    snapshot.imports == imports and (previous == path
+        or (not previous.starts_with(root + "/") and not path.starts_with(root + "/"))).
+
+/**
+ * A library cannot observe a renamed application outside std when every
+ * one of its imports stays inside std. Named arguments can synthesize
+ * forwarders in another module, so those still need package preparation.
+ */
+platform_imports(source: Source, sites: List[Int]): Bool ->
+    case sites {
+        [] -> true;
+        [id | more] -> case module_path(source, id) {
+            [first | _] where source.doc.tree.nodes[first].anchor.tag == Tag.STD -> platform_imports(source, more);
+            _ -> false
+        }
+    }.
+
+pub isolated(sources: List[Source]): Bool ->
+    case sources {
+        [] -> true;
+        [source | more] -> platform_imports(source, source.imports)
+            and not NamedArguments.requested(source.doc, source.doc.tree.checks) and isolated(more)
+    }.
+
+/**
+ * Keep module zero free. A failed insertion never changes the snapshot,
+ * and a new dependency closure always starts without a cached catalog.
+ */
+pub (snapshot: LibrarySnapshot) independent(): Option[Catalog] ->
+    case snapshot.catalog {
+        Some(_) -> snapshot.catalog;
+        None -> when {
+            true <- isolated(snapshot.sources);
+            Ok(catalog) <- index_modules(snapshot.sources, 1, Catalog())
+        } else {
+            _ -> None
+        };
+        Some(catalog)
+    }.

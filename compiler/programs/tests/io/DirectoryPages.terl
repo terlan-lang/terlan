@@ -1,0 +1,21 @@
+import std.collections.List.
+import std.core.Result.{Ok}.
+import std.io.Directory.
+import std.io.File.
+
+/**
+ * More names than fit in one directory buffer. Only the two requested
+ * entries contain UTF-8. All other entries contain a single FF byte.
+ */
+module io.DirectoryPages.
+
+pub main(): Bool ->
+    when {
+        Ok(paths) <- Directory.files_recursive("pages");
+        Ok([first, second]) <- File.read_text_tree_matching("pages", [], [".txt"], [], 1023, 2)
+    } else {
+        _ -> false
+    };
+    paths.length() == 1300 and paths[0] == "pages/0000.txt" and paths[1299] == "pages/1299.txt"
+        and first.path == "pages/1023.txt" and first.contents == "alpha"
+        and second.path == "pages/1024.txt" and second.contents == "beta".

@@ -1,3 +1,5 @@
 module phase_atom_literal.
 
-pub status(): Atom -> Atom["ok"].
+const OkTag = "ok".
+
+pub status(): OkTag -> OkTag.

@@ -1,0 +1,59 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{BytesWritePlan, CopyPlan, InvalidPath, NotFound, TextWritePlan}.
+import std.vm.Bytes.
+
+/**
+ * Run in an isolated directory containing original, keep/ and a symlink
+ * link to a protected directory. A failed operation owns only those
+ * entries it created, even when two destination paths alias each other.
+ */
+module io.PublicationRollback.
+
+conflict(): Bool ->
+    when {
+        Err(existing) <- File.write_text_many([TextWritePlan("new/one", "first"), TextWritePlan("original", "bad")]);
+        Err(duplicate) <- File.write_text_many([TextWritePlan("keep/a", "a"), TextWritePlan("keep/./a", "b")]);
+        Err(link) <- File.copy_many([CopyPlan("original", "keep/a"), CopyPlan("original", "link/b")]);
+        Ok(text) <- File.read_text("original")
+    } else {
+        _ -> false
+    };
+    existing.code == InvalidPath and existing.path == "original" and duplicate.code == InvalidPath
+        and link.code == InvalidPath and text == "keep" and File.exists("keep")
+        and not File.exists("new") and not File.exists("keep/a") and not File.exists("link/b").
+
+failure(): Bool ->
+    let data = Bytes.from_list([0, 255]);
+    when {
+        Err(_) <- File.write_bytes_many([BytesWritePlan("new/one", data), BytesWritePlan("new/one/child", data)]);
+        false <- File.exists("new");
+        Err(_) <- File.write_text_many([TextWritePlan("new/one", "a"), TextWritePlan("new/one/child", "b")]);
+        false <- File.exists("new");
+        Err(_) <- File.copy_many([CopyPlan("original", "new/one"), CopyPlan("original", "new/one/child")]);
+        false <- File.exists("new");
+        Err(absent) <- File.copy_many([CopyPlan("original", "new/one"), CopyPlan("missing", "new/two")]);
+        Err(directory) <- File.copy("keep", "invalid");
+        Err(parent) <- File.copy("original", "new/three")
+    } else {
+        _ -> false
+    };
+    absent.code == NotFound and absent.path == "missing" and directory.code == InvalidPath
+        and directory.path == "keep" and parent.code == NotFound and parent.path == "new/three"
+        and not File.exists("new") and not File.exists("invalid").
+
+empty(): Bool ->
+    when {
+        Ok(_) <- File.write_bytes_many([]);
+        Ok(_) <- File.write_text_many([]);
+        Ok(_) <- File.copy_many([]);
+        Ok(_) <- File.write_text_many([TextWritePlan("keep/α", ""), TextWritePlan("keep/β", "λ")]);
+        Ok(0) <- File.size("keep/α");
+        Ok(text) <- File.read_text("keep/β")
+    } else {
+        _ -> false
+    };
+    text == "λ".
+
+pub main(): Bool ->
+    conflict() and failure() and empty().

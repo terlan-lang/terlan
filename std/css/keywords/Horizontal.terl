@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Horizontal.
 
-pub type Horizontal.
+pub const Horizontal = "horizontal".

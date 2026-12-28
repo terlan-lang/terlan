@@ -1,0 +1,520 @@
+import frontend.backend.Artifact.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble, link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Float.{FloatArithmeticError, FloatDomainError, FloatOverflow, FloatPole}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Assembler.
+import vm.executable.EntryPoint.
+import vm.executable.Op.{Op}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.image.ImageCodes.{version}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.image.Writer.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RecordValue, StringValue, describe}.
+import vm.runtime.Trap.{Trap}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.image.ImageTest.
+
+compile(text: String, mode: Mode, platform: Bool): Option[Program] ->
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- if { platform -> link_source(source, "../../std", defaults()); _ -> assemble([source]) };
+        Ok(program) <- lower_package(package, mode)
+    } else {
+        _ -> None
+    };
+    Some(program).
+
+@test
+pub tuple_generators_keep_their_input_and_result_types(): Bool ->
+    let header = "import std.collections.List. module app.Main. ";
+    let values = "values(rows: List[{String, String}]): List[String] -> [v | {key, v} <- rows]. ";
+    let matching = "matching(rows: List[{String, String}], name: String): List[String] -> [v | {key, v} <- rows, key == name]. ";
+    let body = "pub main(): Bool -> let rows = [{\"a\", \"first\"}, {\"b\", \"middle\"}, {\"a\", \"last\"}]; ";
+    let all = "values(rows) == [\"first\", \"middle\", \"last\"] and values([]) == []";
+    let kept = " and matching(rows, \"a\") == [\"first\", \"last\"] and matching([], \"a\") == [].";
+    when {
+        Some(program) <- compile(header + values + matching + body + all + kept, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 500, 60, 4096);
+        Ok(done) <- copy.execute(entry.address, 500, 60, 4096)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and before == done and copy == program.
+
+@test
+pub executable_round_trip_preserves_types_steps_and_bytes(): Bool ->
+    let head = "module app.Main. type Color: Int = RED = 1 | BLUE = 2. struct Row {label: String, n: Float}. ";
+    let body = "visit(c: Color): Bool -> case c { Color.RED -> false; Color.BLUE -> let r = Row {n: 2.75, label: \"λ\"}; r.n == 2.75 and r.label == \"λ\" }. ";
+    when {
+        Some(program) <- compile(head + body + "pub main(): Bool -> visit(Color.BLUE).", Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 500, 48, 2048);
+        Ok(restored) <- copy.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    before == restored and copy == program and restored.value == BoolValue(true) and describe(restored.value) == "true"
+        and ImageEncoder.encode(copy, false) == Some(data).
+
+@test
+pub packed_records_keep_local_slots_in_declaration_order(): Bool ->
+    let head = "module app.Main. struct Row {ok: Bool, n: Int, again: Int}. ";
+    let body = "pub main(): Row -> let n = 7; let yes = true; Row {again: n, n: n, ok: yes}.";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Some(body_code) <- copy.functions.get(entry.address);
+        Some(result) <- body_code.code.get(body_code.result);
+        [_, _, last] <- result.inputs;
+        Some(pack) <- body_code.code.get(last);
+        Op.LOCAL_RECORD <- pack.op;
+        [ok, n, again] <- pack.inputs;
+        Ok(before) <- program.execute(entry.address, 6, 8, 128);
+        Ok(done) <- copy.execute(entry.address, 6, 8, 128);
+        Err(short) <- copy.execute(entry.address, 5, 8, 128)
+    } else {
+        _ -> false
+    };
+    n == again and ok != n and pack.layout.is_empty() and done.steps == 6
+        and before == done and program == copy and short.issue.code == TrapCode.FUEL.
+
+@test
+pub lexical_arguments_and_immediates_survive_image_admission(): Bool ->
+    let head = "module app.Main. second(x: Int, y: Int, z: Int): Int -> y. ";
+    let body = "pub main(): Int -> let n = 7; second(n, n + 4, n).";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Some(main) <- copy.functions.get(entry.address);
+        Some(block) <- main.code.get(main.result);
+        [_, last] <- block.inputs;
+        Some(call) <- main.code.get(last);
+        Op.LOCAL_CALL <- call.op;
+        [slot, middle, again] <- call.inputs;
+        Some(add) <- main.code.get(middle);
+        Op.LOCAL_LITERAL <- add.op;
+        Ok(before) <- program.execute(entry.address, 6, 8, 0);
+        Ok(done) <- copy.execute(entry.address, 6, 8, 0);
+        Err(short) <- copy.execute(entry.address, 5, 8, 0)
+    } else {
+        _ -> false
+    };
+    call.local_mask() == 5 and slot == again and add.inputs == [slot] and add.constant == Some(IntValue(4))
+        and before == done and done.steps == 6 and done.value == IntValue(11) and copy == program
+        and short.issue.code == TrapCode.FUEL and not (call {layout: [8]}).valid_form()
+        and not (call {layout: [0]}).valid_form() and not (add {constant: None}).valid_form().
+
+@test
+pub comparison_operands_keep_both_types_and_their_own_budget(): Bool ->
+    let text = "module app.Main. pub main(): Bool -> let left = 2; let right = 2.5; left < right.";
+    when {
+        Some(program) <- compile(text, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        [entry] <- copy.entries;
+        Some(main) <- copy.functions.get(entry.address);
+        Some(block) <- main.code.get(main.result);
+        [first, second, last] <- block.inputs;
+        Some(compare) <- main.code.get(last);
+        Some(types) <- compare.binary;
+        Ok(before) <- program.execute(entry.address, 6, 8, 0);
+        Ok(done) <- copy.execute(entry.address, 6, 8, 0);
+        Err(short) <- copy.execute(entry.address, 5, 8, 0)
+    } else {
+        _ -> false
+    };
+    compare.inputs == [first, second] and types.mask == 3 and types.left == Provider.INTEGER
+        and types.right == Provider.FLOAT and compare.provider == Provider.BOOL
+        and copy == program and done == before and done.value == BoolValue(true) and done.steps == 6
+        and short.issue.code == TrapCode.FUEL and short.issue.start == compare.start
+        and not (compare {binary: Some(types {mask: 4})}).valid_form()
+        and not (compare {binary: Some(types {mask: 0})}).valid_form()
+        and not (compare {layout: [1]}).valid_form().
+
+@test
+pub mixed_operand_masks_survive_admission_without_changing_slot_charges(): Bool ->
+    let head = "import std.core.Option.{Some}. module app.Main. pub main(): Bool -> ";
+    let body = "let text = \"sample\"; let n = 3; let data = {n, text.utf8_slice(0, n), Some(text), n}; ";
+    let check = "data == {3, \"sam\", Some(\"sample\"), 3}.";
+    when {
+        Some(program) <- compile(head + body + check, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        [entry] <- copy.entries;
+        Some(main) <- copy.functions.get(entry.address);
+        Some(block) <- main.code.get(main.result);
+        [_, _, save, _] <- block.inputs;
+        Some(store) <- main.code.get(save);
+        [payload] <- store.inputs;
+        Some(tuple) <- main.code.get(payload);
+        Op.TUPLE <- tuple.op;
+        [first, cut, present, last] <- tuple.inputs;
+        Some(slice) <- main.code.get(cut);
+        Op.INTRINSIC <- slice.op;
+        Some(wrapped) <- main.code.get(present);
+        Op.CONSTRUCT <- wrapped.op;
+        Ok(done) <- program.execute(entry.address, 100, 32, 4096);
+        Ok(exact) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes);
+        Err(short) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes - 1)
+    } else {
+        _ -> false
+    };
+    first == last and tuple.local_mask() == 9 and slice.local_mask() == 5 and wrapped.local_mask() == 1
+        and not (tuple {layout: [16]}).valid_form() and not (slice {layout: [0]}).valid_form()
+        and not (wrapped {layout: [1, 1]}).valid_form() and not (slice {layout: [-1]}).valid_form()
+        and copy == program and done == exact and done.value == BoolValue(true) and short.issue.code == TrapCode.LIMIT.
+
+@test
+pub computed_fields_keep_source_order_after_a_local_read(): Bool ->
+    let head = "module app.Main. struct Box {n: Int}. struct Row {value: Int, ready: Bool, first: Bool}. ";
+    let body = "pub main(): Bool -> let box = Box {n: 0}; let first = false; ";
+    let next = "let p = Row {first: first, ready: (box.n = 9; true), value: box.n}; ";
+    when {
+        Some(program) <- compile(head + body + next + "p.value == 9 and p.ready and not p.first.", Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 100, 32, 4096)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and program == copy.
+
+@test
+pub lexical_field_reads_keep_their_budget_and_span_in_images(): Bool ->
+    let head = "module app.Main. struct Row[T] {value: T}. ";
+    let body = "unbox[T](row: Row[T]): T -> row.value. pub main(): Bool -> unbox(Row {value: true}).";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 4, 8, 128);
+        Ok(done) <- copy.execute(entry.address, 4, 8, 128);
+        Err(original) <- program.execute(entry.address, 3, 8, 128);
+        Err(saved) <- copy.execute(entry.address, 3, 8, 128)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and before == done and done.steps == 4 and copy == program
+        and saved == original and saved.issue.code == TrapCode.FUEL
+        and saved.issue.stop == (head + "unbox[T](row: Row[T]): T -> row.value").byte_size().
+
+@test
+pub tests_and_traps_survive_without_the_original_package(): Bool ->
+    let source = "module app.Main. @test pub failed(): Bool -> false. @test pub trap(): Bool -> 3 div 0 == 1.";
+    when {
+        Some(program) <- compile(source, Mode.TEST, false);
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({copy, true}) <- ImageDecoder.decode(data);
+        [first, second] <- copy.entries;
+        Ok(done) <- copy.execute(first.address, 50, 20, 128);
+        Err(trap) <- copy.execute(second.address, 50, 20, 128);
+        Err(original) <- program.execute(second.address, 50, 20, 128)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(false) and trap == original and trap.issue.code == TrapCode.ARITHMETIC.
+
+@test
+pub host_result_bindings_are_linked_by_value(): Bool ->
+    let head = "import std.io.File. import std.core.Result.{Err, Ok}. module app.Main. ";
+    let body = "pub main(): Bool -> case File.read_text_bounded(\"missing/file\", 0) { Err(_) -> true; Ok(_) -> false }.";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    program == copy and done.value == BoolValue(true).
+
+@test
+pub file_records_keep_their_owners_and_budgets_across_images(): Bool ->
+    let imports = "import std.io.File. import std.core.Result.{Ok}. module app.Main. ";
+    let head = "pub main(): Bool -> let path = \"terlan.toml\"; when { Ok(a) <- File.timestamps(path); ";
+    let reads = "Ok([one, two]) <- File.read_text_many([path, path]); Ok(b) <- File.timestamps(path) } else { _ -> false }; ";
+    let check = "a.modified_unix_ns == b.modified_unix_ns and one.path == path and one.contents != \"\" and one == two.";
+    when {
+        Some(program) <- compile(imports + head + reads + check, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(before) <- program.execute(entry.address, 500, 48, 65536);
+        Ok(decoded) <- copy.execute(entry.address, 500, 48, 65536);
+        Err(short) <- copy.execute(entry.address, 500, 48, 1)
+    } else {
+        _ -> false
+    };
+    before == decoded and decoded.value == BoolValue(true) and program == copy
+        and decoded.allocated_bytes > 0 and short.issue.code == TrapCode.LIMIT.
+
+numeric_trap(expression: String, expected: FloatArithmeticError): Bool ->
+    let text = "import std.core.Float. module app.Main. pub main(): Float -> " + expression + ".";
+    when {
+        Some(program) <- compile(text, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Err(direct) <- program.execute(entry.address, 500, 48, 2048);
+        Err(saved) <- copy.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    direct == saved and direct.issue.code == TrapCode.ARITHMETIC
+        and direct.issue.numeric == Some(expected) and direct.issue.start < direct.issue.stop.
+
+@test
+pub exponential_overflow_preserves_a_numeric_cause_through_the_image(): Bool ->
+    numeric_trap("1000.0.expm1()", FloatOverflow) and numeric_trap("1024.0.exp2()", FloatOverflow).
+
+@test
+pub math_domain_and_pole_traps_survive_serialization(): Bool ->
+    numeric_trap("(-1.0).sqrt()", FloatDomainError)
+        and numeric_trap("(-1.0).log1p()", FloatPole)
+        and numeric_trap("1.0.atanh()", FloatPole)
+        and numeric_trap("1.1.atanh()", FloatDomainError)
+        and numeric_trap("(-1e308).acosh()", FloatDomainError)
+        and numeric_trap("(-2.0).pow(0.5)", FloatDomainError).
+
+@test
+pub math_overflow_traps_survive_serialization(): Bool ->
+    numeric_trap("2.0.pow(1024.0)", FloatOverflow)
+        and numeric_trap("(-711.0).sinh()", FloatOverflow)
+        and numeric_trap("1.7976931348623157e308.hypot(1.7976931348623157e308)", FloatOverflow).
+
+prefixes(data: Bytes, n: Int): Bool ->
+    n == data.length() or (ImageDecoder.decode(data.slice(0, n)) == None and prefixes(data, n + 1)).
+
+@test
+pub reject_every_truncation_unknown_versions_and_trailing_bytes(): Bool ->
+    let source = "module app.Main. pub main(): Bool -> true.";
+    when {
+        Some(program) <- compile(source, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false)
+    } else {
+        _ -> false
+    };
+    prefixes(data, 0) and ImageDecoder.decode(data.concat(Bytes.from_list([0]))) == None
+        and ImageDecoder.decode(Writer().text("TERL").number(2).finish()) == None
+        and ImageDecoder.decode(Writer().text("TERL").number(version()).number(2).number(0).finish()) == None.
+
+@test
+pub captured_callbacks_share_the_parent_instruction_map(): Bool ->
+    let head = "module app.Main. apply(f: (Int) -> Int): Int -> f(3). ";
+    let body = "pub main(): Bool -> let n = 5; apply((x) -> n + x) == 8 and apply((x) -> n - x) == 2.";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Ok(done) <- copy.execute(entry.address, 100, 32, 2048)
+    } else {
+        _ -> false
+    };
+    copy.functions.size() == 4 and copy.instructions == program.instructions and copy == program
+        and done.value == BoolValue(true) and ImageEncoder.encode(copy, false) == Some(data).
+
+@test
+pub standard_result_entries_preserve_success_and_failure_in_images(): Bool ->
+    let head = "import std.core.Result.{Result, Ok, Err}. module app.Main. pub main(): Result[Bool, String] -> ";
+    when {
+        Some(good) <- compile(head + "Ok(false).", Mode.RUN, true);
+        Some(bad) <- compile(head + "Err(\"broken\").", Mode.RUN, true);
+        Some(a) <- ImageEncoder.encode(good, false);
+        Some(b) <- ImageEncoder.encode(bad, false);
+        Some({first, false}) <- ImageDecoder.decode(a);
+        Some({second, false}) <- ImageDecoder.decode(b);
+        [yes] <- first.entries;
+        [no] <- second.entries;
+        Ok(done) <- first.execute(yes.address, 500, 48, 2048);
+        Ok(failed) <- second.execute(no.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    good == first and bad == second and yes.result != None and no.result != None
+        and yes.outcome(done.value) == Ok(BoolValue(false))
+        and no.outcome(failed.value) == Err(StringValue("broken"))
+        and no.outcome(BoolValue(false)) == Err(StringValue("Invalid entry result")).
+
+@test
+pub ordinary_application_variants_are_not_exit_codes(): Bool ->
+    let types = "module app.Main. type Ok(value: Bool). type Err(reason: String). ";
+    when {
+        Some(program) <- compile(types + "type Result = Ok | Err. pub main(): Result -> Err(\"ordinary\").", Mode.RUN, false);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 48, 2048)
+    } else {
+        _ -> false
+    };
+    entry.result == None and entry.outcome(done.value) == Ok(done.value).
+
+@test
+pub input_only_instructions_have_one_canonical_encoding(): Bool ->
+    let source = "module app.Main. pub main(): Bool -> not false.";
+    when {
+        Some(program) <- compile(source, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data)
+    } else {
+        _ -> false
+    };
+    // The final unary operation consumes only the preceding operand.
+    let prefix = data.slice(0, data.length() - 1);
+    let canonical = prefix.concat(Bytes.from_list([0]));
+    let redundant = prefix.concat(Bytes.from_list([1, 0, 0, 0, 0, 0, 0]));
+    let unknown = prefix.concat(Bytes.from_list([3]));
+    copy == program and data == canonical and ImageDecoder.decode(prefix) == None
+        and ImageDecoder.decode(redundant) == None and ImageDecoder.decode(unknown) == None.
+
+/**
+ * The image carries the original ordered rules. Rebuild the index on
+ * load and compare the selected value, steps, limits and failure span.
+ */
+checked_dispatch(text: String): Bool ->
+    when {
+        Some(program) <- compile("module app.Main. " + text, Mode.RUN, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- program.entries;
+        Ok(before) <- program.execute(entry.address, 2000, 64, 4096);
+        Ok(done) <- copy.execute(entry.address, 2000, 64, 4096);
+        Err(short) <- copy.execute(entry.address, done.steps - 1, 64, 4096);
+        Err(original) <- program.execute(entry.address, done.steps - 1, 64, 4096)
+    } else {
+        _ -> false
+    };
+    before == done and done.value == BoolValue(true) and short == original
+        and short.issue.code == TrapCode.FUEL
+        and copy == program and ImageEncoder.encode(copy, false) == Some(data).
+
+@test
+pub literal_prefix_stops_before_guards_and_captures(): Bool ->
+    let pick = "pick(n: Int): Int -> case n { 1 -> 10; 2 -> 20; 3 -> 30; 4 -> 40; x where x > 8 -> x + 1; 6 -> 60; y -> y }. ";
+    checked_dispatch(pick + "pub main(): Bool -> pick(4) == 40 and pick(6) == 60 and pick(9) == 10 and pick(7) == 7.").
+
+@test
+pub string_matches_keep_guard_priority_and_utf8_keys(): Bool ->
+    let head = "pick(s: String, yes: Bool): Bool -> case s { \"a\" -> false; \"b\" -> false; \"λ\" -> true; \"c\" -> false; ";
+    let tail = "\"d\" where yes -> true; \"d\" -> false; other -> other == \"δ\" }. ";
+    checked_dispatch(head + tail + "pub main(): Bool -> pick(\"λ\", false) and pick(\"d\", true) and not pick(\"d\", false) and pick(\"δ\", false).").
+
+@test
+pub enum_indexes_keep_tags_and_exhaustive_last_arms(): Bool ->
+    let head = "type Direction: Int = EAST = 0 | WEST = 1 | NORTH = 2 | SOUTH = 3. ";
+    let body = "visit(d: Direction): Bool -> case d { Direction.EAST -> false; Direction.WEST -> false; Direction.NORTH -> false; Direction.SOUTH -> true }. ";
+    checked_dispatch(head + body + "pub main(): Bool -> visit(Direction.SOUTH) and not visit(Direction.WEST).").
+
+@test
+pub checked_scalar_programs_emit_deterministic_native_executables(): Bool ->
+    let header = "module app.Main. diff(x: Int, y: Int): Int -> x - y. ";
+    let loop = "sum(n: Int, a: Int): Int -> if { n == 0 -> a; _ -> sum(n - 1, a + n) }. ";
+    let body = "pub main(): Int -> let x = diff(12, 4); sum(x, -9 div 3).";
+    let guard = "pub main(): Bool -> not false and (true or 1 div 0 == 0).";
+    let target = OutputTarget.LINUX_X86_64;
+    when {
+        Some(program) <- compile(header + loop + body, Mode.RUN, false);
+        Some(data) <- Artifact.encode(program, Mode.RUN, target);
+        Some(boolean) <- compile(header + guard, Mode.RUN, false);
+        Some(other) <- Artifact.encode(boolean, Mode.RUN, target);
+        Some(vm) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM)
+    } else {
+        _ -> false
+    };
+    let elf = Bytes.from_list([127, 69, 76, 70, 2, 1, 1]);
+    data.slice(0, 7) == elf and other.slice(0, 7) == elf
+        and data != other and data != vm and ImageDecoder.decode(vm) == Some({program, false})
+        and Artifact.encode(program, Mode.RUN, target) == Some(data)
+        and Artifact.encode(program, Mode.TEST, target) == None.
+
+@test
+pub native_builds_reject_unsupported_values_and_missing_targets(): Bool ->
+    when {
+        Some(program) <- compile("module app.Main. pub main(): Float -> 1.5.", Mode.RUN, false)
+    } else {
+        _ -> false
+    };
+    Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64) == None
+        and Assembler().branch([0xe9], {0, 1}).finish() == None.
+
+@test
+pub variant_methods_resolve_only_one_compatible_owner(): Bool ->
+    let defs = "module app.Main. type Red. type Blue. type First = Red | Blue. ";
+    let first = "(item: First) matches(): Bool -> item == Red. ";
+    let second = "type Other = Red | Blue. (item: Other) matches(): Bool -> false. ";
+    let exact = "(item: Red) matches(): Bool -> true. ";
+    let body = "pub main(): Bool -> Red.matches().";
+    compile(defs + first + body, Mode.RUN, false) != None
+        and compile(defs + first + second + body, Mode.RUN, false) == None
+        and compile(defs + first + second + exact + body, Mode.RUN, false) != None.
+
+/**
+ * Test the owner's exit after image admission as well as direct execution.
+ * Running the following callback would replace either exit with arithmetic.
+ */
+effect_exit(body: String): Option[Trap] ->
+    let head = "import std.core.Effect. module app.Main. never(n: Int): Int -> 1 div (n - n). ";
+    when {
+        Some(program) <- compile(head + body, Mode.RUN, true);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Err(direct) <- program.execute(entry.address, 2000, 100, 16384);
+        Err(saved) <- copy.execute(entry.address, 2000, 100, 16384);
+        true <- direct == saved and direct.issue.start < direct.issue.stop
+    } else {
+        _ -> None
+    };
+    Some(direct).
+
+@test
+pub failed_effect_retains_a_structured_reason_and_stops_the_chain(): Bool ->
+    let model = "struct Cause {status: Int, message: String}. ";
+    let deny = "deny(n: Int): Effect[Int] -> Effect.fail[Cause, Int](Cause(n, \"denied\")). ";
+    let run = "pub main(): Int -> Effect.succeed(27).flat_map(deny).map(never).run().";
+    when {
+        Some(trap) <- effect_exit(model + deny + run);
+        Some(RecordValue(_, fields)) <- trap.issue.reason;
+        [IntValue(code), StringValue(message)] <- fields.fields
+    } else {
+        _ -> false
+    };
+    trap.issue.code == TrapCode.FAILED and code == 27 and message == "denied".
+
+@test
+pub cancellation_skips_the_remaining_callbacks(): Bool ->
+    case effect_exit("pub main(): Int -> Effect.cancelled[Int]().map(never).run().") {
+        Some(trap) -> trap.issue.code == TrapCode.CANCELLED and trap.issue.reason == None;
+        None -> false
+    }.
+
+@test
+pub an_exit_reason_cannot_smuggle_a_nested_callback(): Bool ->
+    let run = "pub main(): Int -> Effect.fail[{Int, (Int) -> Int}, Int]({9, never}).run().";
+    case effect_exit(run) {
+        Some(trap) -> trap.issue.code == TrapCode.FAILURE_VALUE and trap.issue.reason == None;
+        None -> false
+    }.

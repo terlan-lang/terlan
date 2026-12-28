@@ -1,0 +1,20 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{Some}.
+
+module snapshots.Unordered.
+
+pub main(): Bool ->
+    let left = Set[Int](1, 2, 3);
+    let right = Set[Int](3, 1, 2);
+    let first = Map[Int, Int]({1, 7}, {2, 8});
+    let last = Map[Int, Int]({2, 8}, {1, 7});
+    let sets = Map[Set[Int], Bool]({left, true});
+    let maps = Set[Map[Int, Int]](first);
+    left == right and first == last and left != Set[Int](1, 3, 4)
+        and first != Map[Int, Int]({2, 7}, {1, 8})
+        and [left] == [right] and {first, left} == {last, right}
+        and sets.get(right) == Some(true) and maps.contains(last)
+        and [1, 2] != [2, 1].
+
+@test
+pub nested_membership_ignores_insertion_order(): Bool -> main().

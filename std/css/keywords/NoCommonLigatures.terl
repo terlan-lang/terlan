@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoCommonLigatures.
 
-pub type NoCommonLigatures = Atom["no-common-ligatures"].
+pub const NoCommonLigatures = "no-common-ligatures".

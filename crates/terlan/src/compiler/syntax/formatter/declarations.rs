@@ -799,14 +799,6 @@ pub(super) fn format_trait_impl_decl(trait_impl: &TraitImplDecl) -> String {
         out.push_str("pub ");
     }
     out.push_str("impl ");
-    if trait_impl.is_negative {
-        out.push_str("not ");
-        out.push_str(&format_type_expr(&trait_impl.trait_ref));
-        out.push('[');
-        out.push_str(&format_type_expr(&trait_impl.for_type));
-        out.push_str("].");
-        return out;
-    }
     out.push_str(&crate::terlan_syntax::render_trait_impl_ref(
         &format_type_expr(&trait_impl.trait_ref),
         &trait_impl.generic_params,

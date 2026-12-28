@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Center, End, None, Start}.
 
 /**
@@ -35,7 +35,7 @@ module std.css.properties.ScrollSnapAlign.
 
 pub type Component = None | Start | End | Center.
 
-pub opaque type Checked = {Atom["css_parts"], List[Atom["none"] | Atom["start"] | Atom["end"] | Atom["center"]]}.
+pub opaque type Checked = {CssParts, List[None | Start | End | Center]}.
 
 pub struct Property {
     scroll_snap_align: None | Start | End | Center | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -45,10 +45,10 @@ pub struct Property {
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).

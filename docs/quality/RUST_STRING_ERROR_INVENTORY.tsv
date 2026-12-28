@@ -29,7 +29,6 @@ crates/terlan/src/benchmark/measurement.rs	2	internal-helper	benchmark-errors	0.
 crates/terlan/src/benchmark/persistent_actor.rs	16	internal-helper	benchmark-errors	0.0.9
 crates/terlan/src/benchmark/runtime_workloads.rs	13	internal-helper	benchmark-errors	0.0.9
 crates/terlan/src/benchmark/vm_artifact.rs	10	internal-helper	benchmark-errors	0.0.9
-crates/terlan/src/bin/terlan-self-host-core-image.rs	2	internal-helper	support-errors	0.0.9
 crates/terlan/src/command_tools.rs	1	internal-helper	support-errors	0.0.9
 crates/terlan/src/commands/artifacts.rs	8	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/bind/c_abi_binding_generator/generator.rs	1	internal-helper	command-errors	0.0.9
@@ -358,7 +357,6 @@ crates/terlan/src/compiler/typeck/patterns.rs	2	internal-helper	compiler-errors	
 crates/terlan/src/compiler/typeck/patterns/binary_layout.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/patterns/string_capture.rs	2	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/trait_conformance/method_contract.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/typeck/trait_conformance/negative_impls.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system/const_arguments.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/typeck/type_system/map_fields.rs	1	internal-helper	compiler-errors	0.0.9
@@ -381,7 +379,6 @@ crates/terlan/src/runtime/executable/write.rs	2	internal-helper	runtime-errors	0
 crates/terlan/src/runtime/native_boundary/adapter_abi.rs	4	internal-helper	native-boundary-errors	0.0.9
 crates/terlan/src/runtime/native_boundary/capability_sandbox.rs	2	internal-helper	native-boundary-errors	0.0.9
 crates/terlan/src/runtime/native_boundary/capability_wire.rs	5	internal-helper	native-boundary-errors	0.0.9
-crates/terlan/src/runtime/native_boundary/proof_correlation.rs	2	internal-helper	native-boundary-errors	0.0.9
 crates/terlan/src/runtime/native_boundary/worker_report.rs	1	internal-helper	native-boundary-errors	0.0.9
 crates/terlan/src/runtime/native_image/admission.rs	8	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/native_image/control.rs	6	internal-helper	runtime-errors	0.0.9

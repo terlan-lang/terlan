@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineTable.
 
-pub type InlineTable = Atom["inline-table"].
+pub const InlineTable = "inline-table".

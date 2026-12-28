@@ -3,4 +3,4 @@
  */
 module std.css.keywords.HistoricalForms.
 
-pub type HistoricalForms = Atom["historical-forms"].
+pub const HistoricalForms = "historical-forms".

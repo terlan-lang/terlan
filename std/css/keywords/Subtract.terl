@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Subtract.
 
-pub type Subtract.
+pub const Subtract = "subtract".

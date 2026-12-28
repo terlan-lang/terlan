@@ -1,0 +1,318 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.AtomName.
+import vm.executable.Binding.
+import vm.executable.EntryPoint.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.executable.ResultTags.
+import vm.executable.Variants.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.numeric.Binary64.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Run with only the VM package and standard library.
+ * The entry calls a second function. Neither body has a source document.
+ */
+module vm.ExecutionTest.
+
+image(operator: Operator): Program ->
+    let value = Instruction(Op.CONSTANT, None, Provider.BOOL, None, [], [], [], [], Operator.NONE,
+        Some(BoolValue(false)), None, 6, 11);
+    let negate = Instruction(Op.UNARY, None, Provider.BOOL, None, [], [], [1], [], operator, None, None, 2, 11);
+    let callee = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, value}, {2, negate}), 2);
+    let call = Instruction(Op.CALL, None, Provider.BOOL, None, [], [], [], [], Operator.NONE, None, Some({1, 7}), 0, 4);
+    let caller = Function(None, Set(3), None, [], Map[Int, Instruction]({3, call}), 3);
+    let bodies = Map[{Int, Int}, Function]({{0, 1}, caller}, {{1, 7}, callee});
+    Program(bodies, [EntryPoint({0, 1}, "main", None)], 3).
+
+@test
+pub execute_without_compiler_modules(): Bool ->
+    let program = image(Operator.NOT);
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 3, 8, 0)
+    } else {
+        _ -> false
+    };
+    done.kind == Provider.BOOL and done.value == BoolValue(true) and done.steps == program.instructions.
+
+@test
+pub traps_retain_the_callee_and_span_without_source(): Bool ->
+    case image(Operator.NOT).execute({0, 1}, 2, 8, 0) {
+        Err(trap) -> trap.issue.code == TrapCode.FUEL and trap.address == {1, 7}
+            and trap.issue.start == 6 and trap.issue.stop == 11;
+        Ok(_) -> false
+    }.
+
+@test
+pub saved_programs_retain_operators_and_callee_addresses(): Bool ->
+    let original = image(Operator.NOT);
+    when {
+        Some(bytes) <- ImageEncoder.encode(original, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(done) <- copy.execute({0, 1}, 3, 8, 0)
+    } else {
+        _ -> false
+    };
+    copy == original and done.value == BoolValue(true) and done.steps == 3.
+
+@test
+pub sliced_loads_resume_the_exact_caller_without_recharging(): Bool ->
+    let value = Instruction(Op.CONSTANT, None, Provider.BOOL, None, [], [], [], [], Operator.NONE,
+        Some(BoolValue(true)), None, 7, 11);
+    let call = Instruction(Op.CALL, None, Provider.BOOL, None, [], [], [1], [], Operator.NONE, None, Some({1, 7}), 2, 12);
+    let local = Instruction(Op.LOCAL, None, Provider.BOOL, None, [], [], [9], [], Operator.NONE, None, None, 31, 32);
+    let caller = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, value}, {2, call}), 2);
+    let callee = Function(None, Set[Int](), None, [9], Map[Int, Instruction]({3, local}), 3);
+    let bodies = Map[{Int, Int}, Function]({{0, 1}, caller}, {{1, 7}, callee});
+    let source = Program(bodies, [EntryPoint({0, 1}, "main", None)], 3);
+    when {
+        Some(bytes) <- ImageEncoder.encode(source, false);
+        Some({saved, false}) <- ImageDecoder.decode(bytes);
+        Ok(done) <- source.execute({0, 1}, 3, 8, 0);
+        split <- saved.run_sliced({0, 1}, Launch([]), 3, 8, 0, 1, Some(3));
+        stopped <- saved.run_sliced({0, 1}, Launch([]), 3, 8, 0, 1, Some(2));
+        Err(issue) <- stopped.result;
+        [site] <- issue.callers;
+        Some(remaining) <- issue.remaining
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and done.steps == 3 and split.slices == 3 and split.result == Ok(done)
+        and stopped.slices == 2 and issue.issue.code == TrapCode.CANCELLED and issue.address == {1, 7}
+        and issue.issue.start == 31 and issue.issue.stop == 32 and remaining.fuel == 1
+        and site.address == {0, 1} and site.start == 2 and site.stop == 12.
+
+/**
+ * Distinct module addresses with identical low bits must not replace
+ * each other. Alternate the constant to make misrouting observable.
+ */
+collisions(id: Int, bodies: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
+    if {
+        id == 40 -> bodies;
+        _ ->
+            let value = Instruction(Op.CONSTANT, None, Provider.BOOL, None, [], [], [], [], Operator.NONE,
+                Some(BoolValue((id & 1) == 1)), None, id, id + 1);
+            let body = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, value}), 1);
+            let _slot = bodies.put({id * 64, 1}, body);
+            collisions(id + 1, bodies)
+    }.
+
+@test
+pub function_pages_preserve_exact_addresses_and_wire_order(): Bool ->
+    let bodies = collisions(0, Map[{Int, Int}, Function]());
+    let program = Program(bodies, [EntryPoint({0, 1}, "main", None)], 40);
+    when {
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(first) <- copy.execute({0, 1}, 1, 8, 0);
+        Ok(last) <- copy.execute({39 * 64, 1}, 1, 8, 0);
+        None <- copy.functions.get({40 * 64, 1});
+        None <- copy.functions.get({0, 2})
+    } else {
+        _ -> false
+    };
+    copy.functions.size() == 40 and first.value == BoolValue(false) and last.value == BoolValue(true)
+        and copy == program and ImageEncoder.encode(copy, false) == Some(bytes).
+
+/**
+ * Include negative zero as an actual constant. A source-level minus may
+ * instead lower to a separate negation, masking a lost sign in the image.
+ */
+float_image(n: Float): Bool ->
+    let value = Instruction(Op.CONSTANT, None, Provider.FLOAT, None, [], [], [], [], Operator.NONE,
+        Some(FloatValue(n)), None, 2, 8);
+    let body = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, value}), 1);
+    let program = Program(Map[{Int, Int}, Function]({{0, 1}, body}), [EntryPoint({0, 1}, "main", None)], 1);
+    when {
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(done) <- copy.execute({0, 1}, 1, 8, 0);
+        FloatValue(actual) <- done.value;
+        Some(word) <- Binary64.bits(n)
+    } else {
+        _ -> false
+    };
+    Binary64.bits(actual) == Some(word) and ImageEncoder.encode(copy, false) == Some(bytes).
+
+@test
+pub saved_float_constants_preserve_the_entire_word(): Bool ->
+    float_image(0.0) and float_image(-0.0) and float_image(5e-324)
+        and float_image(-2.2250738585072014e-308) and float_image(1.0000000000000002)
+        and float_image(1.7976931348623157e308).
+
+@test
+pub invalid_operators_cannot_be_published(): Bool ->
+    ImageEncoder.encode(image(Operator.ADD), false) == None
+        and ImageEncoder.encode(image(Operator.NONE), false) == None
+        and not Operator.NOT.accepts(Op.BINARY)
+        and not Operator.SUB.accepts(Op.CALL)
+        and Operator.SUB.accepts(Op.UNARY) and Operator.SUB.accepts(Op.BINARY).
+
+yield_image(provider: Provider, unit: Option[AtomName], inputs: List[Int]): Program ->
+    let yield_op = Binding(Primitive.YIELD_NOW, None, None, None, None);
+    let point = Instruction(Op.INTRINSIC, Some(yield_op), provider, unit, [], [], inputs, [], Operator.NONE, None, None, 2, 12);
+    let main = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, point}), 1);
+    Program(Map[{Int, Int}, Function]({{0, 1}, main}), [EntryPoint({0, 1}, "main", None)], 1).
+
+@test
+pub final_yield_keeps_a_cancellable_boundary_in_a_saved_image(): Bool ->
+    let unit = AtomName("unit");
+    let original = yield_image(Provider.UNIT, Some(unit), []);
+    when {
+        Some(bytes) <- ImageEncoder.encode(original, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        done <- copy.run_sliced({0, 1}, Launch([]), 1, 8, 0, 16, None);
+        Ok(output) <- done.result;
+        stopped <- copy.run_sliced({0, 1}, Launch([]), 1, 8, 0, 16, Some(1));
+        Err(issue) <- stopped.result;
+        Some(remaining) <- issue.remaining
+    } else {
+        _ -> false
+    };
+    done.slices == 2 and output.value == AtomValue(unit) and output.steps == 1
+        and stopped.slices == 1 and issue.issue.code == TrapCode.CANCELLED
+        and issue.issue.start == 2 and issue.issue.stop == 12 and remaining.fuel == 0.
+
+@test
+pub malformed_yield_cannot_be_published(): Bool ->
+    let unit = Some(AtomName("unit"));
+    ImageEncoder.encode(yield_image(Provider.UNIT, None, []), false) == None
+        and ImageEncoder.encode(yield_image(Provider.BOOL, unit, []), false) == None
+        and ImageEncoder.encode(yield_image(Provider.UNIT, unit, [1]), false) == None.
+
+intrinsic_instruction(operation: Primitive, inputs: List[Int], tags: Option[ResultTags]): Instruction ->
+    let binding = Binding(operation, None, None, None, tags);
+    Instruction(Op.INTRINSIC, Some(binding), Provider.ORDINARY, None, [], [], inputs, [],
+        Operator.NONE, None, None, 2, 12).
+
+@test
+pub json_admission_checks_operand_counts_and_nominal_result_tags(): Bool ->
+    let tags = Some(ResultTags({1, 2}, {1, 3}));
+    let repeated = Some(ResultTags({1, 2}, {1, 2}));
+    intrinsic_instruction(Primitive.JSON_STRINGIFY, [1], tags).valid_form()
+        and intrinsic_instruction(Primitive.JSON_FLOAT, [1], tags).valid_form()
+        and not intrinsic_instruction(Primitive.JSON_STRINGIFY, [1], None).valid_form()
+        and not intrinsic_instruction(Primitive.JSON_FLOAT, [1], repeated).valid_form()
+        and not intrinsic_instruction(Primitive.JSON_ARRAY, [], tags).valid_form()
+        and not intrinsic_instruction(Primitive.JSON_PUSH, [1], None).valid_form()
+        and not intrinsic_instruction(Primitive.JSON_SET, [1, 2, 3, 4], None).valid_form().
+
+@test
+pub memory_admission_checks_operand_counts_and_result_types(): Bool ->
+    let size = intrinsic_instruction(Primitive.SHALLOW_SIZE, [1], None);
+    let retained = intrinsic_instruction(Primitive.RETAINED_SIZE, [1], None);
+    let same = intrinsic_instruction(Primitive.SAME_ALLOCATION, [1, 2], None);
+    let measured = size {provider: Provider.INTEGER};
+    let identity = same {provider: Provider.BOOL};
+    measured.valid_form() and identity.valid_form() and (retained {provider: Provider.INTEGER}).valid_form()
+        and not size.valid_form() and not same.valid_form()
+        and not (measured {inputs: [1, 2]}).valid_form() and not (identity {inputs: [1]}).valid_form()
+        and not intrinsic_instruction(Primitive.MEMORY_LAYOUT, [], None).valid_form().
+
+@test
+pub coverage_records_only_admitted_frames_across_slices_and_traps(): Bool ->
+    let source = image(Operator.NOT);
+    let launch = Launch([], coverage = true);
+    when {
+        Some(data) <- ImageEncoder.encode(source, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(plain) <- source.execute({0, 1}, 3, 8, 0);
+        Ok(direct) <- source.execute_with({0, 1}, launch, 3, 8, 0);
+        split <- copy.run_sliced({0, 1}, launch, 3, 8, 0, 1, None);
+        cancelled <- copy.run_sliced({0, 1}, launch, 3, 8, 0, 1, Some(1));
+        Err(stop) <- cancelled.result;
+        Err(empty) <- copy.execute_with({0, 1}, launch, 0, 8, 0);
+        Err(short) <- copy.execute_with({0, 1}, launch, 1, 8, 0);
+        Err(failed) <- copy.execute_with({0, 1}, launch, 2, 8, 0)
+    } else {
+        _ -> false
+    };
+    plain.profile.entered.is_empty() and empty.profile.entered.is_empty()
+        and direct.value == plain.value and direct.steps == plain.steps and direct.allocated_bytes == plain.allocated_bytes
+        and split.result == Ok(direct) and split.slices == 3 and direct.profile.entered.size() == 2
+        and stop.profile.entered == short.profile.entered and short.profile.entered.size() == 1
+        and short.profile.entered.contains({0, 1}) and failed.profile.entered == direct.profile.entered.
+
+@test
+pub fuel_read_is_charged_and_cannot_access_the_parent_budget(): Bool ->
+    let probe = intrinsic_instruction(Primitive.REMAINING_FUEL, [], None);
+    let read = probe {provider: Provider.INTEGER};
+    let body = Function(None, Set[Int](), None, [], Map[Int, Instruction]({1, read}), 1);
+    let program = Program(Map[{Int, Int}, Function]({{0, 1}, body}), [EntryPoint({0, 1}, "main", None)], 1);
+    when {
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(bytes);
+        Ok(last) <- program.execute({0, 1}, 1, 8, 0);
+        Ok(more) <- copy.execute({0, 1}, 13, 8, 0);
+        Err(empty) <- copy.execute({0, 1}, 0, 8, 0)
+    } else {
+        _ -> false
+    };
+    last.value == IntValue(0) and last.steps == 1 and more.value == IntValue(12) and more.steps == 1
+        and empty.issue.code == TrapCode.FUEL and not probe.valid_form()
+        and not (read {inputs: [1]}).valid_form() and not (read {layout: [0]}).valid_form().
+
+@test
+pub worker_admission_requires_a_typed_option_and_one_callback_slot(): Bool ->
+    let poll = intrinsic_instruction(Primitive.SUPPORTS_ISOLATION, [], None);
+    let flag = poll {provider: Provider.BOOL};
+    let tags = Variants({1, 3}, AtomName("none"));
+    let call = intrinsic_instruction(Primitive.ISOLATE, [1], None);
+    let linked = call {intrinsic: Some(Binding(Primitive.ISOLATE, Some(tags), None, None, None))};
+    flag.valid_form() and not poll.valid_form() and not (flag {inputs: [1]}).valid_form()
+        and linked.valid_form() and not call.valid_form() and not (linked {inputs: []}).valid_form()
+        and not (linked {provider: Provider.INTEGER}).valid_form() and not (linked {layout: [0]}).valid_form().
+
+@test
+pub task_instructions_require_one_operand_and_linked_outcome_tags(): Bool ->
+    let deferred = intrinsic_instruction(Primitive.TASK_DEFER, [1], None);
+    let spawn = intrinsic_instruction(Primitive.TASK_SPAWN, [1], None);
+    let observe = intrinsic_instruction(Primitive.TASK_OBSERVE, [1], None);
+    let tags = ResultTags({1, 2}, {1, 3});
+    let duplicate = ResultTags({1, 2}, {1, 2});
+    let linked = observe {intrinsic: Some(Binding(Primitive.TASK_OBSERVE, None, None, None, Some(tags)))};
+    deferred.valid_form() and spawn.valid_form() and linked.valid_form()
+        and (linked {layout: [1]}).valid_form() and not observe.valid_form()
+        and not (linked {intrinsic: Some(Binding(Primitive.TASK_OBSERVE, None, None, None, Some(duplicate)))}).valid_form()
+        and not (deferred {inputs: []}).valid_form() and not (spawn {inputs: [1, 2]}).valid_form()
+        and not (linked {provider: Provider.BOOL}).valid_form() and not (linked {layout: [2]}).valid_form().
+
+@test
+pub mailbox_admission_requires_a_complete_bounded_type_tree(): Bool ->
+    let handle = intrinsic_instruction(Primitive.PROCESS_CURRENT, [], None);
+    let read = intrinsic_instruction(Primitive.PROCESS_RECEIVE, [], None);
+    let post = intrinsic_instruction(Primitive.PROCESS_SEND, [1, 2], None);
+    let unit = Some(AtomName("unit"));
+    (handle {layout: [0, 2, 0]}).valid_form()
+        and (read {layout: [1, 3, 1, 0, 2, 0]}).valid_form()
+        and (post {provider: Provider.UNIT, unit}).valid_form()
+        and not handle.valid_form() and not post.valid_form()
+        and not (handle {layout: [0, 99, 0]}).valid_form()
+        and not (read {layout: [1, 3, 1]}).valid_form()
+        and not (read {layout: [0, 2, 0, 0, 2, 0]}).valid_form()
+        and not (read {layout: [0, 2, 0], inputs: [1]}).valid_form()
+        and not (post {provider: Provider.UNIT, unit, inputs: [1]}).valid_form().
+
+@test
+pub call_layout_must_name_each_parameter_once(): Bool ->
+    let call = Instruction(Op.CALL, None, Provider.BOOL, None, [], [], [1, 2, 3], [40, 10, 30],
+        Operator.NONE, None, Some({1, 7}), 2, 12);
+    let params = [10, 30, 40];
+    call.call_order(params) == Some([1, 2, 0])
+        and (call {layout: [40, 10, 10]}).call_order(params) == None
+        and (call {layout: [40, 10, 50]}).call_order(params) == None
+        and (call {layout: [40, 10]}).call_order(params) == None
+        and (call {inputs: [1, 2]}).call_order(params) == None
+        and (call {op: Op.LOCAL_CALL, layout: [3]}).call_order(params) == Some([]).

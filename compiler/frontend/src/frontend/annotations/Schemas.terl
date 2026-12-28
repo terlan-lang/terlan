@@ -1,0 +1,181 @@
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.annotations.MetadataValues.{category, matches, valid_type, validate}.
+import frontend.annotations.ValueKind.{ValueKind}.
+import frontend.annotations.Vocabulary.{classify, identity, is_target, word}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Collect schemas before resolving uses. Rule and default IDs refer to the
+ * same document as the annotation, even when the schema is declared later.
+ */
+module frontend.annotations.Schemas.
+
+pub struct Rule {
+    expected: Int,
+    required: Bool,
+    repeatable: Bool,
+    fallback: Option[Int],
+    targets: Set[Word],
+}.
+
+pub struct Schema {
+    node: Int,
+    targets: Set[Word],
+    keys: Map[List[Int], Rule],
+    required: Int,
+}.
+
+targets(doc: Document, ids: List[Int], result: Set[Word]): Result[Set[Word], Diagnostic] ->
+    case ids {
+        [] -> Ok(result);
+        [id | more] ->
+            let target = word(doc, id);
+            if {
+                not is_target(target) -> Err(doc.issue(id, DiagnosticCode.SCHEMA_TARGET));
+                _ ->
+                    result.add(target);
+                    targets(doc, more, result)
+            }
+    }.
+
+target_set(doc: Document, id: Int): Result[Set[Word], Diagnostic] ->
+    let items = if {
+        doc.tree.nodes[id].kind == Kind.METADATA_LIST -> doc.children(id);
+        _ -> [id]
+    };
+    if {
+        items.is_empty() -> Err(doc.issue(id, DiagnosticCode.SCHEMA_TARGET));
+        _ -> targets(doc, items, Set[Word]())
+    }.
+
+options(doc: Document, ids: List[Int], expected: Int, seen: Set[Word], required: Bool, repeatable: Bool, fallback: Option[Int], allowed: Set[Word]): Result[Rule, Diagnostic] ->
+    case ids {
+        [] -> Ok(Rule {expected: expected, required: required, repeatable: repeatable, fallback: fallback, targets: allowed});
+        [id | _] where doc.tree.nodes[id].kind != Kind.METADATA_ENTRY ->
+            Err(doc.issue(id, DiagnosticCode.SCHEMA_OPTION));
+        [id | more] ->
+            let value = id - 1;
+            let key = doc.tree.nodes[value].first - 1;
+            let option = word(doc, key);
+            if {
+                seen.contains(option) ->
+                    Err(doc.issue(id, DiagnosticCode.SCHEMA_OPTION));
+                _ ->
+                    seen.add(option);
+                    if {
+                        option == Word.APPLIES_TO -> case target_set(doc, value) {
+                            Err(issue) -> Err(issue);
+                            Ok(found) -> options(doc, more, expected, seen, required, repeatable, fallback, found)
+                        };
+                        option == Word.DEFAULT and not matches(doc, expected, value) ->
+                            Err(doc.issue(value, DiagnosticCode.ANNOTATION_TYPE));
+                        option == Word.DEFAULT -> case validate(doc, value) {
+                            Some(issue) -> Err(issue);
+                            None -> options(doc, more, expected, seen, required, repeatable, Some(value), allowed)
+                        };
+                        category(doc, value) != ValueKind.BOOL -> Err(doc.issue(value, DiagnosticCode.SCHEMA_OPTION));
+                        option == Word.REQUIRED ->
+                            options(doc, more, expected, seen, word(doc, value) == Word.TRUE, repeatable, fallback, allowed);
+                        option == Word.REPEATABLE ->
+                            options(doc, more, expected, seen, required, word(doc, value) == Word.TRUE, fallback, allowed);
+                        _ -> Err(doc.issue(key, DiagnosticCode.SCHEMA_OPTION))
+                    }
+            }
+    }.
+
+rules(doc: Document, schema: Int, ids: List[Int], allowed: Set[Word], keys: Map[List[Int], Rule], required: Int): Result[Schema, Diagnostic] ->
+    case ids {
+        [] -> Ok(Schema {node: schema, targets: allowed, keys: keys, required: required});
+        [id | more] ->
+            let last = doc.tree.nodes[id - 1];
+            let has_options = last.kind == Kind.KEY_OPTIONS;
+            let value = if { has_options -> last.first - 1; _ -> id - 1 };
+            let key = doc.tree.nodes[value].first - 1;
+            let name = identity(doc, key);
+            if {
+                word(doc, key) == Word.APPLIES_TO ->
+                    if {
+                        has_options -> Err(doc.issue(id - 1, DiagnosticCode.SCHEMA_OPTION));
+                        not allowed.is_empty() -> Err(doc.issue(key, DiagnosticCode.META_DUPLICATE));
+                        _ -> case target_set(doc, value) {
+                            Err(issue) -> Err(issue);
+                            Ok(found) -> rules(doc, schema, more, found, keys, required)
+                        }
+                    };
+                keys.contains_key(name) -> Err(doc.issue(key, DiagnosticCode.META_DUPLICATE));
+                not valid_type(doc, value) -> Err(doc.issue(value, DiagnosticCode.SCHEMA_TYPE));
+                _ ->
+                    let flags = if { has_options -> doc.children(id - 1); _ -> [] };
+                    case options(doc, flags, value, Set[Word](), false, false, None, Set[Word]()) {
+                        Err(issue) -> Err(issue);
+                        Ok(rule) -> (
+                            keys.put(name, rule);
+                            let count = if { rule.required -> required + 1; _ -> required };
+                            rules(doc, schema, more, allowed, keys, count))
+                    }
+            }
+    }.
+
+pub collect(doc: Document, ids: List[Int], schemas: Map[List[Int], Schema]): Result[Map[List[Int], Schema], Diagnostic] ->
+    case ids {
+        [] -> Ok(schemas);
+        [id | more] -> if {
+            doc.tree.nodes[id].kind != Kind.SCHEMA -> collect(doc, more, schemas);
+            _ -> case doc.children(id) {
+                [path | entries] ->
+                    let name = identity(doc, path);
+                    if {
+                        classify(doc, path) != Annotation.USER -> Err(doc.issue(path, DiagnosticCode.SCHEMA_RESERVED));
+                        schemas.contains_key(name) -> Err(doc.issue(path, DiagnosticCode.SCHEMA_DUPLICATE));
+                        _ -> case rules(doc, id, entries, Set[Word](), Map[List[Int], Rule](), 0) {
+                            Err(issue) -> Err(issue);
+                            Ok(schema) -> (
+                                schemas.put(name, schema);
+                                collect(doc, more, schemas))
+                        }
+                    };
+                [] -> Err(doc.issue(id, DiagnosticCode.META_NAME))
+            }
+        }
+    }.
+
+pub allowed(targets: Set[Word], owner: Word): Bool -> targets.is_empty() or targets.contains(owner).
+
+pub arguments(doc: Document, path: Int, ids: List[Int], schema: Schema, owner: Word, seen: Set[List[Int]], remaining: Int): Option[Diagnostic] ->
+    case ids {
+        [] -> if {
+            remaining == 0 -> None;
+            _ -> Some(doc.issue(path, DiagnosticCode.ANNOTATION_REQUIRED))
+        };
+        [id | more] -> if {
+            doc.tree.nodes[id].kind != Kind.METADATA_ENTRY -> Some(doc.issue(id, DiagnosticCode.ANNOTATION_METADATA));
+            _ ->
+                let value = id - 1;
+                let key = doc.tree.nodes[value].first - 1;
+                let name = identity(doc, key);
+                case schema.keys.get(name) {
+                    None -> Some(doc.issue(key, DiagnosticCode.ANNOTATION_KEY));
+                    Some(rule) ->
+                        let repeated = seen.contains(name);
+                        if {
+                            not allowed(rule.targets, owner) -> Some(doc.issue(key, DiagnosticCode.ANNOTATION_KEY_TARGET));
+                            repeated and not rule.repeatable -> Some(doc.issue(key, DiagnosticCode.META_DUPLICATE));
+                            not matches(doc, rule.expected, value) -> Some(doc.issue(value, DiagnosticCode.ANNOTATION_TYPE));
+                            _ -> case validate(doc, value) {
+                                Some(issue) -> Some(issue);
+                                None -> (
+                                    seen.add(name);
+                                    let left = if { rule.required and not repeated -> remaining - 1; _ -> remaining };
+                                    arguments(doc, path, more, schema, owner, seen, left))
+                            }
+                        }
+                }
+        }
+    }.

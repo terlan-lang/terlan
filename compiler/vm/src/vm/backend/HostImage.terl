@@ -1,0 +1,47 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.io.File.
+import std.io.File.{BytesWritePlan, FileError}.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Emitter.
+import vm.image.ImageDecoder.
+
+/**
+ * Materialize a trusted host tool from a portable image. This operation
+ * never executes the image and is separate from the guest launch path.
+ */
+module vm.backend.HostImage.
+
+/**
+ * Create a new artifact before requesting any change to its permissions.
+ * VM images need only create access. Linux binaries also need metadata
+ * access at the exact destination. Never chmod a pre-existing path after
+ * a refused create.
+ */
+pub publish(target: OutputTarget, path: String, data: Bytes): Result[Unit, FileError] ->
+    case File.write_bytes_many([BytesWritePlan(path, data)]) {
+        Err(problem) -> Err(problem);
+        Ok(done) -> case target {
+            OutputTarget.VM -> Ok(done);
+            _ -> File.set_executable(path, true)
+        }
+    }.
+
+pub materialize(data: Bytes, path: String, target: OutputTarget): Result[Unit, String] ->
+    when {
+        Some({program, tests}) <- ImageDecoder.decode(data);
+        true <- if {
+            tests -> target == OutputTarget.LINUX_X86_64_TESTS;
+            _ -> target == OutputTarget.LINUX_X86_64_HOST
+        };
+        Some(code) <- Emitter.encode(program, target)
+    } else {
+        _ -> Err("Expected a supported executable host image")
+    };
+    case publish(target, path, code) {
+        Ok(done) -> Ok(done);
+        Err(issue) -> Err(issue.path + " " + issue.message)
+    }.

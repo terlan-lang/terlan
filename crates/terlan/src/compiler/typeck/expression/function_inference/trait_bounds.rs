@@ -367,41 +367,13 @@ fn is_known_js_object(module: Option<&str>, name: &str) -> bool {
 }
 
 /// Apply the same restrictions before using an impl through a bound or
-/// directly through a method. Negative implementations are unary.
+/// directly through a method.
 pub(in crate::compiler::typeck) fn check_owner_evidence(
     name: &str,
     owner: &Type,
     context: &str,
     ctx: &ExprInferContext<'_>,
 ) -> Result<(), String> {
-    let args = std::slice::from_ref(owner);
-    let diagnostic = || {
-        let display = ctx
-            .imported_traits
-            .values()
-            .filter(|imported| {
-                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-                    == name
-            })
-            .map(|imported| imported.local_name.as_str())
-            .min()
-            .unwrap_or(name);
-        format!("{display}[{}]", pretty_type(owner))
-    };
-    if trait_bound_is_explicitly_denied(name, args, ctx) {
-        return Err(format!(
-            "at `{context}` call site: trait bound `{}` is explicitly denied",
-            diagnostic()
-        ));
-    }
-    if needs_explicit_evidence(name, owner, ctx)
-        && !current_bounds_satisfy_trait_bound(name, args, ctx)
-    {
-        return Err(format!(
-            "at `{context}` call site: expected trait bound `{}`",
-            diagnostic()
-        ));
-    }
     persistable::check(name, owner, context, ctx)
 }
 

@@ -1,0 +1,40 @@
+import vm.executable.Op.{Op}.
+
+/**
+ * Only execution semantics cross the image boundary. Alternate source
+ * spellings of the same operation share one instruction encoding.
+ */
+module vm.executable.Operator.
+
+pub type Operator: Int =
+    NONE = 0                // Instruction without an operator.
+    | ADD = 1               // Addition or string concatenation.
+    | SUB = 2               // Subtraction or negation.
+    | MUL = 3               // Multiplication.
+    | SLASH = 4             // Numeric division.
+    | QUOTIENT = 5          // Integer division.
+    | MODULO = 6            // Integer remainder.
+    | AMP = 7               // Bitwise conjunction.
+    | BAR = 8               // Bitwise disjunction.
+    | XOR = 9               // Bitwise exclusive or.
+    | SHL = 10              // Left shift.
+    | SHR = 11              // Right shift.
+    | COMPLEMENT = 12       // Bitwise complement.
+    | NOT = 13              // Logical negation.
+    | AND = 14              // Short-circuit conjunction.
+    | OR = 15               // Short-circuit disjunction.
+    | LT = 16               // Less than.
+    | GT = 17               // Greater than.
+    | LE = 18               // Less than or equal.
+    | GE = 19               // Greater than or equal.
+    | EQUAL = 20            // Value equality.
+    | UNEQUAL = 21.         // Value inequality.
+
+pub (operator: Operator) accepts(op: Op): Bool ->
+    case op {
+        Op.UNARY -> operator == Operator.SUB or operator == Operator.NOT or operator == Operator.COMPLEMENT;
+        Op.LOCAL_LITERAL -> operator != Operator.NONE and operator != Operator.NOT and operator != Operator.COMPLEMENT
+            and operator != Operator.AND and operator != Operator.OR;
+        Op.BINARY -> operator != Operator.NONE and operator != Operator.NOT and operator != Operator.COMPLEMENT;
+        _ -> operator == Operator.NONE
+    }.

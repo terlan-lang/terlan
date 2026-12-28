@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Traditional.
 
-pub type Traditional.
+pub const Traditional = "traditional".

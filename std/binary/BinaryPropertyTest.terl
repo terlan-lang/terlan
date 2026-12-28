@@ -2,7 +2,7 @@ import std.binary.Binary.{BigEndian, BitsSegment, BytesSegment, DecodedField, De
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.test.Gen.{elements, for_all, int_range, strings}.
+import std.test.Gen.{elements, int_range, strings}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
 
@@ -32,8 +32,7 @@ pub property_decoded_protocol(fields: List[DecodedField], body: Bytes): DecodedP
  */
 @test
 pub generated_positive_widths_build_fixed_descriptors(): Bool ->
-    for_all(
-        int_range(1, 4),
+    int_range(1, 4).for_all(
         (width) ->
             let uint_descriptor = make_uint(width);
             let int_descriptor = make_int_bits(width);
@@ -63,7 +62,7 @@ pub generated_positive_widths_build_fixed_descriptors(): Bool ->
  */
 @test
 pub generated_non_positive_widths_are_rejected(): Bool ->
-    for_all(int_range(-2, 0), generated_non_positive_width_is_rejected).
+    int_range(-2, 0).for_all(generated_non_positive_width_is_rejected).
 
 /**
  * Checks one generated invalid width without making the property closure own
@@ -71,10 +70,10 @@ pub generated_non_positive_widths_are_rejected(): Bool ->
  */
 pub generated_non_positive_width_is_rejected(width: Int): Bool ->
     when {
-        Err(uint_reason) <- validate_descriptor(make_uint(width));
-        Err(int_reason) <- validate_descriptor(make_int_bits(width));
-        Err(byte_reason) <- validate_descriptor(make_byte_span(width));
-        Err(bit_reason) <- validate_descriptor(make_bit_span(width))
+        Err(uint_reason) <- make_uint(width).validate_descriptor();
+        Err(int_reason) <- make_int_bits(width).validate_descriptor();
+        Err(byte_reason) <- make_byte_span(width).validate_descriptor();
+        Err(bit_reason) <- make_bit_span(width).validate_descriptor()
     } else {
         _ -> false
     };
@@ -94,8 +93,7 @@ pub generated_non_positive_width_is_rejected(width: Int): Bool ->
  */
 @test
 pub generated_protocol_names_preserve_shape_metadata(): Bool ->
-    for_all(
-        elements(["frame", "packet", "message"]),
+    elements(["frame", "packet", "message"]).for_all(
         generated_protocol_name_preserves_shape_metadata,
     ).
 
@@ -110,7 +108,7 @@ pub generated_protocol_name_preserves_shape_metadata(name: String): Bool ->
             List(ProtocolField("kind", make_uint(8)), ProtocolField("payload", make_rest())),
             true,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Ok(validated) ->
             assert_equal(name, validated.name)
                 and assert_equal(LittleEndian, validated.endian)
@@ -130,8 +128,7 @@ pub generated_protocol_name_preserves_shape_metadata(name: String): Bool ->
  */
 @test
 pub generated_protocol_aliases_resolve_exact_targets(): Bool ->
-    for_all(
-        elements(["current", "latest", "stable"]),
+    elements(["current", "latest", "stable"]).for_all(
         generated_protocol_alias_resolves_exact_target,
     ).
 
@@ -150,9 +147,9 @@ pub generated_protocol_alias_resolves_exact_target(alias_name: String): Bool ->
             );
         {Ok(alias), Ok(direct), Err(unknown)} <-
             {
-                protocol_shape_set_resolve(set, alias_name),
-                protocol_shape_set_resolve(set, "frame"),
-                protocol_shape_set_resolve(set, "frame_"),
+                set.protocol_shape_set_resolve(alias_name),
+                set.protocol_shape_set_resolve("frame"),
+                set.protocol_shape_set_resolve("frame_"),
             }
     } else {
         _ -> false
@@ -166,7 +163,7 @@ pub generated_protocol_alias_resolves_exact_target(alias_name: String): Bool ->
  */
 @test
 pub generated_protocol_aliases_reject_direct_name_collisions(): Bool ->
-    for_all(elements(["frame", "frame_v2"]), generated_protocol_alias_collision_is_rejected).
+    elements(["frame", "frame_v2"]).for_all(generated_protocol_alias_collision_is_rejected).
 
 /**
  * Checks one generated direct-name collision as a tail-callable helper.
@@ -188,14 +185,14 @@ pub generated_protocol_alias_collision_is_rejected(alias_name: String): Bool ->
  */
 @test
 pub generated_protocol_aliases_roundtrip_registered_codecs(): Bool ->
-    for_all(elements(["current", "latest", "stable"]), generated_protocol_alias_versions_roundtrip).
+    elements(["current", "latest", "stable"]).for_all(generated_protocol_alias_versions_roundtrip).
 
 /**
  * Checks the generated version range for one alias without nesting escaping
  * property closures.
  */
 pub generated_protocol_alias_versions_roundtrip(alias_name: String): Bool ->
-    for_all(int_range(0, 3), (version) -> generated_protocol_alias_roundtrip(alias_name, version)).
+    int_range(0, 3).for_all((version) -> generated_protocol_alias_roundtrip(alias_name, version)).
 
 /**
  * Executes one generated alias roundtrip as a tail-callable property helper.
@@ -217,13 +214,13 @@ pub generated_protocol_alias_roundtrip(alias_name: String, version: Int): Bool -
                 List(compact_frame_shape()),
                 List(ProtocolShapeAlias(alias_name, "compact_frame")),
             );
-        Ok(encoded) <- protocol_shape_set_encode_exact(set, alias_name, decoded);
-        Ok(roundtrip) <- protocol_shape_set_decode(set, alias_name, encoded)
+        Ok(encoded) <- set.protocol_shape_set_encode_exact(alias_name, decoded);
+        Ok(roundtrip) <- set.protocol_shape_set_decode(alias_name, encoded)
     } else {
         _ -> false
     };
-    decoded_protocol_int_value(roundtrip, "version") == Some(version)
-        and assert_equal(Bytes.from_list([version]), decoded_protocol_remaining_bytes(roundtrip)).
+    roundtrip.decoded_protocol_int_value("version") == Some(version)
+        and assert_equal(Bytes.from_list([version]), roundtrip.decoded_protocol_remaining_bytes()).
 
 /**
  * Verifies generated duplicate field names are rejected.
@@ -236,7 +233,7 @@ pub generated_protocol_alias_roundtrip(alias_name: String, version: Int): Bool -
  */
 @test
 pub generated_duplicate_field_names_are_rejected(): Bool ->
-    for_all(elements(["id", "kind", "length"]), generated_duplicate_field_name_is_rejected).
+    elements(["id", "kind", "length"]).for_all(generated_duplicate_field_name_is_rejected).
 
 /**
  * Checks one generated duplicate name as a tail-callable property helper.
@@ -249,7 +246,7 @@ pub generated_duplicate_field_name_is_rejected(name: String): Bool ->
             List(ProtocolField(name, make_uint(8)), ProtocolField(name, make_uint(16))),
             false,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(DuplicateField, reason);
         Ok(_validated) -> false
     }.
@@ -264,7 +261,7 @@ pub generated_duplicate_field_name_is_rejected(name: String): Bool ->
  */
 @test
 pub generated_rest_then_field_shapes_are_rejected(): Bool ->
-    for_all(int_range(1, 4), generated_rest_then_field_shape_is_rejected).
+    int_range(1, 4).for_all(generated_rest_then_field_shape_is_rejected).
 
 /**
  * Checks one generated non-terminal rest shape as a tail-callable helper.
@@ -277,7 +274,7 @@ pub generated_rest_then_field_shape_is_rejected(width: Int): Bool ->
             List(ProtocolField("payload", make_rest()), ProtocolField("checksum", make_uint(width))),
             true,
         );
-    case validate_protocol_shape(shape) {
+    case shape.validate_protocol_shape() {
         Err(reason) -> assert_equal(RestNotTerminal, reason);
         Ok(_validated) -> false
     }.
@@ -287,7 +284,7 @@ pub generated_rest_then_field_shape_is_rejected(width: Int): Bool ->
  */
 @test
 pub generated_payloads_roundtrip_typed_codec(): Bool ->
-    for_all(strings(), generated_payload_roundtrips_typed_codec).
+    strings().for_all(generated_payload_roundtrips_typed_codec).
 
 /**
  * Retains every input octet through explicit decode and construct operations.
@@ -297,9 +294,9 @@ pub generated_payload_roundtrips_typed_codec(payload: String): Bool ->
     let bits = BitString.from_bytes(bytes, bytes.length() * 8);
     let codec = rest_codec();
     when {
-        Ok(decoded) <- decode_exact(codec, bits);
-        Ok(encoded) <- construct(codec, decoded);
-        Ok({prefix, remaining}) <- decode_prefix(codec, bits)
+        Ok(decoded) <- codec.decode_exact(bits);
+        Ok(encoded) <- codec.construct(decoded);
+        Ok({prefix, remaining}) <- codec.decode_prefix(bits)
     } else {
         _ -> false
     };
@@ -325,7 +322,7 @@ pub generated_byte_values_decode_prefixed_protocol_fields(): Bool ->
  * Verifies one bounded range of unsigned byte payloads.
  */
 pub generated_byte_range_decodes(min: Int, max: Int): Bool ->
-    for_all(int_range(min, max), generated_byte_value_decodes).
+    int_range(min, max).for_all(generated_byte_value_decodes).
 
 /**
  * Executes one generated byte codec roundtrip as a tail-callable helper.
@@ -344,13 +341,13 @@ pub generated_byte_value_decodes(value: Int): Bool ->
             List(property_decoded_int_field("value", value)),
             Bytes.from_list([9]),
         );
-    case {encode_exact(shape, decoded), decode_prefixed_body(shape, payload)} {
+    case {shape.encode_exact(decoded), shape.decode_prefixed_body(payload)} {
         {Err(_reason), _} -> false;
         {_, Err(_reason)} -> false;
         {Ok(encoded), Ok(roundtrip)} ->
             assert_equal(payload, encoded)
-                and decoded_protocol_int_value(roundtrip, "value") == Some(value)
-                and assert_equal(Bytes.from_list([9]), decoded_protocol_remaining_bytes(roundtrip))
+                and roundtrip.decoded_protocol_int_value("value") == Some(value)
+                and assert_equal(Bytes.from_list([9]), roundtrip.decoded_protocol_remaining_bytes())
     }.
 
 /**
@@ -358,7 +355,7 @@ pub generated_byte_value_decodes(value: Int): Bool ->
  */
 @test
 pub generated_byte_widths_split_protocol_headers(): Bool ->
-    for_all(int_range(1, 4), generated_byte_width_splits_protocol_header).
+    int_range(1, 4).for_all(generated_byte_width_splits_protocol_header).
 
 /**
  * Checks one generated byte width through both header APIs.
@@ -372,7 +369,7 @@ pub generated_byte_width_splits_protocol_header(width: Int): Bool ->
             List(ProtocolField("prefix", make_byte_span(width)), ProtocolField("body", make_rest())),
             true,
         );
-    case {split_protocol_header(shape, payload), decode_fixed_header(shape, payload)} {
+    case {shape.split_protocol_header(payload), shape.decode_fixed_header(payload)} {
         {Ok({split_header, split_body}), Ok({decoded_header, decoded_body})} ->
             split_header.length() == width
                 and split_body.length() == 5 - width
@@ -386,7 +383,7 @@ pub generated_byte_width_splits_protocol_header(width: Int): Bool ->
  */
 @test
 pub generated_unaligned_widths_are_rejected_before_split(): Bool ->
-    for_all(int_range(1, 7), generated_unaligned_width_is_rejected_before_split).
+    int_range(1, 7).for_all(generated_unaligned_width_is_rejected_before_split).
 
 /**
  * Checks one generated unaligned width as a tail-callable property helper.
@@ -399,7 +396,7 @@ pub generated_unaligned_width_is_rejected_before_split(width: Int): Bool ->
             List(ProtocolField("bits", make_uint(width))),
             false,
         );
-    case split_protocol_header(shape, Bytes.from_list([255])) {
+    case shape.split_protocol_header(Bytes.from_list([255])) {
         Err(reason) -> assert_equal(InvalidAlignment, reason);
         Ok(_parts) -> false
     }.

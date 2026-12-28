@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SidewaysLr.
 
-pub type SidewaysLr = Atom["sideways-lr"].
+pub const SidewaysLr = "sideways-lr".

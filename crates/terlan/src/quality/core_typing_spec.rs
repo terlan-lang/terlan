@@ -9,10 +9,9 @@ use crate::terlan_quality::QualityResult;
 const SPEC_DOC: &str = "docs/compiler/TERLAN_CORE_TYPING_SPEC.md";
 const SPEC_INDEX: &str = "docs/compiler/type_spec/terlan_core_typing_spec.toml";
 const EBNF_SPEC: &str = "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf";
-const LEAN_CONFORMANCE_DOC: &str = "docs/compiler/CORE_IR_LEAN_CONFORMANCE.md";
 
 const VALID_STATUSES: &[&str] = &[
-    "lean-covered",
+    "core-subset",
     "proof-model-required",
     "runtime-boundary",
     "artifact-only",
@@ -21,7 +20,7 @@ const VALID_STATUSES: &[&str] = &[
 const REQUIRED_DOC_TERMS: &[&str] = &[
     "Gamma; Delta; Kappa; Constraints |- expr : Type",
     "CoreIR Preservation",
-    "lean-covered",
+    "core-subset",
     "proof-model-required",
     "runtime-boundary",
     "artifact-only",
@@ -54,13 +53,13 @@ struct CoreTypingSpecIndex {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CoreTypingSpecForm {
     name: String,
     ebnf: String,
     type_rule: String,
     core_ir: String,
     status: String,
-    lean_anchor: Option<String>,
     gate: String,
 }
 
@@ -72,7 +71,7 @@ struct CoreTypingSpecForm {
 /// Output:
 /// - Success summary when the human spec and TOML index are synchronized.
 /// - Stable diagnostics when initial core forms are missing, unclassified, or
-///   point at missing EBNF/gate/Lean anchors.
+///   point at missing grammar rules or gates.
 ///
 /// Transformation:
 /// - Treats the type system as a release contract instead of implicit compiler
@@ -81,17 +80,11 @@ pub fn run_core_typing_spec(root: &Path) -> QualityResult<CoreTypingSpecSummary>
     let doc = read_text(root, SPEC_DOC)?;
     let index_text = read_text(root, SPEC_INDEX)?;
     let ebnf = read_text(root, EBNF_SPEC)?;
-    let lean_conformance = read_text(root, LEAN_CONFORMANCE_DOC)?;
     let make_targets = collect_make_targets(root)?;
 
     let mut diagnostics = validate_spec_doc(&doc);
     let index = parse_spec_index(&index_text)?;
-    diagnostics.extend(validate_spec_index(
-        &index,
-        &ebnf,
-        &lean_conformance,
-        &make_targets,
-    ));
+    diagnostics.extend(validate_spec_index(&index, &ebnf, &make_targets));
 
     if !diagnostics.is_empty() {
         return Err(render_failure(&diagnostics));
@@ -119,7 +112,6 @@ fn parse_spec_index(text: &str) -> QualityResult<CoreTypingSpecIndex> {
 fn validate_spec_index(
     index: &CoreTypingSpecIndex,
     ebnf: &str,
-    lean_conformance: &str,
     make_targets: &BTreeSet<String>,
 ) -> Vec<String> {
     let mut diagnostics = Vec::new();
@@ -135,7 +127,7 @@ fn validate_spec_index(
         if !names.insert(form.name.clone()) {
             diagnostics.push(format!("duplicate core typing spec row `{}`", form.name));
         }
-        diagnostics.extend(validate_form(form, ebnf, lean_conformance, make_targets));
+        diagnostics.extend(validate_form(form, ebnf, make_targets));
     }
 
     for required in REQUIRED_FORM_NAMES {
@@ -151,7 +143,6 @@ fn validate_spec_index(
 fn validate_form(
     form: &CoreTypingSpecForm,
     ebnf: &str,
-    lean_conformance: &str,
     make_targets: &BTreeSet<String>,
 ) -> Vec<String> {
     let mut diagnostics = Vec::new();
@@ -187,22 +178,6 @@ fn validate_form(
             "`{SPEC_INDEX}` row `{}` references missing gate `{}`",
             form.name, form.gate
         ));
-    }
-    match (form.status.as_str(), form.lean_anchor.as_deref()) {
-        ("lean-covered", Some(anchor)) if lean_conformance.contains(anchor) => {}
-        ("lean-covered", Some(anchor)) => diagnostics.push(format!(
-            "`{SPEC_INDEX}` row `{}` references missing Lean anchor `{anchor}`",
-            form.name
-        )),
-        ("lean-covered", None) => diagnostics.push(format!(
-            "`{SPEC_INDEX}` row `{}` is lean-covered but has no Lean anchor",
-            form.name
-        )),
-        (_, Some(anchor)) if anchor.trim().is_empty() => diagnostics.push(format!(
-            "`{SPEC_INDEX}` row `{}` has an empty Lean anchor",
-            form.name
-        )),
-        _ => {}
     }
     diagnostics
 }

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Solid.
 
-pub type Solid.
+pub const Solid = "solid".

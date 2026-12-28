@@ -12,7 +12,7 @@ use super::*;
 ///
 /// Transformation:
 /// - Reuses the structural evidence predicate, then records the covered Core
-///   term as deterministic Core contract text for future Lean export.
+///   term as deterministic Core contract text for contract validation.
 pub(super) fn core_expr_checked_preservation_evidence(
     expr: &CoreExpr,
 ) -> Option<CoreCheckedPreservationEvidence> {
@@ -30,7 +30,7 @@ pub(super) fn core_expr_checked_preservation_evidence(
 ///   evidence.
 ///
 /// Output:
-/// - Conservative freshness obligation for future Lean export.
+/// - Conservative freshness obligation for contract validation.
 ///
 /// Transformation:
 /// - Recursively joins nested expression and pattern obligations, marking
@@ -203,7 +203,7 @@ fn combine_expr_freshness(
 ///
 /// Transformation:
 /// - Joins the pattern, optional guard, and body obligations so pattern
-///   bindings are visible to future Lean export.
+///   bindings are visible to contract validation.
 fn core_case_clause_substitution_freshness_evidence(
     clause: &CoreCaseClause,
 ) -> CoreSubstitutionFreshnessEvidence {
@@ -456,8 +456,8 @@ fn core_try_after_has_checked_preservation_evidence(after_clause: &CoreTryAfter)
 ///
 /// Transformation:
 /// - Reuses the structural pattern evidence predicate, then records the
-///   covered Core pattern as deterministic Core contract text for future Lean
-///   export.
+///   covered Core pattern as deterministic Core contract text for contract
+///   validation.
 pub(super) fn core_pattern_checked_preservation_evidence(
     pattern: &CorePattern,
 ) -> Option<CoreCheckedPreservationEvidence> {
@@ -477,7 +477,7 @@ pub(super) fn core_pattern_checked_preservation_evidence(
 ///   evidence.
 ///
 /// Output:
-/// - Conservative freshness obligation for future Lean export.
+/// - Conservative freshness obligation for contract validation.
 ///
 /// Transformation:
 /// - Marks variable patterns as requiring runtime binding freshness and joins

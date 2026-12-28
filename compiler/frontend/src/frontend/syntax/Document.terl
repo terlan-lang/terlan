@@ -1,0 +1,150 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.
+import frontend.lexing.Numerals.{checked_integer, radix}.
+import frontend.parsing.Cursor.
+import frontend.parsing.Parser.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.LexicalIndex.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Node, Scan, Token}.
+import frontend.syntax.SyntaxTree.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.time.Clock.
+
+/**
+ * Keep the original UTF-8 bytes and the arena together. Semantic passes
+ * resolve spans against this snapshot without opening or parsing it again.
+ */
+module frontend.syntax.Document.
+
+pub struct Document {
+    text: String,
+    kind: SourceKind,
+    scan: LexicalIndex,
+    tree: SyntaxTree,
+    lex_ns: Int,
+    index_ns: Int,
+    parse_ns: Int,
+}.
+
+pub constructor Document {
+    (text: String, kind: SourceKind, limits: Limits): Document ->
+        let {document, _, _} = parse_snapshot(text, kind, limits);
+        document
+}.
+
+/**
+ * The single-file profiler measures temporary storage from this same
+ * parse. The ordinary constructor returns only the persistent document.
+ */
+pub parse_snapshot(text: String, kind: SourceKind, limits: Limits): {Document, Scan, Cursor} ->
+    let start = Clock.monotonic_time_ns();
+    let scan = case kind {
+        SourceKind.MODULE -> Lexer.scan(text, limits);
+        SourceKind.SCRIPT -> Lexer.script(text, limits)
+    };
+    let scanned = Clock.monotonic_time_ns();
+    let cursor = Cursor.begin(scan, limits);
+    let indexed = Clock.monotonic_time_ns();
+    let tree = case kind {
+        SourceKind.MODULE -> Parser.parse(cursor);
+        SourceKind.SCRIPT -> Parser.script(cursor)
+    };
+    let parsed = Clock.monotonic_time_ns();
+    let document = from_cursor(text, kind, LexicalIndex(scan), tree, scanned - start, indexed - scanned, parsed - indexed);
+    {document, scan, tree}.
+
+pub from_cursor(text: String, kind: SourceKind, scan: LexicalIndex, tree: Cursor, lex_ns: Int, index_ns: Int, parse_ns: Int): Document ->
+    Document {text, kind, scan, tree: SyntaxTree(tree), lex_ns, index_ns, parse_ns}.
+
+/**
+ * Postorder subtrees occupy contiguous intervals. Walk back by whole
+ * subtrees so consumers visit only the immediate children in source order.
+ */
+child_ids(nodes: List[Node], index: Int, first: Int, result: List[Int]): List[Int] ->
+    if {
+        index < first -> result;
+        _ -> child_ids(nodes, nodes[index].first - 1, first, [index | result])
+    }.
+
+/**
+ * Only declarations written by the author belong to the source view.
+ * Elaboration appends nodes without moving the original arena boundary.
+ */
+pub (doc: Document) roots(): List[Int] ->
+    child_ids(doc.tree.nodes, doc.tree.parsed_nodes - 1, 0, []).
+
+/**
+ * Linking, call analysis and incremental relocation also need the implicit
+ * constructors and argument forwarding bodies in the same arena.
+ */
+pub (doc: Document) declarations(): List[Int] ->
+    child_ids(doc.tree.nodes, doc.tree.nodes.length() - 1, 0, []).
+
+pub (doc: Document) children(id: Int): List[Int] ->
+    child_ids(doc.tree.nodes, id - 1, doc.tree.nodes[id].first, []).
+
+/**
+ * Parameters and fields end in either their annotation or an initializer.
+ * Step over the entire initializer subtree in constant time. A variant
+ * payload already uses the member annotation itself as its formal.
+ */
+pub (doc: Document) formal_annotation(id: Int): Option[Int] ->
+    let nodes = doc.tree.nodes;
+    let node = nodes[id];
+    if {
+        node.kind == Kind.MEMBER_TYPE -> Some(id);
+        node.kind != Kind.PARAM and node.kind != Kind.REST_PARAM and node.kind != Kind.RECEIVER and node.kind != Kind.FIELD -> None;
+        node.first >= id -> None;
+        _ ->
+            let last = nodes[id - 1];
+            let index = if { last.kind == Kind.PARAM_TYPE or last.kind == Kind.MEMBER_TYPE -> id - 1; _ -> last.first - 1 };
+            if {
+                index <= node.first -> None;
+                nodes[index].kind == Kind.PARAM_TYPE or nodes[index].kind == Kind.MEMBER_TYPE -> Some(index);
+                _ -> None
+            }
+    }.
+
+/**
+ * A bar groups the final head with the explicit tail. Walk back from
+ * the tail subtree to recover all heads in their original source order.
+ */
+pub (doc: Document) cons_parts(id: Int): Option[{List[Int], Int}] ->
+    let nodes = doc.tree.nodes;
+    if {
+        nodes[id].kind != Kind.LIST or nodes[id].first == id or nodes[id - 1].kind != Kind.CONS -> None;
+        _ ->
+            let tail = id - 2;
+            let heads = child_ids(nodes, nodes[tail].first - 1, nodes[id].first, []);
+            Some({heads, tail})
+    }.
+
+pub (doc: Document) issue(id: Int, code: DiagnosticCode): Diagnostic ->
+    let node = doc.tree.nodes[id];
+    Diagnostic(code, node.start, node.stop).
+
+/**
+ * Input tokens have already passed digit and separator validation. This
+ * conversion checks the Int range for all supported source radices.
+ */
+pub integer(source: String, token: Token): Option[Int] ->
+    integer_value(source, token, false).
+
+pub integer_value(source: String, token: Token, negative: Bool): Option[Int] ->
+    let base = radix(source, token.start, token.stop);
+    let first = if { base == 10 -> token.start; _ -> token.start + 2 };
+    checked_integer(source, first, token.stop, base, true, negative).
+
+pub (doc: Document) with_nodes(nodes: List[Node]): Document ->
+    Document {text: doc.text, kind: doc.kind, scan: doc.scan, tree: doc.tree.with_nodes(nodes),
+        lex_ns: doc.lex_ns, index_ns: doc.index_ns, parse_ns: doc.parse_ns}.
+
+/**
+ * Named values end with a wrapper in the postorder arena. Positional
+ * constructor arguments already point at the expression itself.
+ */
+pub (doc: Document) field_value(id: Int): Int ->
+    let kind = doc.tree.nodes[id].kind;
+    if { kind == Kind.PAIR or kind == Kind.NAMED_ARGUMENT -> id - 1; _ -> id }.

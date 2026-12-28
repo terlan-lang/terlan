@@ -3,4 +3,4 @@
  */
 module std.css.keywords.StackedFractions.
 
-pub type StackedFractions = Atom["stacked-fractions"].
+pub const StackedFractions = "stacked-fractions".

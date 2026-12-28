@@ -466,14 +466,13 @@ fn probe_project() -> (tempfile::TempDir, impl Fn(&str, &str) -> PathBuf) {
 }
 
 #[test]
-fn public_denial_follows_a_function_even_without_a_trait_import() {
+fn only_the_provider_with_an_implementation_satisfies_a_bound() {
     let (dir, write) = probe_project();
     for provider in ["First", "Second"] {
         write(
             provider,
             r#"
 pub trait Transfer[T] { (value: T) measure(): Int. }.
-pub impl Transfer for T { (value: T) measure(): Int -> 42. }.
 pub call[T: Transfer](value: T): Int -> value.measure().
 "#,
         );
@@ -482,14 +481,12 @@ pub call[T: Transfer](value: T): Int -> value.measure().
         "Local",
         r#"
 import probe.First.{Transfer}.
-pub struct Denied { value: Int }.
-pub impl not Transfer[Denied].
-pub local(): Denied -> Denied {value: 42}.
+pub struct Payload { value: Int }.
+pub impl Transfer for Payload { (value: Payload) measure(): Int -> 42. }.
+pub local(): Payload -> Payload {value: 42}.
 "#,
     );
-    // Keep the receiver and function names identical while alternating the
-    // provider. Only the first provider has a negative implementation.
-    for (provider, expected) in [("First", ExitCode::from(1)), ("Second", ExitCode::SUCCESS)] {
+    for (provider, expected) in [("First", ExitCode::SUCCESS), ("Second", ExitCode::from(1))] {
         let cases = [
             (
                 format!("import probe.{provider}.{{call}}."),

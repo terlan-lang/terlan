@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SansSerif.
 
-pub type SansSerif = Atom["sans-serif"].
+pub const SansSerif = "sans-serif".

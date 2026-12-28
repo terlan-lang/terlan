@@ -18,15 +18,14 @@ module std.core.GuardResult.
  * Transformation: records whether a comprehension candidate should be kept
  * without scheduling runtime work.
  */
-pub type Pure = {Atom["guard_result"], value: Bool}.
+pub type Pure(value: Bool).
 
 /**
  * GuardResult represents a completed pure guard decision.
  *
  * Input: none beyond the boolean carried by `Pure`.
  * Output: source-facing guard-result contract value.
- * Transformation: keeps the current 0.0.7 surface pure while reserving the
- * same module for later effectful guard-result adapters.
+ * Pure decisions are available immediately, without scheduling an effect.
  */
 pub type Completed = Pure.
 
@@ -45,7 +44,7 @@ pub trait GuardResult[R, F[_]] {
 /**
  * The standard effect descriptor explicitly opts into comprehension guards.
  */
-pub impl GuardResult[std.core.Effect] for Effect[Bool] {
+pub impl GuardResult[Effect] for Effect[Bool] {
     (result: Effect[Bool]) into_guard(): Effect[Bool] ->
         result.
 }.
@@ -109,7 +108,7 @@ pub (result: Completed) value(): Bool ->
  */
 @pure
 pub (left: Completed) both(right: Completed): Completed ->
-    Pure(value(left) and value(right)).
+    Pure(left.value() and right.value()).
 
 /**
  * Combines two completed guard results with boolean disjunction.
@@ -121,4 +120,4 @@ pub (left: Completed) both(right: Completed): Completed ->
  */
 @pure
 pub (left: Completed) either(right: Completed): Completed ->
-    Pure(value(left) or value(right)).
+    Pure(left.value() or right.value()).

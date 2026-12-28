@@ -4,9 +4,9 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Error, Option, Result, String}.
 import std.data.Json.
 import std.http.Cookies.
-import std.http.Cookies.Jar.
+import std.http.Cookies.{Jar}.
 import std.net.Uri.
-import std.service.Context.RequestContext.
+import std.service.Context.{RequestContext}.
 
 /**
  * Portable HTTP request contract.
@@ -17,7 +17,7 @@ import std.service.Context.RequestContext.
  */
 module std.http.Request.
 
-type InvalidBody = Atom["http.body_json"].
+const InvalidBody = "http.body_json".
 
 /**
  * Request represents one HTTP request received by a Terlan server.

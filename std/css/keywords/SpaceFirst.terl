@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpaceFirst.
 
-pub type SpaceFirst = Atom["space-first"].
+pub const SpaceFirst = "space-first".

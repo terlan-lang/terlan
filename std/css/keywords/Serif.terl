@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Serif.
 
-pub type Serif.
+pub const Serif = "serif".

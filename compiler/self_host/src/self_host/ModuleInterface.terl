@@ -780,7 +780,7 @@ exported_trait_impl_members(values: List[TypedDeclaration]): List[ExportedSymbol
         [] -> List[ExportedSymbol]();
         [value | rest] ->
             case value.payload {
-                TraitImplPayload(implementation) where implementation.valid and implementation.is_public and not implementation.is_negative ->
+                TraitImplPayload(implementation) where implementation.valid and implementation.is_public ->
                     append(
                         trait_impl_method_symbols(
                             type_base(implementation.trait_type.syntax.text),

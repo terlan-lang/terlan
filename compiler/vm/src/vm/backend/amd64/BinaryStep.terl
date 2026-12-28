@@ -1,0 +1,14 @@
+import vm.executable.Instruction.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Only unresolved binary operands and joins are retained. The source
+ * depth is independent of the number of pending compiler operations.
+ */
+module vm.backend.amd64.BinaryStep.
+
+pub type RightOperand(item: Instruction, id: Int, depth: Int, lhs: Provider, rhs: Provider).
+pub type Combine(item: Instruction, lhs: Provider, rhs: Provider).
+pub type Join(position: Int).
+
+pub type BinaryStep = RightOperand | Combine | Join.

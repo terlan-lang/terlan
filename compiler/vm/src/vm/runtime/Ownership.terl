@@ -1,0 +1,138 @@
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.{References, Storage}.
+import vm.runtime.ListRoot.
+import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, JsonHandle, ProcessHandle, TaskHandle, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.ValueFields.{slot_bytes}.
+
+/**
+ * Account guest payloads independently of host headers and allocator capacity.
+ * Parent slots include inline children. Only managed children add bytes.
+ */
+module vm.runtime.Ownership.
+
+pub payload_items(item: RuntimeValue, limit: Int): List[RuntimeValue] ->
+    case item {
+        VariantValue(_, payload) -> payload.fields;
+        RecordValue(_, payload) -> payload.fields;
+        StructuralValue(payload) -> payload.fields;
+        TupleValue(payload) -> payload.fields;
+        ListValue(root) -> root.snapshot();
+        MapValue(data) -> data.order(limit).snapshot();
+        SetValue(data) -> data.order(limit).snapshot();
+        _ -> []
+    }.
+
+pub managed(value: RuntimeValue): Bool ->
+    case value {
+        AtomValue(_) -> false;
+        BoolValue(_) -> false;
+        FloatValue(_) -> false;
+        IntValue(_) -> false;
+        JsonHandle(_) -> false;
+        TaskHandle(_) -> false;
+        ProcessHandle(_) -> false;
+        _ -> true
+    }.
+
+pub shared(left: RuntimeValue, right: RuntimeValue): Bool ->
+    managed(left) and Storage.same_allocation[RuntimeValue](left, right).
+
+/**
+ * RuntimeValue wraps even an immediate guest value in a host variant.
+ * Such wrappers must not introduce observable guest identities.
+ */
+positions(values: List[RuntimeValue], indices: List[Int], out: ListRoot): ListRoot ->
+    case values {
+        [] -> out;
+        [head | more] ->
+            let index = out.length();
+            let first = if { managed(head) -> indices[index]; _ -> index };
+            positions(more, indices, out.appended(IntValue(first)))
+    }.
+
+pub first_references(values: List[RuntimeValue]): ListRoot ->
+    positions(values, References.first_indices(values), ListRoot()).
+
+slots(value: RuntimeValue): Int ->
+    case value {
+        VariantValue(_, payload) -> payload.fields.length();
+        RecordValue(_, payload) -> payload.fields.length();
+        StructuralValue(payload) -> payload.fields.length();
+        TupleValue(payload) -> payload.fields.length();
+        ListValue(root) -> root.length();
+        MapValue(data) -> data.entries.size();
+        SetValue(data) -> data.entries.size();
+        ClosureValue(callback) -> callback.captures.size();
+        _ -> 0
+    }.
+
+direct(value: RuntimeValue): Int ->
+    case value {
+        AtomValue(key) -> if { key.text == "unit" -> 0; _ -> 4 };
+        BoolValue(_) -> 1;
+        FloatValue(_) -> 8;
+        IntValue(_) -> 8;
+        StringValue(text) -> text.byte_size();
+        BytesValue(data) -> data.length();
+        BitsValue(data) -> (data.width + 7) div 8;
+        _ -> slots(value) * slot_bytes()
+    }.
+
+captures(items: Iterator[{Int, RuntimeValue}], values: List[RuntimeValue]): List[RuntimeValue] ->
+    case items.next() {
+        None -> values;
+        Some({value: {_, item}, next}) -> captures(next, [item | values])
+    }.
+
+/**
+ * Charge each identity comparison. Neither structural equality nor a hash
+ * of a value can distinguish two allocations with identical contents.
+ */
+visited(item: RuntimeValue, seen: List[RuntimeValue], fuel: Int): {Bool, Int} ->
+    case seen {
+        [] -> {false, fuel};
+        _ where fuel <= 0 -> {false, -1};
+        [head | more] -> if {
+            Storage.same_allocation[RuntimeValue](head, item) -> {true, fuel - 1};
+            _ -> visited(item, more, fuel - 1)
+        }
+    }.
+
+walk(items: List[RuntimeValue], pending: List[List[RuntimeValue]], seen: List[RuntimeValue],
+    fuel: Int, bytes: Int): Result[{Int, Int}, TrapCode] ->
+    case items {
+        [] -> case pending {
+            [] -> Ok({bytes, fuel});
+            [next | rest] -> walk(next, rest, seen, fuel, bytes)
+        };
+        _ where fuel <= 0 -> Err(TrapCode.FUEL);
+        [item | more] where not managed(item) -> walk(more, pending, seen, fuel - 1, bytes);
+        [item | more] ->
+            let {known, left} = visited(item, seen, fuel - 1);
+            if {
+                known -> walk(more, pending, seen, left, bytes);
+                left < slots(item) -> Err(TrapCode.FUEL);
+                _ ->
+                    let children = case item {
+                        ClosureValue(callback) -> captures(callback.captures.iterator(), []);
+                        _ -> payload_items(item, left)
+                    };
+                    let total = bytes + direct(item);
+                    case children {
+                        [] -> walk(more, pending, [item | seen], left, total);
+                        _ -> walk(children, [more | pending], [item | seen], left, total)
+                    }
+            }
+    }.
+
+pub measure(value: RuntimeValue, retained: Bool, fuel: Int): Result[{Int, Int}, TrapCode] ->
+    if {
+        not retained or not managed(value) -> Ok({direct(value), 0});
+        _ -> case walk([value], [], [], fuel, 0) {
+            Err(issue) -> Err(issue);
+            Ok({size, left}) -> Ok({size, fuel - left})
+        }
+    }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.HistoricalLigatures.
 
-pub type HistoricalLigatures = Atom["historical-ligatures"].
+pub const HistoricalLigatures = "historical-ligatures".

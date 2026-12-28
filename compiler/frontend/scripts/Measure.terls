@@ -1,0 +1,90 @@
+import frontend.analysis.Checks.
+import frontend.diagnostics.Diagnostics.
+import frontend.driver.Command.
+import frontend.driver.Compiler.
+import frontend.driver.PackageReport.
+import frontend.syntax.Document.{parse_snapshot}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Diagnostic, Limits, defaults}.
+import std.collections.List.
+import std.core.Memory.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.time.Clock.
+
+report_errors(errors: List[Diagnostic], path: String, text: String): Unit ->
+    case errors {
+        [] -> Unit;
+        [issue | more] ->
+            let _print = Console.eprintln(Diagnostics.render(issue, path, text));
+            report_errors(more, path, text)
+    }.
+
+measure(text: String, path: String, limits: Limits, io_ns: Int): Bool ->
+    let kind = if { path.ends_with(".terls") -> SourceKind.SCRIPT; _ -> SourceKind.MODULE };
+    let {document, lexed, parsed} = parse_snapshot(text, kind, limits);
+    let start = Clock.monotonic_time_ns();
+    let checked = Checks.check(document);
+    let finished = Clock.monotonic_time_ns();
+    let check_ns = finished - start;
+    let layouts = checked.layouts.length();
+    let schemas = checked.schemas.size();
+    let templates = checked.templates.length();
+    let entries = checked.entries.length();
+    let lex_ns = document.lex_ns;
+    let index_ns = document.index_ns;
+    let parse_ns = document.parse_ns;
+    let ns_per_token = (lex_ns + index_ns + parse_ns + check_ns) div (lexed.count + 1);
+    let decisions = parsed.lookahead.size();
+    let index_bytes = Memory.retained_size(parsed.lookahead);
+    let names = lexed.symbols.size();
+    let lex_ns_per_token = lex_ns div (lexed.count + 1);
+    let identifiers = names + lexed.hits;
+    let nodes = parsed.nodes.length();
+    let errors = checked.errors.length();
+    let bytes = text.byte_size();
+    let token_bytes = Memory.retained_size(lexed.tokens);
+    let tree_bytes = Memory.retained_size(parsed.nodes);
+    let symbol_bytes = Memory.retained_size(lexed.symbols);
+    let document_bytes = Memory.retained_size(document);
+    let working_bytes = Memory.retained_size({document, lexed, parsed});
+    let released_bytes = working_bytes - document_bytes;
+    let observe_ns = Clock.monotonic_time_ns() - finished;
+    let _source = Console.println("file=${path} bytes=${bytes} scanned=${lexed.scanned} io_ns=${io_ns}");
+    let _lex = Console.println("lex_ns=${lex_ns} tokens=${lexed.count} trivia_bytes=${lexed.trivia_bytes} symbols=${names} hits=${lexed.hits} collisions=${lexed.collisions}");
+    let _throughput = Console.println("lex_ns_per_token_with_eof=${lex_ns_per_token} identifiers=${identifiers} spelling_slices=${names}");
+    let _index = Console.println("index_ns=${index_ns} decisions=${decisions} index_bytes=${index_bytes} ns_per_token_with_eof=${ns_per_token}");
+    let _parse = Console.println("parse_ns=${parse_ns} nodes=${nodes} peak_depth=${parsed.peak} skipped=${parsed.skipped} errors=${errors}");
+    let _checks = Console.println("check_ns=${check_ns} layouts=${layouts} schemas=${schemas} templates=${templates} entries=${entries}");
+    let _memory = Console.println("token_bytes=${token_bytes} symbol_bytes=${symbol_bytes} tree_bytes=${tree_bytes} document_bytes=${document_bytes} snapshot_bytes=${working_bytes} released_bytes=${released_bytes} observe_ns=${observe_ns}");
+    let _errors = report_errors(checked.errors.reverse(), path, text);
+    let _entries = if {
+        errors == 0 and Arguments.get(1) == Some("--list") -> PackageReport.report_entries(false, checked.entries, text);
+        _ -> Unit
+    };
+    errors == 0.
+
+entry(): Bool ->
+    let limits = defaults();
+    case Arguments.get(0) {
+        Some(flag) where flag.starts_with("--") -> case Compiler.execute(Command.arguments()) {
+            Ok(_) -> true;
+            Err(message) -> (Console.eprintln(message); false)
+        };
+        Some(path) ->
+            let start = Clock.monotonic_time_ns();
+            case File.read_text_bounded(path, limits.bytes) {
+                Ok(text) -> measure(text, path, limits, Clock.monotonic_time_ns() - start);
+                Err(_) ->
+                    let _failed = Console.eprintln("Cannot read ${path} as UTF-8 within ${limits.bytes} bytes");
+                    false
+            };
+        None ->
+            let _usage = Console.eprintln("Pass a .terl or .terls source path");
+            false
+    }.
+
+assert(entry());
+Unit.

@@ -1,0 +1,9 @@
+import std.core.String.
+
+/**
+ * Both strings below contain a literal U+000C from a PDF page boundary.
+ * Keep the control characters in source to exercise the literal scanner.
+ */
+module text.PageDelimiter.
+pub main(): Bool ->
+    "ab".split("") == ["a", "b"].

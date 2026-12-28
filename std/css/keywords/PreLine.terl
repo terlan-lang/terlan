@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PreLine.
 
-pub type PreLine = Atom["pre-line"].
+pub const PreLine = "pre-line".

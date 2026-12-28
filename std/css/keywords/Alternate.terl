@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Alternate.
 
-pub type Alternate.
+pub const Alternate = "alternate".

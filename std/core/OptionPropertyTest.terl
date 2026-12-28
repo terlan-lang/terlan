@@ -1,6 +1,5 @@
 import std.core.Option.{None, Option, Some}.
-import std.test.Gen.{elements, for_all, option_of}.
-import std.test.Test.{each}.
+import std.test.Gen.{elements}.
 
 /**
  * Property-based Option invariants.
@@ -20,8 +19,7 @@ module std.core.OptionPropertyTest.
  */
 @test
 pub generated_options_are_classified_by_shape(): Bool ->
-    for_all(
-        option_of(elements([1, 2, 3])),
+    elements([1, 2, 3]).option_of().for_all(
         (value) ->
             case value {
                 None -> value.is_none() and value.is_some() == false;
@@ -39,8 +37,7 @@ pub generated_options_are_classified_by_shape(): Bool ->
  */
 @test
 pub generated_options_with_default_respects_shape(): Bool ->
-    for_all(
-        option_of(elements([1, 2, 3])),
+    elements([1, 2, 3]).option_of().for_all(
         (value) ->
             case value {
                 None -> value.with_default(7) == 7;

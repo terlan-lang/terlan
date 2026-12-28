@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Pre.
 
-pub type Pre.
+pub const Pre = "pre".

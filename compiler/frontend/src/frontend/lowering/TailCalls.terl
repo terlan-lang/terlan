@@ -1,0 +1,60 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Rule.
+
+/**
+ * Only calls whose result returns immediately may replace the active frame.
+ * A short-circuit operator returns its right operand unchanged when
+ * reached. Its left operand still has to decide whether to evaluate it.
+ * Never follow argument, predicate, capture or writeback edges.
+ */
+module frontend.lowering.TailCalls.
+
+branches(code: Map[Int, Instruction], rules: List[Rule], sites: Set[Int]): Set[Int] ->
+    case rules {
+        [] -> sites;
+        [arm | more] -> branches(code, more, returning(code, arm.expression, sites))
+    }.
+
+choices(code: Map[Int, Instruction], ids: List[Int], sites: Set[Int]): Set[Int] ->
+    case ids {
+        [] -> sites;
+        [fallback] -> returning(code, fallback, sites);
+        [_ | rest] -> case rest {
+            [body | more] -> choices(code, more, returning(code, body, sites));
+            [] -> sites
+        }
+    }.
+
+sequence(code: Map[Int, Instruction], ids: List[Int], sites: Set[Int]): Set[Int] ->
+    case ids {
+        [] -> sites;
+        [last] -> returning(code, last, sites);
+        [id | more] ->
+            let next = case code.get(id) {
+                Some(item) where item.op == Op.GUARD -> branches(code, item.arms, sites);
+                _ -> sites
+            };
+            sequence(code, more, next)
+    }.
+
+pub returning(code: Map[Int, Instruction], id: Int, sites: Set[Int]): Set[Int] ->
+    case code.get(id) {
+        Some(item) -> case item.op {
+            Op.CALL -> (sites.add(id); sites);
+            Op.LOCAL_CALL -> (sites.add(id); sites);
+            Op.INVOKE -> (sites.add(id); sites);
+            Op.BINARY where item.operator == Operator.AND or item.operator == Operator.OR -> case item.inputs {
+                [_, right] where (item.local_mask() & 2) == 0 -> returning(code, right, sites);
+                _ -> sites
+            };
+            Op.CHOICE -> choices(code, item.inputs, sites);
+            Op.MATCH -> branches(code, item.arms, sites);
+            Op.SEQUENCE -> sequence(code, item.inputs, sites);
+            _ -> sites
+        };
+        None -> sites
+    }.

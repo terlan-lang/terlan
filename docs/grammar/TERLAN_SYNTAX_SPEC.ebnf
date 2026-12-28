@@ -65,10 +65,12 @@ AnnotationKeySchema ::= AnnotationPath ":" AnnotationValueType [ AnnotationKeyOp
 AnnotationValueType ::= AnnotationValue .
 AnnotationKeyOptions ::= ( "{" | NominalKeyedOpen ) [ AnnotationItem { ";" AnnotationItem } [ ClosingSemicolon ] ] "}" .
 
-ConstantDecl ::= [ "pub" ] "const" ConstName ":" TypeExpr "=" Expr .
+ConstantDecl ::= [ "pub" ] "const" ( ConstName ":" TypeExpr "=" Expr | UpperIdent "=" StringLiteral ) .
 ConstFunctionDecl ::= [ "pub" ] "const" NamedCallableStart NameRef "(" [ ParamList ] ")" ":" TypeExpr FunctionBodyArrow Expr .
 
-TypeDecl ::= [ "pub" ] "type" TypeName [ TypeParams ] ( ValuedUnionBody | [ ImplementsClause ] [ "=" TypeExpr ] ) .
+TypeDecl ::= [ "pub" ] "type" TypeName [ TypeParams ] ( VariantFields | ValuedUnionBody | [ ImplementsClause ] [ "=" TypeExpr ] ) .
+VariantFields ::= "(" VariantField { "," VariantField } [ "," ] ")" .
+VariantField ::= NameRef ":" TypeExpr .
 ValuedUnionBody ::= ":" TypeExpr "=" ValuedUnionArm { "|" ValuedUnionArm } .
 ValuedUnionArm ::= ConstName "=" ListElementExpr .
 
@@ -79,11 +81,11 @@ StructIncludes ::= "includes" TypeExpr { "," TypeExpr } .
 ImplementsClause ::= "implements" TraitRef { "," TraitRef } .
 
 ConstructorDecl ::= [ "pub" ] "constructor" TypeName [ TypeParams ] "{" ConstructorClause { ConstructorClauseSemicolon ConstructorClause } "}" .
-FunctionDecl ::= [ "pub" ] [ "macro" ] ( TypedFunction | ClauseFunction ) .
+FunctionDecl ::= [ "pub" ] ( TypedFunction | ClauseFunction ) .
 TraitDecl ::= [ "pub" ] "trait" TypeName [ TypeParams ] [ "extends" TraitRef { "," TraitRef } ] "{" [ TraitMember { "." TraitMember } [ "." ] ] "}" .
 TraitMember ::= TraitMethodDecl | TraitConstDecl .
 TraitConstDecl ::= "const" ConstName ":" TypeExpr [ "=" Expr ] .
-TraitImplDecl ::= [ "pub" ] "impl" [ "not" ] TraitImplRef [ "for" TypeExpr "{" { TraitImplMember } "}" ] .
+TraitImplDecl ::= [ "pub" ] "impl" TraitImplRef "for" TypeExpr "{" { TraitImplMember } "}" .
 TraitImplMember ::= { Annotation } TraitImplMethod "." | TraitImplConst .
 TraitImplConst ::= "const" ConstName [ ":" TypeExpr ] "=" Expr "." .
 TraitImplRef ::= TypeRef [ "[" TraitImplArg { "," TraitImplArg } "]" ] .
@@ -126,7 +128,7 @@ AssetKind ::= "file" | "css" | "markdown" .
 AssetAlias ::= NameRef .
 
 ModulePath ::= ModulePathRoot { TightDot ModulePathSegment } .
-ModulePathRoot ::= LocalName | "true" | "false" | "not" | "quote" | "unquote" .
+ModulePathRoot ::= LocalName | "true" | "false" | "not" .
 ModulePathSegment ::= ModulePathRoot | UpperIdent | "template" .
 
 TemplateDecl ::= "template" TypeName ( "from" StringLiteral TemplateProps | TemplateProps "->" HtmlBlockExpr ) .
@@ -157,13 +159,12 @@ ConfigList ::= "[" [ ConfigValue { "," ConfigValue } [ "," ] ] "]" .
 ConfigMap ::= "{" [ ConfigMapEntry { "," ConfigMapEntry } [ "," ] ] "}" .
 ConfigMapEntry ::= ConfigKey ":" ConfigValue .
 
-RawMacroExpr ::= RawMacroName MacroRawBlock | TypedSqlExpr .
-MacroRawBlock ::= RawMacroOpen RawText "}" .
-RawMacroOpen ::= ? opening brace immediately adjacent to a custom raw macro name ? .
+RawBlockExpr ::= LowerIdent AdjacentRawBlock | TypedSqlExpr .
+AdjacentRawBlock ::= AdjacentRawOpen RawText "}" .
+AdjacentRawOpen ::= ? opening brace immediately adjacent to a block name ? .
 TypedSqlExpr ::= "sql" "[" TypeExpr "]" SqlRawBlock .
 SqlRawBlock ::= "{" SqlRawText "}" .
 SqlRawText ::= ? SQL payload with balanced braces and interpolation islands outside quoted text and nested comments ? .
-RawMacroName ::= LowerIdent .
 HtmlBlockExpr ::= "html" RawBlock .
 
 TypeName ::= UpperIdent .
@@ -200,7 +201,7 @@ StructuralParameterPattern
    | KeyedContainerPattern
    | ListPattern
    | StructPattern
-   | ConstructorAtom "(" [ PatternList ] ")"
+   | ConstructorName "(" [ PatternList ] ")"
    | StringLiteral
    .
 
@@ -218,7 +219,7 @@ TypeExpr ::= ExistentialType | TypeArrow .
 TypeUnion ::= TypePrimary { "|" TypePrimary } .
 TypeArrow ::= TypeUnion | LambdaOpen [ TypeExpr { "," TypeExpr } ] ")" "->" TypeArrow .
 TypeExprList ::= TypeExpr { "," TypeExpr } .
-TypePrimary ::= NamedType | AtomTypeLiteral | TypePlaceholder | AppliedTypeRef | TypeTuple | TypeList | TypeKeyedContainer | TypeLiteral | "(" TypeExpr ")" .
+TypePrimary ::= NamedType | TypePlaceholder | AppliedTypeRef | TypeTuple | TypeList | TypeKeyedContainer | TypeLiteral | "(" TypeExpr ")" .
 ExistentialType ::= "exists" TypeVar { "," TypeVar } ( "." | SelectorDot ) TypeExpr .
 TypeArgs ::= "[" TypeArgumentList "]" .
 TypeArgumentList ::= TypeArgument { "," TypeArgument } .
@@ -233,12 +234,11 @@ TypeTupleTail ::= "," TypeKeyedField { "," TypeKeyedField } | "," TypeExpr { ","
 TypeList ::= "[" TypeExpr "]" .
 TypeKeyedContainer ::= "{" [ TypeKeyedField { "," TypeKeyedField } [ "," ] ] "}" .
 TypeKeyedField ::= TypeKeyedFieldName ":" TypeExpr .
-TypeKeyedFieldName ::= NameRef | "_" | "template" | StringLiteral | AtomLiteralExpr .
+TypeKeyedFieldName ::= NameRef | "_" | "template" | StringLiteral .
 TypeLiteral ::= Int | Float | StringLiteral .
-AtomTypeLiteral ::= "Atom" "[" StringLiteral "]" .
 
 Expr ::= AssignmentExpr { ";" AssignmentExpr } .
-AssignmentExpr ::= LambdaExpr | QuoteExpr | LetExpr | RefutableExpr | AssignExpr .
+AssignmentExpr ::= LambdaExpr | LetExpr | RefutableExpr | AssignExpr .
 
 LetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" AssignmentExpr .
 LetBindingPattern ::= Binding | BindingTuplePattern .
@@ -254,7 +254,7 @@ IndexAssignmentTail ::= IndexSuffix "=" AssignmentExpr | PostfixSuffix IndexAssi
 CaseExpr ::= "case" AssignmentExpr "{" [ Clause { ";" Clause } [ ClosingSemicolon ] ] "}" .
 Clause ::= PatternList [ "where" AssignmentExpr ] "->" AssignmentExpr .
 LambdaExpr ::= LambdaOpen [ LambdaParameterList ] ")" "->" LambdaBody .
-LambdaBody ::= LambdaRefutableExpr | LambdaLetExpr | LambdaExpr | QuoteExpr | IndexAssignExpr | LambdaConstructorBody .
+LambdaBody ::= LambdaRefutableExpr | LambdaLetExpr | LambdaExpr | IndexAssignExpr | LambdaConstructorBody .
 LambdaLetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" LambdaLeadingBody .
 LambdaLeadingBody ::= LambdaRefutableExpr | LambdaLetExpr | LambdaConstructorBody .
 LambdaRefutableExpr ::= RefutableBinding ";" LambdaLeadingBody | "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" Clause { ";" Clause } [ ClosingSemicolon ] "}" ";" LambdaLeadingBody .
@@ -265,13 +265,9 @@ ClosingSemicolon ::= ? trailing semicolon before a closing brace ? .
 LambdaOpen ::= ? opening parenthesis of a lambda expression ? .
 LambdaParameterList ::= LambdaParameter { "," LambdaParameter } [ "," ] .
 LambdaParameter ::= Pattern | NameRef ":" TypeExpr .
-TryExpr ::= "try" AssignmentExpr "{" [ Clause { ";" Clause } [ ClosingSemicolon ] ] [ "catch" CatchClause { ";" CatchClause } [ ClosingSemicolon ] ] [ "after" Expr "->" Expr ] "}" .
 
 IfExpr ::= "if" "{" IfClause { IfClauseSemicolon IfClause } [ ClosingSemicolon ] "}" .
-CatchClause ::= PatternList [ "where" AssignmentExpr ] "->" AssignmentExpr .
 IfClause ::= ( AssignmentExpr | "_" ) "->" Expr .
-QuoteExpr ::= "quote" AssignmentExpr .
-UnquoteExpr ::= "unquote" "(" Expr ")" .
 OrExpr ::= AndExpr { OrOp AndExpr } .
 AndExpr ::= CmpExpr { AndOp CmpExpr } .
 CmpExpr ::= BitOrExpr { CmpOp BitOrExpr } .
@@ -297,7 +293,6 @@ PostfixSuffix ::= FieldSuffix | IndexSuffix | FunCallSuffix | SqlSuffix .
 SqlSuffix ::= TightDot TypedSqlExpr .
 PrimaryExpr
   ::= BinaryLayout
-   | AtomLiteralExpr
    | ConfigBool
    | Binding
    | UpperIdent
@@ -310,17 +305,13 @@ PrimaryExpr
    | ConsListExpr
    | ArrayExpr
    | NominalKeyedExpr
-   | MacroExpr
    | CaseExpr
    | ListGeneratorExpr
-   | TryExpr
    | IfExpr
-   | UnquoteExpr
    | "(" Expr ")"
    | HtmlBlockExpr
-   | RawMacroExpr .
+   | RawBlockExpr .
 
-AtomLiteralExpr ::= "Atom" "[" StringLiteral "]" .
 TupleExpr ::= "{" AssignmentExpr "," [ AssignmentExpr { "," AssignmentExpr } [ "," ] ] "}" .
 ListExpr ::= "[" [ ListElementExpr { "," ListElementExpr } [ "," ] ] "]" .
 ConsListExpr ::= "[" ListElementExpr "|" AssignmentExpr "]" .
@@ -331,12 +322,11 @@ ListElementChain ::= ListElementOrExpr { "with" ListElementOrExpr } .
 (* A bare list-head lambda reserves the ungrouped bar for the enclosing list.
    Parenthesized subexpressions retain the ordinary expression grammar. *)
 ListLambdaExpr ::= LambdaOpen [ LambdaParameterList ] ")" "->" ListLambdaBody .
-ListLambdaBody ::= ListLambdaRefutableExpr | ListLambdaLetExpr | ListLambdaExpr | ListLambdaQuoteExpr | ListLambdaIndexAssignExpr | ListLambdaConstructorBody .
+ListLambdaBody ::= ListLambdaRefutableExpr | ListLambdaLetExpr | ListLambdaExpr | ListLambdaIndexAssignExpr | ListLambdaConstructorBody .
 ListLambdaLetExpr ::= "let" LetBindingPattern "=" AssignmentExpr ";" ListLambdaLeadingBody .
 ListLambdaLeadingBody ::= ListLambdaRefutableExpr | ListLambdaLetExpr | ListLambdaConstructorBody .
 ListLambdaRefutableExpr ::= RefutableBinding ";" ListLambdaLeadingBody | "when" "{" RefutableBinding { ";" RefutableBinding } [ ClosingSemicolon ] "}" "else" "{" Clause { ";" Clause } [ ClosingSemicolon ] "}" ";" ListLambdaLeadingBody .
 ListLambdaConstructorBody ::= ListElementChain { LambdaSequenceSemicolon ListElementChain } .
-ListLambdaQuoteExpr ::= "quote" ListLambdaBody .
 ListLambdaIndexAssignExpr ::= PrimaryExpr ListLambdaIndexAssignmentTail .
 ListLambdaIndexAssignmentTail ::= IndexSuffix "=" ListLambdaBody | PostfixSuffix ListLambdaIndexAssignmentTail .
 ListElementOrExpr ::= ListElementAndExpr { OrOp ListElementAndExpr } .
@@ -349,7 +339,7 @@ Generator ::= RefutablePrefix AssignmentExpr .
 ComprehensionFilter ::= AssignmentExpr .
 KeyedContainerExpr ::= "{" [ KeyedField { "," KeyedField } [ "," ] ] "}" .
 KeyedField ::= [ "#" ] KeyedFieldName ":" AssignmentExpr .
-KeyedFieldName ::= NameRef | "_" | "template" | StringLiteral | AtomLiteralExpr .
+KeyedFieldName ::= NameRef | "_" | "template" | StringLiteral .
 NominalKeyedExpr ::= TypeName NominalKeyedOpen [ KeyedField { "," KeyedField } [ "," ] ] "}" .
 NominalKeyedOpen ::= ? opening brace of a nominal keyed value or pattern ? .
 
@@ -360,7 +350,6 @@ IndexSuffix ::= "[" Expr "]" .
 FunCallSuffix ::= [ GenericCallTypeArgs ] "(" [ CallArgList ] ")" .
 GenericCallTypeArgs ::= GenericCallOpen TypeExprList "]" .
 GenericCallOpen ::= ? opening bracket of generic arguments followed by call parentheses ? .
-MacroExpr ::= "?" NameRef .
 
 BinaryLayout ::= "Binary" BinaryLayoutOpen NameRef "]" "{" [ BinaryLayoutField { "," BinaryLayoutField } [ "," ] ] "}" .
 BinaryLayoutOpen ::= ? opening bracket of a binary layout ? .
@@ -376,7 +365,6 @@ PrimaryPattern
    | Binding
    | QualifiedConstantPattern
    | ConstructorPattern
-   | AtomLiteralExpr
    | Int
    | "-" Int
    | Float
@@ -390,11 +378,11 @@ PrimaryPattern
 QualifiedConstantPattern ::= NameRef TightDot QualifiedPatternTail .
 QualifiedPatternTail ::= NameRef [ TightDot QualifiedPatternTail ] .
 TuplePattern ::= "{" Pattern "," Pattern { "," Pattern } [ "," ] "}" .
-ConstructorPattern ::= ConstructorAtom [ "(" [ PatternList ] ")" ] | ( LocalName | ConfigBool ) "(" [ PatternList ] ")" .
+ConstructorPattern ::= ConstructorName [ "(" [ PatternList ] ")" ] | ( LocalName | ConfigBool ) "(" [ PatternList ] ")" .
 KeyedContainerPattern ::= "{" [ PatternKeyedField { "," PatternKeyedField } [ "," ] ] "}" .
 PatternKeyedField ::= [ "#" ] KeyedFieldName ":" Pattern .
 StructPattern ::= TypeName NominalKeyedOpen [ StructPatternField { "," StructPatternField } [ "," ] ] "}" .
-StructPatternField ::= StructPatternFieldName ":" Pattern .
+StructPatternField ::= StructPatternFieldName ":" Pattern | [ "#" ] LocalName .
 
 RawBlock ::= BalancedRawBlock .
 BalancedRawBlock ::= HtmlRawOpen RawText "}" .
@@ -409,7 +397,7 @@ LocalName ::= LowerIdent | "annotation" | "applies_to" | "as" | "config" | "css"
 LowerIdent ::= ( LowerLetter | "_" IdentContinue ) { IdentContinue } .
 UpperIdent ::= UpperLetter { IdentContinue } .
 
-ConstructorAtom ::= UpperIdent .
+ConstructorName ::= UpperIdent .
 
 Binding ::= LocalName | "_" LocalName .
 CallArgList ::= CallArg { "," CallArg } [ "," ] .

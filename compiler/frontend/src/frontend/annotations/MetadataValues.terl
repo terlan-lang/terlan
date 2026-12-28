@@ -1,0 +1,99 @@
+import frontend.annotations.ValueKind.{ValueKind}.
+import frontend.annotations.Vocabulary.{identity, word}.
+import frontend.annotations.Word.{Word}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document, integer}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+
+module frontend.annotations.MetadataValues.
+
+pub category(doc: Document, id: Int): ValueKind ->
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.METADATA_LIST -> ValueKind.LIST;
+        node.kind == Kind.METADATA_OBJECT -> ValueKind.OBJECT;
+        node.anchor.tag == Tag.TEXT -> ValueKind.STRING;
+        node.anchor.tag == Tag.INTEGER -> ValueKind.INTEGER;
+        node.anchor.tag == Tag.DECIMAL -> ValueKind.FLOAT;
+        _ ->
+            let token = word(doc, id);
+            if { token == Word.TRUE or token == Word.FALSE -> ValueKind.BOOL; _ -> ValueKind.NAME }
+    }.
+
+matches_all(doc: Document, expected: Int, ids: List[Int]): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> matches(doc, expected, id) and matches_all(doc, expected, more)
+    }.
+
+pub matches(doc: Document, expected: Int, actual: Int): Bool ->
+    let value = category(doc, actual);
+    let shape = doc.tree.nodes[expected];
+    if {
+        shape.kind == Kind.METADATA_LIST ->
+            value == ValueKind.LIST and matches_all(doc, expected - 1, doc.children(actual));
+        shape.kind == Kind.METADATA_OBJECT -> value == ValueKind.OBJECT;
+        _ -> case word(doc, expected) {
+            Word.BOOL -> value == ValueKind.BOOL;
+            Word.INT -> value == ValueKind.INTEGER;
+            Word.FLOAT -> value == ValueKind.FLOAT;
+            Word.STRING -> value == ValueKind.STRING;
+            _ -> value == ValueKind.NAME
+        }
+    }.
+
+pub valid_type(doc: Document, id: Int): Bool ->
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.METADATA_LIST -> case doc.children(id) {
+            [inner] -> valid_type(doc, inner);
+            _ -> false
+        };
+        node.kind == Kind.METADATA_OBJECT -> true;
+        _ -> node.kind == Kind.METADATA_PATH and category(doc, id) == ValueKind.NAME
+    }.
+
+values(doc: Document, ids: List[Int]): Option[Diagnostic] ->
+    case ids {
+        [] -> None;
+        [id | more] -> case validate(doc, id) {
+            Some(issue) -> Some(issue);
+            None -> values(doc, more)
+        }
+    }.
+
+pub validate(doc: Document, id: Int): Option[Diagnostic] ->
+    let node = doc.tree.nodes[id];
+    if {
+        node.kind == Kind.METADATA_LIST -> values(doc, doc.children(id));
+        node.kind == Kind.METADATA_OBJECT -> settings(doc, doc.children(id), Set[List[Int]]());
+        node.anchor.tag == Tag.INTEGER and integer(doc.text, node.anchor) == None ->
+            Some(doc.issue(id, DiagnosticCode.META_INTEGER));
+        _ -> None
+    }.
+
+pub settings(doc: Document, ids: List[Int], names: Set[List[Int]]): Option[Diagnostic] ->
+    case ids {
+        [] -> None;
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind != Kind.METADATA_ENTRY -> settings(doc, more, names);
+                _ ->
+                    let key = doc.tree.nodes[id - 1].first - 1;
+                    let name = identity(doc, key);
+                    if {
+                        names.contains(name) -> Some(doc.issue(key, DiagnosticCode.META_DUPLICATE));
+                        _ -> case validate(doc, id - 1) {
+                            Some(issue) -> Some(issue);
+                            None -> (
+                                names.add(name);
+                                settings(doc, more, names))
+                        }
+                    }
+            }
+    }.

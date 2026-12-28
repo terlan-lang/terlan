@@ -1,0 +1,15 @@
+import std.core.Option.{Option}.
+import vm.runtime.Remaining.
+
+/**
+ * A successful bounded text read records its byte count. A clock sample
+ * records only its location. Neither event retains application data.
+ */
+module vm.runtime.Checkpoint.
+
+pub struct Checkpoint {
+    address: {Int, Int},
+    start: Int,
+    read_bytes: Option[Int],
+    remaining: Remaining,
+}.

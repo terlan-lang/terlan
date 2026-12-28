@@ -1,0 +1,30 @@
+import std.core.Option.
+import std.vm.Bytes.
+
+/**
+ * Read-only counters for the current execution.
+ */
+module std.vm.Execution.
+
+/**
+ * Remaining instruction fuel after this read. A nested program can
+ * observe only its own allowance. Calls and yields never refill it.
+ */
+@compiler.intrinsic
+pub remaining_fuel(): Int.
+
+/**
+ * True only in a native host that can supervise isolated work.
+ * A guest and an isolated child cannot spawn workers.
+ */
+@compiler.intrinsic
+pub supports_isolation(): Bool.
+
+/**
+ * Run one callback in an isolated child and copy back at most 1 MiB.
+ * A child inherits the caller's remaining limits and filesystem access.
+ * None indicates unavailable isolation, a failed child or an oversized
+ * response. The caller must never retry a potentially effectful task.
+ */
+@compiler.intrinsic
+pub isolate(task: () -> Bytes): Option[Bytes].

@@ -1,0 +1,102 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Program.
+
+/**
+ * Closures carry a checked table index and an immutable environment.
+ * Only functions actually referenced as values receive table entries.
+ * Calls and tail transfers share one dispatcher and the ordinary ABI.
+ */
+module vm.backend.amd64.Callbacks.
+
+first_tag(): Int -> 1073741824.
+
+pub dispatcher(): {Int, Int} -> {-9, 0}.
+
+pub captures(body: Function, key: {Int, Int}): Option[List[Int]] ->
+    case body.owner {
+        None -> Some([]);
+        Some(_) ->
+            let {_, id} = key;
+            when {
+                Some(item) <- body.code.get(id);
+                Op.CLOSURE <- item.op;
+                true <- item.target == Some(key) and item.inputs == [body.result | body.parameters]
+            } else {
+                _ -> None
+            };
+            Some(item.layout)
+    }.
+
+pub create(out: Assembler, program: Program, item: Instruction): Option[Assembler] ->
+    when {
+        Some(key) <- item.target;
+        Some(body) <- program.functions.get(key);
+        Some(ids) <- captures(body, key);
+        true <- ids == item.layout;
+        true <- if { body.owner == None -> item.inputs.is_empty(); _ -> item.inputs == [body.result | body.parameters] }
+    } else {
+        _ -> None
+    };
+    let {linked, index} = out.callback(key);
+    Storage.fresh(linked, first_tag() + index, ids.length()).
+
+/**
+ * The callee owns fresh frame slots even when it outlives its caller.
+ * R11 saves the environment offset while RAX and RDX load each pair.
+ */
+pub restore(out: Assembler, ids: List[Int], slots: Map[Int, Int], size: Int, index: Int): {Assembler, Map[Int, Int], Int} ->
+    case ids {
+        [] -> {out, slots, size};
+        [id | more] ->
+            let saved = if { index == 0 -> out.emit([0x49, 0x89, 0xc3]); _ -> out.emit([0x4c, 0x89, 0xd8]) };
+            let next = size + Value.width();
+            let _slot = slots.put(id, -next);
+            let loaded = Value.store(Storage.field(saved, index), -next);
+            restore(loaded, more, slots, next, index + 1)
+    }.
+
+/**
+ * Read the closure saved before its arguments. The ordinary argument
+ * slots remain in place. ECX carries the actual arity into the table.
+ */
+pub select(out: Assembler, arity: Int): Assembler ->
+    let offset = arity * Value.width();
+    let value = out.emit([0x48, 0x8b, 0x84, 0x24]).emit(little(offset, 4));
+    let tag = value.emit([0x48, 0x8b, 0x94, 0x24]).emit(little(offset + 8, 4));
+    tag.emit([0xb9]).emit(little(arity, 4)).
+
+entries(out: Assembler, program: Program, keys: List[{Int, Int}]): Option[Assembler] ->
+    case keys {
+        [] -> Some(out);
+        [key | more] -> when {
+            Some(body) <- program.functions.get(key);
+            true <- body.parameters.length() <= 64
+        } else {
+            _ -> None
+        };
+        // Each entry occupies exactly sixteen bytes including padding.
+        let check = out.emit([0x83, 0xf9, body.parameters.length()]).branch([0x0f, 0x85], {-2, 73});
+        let next = check.branch([0xe9], key).emit([0x90, 0x90]);
+        entries(next, program, more)
+    }.
+
+pub finish(out: Assembler, program: Program): Option[Assembler] ->
+    let targets = out.callback_targets();
+    let start = out.label(dispatcher());
+    if {
+        targets.is_empty() -> Some(start.branch([0xe9], {-2, 73}));
+        _ ->
+            // Reject invalid kinds before computing a position in RX code.
+            let index = start.emit([0x81, 0xea]).emit(little(first_tag(), 4));
+            let bound = index.emit([0x81, 0xfa]).emit(little(targets.length(), 4)).branch([0x0f, 0x83], {-2, 73});
+            let base = bound.emit([0x48, 0xc1, 0xe2, 4]).branch([0x4c, 0x8d, 0x1d], {-9, 1});
+            let jump = base.emit([0x49, 0x01, 0xd3, 0x41, 0xff, 0xe3]);
+            entries(jump.label({-9, 1}), program, targets)
+    }.

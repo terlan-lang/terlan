@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineEnd.
 
-pub type InlineEnd = Atom["inline-end"].
+pub const InlineEnd = "inline-end".

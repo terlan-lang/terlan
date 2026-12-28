@@ -3,4 +3,4 @@
  */
 module std.css.keywords.DiscretionaryLigatures.
 
-pub type DiscretionaryLigatures = Atom["discretionary-ligatures"].
+pub const DiscretionaryLigatures = "discretionary-ligatures".

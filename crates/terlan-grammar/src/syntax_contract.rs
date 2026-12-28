@@ -601,7 +601,6 @@ const REQUIRED_REFERENCES: &[(Rule<'static>, Rule<'static>)] = &[
     (Rule::PostfixExpr, Rule::PrimaryExpr),
     (Rule::PrimaryExpr, Rule::CaseExpr),
     (Rule::AssignmentExpr, Rule::LambdaExpr),
-    (Rule::PrimaryExpr, Rule::TryExpr),
     (Rule::PrimaryExpr, Rule::IfExpr),
     (Rule::PostfixSuffix, Rule::FunCallSuffix),
     (Rule::TypeRef, Rule::QualifiedTypeTail),

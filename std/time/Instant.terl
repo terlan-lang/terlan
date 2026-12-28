@@ -27,18 +27,6 @@ pub struct Instant {
 }.
 
 /**
- * Constructs an instant from milliseconds.
- *
- * Input: finite millisecond timestamp.
- * Output: `Instant` carrying the supplied millisecond value.
- * Transformation: stores the numeric payload without changing the origin.
- */
-pub constructor Instant {
-    (milliseconds: Float): Instant ->
-        Instant {milliseconds: milliseconds}
-}.
-
-/**
  * Adds a duration to an instant.
  *
  * Input: one `Instant` and one `Duration`.

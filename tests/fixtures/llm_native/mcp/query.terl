@@ -25,10 +25,6 @@ pub trait Encode[T] {
     (value: T) encode(): String.
 }.
 
-pub opaque type Secret.
-
-pub impl not Encode[Secret].
-
 pub display[T => {name: String}](value: T): String ->
     value.name.
 

@@ -1,0 +1,61 @@
+/**
+ * Propositional formulas. Any caller can build a formula.
+ * The proof checker decides whether a derivation establishes it.
+ */
+module std.proof.Proposition.
+
+/**
+ * A variable refers to one proposition in the caller's symbol table.
+ * Use the same table for every formula in a proof.
+ */
+pub type PropVar(id: Int).
+
+/** The formula for falsehood. */
+pub type Falsum.
+
+/** Both subformulas hold. */
+pub type Conj(left: Proposition, right: Proposition).
+
+/** At least one subformula holds. */
+pub type Disj(left: Proposition, right: Proposition).
+
+/** The first subformula implies the second. */
+pub type Implies(premise: Proposition, conclusion: Proposition).
+
+/** The five primitive forms of a propositional formula. */
+pub type Proposition = PropVar | Falsum | Conj | Disj | Implies.
+
+/** Negation expands to implication into falsehood. */
+@pure
+pub negate(p: Proposition): Proposition ->
+    Implies(p, Falsum).
+
+/** A biconditional requires both directions of implication. */
+@pure
+pub iff(p: Proposition, q: Proposition): Proposition ->
+    Conj(Implies(p, q), Implies(q, p)).
+
+/** Compare syntax exactly, including variable IDs and operand order. */
+@pure
+pub same(left: Proposition, right: Proposition): Bool ->
+    left == right.
+
+/**
+ * Replace each occurrence of a variable in the original formula.
+ * Insert the replacement unchanged, even if it mentions the same variable.
+ */
+@pure
+pub substitute(formula: Proposition, id: Int, replacement: Proposition): Proposition ->
+    case formula {
+        PropVar(key) -> if {
+            key == id -> replacement;
+            _ -> formula
+        };
+        Falsum -> Falsum;
+        Conj(a, b) ->
+            Conj(substitute(a, id, replacement), substitute(b, id, replacement));
+        Disj(a, b) ->
+            Disj(substitute(a, id, replacement), substitute(b, id, replacement));
+        Implies(a, b) ->
+            Implies(substitute(a, id, replacement), substitute(b, id, replacement))
+    }.

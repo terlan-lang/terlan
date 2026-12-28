@@ -1,0 +1,13 @@
+import vm.executable.Instruction.
+
+/**
+ * A machine either enters an instruction, returns a computed value,
+ * or hands a completed request to the scheduler. No state can request
+ * evaluation and suspension at the same time.
+ */
+module vm.runtime.Dispatch.
+
+pub type Evaluate(id: Int).
+pub type Deliver.
+pub type Suspend(item: Instruction).
+pub type Dispatch = Evaluate | Deliver | Suspend.

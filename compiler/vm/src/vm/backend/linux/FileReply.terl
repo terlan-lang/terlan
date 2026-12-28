@@ -1,0 +1,91 @@
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
+import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+import vm.executable.FileResult.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.RuntimeValue.{StringValue, symbol}.
+
+/**
+ * Construct the caller's linked Result and FileError, including nominal
+ * identities after image decoding. A path remains a full tagged value on
+ * the expression stack until both the syscall and construction finish.
+ */
+module vm.backend.linux.FileReply.
+
+pub wrap(out: Assembler, owner: {Int, Int}): Option[Assembler] ->
+    when {
+        Some({start, tag}) <- Storage.identity(out, TestKind.VARIANT, Some(owner));
+        Some(root) <- Storage.fresh(start.emit([0x49, 0x89, 0xc0, 0x49, 0x89, 0xd1]), tag, 1)
+    } else {
+        _ -> None
+    };
+    let value = root.emit([0x4c, 0x89, 0xc0, 0x4c, 0x89, 0xca]);
+    Some(Storage.restore(Storage.initialize(value, 0))).
+
+issue(out: Assembler, file: FileResult, code: Atom, message: String, done: {Int, Int}): Option[Assembler] ->
+    when {
+        Some(atom) <- file.codes.get(code);
+        Some({start, name}) <- Value.literal(out, Some(symbol(atom)));
+        Some({ready, text}) <- Value.literal(start, Some(StringValue(message)))
+    } else {
+        _ -> None
+    };
+    let typed = name.load(ready).emit([0x49, 0x89, 0xc0, 0x49, 0x89, 0xd1]);
+    let detail = text.load(typed).emit([0x49, 0x89, 0xc2, 0x49, 0x89, 0xd3]);
+    Some(detail.branch([0xe9], done)).
+
+reason(out: Assembler, file: FileResult, number: Int, code: Atom, text: String, done: {Int, Int}): Option[Assembler] ->
+    let next = {-47, out.position};
+    let matched = out.emit([0x83, 0xf8, 256 - number]).branch([0x0f, 0x85], next);
+    case issue(matched, file, code, text, done) {
+        None -> None;
+        Some(end) -> Some(end.label(next))
+    }.
+
+/**
+ * Translate negative Linux error numbers. The read adapter uses ERANGE
+ * for a negative limit and EFBIG for a snapshot beyond the allowed cap.
+ * Emit the conversion once for each linked FileError owner.
+ */
+pub failure(out: Assembler, file: FileResult): Option[Assembler] ->
+    when { Some({start, tag}) <- Storage.identity(out, TestKind.RECORD, Some(file.record)) } else { _ -> None };
+    let entry = {-48, tag};
+    let done = {-49, tag};
+    let called = start.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> wrap(called, file.failure) };
+    let end = {-50, tag};
+    let begin = called.branch([0xe9], end).label(entry);
+    when {
+        Some(absent) <- reason(begin, file, 2, NotFound, "file not found", done);
+        Some(owner) <- reason(absent, file, 1, PermissionDenied, "permission denied", done);
+        Some(denied) <- reason(owner, file, 13, PermissionDenied, "permission denied", done);
+        Some(component) <- reason(denied, file, 20, InvalidPath, "invalid path", done);
+        Some(full) <- if {
+            file.codes.contains_key(StorageFull) -> reason(component, file, 28, StorageFull, "storage full", done);
+            _ -> Some(component)
+        };
+        Some(link) <- reason(full, file, 40, InvalidPath, "invalid path", done);
+        Some(directory) <- reason(link, file, 21, InvalidPath, "invalid path", done);
+        Some(path) <- reason(directory, file, 22, InvalidPath, "invalid path", done);
+        Some(limit) <- if {
+            file.codes.contains_key(InvalidLimit) -> reason(path, file, 34, InvalidLimit, "invalid bounded read limit", done);
+            _ -> Some(path)
+        };
+        Some(large) <- if {
+            file.codes.contains_key(LimitExceeded) -> reason(limit, file, 27, LimitExceeded, "bounded read limit exceeded", done);
+            _ -> Some(limit)
+        };
+        Some(other) <- issue(large, file, Unknown, "file operation failed", done);
+        Some(root) <- Storage.fresh(other.label(done), tag, 3)
+    } else {
+        _ -> None
+    };
+    let code = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0x4c, 0x89, 0xca]), 0);
+    let message = Storage.initialize(code.emit([0x4c, 0x89, 0xd0, 0x4c, 0x89, 0xda]), 1);
+    // Skip the private record and return address to recover the original path.
+    let original = message.emit([0x48, 0x8b, 0x44, 0x24, 24, 0x48, 0x8b, 0x54, 0x24, 32]);
+    let result = Storage.restore(Storage.initialize(original, 2));
+    wrap(result.emit([0xc3]).label(end), file.failure).

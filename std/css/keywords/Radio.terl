@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Radio.
 
-pub type Radio.
+pub const Radio = "radio".

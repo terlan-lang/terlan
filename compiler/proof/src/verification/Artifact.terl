@@ -1,0 +1,24 @@
+import frontend.linking.Package.{Package}.
+import frontend.lowering.CompilerSession.{begin_lowering}.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.vm.Bytes.
+import vm.executable.Program.
+import vm.image.{ImageEncoder, ImageDecoder}.
+
+/** Join the compiler's final call tables to the exact supplied test image. */
+module verification.Artifact.
+
+/** Lower in the requested project, then check the bytes before decoding. */
+pub test_image(package: Package, image: String): Option[{Package, Program, Bytes}] ->
+    when {
+        Ok(session) <- begin_lowering(package, Mode.TEST, false);
+        Ok({p, program}) <- session.finish();
+        Ok(bytes) <- File.read_bytes_bounded(image, 1048576);
+        Some(expected) <- ImageEncoder.encode(program, true);
+        true <- bytes == expected;
+        Some({artifact, true}) <- ImageDecoder.decode(bytes)
+    } else { _ -> None };
+    Some({p, artifact, bytes}).

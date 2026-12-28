@@ -1,0 +1,105 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{LinkSession, assemble, begin_link}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Op.{Op}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Start at source on both paths. A continuation can stop between a
+ * declaration and its next sibling without losing the region boundary.
+ */
+module frontend.linking.BindingRegionTest.
+
+drain(session: LinkSession): Result[LinkSession, Failure] ->
+    if {
+        session.resolved() -> Ok(session);
+        _ -> case session.advance(1) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> drain(next)
+        }
+    }.
+
+duplicate(head: String, tail: String): Bool ->
+    let prefix = "module app.Main. " + head;
+    when {
+        Ok(source) <- read("app/Main.terl", prefix + "x" + tail, defaults());
+        Err(problem) <- assemble([source]);
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Err(paused) <- drain(start)
+    } else {
+        _ -> false
+    };
+    problem == paused and problem.issue.code == DiagnosticCode.SAME_REGION
+        and problem.issue.start == prefix.byte_size() and problem.issue.stop == prefix.byte_size() + 1.
+
+@test
+pub duplicate_names_report_the_second_token_in_the_same_region(): Bool ->
+    duplicate("pub main():Bool -> let x = 7; let ", " = 11; x == 11.")
+        and duplicate("pub main():Bool -> let x = 7; let {y, ", "} = {1, 2}; x == y.")
+        and duplicate("unused(x:Int):Int -> let ", " = 0; x. pub main():Bool -> true.")
+        and duplicate("test(x:Int, ", ":Bool):Bool -> x. pub main():Bool -> true.").
+
+@test
+pub patterns_bind_leaves_and_skip_field_labels(): Bool ->
+    duplicate("pub main():Bool -> let {x, [", " | _]} = {1, [1]}; true.")
+        and duplicate("pub main():Bool -> case {a:1, b:2} { {a:x, b:", "} -> true }.")
+        and duplicate("pub main():Bool -> case [1, 2] { [x, ", "] -> true; _ -> false }.")
+        and duplicate("pub main():Bool -> case {1, 2} { {x, _} -> let ", " = 2; true }.").
+
+@test
+pub grouped_success_and_callback_scopes_reject_repeated_names(): Bool ->
+    duplicate("pub main():Bool -> when { x <- 1; ", " <- 2 } else { _ -> false }; true.")
+        and duplicate("pub main():Bool -> let f = (x:Int) -> (let ", " = 2; x); true.")
+        and duplicate("apply(cb:(Int) -> Int): Int -> cb(1). pub main():Bool -> apply((x) -> let ", " = 1; x) == 1.")
+        and duplicate("pub main():Bool -> let f = (x:Int, ", ":Int) -> 1; true.").
+
+/**
+ * Inspect the original reference targets and the fused comparisons in
+ * the decoded program. A wrong local can survive a type-only assertion.
+ */
+shadow(name: String): Bool ->
+    let body = "let x = 7; let y = if { true -> (let " + name + " = 11; " + name + " == 11); _ -> false }; y and x == 7.";
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. pub main():Bool -> " + body, defaults());
+        doc <- source.doc;
+        [_, root] <- doc.roots();
+        [outer, save, result] <- doc.children(declaration(doc, root) - 1);
+        [arm, _] <- doc.children(save - 1);
+        [branch] <- doc.children(arm - 1);
+        [inner, compare] <- doc.children(branch);
+        [inner_read, _] <- doc.children(compare);
+        [_, last] <- doc.children(result);
+        [outer_read, _] <- doc.children(last);
+        Ok(package) <- assemble([source]);
+        Ok(start) <- begin_link(ProjectFiles([source], 0, None, 1));
+        Ok(end) <- drain(start);
+        Ok(warm) <- end.finish();
+        true <- warm.calls == package.calls;
+        refs <- warm.calls[0].references;
+        true <- inner != outer and refs.get(inner_read) == Some(inner) and refs.get(outer_read) == Some(outer);
+        Ok(program) <- lower_package(warm, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- copy.entries;
+        Some(main) <- copy.functions.get(entry.address);
+        Some(a) <- main.code.get(compare);
+        Some(b) <- main.code.get(last);
+        Ok(done) <- copy.execute(entry.address, 1000, 100, 1048576)
+    } else {
+        _ -> false
+    };
+    a.op == Op.LOCAL_LITERAL and a.inputs == [inner] and b.op == Op.LOCAL_LITERAL and b.inputs == [outer]
+        and done.value == BoolValue(true).
+
+@test
+pub inner_and_outer_reads_keep_distinct_optimized_slots(): Bool ->
+    shadow("x") and shadow("renamed").

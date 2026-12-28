@@ -1,0 +1,8 @@
+module vm.runtime.FilePermission.
+
+pub type FilePermission: Int =
+    CREATE = 1       // Publish new files or create a directory.
+    | WRITE = 2      // Write or append file contents.
+    | DELETE = 3     // Delete a single file.
+    | METADATA = 4   // Change timestamps or the executable marker.
+    | REMOVE_TREE = 5. // Remove one entire directory tree.

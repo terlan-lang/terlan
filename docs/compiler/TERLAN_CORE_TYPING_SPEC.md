@@ -62,9 +62,8 @@ Integer literals have type `Int`.
 Gamma |- n : Int
 ```
 
-String literals currently lower into the Lean-covered binary/string runtime
-payload subset and remain source-level `String` in production CoreIR where the
-compiler preserves that distinction.
+CoreV0 uses a binary/string payload for string literals. Production CoreIR
+retains the source type `String` where the compiler preserves that distinction.
 
 ### Integer bitwise operators
 
@@ -103,6 +102,12 @@ missing or forged identity evidence rather than reconstructing scope from
 names. The complete contract is in
 `docs/compiler/TERLAN_BINDING_IDENTITIES.md`.
 
+For the self-hosted frontend and VM, see [Resolved scalar expressions](calculus/RESOLVED_SCALARS.md).
+It specifies `T-Var`, `T-Let` and `T-If` for a closed fragment and traces
+a branch-local binding through fused comparisons. Its arena and slot IDs
+belong to one compilation. The standalone VM image lacks the frontend
+reference table and the stable CoreIR evidence described above.
+
 ### Tuples And Lists
 
 Tuple expressions preserve positional element types.
@@ -133,8 +138,54 @@ Gamma |- f(a1, ..., an) : R
 ```
 
 Remote, scoped, receiver-method, and trait-target calls must preserve their
-resolved identity and capability/effect metadata. Forms not yet in the Lean
-covered subset remain `proof-model-required` in the machine-readable index.
+resolved identity and capability/effect metadata. Calls outside the structural
+CoreV0 subset remain `proof-model-required` in the machine-readable index.
+
+### Monomorphic opaque construction (T-OpaqueConstructor)
+
+For this self-hosted fragment extend the judgment with the current module
+`M` and enclosing constructor `E`. Let `D` be the defining module for
+`P = Int`, a public opaque alias with one public explicit constructor
+`k : Int -> Result[P, Int]` of the same name. The owner and declaration
+identities come from the linked package. The frontend tracks the enclosing
+constructor group by its local symbol. With one clause this identifies the
+unique constructor. This rule assumes an unshadowed name resolved to P.
+
+```text
+M = D    E = k    Gamma |- x : Int
+------------------------------------  T-OpaqueWrap
+M, E |- P(x) : P
+
+(M != D or E != k)    visible(k, M)    Gamma |- x : Int
+---------------------------------------------------------  T-OpaqueCall
+M, E |- P(x) : Result[P, Int]
+```
+
+Inside `Ok(Positive(value))` the inner operation targets the alias and
+lowers to `CONSTRUCT` over the actual argument. In `admit` and the client,
+the call targets the explicit clause. The result remains a Result. In the
+owner outside the constructor, a wrong arity reports `call.arity`. Even
+when a unary representation could accept the argument, a binary explicit
+constructor prevents fallback to a unary raw wrap.
+
+Return compatibility is directional. In this fragment the defining module
+may project a Positive to Int on return. Returning a raw Int as Positive
+would bypass the explicit constructor and must fail with `lower.type`.
+Neither implicit conversion is available to a client. The constructor
+body introduces Positive through the explicit wrap rule above.
+
+The self-hosted linker checks known signature arities in every declaration
+it resolves, including unused functions. A call to a visible constructor
+with the wrong number of arguments produces `call.arity` whether or
+not a test calls its enclosing function. Return compatibility is still
+checked during lowering, so exercise each return path from an entry point.
+Only reachable bodies belong in the emitted program.
+
+`make proof-opaque-check` exercises the successful and rejected cases.
+The frontend package tests inspect target identities and result annotations.
+Dispatch and representation access alone imply no numeric invariant.
+A contract about this constructor says nothing about other introduction
+sites, generic aliases, additional overloads or executable preservation.
 
 ### Case And Patterns
 
@@ -168,15 +219,16 @@ than evaluate an unrelated arm.
 
 ### Conditional Expressions
 
-An `if` evaluates Boolean conditions in source order and returns the first
-selected arm. `_ -> fallback` is the canonical spelling of its final
-unconditional arm. Both compiler implementations normalize this clause-head
-wildcard to a true condition; `_` does not become a general value expression.
+An `if` expression must end with exactly one unconditional arm written
+`_ -> fallback`. Each preceding guard must have type Bool. An ordinary
+`true` guard still requires a final wildcard. The wildcard belongs only
+in the final guard position. All arm results must agree on a common type.
 
-The formatter also canonicalizes a final `true ->` condition to `_ ->`, while
-preserving earlier Boolean conditions and Boolean patterns in `case` arms.
-Partial conditionals remain supported: if no condition selects an arm, execution
-fails with `if_clause`. Formatting never inserts a missing fallback.
+The self-hosted compiler rejects a missing or misplaced fallback with
+`lower.condition` before execution. It emits no image for that program.
+The VM evaluates guards in source order and evaluates only the first
+selected body. If all Boolean guards are false, it evaluates the fallback.
+There is no run-time exhaustion case for a checked conditional.
 
 ### Refutable Bindings
 
@@ -210,8 +262,8 @@ typing judgment.
 
 ### Implication Evidence
 
-Implication constraints are compiler-proven facts in `Constraints`. They are
-not runtime operators, conversions, generators, or macros.
+Implication constraints are compiler-proven facts in `Constraints`. The compiler
+checks them during type inference.
 
 ```text
 Constraints prove T => Shape
@@ -239,18 +291,10 @@ Valid implication evidence sources are:
 - already-proven trait/type facts.
 
 Ad hoc name matching is not evidence. Accepted evidence must preserve
-provenance so diagnostics, CoreIR metadata, backend validation, and future Lean
-proof obligations can explain why the implication is valid.
-
-The executable Lean family
-`proofs/lean/Terlan/Type/ShapeImplication.lean` models closed, visibility-aware
-structural evidence. It proves evidence well-formedness, required-field
-projection, fail-closed rejection, provenance preservation, private/public
-field separation, lexical evidence confinement, and identity-preserving
-non-conversion semantics. Its scoped evaluation model also proves that
-introducing implication evidence preserves exact function and branch results;
-evidence cannot change a value or the result type selected by ordinary control
-flow.
+provenance so diagnostics, CoreIR metadata and backend validation can
+explain why the implication is valid. Evidence is confined to its lexical
+scope and must respect field visibility. It does not convert values or change
+the result type selected by control flow.
 
 ## CoreIR Preservation
 
@@ -266,14 +310,14 @@ then emitted CoreIR is well typed.
 Every CoreIR-facing form must be classified in the machine-readable index as
 one of:
 
-- `lean-covered`
+- `core-subset`
 - `proof-model-required`
 - `runtime-boundary`
 - `artifact-only`
 
-`lean-covered` rows must name a Lean anchor that appears in the Lean
-conformance documentation or Lean source tree. Other rows must name the gate
-that keeps the boundary explicit.
+Every row must name an executable gate. The `core-subset` classification
+records membership in the structural subset accepted by the CoreV0 profile.
+It makes no claim about a checked derivation or a soundness theorem.
 
 ## Initial Enforced Scope
 

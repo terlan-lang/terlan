@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Notch.
 
-pub type Notch.
+pub const Notch = "notch".

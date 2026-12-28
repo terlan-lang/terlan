@@ -1,0 +1,70 @@
+import frontend.diagnostics.Diagnostics.
+import frontend.driver.Coverage.
+import frontend.driver.SourceRunner.{run_program}.
+import frontend.lowering.CompilerSession.{CompilerSession}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{Limits}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.io.{Console, File}.
+import std.time.Clock.
+import vm.runtime.Timing.{nanoseconds}.
+
+module frontend.driver.SessionRunner.
+
+/**
+ * Replay source edits in one process. Keep driver I/O, linking,
+ * lowering and execution separate in the measurements.
+ */
+pub replay(session: CompilerSession, paths: List[String], limits: Limits, mode: Mode, coverage: Coverage): Result[Unit, String] ->
+    case paths {
+        [] -> Ok(Unit);
+        [path | more] ->
+            let start = Clock.monotonic_time_ns();
+            let single = mode == Mode.RUN and (path.ends_with(".terl") or path.ends_with(".terls"));
+            let input = if {
+                single -> case File.read_text_bounded(path, limits.bytes) {
+                    Err(_) -> None;
+                    Ok(text) -> Some(text)
+                };
+                _ -> None
+            };
+            when { false <- single and input == None } else {
+                _ -> Err("Cannot read ${path} as UTF-8 within ${limits.bytes} bytes")
+            };
+            let ready = Clock.monotonic_time_ns();
+            let result = case input {
+                Some(text) -> session.compile(path, text);
+                None -> session.project([path])
+            };
+            case result {
+                Err(error) -> Err(Diagnostics.render(error.issue, error.path, error.text));
+                Ok({next, package, program}) ->
+                    let sources = next.sources();
+                    let io = ready - start;
+                    let reads = sources.files_read;
+                    let scans = sources.scans;
+                    let parses = sources.parses;
+                    let resolved = sources.resolved;
+                    let linked = if { sources.unchanged -> 0; _ -> package.linked_modules };
+                    let reused_resolution = sources.unchanged or package.reused_resolution;
+                    let rechecked = if { sources.unchanged -> 0; package.reused_resolution -> package.relocation.changed.length(); _ -> package.sources[0].doc.declarations().length() };
+                    let _metrics = if {
+                        single ->
+                            let _source = Console.eprintln("input=${path} io_ns=${nanoseconds(io)} library_reads=${reads} scans=${scans} parses=${parses} resolved_modules=${resolved} linked_modules=${linked} library_probes=${sources.probes} closure_reused=${sources.closure_reused} resolution_reused=${reused_resolution} rechecked_roots=${rechecked}");
+                            let doc = package.sources[0].doc;
+                            let lex = if { scans == 0 -> 0; _ -> doc.lex_ns };
+                            let index = if { scans == 0 -> 0; _ -> doc.index_ns };
+                            let parse = if { scans == 0 -> 0; _ -> doc.parse_ns };
+                            Console.eprintln("application_lex_ns=${nanoseconds(lex)} application_index_ns=${nanoseconds(index)} application_parse_ns=${nanoseconds(parse)}");
+                        _ -> Console.eprintln("project=${path} files_read=${reads} scans=${scans} parses=${parses} resolved_modules=${resolved} linked_modules=${linked}")
+                    };
+                    let lowered = next.lowered;
+                    let reused = next.reused;
+                    let passed = run_program(package, program, [], mode, next.package_ns, next.lower_ns, true,
+                        " lowered_bodies=${lowered} reused_bodies=${reused} program_reused=${next.program_reused}", coverage);
+                    if { passed -> replay(next, more, limits, mode, coverage); _ -> Err("Source execution failed") }
+            }
+    }.

@@ -1,0 +1,25 @@
+import std.collections.List.
+import std.core.Option.{Option, Some}.
+
+module generics.Batch.
+
+struct Rows[Element] {
+    items: List[Element],
+}.
+
+pub struct Batch[T] includes Rows[T] {
+    tag: String = "start",
+}.
+
+pub make[T](item: T): Batch[T] ->
+    let batch = Batch {tag: "start", items: [item]};
+    batch.
+
+pub (a: Batch[Item]) include(b: Batch[Item]): Option[Batch[Item]] ->
+    Some(Batch {
+        tag: a.tag,
+        items: case b.items {
+            [] -> a.items;
+            [value | _] -> [value | a.items]
+        },
+    }).

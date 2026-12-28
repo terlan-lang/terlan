@@ -3,4 +3,4 @@
  */
 module std.css.keywords.All.
 
-pub type All.
+pub const All = "all".

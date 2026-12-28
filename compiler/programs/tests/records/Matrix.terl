@@ -1,0 +1,50 @@
+import records.Shapes.{Choice, First, Second}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Preserve the payload through both nominal alternatives. Their layouts
+ * are identical, so an implementation that ignores the owner fails.
+ */
+module records.Matrix.
+
+struct Point {x: Int, y: Int}.
+
+type Ready.
+const Exact = "record.ready".
+
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+matches[T](choice: Choice[T], expected: T, first: Bool): Bool ->
+    case choice {
+        First {value, valid} -> first and valid and value == expected;
+        Second {valid, value: actual} -> not first and valid and actual == expected
+    }.
+
+roundtrip[T](value: T): Bool ->
+    matches(First[T](value, true), value, true)
+        and matches(Second[T](value, true), value, false).
+
+@test
+pub scalar_and_named_union_fields(): Bool ->
+    roundtrip(3) and roundtrip(2.5) and roundtrip(false)
+        and roundtrip("λ") and roundtrip(Unit) and roundtrip(Ready)
+        and roundtrip(Exact) and roundtrip(Side.ASK).
+
+@test
+pub product_and_collection_union_fields(): Bool ->
+    roundtrip(Point(1, 2)) and roundtrip({3, false}) and roundtrip({"a", {1, true}})
+        and roundtrip([1, 2]) and roundtrip([false]) and roundtrip(["a"])
+        and roundtrip([[1], [2]]) and roundtrip([Point(1, 2)])
+        and roundtrip(Map[Int, Bool]({1, true})) and roundtrip(Set[Int](2, 1)).
+
+@test
+pub optional_and_fallible_union_fields(): Bool ->
+    roundtrip[Option[Bool]](Some(true)) and roundtrip[Option[Int]](None)
+        and roundtrip[Result[Bool, Int]](Ok(false))
+        and roundtrip[Result[Int, String]](Err("bad"))
+        and roundtrip[Option[Point]](Some(Point(1, 3))).

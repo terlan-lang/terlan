@@ -1,0 +1,7 @@
+module proof.DuplicateParameter.
+
+unused(x: Int): Int -> let x = 3; x.
+
+@test
+pub exercise(): Bool ->
+    true.

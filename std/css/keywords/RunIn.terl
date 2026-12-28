@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RunIn.
 
-pub type RunIn = Atom["run-in"].
+pub const RunIn = "run-in".

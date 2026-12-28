@@ -57,10 +57,10 @@ pub lexer_classifies_representative_tokens(): Bool ->
 
 @test
 pub lexer_accepts_extended_single_character_symbols(): Bool ->
-    let result = Lexer.lex("# ? $");
+    let result = Lexer.lex("# $");
     List.is_empty(result.errors)
-        and lexemes(result.tokens, []) == ["#", "?", "$"]
-        and kinds(result.tokens) == [Symbol, Symbol, Symbol].
+        and lexemes(result.tokens, []) == ["#", "$"]
+        and kinds(result.tokens) == [Symbol, Symbol].
 
 @test
 pub lexer_reports_unterminated_string(): Bool ->

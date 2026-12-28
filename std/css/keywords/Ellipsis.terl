@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ellipsis.
 
-pub type Ellipsis.
+pub const Ellipsis = "ellipsis".

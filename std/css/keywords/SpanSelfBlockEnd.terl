@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanSelfBlockEnd.
 
-pub type SpanSelfBlockEnd = Atom["span-self-block-end"].
+pub const SpanSelfBlockEnd = "span-self-block-end".

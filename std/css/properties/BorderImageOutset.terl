@@ -2,7 +2,7 @@ import std.core.Float.{to_string}.
 import std.core.Option.{None as Absent, Some}.
 import std.core.{Float, Option}.
 import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
 
 /**
  * The `border-image-outset` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS) property sets
@@ -30,7 +30,7 @@ pub opaque type CheckedComponent = SerializedValue.
 
 pub type Component = CheckedComponent.
 
-pub opaque type Checked = SerializedValue | {Atom["css_parts"], List[SerializedValue]}.
+pub opaque type Checked = SerializedValue | {CssParts, List[SerializedValue]}.
 
 pub struct Property {
     border_image_outset: Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -83,13 +83,13 @@ component_value(value: Component): SerializedValue ->
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [component_value(first)]}).
+    Checked({CssParts, [component_value(first)]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [component_value(first), component_value(second)]}).
+    Checked({CssParts, [component_value(first), component_value(second)]}).
 
 /**
  * Supplies 3 components in grammar order.
@@ -97,7 +97,7 @@ pub (first: Component) pair(second: Component): Checked ->
 pub (first: Component) triple(second: Component, third: Component): Checked ->
     Checked(
         {
-            Atom["css_parts"],
+            CssParts,
             [component_value(first), component_value(second), component_value(third)],
         },
     ).
@@ -108,7 +108,7 @@ pub (first: Component) triple(second: Component, third: Component): Checked ->
 pub (first: Component) quad(second: Component, third: Component, fourth: Component): Checked ->
     Checked(
         {
-            Atom["css_parts"],
+            CssParts,
             [
                 component_value(first),
                 component_value(second),

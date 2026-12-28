@@ -1,0 +1,85 @@
+import frontend.diagnostics.ArgumentCounts.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * All offsets are zero-based, half-open UTF-8 byte ranges in one immutable source.
+ */
+module frontend.syntax.Syntax.
+
+pub primitive(name: String): Provider ->
+    case name {
+        "Int" -> Provider.INTEGER;
+        "Number" -> Provider.NUMBER;
+        "Float" -> Provider.FLOAT;
+        "String" -> Provider.STRING;
+        "Bool" -> Provider.BOOL;
+        "Atom" -> Provider.ATOM;
+        "List" -> Provider.LIST;
+        "Unit" -> Provider.UNIT;
+        _ -> Provider.ORDINARY
+    }.
+
+pub helpers(): List[Provider] ->
+    [Provider.INTEGER, Provider.FLOAT, Provider.STRING, Provider.BOOL, Provider.ATOM, Provider.LIST, Provider.UNIT, Provider.RANGE, Provider.NUMBER].
+
+pub struct Token {
+    tag: Tag,
+    start: Int,
+    stop: Int,
+    symbol: Int,
+}.
+
+pub struct Symbol {
+    id: Int,
+    start: Int,
+    stop: Int,
+    tag: Tag,
+}.
+
+pub struct Diagnostic {
+    code: DiagnosticCode,
+    start: Int,
+    stop: Int,
+    counts: Option[ArgumentCounts] = None,
+}.
+
+pub struct Limits {
+    bytes: Int,
+    tokens: Int,
+    nodes: Int,
+    depth: Int,
+    errors: Int,
+}.
+
+pub defaults(): Limits ->
+    Limits {bytes: 1048576, tokens: 131072, nodes: 262144, depth: 128, errors: 32}.
+
+pub struct Scan {
+    tokens: List[Token],
+    symbols: Map[Int, Symbol],
+    count: Int,
+    trivia_bytes: Int,
+    hits: Int,
+    collisions: Int,
+    diagnostics: List[Diagnostic],
+    scanned: Int,
+    primitives: Map[Provider, Int],
+}.
+
+/**
+ * Dense postorder arena. The index is the node ID. Its entire subtree occupies
+ * [first, id]. Walk children backwards by jumping to child.first - 1.
+ * Anchor identifies the operator or name even when it is inside the span.
+ */
+pub struct Node {
+    kind: Kind,
+    first: Int,
+    start: Int,
+    stop: Int,
+    anchor: Token,
+}.

@@ -1,0 +1,155 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{Constraint, Definition, Implementation, Layout, parameter_bound}.
+import frontend.linking.ImplementationHead.
+import frontend.linking.Marker.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.Scopes.{Scope}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.ValueTypes.{Context, ValueType, parts, provider, type_at}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Resolve trait annotations once, after all imports are linked. A parameter
+ * of type Show has its own implicit receiver and uses the same method slots
+ * as a named generic bound. Preserve declared bounds first in ABI order.
+ */
+module frontend.linking.TraitParameters.
+
+parameters(context: Context, ids: List[Int], position: Int, found: List[Constraint]): List[Constraint] ->
+    case ids {
+        [] -> found;
+        [id | more] ->
+            let doc = context.sources[context.current].doc;
+            let typed = id - 1;
+            when {
+                Kind.PARAM <- doc.tree.nodes[id].kind;
+                Kind.PARAM_TYPE <- doc.tree.nodes[typed].kind;
+                Some(owner) <- type_at(context, context.current, typed).owner;
+                Kind.TRAIT_DECL <- context.sources[owner.module_id].doc.tree.nodes[owner.declaration].kind
+            } else {
+                _ -> parameters(context, more, position + 1, found)
+            };
+            let _found = found.push(parameter_bound(typed, position));
+            parameters(context, more, position + 1, found)
+    }.
+
+add(context: Context, item: Definition, index: Map[Int, List[Constraint]]): Map[Int, List[Constraint]] ->
+    when {
+        Some(head) <- item.signature;
+        bounds <- parameters(context, head.parameters, 0, head.constraints);
+        false <- bounds.is_empty()
+    } else {
+        _ -> index
+    };
+    let _saved = index.put(item.node, bounds);
+    index.
+
+/**
+ * A different owner can satisfy a receiver through a union arm or an
+ * inline atom with the same spelling. Ordinary records and opaque types
+ * never participate in that search.
+ */
+projectable(context: Context, subject: ValueType): Bool ->
+    when {
+        Some(owner) <- subject.owner;
+        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration)
+    } else {
+        _ -> false
+    };
+    data.atom != None or not data.alternatives.is_empty().
+
+implementation_head(context: Context, subject: Int, interface: Int): ImplementationHead ->
+    let origin = context.current;
+    let target = type_at(context, origin, subject);
+    let contract = type_at(context, origin, interface);
+    let arity = parts(context.sources[origin].doc, interface).length();
+    ImplementationHead(target, contract, arity, projectable(context, target)).
+
+declared_headers(context: Context, markers: List[Marker], headers: Map[Int, ImplementationHead]): Map[Int, ImplementationHead] ->
+    let origin = context.current;
+    let doc = context.sources[origin].doc;
+    case markers {
+        [] -> headers;
+        [entry | more] where doc.tree.nodes[entry.subject].kind == Kind.STRUCTURE ->
+            let _added = headers.put(entry.interface, implementation_head(context, entry.subject, entry.interface));
+            declared_headers(context, more, headers);
+        [_ | more] -> declared_headers(context, more, headers)
+    }.
+
+methods(context: Context, items: List[Implementation], index: Map[Int, List[Constraint]],
+    headers: Map[Int, ImplementationHead]): {Map[Int, List[Constraint]], Map[Int, ImplementationHead]} ->
+    case items {
+        [] -> {index, headers};
+        [item | more] ->
+            let _header = if {
+                headers.contains_key(item.interface) -> Unit;
+                _ -> headers.put(item.interface, implementation_head(context, item.subject, item.interface))
+            };
+            methods(context, more, add(context, item.method, index), headers)
+    }.
+
+/**
+ * Look up the receiver after imports and aliases are bound. An inherent
+ * method enters only its defining module's namespace. Trait methods have
+ * their own lookup path through implementation headers.
+ */
+check_receiver(context: Context, item: Definition): Result[Unit, Failure] ->
+    let source = context.sources[context.current];
+    when {
+        Some(head) <- item.signature;
+        Some(receiver) <- head.receiver;
+        Some(annotation) <- source.doc.formal_annotation(receiver)
+    } else {
+        _ -> Ok(Unit)
+    };
+    let value = type_at(context, context.current, annotation);
+    let local = case value.owner {
+        Some(owner) -> owner.module_id == context.current;
+        None ->
+            let scalar = provider(context, value);
+            scalar == Provider.ORDINARY or scalar == source.provider
+    };
+    if {
+        local -> Ok(Unit);
+        _ -> Err(source.failure(annotation, DiagnosticCode.RECEIVER_OWNER))
+    }.
+
+declarations(context: Context, groups: Iterator[{Int, List[Definition]}], current: List[Definition],
+    index: Map[Int, List[Constraint]]): Result[Map[Int, List[Constraint]], Failure] ->
+    case current {
+        [item | more] -> case check_receiver(context, item) {
+            Err(issue) -> Err(issue);
+            Ok(_) -> declarations(context, groups, more, add(context, item, index))
+        };
+        [] -> case groups.next() {
+            None -> Ok(index);
+            Some({value: {_, items}, next}) -> declarations(context, next, items, index)
+        }
+    }.
+
+pub link_scope(context: Context): Result[Scope, Failure] ->
+    let source = context.sources[context.current];
+    let {local, headers} = methods(context, source.implementations, Map[Int, List[Constraint]](), declared_headers(context, source.markers, Map[Int, ImplementationHead]()));
+    when { Ok(bounds) <- declarations(context, source.definitions.iterator(), [], local) } else {
+        Err(issue) -> Err(issue)
+    };
+    let scope = context.scopes[context.current];
+    Ok(scope {bounds, headers}).
+
+pub link_parameters(sources: List[Source], scopes: List[Scope], layouts: Map[{Int, Int}, Layout], index: Int, stop: Int, linked: List[Scope]): Result[List[Scope], Failure] ->
+    if {
+        index >= sources.length() -> Ok(linked);
+        _ -> when {
+            Ok(scope) <- if {
+                index >= stop -> Ok(scopes[index]);
+                _ -> link_scope(Context(sources, index, scopes, layouts))
+            }
+        } else {
+            Err(issue) -> Err(issue)
+        };
+            linked.push(scope);
+            link_parameters(sources, scopes, layouts, index + 1, stop, linked)
+    }.

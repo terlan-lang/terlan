@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ListItem.
 
-pub type ListItem = Atom["list-item"].
+pub const ListItem = "list-item".

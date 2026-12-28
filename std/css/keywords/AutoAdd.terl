@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AutoAdd.
 
-pub type AutoAdd = Atom["auto-add"].
+pub const AutoAdd = "auto-add".

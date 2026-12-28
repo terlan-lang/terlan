@@ -1,0 +1,22 @@
+import std.collections.List.
+
+module vm.executable.Provider.
+
+pub type Provider: Int =
+    ORDINARY = 0    // No implicit language type is provided.
+    | LIST = 1      // The standard library's built-in list owner.
+    | INTEGER = 2   // Integer operations supplied by std.core.Int.
+    | FLOAT = 3     // Floating-point operations supplied by std.core.Float.
+    | STRING = 4    // UTF-8 operations supplied by std.core.String.
+    | BOOL = 5      // Boolean operations supplied by std.core.Bool.
+    | ATOM = 6      // Atom operations supplied by std.core.Atom.
+    | UNIT = 7      // The singleton returned by an assignment.
+    | RANGE = 8     // The standard library range constructor used by the .. operator.
+    | NUMBER = 9.   // The standard numeric union of integers and floating-point values.
+
+/**
+ * Stable scalar identifiers for images and mailbox discriminators.
+ */
+pub vocabulary(): List[Provider] ->
+    [Provider.ORDINARY, Provider.LIST, Provider.INTEGER, Provider.FLOAT, Provider.STRING,
+        Provider.BOOL, Provider.ATOM, Provider.UNIT, Provider.RANGE, Provider.NUMBER].

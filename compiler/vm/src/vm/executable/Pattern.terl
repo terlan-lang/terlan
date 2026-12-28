@@ -1,0 +1,157 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.ListRoot.
+import vm.runtime.OrderedIndex.
+import vm.runtime.RuntimeValue.{IntValue, ListValue, MapValue, RecordValue, RuntimeValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+
+module vm.executable.Pattern.
+
+pub struct Pattern {
+    kind: TestKind,
+    slot: Int,
+    tag: Option[{Int, Int}],
+    constant: Option[RuntimeValue],
+    fields: List[Pattern],
+}.
+
+/**
+ * A nominal record tests an owner even if every field is a capture.
+ * Only a store whose subject has already been checked can assume it.
+ */
+@pure
+(pattern: Pattern) product(checked: Bool): Bool ->
+    pattern.kind == TestKind.IGNORE or pattern.kind == TestKind.CAPTURE
+        or ((pattern.kind == TestKind.TUPLE or pattern.kind == TestKind.RECORD)
+            and (checked or pattern.tag == None) and products(pattern.fields, checked)).
+
+@pure
+products(fields: List[Pattern], checked: Bool): Bool ->
+    case fields {
+        [] -> true;
+        [field | more] -> field.product(checked) and products(more, checked)
+    }.
+
+@pure
+pub (pattern: Pattern) always(): Bool -> pattern.product(false).
+
+@pure
+pub (pattern: Pattern) product_binding(): Bool -> pattern.product(true).
+
+@pure
+pub unconditional(fields: List[Pattern]): Bool -> products(fields, false).
+
+/**
+ * Commit captures only when all nested fields matched. The next arm starts
+ * from the original persistent map on any failure.
+ */
+capture(fields: List[Pattern], values: List[RuntimeValue], locals: Map[Int, RuntimeValue]): Option[Map[Int, RuntimeValue]] ->
+    case {fields, values} {
+        {[], []} -> Some(locals);
+        {[part | more], [value | rest]} -> case part.bind(value, locals) {
+            None -> None;
+            Some(next) -> capture(more, rest, next)
+        };
+        _ -> None
+    }.
+
+capture_list(fields: List[Pattern], values: ListRoot, tail: Bool, locals: Map[Int, RuntimeValue]): Option[Map[Int, RuntimeValue]] ->
+    case fields {
+        [] -> if { values.length() == 0 -> Some(locals); _ -> None };
+        [last] where tail -> last.bind(ListValue(values), locals);
+        [part | more] -> when {
+            Some({head, rest}) <- values.split();
+            Some(next) <- part.bind(head, locals)
+        } else {
+            _ -> None
+        };
+        capture_list(more, rest, tail, next)
+    }.
+
+/**
+ * A map stores alternating literal keys and value patterns. Key presence
+ * matters even for a wildcard. Never commit partial captures on a miss.
+ */
+pub (pattern: Pattern) map_key(): Option[RuntimeValue] ->
+    when {
+        TestKind.EXACT <- pattern.kind;
+        None <- pattern.tag;
+        [] <- pattern.fields
+    } else { _ -> None };
+    case pattern.constant {
+        Some(StringValue(_)) -> pattern.constant;
+        Some(IntValue(_)) -> pattern.constant;
+        _ -> None
+    }.
+
+/**
+ * Reject malformed image fields before either execution engine sees them.
+ * The key domain is homogeneous, even when the map itself is empty.
+ */
+valid_keys(fields: List[Pattern], text: Bool, seen: Set[RuntimeValue]): Bool ->
+    case fields {
+        [] -> true;
+        [label, _ | more] -> when {
+            Some(key) <- label.map_key();
+            same <- case key { StringValue(_) -> text; _ -> not text };
+            true <- same and not seen.contains(key)
+        } else { _ -> false };
+        (seen.add(key); valid_keys(more, text, seen));
+        _ -> false
+    }.
+
+pub (pattern: Pattern) valid_map(): Bool ->
+    when {
+        None <- pattern.tag;
+        None <- pattern.constant;
+        [first | _] <- pattern.fields
+    } else { _ -> false };
+    let text = case first.constant { Some(StringValue(_)) -> true; _ -> false };
+    valid_keys(pattern.fields, text, Set[RuntimeValue]()).
+
+capture_map(fields: List[Pattern], data: OrderedIndex, locals: Map[Int, RuntimeValue]): Option[Map[Int, RuntimeValue]] ->
+    case fields {
+        [] -> Some(locals);
+        [label, part | more] -> when {
+            Some(key) <- label.map_key();
+            Some(cell) <- data.entries.get(key);
+            [_, value] <- cell.fields;
+            Some(next) <- part.bind(value, locals)
+        } else { _ -> None };
+        capture_map(more, data, next);
+        _ -> None
+    }.
+
+pub (pattern: Pattern) bind(value: RuntimeValue, locals: Map[Int, RuntimeValue]): Option[Map[Int, RuntimeValue]] ->
+    case pattern.kind {
+        TestKind.IGNORE -> Some(locals);
+        TestKind.CAPTURE -> (
+            locals.put(pattern.slot, value);
+            Some(locals));
+        TestKind.EXACT -> if { pattern.constant == Some(value) -> Some(locals); _ -> None };
+        TestKind.MAP -> case value {
+            MapValue(data) -> capture_map(pattern.fields, data, locals);
+            _ -> None
+        };
+        TestKind.RECORD -> case value {
+            StructuralValue(data) where pattern.tag == None -> capture(pattern.fields, data.fields, locals);
+            RecordValue(tag, data) where pattern.tag == Some(tag) -> capture(pattern.fields, data.fields, locals);
+            _ -> None
+        };
+        TestKind.TUPLE -> case value {
+            TupleValue(data) -> capture(pattern.fields, data.fields, locals);
+            _ -> None
+        };
+        TestKind.LIST -> case value {
+            ListValue(data) -> capture_list(pattern.fields, data, false, locals);
+            _ -> None
+        };
+        TestKind.CONS -> case value {
+            ListValue(data) -> capture_list(pattern.fields, data, true, locals);
+            _ -> None
+        };
+        TestKind.VARIANT -> case value {
+            VariantValue(tag, payload) where pattern.tag == Some(tag) -> capture(pattern.fields, payload.fields, locals);
+            _ -> None
+        }
+    }.

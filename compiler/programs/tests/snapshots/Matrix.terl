@@ -1,0 +1,84 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Use each type as both a key and a payload. A write to the current
+ * root must leave the previous map and set usable after the removal.
+ */
+module snapshots.Matrix.
+
+type Ready.
+
+struct Point {x: Int, y: Int}.
+
+struct Box[T] {value: T}.
+
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+struct Member[T] {expected: T}.
+
+(member: Member[T]) contains(value: T): Bool ->
+    member.expected == value.
+
+membership[T](value: T): Bool ->
+    value in Member[T](value).
+
+keyed[T](value: T): Bool ->
+    let names = Map[String, T]({"payload", value});
+    let ids = Map[Int, T]({-3, value});
+    case names {
+        {payload, missing: _} -> false;
+        {payload} -> case ids {
+            {"-3": found} -> found == payload and payload == value;
+            _ -> false
+        };
+        _ -> false
+    }.
+
+roundtrip[T](value: T): Bool ->
+    let table = Map[T, T]();
+    let seen = Set[T]();
+    let _put = table.put(value, value);
+    let _add = seen.add(value);
+    let prior = seen;
+    let _remove = seen.remove(value);
+    let {old, rest} = table.take(value);
+    old == Some(value) and table.get(value) == Some(value)
+        and rest.get(value) == None and rest.is_empty()
+        and prior.contains(value) and not seen.contains(value) and keyed(value) and membership(value).
+
+primitive_and_literal_payloads(): Bool ->
+    roundtrip(3) and roundtrip(2.5) and roundtrip(false)
+        and roundtrip("λ") and roundtrip(Unit) and roundtrip(Ready).
+
+nominal_and_product_payloads(): Bool ->
+    roundtrip(Point(1, 2)) and roundtrip(Side.ASK)
+        and roundtrip({3, false}) and roundtrip({"a", {1, true}})
+        and roundtrip(Box[Point](Point(3, 5))).
+
+collection_payloads(): Bool ->
+    roundtrip([1, 2]) and roundtrip([false]) and roundtrip(["a"])
+        and roundtrip([[1], [2]]) and roundtrip([Point(1, 2)])
+        and roundtrip(Map[Int, Bool]({1, true})) and roundtrip(Set[Int](2, 1)).
+
+union_payloads(): Bool ->
+    roundtrip[Option[Bool]](Some(true)) and roundtrip[Option[Int]](None)
+        and roundtrip[Result[Bool, Int]](Ok(false))
+        and roundtrip[Result[Int, String]](Err("bad"))
+        and roundtrip[Option[Point]](Some(Point(1, 3))).
+
+pub main(): Bool ->
+    primitive_and_literal_payloads() and nominal_and_product_payloads()
+        and collection_payloads() and union_payloads().
+
+@test
+pub lookup_with_typed_keys(): Bool -> main().
+
+@test
+pub membership_evaluates_the_left_operand_before_its_receiver(): Bool ->
+    let p = Point(2, 0);
+    p.x in (p.x = 7; Member[Int](2)) and p.x == 7.

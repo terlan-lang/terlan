@@ -409,17 +409,10 @@ fn validate_release_makefile(makefile: &str) -> Vec<String> {
         }
     }
 
-    let closeout_name = "lean-proof-track-release-closeout-check";
+    let closeout_name = "release-artifacts-closeout-check";
     match make_target(makefile, closeout_name) {
         None => diagnostics.push(format!("{MAKEFILE}: missing target `{closeout_name}`")),
         Some(closeout) => {
-            if !closeout.prerequisites.contains(&"proof-repro-check")
-                && !closeout.prerequisites.contains(&"lean-proof-lanes-check")
-            {
-                diagnostics.push(format!(
-                    "{MAKEFILE}: `{closeout_name}` must consume direct proof replay"
-                ));
-            }
             if closeout.recipe.iter().any(|line| {
                 line.contains("$(RUST_TEST) --locked -p terlan --lib --features quality-tools")
             }) {

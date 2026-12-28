@@ -1,0 +1,45 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{InvalidPath, NotFound}.
+import std.vm.Bytes.
+
+/**
+ * Run in a temporary directory with a regular file called sentinel,
+ * a symlink called link to that file and an empty subdirectory called folder.
+ */
+module io.FileWriteErrors.
+
+/**
+ * The descriptor is acquired before the regular-file check. Repeat
+ * under a small open-file limit to catch leaks on both rejection paths.
+ */
+rejected(count: Int): Bool ->
+    if {
+        count == 0 -> true;
+        _ ->
+            when {
+                Err(mode) <- File.set_executable("folder", true);
+                Err(time) <- File.set_timestamps("folder", 0, 0)
+            } else {
+                _ -> false
+            };
+            mode.code == InvalidPath and time.code == InvalidPath and rejected(count - 1)
+    }.
+
+pub main(): Bool ->
+    when {
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(invalid) <- File.write_text("sentinel" + nul + "rest", "bad");
+        Err(truncated) <- File.delete("sentinel" + nul);
+        Err(link) <- File.append_text("link", "bad");
+        Err(dir) <- File.write_bytes("folder", Bytes.from_list([]));
+        Err(absent) <- File.set_executable("missing", true);
+        Err(parent) <- File.write_text("missing/file", "bad");
+        Ok(kept) <- File.read_text("sentinel")
+    } else {
+        _ -> false
+    };
+    invalid.code == InvalidPath and invalid.path == "sentinel" + nul + "rest"
+        and truncated.code == InvalidPath and link.code == InvalidPath
+        and dir.code == InvalidPath and absent.code == NotFound
+        and parent.code == NotFound and kept == "original" and rejected(128).

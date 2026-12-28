@@ -1,0 +1,45 @@
+import frontend.linking.SourcePath.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+
+/**
+ * Bind discovery to the same snapshot as the parsed library sources.
+ * A missing module can mean a grouped directory import. Remember that
+ * decision too, so a later edit cannot silently change its meaning.
+ * A failed link never publishes its speculative index.
+ */
+module frontend.linking.LibraryIndex.
+
+pub struct LibraryIndex {
+    #modules: Map[SourcePath, Bool] = Map[SourcePath, Bool](),
+    #directories: Map[SourcePath, List[String]] = Map[SourcePath, List[String]](),
+}.
+
+pub (index: LibraryIndex) probes(): Int ->
+    index.#modules.size() + index.#directories.size().
+
+pub (index: LibraryIndex) exists(path: String): {LibraryIndex, Bool} ->
+    let key = SourcePath(path);
+    let modules = index.#modules;
+    case modules.get(key) {
+        Some(found) -> {index, found};
+        None ->
+            let found = File.exists(path);
+            let _slot = modules.put(key, found);
+            {index {#modules: modules}, found}
+    }.
+
+pub (index: LibraryIndex) entries(path: String): Option[{LibraryIndex, List[String]}] ->
+    let key = SourcePath(path);
+    let directories = index.#directories;
+    case directories.get(key) {
+        Some(names) -> Some({index, names});
+        None -> case Directory.entries(path) {
+            Err(_) -> None;
+            Ok(names) ->
+                let _slot = directories.put(key, names);
+                Some({index {#directories: directories}, names})
+        }
+    }.

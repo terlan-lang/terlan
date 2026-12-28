@@ -3,4 +3,4 @@
  */
 module std.css.keywords.VerticalLr.
 
-pub type VerticalLr = Atom["vertical-lr"].
+pub const VerticalLr = "vertical-lr".

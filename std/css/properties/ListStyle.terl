@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Inside, None, Outside}.
 
 /**
@@ -37,7 +37,7 @@ pub type ListStyleImagePart = None.
 
 pub type ListStyleTypePart = None.
 
-pub opaque type Checked = {Atom["css_parts"], {Atom["inside"] | Atom["outside"], Atom["none"], Atom["none"]}}.
+pub opaque type Checked = {CssParts, {Inside | Outside, None, None}}.
 
 pub struct Property {
     list_style: Inside | Outside | None | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -48,4 +48,4 @@ pub struct Property {
  * accepts its own keyword or typed unit choices directly.
  */
 pub (list_style_position: ListStylePositionPart) compose(list_style_image: ListStyleImagePart, list_style_type: ListStyleTypePart): Checked ->
-    Checked({Atom["css_parts"], {list_style_position, list_style_image, list_style_type}}).
+    Checked({CssParts, {list_style_position, list_style_image, list_style_type}}).

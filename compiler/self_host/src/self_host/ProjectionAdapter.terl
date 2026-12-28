@@ -3,7 +3,7 @@
  */
 module self_host.ProjectionAdapter.
 
-import self_host.ProjectionSyntax.{AndProjection, ArrowProjection, AsProjection, AtomProjection, BangProjection, BinaryProjection, CastTypeLBracketProjection, ColonProjection, CommaProjection, CommentProjection, ConfigRawDeclarationProjection, DocProjection, DotProjection, EndProjection, ExpressionRawMacroProjection, FloatProjection, FunctionBodyArrowProjection, GtProjection, HeadConstraintListProjection, IfClauseSemicolonProjection, IfProjection, IntProjection, LBraceProjection, LBracketProjection, LParenProjection, LambdaOpeningProjection, LambdaSequenceSemicolonProjection, LetProjection, LtProjection, MinusProjection, ModuleProjection, NativeRawDeclarationProjection, OrProjection, OtherProjection, ProjectedCanonicalToken, ProjectionClass, ProjectionMark, ProjectionOutput, ProjectionToken, ProjectionTokenKind, RBraceProjection, RBracketProjection, RParenProjection, SemicolonProjection, StringProjection, TypedLambdaPatternProjection, VarProjection, WhenProjection, WhereProjection}.
+import self_host.ProjectionSyntax.{AndProjection, ArrowProjection, AsProjection, AtomProjection, BangProjection, BinaryProjection, CastTypeLBracketProjection, ColonProjection, CommaProjection, CommentProjection, ConfigRawDeclarationProjection, DocProjection, DotProjection, EndProjection, ExpressionRawBlockProjection, FloatProjection, FunctionBodyArrowProjection, GtProjection, HeadConstraintListProjection, IfClauseSemicolonProjection, IfProjection, IntProjection, LBraceProjection, LBracketProjection, LParenProjection, LambdaOpeningProjection, LambdaSequenceSemicolonProjection, LetProjection, LtProjection, MinusProjection, ModuleProjection, NativeRawDeclarationProjection, OrProjection, OtherProjection, ProjectedCanonicalToken, ProjectionClass, ProjectionMark, ProjectionOutput, ProjectionToken, ProjectionTokenKind, RBraceProjection, RBracketProjection, RParenProjection, SemicolonProjection, StringProjection, TypedLambdaPatternProjection, VarProjection, WhenProjection, WhereProjection}.
 import self_host.{CanonicalToken, Projection}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
@@ -223,7 +223,7 @@ raw_marks(
     output: List[ProjectionMark],
 ): List[ProjectionMark] ->
     if {
-        raw_candidate(value, rest) -> prepend(Projection.expression_raw_macro(values), output);
+        raw_candidate(value, rest) -> prepend(Projection.expression_raw_block(values), output);
         _ -> output
     }.
 
@@ -403,7 +403,7 @@ terminal_cast(class: ProjectionClass): String ->
 @pure
 terminal_raw(class: ProjectionClass): String ->
     if {
-        class == ExpressionRawMacroProjection -> "expression-raw-macro";
+        class == ExpressionRawBlockProjection -> "expression-raw-block";
         _ -> terminal_native(class)
     }.
 

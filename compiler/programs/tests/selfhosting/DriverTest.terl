@@ -1,0 +1,17 @@
+import frontend.driver.Compiler.
+import std.core.Result.{Err, Ok}.
+
+module selfhosting.DriverTest.
+
+@test
+pub execute_package_and_replay_through_the_command_entry(): Bool ->
+    let platform = "../programs/inputs/platform";
+    let path = "../programs/inputs/output/MarkerApp.terl";
+    when {
+        Ok(_) <- Compiler.execute(["--package", "--std", platform, "--list", "--pending", path]);
+        Ok(_) <- Compiler.execute(["--session", "--std", platform, path, path]);
+        Err(_) <- Compiler.execute(["--session", path])
+    } else {
+        _ -> false
+    };
+    true.

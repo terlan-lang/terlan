@@ -1,0 +1,14 @@
+import vm.runtime.Timing.{nanoseconds}.
+
+module vm.TimingTest.
+
+@test
+pub durations_retain_decimal_boundaries_and_full_precision(): Bool ->
+    nanoseconds(0) == "0000000000000000000"
+        and nanoseconds(9) == "0000000000000000009"
+        and nanoseconds(10) == "0000000000000000010"
+        and nanoseconds(999999999) == "0000000000999999999"
+        and nanoseconds(1000000000) == "0000000001000000000"
+        and nanoseconds(1020304050607080900) == "1020304050607080900"
+        and nanoseconds(9223372036854775807) == "9223372036854775807"
+        and nanoseconds(-1) == "-1".

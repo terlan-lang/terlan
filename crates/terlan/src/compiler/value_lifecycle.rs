@@ -248,7 +248,6 @@ impl Evaluator {
                     trait_ref,
                     for_type,
                     constants,
-                    is_negative: false,
                     ..
                 } => {
                     let trait_name = trait_ref
@@ -790,7 +789,6 @@ fn materialize_trait_constant_defaults(
             trait_ref,
             for_type,
             constants,
-            is_negative: false,
             ..
         } = &mut declaration.payload
         else {

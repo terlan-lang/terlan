@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SelfYEnd.
 
-pub type SelfYEnd = Atom["self-y-end"].
+pub const SelfYEnd = "self-y-end".

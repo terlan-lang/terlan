@@ -803,7 +803,6 @@ jobs:
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: linux-x86_64
-          lean: "true"
 
       - name: Install Rust toolchain
         uses: ./.github/actions/setup-rust

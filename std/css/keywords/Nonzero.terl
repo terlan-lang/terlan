@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Nonzero.
 
-pub type Nonzero.
+pub const Nonzero = "nonzero".

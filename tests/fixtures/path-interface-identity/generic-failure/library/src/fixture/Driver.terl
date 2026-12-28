@@ -5,9 +5,9 @@ import fixture.Adapter.{Adapter, Transition}.
 import std.core.Result.
 import std.core.Result.{Err, Ok}.
 
-pub type AdapterFailureTag = Atom["adapter_failure"].
+pub const AdapterFailureTag = "adapter_failure".
 
-pub type FixedFailureTag = Atom["fixed_failure"].
+pub const FixedFailureTag = "fixed_failure".
 
 pub type DriverFailure[Failure] = {AdapterFailureTag, Failure} | {FixedFailureTag, Int}.
 

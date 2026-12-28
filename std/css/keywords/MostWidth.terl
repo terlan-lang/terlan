@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MostWidth.
 
-pub type MostWidth = Atom["most-width"].
+pub const MostWidth = "most-width".

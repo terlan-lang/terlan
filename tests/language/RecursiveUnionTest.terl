@@ -1,8 +1,8 @@
 module tests.language.RecursiveUnionTest.
 
-type Leaf = {Atom["leaf"], number: Int}.
+type Leaf(number: Int).
 
-type Pair = {Atom["pair"], left: Tree, right: Tree}.
+type Pair(left: Tree, right: Tree).
 
 type Tree = Leaf | Pair.
 

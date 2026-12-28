@@ -1,0 +1,32 @@
+import std.collections.{List, Map}.
+import std.core.Option.
+import vm.executable.Instruction.
+import vm.executable.Rule.
+import vm.runtime.Frame.
+import vm.runtime.ListRoot.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+
+/**
+ * Only unfinished work lives on the continuation stack. A call saves the
+ * caller's locals once. Branches, short circuits and tail transfers replace
+ * the current operation without leaving a return address behind.
+ */
+module vm.runtime.Continuation.
+
+pub type Operand(id: Int, item: Instruction).
+pub type Right(item: Instruction, left: RuntimeValue).
+pub type Fields(item: Instruction, rest: List[Int], values: List[RuntimeValue]).
+pub type Elements(rest: List[Int], root: ListRoot).
+pub type Prefix(rest: List[Int], reversed: List[RuntimeValue]).
+pub type Fragments(item: Instruction, rest: List[Int], parts: List[String]).
+pub type Statements(rest: List[Int]).
+pub type Branch(body: Int, rest: List[Int]).
+pub type Predicate(body: Int, rest: List[Rule], subject: RuntimeValue, saved: Map[Int, RuntimeValue]).
+pub type Clause(item: Instruction, clauses: List[Rule], rest: List[Int], saved: Map[Int, RuntimeValue]).
+pub type Argument(item: Instruction, tail_call: Bool, callee: Frame,
+    arguments: List[Int], parameters: List[Int], bound: Map[Int, RuntimeValue]).
+pub type ReturnTo(item: Instruction, caller: Frame,
+    saved: Map[Int, RuntimeValue], writeback: Option[Int]).
+
+pub type Continuation = Operand | Right | Fields | Elements | Prefix | Fragments
+    | Statements | Branch | Predicate | Clause | Argument | ReturnTo.

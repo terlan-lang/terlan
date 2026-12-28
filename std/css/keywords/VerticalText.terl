@@ -3,4 +3,4 @@
  */
 module std.css.keywords.VerticalText.
 
-pub type VerticalText = Atom["vertical-text"].
+pub const VerticalText = "vertical-text".

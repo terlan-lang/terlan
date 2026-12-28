@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Stretch.
 
-pub type Stretch.
+pub const Stretch = "stretch".

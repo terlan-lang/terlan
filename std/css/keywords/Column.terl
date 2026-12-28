@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Column.
 
-pub type Column.
+pub const Column = "column".

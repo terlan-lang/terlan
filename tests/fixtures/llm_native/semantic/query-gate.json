@@ -87,7 +87,7 @@
           "name": "shape_queries_expose_canonical_patterns_guards_and_exact_entities"
         },
         {
-          "name": "trait_queries_keep_negative_evidence_distinct_from_missing_implementations"
+          "name": "trait_queries_report_the_implementation_owner"
         },
         {
           "name": "implication_queries_return_checked_nested_field_types_and_variable_scope"
@@ -283,9 +283,6 @@
       "id": "mcp.checked-shape-definition"
     },
     {
-      "id": "mcp.negative-trait-conformance"
-    },
-    {
       "id": "mcp.positive-trait-conformance"
     },
     {
@@ -385,9 +382,6 @@
     },
     {
       "id": "mcp.checked-shape-definition"
-    },
-    {
-      "id": "mcp.negative-trait-conformance"
     },
     {
       "id": "mcp.positive-trait-conformance"

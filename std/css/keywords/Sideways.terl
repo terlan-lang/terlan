@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Sideways.
 
-pub type Sideways.
+pub const Sideways = "sideways".

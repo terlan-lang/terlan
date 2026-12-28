@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Overline.
 
-pub type Overline.
+pub const Overline = "overline".

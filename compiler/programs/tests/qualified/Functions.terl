@@ -1,0 +1,9 @@
+module qualified.Functions.
+
+pub identity[T](value: T): T -> value.
+
+pub flip(value: Bool): Bool -> not value.
+
+pub measure(value: Int): Int -> value + 1.
+
+pub measure(value: Int, extra: Int): Int -> value + extra.

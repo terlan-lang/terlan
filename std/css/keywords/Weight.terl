@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Weight.
 
-pub type Weight.
+pub const Weight = "weight".

@@ -1,0 +1,12 @@
+import vm.executable.AtomName.
+
+/**
+ * Preserve the successful result shape across the image boundary.
+ * Records carry the linked owner of the record or list element.
+ */
+module vm.executable.FilePayload.
+
+pub type FileScalar. // A direct scalar or a list of strings.
+pub type FileUnit(name: AtomName). // The program's Unit symbol.
+pub type FileRecord(owner: {Int, Int}). // The program's record identity.
+pub type FilePayload = FileScalar | FileUnit | FileRecord.

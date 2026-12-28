@@ -1,6 +1,5 @@
 import std.core.Result.{Err, Ok, Result}.
-import std.test.Gen.{elements, for_all, result_of}.
-import std.test.Test.{each}.
+import std.test.Gen.{elements}.
 
 /**
  * Property-based Result invariants.
@@ -31,8 +30,7 @@ pub add_one(value: Int): Int ->
  */
 @test
 pub generated_results_are_classified_by_shape(): Bool ->
-    for_all(
-        result_of(elements([1, 2, 3]), elements([4, 5])),
+    elements([1, 2, 3]).result_of(elements([4, 5])).for_all(
         (value) ->
             case value {
                 Ok(_) -> value.is_ok() and value.is_err() == false;
@@ -50,8 +48,7 @@ pub generated_results_are_classified_by_shape(): Bool ->
  */
 @test
 pub generated_results_with_default_respects_shape(): Bool ->
-    for_all(
-        result_of(elements([1, 2, 3]), elements([4, 5])),
+    elements([1, 2, 3]).result_of(elements([4, 5])).for_all(
         (value) ->
             case value {
                 Ok(payload) -> value.with_default(7) == payload;
@@ -68,8 +65,7 @@ pub generated_results_with_default_respects_shape(): Bool ->
  */
 @test
 pub generated_results_map_only_success_values(): Bool ->
-    for_all(
-        result_of(elements([1, 2, 3]), elements([4, 5])),
+    elements([1, 2, 3]).result_of(elements([4, 5])).for_all(
         (value) ->
             case value {
                 Ok(payload) -> value.map((item) -> item + 1) == Ok(payload + 1);
@@ -86,8 +82,7 @@ pub generated_results_map_only_success_values(): Bool ->
  */
 @test
 pub generated_results_map_error_only_error_values(): Bool ->
-    for_all(
-        result_of(elements([1, 2, 3]), elements([4, 5])),
+    elements([1, 2, 3]).result_of(elements([4, 5])).for_all(
         (value) ->
             case value {
                 Ok(payload) -> value.map_error((item) -> item + 1) == Ok(payload);

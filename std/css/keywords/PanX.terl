@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PanX.
 
-pub type PanX = Atom["pan-x"].
+pub const PanX = "pan-x".

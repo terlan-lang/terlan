@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Paint.
 
-pub type Paint.
+pub const Paint = "paint".

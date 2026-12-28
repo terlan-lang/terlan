@@ -181,7 +181,7 @@ module check_dir_core_v0_rejects_map.\n\npub value(): Map ->\n    {a: 1}.\n",
 /// calls under the portable CoreIR v0 target profile.
 ///
 /// Inputs:
-/// - Temporary source file whose function body lowers to a Lean-covered
+/// - Temporary source file whose function body lowers to a core-subset
 ///   constructor call with identity from an eligible single-shape type
 ///   alias.
 ///
@@ -709,7 +709,7 @@ module core_v0_rejects_unquote.\n\npub value(x: Int): Int ->\n    unquote(x).\n"
 ///
 /// Transformation:
 /// - Runs the command-level `check` path with `TargetProfile::CoreV0` and
-///   asserts guarded branch semantics stay out of the Lean-covered CoreV0
+///   asserts guarded branch semantics stay out of the CoreV0
 ///   subset until their proof model is explicit.
 #[test]
 pub(super) fn run_check_single_file_rejects_guarded_case_for_core_v0_target_profile() {

@@ -7,4 +7,4 @@ pub accepts_promise(value: Promise[Int]): Promise[Int] ->
     value.
 
 pub promise_round_trip(value: Promise[Int]): Promise[Int] ->
-    std.js.Promise.from_task(value.to_task()).
+    Promise.from_task(value.to_task()).

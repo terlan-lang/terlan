@@ -4,6 +4,10 @@ import std.vm.{Message, Process}.
 
 module tests.types.ReflectionTest.
 
+const HelloTag = "hello".
+const NoTag = "no".
+const YesTag = "yes".
+
 pub struct First {
     value: Int,
 }.
@@ -25,7 +29,7 @@ pub primitive_type_values(): Bool ->
         and is_type(3, type_of(1))
         and is_type(true, Bool)
         and is_type("abc", String)
-        and is_type(Atom["hello"], Atom)
+        and is_type(HelloTag, HelloTag)
         and type_of(Int) == Type
         and is_type(Int, Type)
         and not is_type(1, Bool)
@@ -86,14 +90,14 @@ pub operands_run_once_in_order(): Bool ->
     let last = Process.receive[Int]().unwrap();
     same and first == 1 and second == 2 and last == 3.
 
-type Choice = Atom["no"] | {Atom["yes"], Int}.
+type Choice = NoTag | {YesTag, Int}.
 
 absent(value: Choice): Bool ->
-    is_type(value, Atom).
+    is_type(value, NoTag).
 
 @test
 pub union_selects_active_variant(): Bool ->
-    absent(Atom["no"]) and not absent({Atom["yes"], 4}).
+    absent(NoTag) and not absent({YesTag, 4}).
 
 pub struct Box[T] {
     value: T,

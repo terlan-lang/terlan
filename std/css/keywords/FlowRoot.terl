@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlowRoot.
 
-pub type FlowRoot = Atom["flow-root"].
+pub const FlowRoot = "flow-root".

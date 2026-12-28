@@ -25,7 +25,7 @@ impl CoreExpr {
     /// Renders a typed Core expression as deterministic contract text.
     ///
     /// Inputs:
-    /// - `self`: typed Core expression from the initial Lean-covered subset.
+    /// - `self`: typed Core expression from the CoreV0 subset.
     ///
     /// Output:
     /// - Stable compact text for CoreIR contracts and phase goldens.

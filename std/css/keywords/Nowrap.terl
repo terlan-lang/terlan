@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Nowrap.
 
-pub type Nowrap.
+pub const Nowrap = "nowrap".

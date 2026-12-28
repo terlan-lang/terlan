@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AvoidPage.
 
-pub type AvoidPage = Atom["avoid-page"].
+pub const AvoidPage = "avoid-page".

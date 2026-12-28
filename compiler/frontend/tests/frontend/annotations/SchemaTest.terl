@@ -1,0 +1,98 @@
+import frontend.analysis.Checks.{Analysis, check}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map}.
+
+module frontend.annotations.SchemaTest.
+
+analyze(body: String): Analysis ->
+    check(Document("module demo.Api. " + body, SourceKind.MODULE, defaults())).
+
+accepts(body: String): Bool -> analyze(body).errors.is_empty().
+
+rejects(body: String, expected: DiagnosticCode): Bool ->
+    case analyze(body).errors {
+        [issue] -> issue.code == expected;
+        _ -> false
+    }.
+
+@test
+pub forward_reference_and_repeatable_keys(): Bool ->
+    let result = analyze("@route.get {path: \"/\"; tag: fast; tag: internal; labels: [\"a\", \"b\"]} pub read(): Int -> 1. annotation route.get {applies_to: [function, method]; path: String {required: true}; tag: Name {repeatable: true}; enabled: Bool {default: false}; labels: [String]}. annotation route.post {path: Name}.");
+    result.errors.is_empty() and result.schemas.size() == 2
+        and rejects("@route.get pub read(): Int -> 1. annotation route.get {path: String {required: true}}.", DiagnosticCode.ANNOTATION_REQUIRED).
+
+@test
+pub typed_arguments_and_spans(): Bool ->
+    let header = "annotation data {v: [[Int]]}. @data {v: ";
+    let tail = "} f(): Int -> 0.";
+    let result = analyze(header + "[[1], [true]]" + tail);
+    case result.errors {
+        [issue] -> issue.code == DiagnosticCode.ANNOTATION_TYPE
+            and issue.start == ("module demo.Api. " + header).byte_size()
+            and issue.stop - issue.start == 13
+            and accepts(header + "[[1], [2, 3]]" + tail);
+        _ -> false
+    }.
+
+@test
+pub schema_definitions(): Bool ->
+    rejects("annotation compiler.custom {x: Bool}.", DiagnosticCode.SCHEMA_RESERVED)
+        and rejects("annotation test {x: String}.", DiagnosticCode.SCHEMA_RESERVED)
+        and rejects("annotation a.b {x: Bool}. annotation a.b {y: Int}.", DiagnosticCode.SCHEMA_DUPLICATE)
+        and rejects("annotation a {x: Bool; x: Int}.", DiagnosticCode.META_DUPLICATE)
+        and rejects("annotation a {x: [Int, Bool]}.", DiagnosticCode.SCHEMA_TYPE)
+        and rejects("annotation a {applies_to: mystery}.", DiagnosticCode.SCHEMA_TARGET)
+        and rejects("annotation a {applies_to: []}.", DiagnosticCode.SCHEMA_TARGET).
+
+@test
+pub schema_options(): Bool ->
+    rejects("annotation a {x: Int {required: 1}}.", DiagnosticCode.SCHEMA_OPTION)
+        and rejects("annotation a {x: Int {missing: true}}.", DiagnosticCode.SCHEMA_OPTION)
+        and rejects("annotation a {x: Int {default: true}}.", DiagnosticCode.ANNOTATION_TYPE)
+        and rejects("annotation a {x: Int {required: true; required: false}}.", DiagnosticCode.SCHEMA_OPTION)
+        and accepts("annotation a {x: Int {default: 0x10}; y: Float {default: 0.5}}.").
+
+@test
+pub key_identity_and_required_count(): Bool ->
+    let header = "annotation data {a.x: Int {repeatable: true; required: true}; b.x: Int {required: true}}. @data {";
+    let tail = "} f(): Int -> 0.";
+    accepts(header + "a.x: 1; b.x: 2" + tail)
+        and rejects(header + "a.x: 1; a.x: 2" + tail, DiagnosticCode.ANNOTATION_REQUIRED)
+        and rejects(header + "a.x: 1; b.x: 2; b.x: 3" + tail, DiagnosticCode.META_DUPLICATE)
+        and rejects(header + "c.x: 1" + tail, DiagnosticCode.ANNOTATION_KEY)
+        and rejects(header + "user.name" + tail, DiagnosticCode.ANNOTATION_METADATA).
+
+@test
+pub targets_and_members(): Bool ->
+    let header = "annotation a {applies_to: [function, method]; value: Name {applies_to: method}}. ";
+    accepts(header + "pub trait Read[T] { @a {value: fast} (x: T) read(): Int. }.")
+        and rejects(header + "@a {value: fast} read(): Int -> 1.", DiagnosticCode.ANNOTATION_KEY_TARGET)
+        and rejects(header + "@a pub struct Record {x: Int}.", DiagnosticCode.ANNOTATION_TARGET)
+        and rejects("pub trait Read[T] { @test (x: T) read(): Int. }.", DiagnosticCode.ANNOTATION_TARGET).
+
+@test
+pub reserved_paths_and_bindings(): Bool ->
+    accepts("@docs.custom {name: x} @pure @compiler.native {std.core.example} f(): Int.")
+        and accepts("@compiler.inline @compiler.intrinsic f(): Int.")
+        and rejects("@compiler.other f(): Int.", DiagnosticCode.ANNOTATION_RESERVED)
+        and rejects("@target.vm.other f(): Int.", DiagnosticCode.ANNOTATION_RESERVED)
+        and rejects("@compiler.native {name: foo} f(): Int.", DiagnosticCode.ANNOTATION_METADATA)
+        and rejects("@benchmark {true} f(): Int.", DiagnosticCode.ANNOTATION_METADATA)
+        and rejects("@pure pub struct Record {x: Int}.", DiagnosticCode.ANNOTATION_TARGET).
+
+@test
+pub target_annotation_values(): Bool ->
+    accepts("@target.vm {application: true; process_mailbox: local} @target.js {global: false; name: \"abc\"} f(): Int -> 1.")
+        and rejects("@target.vm {application: \"true\"} f(): Int -> 1.", DiagnosticCode.ANNOTATION_TYPE)
+        and rejects("@target.js {application: true} f(): Int -> 1.", DiagnosticCode.ANNOTATION_KEY)
+        and rejects("@target.vm {application: true; application: false} f(): Int -> 1.", DiagnosticCode.META_DUPLICATE).
+
+@test
+pub configuration_values(): Bool ->
+    accepts("target vm with app.policy. target vm {server.port: 123; options: {ssl: false, bins: [0x10, 0o12]}}.")
+        and rejects("target vm {a.b: 1; a.b: 2}.", DiagnosticCode.META_DUPLICATE)
+        and rejects("target vm {opts: {mode: x, mode: y}}.", DiagnosticCode.META_DUPLICATE)
+        and rejects("target vm {opts: [1, 9223372036854775808]}.", DiagnosticCode.META_INTEGER).

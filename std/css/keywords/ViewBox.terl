@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ViewBox.
 
-pub type ViewBox = Atom["view-box"].
+pub const ViewBox = "view-box".

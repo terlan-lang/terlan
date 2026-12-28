@@ -1,0 +1,16 @@
+module frontend.lexing.RawContext.
+
+pub type RawContext: Int =
+    CODE = 0          // Scan ordinary Terlan tokens.
+    | PATH = 1        // Read a metadata name after an introducer or dot.
+    | SEGMENT = 2     // A metadata name owns its following brace.
+    | HTML = 3        // An HTML body may follow whitespace.
+    | SQL = 4         // A SQL result type may follow in brackets.
+    | SQL_BODY = 5    // Interpret braces outside SQL quotes and comments.
+    | CUSTOM = 6      // A lowercase name touches the opening brace.
+    | UNTYPED = 7     // An untyped SQL block keeps its entire payload opaque.
+    | DECL_NAME = 8   // A template declaration may start with a type name.
+    | PROPERTIES = 9  // The next brace starts inline template properties.
+    | BODY_ARROW = 10 // The properties closed before the body arrow.
+    | FORMAT = 11     // The next identifier selects a template format.
+    | BODY = 12.      // Scan template fragments and embedded expressions.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Clip.
 
-pub type Clip.
+pub const Clip = "clip".

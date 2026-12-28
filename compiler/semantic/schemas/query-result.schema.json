@@ -464,9 +464,6 @@
             "minLength": 1
           }
         },
-        "is_negative": {
-          "type": "boolean"
-        },
         "public": {
           "type": "boolean"
         },
@@ -482,7 +479,6 @@
         "trait_ref",
         "for_type",
         "generic_params",
-        "is_negative",
         "public",
         "source"
       ],

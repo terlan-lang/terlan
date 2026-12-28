@@ -1,7 +1,11 @@
 module phase_literal_pattern_case.
 
-pub choose(status: Atom): Int ->
+const NoneTag = "none".
+
+type PresentTag.
+
+pub choose(status: NoneTag | PresentTag): Int ->
     case status {
-        Atom["none"] -> 0;
+        NoneTag -> 0;
         _ -> 1
     }.

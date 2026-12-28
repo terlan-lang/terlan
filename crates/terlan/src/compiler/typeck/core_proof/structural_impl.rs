@@ -38,7 +38,6 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
             generic_params,
-            is_negative: false,
             is_public,
             methods,
             ..
@@ -78,7 +77,6 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
         .values()
         .filter(|interface| interface.module != resolved.name)
         .flat_map(|interface| &interface.trait_conformances)
-        .filter(|conformance| !conformance.is_negative)
         .map(|conformance| trait_head(&conformance.trait_ref))
         .collect::<HashSet<_>>();
 

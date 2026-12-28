@@ -1,0 +1,114 @@
+import frontend.linking.Modules.{Source}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.io.Console.
+import vm.executable.CoveragePlan.
+
+/**
+ * Count authored executable declarations, including unreachable ones.
+ * Entry addresses come from the VM. The source arena supplies the
+ * denominator even for bodies that were never emitted into the image.
+ */
+module frontend.driver.Coverage.
+
+pub struct Coverage {
+    enabled: Bool = false,
+    sources: List[String] = [],
+    threshold: Int = 0,
+    entered: Set[{Int, Int}] = Set[{Int, Int}](),
+}.
+
+struct Selection {
+    plan: CoveragePlan = CoveragePlan(),
+    matched: Set[String] = Set[String](),
+}.
+
+matches(path: String, roots: List[String], matched: Set[String], selected: Bool): {Bool, Set[String]} ->
+    case roots {
+        [] -> {selected, matched};
+        [root | more] ->
+            let prefix = if { root.ends_with("/") -> root; _ -> root + "/" };
+            if {
+                path == root or path.starts_with(prefix) -> (matched.add(root); matches(path, more, matched, true));
+                _ -> matches(path, more, matched, selected)
+            }
+    }.
+
+/**
+ * A declaration without a body ends at its return type. Generated
+ * forwarding functions and implicit constructors follow parsed_nodes.
+ * Lambdas are part of the surrounding declaration.
+ */
+(coverage: Coverage) count(source: Source, index: Int, id: Int, totals: Selection): Selection ->
+    let tree = source.doc.tree;
+    if {
+        id >= tree.parsed_nodes -> totals;
+        _ ->
+            let node = tree.nodes[id];
+            let body = node.kind == Kind.SCRIPT or ((node.kind == Kind.FUNCTION or node.kind == Kind.CONSTRUCTOR_CLAUSE)
+                and id > node.first and tree.nodes[id - 1].kind != Kind.RETURN_TYPE);
+            if {
+                not body -> coverage.count(source, index, id + 1, totals);
+                _ ->
+                    let name = source.doc.text.utf8_slice(node.anchor.start, node.anchor.stop - node.anchor.start);
+                    let message = "uncovered=${source.path} name=${name} bytes=${node.start}..${node.stop}";
+                    let plan = totals.plan;
+                    let declarations = plan.declarations;
+                    declarations.push({{index, id}, message});
+                    coverage.count(source, index, id + 1, totals {plan: plan {declarations}})
+            }
+    }.
+
+(coverage: Coverage) modules(package: Package, index: Int, totals: Selection): Selection ->
+    if {
+        index >= package.platform_start -> totals;
+        _ ->
+            let source = package.sources[index];
+            let {selected, matched} = matches(source.path, coverage.sources, totals.matched, coverage.sources.is_empty());
+            let next = if {
+                selected -> coverage.count(source, index, 0, totals {matched});
+                _ -> totals
+            };
+            coverage.modules(package, index + 1, next)
+    }.
+
+complete(roots: List[String], matched: Set[String]): Bool ->
+    case roots {
+        [] -> true;
+        [root | more] where matched.contains(root) -> complete(more, matched);
+        [root | _] -> (Console.eprintln("Unmatched coverage source ${root}"); false)
+    }.
+
+pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
+    when { true <- coverage.enabled } else { _ -> Some(CoveragePlan()) };
+    let first = if { coverage.sources.is_empty() -> package.entry_start; _ -> 0 };
+    let selected = coverage.modules(package, first, Selection());
+    let plan = selected.plan;
+    if {
+        not complete(coverage.sources, selected.matched) -> None;
+        plan.declarations.is_empty() -> (Console.eprintln("No executable declarations selected"); None);
+        _ -> Some(plan {threshold: coverage.threshold})
+    }.
+
+(coverage: Coverage) hits(items: List[{{Int, Int}, String}], count: Int): Int ->
+    case items {
+        [] -> count;
+        [{address, message} | rest] -> if {
+            coverage.entered.contains(address) -> coverage.hits(rest, count + 1);
+            _ -> (Console.eprintln(message); coverage.hits(rest, count))
+        }
+    }.
+
+pub (coverage: Coverage) report(package: Package): Bool ->
+    when { Some(plan) <- coverage.select(package) } else { _ -> false };
+    if {
+        not coverage.enabled -> true;
+        _ ->
+            let total = plan.declarations.length();
+            let hit = coverage.hits(plan.declarations, 0);
+            let percent = hit * 100 div total;
+            let _summary = Console.eprintln("coverage declarations=${total} covered=${hit} percent=${percent} threshold=${coverage.threshold}");
+            hit >= plan.required()
+    }.

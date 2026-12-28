@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MatchSource.
 
-pub type MatchSource = Atom["match-source"].
+pub const MatchSource = "match-source".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoAutospace.
 
-pub type NoAutospace = Atom["no-autospace"].
+pub const NoAutospace = "no-autospace".

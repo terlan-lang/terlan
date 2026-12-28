@@ -1,0 +1,325 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.FieldOrder.
+import frontend.typing.MergeMode.{MergeMode}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, provider, substitute, structural_value, tuple_value, type_parameters, variable}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Check type identity at a declared boundary. Every tuple slot must
+ * match. Only branch inference may retain a partially known tuple.
+ */
+module frontend.typing.Unification.
+
+alternative(context: Context, target: Owner, origin: Int, choices: List[Int], bindings: Map[Int, ValueType], found: Option[ValueType]): Option[ValueType] ->
+    case choices {
+        [] -> found;
+        [id | rest] ->
+            let item = substitute(context, origin, id, bindings);
+            if {
+                item.owner != Some(target) -> alternative(context, target, origin, rest, bindings, found);
+                found != None -> None;
+                _ -> alternative(context, target, origin, rest, bindings, Some(item))
+            }
+    }.
+
+pub variant(context: Context, item: ValueType, target: Owner): Option[ValueType] ->
+    case item.owner {
+        Some(outer) -> if {
+            item.owner == Some(target) -> Some(item);
+            _ -> case context.sources[outer.module_id].data.get(outer.declaration) {
+                Some(data) -> alternative(context, target, outer.module_id, data.alternatives,
+                    arguments(context, item, outer, data.variables), None);
+                None -> None
+            }
+        };
+        None -> None
+    }.
+
+/**
+ * Only a scalar alternative can admit an unboxed value. Never infer
+ * membership from a nominal type's storage or a container's payload.
+ * Resolve each arm in the union's scope, including generic substitutions.
+ */
+scalar_arm(context: Context, origin: Int, choices: List[Int], bindings: Map[Int, ValueType], kind: Provider): Bool ->
+    case choices {
+        [] -> false;
+        [id | more] ->
+            let member = substitute(context, origin, id, bindings);
+            provider(context, member) == kind or scalar_arm(context, origin, more, bindings, kind)
+    }.
+
+pub admits_scalar(context: Context, expected: ValueType, kind: Provider): Bool ->
+    when {
+        true <- kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.FLOAT or kind == Provider.STRING;
+        Some(outer) <- expected.owner;
+        Some(data) <- context.sources[outer.module_id].data.get(outer.declaration);
+        false <- data.alternatives.is_empty()
+    } else {
+        _ -> false
+    };
+    scalar_arm(context, outer.module_id, data.alternatives, arguments(context, expected, outer, data.variables), kind).
+
+/**
+ * A compatibility proof must retain each solved argument. Returning the
+ * left input after checking nested values loses facts learned on the right,
+ * especially when the first alternative contains an empty list.
+ */
+merged_arguments(context: Context, doc: Document, ids: List[Int], left: Map[Int, ValueType], right: Map[Int, ValueType],
+    depth: Int, mode: MergeMode): Option[Map[Int, ValueType]] ->
+    case ids {
+        [] -> Some(left);
+        [id | more] ->
+            let key = binder(doc, id);
+            when {
+                Some(a) <- left.get(key);
+                Some(b) <- right.get(key);
+                Some(part) <- if {
+                    mode != MergeMode.EXACT and b.absent -> Some(a);
+                    mode == MergeMode.ARGUMENTS and a.absent -> Some(b);
+                    _ -> unify(context, a, b, depth, MergeMode.EXACT)
+                }
+            } else {
+                _ -> None
+            };
+            let _slot = if { part == a -> Unit; _ -> left.put(key, part) };
+            merged_arguments(context, doc, more, left, right, depth, mode)
+    }.
+
+/**
+ * Unlabelled public tuple aliases have positional storage. Expand one
+ * layer only. Recursive aliases retain their owner until the next use,
+ * and tagged, private and named layouts remain nominal.
+ */
+alias_parts(context: Context, item: ValueType): List[Option[ValueType]] ->
+    when {
+        Some(target) <- item.owner;
+        source <- context.sources[target.module_id];
+        Kind.ALIAS <- source.doc.tree.nodes[target.declaration].kind;
+        Some(data) <- source.data.get(target.declaration);
+        true <- not data.tagged and data.fields.is_empty() and not data.members.is_empty()
+    } else {
+        _ -> []
+    };
+    let bound = applied(target, arguments(context, item, target, data.variables));
+    context.member_types(bound, data.members, 0, []).
+
+pub tuple_parts(context: Context, item: ValueType): List[Option[ValueType]] ->
+    let doc = context.sources[item.module_id].doc;
+    let node = doc.tree.nodes[item.node];
+    if {
+        not item.labels.is_empty() -> [];
+        not item.components.is_empty() -> item.components;
+        item.owner != None -> alias_parts(context, item);
+        node.kind == Kind.TYPE_GROUP and node.anchor.tag == Tag.LC ->
+            context.member_types(item, doc.children(item.node), 0, []);
+        _ -> case doc.children(item.node) {
+            [id] where doc.tree.nodes[id].kind == Kind.TYPE_GROUP and doc.tree.nodes[id].anchor.tag == Tag.LC ->
+                context.member_types(item, doc.children(id), 0, []);
+            _ -> item.components
+        }
+    }.
+
+/**
+ * A tuple arm is selected by the declared singleton in its first slot.
+ * Resolve only the tags while searching, then substitute the payload in
+ * the union's document once. Duplicate tags cannot provide a unique type.
+ */
+tuple_arm(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, ValueType], tag: Owner,
+    found: Option[ValueType]): Option[ValueType] ->
+    case ids {
+        [] -> found;
+        [id | more] ->
+            let doc = context.sources[origin].doc;
+            let node = doc.tree.nodes[id];
+            when {
+                true <- node.kind == Kind.TYPE_GROUP and node.anchor.tag == Tag.LC;
+                [first | _] <- doc.children(id);
+                Kind.MEMBER_TYPE <- doc.tree.nodes[first].kind;
+                true <- substitute(context, origin, first, bindings).owner == Some(tag)
+            } else {
+                _ -> tuple_arm(context, origin, more, bindings, tag, found)
+            };
+            if {
+                found != None -> None;
+                _ -> tuple_arm(context, origin, more, bindings, tag, Some(substitute(context, origin, id, bindings)))
+            }
+    }.
+
+pub tagged_parts(context: Context, item: ValueType, tag: Owner): List[Option[ValueType]] ->
+    when {
+        Some(outer) <- item.owner;
+        Some(data) <- context.sources[outer.module_id].data.get(outer.declaration);
+        false <- data.alternatives.is_empty();
+        Some(_) <- atom_name(context, tag);
+        bindings <- arguments(context, item, outer, data.variables);
+        Some(arm) <- tuple_arm(context, outer.module_id, data.alternatives, bindings, tag, None)
+    } else {
+        _ -> []
+    };
+    tuple_parts(context, arm).
+
+pub matching_parts(context: Context, expected: ValueType, actual: List[Option[ValueType]]): List[Option[ValueType]] ->
+    let parts = tuple_parts(context, expected);
+    when {
+        true <- parts.is_empty() and expected.owner != None;
+        [Some(first) | _] <- actual;
+        Some(tag) <- first.owner
+    } else {
+        _ -> parts
+    };
+    tagged_parts(context, expected, tag).
+
+/**
+ * At a declared type boundary every slot must match, even if a flow
+ * analysis can otherwise retain only the known slots of a tuple.
+ */
+merged_parts(context: Context, left: List[Option[ValueType]], right: List[Option[ValueType]], depth: Int,
+    mode: MergeMode, parts: List[Option[ValueType]]): Option[List[Option[ValueType]]] ->
+    case {left, right} {
+        {[Some(a) | more], [Some(b) | rest]} ->
+            let part = unify(context, a, b, depth, mode);
+            if {
+                part == None -> None;
+                _ ->
+                    parts.push(part);
+                    merged_parts(context, more, rest, depth, mode, parts)
+            };
+        {[], []} where not parts.is_empty() -> Some(parts);
+        _ -> None
+    }.
+
+pub empty_list(context: Context, value: ValueType): Bool ->
+    let node = context.sources[value.module_id].doc.tree.nodes[value.node];
+    node.kind == Kind.LIST and node.first == value.node.
+
+/**
+ * Only a declared union can widen an alternative. Its substituted payload
+ * must match exactly, even when the union occurs inside a tuple.
+ */
+admits_variant(context: Context, expected: ValueType, actual: ValueType, depth: Int): Bool ->
+    when {
+        Some(target) <- actual.owner;
+        Some(member) <- variant(context, expected, target)
+    } else {
+        _ -> false
+    };
+    unify(context, member, actual, depth, MergeMode.EXACT) != None.
+
+/**
+ * A positional alias supplies the field types for a tuple literal in
+ * either argument order. Keep the alias for subsequent receiver dispatch.
+ * Anonymous tuples instead retain the common type of each position.
+ */
+positional(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
+    let directed = mode == MergeMode.ARGUMENTS and (a.owner != None or b.owner != None);
+    let backwards = directed and b.owner != None;
+    let left = if { backwards -> b; _ -> a };
+    let right = if { backwards -> a; _ -> b };
+    let fields = if { directed -> MergeMode.EXPECTED; _ -> mode };
+    let actual = tuple_parts(context, right);
+    let required = if {
+        fields == MergeMode.EXPECTED -> matching_parts(context, left, actual);
+        _ -> tuple_parts(context, left)
+    };
+    case merged_parts(context, required, actual, depth, fields, []) {
+        Some(_) where directed -> Some(left);
+        Some(parts) -> Some(tuple_value(left.module_id, left.node, parts));
+        None -> None
+    }.
+
+/**
+ * A stored function is invariant in its signature. Keep the callable
+ * shape distinct from a positional tuple of the same width.
+ */
+same_signature(context: Context, left: List[ValueType], right: List[ValueType], depth: Int): Bool ->
+    case {left, right} {
+        {[], []} -> true;
+        {[a | more], [b | rest]} -> unify(context, a, b, depth, MergeMode.EXACT) != None
+            and same_signature(context, more, rest, depth);
+        _ -> false
+    }.
+
+unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
+    if {
+        depth > context.sources[context.current].doc.tree.limits.depth -> None;
+        a.fixed != None or b.fixed != None -> when {
+            Some({width, first}) <- a.fixed;
+            Some({length, second}) <- b.fixed;
+            true <- width == length;
+            Some(part) <- unify(context, first, second, depth + 1, mode)
+        } else {
+            _ -> None
+        };
+        Some(a {fixed: Some({width, part})});
+        a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components -> Some(a);
+        a.owner == None and b.owner == None and (not a.signature.is_empty() or not b.signature.is_empty()
+            or not callback(context, a).is_empty()) ->
+            if {
+                same_signature(context, callback(context, a), callback(context, b), depth + 1) -> Some(a);
+                _ -> None
+            };
+        a.owner == None and variable(context, a) != None ->
+            if { variable(context, a) == variable(context, b) -> Some(a); _ -> None };
+        // A linked primitive carries its provider module as owner. Without
+        // the platform it has no owner. Both must obey the same widening rule.
+        mode != MergeMode.EXACT and a.owner != b.owner and provider(context, a) == Provider.ATOM
+            and atom_value(context, b) -> Some(a);
+        mode == MergeMode.ARGUMENTS and a.owner != b.owner and provider(context, b) == Provider.ATOM
+            and atom_value(context, a) -> Some(b);
+        mode != MergeMode.EXACT and a.owner != None and b.owner == None
+            and admits_scalar(context, a, provider(context, b)) -> Some(a);
+        mode == MergeMode.ARGUMENTS and a.owner == None and b.owner != None
+            and admits_scalar(context, b, provider(context, a)) -> Some(b);
+        a.owner == None and provider(context, a) != Provider.ORDINARY ->
+            if { provider(context, a) == provider(context, b) -> Some(a); _ -> None };
+        not a.labels.is_empty() or not b.labels.is_empty() -> when {
+            true <- FieldOrder.same(context.sources[a.module_id].doc, a.labels, context.sources[b.module_id].doc, b.labels);
+            Some(parts) <- merged_parts(context, a.components, b.components, depth + 1, mode, [])
+        } else {
+            _ -> None
+        };
+        Some(structural_value(a.module_id, a.node, a.labels, parts));
+        a.owner != b.owner and (a.owner == None or b.owner == None) ->
+            positional(context, a, b, depth + 1, mode);
+        a.owner != b.owner -> if {
+            mode == MergeMode.EXACT -> None;
+            admits_variant(context, a, b, depth + 1) -> Some(a);
+            mode == MergeMode.ARGUMENTS and admits_variant(context, b, a, depth + 1) -> Some(b);
+            _ -> None
+        };
+        empty_list(context, a) -> Some(b);
+        empty_list(context, b) -> Some(a);
+        _ -> case a.owner {
+            None -> positional(context, a, b, depth + 1, mode);
+            Some(target) ->
+                let source = context.sources[target.module_id];
+                case type_parameters(context, target) {
+                    None where source.declaration == target.declaration -> Some(a);
+                    Some(ids) ->
+                        if {
+                            ids.is_empty() -> Some(a);
+                            _ ->
+                                let left = arguments(context, a, target, ids);
+                                case merged_arguments(context, source.doc, ids, left, arguments(context, b, target, ids), depth + 1, mode) {
+                                    Some(merged) -> if { merged == left -> Some(a); _ -> Some(applied(target, merged)) };
+                                    None -> None
+                                }
+                        };
+                    _ -> None
+                }
+        }
+    }.
+
+pub merge(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
+    unify(context, a, b, 0, MergeMode.EXACT).
+
+pub common_argument(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->
+    unify(context, a, b, 0, MergeMode.ARGUMENTS).
+
+pub admits(context: Context, expected: ValueType, actual: ValueType): Bool ->
+    unify(context, expected, actual, 0, MergeMode.EXPECTED) != None.

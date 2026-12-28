@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Darken.
 
-pub type Darken.
+pub const Darken = "darken".

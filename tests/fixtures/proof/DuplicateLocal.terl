@@ -1,0 +1,7 @@
+module proof.DuplicateLocal.
+
+@test
+pub duplicate_in_region(): Bool ->
+    let x = 7;
+    let x = 11;
+    x == 11.

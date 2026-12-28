@@ -701,7 +701,6 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
     let mut values = Vec::new();
     let mut params = 0;
     let mut supers = 0;
-    let mut body = false;
     for part in rules(node) {
         match rule(part) {
             Some(Rule::TypeName) => {}
@@ -744,7 +743,6 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
             }
             Some(Rule::TypeExpr) => {
                 values.push(lower_type(source, part)?);
-                body = true;
             }
             Some(Rule::TraitImplMember) => {
                 let mut annotations = rules(part)
@@ -771,11 +769,7 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
         }
     }
     let text = if implementation {
-        format!(
-            "{}{}impl;body:{body}",
-            public(node),
-            if terminal(node, "not") { "not " } else { "" }
-        )
+        format!("{}impl", public(node))
     } else {
         format!(
             "{}{};params:{params};supers:{supers}",

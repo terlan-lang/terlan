@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NonScalingStroke.
 
-pub type NonScalingStroke = Atom["non-scaling-stroke"].
+pub const NonScalingStroke = "non-scaling-stroke".

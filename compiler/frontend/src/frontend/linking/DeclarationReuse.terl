@@ -1,0 +1,106 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.NamedArguments.
+import frontend.linking.Relocation.{Relocation, linked}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Calls.{function_signature}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A declaration can move as a unit when an earlier body grows. Compare
+ * both the source bytes and the node count before translating its slots.
+ * A change to any public or private interface invalidates local reuse.
+ */
+module frontend.linking.DeclarationReuse.
+
+body_start(source: Source, id: Int): Option[Int] ->
+    let nodes = source.doc.tree.nodes;
+    when {
+        Kind.FUNCTION <- nodes[id].kind;
+        Some(signature) <- function_signature(source, 0, id);
+        Some(result) <- signature.result;
+        true <- nodes[id - 1].first == result + 1
+    } else {
+        _ -> None
+    };
+    Some(nodes[id - 1].start).
+
+addresses(moved: Map[Int, Int], id: Int, next: Int): Map[Int, Int] ->
+    if {
+        id == next -> moved;
+        _ -> (moved.put(id, next); moved)
+    }.
+
+/**
+ * An unchanged group moves as one unit. Include its callable members,
+ * stopping at each function so expressions are never traversed again.
+ */
+retain(doc: Document, pending: List[Int], nodes: Int, bytes: Int,
+    previous: Map[Int, {Int, Int}], moved: Map[Int, Int]): {Map[Int, {Int, Int}], Map[Int, Int]} ->
+    case pending {
+        [] -> {previous, moved};
+        [root | more] ->
+            let id = declaration(doc, root);
+            let kind = doc.tree.nodes[id].kind;
+            let destinations = addresses(moved, id, id + nodes);
+            if {
+                kind == Kind.FUNCTION or kind == Kind.CONSTRUCTOR_CLAUSE ->
+                    let offset = {id, bytes};
+                    let _keep = previous.put(id + nodes, offset);
+                    retain(doc, more, nodes, bytes, previous, destinations);
+                kind == Kind.IMPLEMENTATION or kind == Kind.TRAIT_DECL or kind == Kind.CONSTRUCTOR_DECL ->
+                    let {members, children} = retain(doc, doc.children(id), nodes, bytes, previous, destinations);
+                    retain(doc, more, nodes, bytes, members, children);
+                _ -> retain(doc, more, nodes, bytes, previous, destinations)
+            }
+    }.
+
+compare(old: Source, fresh: Source, before: List[Int], current_ids: List[Int], changed: List[Int],
+    previous: Map[Int, {Int, Int}], moved: Map[Int, Int]): Relocation ->
+    case {before, current_ids} {
+        {[], []} ->
+            let result = linked(fresh, previous, moved, old.doc.tree.nodes.length());
+            result {changed};
+        {[root | more], [current | rest]} ->
+            let a = old.doc.tree.nodes[root];
+            let b = fresh.doc.tree.nodes[current];
+            let id = declaration(old.doc, root);
+            let next = declaration(fresh.doc, current);
+            let width = a.stop - a.start;
+            let delta = current - root;
+            if {
+                next - id != delta or a.kind != b.kind -> Relocation();
+                b.first - a.first == delta and width == b.stop - b.start
+                    and Lexer.same_bytes(old.doc.text, a.start, fresh.doc.text, b.start, width) ->
+                    let {kept, destinations} = retain(old.doc, [root], delta, b.start - a.start, previous, moved);
+                    compare(old, fresh, more, rest, changed, kept, destinations);
+                _ -> when {
+                    Some(left) <- body_start(old, id);
+                    Some(right) <- body_start(fresh, next);
+                    true <- left - a.start == right - b.start;
+                    true <- Lexer.same_bytes(old.doc.text, a.start, fresh.doc.text, b.start, left - a.start)
+                } else {
+                    _ -> Relocation()
+                };
+                let _edit = changed.push(current);
+                compare(old, fresh, more, rest, changed, previous, addresses(moved, id, next))
+            };
+        _ -> Relocation()
+    }.
+
+/**
+ * Colliding identifiers can change slot assignment outside the edit.
+ * Retain the checked cold path when the lexical environment changes.
+ * File names belong to the newly linked diagnostic source. Module
+ * identity comes from the declaration, including the module name.
+ */
+pub translations(old: Source, fresh: Source): Relocation ->
+    if {
+        old.doc.kind != fresh.doc.kind or NamedArguments.adapted(old) or NamedArguments.adapted(fresh)
+            or old.doc.scan.collisions != 0 or fresh.doc.scan.collisions != 0
+            or old.doc.tree.providers != fresh.doc.tree.providers -> Relocation();
+        _ -> compare(old, fresh, old.doc.declarations(), fresh.doc.declarations(), [], Map[Int, {Int, Int}](), Map[Int, Int]())
+    }.

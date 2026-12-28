@@ -1,0 +1,40 @@
+import std.collections.List.
+import std.vm.Bytes.
+import vm.backend.amd64.Assembler.{little}.
+
+/**
+ * Static, position-independent Linux x86-64 executable. The kernel maps
+ * read-only code, a zero-filled writable arena and a non-executable stack.
+ * The arena follows the maximum code size at a page-aligned address.
+ */
+module vm.backend.linux.Elf64.
+
+entry_offset(): Int -> 64 + 3 * 56.
+
+arena_offset(): Int -> 83886080.
+
+/**
+ * The private header holds the isolation counter, application argument vector and clock
+ * state. The seven-byte RIP-relative load points just beyond it. The
+ * entire arena capacity remains available for managed allocations.
+ */
+process_bytes(): Int -> 48.
+
+pub displacement(): Int -> arena_offset() + process_bytes() - entry_offset() - 7.
+
+pub executable(code: Bytes, mapped: Int): Bytes ->
+    let entry = entry_offset();
+    let size = little(entry + code.length(), 8);
+    let zero = little(0, 8);
+    let identity = [127, 69, 76, 70, 2, 1, 1, 0].concat(zero);
+    let header = identity.concat([3, 0, 62, 0, 1, 0, 0, 0]).concat(little(entry, 8))
+        .concat(little(64, 8)).concat(zero).concat(little(0, 4))
+        .concat([64, 0, 56, 0, 3, 0, 0, 0, 0, 0, 0, 0]);
+    let load = [1, 0, 0, 0, 5, 0, 0, 0].concat(zero).concat(zero).concat(zero)
+        .concat(size).concat(size).concat(little(4096, 8));
+    let address = little(arena_offset(), 8);
+    let heap = [1, 0, 0, 0, 6, 0, 0, 0].concat(zero).concat(address).concat(address)
+        .concat(zero).concat(little(mapped + process_bytes(), 8)).concat(little(4096, 8));
+    let stack = little(0x6474e551, 4).concat(little(6, 4)).concat(zero).concat(zero)
+        .concat(zero).concat(zero).concat(zero).concat(little(16, 8));
+    Bytes.from_list(header.concat(load).concat(heap).concat(stack)).concat(code).

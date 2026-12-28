@@ -369,34 +369,19 @@ fn public_doc_item<'a>(
             trait_ref,
             generic_params,
             for_type,
-            is_negative,
             is_public,
             methods,
             ..
         } if *is_public => Some(PublicDocItem {
             kind: "impl".to_string(),
-            name: if *is_negative {
-                format!("not {}[{}]", trait_ref.text, for_type.text)
-            } else {
-                format!(
-                    "{} for {}",
-                    crate::terlan_syntax::render_trait_impl_ref(&trait_ref.text, generic_params),
-                    for_type.text
-                )
-            },
-            signature: render_trait_impl_signature(
-                trait_ref,
-                generic_params,
-                for_type,
-                *is_negative,
-                *is_public,
+            name: format!(
+                "{} for {}",
+                crate::terlan_syntax::render_trait_impl_ref(&trait_ref.text, generic_params),
+                for_type.text
             ),
+            signature: render_trait_impl_signature(trait_ref, generic_params, for_type, *is_public),
             docs: &declaration.docs,
-            detail_html: if *is_negative {
-                String::new()
-            } else {
-                render_impl_methods_html(methods)
-            },
+            detail_html: render_impl_methods_html(methods),
         }),
         SyntaxDeclarationPayload::Raw { raw_kind, text } => {
             let (name, is_public, signature) = render_raw_shape_signature(raw_kind, text)?;

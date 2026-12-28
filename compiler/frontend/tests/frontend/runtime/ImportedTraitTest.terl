@@ -1,0 +1,94 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Contract, implementation and call site have independent symbol tables.
+ */
+module frontend.runtime.ImportedTraitTest.
+
+compile(imports: String, visibility: String): Result[Program, Failure] ->
+    let contract = "pub trait Valid[T] { (value:T) valid():Bool. }.";
+    let implementation = "import lib.Valid.{Valid as Rule}. module lib.Stamp. pub struct Stamp {tick:Int}. "
+        + visibility + "impl Rule for Stamp { (value:Stamp) valid():Bool -> value.tick >= 0. }.";
+    let caller = "import lib.Stamp.{Stamp}. " + imports + " module app.Main. struct Event {time:Stamp}. "
+        + "pub main():Bool -> let first = Stamp(0); let event = Event(Stamp(-1)); first.valid() and not event.time.valid().";
+    when {
+        Ok(api) <- read("lib/Valid.terl", "module lib.Valid. " + contract, defaults());
+        Ok(other) <- read("other/Valid.terl", "module other.Valid. " + contract, defaults());
+        Ok(model) <- read("lib/Stamp.terl", implementation, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, other, model, api])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+runs(compiled: Result[Program, Failure]): Bool ->
+    when {
+        Ok(program) <- compiled;
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 500, 32, 32768);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 500, 32, 32768)
+    } else {
+        _ -> false
+    };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub receiver_contract_visibility_uses_declaration_identity(): Bool ->
+    runs(compile("import lib.Valid.", "pub ")) and runs(compile("import lib.Valid.{Valid as Check}.", "pub ")).
+
+@test
+pub missing_unrelated_and_private_contracts_do_not_leak(): Bool ->
+    when {
+        Err(missing) <- compile("", "pub ");
+        Err(wrong) <- compile("import other.Valid.", "pub ");
+        Err(hidden) <- compile("import lib.Valid.", "")
+    } else {
+        _ -> false
+    };
+    missing.issue.code == DiagnosticCode.LOWER_CALL and wrong.issue.code == DiagnosticCode.LOWER_CALL
+        and hidden.issue.code == DiagnosticCode.LOWER_CALL.
+
+declared(membership: String, method: String): Result[Program, Failure] ->
+    let contract = "module lib.Api. pub trait Read[Output, Owner] { (value:Owner) read():Output. }. ";
+    let definition = "import lib.Api.{Read as Get}. module lib.Model. pub struct Box[Item] " + membership
+        + " {item:Item}. " + method + " pub make():Box[Bool] -> Box(true).";
+    let caller = "import lib.Api.{Read}. import lib.Model.{make}. module app.Main. "
+        + "get[Out, T: Read[Out]](x:T): Out -> x.read(). pub main():Bool -> get(make()).";
+    when {
+        Ok(api) <- read("lib/Api.terl", contract, defaults());
+        Ok(model) <- read("lib/Model.terl", definition, defaults());
+        Ok(app) <- read("app/Main.terl", caller, defaults());
+        Ok(package) <- assemble([app, model, api])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub declared_contract_substitutes_renamed_receiver_parameters_across_modules(): Bool ->
+    runs(declared("implements Get[Item]", "pub (x:Box[Value]) read():Value -> x.item.")).
+
+@test
+pub an_inherent_method_alone_does_not_publish_a_contract(): Bool ->
+    let method = "(x:Box[Value]) read():Value -> x.item.";
+    when {
+        Err(hidden) <- declared("implements Get[Item]", method);
+        Err(absent) <- declared("", "pub " + method)
+    } else {
+        _ -> false
+    };
+    hidden.issue.code == DiagnosticCode.LOWER_GENERIC and absent.issue.code == DiagnosticCode.LOWER_GENERIC.

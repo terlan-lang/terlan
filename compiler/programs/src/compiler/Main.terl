@@ -1,0 +1,11 @@
+import frontend.driver.{Command, Compiler}.
+import std.core.Result.{Result}.
+import std.core.Unit.
+
+/**
+ * Both VM and native hosts consume this same typed command result.
+ */
+module compiler.Main.
+
+pub main(): Result[Unit, String] ->
+    Compiler.execute(Command.arguments()).

@@ -39,6 +39,6 @@ pub struct Property {
 pub number(value: Float): Option[Checked] ->
     case value >= 0 {
         true ->
-            Some(Checked(serialize("animation-iteration-count", std.core.Float.to_string(value))));
+            Some(Checked(serialize("animation-iteration-count", Float.to_string(value))));
         false -> Absent
     }.

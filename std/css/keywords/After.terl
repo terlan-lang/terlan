@@ -3,4 +3,4 @@
  */
 module std.css.keywords.After.
 
-pub type After.
+pub const After = "after".

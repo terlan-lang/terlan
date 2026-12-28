@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Relative.
 
-pub type Relative.
+pub const Relative = "relative".

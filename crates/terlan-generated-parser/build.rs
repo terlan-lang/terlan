@@ -49,10 +49,14 @@ fn main() {
 /// Only change the storage of the pinned LALRPOP emitter's dense terminal
 /// table. Keep its accessor, reductions, errors and EOF handling unchanged.
 fn pack_actions(source: &str) -> String {
-    const HEADER: &str = "const __ACTION: &[i32] = &[";
+    const HEADER: &str = "const __ACTION: &[";
     let (before, rest) = source
         .split_once(HEADER)
         .expect("expected LALRPOP 0.23.2 action table");
+    let (action_type, rest) = rest
+        .split_once("] = &[")
+        .expect("expected LALRPOP action element type");
+    assert!(matches!(action_type, "i8" | "i16" | "i32"));
     let (table, after) = rest
         .split_once("];")
         .expect("unterminated LALRPOP action table");
@@ -97,7 +101,7 @@ fn pack_actions(source: &str) -> String {
     };
     // A named static keeps the data shared across consuming codegen units.
     format!(
-        "{before}static __ACTION: crate::action_table::ActionTable<'static, {id_type}> = \
+        "{before}static __ACTION: crate::action_table::ActionTable<'static, {id_type}, {action_type}> = \
          crate::action_table::ActionTable {{ len: {len}, ids: &{ids:?}, blocks: &{blocks:?} }};{after}"
     )
 }

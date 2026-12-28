@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AnchorValid.
 
-pub type AnchorValid = Atom["anchor-valid"].
+pub const AnchorValid = "anchor-valid".

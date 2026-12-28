@@ -188,10 +188,6 @@ asset_keyword(token: CanonicalToken, next: Option[CanonicalToken], keyword: Stri
     token.text == keyword and next_is_category(next, StringToken).
 
 @pure
-negative_impl(token: CanonicalToken, previous: Option[CanonicalToken]): Bool ->
-    token.text == "not" and previous_is(previous, "impl").
-
-@pure
 remote_call_colon(
     token: CanonicalToken,
     previous: Option[CanonicalToken],
@@ -279,7 +275,7 @@ contextualize_after_remote_call(
     }.
 
 @pure
-contextualize_after_negative_impl(
+contextualize_after_markdown(
     token: CanonicalToken,
     previous: Option[CanonicalToken],
     rest: List[CanonicalToken],
@@ -287,17 +283,6 @@ contextualize_after_negative_impl(
     if {
         remote_call_colon(token, previous, rest) -> with_terminal(token, "remote-call-colon");
         _ -> contextualize_after_remote_call(token, previous, rest)
-    }.
-
-@pure
-contextualize_after_markdown(
-    token: CanonicalToken,
-    previous: Option[CanonicalToken],
-    rest: List[CanonicalToken],
-): CanonicalToken ->
-    if {
-        negative_impl(token, previous) -> with_terminal(token, "negative-impl-not");
-        _ -> contextualize_after_negative_impl(token, previous, rest)
     }.
 
 @pure

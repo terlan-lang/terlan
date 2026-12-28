@@ -98,7 +98,6 @@ for relative in \
   target/registry-package-archive-check \
   target/registry-protocol-check \
   target/managed-web-toolchain-check \
-  proofs/lean/.lake \
   tree-sitter-terlan/node_modules \
   editors/intellij/.gradle \
   editors/intellij/.intellijPlatform \

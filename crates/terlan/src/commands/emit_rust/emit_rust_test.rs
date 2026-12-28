@@ -376,7 +376,7 @@ fn core_module_with_functions(module: &str, functions: Vec<CoreFunction>) -> Cor
 /// - `expr`: typed CoreIR expression to attach to the summary.
 ///
 /// Output:
-/// - `CoreExprSummary` using Lean-covered test metadata.
+/// - `CoreExprSummary` using core-subset test metadata.
 ///
 /// Transformation:
 /// - Packages a typed Core expression into the summary shape expected by
@@ -386,7 +386,7 @@ fn direct_expr_summary(expr: CoreExpr) -> CoreExprSummary {
         kind: "direct-test".to_string(),
         core_expr: Some(expr),
         checked_preservation_evidence: None,
-        proof_coverage: CoreProofCoverage::LeanCovered,
+        proof_coverage: CoreProofCoverage::CoreSubset,
         text: None,
         remote: None,
         operator: None,
@@ -401,7 +401,7 @@ fn direct_expr_summary(expr: CoreExpr) -> CoreExprSummary {
 /// - None.
 ///
 /// Output:
-/// - `CoreModuleMetadata` with no counts and `LeanCovered` readiness.
+/// - `CoreModuleMetadata` with no counts and `CoreSubset` readiness.
 ///
 /// Transformation:
 /// - Provides deterministic metadata for tests that inspect emission rather
@@ -411,13 +411,13 @@ fn empty_core_metadata() -> CoreModuleMetadata {
         interface_function_count: 0,
         interface_type_count: 0,
         constructor_count: 0,
-        proof_readiness: CoreProofReadiness::LeanCovered,
-        lean_covered_expr_count: 0,
+        proof_readiness: CoreProofReadiness::CoreSubset,
+        core_subset_expr_count: 0,
         partial_expr_count: 0,
         proof_model_required_expr_count: 0,
         runtime_boundary_expr_count: 0,
         artifact_only_expr_count: 0,
-        lean_covered_pattern_count: 0,
+        core_subset_pattern_count: 0,
         partial_pattern_count: 0,
         proof_model_required_pattern_count: 0,
         runtime_boundary_pattern_count: 0,

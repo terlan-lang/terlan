@@ -1,0 +1,36 @@
+import frontend.formatting.Imports.
+import frontend.linking.Modules.{Source}.
+import frontend.linking.ProjectFiles.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.io.{Console, File}.
+
+/**
+ * Discovery reads and parses the whole request before any file is
+ * changed. Only requested roots can be edited. Leave dependencies alone.
+ */
+module frontend.driver.Formatter.
+
+pub run(files: ProjectFiles, check: Bool): Result[Unit, String] ->
+    let stop = case files.platform_start { Some(n) -> n; None -> files.sources.length() };
+    process(files.sources, files.entry_start, stop, check, 0).
+
+process(sources: List[Source], index: Int, stop: Int, check: Bool, changes: Int): Result[Unit, String] ->
+    if {
+        index >= stop and check and changes == 1 -> Err("Imports need formatting in 1 file");
+        index >= stop and check and changes > 0 -> Err("Imports need formatting in ${changes} files");
+        index >= stop -> Ok(Unit);
+        _ ->
+            let source = sources[index];
+            let formatted = Imports.format(source);
+            if {
+                formatted == source.doc.text -> process(sources, index + 1, stop, check, changes);
+                check -> (Console.eprintln(source.path); process(sources, index + 1, stop, check, changes + 1));
+                _ -> case File.write_text(source.path, formatted) {
+                    Err(_) -> Err("Cannot write " + source.path);
+                    Ok(_) -> process(sources, index + 1, stop, check, changes + 1)
+                }
+            }
+    }.

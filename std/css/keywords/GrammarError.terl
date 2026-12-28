@@ -3,4 +3,4 @@
  */
 module std.css.keywords.GrammarError.
 
-pub type GrammarError = Atom["grammar-error"].
+pub const GrammarError = "grammar-error".

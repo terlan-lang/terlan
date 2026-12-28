@@ -1,0 +1,66 @@
+import std.core.Float.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A single finite binary64 representation for machine code and program
+ * images. Power-of-two scaling preserves all significant bits, including
+ * subnormals, without parsing or formatting decimal text.
+ */
+module vm.numeric.Binary64.
+
+/**
+ * The logarithm is a hint. It may round to the next integer immediately
+ * below a power of two. Check its proposed scale against the original
+ * value before extracting the significand. The minimum scale also covers
+ * subnormals, whose significand has no implicit leading one.
+ */
+magnitude(value: Float): Option[Int] ->
+    let estimate = value.log2().floor();
+    let power = if {
+        estimate < -1022.0 -> -1022.0;
+        estimate > 1023.0 -> 1023.0;
+        _ -> estimate
+    };
+    let ratio = value / power.exp2();
+    let {base, scaled} = if {
+        ratio < 1.0 and power > -1022.0 -> {power - 1.0, ratio * 2.0};
+        ratio >= 2.0 -> {power + 1.0, ratio * 0.5};
+        _ -> {power, ratio}
+    };
+    when {
+        true <- base <= 1023.0 and scaled < 2.0 and (scaled >= 1.0 or base == -1022.0);
+        Some(exponent) <- (base + 1022.0).to_int_exact();
+        Some(significand) <- (scaled * 4503599627370496.0).to_int_exact()
+    } else {
+        _ -> None
+    };
+    // For normals the leading bit adds one to the biased exponent.
+    Some((exponent << 52) + significand).
+
+/**
+ * Equality merges the signs of zero. The quadrant on the negative
+ * horizontal axis still distinguishes them without dividing by zero.
+ */
+pub bits(value: Float): Option[Int] ->
+    if {
+        value == 0.0 -> Some(if { value.atan2(-1.0) < 0.0 -> 1 << 63; _ -> 0 });
+        value > 0.0 -> magnitude(value);
+        _ -> case magnitude(-value) {
+            Some(word) -> Some(word | (1 << 63));
+            None -> None
+        }
+    }.
+
+/**
+ * Reject infinities and NaNs before arithmetic. A 53-bit significand
+ * converts exactly. Both the multiplier and the final product are
+ * representable even at the two ends of the binary64 exponent range.
+ */
+pub from_bits(word: Int): Option[Float] ->
+    let exponent = (word >> 52) & 2047;
+    when { false <- exponent == 2047 } else { _ -> None };
+    let trailing = word & 0x000FFFFFFFFFFFFF;
+    let significand = if { exponent == 0 -> trailing; _ -> trailing | (1 << 52) };
+    let power = if { exponent == 0 -> -1074; _ -> exponent - 1075 };
+    let value = (significand * 1.0) * (power * 1.0).exp2();
+    Some(if { word < 0 -> -value; _ -> value }).

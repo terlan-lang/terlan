@@ -2,9 +2,15 @@ import std.test.Test.{assert_equal}.
 
 module tests.pattern.ShapeSynonymTest.
 
-shape Pair(value) = {Atom["pair"], value}.
+const PairTag = "pair".
+const WrappedTag = "wrapped".
+const PositiveTag = "positive".
+const ReadyTag = "ready".
+const WaitingTag = "waiting".
 
-shape Wrapped(value) = {Atom["wrapped"], Pair(value)}.
+shape Pair(value) = {PairTag, value}.
+
+shape Wrapped(value) = {WrappedTag, Pair(value)}.
 
 shape NonEmpty(head, tail) = [head | tail].
 
@@ -14,7 +20,7 @@ shape Positive(value) = value where value > 0.
 
 shape Selected(value) = value where is_selected(value).
 
-shape TaggedPositive(value) = {Atom["positive"], Positive(value)}.
+shape TaggedPositive(value) = {PositiveTag, Positive(value)}.
 
 shape UserAsset(id) = "users/${id: Int}.json".
 
@@ -23,16 +29,16 @@ shape PositiveAsset(_marker) = "assets/${asset_id: Int}.json" where asset_id > 0
 shape Route(method, path) = {method, path}.
 
 constructor Ready {
-    (): Atom["ready"] ->
-        Atom["ready"]
+    (): ReadyTag ->
+        ReadyTag
 }.
 
 shape ReadyValue() = Ready().
 
-pub unwrap(Wrapped(value): {Atom["wrapped"], {Atom["pair"], Int}}): Int ->
+pub unwrap(Wrapped(value): {WrappedTag, {PairTag, Int}}): Int ->
     value.
 
-pub read_pair(value: {Atom["pair"], Int}): Int ->
+pub read_pair(value: {PairTag, Int}): Int ->
     case value {
         Pair(number) -> number;
         _ -> 0
@@ -50,7 +56,7 @@ pub success_body(value: {Int, Int}): Int ->
         _ -> 0
     }.
 
-pub tagged_positive(value: {Atom["positive"], Int}): Int ->
+pub tagged_positive(value: {PositiveTag, Int}): Int ->
     case value {
         TaggedPositive(found) -> found;
         _ -> 0
@@ -106,7 +112,7 @@ pub positive_asset(path: String): Bool ->
         _ -> false
     }.
 
-pub is_ready(value: Atom["ready"] | Atom["waiting"]): Bool ->
+pub is_ready(value: ReadyTag | WaitingTag): Bool ->
     case value {
         ReadyValue() -> true;
         _ -> false
@@ -129,11 +135,11 @@ pub user_route_id(request: {String, String}): Int ->
 
 @test
 pub local_shape_executes_through_case(): Bool ->
-    assert_equal(42, read_pair({Atom["pair"], 42})).
+    assert_equal(42, read_pair({PairTag, 42})).
 
 @test
 pub nested_shape_executes_through_function_head(): Bool ->
-    assert_equal(42, unwrap({Atom["wrapped"], {Atom["pair"], 42}})).
+    assert_equal(42, unwrap({WrappedTag, {PairTag, 42}})).
 
 @test
 pub collection_shape_executes_and_falls_back(): Bool ->
@@ -147,8 +153,8 @@ pub guarded_shape_composes_with_clause_guard(): Bool ->
 
 @test
 pub nested_guarded_shape_executes_through_case(): Bool ->
-    assert_equal(7, tagged_positive({Atom["positive"], 7}))
-        and assert_equal(0, tagged_positive({Atom["positive"], -1})).
+    assert_equal(7, tagged_positive({PositiveTag, 7}))
+        and assert_equal(0, tagged_positive({PositiveTag, -1})).
 
 @test
 pub guarded_shape_executes_through_function_head(): Bool ->
@@ -195,7 +201,7 @@ pub private_string_capture_guard_rejects_nonpositive_value(): Bool ->
 
 @test
 pub zero_arity_constructor_shape_executes_in_vm(): Bool ->
-    is_ready(Ready()) and not is_ready(Atom["waiting"]).
+    is_ready(Ready()) and not is_ready(WaitingTag).
 
 @test
 pub guarded_shapes_short_circuit_grouped_let(): Bool ->

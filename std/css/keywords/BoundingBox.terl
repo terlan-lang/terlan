@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BoundingBox.
 
-pub type BoundingBox = Atom["bounding-box"].
+pub const BoundingBox = "bounding-box".

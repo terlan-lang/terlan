@@ -1,0 +1,9 @@
+module=phase_core_identity
+diagnostics=0
+function_symbols=1
+fn=id/1 public=true exported=true return=Int
+  param=X:Int
+local_types=
+imported_types=
+imported_traits=
+interface_functions=1

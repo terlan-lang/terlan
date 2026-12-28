@@ -1,0 +1,22 @@
+import frontend.driver.{Command, Compiler}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.
+
+/**
+ * Submit one production compiler command to a host that owns all three
+ * launches. Surface a failed command with its original diagnostic.
+ */
+module prepared.Driver.
+
+pub main(): () -> () -> Bool ->
+    when { Ok(input) <- Compiler.prepare(Command.arguments()) } else {
+        Err(issue) -> () -> () -> (Console.eprintln(issue); false)
+    };
+    () ->
+        when { Ok(linked) <- input.link() } else {
+            Err(issue) -> () -> (Console.eprintln(issue); false)
+        };
+        () -> case linked.finish() {
+            Ok(_) -> true;
+            Err(message) -> (Console.eprintln(message); false)
+        }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Textfield.
 
-pub type Textfield.
+pub const Textfield = "textfield".

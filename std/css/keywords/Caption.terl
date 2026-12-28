@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Caption.
 
-pub type Caption.
+pub const Caption = "caption".

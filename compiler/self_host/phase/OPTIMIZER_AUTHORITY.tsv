@@ -1,3 +1,0 @@
-# identity	source
-constant-branch	compiler/self_host/corpus/backend/OptimizerConstantBranch.terl
-bound-constant-branch	compiler/self_host/corpus/backend/OptimizerRuntime.terl

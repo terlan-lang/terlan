@@ -3,4 +3,4 @@
  */
 module std.css.keywords.YStart.
 
-pub type YStart = Atom["y-start"].
+pub const YStart = "y-start".

@@ -1,0 +1,10 @@
+module example.PriorityTest.
+
+@test
+pub first_true_guard_wins(): Bool ->
+    let n = if {
+        true -> 7;
+        true -> 9;
+        _ -> 1 div 0
+    };
+    n == 7.

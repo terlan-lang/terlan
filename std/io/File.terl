@@ -113,11 +113,6 @@ pub struct TextWritePlan {
     contents: String,
 }.
 
-pub constructor TextWritePlan {
-    (path: String, contents: String): TextWritePlan ->
-        TextWritePlan {path: path, contents: contents}
-}.
-
 /**
  * One exact byte file requested as part of an atomic batch publication.
  */
@@ -126,22 +121,12 @@ pub struct BytesWritePlan {
     contents: Bytes,
 }.
 
-pub constructor BytesWritePlan {
-    (path: String, contents: Bytes): BytesWritePlan ->
-        BytesWritePlan {path: path, contents: contents}
-}.
-
 /**
  * One regular-file copy requested as part of a bounded batch.
  */
 pub struct CopyPlan {
     source: String,
     destination: String,
-}.
-
-pub constructor CopyPlan {
-    (source: String, destination: String): CopyPlan ->
-        CopyPlan {source: source, destination: destination}
 }.
 
 /**
@@ -157,12 +142,9 @@ pub struct FileTimestamps {
 }.
 
 /**
- * Returns whether a file exists at `path`.
- *
- * Input: one UTF-8 path string interpreted by the selected target runtime.
- * Output: `true` when a regular file exists, otherwise `false`.
- * Transformation: lowers through the compiler-owned `runtime.file.exists`
- * capability and keeps backend path checks behind the portable API.
+ * Returns true when the target can resolve the path, including a directory.
+ * Missing and inaccessible paths return false. Use size() to require a
+ * regular file and inspect a typed error.
  */
 @compiler.intrinsic
 pub exists(path: String): Bool.

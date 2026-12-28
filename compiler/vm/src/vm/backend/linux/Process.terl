@@ -1,0 +1,166 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Equality.
+import vm.backend.amd64.{Regions, Storage, Value}.
+import vm.backend.linux.Elf64.
+import vm.backend.linux.LaunchArguments.
+import vm.executable.AtomName.
+import vm.executable.Provider.{Provider}.
+import vm.executable.ResultTags.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * Linux x86-64 process entry. R15 holds remaining work and R14 holds
+ * the call's depth allowance. No platform library or dynamic loader is
+ * involved. R12 and R13 hold the arena base and cursor. RBX bounds
+ * aggregate field comparisons across the entire launch.
+ */
+module vm.backend.linux.Process.
+
+pub terminate(out: Assembler, status: Int): Assembler ->
+    // exit(status)
+    out.emit([0xbf, status, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 0x05]).
+
+integer(out: Assembler): Assembler ->
+    // Save the sign in R8. Negating the minimum integer gives its
+    // unsigned magnitude for the unsigned division below.
+    let start = out.emit([0x49, 0x89, 0xc0, 0x48, 0x85, 0xc0, 0x79, 3, 0x48, 0xf7, 0xd8]);
+    // Reserve room for 19 digits, sign and newline. RSI walks backwards.
+    let buffer = start.emit([0x48, 0x83, 0xec, 32, 0x48, 0x8d, 0x74, 0x24, 31, 0xc6, 6, 10]);
+    let radix = buffer.emit([0xb9, 10, 0, 0, 0]);
+    let digits = {-2, 1};
+    let loop = radix.label(digits).emit([0x31, 0xd2, 0x48, 0xf7, 0xf1, 0x80, 0xc2, 48]);
+    let stored = loop.emit([0x48, 0xff, 0xce, 0x88, 0x16, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], digits);
+    let signed = stored.emit([0x4d, 0x85, 0xc0, 0x79, 6, 0x48, 0xff, 0xce, 0xc6, 6, 45]);
+    // RDX = end of buffer - RSI
+    signed.emit([0x48, 0x8d, 0x54, 0x24, 32, 0x48, 0x29, 0xf2]).
+
+boolean(out: Assembler): Assembler ->
+    let yes = {-2, 2};
+    let ready = {-2, 3};
+    let start = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x85], yes);
+    let no = start.emit([0x48, 0xb8, 102, 97, 108, 115, 101, 10, 0, 0, 0xba, 6, 0, 0, 0]);
+    let other = no.branch([0xe9], ready).label(yes);
+    let result = other.emit([0x48, 0xb8, 116, 114, 117, 101, 10, 0, 0, 0, 0xba, 5, 0, 0, 0]);
+    result.label(ready).emit([0x50, 0x48, 0x89, 0xe6]).
+
+write(out: Assembler): Assembler ->
+    // A short write is a failed result, including one missing the newline.
+    let written = out.emit([0xbf, 1, 0, 0, 0, 0xb8, 1, 0, 0, 0, 0x0f, 0x05, 0x48, 0x39, 0xd0]);
+    written.branch([0x0f, 0x85], {-2, 74}).
+
+/**
+ * The prefix is a checked text literal. The caller supplies the unsigned
+ * count in R13 after all child processes have exited.
+ */
+pub count_line(out: Assembler): Assembler ->
+    let data = out.emit([0x49, 0x8b, 0x14, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    let count = write(data).emit([0x4c, 0x89, 0xe8]);
+    write(integer(count)).emit([0x48, 0x83, 0xc4, 32]).
+
+/**
+ * One writev covers the exact UTF-8 range and the trailing newline.
+ * Keep both vectors on the stack, including the newline byte itself.
+ * A short or failed write exits before the caller can observe success.
+ */
+pub line(out: Assembler, diagnostic: Bool): Assembler ->
+    let fd = if { diagnostic -> 2; _ -> 1 };
+    let typed = Buffers.require_kind(out, BufferKind.TEXT);
+    // RDX = byte count, RSI = first byte, R8 = expected bytes written.
+    let data = typed.emit([0x49, 0x8b, 0x14, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    let newline = data.emit([0x4c, 0x8d, 0x42, 1, 0x6a, 10, 0x48, 0x89, 0xe0]);
+    let vectors = newline.emit([0x6a, 1, 0x50, 0x52, 0x56, 0x48, 0x89, 0xe6, 0xbf, fd, 0, 0, 0]);
+    let written = vectors.emit([0xba, 2, 0, 0, 0, 0xb8, 20, 0, 0, 0, 0x0f, 0x05]);
+    written.emit([0x48, 0x83, 0xc4, 40, 0x4c, 0x39, 0xc0]).branch([0x0f, 0x85], {-2, 74}).
+
+/**
+ * clock_gettime(CLOCK_REALTIME or CLOCK_MONOTONIC, &timespec).
+ * The two stack words are private to the syscall. Use the full signed
+ * product so a negative second plus its fractional part rounds correctly.
+ */
+pub clock(out: Assembler, elapsed: Bool): Assembler ->
+    let id = if { elapsed -> 1; _ -> 0 };
+    let slot = out.emit([0x48, 0x83, 0xec, 16, 0x48, 0x89, 0xe6, 0xbf, id, 0, 0, 0]);
+    let read = slot.emit([0xb8, 228, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], {-2, 79});
+    // RDX:RAX = seconds * 10^9 + nanoseconds. Both stack words are consumed.
+    let seconds = read.emit([0x58, 0x5e, 0xb9]).emit(little(1000000000, 4));
+    let total = seconds.emit([0x48, 0xf7, 0xe9, 0x48, 0x01, 0xf0, 0x48, 0x83, 0xd2, 0]);
+    let sign = total.emit([0x48, 0x89, 0xc1, 0x48, 0xc1, 0xf9, 63, 0x48, 0x39, 0xca]);
+    let checked = sign.branch([0x0f, 0x85], {-2, 70});
+    let result = if {
+        elapsed ->
+            // The first successful monotonic read establishes this process's origin.
+            let ready = {-26, out.position};
+            let flag = checked.emit([0x41, 0x80, 0x7c, 0x24, 0xf0, 0]).branch([0x0f, 0x85], ready);
+            let init = flag.emit([0x49, 0x89, 0x44, 0x24, 0xf8, 0x41, 0xc6, 0x44, 0x24, 0xf0, 1]);
+            init.label(ready).emit([0x49, 0x2b, 0x44, 0x24, 0xf8]).branch([0x0f, 0x80], {-2, 70});
+        _ -> checked
+    };
+    result.emit([0x31, 0xd2]).
+
+pub prepare(space: Int, host: Bool): Assembler ->
+    let initial = if { host -> hosted(); _ -> Assembler() };
+    let fuel = if { host -> 1073741824; _ -> 1000000 };
+    let depth = 128;
+    let arena = initial.emit([0x4c, 0x8d, 0x25]).emit(little(Elf64.displacement(), 4));
+    let ready = LaunchArguments.capture(arena);
+    // Keep the host's immutable empty collection below every region floor.
+    let first = if { host -> ready.emit([0x41, 0xbd, Value.width(), 0, 0, 0]); _ -> ready.emit([0x45, 0x31, 0xed]) };
+    let cursor = first.emit([0x48, 0xbb]).emit(little(fuel, 8));
+    let work = cursor.emit([0x49, 0xbf]).emit(little(fuel, 8));
+    let limit = work.emit([0x49, 0xbe]).emit(little(depth, 8));
+    let area = space + Regions.extra(limit);
+    let reserved = limit.emit([0x48, 0x81, 0xec]).emit(little(area, 4));
+    Regions.enter(reserved, space).
+
+pub start(address: {Int, Int}, kind: Provider, space: Int, host: Bool): Assembler ->
+    let main = prepare(space, host).branch([0xe8], address);
+    let result = case kind {
+        Provider.UNIT -> main;
+        Provider.STRING -> line(main, false);
+        Provider.BOOL -> write(boolean(main));
+        _ -> write(integer(main))
+    };
+    finish(terminate(result, 0)).
+
+/**
+ * A fallible host command exits silently on Ok(Unit) and reports the
+ * string in Err(message) exactly once. Check the linked variant, arity
+ * and payload before interpreting the result of an indirect entry.
+ */
+pub command(address: {Int, Int}, tags: ResultTags, space: Int): Option[Assembler] ->
+    let returned = prepare(space, true).branch([0xe8], address);
+    when {
+        true <- tags.success != tags.failure;
+        Some({first, ok}) <- Storage.identity(returned, TestKind.VARIANT, Some(tags.success));
+        Some({second, err}) <- Storage.identity(first, TestKind.VARIANT, Some(tags.failure));
+        Some({ready, unit}) <- Value.literal(second, Some(symbol(AtomName("unit"))))
+    } else {
+        _ -> None
+    };
+    let failed = {-116, 0};
+    let success = ready.emit([0x81, 0xfa]).emit(little(ok, 4)).branch([0x0f, 0x85], failed);
+    let payload = single(success);
+    let done = terminate(unit.compare(payload, {-2, 73}), 0);
+    let error = done.label(failed).emit([0x81, 0xfa]).emit(little(err, 4)).branch([0x0f, 0x85], {-2, 73});
+    Some(finish(terminate(line(single(error), true), 80))).
+
+single(out: Assembler): Assembler ->
+    let one = out.emit([0x49, 0x83, 0x3c, 0x04, 1]).branch([0x0f, 0x85], {-2, 73});
+    Storage.field(one, 0).
+
+pub finish(done: Assembler): Assembler ->
+    let arithmetic = terminate(done.label({-2, 70}), 70);
+    let exhausted = terminate(arithmetic.label({-2, 71}), 71);
+    let deep = terminate(exhausted.label({-2, 72}), 72);
+    let unmatched = terminate(deep.label({-2, 73}), 73);
+    let failed = terminate(unmatched.label({-2, 74}), 74);
+    let full = terminate(failed.label({-2, 75}), 75);
+    let bounds = terminate(full.label({-2, 76}), 76);
+    let utf8 = terminate(bounds.label({-2, 77}), 77);
+    let invalid = terminate(utf8.label({-2, 78}), 78);
+    let clock_failure = terminate(invalid.label({-2, 79}), 79);
+    Regions.routine(Equality.routine(terminate(clock_failure.label({-2, 80}), 80))).

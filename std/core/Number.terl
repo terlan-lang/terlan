@@ -1,0 +1,6 @@
+/**
+ * A number retains its integer or floating-point representation.
+ */
+module std.core.Number.
+
+pub type Number = Int | Float.

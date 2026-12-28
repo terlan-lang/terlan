@@ -9,7 +9,7 @@ import std.core.Ordering.{Comparison, Eq}.
 module std.core.Unit.
 
 /**
- * Unit is the type of the singleton `Atom["unit"]` value.
+ * Unit has one value, also named Unit.
  *
  * Use `Unit` for APIs that need to signal completion without returning
  * additional data.
@@ -17,7 +17,7 @@ module std.core.Unit.
  * ```terlan
  * module unit_example.
  *
- * pub type Unit = Atom["unit"].
+ * pub type Unit.
  *
  * pub done(): Unit ->
  *    Unit.
@@ -61,7 +61,7 @@ pub (_left: Unit) equal(_right: Unit): Bool -> true.
  *    Unit.compare(Unit).
  * ```
  */
-pub (_left: Unit) compare(_right: Unit): std.core.Ordering.Comparison ->
+pub (_left: Unit) compare(_right: Unit): Comparison ->
     Eq.
 
 /**

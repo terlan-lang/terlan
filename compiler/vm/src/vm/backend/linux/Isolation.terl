@@ -1,0 +1,68 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.{Buffers, Storage, Value}.
+import vm.backend.linux.{ChildProcess, Process}.
+import vm.executable.Variants.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * A bounded reply crosses the child boundary. The mapping is never a
+ * Terlan value. The private header at R12-40 limits the number of forks
+ * and forbids nesting. The high bit is set only in the child.
+ */
+module vm.backend.linux.Isolation.
+
+limit(): Int -> 1048576.
+
+pub supported(out: Assembler): Assembler ->
+    let flag = if {
+        out.host -> out.emit([0x41, 0x83, 0x7c, 0x24, 0xd8, 0, 0x0f, 0x9d, 0xc0, 0x0f, 0xb6, 0xc0]);
+        _ -> out.emit([0x31, 0xc0])
+    };
+    flag.emit([0xba, 1, 0, 0, 0]).
+
+pub unavailable(out: Assembler, tags: Variants): Option[Assembler] ->
+    case Value.literal(out, Some(symbol(tags.absent))) {
+        Some({next, value}) -> Some(value.load(next));
+        None -> None
+    }.
+
+/**
+ * Save the callback, mapping and wait status on the private stack.
+ * In the child recover the callback for the ordinary checked dispatcher.
+ */
+pub begin(out: Assembler, parent: {Int, Int}, denied: {Int, Int}): Assembler ->
+    let count = out.emit([0x41, 0x81, 0x7c, 0x24, 0xd8]).emit(little(65536, 4));
+    let admitted = count.branch([0x0f, 0x83], denied).emit([0x41, 0xff, 0x44, 0x24, 0xd8]);
+    let mapped = ChildProcess.shared(Value.push(admitted), limit() + 8);
+    let child = ChildProcess.split(mapped.emit([0x50, 0x6a, 0]), parent);
+    let locked = child.emit([0x41, 0xc7, 0x44, 0x24, 0xd8, 0xff, 0xff, 0xff, 0xff]);
+    locked.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x48, 0x8b, 0x54, 0x24, 24]).
+
+publish(out: Assembler): Assembler ->
+    let raw = Buffers.require_kind(out, BufferKind.RAW);
+    let length = raw.emit([0x49, 0x8b, 0x0c, 0x04, 0x48, 0x81, 0xf9]).emit(little(limit(), 4));
+    let checked = length.branch([0x0f, 0x87], {-2, 75});
+    let source = checked.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    let dest = source.emit([0x48, 0x8b, 0x7c, 0x24, 8, 0x48, 0x89, 0x0f, 0x48, 0x83, 0xc7, 8]);
+    Process.terminate(dest.emit([0xf3, 0xa4]), 0).
+
+reply(out: Assembler): Assembler ->
+    // Storage.optional has pushed its own handle above the wait status.
+    let block = out.emit([0x48, 0x8b, 0x74, 0x24, 24, 0x48, 0x8b, 0x0e, 0x48, 0x83, 0xc6, 8]);
+    let checked = block.emit([0x48, 0x81, 0xf9]).emit(little(limit(), 4)).branch([0x0f, 0x87], {-2, 75});
+    Buffers.copy_bytes(checked).
+
+pub finish(out: Assembler, parent: {Int, Int}, denied: {Int, Int}, tags: Variants): Option[Assembler] ->
+    let missing = {-120, out.position};
+    let done = {-121, out.position};
+    let waited = ChildProcess.wait_for(publish(out).label(parent), {-119, out.position});
+    let ok = waited.emit([0x83, 0x3c, 0x24, 0]).branch([0x0f, 0x85], missing);
+    when { Some(result) <- Storage.optional(ok, tags, missing, reply) } else { _ -> None };
+    // Preserve the typed reply while unmapping the shared buffer.
+    let ptr = Value.push(result).emit([0x48, 0x8b, 0x7c, 0x24, 24, 0xbe]).emit(little(limit() + 8, 4));
+    let release = ptr.emit([0xb8, 11, 0, 0, 0, 0x0f, 0x05, 0x48, 0x85, 0xc0]).branch([0x0f, 0x85], {-2, 74});
+    let restored = Storage.restore(release).emit([0x48, 0x83, 0xc4, 32]).branch([0xe9], done);
+    when { Some(absent) <- unavailable(restored.label(denied), tags) } else { _ -> None };
+    Some(absent.label(done)).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Grid.
 
-pub type Grid.
+pub const Grid = "grid".

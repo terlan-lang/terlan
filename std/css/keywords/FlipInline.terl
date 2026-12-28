@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlipInline.
 
-pub type FlipInline = Atom["flip-inline"].
+pub const FlipInline = "flip-inline".

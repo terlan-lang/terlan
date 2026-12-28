@@ -36,7 +36,6 @@ pub(super) fn collect_syntax_trait_conformances(
                                 &imported_type_refs,
                                 params,
                             ),
-                            is_negative: false,
                             source: TraitConformanceSource::Implements,
                             public: *is_public,
                         }),
@@ -65,7 +64,6 @@ pub(super) fn collect_syntax_trait_conformances(
                                 &imported_type_refs,
                                 generic_params,
                             ),
-                            is_negative: false,
                             source: TraitConformanceSource::Implements,
                             public: *is_public,
                         }),
@@ -78,7 +76,6 @@ pub(super) fn collect_syntax_trait_conformances(
             trait_ref,
             generic_params,
             for_type,
-            is_negative,
             is_public,
             ..
         } = &declaration.payload
@@ -95,7 +92,6 @@ pub(super) fn collect_syntax_trait_conformances(
                     &imported_type_refs,
                     generic_params,
                 ),
-                is_negative: *is_negative,
                 source: TraitConformanceSource::ExplicitImpl,
                 public: *is_public,
             });

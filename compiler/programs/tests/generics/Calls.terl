@@ -1,0 +1,841 @@
+import generics.Batch.{Batch, make}.
+import generics.Packet.{DataTag as ValueTag, FlagTag, Packet, Reading, data, flag}.
+import std.collections.Map.{ToMap}.
+import std.collections.Set.{ToSet}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Check that explicit and inferred applications share a body while each
+ * invocation retains the type of its own argument.
+ */
+module generics.Calls.
+
+/**
+ * A constructor parameter may enclose a callback. Resolve the method
+ * from the variant and keep its result type across both union boundaries.
+ */
+trait Invoke[F[_]] {
+    (slot: F[() -> R]) invoke(): F[R].
+}.
+
+impl Invoke for Option {
+    (slot: Option[() -> T]) invoke(): Option[T] ->
+        case slot { Some(read) -> Some(read()); None -> None }.
+}.
+
+invoke_through_bound[F[_]: Invoke, T](slot: F[() -> T]): F[T] -> slot.invoke().
+
+struct Position {x: Int, y: Int}.
+
+struct Sample[Element] {item: Element, items: List[Element]}.
+
+(s: Sample[A]) first(): A -> s.items[0].
+
+type Side: Int =
+    UP = 1     // Upward movement.
+    | DOWN = 2. // Downward movement.
+
+id[T](v: T): T -> v.
+
+first[A](rows: List[A]): A -> rows[0].
+
+keep[T](v: T, n: Int): T ->
+    if { n == 0 -> v; _ -> keep(v, n - 1) }.
+
+guarded[T](flag: Bool, item: T): Bool ->
+    if {
+        false -> false;
+        _ ->
+            when { true <- flag } else { _ -> true };
+            item;
+            false
+    }.
+
+matches[T](value: Option[T], expected: T, found: Bool): Bool ->
+    case value {
+        Some(actual) -> found and actual == expected;
+        None -> not found
+    }.
+
+/**
+ * The outer constructor must retain the inferred inner union in either
+ * encounter order, including when a singleton precedes both payloads.
+ */
+nested_branch[T](item: T, pick: Int): Bool ->
+    let forward = case pick {
+        0 -> Some({Some(item), true});
+        1 -> Some({None, false});
+        _ -> None
+    };
+    let reverse = case pick {
+        2 -> None;
+        1 -> Some({None, false});
+        _ -> Some({Some(item), true})
+    };
+    forward == reverse and case reverse {
+        Some({payload, found}) -> matches(payload, item, found) and found == (pick == 0);
+        None -> pick == 2
+    }.
+
+/**
+ * A declared outer union can determine the payload of fresh constructors
+ * even when a nested match has already inferred a narrower inner type.
+ */
+wrapped[T](item: T): Option[Option[T]] -> Some(Some(item)).
+
+present[T](item: T): Option[T] -> Some(item).
+
+nested_context[T](item: T, pick: Int): Bool ->
+    let forward = if {
+        pick == 0 -> wrapped(item);
+        pick == 1 -> case present(item) { Some(v) -> Some(Some(v)); None -> None };
+        _ -> Some(None)
+    };
+    let reverse = if {
+        pick == 1 -> case present(item) { Some(v) -> Some(Some(v)); None -> None };
+        pick == 0 -> wrapped(item);
+        _ -> Some(None)
+    };
+    forward == reverse and case reverse {
+        Some(inner) -> matches(inner, item, pick != 2);
+        None -> false
+    }.
+
+branch[T](item: T, flag: Bool): Bool ->
+    let {value, found} = case flag {
+        true -> {Some(item), true};
+        false -> {None, false}
+    };
+    matches(value, item, found) and found == flag.
+
+/**
+ * Preserve the applied type through an imported method, an optional
+ * result and a list match inside the returned record.
+ */
+included[T](item: T): Bool ->
+    let left = make[T](item);
+    let right = make(item);
+    let positional = Batch([item], "start");
+    let implicit = Batch([item]);
+    let named = Batch(tag = "start", items = [item]);
+    let mixed = Batch[T]([item], tag = "start");
+    case left.include(right) {
+        Some(batch) ->
+            let items = [item];
+            let tag = "next";
+            let next = batch {items, tag};
+            implicit == left and left == positional and right == named and left == mixed
+                and batch.tag == "start" and batch.items == [item, item]
+                and next.items == items and next.tag == tag;
+        None -> false
+    }.
+
+/**
+ * The exact zero and one cases close the gap below a two-head prefix.
+ * Recurse on a shared tail to check both its value and its element type.
+ */
+pairs[T](xs: List[T], expected: T): Bool ->
+    case xs {
+        [one] -> one == expected;
+        [a, b | more] -> a == expected and b == expected and pairs(more, expected);
+        [] -> true
+    }.
+
+/**
+ * An intermediate None must preserve the open list element until
+ * a later arm supplies it. No branch order can erase a known type.
+ */
+optional_list[T](item: T, pick: Int): Bool ->
+    let value = case pick {
+        0 -> Some([]);
+        1 -> None;
+        _ -> Some([item])
+    };
+    case value {
+        Some(xs) -> if { pick == 0 -> xs.is_empty(); _ -> xs == [item] };
+        None -> pick == 1
+    }.
+
+inferred_writes[T](item: T): Bool ->
+    let m = Map();
+    let s = Set();
+    let items = [];
+    let prior = m.size();
+    m.put(1, item);
+    s.add(item);
+    items.push(item);
+    prior == 0 and m.get(1) == Some(item) and s.contains(item) and items[0] == item.
+
+/**
+ * Match imported generic steps in both field orders. Reading the same
+ * cursor twice must preserve its payload and the previous snapshot.
+ */
+steps[T](values: List[T], item: T): Bool ->
+    let cursor = values.iterator();
+    when {
+        Some({next: rest, value: first}) <- cursor.next();
+        Some({value: second, next: done}) <- rest.next();
+        Some({value: again}) <- cursor.next();
+        None <- done.next()
+    } else {
+        _ -> false
+    };
+    first == item and second == item and again == first.
+
+/**
+ * Pass a closure through recursion, then invoke it with the original
+ * element type. A nested closure captures both the outer and inner values.
+ */
+forward[T](value: T, f: (T) -> Bool, n: Int): Bool ->
+    if { n == 0 -> f(value); _ -> forward(value, f, n - 1) }.
+
+captured[T](item: T): Bool ->
+    forward(item, (first) -> forward(first, (again) -> again == first and again == item, 1), 2)
+        and forward(item, (first: T) -> forward(first, (again: T) -> again == first and again == item, 1), 2)
+        and forward([item], (items: List[T]) -> items[0] == item, 1).
+
+type Check[T] = {T, Bool}.
+
+check[T](value: T, f: (T) -> Bool): Check[T] -> {value, f(value)}.
+
+checked[T](item: T): Bool ->
+    let {actual, valid} = check(item, (value) -> value == item);
+    actual == item and valid.
+
+/**
+ * Let the callback and comprehension supply their output types. Both
+ * paths must retain the caller's type variable through flat_map recursion.
+ */
+mapped[T](item: T, xs: List[T]): Bool ->
+    let kept = [value | value <- xs, value == item];
+    let projected = xs.flat_map((value) -> [value]);
+    let matches = [value == item | value <- xs];
+    kept == xs and projected == xs and matches == [true, true].
+
+structural[T](item: T): Bool ->
+    let row = id({valid: true, payload: item});
+    let prior = row;
+    let copy = row {valid: false};
+    row.valid = false;
+    let checked = case prior {
+        {payload: p, valid: true} -> p == item;
+        {valid: false} -> false
+    };
+    checked and row == copy and copy.payload == item and prior == {payload: item, valid: true}.
+
+pack[T](...items: T): List[T] -> items.
+
+packet_matches[T](packet: Packet[T], expected: T): Bool ->
+    case packet {
+        {ValueTag, name, value} -> name == "value" and value == expected;
+        {FlagTag, name, true} -> name == "flag";
+        {FlagTag, _, false} -> false
+    }.
+
+type Scalar = Int | Bool | String | Float.
+
+type Cell[T](label: T, field: Scalar).
+
+/**
+ * A literal in the second slot selects a scalar alternative while the
+ * first slot retains its exact generic type, including nested containers.
+ */
+scalar_matches[T](entry: Cell[T], expected: T): Bool ->
+    case entry {
+        Cell(label, 254) -> label == expected;
+        Cell(label, true) -> label == expected;
+        Cell(label, "text") -> label == expected;
+        Cell(label, 2.5) -> label == expected;
+        _ -> false
+    }.
+
+scalars[T](item: T): Bool ->
+    scalar_matches(Cell[T](item, 254), item) and scalar_matches(Cell[T](item, true), item)
+        and scalar_matches(Cell[T](item, "text"), item) and scalar_matches(Cell[T](item, 2.5), item)
+        and not scalar_matches(Cell[T](item, 255), item).
+
+named_packet[T](packet: Packet[T], expected: T): Bool ->
+    case packet {
+        Reading(label, value) -> label == "read" and value == expected;
+        {FlagTag, _, _} -> false
+    }.
+
+tagged_packet[T](packet: Packet[T], expected: T): Bool ->
+    case packet {
+        ValueTag(label, value) -> label == "value" and value == expected;
+        FlagTag(_, _) -> false
+    }.
+
+packets[T](item: T): Bool ->
+    tagged_packet(data(item), item) and not tagged_packet(flag[T](true), item) and
+    named_packet(Reading("read", item), item) and not named_packet(flag[T](true), item) and
+    packet_matches(data(item), item) and packet_matches(flag[T](true), item)
+        and not packet_matches(flag[T](false), item)
+        and packet_matches({ValueTag, "value", item}, item).
+
+chain[A, B, C, D](value: A, first: (A) -> B, second: (B) -> C, third: (C) -> D): D ->
+    third(second(first(value))).
+
+/**
+ * A later callback depends on the preceding result. Change the shape
+ * at each step so a reused input or an unresolved type fails the test.
+ */
+chained[T](item: T): Bool ->
+    let read = (([head | tail]) -> {head, tail[0]});
+    let {first, second} = read([item, item]);
+    first == item and second == item
+        and chain(item, (value) -> [value], ([head | _]) -> {true, head}, ({flag, result}) -> result) == item.
+
+@test
+pub pattern_slots_share_the_definition_scope(): Bool ->
+    let seed = 4;
+    let add = (([head | tail], {left, right}, offset) -> seed + head + tail[0] + left + right + offset);
+    let first = (let seed = false; add([1, 2], {3, 5}, 6));
+    first == 21 and add([4, 3], {1, 2}, 7) == 21.
+
+offset(seed: Int): ((Int) -> Int) ->
+    let captured = seed;
+    ((value) -> captured + value).
+
+apply_to(seed: Int): ((Int) -> Int) -> Int ->
+    ((callback) -> callback(seed)).
+
+@test
+pub grouped_and_higher_order_results(): Bool ->
+    let apply = apply_to(3);
+    apply(offset(4)) == 7.
+
+struct History[T] {
+    item: T,
+    initial: T = self.item,
+    previous: Option[T] = None,
+    pending: List[T] = [],
+}.
+
+/**
+ * Use the payload as a key as well as a value. Removing a key from
+ * one snapshot must leave aliases and the persistent take result intact.
+ */
+snapshots[T](item: T): Bool ->
+    let table = Map({item, 1}, {item, 2});
+    let before = table;
+    let {selected, rest} = table.take(item);
+    table.remove(item);
+    let members = Set(item, item);
+    let retained = members;
+    members.remove(item);
+    selected == Some(2) and rest.size() == 0 and table.size() == 0
+        and before.size() == 1 and before.get(item) == Some(2)
+        and members.size() == 0 and retained.size() == 1 and retained.contains(item).
+
+defaults[T](item: T): Bool ->
+    let original = History {item};
+    let copy = original {previous: Some(item)};
+    let updated = History[T](item, previous = Some(item));
+    updated.pending = [item];
+    copy.initial == item and copy.previous == Some(item) and copy.pending.is_empty()
+        and original == History(item) and original.previous == None
+        and updated.initial == item and updated.pending == [item] and updated.previous == copy.previous.
+
+exercise[T](item: T): Bool ->
+    let xs = [item, item];
+    let reversed = xs.reverse();
+    let values = xs.to_set();
+    let bulk = Map({1, item}, {1, item});
+    let distinct = Set(item, item);
+    let entries = [{1, item}, {1, item}].to_map();
+    let sample = Sample {items: reversed, item};
+    let copy = sample {items: xs};
+    snapshots(item) and defaults(item) and chained(item) and id(item) == item and id[T](item) == item and keep(item, 2) == item
+        and entries.size() == 1 and entries.get(1) == Some(item) and Map.get(entries, 1) == Some(item)
+        and values.size() == 1 and values.contains(item)
+        and bulk.get(1) == entries.get(1) and distinct.size() == 1 and distinct.contains(item)
+        and sample.first() == item and copy.item == item and copy.first() == item
+        and first(xs) == item and first[T](xs) == item and reversed[0] == item
+        and optional_list(item, 0) and optional_list(item, 1) and optional_list(item, 2)
+        and captured(item) and checked(item) and steps(xs, item) and pairs(xs, item) and pairs([item, item, item], item)
+        and xs != [] and [] != reversed and [xs] != [[]].
+
+/**
+ * A separate entry keeps control flow and callback checks inside the
+ * same per-entry execution budget as argument and projection checks.
+ */
+branches[T](item: T): Bool ->
+    let xs = [item, item];
+    guarded(false, item) and not guarded(true, item)
+        and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
+        and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
+        and mapped(item, xs) and structural(item) and packets(item) and scalars(item)
+        and pack(item, item) == xs and pack[T]().is_empty().
+
+@test
+pub integer_argument(): Bool ->
+    exercise[Int](42)
+        and Some(integer_value).invoke() == Some(integer_value())
+        and invoke_through_bound[Option, Int](Some(integer_value)) == Some(integer_value()).
+
+@test
+pub float_argument(): Bool ->
+    exercise[Float](-1.25)
+        and Some(float_value).invoke() == Some(float_value())
+        and invoke_through_bound[Option, Float](Some(float_value)) == Some(float_value()).
+
+@test
+pub boolean_argument(): Bool ->
+    exercise[Bool](true)
+        and Some(boolean_value).invoke() == Some(boolean_value())
+        and invoke_through_bound[Option, Bool](Some(boolean_value)) == Some(boolean_value()).
+
+@test
+pub text_argument(): Bool ->
+    exercise[String]("row")
+        and Some(text_value).invoke() == Some(text_value())
+        and invoke_through_bound[Option, String](Some(text_value)) == Some(text_value()).
+
+@test
+pub unit_argument(): Bool ->
+    exercise[Unit](Unit)
+        and Some(unit_value).invoke() == Some(unit_value())
+        and invoke_through_bound[Option, Unit](Some(unit_value)) == Some(unit_value()).
+
+@test
+pub record_argument(): Bool ->
+    exercise[Position](Position {x: 4, y: 1})
+        and Some(record_value).invoke() == Some(record_value())
+        and invoke_through_bound[Option, Position](Some(record_value)) == Some(record_value()).
+
+@test
+pub applied_record_argument(): Bool ->
+    let row = Position {x: 4, y: 1};
+    exercise[Sample[Position]](Sample {item: row, items: [row]})
+        and Some(applied_record_value).invoke() == Some(applied_record_value())
+        and invoke_through_bound[Option, Sample[Position]](Some(applied_record_value)) == Some(applied_record_value()).
+
+@test
+pub enumeration_argument(): Bool ->
+    exercise[Side](Side.UP)
+        and Some(enumeration_value).invoke() == Some(enumeration_value())
+        and invoke_through_bound[Option, Side](Some(enumeration_value)) == Some(enumeration_value()).
+
+@test
+pub tuple_argument(): Bool ->
+    exercise[{Int, Bool}]({1, true})
+        and Some(tuple_value).invoke() == Some(tuple_value())
+        and invoke_through_bound[Option, {Int, Bool}](Some(tuple_value)) == Some(tuple_value()).
+
+@test
+pub nested_tuple_argument(): Bool ->
+    exercise[{String, {Int, Bool}}]({"v", {2, true}})
+        and Some(nested_tuple_value).invoke() == Some(nested_tuple_value())
+        and invoke_through_bound[Option, {String, {Int, Bool}}](Some(nested_tuple_value)) == Some(nested_tuple_value()).
+
+@test
+pub integers_argument(): Bool ->
+    exercise[List[Int]]([1, 2])
+        and Some(integers_value).invoke() == Some(integers_value())
+        and invoke_through_bound[Option, List[Int]](Some(integers_value)) == Some(integers_value()).
+
+@test
+pub flags_argument(): Bool ->
+    exercise[List[Bool]]([true])
+        and Some(flags_value).invoke() == Some(flags_value())
+        and invoke_through_bound[Option, List[Bool]](Some(flags_value)) == Some(flags_value()).
+
+@test
+pub strings_argument(): Bool ->
+    exercise[List[String]](["a"])
+        and Some(strings_value).invoke() == Some(strings_value())
+        and invoke_through_bound[Option, List[String]](Some(strings_value)) == Some(strings_value()).
+
+@test
+pub nested_lists_argument(): Bool ->
+    exercise[List[List[Int]]]([[1, 2]])
+        and Some(nested_lists_value).invoke() == Some(nested_lists_value())
+        and invoke_through_bound[Option, List[List[Int]]](Some(nested_lists_value)) == Some(nested_lists_value()).
+
+@test
+pub records_argument(): Bool ->
+    exercise[List[Position]]([Position {x: 1, y: 2}])
+        and Some(records_value).invoke() == Some(records_value())
+        and invoke_through_bound[Option, List[Position]](Some(records_value)) == Some(records_value()).
+
+@test
+pub dictionary_argument(): Bool ->
+    exercise[Map[Int, Bool]](Map[Int, Bool]({1, true}))
+        and Some(dictionary_value).invoke() == Some(dictionary_value())
+        and invoke_through_bound[Option, Map[Int, Bool]](Some(dictionary_value)) == Some(dictionary_value()).
+
+@test
+pub set_argument(): Bool ->
+    exercise[Set[Int]](Set[Int](3, 1))
+        and Some(set_value).invoke() == Some(set_value())
+        and invoke_through_bound[Option, Set[Int]](Some(set_value)) == Some(set_value()).
+
+@test
+pub present_argument(): Bool ->
+    exercise[Option[Bool]](Some(true))
+        and Some(present_value).invoke() == Some(present_value())
+        and invoke_through_bound[Option, Option[Bool]](Some(present_value)) == Some(present_value()).
+
+@test
+pub absent_argument(): Bool ->
+    exercise[Option[Int]](None)
+        and Some(absent_value).invoke() == Some(absent_value())
+        and invoke_through_bound[Option, Option[Int]](Some(absent_value)) == Some(absent_value()).
+
+@test
+pub success_argument(): Bool ->
+    exercise[Result[Bool, Int]](Ok(false))
+        and Some(success_value).invoke() == Some(success_value())
+        and invoke_through_bound[Option, Result[Bool, Int]](Some(success_value)) == Some(success_value()).
+
+@test
+pub failure_argument(): Bool ->
+    exercise[Result[Int, String]](Err("bad"))
+        and Some(failure_value).invoke() == Some(failure_value())
+        and invoke_through_bound[Option, Result[Int, String]](Some(failure_value)) == Some(failure_value()).
+
+@test
+pub optional_record_argument(): Bool ->
+    exercise[Option[Position]](Some(Position {x: 9, y: 4}))
+        and Some(optional_record_value).invoke() == Some(optional_record_value())
+        and invoke_through_bound[Option, Option[Position]](Some(optional_record_value)) == Some(optional_record_value()).
+
+@test
+pub integer_branches(): Bool ->
+    let wrapped = Some(integer_value);
+    branches(produce(integer_value)) and case wrapped {
+        Some(read) -> read() == integer_value()
+    }.
+
+@test
+pub float_branches(): Bool ->
+    let wrapped = Some(float_value);
+    branches(produce(float_value)) and case wrapped {
+        Some(read) -> read() == float_value()
+    }.
+
+@test
+pub boolean_branches(): Bool ->
+    let wrapped = Some(boolean_value);
+    branches(produce(boolean_value)) and case wrapped {
+        Some(read) -> read() == boolean_value()
+    }.
+
+@test
+pub text_branches(): Bool ->
+    let wrapped = Some(text_value);
+    branches(produce(text_value)) and case wrapped {
+        Some(read) -> read() == text_value()
+    }.
+
+@test
+pub unit_branches(): Bool ->
+    let wrapped = Some(unit_value);
+    branches(produce(unit_value)) and case wrapped {
+        Some(read) -> read() == unit_value()
+    }.
+
+@test
+pub record_branches(): Bool ->
+    let wrapped = Some(record_value);
+    branches(produce(record_value)) and case wrapped {
+        Some(read) -> read() == record_value()
+    }.
+
+@test
+pub applied_record_branches(): Bool ->
+    let wrapped = Some(applied_record_value);
+    branches(produce(applied_record_value)) and case wrapped {
+        Some(read) -> read() == applied_record_value()
+    }.
+
+@test
+pub enumeration_branches(): Bool ->
+    let wrapped = Some(enumeration_value);
+    branches(produce(enumeration_value)) and case wrapped {
+        Some(read) -> read() == enumeration_value()
+    }.
+
+@test
+pub tuple_branches(): Bool ->
+    let wrapped = Some(tuple_value);
+    branches(produce(tuple_value)) and case wrapped {
+        Some(read) -> read() == tuple_value()
+    }.
+
+@test
+pub nested_tuple_branches(): Bool ->
+    let wrapped = Some(nested_tuple_value);
+    branches(produce(nested_tuple_value)) and case wrapped {
+        Some(read) -> read() == nested_tuple_value()
+    }.
+
+@test
+pub integers_branches(): Bool ->
+    let wrapped = Some(integers_value);
+    branches(produce(integers_value)) and case wrapped {
+        Some(read) -> read() == integers_value()
+    }.
+
+@test
+pub flags_branches(): Bool ->
+    let wrapped = Some(flags_value);
+    branches(produce(flags_value)) and case wrapped {
+        Some(read) -> read() == flags_value()
+    }.
+
+@test
+pub strings_branches(): Bool ->
+    let wrapped = Some(strings_value);
+    branches(produce(strings_value)) and case wrapped {
+        Some(read) -> read() == strings_value()
+    }.
+
+@test
+pub nested_lists_branches(): Bool ->
+    let wrapped = Some(nested_lists_value);
+    branches(produce(nested_lists_value)) and case wrapped {
+        Some(read) -> read() == nested_lists_value()
+    }.
+
+@test
+pub records_branches(): Bool ->
+    let wrapped = Some(records_value);
+    branches(produce(records_value)) and case wrapped {
+        Some(read) -> read() == records_value()
+    }.
+
+@test
+pub dictionary_branches(): Bool ->
+    let wrapped = Some(dictionary_value);
+    branches(produce(dictionary_value)) and case wrapped {
+        Some(read) -> read() == dictionary_value()
+    }.
+
+@test
+pub set_branches(): Bool ->
+    let wrapped = Some(set_value);
+    branches(produce(set_value)) and case wrapped {
+        Some(read) -> read() == set_value()
+    }.
+
+@test
+pub present_branches(): Bool ->
+    let wrapped = Some(present_value);
+    branches(produce(present_value)) and case wrapped {
+        Some(read) -> read() == present_value()
+    }.
+
+@test
+pub absent_branches(): Bool ->
+    let wrapped = Some(absent_value);
+    branches(produce(absent_value)) and case wrapped {
+        Some(read) -> read() == absent_value()
+    }.
+
+@test
+pub success_branches(): Bool ->
+    let wrapped = Some(success_value);
+    branches(produce(success_value)) and case wrapped {
+        Some(read) -> read() == success_value()
+    }.
+
+@test
+pub failure_branches(): Bool ->
+    let wrapped = Some(failure_value);
+    branches(produce(failure_value)) and case wrapped {
+        Some(read) -> read() == failure_value()
+    }.
+
+@test
+pub optional_record_branches(): Bool ->
+    let wrapped = Some(optional_record_value);
+    branches(produce(optional_record_value)) and case wrapped {
+        Some(read) -> read() == optional_record_value()
+    }.
+
+/**
+ * Exercise every payload in a separate invocation so the original
+ * per-entry execution budget applies to every group independently.
+ */
+project[T](rows: List[{Bool, T}]): List[T] ->
+    [value | {keep, value} <- rows, keep].
+
+packed[T](value: T, items: List[T]): Sample[T] ->
+    Sample {items: items, item: value}.
+
+struct Step[T] {
+    value: T,
+    next: Bool = true,
+}.
+
+read_step[T](step: Option[Step[T]], expected: T): Bool ->
+    case step {
+        Some({next, value: actual}) -> next and actual == expected;
+        None -> false
+    }.
+
+guarded_payload[T](item: T, pick: Int): Bool ->
+    when {
+        Some(inner) <- case pick {
+            0 -> Some(None);
+            _ -> when { true <- pick == 1 } else { _ -> None }; Some(Some(item))
+        }
+    } else { _ -> pick == 2 };
+    matches(inner, item, pick == 1).
+
+nested[T](item: T): Bool ->
+    let rows = [{true, item}, {false, item}, {true, item}];
+    let saved = packed[T](item, [item, item]);
+    let fields = {items: saved, first: item};
+    let {items, first} = fields;
+    first == item and items.item == item and items.items == [item, item]
+        and fields.first == item and fields.items.item == item and fields.items.items == [item, item]
+        and read_step[T](Some(Step[T](item)), item)
+        and guarded_payload(item, 0) and guarded_payload(item, 1) and guarded_payload(item, 2)
+        and nested_branch(item, 0) and nested_branch(item, 1) and nested_branch(item, 2)
+        and project[T](rows) == [item, item] and project[T]([]) == [].
+
+/**
+ * A function passed by name must determine the result before the next
+ * application. No explicit argument or result annotation helps produce.
+ */
+produce[T](source: () -> T): T -> source().
+
+integer_value(): Int -> 42.
+
+float_value(): Float -> -1.25.
+
+boolean_value(): Bool -> true.
+
+text_value(): String -> "row".
+
+unit_value(): Unit -> Unit.
+
+record_value(): Position -> Position {x: 4, y: 1}.
+
+applied_record_value(): Sample[Position] ->
+    let row = Position {x: 4, y: 1};
+    Sample {item: row, items: [row]}.
+
+enumeration_value(): Side -> Side.UP.
+
+tuple_value(): {Int, Bool} -> {1, true}.
+
+nested_tuple_value(): {String, {Int, Bool}} -> {"v", {2, true}}.
+
+integers_value(): List[Int] -> [1, 2].
+
+flags_value(): List[Bool] -> [true].
+
+strings_value(): List[String] -> ["a"].
+
+nested_lists_value(): List[List[Int]] -> [[1, 2]].
+
+records_value(): List[Position] -> [Position {x: 1, y: 2}].
+
+dictionary_value(): Map[Int, Bool] -> Map[Int, Bool]({1, true}).
+
+set_value(): Set[Int] -> Set[Int](3, 1).
+
+present_value(): Option[Bool] -> Some(true).
+
+absent_value(): Option[Int] -> None.
+
+success_value(): Result[Bool, Int] -> Ok(false).
+
+failure_value(): Result[Int, String] -> Err("bad").
+
+optional_record_value(): Option[Position] -> Some(Position {x: 9, y: 4}).
+
+@test
+pub integer_projection(): Bool ->
+    nested[Int](42) and nested(produce(integer_value)).
+
+@test
+pub float_projection(): Bool ->
+    nested[Float](-1.25) and nested(produce(float_value)).
+
+@test
+pub boolean_projection(): Bool ->
+    nested[Bool](true) and nested(produce(boolean_value)).
+
+@test
+pub text_projection(): Bool ->
+    nested[String]("row") and nested(produce(text_value)).
+
+@test
+pub unit_projection(): Bool ->
+    nested[Unit](Unit) and nested(produce(unit_value)).
+
+@test
+pub record_projection(): Bool ->
+    nested[Position](Position {x: 4, y: 1}) and nested(produce(record_value)).
+
+@test
+pub applied_record_projection(): Bool ->
+    nested[Sample[Position]](applied_record_value()) and nested(produce(applied_record_value)).
+
+@test
+pub enumeration_projection(): Bool ->
+    nested[Side](Side.UP) and nested(produce(enumeration_value)).
+
+@test
+pub tuple_projection(): Bool ->
+    nested[{Int, Bool}]({1, true}) and nested(produce(tuple_value)).
+
+@test
+pub nested_tuple_projection(): Bool ->
+    nested[{String, {Int, Bool}}]({"v", {2, true}}) and nested(produce(nested_tuple_value)).
+
+@test
+pub integers_projection(): Bool ->
+    nested[List[Int]]([1, 2]) and nested(produce(integers_value)).
+
+@test
+pub flags_projection(): Bool ->
+    nested[List[Bool]]([true]) and nested(produce(flags_value)).
+
+@test
+pub strings_projection(): Bool ->
+    nested[List[String]](["a"]) and nested(produce(strings_value)).
+
+@test
+pub nested_lists_projection(): Bool ->
+    nested[List[List[Int]]]([[1, 2]]) and nested(produce(nested_lists_value)).
+
+@test
+pub records_projection(): Bool ->
+    nested[List[Position]]([Position {x: 1, y: 2}]) and nested(produce(records_value)).
+
+@test
+pub dictionary_projection(): Bool ->
+    nested[Map[Int, Bool]](Map[Int, Bool]({1, true})) and nested(produce(dictionary_value)).
+
+@test
+pub set_projection(): Bool ->
+    nested[Set[Int]](Set[Int](3, 1)) and nested(produce(set_value)).
+
+@test
+pub present_projection(): Bool ->
+    nested[Option[Bool]](Some(true)) and nested(produce(present_value)).
+
+@test
+pub absent_projection(): Bool ->
+    nested[Option[Int]](None) and nested(produce(absent_value)).
+
+@test
+pub success_projection(): Bool ->
+    nested[Result[Bool, Int]](Ok(false)) and nested(produce(success_value)).
+
+@test
+pub failure_projection(): Bool ->
+    nested[Result[Int, String]](Err("bad")) and nested(produce(failure_value)).
+
+@test
+pub optional_record_projection(): Bool ->
+    nested[Option[Position]](Some(Position {x: 9, y: 4})) and nested(produce(optional_record_value)).

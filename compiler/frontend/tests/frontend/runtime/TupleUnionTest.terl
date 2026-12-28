@@ -1,0 +1,75 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * Select tuple members through the declaring union. Every positive case
+ * executes the linked program, including the selected arm's payload.
+ */
+module frontend.runtime.TupleUnionTest.
+
+check(source: String, expected: Option[DiagnosticCode]): Bool ->
+    let tags = "module app.Main. const Data = \"packet.data\". const Flag = \"packet.flag\". ";
+    when {
+        Ok(unit) <- read("app/Main.terl", tags + source, defaults());
+        Ok(package) <- assemble([unit])
+    } else {
+        _ -> false
+    };
+    case lower_package(package, Mode.RUN) {
+        Err(issue) -> expected == Some(issue.issue.code);
+        Ok(program) -> when {
+            None <- expected;
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true)
+    }.
+
+@test
+pub discriminate_by_tag_before_checking_width_and_payload(): Bool ->
+    let types = "type Row = {Data,Int,Int} | {Flag,Bool}. ";
+    let read = "read(r:Row):Int -> case r { {Data,n,m} -> n+m; {Flag,b} -> if { b -> 1; _ -> 2 } }. ";
+    let main = "pub main():Bool -> read({Data,1,3})==4 and read({Flag,false})==2.";
+    let wrong = "get():Row -> ";
+    let compare = ". pub main():Bool -> get()==get().";
+    check(types + read + main, None)
+        and check(types + wrong + "{Data,7}" + compare, Some(DiagnosticCode.LOWER_TYPE))
+        and check(types + wrong + "{Flag,7}" + compare, Some(DiagnosticCode.LOWER_TYPE))
+        and check(types + "const Alien = \"alien\". " + wrong + "{Alien,true}" + compare, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub same_tag_cannot_choose_between_incompatible_payloads(): Bool ->
+    check("type Row = {Data,Int} | {Data,Bool}. get():Row -> {Data,7}. pub main():Bool -> get()==get().",
+        Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub coverage_keeps_boolean_columns_separate_for_each_arm(): Bool ->
+    let head = "type Row = {Data,Bool} | {Flag,Bool}. read(r:Row):Int -> case r { ";
+    let partial = "{Data,true} -> 1; {Flag,false} -> 2";
+    let tail = " }. pub main():Bool -> read({Data,true})==1.";
+    check(head + partial + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE))
+        and check(head + partial + "; {Flag,true} -> 3; {Data,false} where false -> 4" + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE))
+        and check(head + partial + "; {Flag,true} -> 3; {Data,false} -> 4" + tail, None).
+
+@test
+pub nested_substitutions_keep_their_declaring_generic_scope(): Bool ->
+    let head = "type Row[T] = {Data,{T,T}} | {Flag,Bool}. read(r:Row[Int]):Int -> case r { ";
+    let tail = "; _ -> 0 }. pub main():Bool -> read({Data,{4,2}})==6.";
+    check(head + "{Data,{a,b}} -> a+b" + tail, None)
+        and check(head + "{Flag,x} -> x" + tail, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub constructor_argument_infers_the_type_from_a_tagged_payload(): Bool ->
+    let head = "type Row[T] = {Data,T} | {Flag,Bool}. id[T](r:Row[T]):Row[T] -> r. ";
+    let read = "read(r:Row[Int]):Int -> case r { {Data,x} -> x; _ -> 0 }. ";
+    check(head + read + "pub main():Bool -> let r=id({Data,4}); read(r)==4.", None).

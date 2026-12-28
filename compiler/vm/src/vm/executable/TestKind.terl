@@ -1,0 +1,12 @@
+module vm.executable.TestKind.
+
+pub type TestKind: Int =
+    IGNORE = 1      // Accept any value without binding a slot.
+    | CAPTURE = 2   // Save the value in its lexical binding slot.
+    | EXACT = 3     // Compare a scalar to a literal of the same type.
+    | VARIANT = 4   // Check a nominal constructor and match its payload.
+    | TUPLE = 5     // Check each tuple position and bind its variables.
+    | LIST = 6      // Require a list with exactly the specified elements.
+    | CONS = 7      // Match a list prefix and bind the remaining list.
+    | RECORD = 8    // Check the product owner and match fields in layout order.
+    | MAP = 9.      // Require each literal key and match its associated value.

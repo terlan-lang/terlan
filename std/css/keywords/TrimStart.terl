@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TrimStart.
 
-pub type TrimStart = Atom["trim-start"].
+pub const TrimStart = "trim-start".

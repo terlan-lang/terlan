@@ -1,0 +1,7 @@
+import edits.Base.{Token}.
+import edits.Bridge.{forward}.
+import edits.Other.{Independent, make}.
+
+module edits.Main.
+
+pub main(): {Token, Independent} -> {forward(), make()}.

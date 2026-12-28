@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Economy.
 
-pub type Economy.
+pub const Economy = "economy".

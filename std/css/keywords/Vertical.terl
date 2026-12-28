@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Vertical.
 
-pub type Vertical.
+pub const Vertical = "vertical".

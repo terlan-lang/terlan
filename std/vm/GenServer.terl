@@ -16,51 +16,49 @@ pub type GenServerCast.
 
 pub type GenServerStop.
 
-pub type GenServerTag = Atom["gen_server"].
+pub const GenServerTag = "gen_server".
 
-pub type GenServerCommandTag = Atom["gen_server_command"].
+pub const GenServerCommandTag = "gen_server_command".
 
-pub type GenServerReplyTag = Atom["gen_server_reply"].
+pub const GenServerReplyTag = "gen_server_reply".
 
-pub type GenServerCallReplyTag = Atom["gen_server_call_reply"].
+pub const GenServerCallReplyTag = "gen_server_call_reply".
 
 pub type GenServerCommandKind = GenServerCall | GenServerCast | GenServerStop.
 
 /**
  * State and reply returned by a synchronous request handler.
  */
-pub type CallReply[State, Value] = {Atom["gen_server_call_reply"], state: State, reply: Value}.
+pub type CallReply[State, Value](state: State, reply: Value).
 
 /**
  * One correlated reply sent from the server to a caller.
  */
-pub type GenServerReply[Value] = {Atom["gen_server_reply"], request_id: Int, value: Value}.
+pub type GenServerReply[Value](request_id: Int, value: Value).
 
 /**
  * Calls, casts, and stop requests share one concrete value family so a server
  * has exactly one stable AOT mailbox layout.
  */
-pub type GenServerCommand[Value] =
-      {
-          Atom["gen_server_command"],
-          kind: GenServerCommandKind,
-          request_id: Int,
-          reply_to: std.vm.Process[GenServerReply[Value]],
-          value: Value
-      }.
+pub type GenServerCommand[Value](
+    kind: GenServerCommandKind,
+    request_id: Int,
+    reply_to: Process[GenServerReply[Value]],
+    value: Value
+).
 
 /**
  * Typed process handle plus a concrete AOT mailbox witness.
  */
-pub type ServerRef[Value] = {Atom["gen_server"], process: std.vm.Process[GenServerCommand[Value]], witness: Value}.
+pub type ServerRef[Value](process: Process[GenServerCommand[Value]], witness: Value).
 
 struct SendRequest[T] {
-    process: std.vm.Process[T],
+    process: Process[T],
     value: T,
 }.
 
 struct ReplyRequest[T] {
-    reply_to: std.vm.Process[GenServerReply[T]],
+    reply_to: Process[GenServerReply[T]],
     request_id: Int,
     value: T,
 }.
@@ -181,7 +179,7 @@ pub serve_state[Value](state: Value): Unit ->
     }.
 
 pub send_reply[Value](
-    reply_to: std.vm.Process[GenServerReply[Value]],
+    reply_to: Process[GenServerReply[Value]],
     request_id: Int,
     reply: Value,
 ): Unit ->
@@ -206,12 +204,10 @@ pub await_reply[Value](request_id: Int, witness: Value): Value ->
  * One logical server owned by this supervisor. Resolve its current process
  * for each call so callers can retain the declaration across restarts.
  */
-pub type Supervised[Value] =
-      {
-          Atom["supervised_server"],
-          supervisor: Supervisor,
-          child: ChildSpec[Entry[GenServerCommand[Value]]]
-      }.
+pub type Supervised[Value](
+    supervisor: Supervisor,
+    child: ChildSpec[Entry[GenServerCommand[Value]]]
+).
 
 pub type ServiceUnavailable.
 

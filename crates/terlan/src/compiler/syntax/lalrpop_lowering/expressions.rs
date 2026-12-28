@@ -4,7 +4,7 @@ use super::{
         parse_tree::{
             BinaryLayoutField, BinaryOp, CallArguments, CallSource, CaseClause, Expr,
             FunctionClause, IfClause, LetBinding, ListComprehensionGenerator, MapExprField,
-            Pattern, TryAfterClause, TypeExpr, UnaryOp,
+            Pattern, TypeExpr, UnaryOp,
         },
     },
     binary_layout,
@@ -86,7 +86,6 @@ pub(super) fn lower_expression(
         Kind::Let => lower_let(context, node),
         Kind::Refutable => lower_refutable(context, node),
         Kind::Case => lower_case(context, node),
-        Kind::Try => lower_try(context, node),
         Kind::If => lower_if(context, node),
         Kind::Lambda => lower_lambda(context, node),
         Kind::MacroCall => Ok(Expr::MacroCall {
@@ -450,49 +449,6 @@ fn lower_case_clause(
             .transpose()?,
         body_span: body.span,
         body: lower_expression(context, body)?,
-    })
-}
-
-fn lower_try(
-    context: &LalrpopLoweringContext<'_>,
-    node: &LalrpopSyntaxNode,
-) -> LalrpopLoweringResult<Expr> {
-    let metadata = node.text.as_deref().unwrap_or_default();
-    let of_count = metadata_count(metadata, "of").unwrap_or(0);
-    let catch_count = metadata_count(metadata, "catch").unwrap_or(0);
-    let has_after = metadata
-        .split(';')
-        .find_map(|part| part.strip_prefix("after:"))
-        == Some("true");
-    let body = node
-        .children
-        .first()
-        .ok_or_else(|| context.error(node, "try expression is missing its body"))?;
-    let clauses_end = 1 + of_count + catch_count;
-    if node.children.len() < clauses_end + usize::from(has_after) * 2 {
-        return Err(context.error(node, "this try expression is incomplete or malformed"));
-    }
-    let of_clauses = node.children[1..1 + of_count]
-        .iter()
-        .map(|clause| lower_case_clause(context, clause))
-        .collect::<LalrpopLoweringResult<Vec<_>>>()?;
-    let catch_clauses = node.children[1 + of_count..clauses_end]
-        .iter()
-        .map(|clause| lower_case_clause(context, clause))
-        .collect::<LalrpopLoweringResult<Vec<_>>>()?;
-    let after_clause = has_after
-        .then(|| {
-            Ok(TryAfterClause {
-                trigger: Box::new(lower_expression(context, &node.children[clauses_end])?),
-                body: Box::new(lower_expression(context, &node.children[clauses_end + 1])?),
-            })
-        })
-        .transpose()?;
-    Ok(Expr::Try {
-        body: Box::new(lower_expression(context, body)?),
-        of_clauses,
-        catch_clauses,
-        after_clause,
     })
 }
 

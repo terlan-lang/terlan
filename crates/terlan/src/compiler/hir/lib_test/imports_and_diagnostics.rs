@@ -656,11 +656,7 @@ pub type User implements Show[User] = {name: String}.\n\
 pub impl Show[Int] for Int {\n\
     show(value: Int): String ->\n\
         \"int\".\n\
-}.\n\
-\n\
-pub opaque type Secret.\n\
-pub impl not Show[Secret].\n\
-impl not Show[String].\n",
+}.\n",
     )
     .expect("parse conformance source fixture");
 
@@ -670,21 +666,12 @@ impl not Show[String].\n",
         "Show[User]",
         "User",
         TraitConformanceSource::Implements,
-        false,
     );
     assert_trait_conformance(
         &interface,
         "Show[Int]",
         "Int",
         TraitConformanceSource::ExplicitImpl,
-        false,
-    );
-    assert_trait_conformance(
-        &interface,
-        "Show",
-        "Secret",
-        TraitConformanceSource::ExplicitImpl,
-        true,
     );
 
     let rendered = interface.to_terlan_interface_text();
@@ -698,17 +685,6 @@ impl not Show[String].\n",
         "rendered interface should preserve explicit impl conformance:\n{}",
         rendered
     );
-    assert!(
-        rendered.contains("pub impl not Show[Secret]."),
-        "rendered interface should preserve public negative conformance:\n{}",
-        rendered
-    );
-    assert!(
-        !rendered.contains("impl not Show[String]"),
-        "rendered interface should exclude private negative conformance:\n{}",
-        rendered
-    );
-
     let reparsed = parse_interface_module_as_syntax_output(&rendered)
         .expect("parse rendered conformance interface");
     let reparsed_interface = syntax_module_output_to_interface(&reparsed);
@@ -717,21 +693,12 @@ impl not Show[String].\n",
         "Show[User]",
         "User",
         TraitConformanceSource::ExplicitImpl,
-        false,
     );
     assert_trait_conformance(
         &reparsed_interface,
         "Show[Int]",
         "Int",
         TraitConformanceSource::ExplicitImpl,
-        false,
-    );
-    assert_trait_conformance(
-        &reparsed_interface,
-        "Show",
-        "Secret",
-        TraitConformanceSource::ExplicitImpl,
-        true,
     );
 }
 
@@ -769,7 +736,6 @@ pub (value: Generic[T]) validate(): Bool -> true.
         "Validate[Generic[T]]",
         "Generic[T]",
         TraitConformanceSource::ExplicitImpl,
-        false,
     );
 }
 

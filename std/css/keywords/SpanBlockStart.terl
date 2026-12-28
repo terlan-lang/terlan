@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanBlockStart.
 
-pub type SpanBlockStart = Atom["span-block-start"].
+pub const SpanBlockStart = "span-block-start".

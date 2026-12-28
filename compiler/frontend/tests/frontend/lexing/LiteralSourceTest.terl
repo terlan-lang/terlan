@@ -1,0 +1,44 @@
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue, StringValue}.
+
+module frontend.lexing.LiteralSourceTest.
+
+@test
+pub signed_patterns_and_escaped_scalars_survive_script_compilation(): Bool ->
+    let text = "#!/usr/bin/env terlc\nlet n = -0x2_A; case n { -42 -> \"λ\\u0041\\uD83C\\uDF0D\\n\"; _ -> \"bad\" }.";
+    when {
+        Ok(source) <- read("sample/Unicode.terls", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        [entry] <- saved.entries;
+        Ok(before) <- program.execute(entry.address, 64, 16, 128);
+        Ok(done) <- saved.execute(entry.address, 64, 16, 128)
+    } else {
+        _ -> false
+    };
+    before == done and done.value == StringValue("λA🌍\n").
+
+@test
+pub signed_enum_members_keep_their_discriminators_in_patterns(): Bool ->
+    let members = "module sample.Order. type Direction: Int = LEFT = -0x2_A | RIGHT = 42. ";
+    let body = "pub main(): Bool -> case Direction.LEFT { Direction.RIGHT -> false; Direction.LEFT -> true }.";
+    when {
+        Ok(source) <- read("sample/Order.terl", members + body, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 64, 16, 128)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true).

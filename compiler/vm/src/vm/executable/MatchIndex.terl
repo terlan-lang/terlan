@@ -1,0 +1,71 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Rule.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue, VariantValue}.
+import vm.runtime.ValueFields.
+
+/**
+ * Dispatch only the leading unguarded literals. The first binding,
+ * predicate or structural pattern and every arm after it stay in order.
+ * Derive this table from the same rules during lowering and image loading.
+ */
+module vm.executable.MatchIndex.
+
+pub struct MatchIndex {
+    targets: Map[RuntimeValue, Int],
+    rest: List[Rule],
+}.
+
+@pure
+scalar(value: RuntimeValue): Bool ->
+    case value {
+        IntValue(_) -> true;
+        StringValue(_) -> true;
+        BoolValue(_) -> true;
+        AtomValue(_) -> true;
+        _ -> false
+    }.
+
+/**
+ * Enum keys carry their nominal owner and one finite scalar. Bare floats
+ * still use numeric patterns and arbitrary aggregates stay structural.
+ */
+@pure
+pub indexable(value: RuntimeValue): Bool ->
+    case value {
+        VariantValue(_, fields) -> case fields.single() {
+            Some(FloatValue(_)) -> true;
+            Some(item) -> scalar(item);
+            None -> false
+        };
+        _ -> scalar(value)
+    }.
+
+prefix(arms: List[Rule], targets: Map[RuntimeValue, Int]): Option[MatchIndex] ->
+    when {
+        [arm | more] <- arms;
+        None <- arm.predicate;
+        TestKind.EXACT <- arm.pattern.kind;
+        Some(key) <- arm.pattern.constant;
+        true <- indexable(key)
+    } else {
+        _ -> if {
+            targets.size() < 4 -> None;
+            _ -> Some(MatchIndex {targets: targets, rest: arms})
+        }
+    };
+    let _first = if {
+        targets.contains_key(key) -> Unit;
+        _ -> targets.put(key, arm.expression)
+    };
+    prefix(more, targets).
+
+pub prepare(arms: List[Rule]): Option[MatchIndex] ->
+    if {
+        arms.length() < 4 -> None;
+        _ -> prefix(arms, Map[RuntimeValue, Int]())
+    }.
+
+pub (index: MatchIndex) target(value: RuntimeValue): Option[Int] ->
+    if { indexable(value) -> index.targets.get(value); _ -> None }.

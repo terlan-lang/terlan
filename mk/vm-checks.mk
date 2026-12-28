@@ -69,8 +69,8 @@ tvm-aot-closure-dispatch-check:
 tvm-aot-typed-mailbox-check:
 	$(RUST_TEST) -p terlan --lib compiler::typeck::core_intrinsic_process_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_typed_process_operations_require_explicit_specialization -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::trait_negative_test::syntax_output_rejects_actor_message_with_denied_delivery -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::trait_negative_test::syntax_output_accepts_actor_and_node_values_with_default_delivery -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::trait_bound_test::syntax_output_rejects_actor_message_without_delivery -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::trait_bound_test::syntax_output_accepts_actor_and_node_values_with_delivery -- --exact
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::cranelift::managed_type_test
 
 
@@ -2203,8 +2203,8 @@ vm-stdlib-behaviors-check:
 
 
 .PHONY: vm-native-boundary-contract-check
-# Checks the VM native boundary report artifact exists after the proof track
-vm-native-boundary-contract-check: lean-proof-track-check vm-runtime-report-artifacts
+# Checks the VM native boundary report artifact exists
+vm-native-boundary-contract-check: vm-runtime-report-artifacts
 	test -f target/quality/vm-native-boundary-report.json
 
 .PHONY: vm-sql-macro-validation-check

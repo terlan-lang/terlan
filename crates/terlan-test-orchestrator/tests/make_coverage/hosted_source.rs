@@ -114,14 +114,7 @@ pub(super) fn exercise(root: &Path, revision: &str, summary: &Value) {
         ])),
         "unowned publication source prerequisites must fail"
     );
-    assert!(invoke(root, "proof"));
-    for goal in [
-        "missing",
-        "changed",
-        "no-requests",
-        "swallowed",
-        "proof-wrong-root",
-    ] {
+    for goal in ["missing", "changed", "no-requests", "swallowed"] {
         assert!(!invoke(root, goal), "accepted {goal}");
         assert_ne!(report(root)["decision"], "hosted-source-gates-covered");
     }

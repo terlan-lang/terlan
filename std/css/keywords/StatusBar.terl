@@ -3,4 +3,4 @@
  */
 module std.css.keywords.StatusBar.
 
-pub type StatusBar = Atom["status-bar"].
+pub const StatusBar = "status-bar".

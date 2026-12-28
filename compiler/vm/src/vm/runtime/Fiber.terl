@@ -1,0 +1,26 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option}.
+import vm.executable.Instruction.
+import vm.runtime.Continuation.{Continuation}.
+import vm.runtime.Dispatch.{Dispatch}.
+import vm.runtime.Frame.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.Trap.{Trap}.
+
+/**
+ * Only lexical state crosses a suspension. The scheduler retains the
+ * current budgets, profile and execution-local resources at all times.
+ */
+module vm.runtime.Fiber.
+
+pub struct Fiber {
+    id: Int,
+    frame: Frame,
+    depth: Int,
+    stack: List[{Int, Continuation}],
+    next: Dispatch,
+    locals: Map[Int, RuntimeValue],
+    value: RuntimeValue,
+    parked: Option[Instruction],
+    cancelled: Option[Trap] = None,
+}.

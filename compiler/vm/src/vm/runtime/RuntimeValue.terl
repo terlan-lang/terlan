@@ -1,0 +1,61 @@
+import std.collections.{List, Map}.
+import std.vm.Bytes.
+import vm.executable.AtomName.
+import vm.runtime.Closure.
+import vm.runtime.ListRoot.
+import vm.runtime.OrderedIndex.
+import vm.runtime.PackedBits.
+import vm.runtime.ValueFields.
+
+/**
+ * Preserve the value discriminator across calls and local bindings.
+ */
+module vm.runtime.RuntimeValue.
+
+pub type AtomValue(name: AtomName).
+pub type IntValue(value: Int).
+pub type FloatValue(value: Float).
+pub type BoolValue(value: Bool).
+pub type StringValue(value: String).
+pub type BytesValue(value: Bytes).
+pub type BitsValue(value: PackedBits).
+pub type VariantValue(tag: {Int, Int}, payload: ValueFields).
+pub type TupleValue(payload: ValueFields).
+pub type ListValue(root: ListRoot).
+pub type StructuralValue(payload: ValueFields).
+pub type RecordValue(tag: {Int, Int}, payload: ValueFields).
+pub type SetValue(data: OrderedIndex).
+pub type MapValue(data: OrderedIndex).
+pub type ClosureValue(value: Closure).
+pub type JsonHandle(slot: Int).
+pub type TaskHandle(slot: Int).
+pub type ProcessHandle(channel: List[Int]).
+pub type RuntimeValue = ProcessHandle | TaskHandle | JsonHandle | AtomValue | ClosureValue | IntValue | FloatValue | BoolValue | StringValue | VariantValue | TupleValue | ListValue | RecordValue | StructuralValue | MapValue | SetValue | BytesValue | BitsValue.
+
+pub symbol(name: AtomName): RuntimeValue -> AtomValue(name).
+
+pub tuple(items: List[RuntimeValue]): RuntimeValue -> TupleValue(ValueFields(items)).
+
+pub tagged(tag: {Int, Int}, values: List[RuntimeValue]): RuntimeValue -> VariantValue(tag, ValueFields(values)).
+
+pub describe(value: RuntimeValue): String ->
+    case value {
+        JsonHandle(_) -> "Json";
+        TaskHandle(_) -> "Task";
+        ProcessHandle(_) -> "Process";
+        ClosureValue(_) -> "callback";
+        AtomValue(key) -> key.text;
+        BoolValue(b) -> b.to_string();
+        IntValue(n) -> n.to_string();
+        FloatValue(f) -> f.to_string();
+        StringValue(text) -> text;
+        BytesValue(data) -> "bytes of " + data.length().to_string();
+        BitsValue(data) -> "bits of " + data.width.to_string();
+        VariantValue({origin, id}, _) -> "variant(${origin},${id})";
+        RecordValue({origin, id}, _) -> "record(${origin},${id})";
+        StructuralValue(data) -> "record(fields=${data.fields.length()})";
+        TupleValue(data) -> "tuple of " + data.fields.length().to_string();
+        SetValue(data) -> "set of " + data.entries.size().to_string();
+        MapValue(data) -> "map of " + data.entries.size().to_string();
+        ListValue(data) -> "list of " + data.length().to_string()
+    }.

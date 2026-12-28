@@ -1,0 +1,8 @@
+import vm.executable.AtomName.
+
+module vm.executable.Variants.
+
+pub struct Variants {
+    present: {Int, Int},
+    absent: AtomName,
+}.

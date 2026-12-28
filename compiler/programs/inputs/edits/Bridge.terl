@@ -1,0 +1,5 @@
+import edits.Base.{Token, make}.
+
+module edits.Bridge.
+
+pub forward(): Token -> make().

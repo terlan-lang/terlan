@@ -15,29 +15,27 @@ pub type TaskAwait.
 
 pub type TaskCancel.
 
-pub type TaskTag = Atom["task"].
+pub const TaskTag = "task".
 
-pub type TaskCommandTag = Atom["task_command"].
+pub const TaskCommandTag = "task_command".
 
-pub type TaskReplyTag = Atom["task_reply"].
+pub const TaskReplyTag = "task_reply".
 
 pub type TaskCommandKind = TaskAwait | TaskCancel.
 
-pub type TaskReply[T] = {Atom["task_reply"], request_id: Int, value: T}.
+pub type TaskReply[T](request_id: Int, value: T).
 
-pub type TaskCommand[T] =
-      {
-          Atom["task_command"],
-          kind: TaskCommandKind,
-          request_id: Int,
-          reply_to: std.vm.Process[TaskReply[T]],
-          witness: T
-      }.
+pub type TaskCommand[T](
+    kind: TaskCommandKind,
+    request_id: Int,
+    reply_to: Process[TaskReply[T]],
+    witness: T
+).
 
-pub type Task[T] = {Atom["task"], process: std.vm.Process[TaskCommand[T]], witness: T}.
+pub type Task[T](process: Process[TaskCommand[T]], witness: T).
 
 struct SendRequest[T] {
-    process: std.vm.Process[T],
+    process: Process[T],
     value: T,
 }.
 
@@ -129,13 +127,13 @@ pub await_reply[T](request_id: Int, witness: T): T ->
 /**
  * A one-shot delivery address. Only the owner asks for the finished value.
  */
-pub type Claim[T] = {Atom["task_claim"], request_id: Int, reply_to: std.vm.Process[TaskReply[T]]}.
+pub type Claim[T](request_id: Int, reply_to: Process[TaskReply[T]]).
 
 /**
  * A temporary child in its caller's supervision tree. Each admission uses
  * a distinct child ID. The supervisor tears it down if the caller exits.
  */
-pub type Running[T] = {Atom["running_task"], supervisor: Supervisor, child: ChildSpec[Entry[Claim[T]]]}.
+pub type Running[T](supervisor: Supervisor, child: ChildSpec[Entry[Claim[T]]]).
 
 /**
  * Start work immediately. The entry computes a value and calls complete.

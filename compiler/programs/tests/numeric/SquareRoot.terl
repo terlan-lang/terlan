@@ -1,0 +1,15 @@
+import std.core.Float.
+
+module numeric.SquareRoot.
+
+root(n: Float): Float -> n.sqrt().
+
+pub main(): Bool ->
+    root(0.0) == 0.0 and root(-0.0) == 0.0 and root(9.0) == 3.0
+        and root(2.0) == 1.4142135623730951
+        and root(5e-324) == 2.2227587494850775e-162
+        and root(1.7976931348623157e308) == 1.3407807929942596e154
+        and (true or root(-1.0) == 0.0).
+
+@test
+pub finite_square_root(): Bool -> main().

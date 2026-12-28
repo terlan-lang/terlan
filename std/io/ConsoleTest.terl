@@ -1,13 +1,14 @@
 import std.core.Unit.
+import std.io.Console.
 
 module std.io.ConsoleTest.
 
 @test
 pub println_returns_unit(): Bool ->
-    let _printed = std.io.Console.println("hello");
+    let _printed = Console.println("hello");
     true.
 
 @test
 pub eprintln_returns_unit(): Bool ->
-    let _printed = std.io.Console.eprintln("diagnostic");
+    let _printed = Console.eprintln("diagnostic");
     true.

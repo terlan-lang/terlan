@@ -1,0 +1,301 @@
+import frontend.linking.Declarations.{binder, declaration}.
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Intrinsics.{result_owners}.
+import frontend.lowering.LiteralDecoder.{numeric, signed_literal}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.lowering.RuntimeTypes.{representation}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, provider, type_at}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/**
+ * Decode a fresh, successful test-mode lowering. All addresses belong to
+ * that session. No text dump, file name, or persisted table is an input.
+ */
+module verification.Constructor.
+
+pub struct Subject {
+    address: {Int, Int},
+    alias: {Int, Int},
+    success: {Int, Int},
+    failure: {Int, Int},
+    slot: Int,
+    body: Function,
+}.
+
+pub type Input.
+pub type Literal(number: Int).
+pub type Operand = Input | Literal.
+// Preserve the result node, the constructor consuming the integer,
+// and the raw operand. For Err the first two nodes coincide.
+pub struct Return {
+    node: Int,
+    consumer: Int,
+    input: Int,
+    mask: Int,
+    success: Bool,
+    value: Operand,
+}.
+
+pub struct Arm {
+    guard: Int,
+    operator: Operator,
+    result: Return,
+}.
+
+pub struct Body {
+    subject: Subject,
+    arms: List[Arm],
+    fallback: Return,
+}.
+
+name(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    doc.text.utf8_slice(token.start, token.stop - token.start).
+
+find_module(p: Package, group: String, member: String, m: Int, found: Option[Int]): Option[Int] ->
+    if {
+        m >= p.platform_start -> found;
+        _ ->
+            let source = p.sources[m];
+            let doc = source.doc;
+            case doc.children(source.declaration) {
+                [a, b] where name(doc, a) == group and name(doc, b) == member -> if {
+                    found != None -> None;
+                    _ -> find_module(p, group, member, m + 1, Some(m))
+                };
+                _ -> find_module(p, group, member, m + 1, found)
+            }
+    }.
+
+find_alias(doc: Document, roots: List[Int], symbol: String): Option[Int] ->
+    case roots {
+        [] -> None;
+        [root | more] ->
+            let id = declaration(doc, root);
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind == Kind.ALIAS and name(doc, node.first) == symbol -> Some(id);
+                _ -> find_alias(doc, more, symbol)
+            }
+    }.
+
+key(owner: Owner): {Int, Int} -> {owner.module_id, owner.declaration}.
+
+result_type(ctx: Context, item: ValueType, alias: {Int, Int}): Option[{Owner, Owner}] ->
+    when {
+        Some(union) <- item.owner;
+        source <- ctx.sources[union.module_id];
+        Some(data) <- source.data.get(union.declaration);
+        [a, b] <- data.variables;
+        args <- arguments(ctx, item, union, data.variables);
+        Some(positive) <- args.get(binder(source.doc, a));
+        Some(target) <- positive.owner;
+        true <- key(target) == alias;
+        Some(rep) <- representation(ctx, positive);
+        true <- rep.primitive == Provider.INTEGER;
+        Some(error) <- args.get(binder(source.doc, b));
+        true <- provider(ctx, error) == Provider.INTEGER
+    } else { _ -> None };
+    result_owners(ctx, item).
+
+/** Require the same Result declaration, payload alias and integer error. */
+pub returns_result(ctx: Context, item: ValueType, s: Subject): Bool ->
+    case result_type(ctx, item, s.alias) {
+        Some({ok, err}) -> key(ok) == s.success and key(err) == s.failure;
+        None -> false
+    }.
+
+// Connect the selected clause to an actual emitted call. Check every
+// reachable call targeting this address against the frontend decision.
+calls(p: Package, s: Subject, it: Iterator[{{Int, Int}, Function}], seen: Bool): Bool ->
+    case it.next() {
+        None -> seen;
+        Some({value: {{m, _}, f}, next}) ->
+            case sites(p, s, m, f.code.iterator(), seen) {
+                None -> false;
+                Some(found) -> calls(p, s, next, found)
+            }
+    }.
+
+sites(p: Package, s: Subject, m: Int, it: Iterator[{Int, Instruction}], seen: Bool): Option[Bool] ->
+    case it.next() {
+        None -> Some(seen);
+        Some({value: {id, ins}, next}) ->
+            let selected = case p.calls[m].sites.get(id) {
+                Some(site) -> site.decision.target;
+                None -> None
+            };
+            let linked = case selected {
+                Some(t) -> {t.module_id, t.function} == s.address;
+                None -> false
+            };
+            if {
+                not linked and ins.target != Some(s.address) -> sites(p, s, m, next, seen);
+                _ -> when {
+                    true <- linked and ins.target == Some(s.address);
+                    true <- ins.op == Op.CALL or ins.op == Op.LOCAL_CALL;
+                    Some(target) <- selected;
+                    true <- target.owner == None and target.signature.parameters == [s.slot];
+                    {origin, _} <- s.address;
+                    Some(output) <- target.signature.result;
+                    ctx <- Context(p.sources, origin, p.scopes, p.layouts);
+                    true <- returns_result(ctx, type_at(ctx, origin, output), s);
+                    Some(result) <- p.calls[m].values.get(id);
+                    true <- returns_result(ctx, result, s)
+                } else { _ -> None };
+                sites(p, s, m, next, true)
+            }
+    }.
+
+resolve(p: Package, program: Program, m: Int, symbol: String): Option[Subject] ->
+    when {
+        source <- p.sources[m];
+        doc <- source.doc;
+        Some(alias) <- find_alias(doc, doc.roots(), symbol);
+        token <- doc.tree.nodes[doc.tree.nodes[alias].first].anchor;
+        Some(data) <- source.data.get(alias);
+        true <- data.variables.is_empty() and data.representation != None;
+        Some([a, b]) <- source.definitions.get(token.symbol);
+        true <- a.exported and b.exported and (a.node == alias or b.node == alias);
+        clause <- if { a.node == alias -> b; _ -> a };
+        true <- doc.tree.nodes[clause.node].kind == Kind.CONSTRUCTOR_CLAUSE;
+        Some(head) <- clause.signature;
+        true <- head.generics.is_empty() and head.receiver == None and not head.variadic;
+        [slot] <- head.parameters;
+        Some(annotation) <- doc.formal_annotation(slot);
+        ctx <- Context(p.sources, m, p.scopes, p.layouts);
+        true <- provider(ctx, type_at(ctx, m, annotation)) == Provider.INTEGER;
+        Some(output) <- head.result;
+        Some({ok, err}) <- result_type(ctx, type_at(ctx, m, output), {m, alias});
+        address <- {m, clause.node};
+        Some(body) <- program.functions.get(address);
+        true <- body.parameters == [slot] and body.writeback == None;
+        true <- body.result == clause.node - 1;
+        Some(param) <- body.code.get(slot);
+        true <- param.op == Op.LOCAL and param.inputs == [slot];
+        true <- plain(param) and param.inputs_only()
+    } else { _ -> None };
+    Some(Subject(address, {m, alias}, key(ok), key(err), slot, body)).
+
+plain(ins: Instruction): Bool ->
+    ins.intrinsic == None and ins.binary == None and ins.unit == None
+        and ins.arms.is_empty() and ins.clauses.is_empty() and ins.dispatch == None.
+
+construct(p: Package, s: Subject, id: Int, target: {Int, Int}): Option[{Int, Int, Int}] ->
+    when {
+        {m, _} <- s.address;
+        Some(ins) <- s.body.code.get(id);
+        true <- ins.op == Op.CONSTRUCT and plain(ins) and ins.constant == None and ins.target == Some(target);
+        true <- ins.layout == [] or ins.layout == [1];
+        [input] <- ins.inputs;
+        Some(call) <- p.calls[m].sites.get(id);
+        Resolution.DIRECT <- call.decision.kind;
+        Some(selected) <- call.decision.target;
+        true <- {selected.module_id, selected.function} == target;
+        Some(value) <- p.calls[m].values.get(id);
+        Some(owner) <- value.owner;
+        true <- key(owner) == target;
+        [argument] <- call.arguments
+    } else { _ -> None };
+    Some({input, ins.local_mask(), argument}).
+
+literal(doc: Document, id: Int, n: Int): Bool ->
+    let negative = signed_literal(doc, id);
+    let node = doc.tree.nodes[if { negative -> id - 1; _ -> id }];
+    node.kind == Kind.LITERAL and node.anchor.tag == Tag.INTEGER
+        and numeric(doc, node.anchor, negative) == Some(IntValue(n)).
+
+operand(p: Package, s: Subject, id: Int, target: {Int, Int}): Option[{Int, Int, Operand}] ->
+    when {
+        Some({input, mask, argument}) <- construct(p, s, id, target);
+        {m, _} <- s.address
+    } else { _ -> None };
+    if {
+        mask == 1 and input == s.slot and p.calls[m].references.get(argument) == Some(s.slot) -> Some({input, mask, Input});
+        mask == 0 and input == argument -> when {
+            Some(ins) <- s.body.code.get(input);
+            true <- ins.op == Op.CONSTANT and plain(ins) and ins.inputs.is_empty() and ins.layout.is_empty() and ins.target == None;
+            Some(IntValue(n)) <- ins.constant;
+            true <- literal(p.sources[m].doc, input, n)
+        } else { _ -> None };
+        Some({input, mask, Literal(n)});
+        _ -> None
+    }.
+
+leaf(p: Package, s: Subject, id: Int): Option[Return] ->
+    case operand(p, s, id, s.failure) {
+        Some({input, mask, value}) -> Some(Return(id, id, input, mask, false, value));
+        None -> when {
+            Some({wrap, 0, argument}) <- construct(p, s, id, s.success);
+            true <- wrap == argument;
+            Some({input, mask, payload}) <- operand(p, s, wrap, s.alias)
+        } else { _ -> None };
+        Some(Return(id, wrap, input, mask, true, payload))
+    }.
+
+ordered(doc: Document, arms: List[Int], inputs: List[Int]): Bool ->
+    case {arms, inputs} {
+        {[last], [body]} -> case doc.children(last) {
+            [guard, value] -> value == body and doc.tree.nodes[guard].anchor.tag == Tag.WILD;
+            _ -> false
+        };
+        {[arm | more], [guard, body | rest]} ->
+            doc.children(arm) == [guard, body] and ordered(doc, more, rest);
+        _ -> false
+    }.
+
+choices(p: Package, s: Subject, inputs: List[Int], arms: List[Arm]): Option[Body] ->
+    case inputs {
+        [id] -> case leaf(p, s, id) {
+            Some(last) -> Some(Body(s, arms, last));
+            None -> None
+        };
+        [test, result | rest] -> when {
+            true <- arms.length() < 16;
+            Some(guard) <- s.body.code.get(test);
+            true <- plain(guard) and guard.op == Op.LOCAL_LITERAL and guard.inputs == [s.slot];
+            true <- guard.layout.is_empty() and guard.target == None and guard.constant == Some(IntValue(0));
+            true <- guard.operator == Operator.LE or guard.operator == Operator.LT;
+            {m, _} <- s.address;
+            doc <- p.sources[m].doc;
+            [ref, zero] <- doc.children(test);
+            true <- literal(doc, zero, 0);
+            tag <- doc.tree.nodes[test].anchor.tag;
+            true <- (tag == Tag.LE and guard.operator == Operator.LE) or (tag == Tag.LT and guard.operator == Operator.LT);
+            true <- p.calls[m].references.get(ref) == Some(s.slot);
+            Some(value) <- leaf(p, s, result)
+        } else { _ -> None };
+        let _push = arms.push(Arm(test, guard.operator, value));
+        choices(p, s, rest, arms);
+        _ -> None
+    }.
+
+/** Select one monomorphic, exported constructor with a signed input. */
+pub extract(p: Package, program: Program, group: String, member: String, symbol: String): Option[Body] ->
+    when {
+        Some(m) <- find_module(p, group, member, 0, None);
+        Some(s) <- resolve(p, program, m, symbol);
+        true <- calls(p, s, program.functions.iterator(), false);
+        doc <- p.sources[m].doc;
+        Some(root) <- s.body.code.get(s.body.result)
+    } else { _ -> None };
+    if {
+        root.op == Op.CHOICE and root.inputs.length() <= 33
+            and doc.tree.nodes[s.body.result].kind == Kind.CONDITIONAL
+            and ordered(doc, doc.children(s.body.result), root.inputs)
+            and plain(root) and root.target == None and root.layout.is_empty() and root.constant == None ->
+            choices(p, s, root.inputs, []);
+        root.op == Op.CONSTRUCT -> choices(p, s, [s.body.result], []);
+        _ -> None
+    }.

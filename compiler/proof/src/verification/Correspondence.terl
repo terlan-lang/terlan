@@ -1,0 +1,139 @@
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Document.{Document}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import verification.Scalar.{Arithmetic, Observation, Plan, Step, Truth, derive}.
+import vm.executable.Function.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Compare one resolved scalar test with a decoded executable. Keep evidence
+ * of type agreement separate from the control and data edges and the VM run.
+ */
+module verification.Correspondence.
+
+pub type Redirect(reference: Int, instruction: Int, expected: Int, actual: Int).
+pub type Reordered(choice: Int, expected: Int, actual: Int).
+pub type Difference = Redirect | Reordered.
+
+pub struct Comparison {
+    plan: Plan,
+    differences: List[Difference],
+    observed: Observation,
+}.
+
+/** A changed edge fails even when both executions happen to agree. */
+pub agrees(report: Comparison): Bool ->
+    report.differences.is_empty() and report.observed == report.plan.result.
+
+available(slots: List[Int], id: Int): Bool ->
+    case slots {
+        [] -> false;
+        [h | t] -> h == id or available(t, id)
+    }.
+
+// A permutation moves a complete guard and body together. Each pair
+// must occur exactly once and the wildcard must stay last.
+take_pair(pairs: List[Int], guard: Int, body: Int): Option[List[Int]] ->
+    case pairs {
+        [a, b | more] where a == guard and b == body -> Some(more);
+        [a, b | more] ->
+            when { Some(rest) <- take_pair(more, guard, body) } else { _ -> None };
+            Some([a | [b | rest]]);
+        _ -> None
+    }.
+
+permutation(expected: List[Int], actual: List[Int]): Bool ->
+    case actual {
+        [last] -> expected == [last];
+        [a, b | more] ->
+            when { Some(rest) <- take_pair(expected, a, b) } else { _ -> false };
+            permutation(rest, more);
+        _ -> false
+    }.
+
+first_change(id: Int, expected: List[Int], actual: List[Int]): Option[Difference] ->
+    case {expected, actual} {
+        {[a | left], [b | right]} where a == b -> first_change(id, left, right);
+        {[a | _], [b | _]} -> Some(Reordered(id, a, b));
+        _ -> None
+    }.
+
+difference(step: Step, inputs: List[Int]): Option[Difference] ->
+    case step.reference {
+        Some(ref) -> when {
+            [expected] <- step.inputs;
+            [actual] <- inputs;
+            true <- available(step.available, actual)
+        } else { _ -> None };
+        Some(Redirect(ref, step.id, expected, actual));
+        None where step.op == Op.CHOICE and permutation(step.inputs, inputs) ->
+            first_change(step.id, step.inputs, inputs);
+        _ -> None
+    }.
+
+// Every other instruction field is fixed. Walk all branches including
+// unselected ones. An unknown change gives no type-preservation result.
+compare_steps(doc: Document, body: Function, steps: List[Step], changes: List[Difference]): Option[List[Difference]] ->
+    case steps {
+        [] -> Some(changes.reverse());
+        [step | rest] -> when {
+            Some(item) <- body.code.get(step.id);
+            node <- doc.tree.nodes[step.id];
+            true <- item.start == node.start and item.stop == node.stop;
+            true <- item.op == step.op and item.provider == step.kind and item.operator == step.operator;
+            true <- item.constant == step.constant and item.binary == None and item.target == None;
+            true <- item.intrinsic == None and item.unit == None and item.dispatch == None;
+            true <- item.arms.is_empty() and item.clauses.is_empty() and item.layout.is_empty();
+            true <- item.inputs.length() == step.inputs.length()
+        } else { _ -> None };
+        if {
+            item.inputs == step.inputs -> compare_steps(doc, body, rest, changes);
+            _ -> when { Some(change) <- difference(step, item.inputs) } else { _ -> None };
+            compare_steps(doc, body, rest, [change | changes])
+        }
+    }.
+
+arithmetic(body: Function, steps: List[Step], start: Int, stop: Int): Option[Observation] ->
+    case steps {
+        [] -> None;
+        [step | more] -> when { Some(item) <- body.code.get(step.id) } else { _ -> None };
+        if {
+            item.operator == Operator.QUOTIENT and item.start == start and item.stop == stop -> Some(Arithmetic(step.id));
+            _ -> arithmetic(body, more, start, stop)
+        }
+    }.
+
+observe(program: Program, body: Function, plan: Plan): Option[Observation] ->
+    case program.execute(plan.address, 10000, 128, 1048576) {
+        Ok(done) -> case done.value { BoolValue(value) -> Some(Truth(value)); _ -> None };
+        Err(trap) where trap.address == plan.address and trap.issue.code == TrapCode.ARITHMETIC ->
+            arithmetic(body, plan.steps, trap.issue.start, trap.issue.stop);
+        _ -> None
+    }.
+
+/** Return a comparison only for a well-typed instance of the fragment.
+ * The only permitted deviations for analysis are reads of another live
+ * slot of the same type and permutations of uniformly typed arms. */
+pub compare(p: Package, program: Program): Option[Comparison] ->
+    when {
+        Some(plan) <- derive(p);
+        [entry] <- program.entries;
+        true <- entry.address == plan.address and entry.result == None and not entry.fixture;
+        doc <- p.sources[0].doc;
+        {_, function} <- plan.address;
+        token <- doc.tree.nodes[function].anchor;
+        true <- entry.name == doc.text.utf8_slice(token.start, token.stop - token.start);
+        true <- program.functions.size() == 1 and program.instructions == plan.steps.length();
+        Some(body) <- program.functions.get(plan.address);
+        true <- body.owner == None and body.parameters.is_empty() and body.writeback == None and body.tails.is_empty();
+        true <- body.result == plan.root and body.code.size() == plan.steps.length();
+        Some(changes) <- compare_steps(doc, body, plan.steps, []);
+        Some(actual) <- observe(program, body, plan)
+    } else { _ -> None };
+    Some(Comparison(plan, changes, actual)).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RubyBase.
 
-pub type RubyBase = Atom["ruby-base"].
+pub const RubyBase = "ruby-base".

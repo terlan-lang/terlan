@@ -1,0 +1,22 @@
+import std.collections.List.
+
+/**
+ * Cross the one MiB collection interval with one live list. A saved
+ * prefix must remain valid while the larger root keeps growing.
+ */
+module recursion.LargeList.
+
+grow(items: List[Int], n: Int): List[Int] ->
+    if {
+        n == 0 -> items;
+        _ ->
+            let values = items;
+            let _slot = values.push(n);
+            grow(values, n - 1)
+    }.
+
+pub main(): Bool ->
+    let prefix = grow([], 66000);
+    let list = grow(prefix, 2000);
+    prefix.length() == 66000 and prefix[65999] == 1 and list.length() == 68000
+        and list[66000] == 2000 and list[67999] == 1.

@@ -20,7 +20,7 @@ checks changed formatting, readability, grammar-derived artifacts, inventory,
 and shell syntax in parallel, with a default 60-second budget. Every gate logs
 its duration and writes a content-addressed receipt only after success. The
 deferred candidate plan refers to those admitted receipts instead of scheduling
-the same work again. Compiler, runtime, proof, browser, platform, and publication
+the same work again. Compiler, runtime, browser, platform, and publication
 owners execute later in the same selected candidate graph.
 Parallel compiler invocations receive separate output and interface-cache roots;
 no gate can delete or replace another gate's artifact in a clean checkout.
@@ -82,16 +82,6 @@ self-test covers stale counts; the hook regression verifies that this failure
 stops early.
 The syntax lane retains the full Rust summary comparison.
 
-Proof baselines must consume a current lane seal. A retained local gate and lane
-report still named an earlier parser-proof result after the replay reports had
-been refreshed. The local baseline check trusted that seal, while CI rebuilt it
-and rejected the aggregate record. Proof validation now checks
-the track, replay, gate, and lane reports agree and that replay digests match
-the proof files. Stale seals fail before a baseline can be checked or recorded.
-The baseline gate, also used by precommit, runs regressions for stale families,
-replay outcomes, missing lanes, and changed proof behavior. Review age
-remains informational and does not change seal identity.
-
 Commit messages must contain one nonempty line of at most 50 characters. Put
 detailed explanations in the code, documentation, or pull request. Git's
 `commit-msg` hook checks the message after it is collected; long subjects and
@@ -151,11 +141,6 @@ pinned auditor and owns the identical Rust and Node targets once per workflow;
 the compiler job does not replay them after its expensive test lanes. Local
 full hooks never enable this delegation and continue to run both audits.
 
-Proof-owned changes generate fresh proof-lane and semantic-kernel reports and
-validate their candidate-bound semantics with the staged compiler before their
-focused proof tests. Dependency inputs such as `Cargo.lock` and all proof
-slices are validated directly; no manually refreshed evidence digest is used.
-
 A Make bootstrap regression runs when its Make or bootstrap inputs change and
 checks that the artifact-budget validator survives cleanup of disposable
 `_build` output before its later release gate runs.
@@ -163,7 +148,7 @@ checks that the artifact-budget validator survives cleanup of disposable
 Changes that can affect shipped Rust executables build the canonical release
 executables and check their combined sizes against
 `docs/quality/BUILD_ARTIFACT_BUDGET.json`. The hook materializes each required
-release profile once and reuses it for size, reports, summaries, proofs, and
+release profile once and reuses it for size, reports, summaries, and
 release-contract consumers. Unchanged executable inputs select no release
 build.
 
@@ -235,7 +220,6 @@ summary generation batches the independent CSS property modules separately.
 
 | Staged changes | Local checks |
 | --- | --- |
-| Grammar/parser inputs, Lean proofs and metadata, compiler/runtime specifications, standard-library inputs, native-boundary sources, or proof validators | Check grammar parity and replay the complete Lean proof track against the staged snapshot; requires the pinned Lean toolchain and, on Linux, Bubblewrap |
 | Rust source or compiler/grammar inputs | CI's `rust-clippy-check`: workspace binaries with default and all features, warnings denied |
 | Rust source | Check formatting only for changed handwritten `.rs` files; formatter or toolchain configuration changes check every tracked handwritten Rust source. Generated NativeBoundary Rust is checked by its freshness gate. |
 | The above inputs, checked Rust quality reports, or their validators | Enforce Rust size and test-layout rules; regenerate AST and Cargo metadata evidence; check API-boundary inventory and dependency-impact report without updating tracked files |
@@ -278,9 +262,9 @@ toolchain, except for the dependency-impact report that the preceding producer
 may regenerate. A staged retry therefore does not repeat an already-passing
 compiler suite merely because that generated report was added.
 
-Affected tests run before proof evidence and Clippy. A failing changed-code
+Affected tests run before Clippy. A failing changed-code
 test therefore stops admission before those expensive feature graphs are
-built, and a focused test repair does not discard completed proof or lint work
+built, and a focused test repair does not discard completed lint work
 that never needed to run for the failing candidate.
 
 The shared Rust harness also retains per-phase receipts so a late failure does
@@ -368,7 +352,7 @@ compiler, then execute every report check with its paired VM.
 
 Preparation owners launch isolated commands with `env -i`. Their original
 allowlist discarded explicit Cargo resource settings, which silently restored
-incremental caches and larger debug profiles in nested proof commands. Owners
+incremental caches and larger debug profiles in nested commands. Owners
 now preserve `CARGO_TARGET_DIR`, `CARGO_INCREMENTAL`, `CARGO_BUILD_JOBS`,
 `CARGO_PROFILE_DEV_DEBUG`, and `CARGO_PROFILE_TEST_DEBUG` when supplied, and bind
 the admitted values to their existing environment fingerprint. Unset controls
@@ -377,8 +361,7 @@ defaults `CARGO_INCREMENTAL` to `0`: its persistent hook-owned artifacts remain
 reusable without racing ordinary or self-hosting builds, while checkout-specific
 incremental caches cannot consume tens of gigabytes before the workspace lane.
 Explicit diagnostic overrides remain supported. Regressions verify both the
-hook default and the actual isolated child controls before the proof baseline
-runs.
+hook default and the actual isolated child controls.
 
 Browser preparation saves every consumer compilation result and rejects failed
 or terminated compilations before starting Playwright. Previously a shared

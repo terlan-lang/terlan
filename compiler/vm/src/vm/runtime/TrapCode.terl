@@ -1,0 +1,43 @@
+module vm.runtime.TrapCode.
+
+pub type TrapCode: Int =
+    LIMIT = 0               // A value exceeds the remaining allocation budget.
+    | ARITHMETIC = 1        // Numeric arithmetic failed during execution.
+    | INVALID = 2           // An instruction references a missing value or function.
+    | INDEX = 3             // An index or range lies outside the collection.
+    | UTF8 = 4              // A Unicode scalar or UTF-8 byte range is invalid.
+    | BYTE_SEARCH = 5       // A byte search has an invalid offset or non-ASCII candidate.
+    | OCTET = 6             // A byte constructor received an integer outside 0 through 255.
+    | FUEL = 7              // Execution exhausted the instruction budget.
+    | DEPTH = 8             // Evaluation requires another nested expression or call frame.
+    | ASSERTION = 9         // A discarded or final script assertion returned false.
+    | CANCELLED = 10       // The owner cancelled the run at a scheduling boundary.
+    | FAILED = 11           // An executed effect terminated its owner with a failure value.
+    | FAILURE_VALUE = 12    // The supplied value contains a callback or local handle.
+    | JSON = 13             // A JSON operation received an incompatible value.
+    | WORKER = 14           // A native worker exited without a valid result.
+    | BLOCKED = 15          // All remaining continuations are waiting for a message.
+    | MESSAGE_VALUE = 16    // A message contains a local handle or callback.
+    | CAPTURE = 17.         // Prepared entry is invalid or captures launch-local state.
+
+pub (code: TrapCode) message(): String ->
+    case code {
+        TrapCode.LIMIT -> "[exec.limit] Execution exhausted the allocation budget";
+        TrapCode.FUEL -> "[exec.fuel] Execution exhausted the instruction budget";
+        TrapCode.DEPTH -> "[exec.depth] Execution reached the evaluation depth limit";
+        TrapCode.ARITHMETIC -> "[exec.arithmetic] Numeric arithmetic failed during execution";
+        TrapCode.BYTE_SEARCH -> "[exec.byte_search] Invalid byte offset or non-ASCII search candidate";
+        TrapCode.UTF8 -> "[exec.utf8] Invalid Unicode scalar, byte index or UTF-8 boundary";
+        TrapCode.INDEX -> "[exec.index] The index or range is outside the collection";
+        TrapCode.OCTET -> "[exec.octet] Expected a byte value from 0 through 255";
+        TrapCode.INVALID -> "[exec.invalid] An instruction references a missing value or function";
+        TrapCode.CANCELLED -> "[exec.cancelled] Execution cancelled";
+        TrapCode.FAILED -> "[exec.failed] Effect execution failed";
+        TrapCode.FAILURE_VALUE -> "[exec.failure_value] A failure cannot contain a callback or local handle";
+        TrapCode.JSON -> "[exec.json] Invalid JSON receiver or element";
+        TrapCode.WORKER -> "[exec.worker] Isolated test did not return a valid result";
+        TrapCode.BLOCKED -> "[exec.blocked] No runnable sender remains for a waiting receiver";
+        TrapCode.MESSAGE_VALUE -> "[exec.message_value] A message cannot contain a callback or local handle";
+        TrapCode.CAPTURE -> "[exec.capture] Expected a zero-argument callback with transferable captures";
+        TrapCode.ASSERTION -> "[exec.assertion] Script assertion failed"
+    }.

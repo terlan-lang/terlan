@@ -3,4 +3,4 @@
  */
 module std.css.keywords.IdeographNumeric.
 
-pub type IdeographNumeric = Atom["ideograph-numeric"].
+pub const IdeographNumeric = "ideograph-numeric".

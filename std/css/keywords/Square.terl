@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Square.
 
-pub type Square.
+pub const Square = "square".

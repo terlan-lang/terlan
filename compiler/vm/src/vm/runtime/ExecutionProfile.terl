@@ -1,0 +1,105 @@
+import std.collections.{Iterator, List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.Checkpoint.
+
+/**
+ * Sample existing host operations without introducing additional calls
+ * during execution. Bound retention even if the program polls the clock.
+ */
+module vm.runtime.ExecutionProfile.
+
+pub struct ExecutionProfile {
+    samples: List[Checkpoint] = [],
+    dropped: Int = 0,
+    entered: Set[{Int, Int}] = Set[{Int, Int}](),
+}.
+
+/**
+ * Store each admitted function address once per execution. Recursion
+ * and resumption never enlarge the set beyond the loaded program.
+ */
+pub (profile: ExecutionProfile) enter(address: {Int, Int}): ExecutionProfile ->
+    let entered = profile.entered;
+    if {
+        entered.contains(address) -> profile;
+        _ -> (entered.add(address); profile {entered})
+    }.
+
+pub (profile: ExecutionProfile) record(point: Checkpoint): ExecutionProfile ->
+    let samples = profile.samples;
+    if {
+        samples.length() >= 1024 -> profile {dropped: profile.dropped + 1};
+        _ -> (samples.push(point); profile {samples})
+    }.
+
+/**
+ * A polling loop can produce many consecutive samples from the same
+ * instruction. Retain the shared text of that run while formatting
+ * each fuel and memory observation in order.
+ */
+lines(points: List[Checkpoint], rows: List[String]): List[String] ->
+    case points {
+        [] -> rows;
+        [point | more] ->
+            let {index, id} = point.address;
+            let event = case point.read_bytes {
+                Some(size) -> "read_bytes=${size}";
+                None -> "clock"
+            };
+            let prefix = "sample=${index}/${id}@${point.start} ${event} fuel=";
+            render_run(points, point, prefix, " bytes=${point.remaining.bytes}", rows)
+    }.
+
+render_run(points: List[Checkpoint], first: Checkpoint, prefix: String, suffix: String, rows: List[String]): List[String] ->
+    case points {
+        [] -> rows;
+        [point | more] where point.address == first.address and point.start == first.start
+                and point.read_bytes == first.read_bytes and point.remaining.bytes == first.remaining.bytes ->
+            let _row = rows.push(prefix + point.remaining.fuel.to_string() + suffix);
+            render_run(more, first, prefix, suffix, rows);
+        _ -> lines(points, rows)
+    }.
+
+pub (profile: ExecutionProfile) render(): String ->
+    let rows = lines(profile.samples, []);
+    let _truncated = if {
+        profile.dropped > 0 -> rows.push("dropped_samples=${profile.dropped}");
+        _ -> Unit
+    };
+    String.join(rows, "\n").
+
+count_reads(samples: List[Checkpoint], total: Int): Int ->
+    case samples {
+        [] -> total;
+        [point | more] -> count_reads(more, if { point.read_bytes == None -> total; _ -> total + 1 })
+    }.
+
+pub (profile: ExecutionProfile) file_reads(): Int -> count_reads(profile.samples, 0).
+
+/**
+ * Isolated assertions and setup launches use the same declaration
+ * identities. Delimit each set so adjacent launches remain independent.
+ */
+pub write_hits(output: Writer, hits: Iterator[{Int, Int}]): Writer ->
+    case hits.next() {
+        None -> output;
+        Some({value, next}) -> write_hits(output.pair(value), next)
+    }.
+
+pub read_hits(input: Reader, count: Int, hits: Set[{Int, Int}]): Option[{Set[{Int, Int}], Reader}] ->
+    if {
+        count == 0 -> Some({hits, input});
+        count < 0 or count > input.remaining() div 2 -> None;
+        _ -> when {
+            Some({address, next}) <- input.pair();
+            {index, id} <- address;
+            true <- index >= 0 and id >= 0
+        } else {
+            _ -> None
+        };
+        let _hit = hits.add(address);
+        read_hits(next, count - 1, hits)
+    }.

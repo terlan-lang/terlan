@@ -1,0 +1,29 @@
+import frontend.lexing.Lexer.
+import frontend.parsing.Cursor.
+import frontend.parsing.Parser.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node, defaults}.
+import std.collections.List.
+
+module frontend.parsing.CaseSubjectTest.
+
+has(nodes: List[Node], kind: Kind): Bool ->
+    case nodes {
+        [] -> false;
+        [head | rest] -> head.kind == kind or has(rest, kind)
+    }.
+
+subject(text: String): Cursor ->
+    let source = "module app.Main. pub main():Bool -> case " + text + " { {value, next: rest} -> rest }.";
+    let limits = defaults();
+    Parser.parse(Cursor.begin(Lexer.scan(source, limits), limits)).
+
+@test
+pub adjacent_braces_separate_the_subject_from_its_arms(): Bool ->
+    let literal = subject("Step {next:true, value:7}");
+    let update = subject("step {next:true, value}");
+    let variable = subject("step");
+    literal.errors.is_empty() and has(literal.nodes, Kind.RECORD)
+        and update.errors.is_empty() and has(update.nodes, Kind.RECORD_UPDATE)
+        and variable.errors.is_empty() and not has(variable.nodes, Kind.RECORD_UPDATE)
+        and has(variable.nodes, Kind.PATTERN_FIELD).

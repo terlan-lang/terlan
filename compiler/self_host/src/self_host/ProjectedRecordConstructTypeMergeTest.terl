@@ -113,7 +113,7 @@ pub pattern_payload_specializes_generic_record_and_callable_results(): Bool ->
             [
                 "module demo.PatternGenericStructConstruction.\n",
                 "pub type TaggedRuntimeTag = Atom[\"tagged\"].\n",
-                "pub type Tagged[Item] = {Atom[\"tagged\"], value: Item}.\n",
+                "pub type Tagged[Item](value: Item).\n",
                 "struct Envelope[Item] { value: Item }.\n",
                 "consume[T](request: Envelope[T]): T -> request.value.\n",
                 "pub use[Value](tagged: Tagged[Value]): Value -> case tagged {\n",

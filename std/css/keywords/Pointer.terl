@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Pointer.
 
-pub type Pointer.
+pub const Pointer = "pointer".

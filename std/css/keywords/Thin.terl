@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Thin.
 
-pub type Thin.
+pub const Thin = "thin".

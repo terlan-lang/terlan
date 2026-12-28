@@ -1,0 +1,23 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.system.Arguments.
+import std.vm.Bytes.
+import vm.image.ImageEncoder.
+
+module prepared.Worker.
+
+pub compile(library: SourceSession): Bytes ->
+    when {
+        Some(text) <- Arguments.get(0);
+        Ok({session, package, program}) <- CompilerSession(library, Mode.RUN).compile("app/Main.terl", text);
+        sources <- session.sources();
+        true <- sources.closure_reused and sources.files_read == 0 and sources.probes == 0 and sources.scans == 1
+            and sources.resolved == 1 and package.linked_modules == 1 and not session.program_reused and session.reused == 0;
+        Some(data) <- ImageEncoder.encode(program, false)
+    } else {
+        _ -> Bytes.from_utf8("")
+    };
+    data.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Accumulate.
 
-pub type Accumulate.
+pub const Accumulate = "accumulate".

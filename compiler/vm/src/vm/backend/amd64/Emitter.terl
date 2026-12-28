@@ -1,0 +1,952 @@
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.backend.amd64.Assembler.{Assembler, hosted, little}.
+import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Callbacks.
+import vm.backend.amd64.CompactIndex.
+import vm.backend.amd64.Decimal.
+import vm.backend.amd64.Extended.
+import vm.backend.amd64.Floating.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.LabelTable.
+import vm.backend.amd64.ListStorage.
+import vm.backend.amd64.PackedBits.
+import vm.backend.amd64.Patterns.
+import vm.backend.amd64.ReferenceIndex.
+import vm.backend.amd64.Regions.
+import vm.backend.amd64.Scalar.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Utf8.
+import vm.backend.amd64.Value.
+import vm.backend.linux.{Elf64, FileInput, FileOutput, Isolation, LaunchArguments, Process, TestCoverage, TestProcess, TreeWalk}.
+import vm.executable.Binding.
+import vm.executable.CoveragePlan.
+import vm.executable.Function.
+import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+import vm.executable.Rule.
+import vm.executable.TestKind.{TestKind}.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * Emit only from checked functions. Frame offsets come from the declared
+ * parameters and store instructions, never from a caller-provided offset.
+ * All call sites reserve the same argument area to permit tail transfers
+ * between functions of different arity.
+ */
+module vm.backend.amd64.Emitter.
+
+struct Frame {
+    program: Program,
+    body: Function,
+    slots: Map[Int, Int],
+    space: Int,
+}.
+
+width(items: Iterator[{{Int, Int}, Function}], largest: Int): Int ->
+    case items.next() {
+        None -> largest;
+        Some({value: {_, body}, next: more}) ->
+            let bytes = body.parameters.length() * Value.width();
+            width(more, if { bytes > largest -> bytes; _ -> largest })
+    }.
+
+parameters(ids: List[Int], slots: Map[Int, Int]): Map[Int, Int] ->
+    case ids {
+        [] -> slots;
+        [id | more] -> (slots.put(id, 16 + more.length() * Value.width()); parameters(more, slots))
+    }.
+
+locals(items: Iterator[{Int, Instruction}], slots: Map[Int, Int], size: Int): {Map[Int, Int], Int} ->
+    case items.next() {
+        None -> {slots, size};
+        Some({value: {id, item}, next: more}) where item.op == Op.STORE and item.clauses.is_empty() ->
+            let next = size + Value.width();
+            let _slot = slots.put(id, -next);
+            locals(more, slots, next);
+        Some({value: {_, item}, next: more}) ->
+            let {bound, used} = Patterns.reserve(item.clauses, slots, size);
+            let {all, total} = Patterns.reserve(item.arms, bound, used);
+            locals(more, all, total)
+    }.
+
+arguments(frame: Frame, out: Assembler, ids: List[Int], depth: Int, mask: Int): Option[Assembler] ->
+    case ids {
+        [] -> Some(out);
+        [id | more] -> case operand(frame, out, id, depth, (mask & 1) != 0) {
+            None -> None;
+            Some(next) -> arguments(frame, Value.push(next), more, depth, mask >> 1)
+        }
+    }.
+
+transfer(out: Assembler, count: Int, offset: Int): Assembler ->
+    if {
+        count == 0 -> out;
+        _ -> transfer(out.emit([0x8f, 0x85]).emit(little(offset, 4)), count - 1, offset + 8)
+    }.
+
+/**
+ * All tagged arguments are already on the stack in evaluation order.
+ * Copy them in parameter order, then replace the original block before
+ * the next collection point. Never run argument expressions twice.
+ */
+ordered_arguments(out: Assembler, order: List[Int], count: Int): Assembler ->
+    case order {
+        [] ->
+            // RSI = scratch, RDI = original block. After rep movsq RSI is
+            // the start of the original block and becomes the stack top.
+            let block = out.emit([0x48, 0x89, 0xe6, 0x48, 0x8d, 0xbe]).emit(little(count * Value.width(), 4));
+            block.emit([0xb9]).emit(little(count * 2, 4)).emit([0xf3, 0x48, 0xa5, 0x48, 0x89, 0xf4]);
+        [source | more] ->
+            // Each push moves RSP by eight bytes, so the same displacement
+            // selects the tag first and its payload second.
+            let offset = count - 1 - source + (count - order.length());
+            let push = [0xff, 0xb4, 0x24].concat(little(offset * Value.width() + 8, 4));
+            ordered_arguments(out.emit(push).emit(push), more, count)
+    }.
+
+/**
+ * Preserve the checked callee before evaluating the arguments. Both
+ * forms use the same argument area, depth charge and tail transfer.
+ */
+enter(frame: Frame, out: Assembler, tail: Bool, address: {Int, Int}, args: List[Int], depth: Int, indirect: Bool, mask: Int, order: List[Int]): Option[Assembler] ->
+    let extra = if { indirect -> Value.width(); _ -> 0 };
+    let padding = frame.space - args.length() * Value.width();
+    let reserved = padding + Regions.extra(out);
+    when { true <- padding >= 0 } else { _ -> None };
+    let start = if {
+        tail or reserved == 0 -> out;
+        _ -> out.emit([0x48, 0x81, 0xec]).emit(little(reserved, 4))
+    };
+    let initial = if { indirect -> Value.push(start); _ -> start };
+    when { Some(evaluated) <- arguments(frame, initial, args, depth, mask) } else { _ -> None };
+    let done = if {
+        order.is_empty() -> evaluated;
+        _ -> ordered_arguments(evaluated, order, args.length())
+    };
+    // A tail transfer owns the argument pairs and the saved closure.
+    // Collect before selecting it so its relocated handle reaches dispatch.
+    let roots = if { indirect -> args.length() + 1; _ -> args.length() };
+    let live = if { tail -> Regions.check(done, frame.space, roots); _ -> done };
+    let ready = if { indirect -> Callbacks.select(live, args.length()); _ -> live };
+    if {
+        tail ->
+            let moved = transfer(ready, args.length() * 2, 16);
+            Some(moved.emit([0xc9]).branch([0xe9], address));
+        _ ->
+            // The native host reserves one physical frame per call. Its
+            // expression checks still compare the current depth with the
+            // remaining allowance. Applications retain the VM's cumulative
+            // expression cost across calls, even inside a host process.
+            let cost = if { out.host -> 1; _ -> depth + 1 };
+            let entered = Regions.enter(ready, frame.space).emit([0x49, 0x81, 0xee]).emit(little(cost, 4)).branch([0xe8], address);
+            let restored = entered.emit([0x49, 0x81, 0xc6]).emit(little(cost, 4));
+            Some(restored.emit([0x48, 0x81, 0xc4]).emit(little(frame.space + extra + Regions.extra(out), 4)))
+    }.
+
+call(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        Some(address) <- item.target;
+        Some(body) <- frame.program.functions.get(address);
+        None <- body.owner;
+        Some(order) <- item.call_order(body.parameters)
+    } else {
+        _ -> None
+    };
+    // A checked call must return here even at the end of a script.
+    let tail = (item.op == Op.CALL or item.op == Op.LOCAL_CALL) and frame.body.tails.contains(id);
+    case enter(frame, out, tail, address, item.inputs, depth, false, item.local_mask(), order) {
+        Some(result) where item.op == Op.CHECK_CALL ->
+            let boolean = result.emit([0x48, 0x83, 0xfa, 1]).branch([0x0f, 0x85], {-2, 73});
+            Some(boolean.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], {-2, 80}));
+        other -> other
+    }.
+
+invoke(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        [callee | args] <- item.inputs;
+        Some(value) <- expression(frame, out, callee, depth + 1)
+    } else {
+        _ -> None
+    };
+    let tail = item.op == Op.INVOKE and frame.body.tails.contains(id);
+    enter(frame, value, tail, Callbacks.dispatcher(), args, depth, true, 0, []).
+
+charge(start: Assembler, depth: Int): Assembler ->
+    let work = start.emit([0x49, 0x83, 0xef, 1]).branch([0x0f, 0x82], {-2, 71});
+    work.emit([0x49, 0x81, 0xfe]).emit(little(depth, 4)).branch([0x0f, 0x86], {-2, 72}).
+
+predicate(frame: Frame, out: Assembler, id: Option[Int], depth: Int, miss: {Int, Int}): Option[Assembler] ->
+    case id {
+        None -> Some(out);
+        Some(test) -> case expression(frame, Value.push(out), test, depth + 1) {
+            None -> None;
+            // Pop restores the subject and type without disturbing the test flags.
+            Some(result) -> Some(result.emit([0x48, 0x85, 0xc0, 0x58, 0x5a]).branch([0x0f, 0x84], miss))
+        }
+    }.
+
+arms(frame: Frame, out: Assembler, rules: List[Rule], depth: Int, done: {Int, Int}): Option[Assembler] ->
+    case rules {
+        [] -> Some(out.branch([0xe9], {-2, 73}));
+        [rule | more] -> when {
+            miss <- {-3, out.position};
+            Some(bound) <- Patterns.bind(out, frame.slots, rule.pattern, miss);
+            Some(accepted) <- predicate(frame, bound, rule.predicate, depth, miss);
+            Some(selected) <- expression(frame, accepted, rule.expression, depth)
+        } else {
+            _ -> None
+        };
+        arms(frame, selected.branch([0xe9], done).label(miss), more, depth, done)
+    }.
+
+match_value(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        [id] <- item.inputs;
+        Some(value) <- expression(frame, out, id, depth + 1);
+        done <- {-4, out.position};
+        Some(result) <- arms(frame, value, item.arms, depth, done)
+    } else {
+        _ -> None
+    };
+    Some(result.label(done)).
+
+clauses(frame: Frame, out: Assembler, rules: List[Rule], depth: Int, miss: {Int, Int}): Option[Assembler] ->
+    case rules {
+        [] -> Some(out);
+        [rule | more] -> when {
+            None <- rule.predicate;
+            Some(value) <- expression(frame, out, rule.expression, depth + 2);
+            Some(bound) <- Patterns.bind(value, frame.slots, rule.pattern, miss)
+        } else {
+            _ -> None
+        };
+        clauses(frame, bound, more, depth, miss)
+    }.
+
+/**
+ * Charge the guard at statement depth. Its failed clause jumps straight
+ * to the shared fallback with the original subject. Only success reaches
+ * the rest of the block. Each branch inherits the block's tail position.
+ */
+guard_block(frame: Frame, out: Assembler, item: Instruction, rest: List[Int], depth: Int): Option[Assembler] ->
+    when {
+        false <- item.clauses.is_empty();
+        miss <- {-5, out.position};
+        done <- {-4, out.position};
+        Some(ok) <- clauses(frame, charge(out, depth + 1), item.clauses, depth, miss);
+        Some(body) <- sequence(frame, ok, rest, depth);
+        Some(result) <- arms(frame, body.branch([0xe9], done).label(miss), item.arms, depth, done)
+    } else {
+        _ -> None
+    };
+    Some(result.label(done)).
+
+sequence(frame: Frame, out: Assembler, ids: List[Int], depth: Int): Option[Assembler] ->
+    case ids {
+        [] -> None;
+        [id] -> expression(frame, out, id, depth);
+        [id | more] -> case frame.body.code.get(id) {
+            Some(item) where item.op == Op.GUARD -> guard_block(frame, out, item, more, depth);
+            _ -> case expression(frame, out, id, depth + 1) {
+                None -> None;
+                Some(next) -> sequence(frame, next, more, depth)
+            }
+        }
+    }.
+
+/**
+ * Guards run in order. All successful arms jump to the same join,
+ * so the next sibling never consumes another compiler stack frame.
+ * Only the guard increases the expression depth in the emitted code.
+ */
+choice(frame: Frame, out: Assembler, ids: List[Int], depth: Int, done: {Int, Int}): Option[Assembler] ->
+    case ids {
+        [id] -> case expression(frame, out, id, depth) {
+            Some(last) -> Some(last.label(done));
+            None -> None
+        };
+        [guard, body | more] -> when {
+            Some(test) <- expression(frame, out, guard, depth + 1);
+            other <- {-1, test.position};
+            Some(yes) <- expression(frame, test.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x84], other), body, depth)
+        } else {
+            _ -> None
+        };
+        choice(frame, yes.branch([0xe9], done).label(other), more, depth, done);
+        [] -> None
+    }.
+
+/**
+ * Traverse both sides of operator chains on an explicit stack. The
+ * target still evaluates left to right with the original depth and fuel
+ * charges. A short circuit skips every charge in its right operand.
+ */
+binary(frame: Frame, out: Assembler, item: Instruction, depth: Int, rest: List[BinaryStep]): Option[Assembler] ->
+    when {
+        [a, b] <- item.inputs;
+        Some({left, right}) <- case item.binary {
+            Some(types) -> Some({types.left, types.right});
+            None -> when {
+                Some(lhs) <- frame.body.code.get(a);
+                Some(rhs) <- frame.body.code.get(b)
+            } else {
+                _ -> None
+            };
+            Some({lhs.provider, rhs.provider})
+        }
+    } else {
+        _ -> None
+    };
+    let next = RightOperand(item, b, depth, left, right);
+    binary_input(frame, out, a, depth + 1, (item.local_mask() & 1) != 0, [next | rest]).
+
+binary_input(frame: Frame, out: Assembler, id: Int, depth: Int, local: Bool, rest: List[BinaryStep]): Option[Assembler] ->
+    when { false <- local } else {
+        _ -> case frame.slots.get(id) {
+            Some(offset) -> continue_binary(frame, Value.read(out, offset), rest);
+            None -> None
+        }
+    };
+    when { Some(item) <- frame.body.code.get(id) } else { _ -> None };
+    if {
+        item.op == Op.BINARY ->
+            if {
+                admissible(item.provider, depth, out.position) -> binary(frame, charge(out, depth), item, depth, rest);
+                _ -> None
+            };
+        _ -> case expression(frame, out, id, depth) {
+            Some(done) -> continue_binary(frame, done, rest);
+            None -> None
+        }
+    }.
+
+continue_binary(frame: Frame, out: Assembler, steps: List[BinaryStep]): Option[Assembler] ->
+    case steps {
+        [] -> Some(out);
+        [Join(position) | more] -> continue_binary(frame, out.label({-1, position}), more);
+        [Combine(item, lhs, rhs) | more] -> case combine(out, item, lhs, rhs) {
+            Some(result) -> continue_binary(frame, result, more);
+            None -> None
+        };
+        [RightOperand(item, id, depth, lhs, rhs) | more] ->
+            if {
+                item.operator == Operator.AND or item.operator == Operator.OR ->
+                    let skip = if { item.operator == Operator.AND -> 0x84; _ -> 0x85 };
+                    let start = out.emit([0x48, 0x85, 0xc0]).branch([0x0f, skip], {-1, out.position});
+                    binary_input(frame, start, id, depth, (item.local_mask() & 2) != 0, [Join(out.position) | more]);
+                _ -> binary_input(frame, Value.push(out), id, depth + 1, (item.local_mask() & 2) != 0, [Combine(item, lhs, rhs) | more])
+            }
+    }.
+
+combine(right: Assembler, item: Instruction, lhs: Provider, rhs: Provider): Option[Assembler] ->
+    let floating = lhs == Provider.FLOAT or rhs == Provider.FLOAT;
+    if {
+        floating or item.operator == Operator.EQUAL or item.operator == Operator.UNEQUAL
+            or (lhs == Provider.INTEGER and rhs == Provider.INTEGER) ->
+            // mov rcx, rax / pop rax / pop r8
+            let operands = right.emit([0x48, 0x89, 0xc1, 0x58, 0x41, 0x58]);
+            let result = if {
+                floating -> Floating.binary(operands, item.operator, lhs, rhs);
+                _ -> Scalar.binary(operands, item.operator)
+            };
+            case result {
+                Some(value) -> Value.result(value, item.provider);
+                None -> None
+            };
+        lhs != Provider.STRING or rhs != Provider.STRING -> None;
+        item.operator == Operator.ADD -> Some(Buffers.join(Value.push(right), 2, BufferKind.TEXT));
+        _ -> Buffers.order(right, item.operator)
+    }.
+
+operand(frame: Frame, out: Assembler, id: Int, depth: Int, local: Bool): Option[Assembler] ->
+    if {
+        not local -> expression(frame, out, id, depth + 1);
+        _ -> case frame.slots.get(id) {
+            Some(offset) -> Some(Value.read(out, offset));
+            None -> None
+        }
+    }.
+
+fill(frame: Frame, out: Assembler, ids: List[Int], depth: Int, mask: Int, slots: Map[Int, Int], index: Int): Option[Assembler] ->
+    case ids {
+        [] -> Some(Storage.restore(out));
+        [id | more] -> when {
+            Some(slot) <- if { slots.is_empty() -> Some(index); _ -> slots.get(index) };
+            Some(value) <- operand(frame, out, id, depth, (mask & 1) != 0)
+        } else {
+            _ -> None
+        };
+        fill(frame, Storage.initialize(value, slot), more, depth, mask >> 1, slots, index + 1)
+    }.
+
+pack(frame: Frame, out: Assembler, item: Instruction, ids: List[Int], depth: Int): Option[Assembler] ->
+    let kind = case item.op {
+        Op.LIST -> TestKind.LIST;
+        Op.CONS -> TestKind.LIST;
+        Op.TUPLE -> TestKind.TUPLE;
+        Op.CONSTRUCT -> TestKind.VARIANT;
+        _ -> TestKind.RECORD
+    };
+    let layout = if { item.op.masked_fields() -> []; _ -> item.layout };
+    let mask = if { item.op == Op.LOCAL_RECORD -> -1; _ -> item.local_mask() };
+    when {
+        Some({start, tag}) <- Storage.identity(out, kind, item.target);
+        true <- layout.is_empty() or layout.length() == ids.length();
+        Some(private_handle) <- Storage.fresh(start, tag, ids.length())
+    } else {
+        _ -> None
+    };
+    let slots = destinations(layout, 0, Map[Int, Int]());
+    fill(frame, private_handle, ids, depth, mask, slots, 0).
+
+cons(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        [tail | more] <- item.inputs.reverse();
+        Some(prefix) <- pack(frame, out, item, more.reverse(), depth);
+        Some(rest) <- expression(frame, Value.push(prefix), tail, depth + 1)
+    } else {
+        _ -> None
+    };
+    Some(Storage.prepend(rest)).
+
+copy_record(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        [base | more] <- item.inputs;
+        false <- item.layout.is_empty();
+        Some(original) <- expression(frame, out, base, depth + 1)
+    } else {
+        _ -> None
+    };
+    let slots = destinations(item.layout, 0, Map[Int, Int]());
+    let copy = Storage.copy(original);
+    let checked = copy.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(item.layout.length(), 4));
+    fill(frame, checked.branch([0x0f, 0x85], {-2, 73}), more, depth, 0, slots, 0).
+
+/**
+ * Copy only the enclosing records along the checked path. The original
+ * binding remains live until every replacement has been initialized.
+ */
+replace(out: Assembler, path: List[Int], level: Int): Option[Assembler] ->
+    case path {
+        [] ->
+            let position = level * Value.width();
+            let payload = out.emit([0x48, 0x8b, 0x84, 0x24]).emit(little(position, 4));
+            Some(payload.emit([0x48, 0x8b, 0x94, 0x24]).emit(little(position + 8, 4)));
+        [slot | more] -> when {
+            Some(child) <- Storage.project(Storage.copy(out), slot, false);
+            Some(value) <- replace(child, more, level + 1)
+        } else {
+            _ -> None
+        };
+        Some(Storage.restore(Storage.initialize(value, slot)))
+    }.
+
+/**
+ * Save the complete result before turning a command into its Unit value.
+ * Field writes, concrete calls and trait calls publish through this path.
+ */
+publish(out: Assembler, offset: Int, item: Instruction): Option[Assembler] ->
+    let written = Value.store(out, offset);
+    if {
+        item.op == Op.UPDATE -> Some(written);
+        _ -> unit_result(written, item)
+    }.
+
+unit_result(out: Assembler, item: Instruction): Option[Assembler] ->
+    when {
+        Some(unit) <- item.unit;
+        Some({ready, result}) <- Value.literal(out, Some(symbol(unit)))
+    } else {
+        _ -> None
+    };
+    Some(result.load(ready)).
+
+write_field(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        [slot, rhs] <- item.inputs;
+        false <- item.layout.is_empty();
+        Some(offset) <- frame.slots.get(slot);
+        Some(value) <- expression(frame, out, rhs, depth + 1);
+        Some(next) <- replace(Value.read(Value.push(value), offset), item.layout, 0)
+    } else {
+        _ -> None
+    };
+    publish(next.emit([0x48, 0x83, 0xc4, 16]), offset, item).
+
+/**
+ * An indirect call evaluates its closure before its receiver. Resolve
+ * only the lexical destination here. The call evaluates each input once
+ * and must return successfully before the updated value becomes visible.
+ */
+receiver(frame: Frame, out: Assembler, id: Int, item: Instruction, depth: Int): Option[Assembler] ->
+    let indirect = item.target == None;
+    when {
+        false <- frame.body.tails.contains(id);
+        Some(input) <- case item.inputs {
+            [_, receiver_id | _] where indirect -> Some(receiver_id);
+            [receiver_id | _] where not indirect -> Some(receiver_id);
+            _ -> None
+        };
+        Some(local) <- frame.body.code.get(input);
+        Op.LOCAL <- local.op;
+        [slot] <- local.inputs;
+        Some(offset) <- frame.slots.get(slot);
+        Some(next) <- if {
+            indirect -> invoke(frame, out, id, item, depth);
+            _ -> call(frame, out, id, item, depth)
+        }
+    } else {
+        _ -> None
+    };
+    publish(next, offset, item).
+
+/**
+ * A method whose body returns Unit sends its updated parameter back
+ * to the caller. A body returning the replacement already has it in
+ * the result registers.
+ */
+return_value(frame: Frame, out: Assembler): Option[Assembler] ->
+    case frame.body.writeback {
+        None -> Some(out);
+        Some(id) -> when {
+            true <- frame.body.tails.is_empty();
+            Some(offset) <- frame.slots.get(id);
+            true <- offset >= 16
+        } else {
+            _ -> None
+        };
+        Some(Value.read(out, offset))
+    }.
+
+/**
+ * Use the linked operation identity. Ordinary List methods still call
+ * their checked Terlan bodies through the standard call convention.
+ */
+intrinsic(frame: Frame, out: Assembler, item: Instruction, depth: Int): Option[Assembler] ->
+    when {
+        Some(binding) <- item.intrinsic
+    } else {
+        _ -> None
+    };
+    when { Some(result) <- primitive(frame, out, item, binding, depth) } else { _ -> None };
+    if {
+        not binding.operation.writes() -> Some(result);
+        _ -> when {
+            Some(slot) <- binding.destination;
+            Some(offset) <- frame.slots.get(slot)
+        } else {
+            _ -> None
+        };
+        publish(result, offset, item)
+    }.
+
+primitive(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
+    let op = binding.operation;
+    if {
+        op == Primitive.MAP_ENTRIES or op == Primitive.SET_ITEMS ->
+            let kind = if { op == Primitive.MAP_ENTRIES -> IndexKind.MAP; _ -> IndexKind.SET };
+            if {
+                item.inputs.is_empty() -> Some(CompactIndex.empty(out, kind));
+                _ -> when {
+                    Some(root) <- Storage.fresh(out, 4, item.inputs.length());
+                    Some(list) <- fill(frame, root, item.inputs, depth, item.local_mask(), Map[Int, Int](), 0)
+                } else {
+                    _ -> None
+                };
+                Some(CompactIndex.from_list(list, kind))
+            };
+        _ -> operands(frame, out, item, binding, depth)
+    }.
+
+operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, depth: Int): Option[Assembler] ->
+    case item.inputs {
+        [] -> case binding.operation {
+            // Match invalid UTF-8 indexing. Emit the trap only on the rejected
+            // branch, including when a search has no valid candidates.
+            Primitive.BYTE_SEARCH_TRAP -> Some(out.branch([0xe9], {-2, 77}));
+            Primitive.SUPPORTS_ISOLATION -> Some(Isolation.supported(out));
+            // charge() already debited this instruction. Copy R15 to RAX and set the integer tag.
+            Primitive.REMAINING_FUEL -> Some(out.emit([0x4c, 0x89, 0xf8, 0x31, 0xd2]));
+            Primitive.ARG_COUNT -> Some(LaunchArguments.count(out));
+            Primitive.MONOTONIC_NS -> Some(Process.clock(out, true));
+            Primitive.UNIX_NS -> Some(Process.clock(out, false));
+            _ -> None
+        };
+        [root | args] -> when {
+            Some(source) <- operand(frame, out, root, depth, (item.local_mask() & 1) != 0)
+        } else {
+            _ -> None
+        };
+        if {
+            // Only completed tasks can be emitted on this target. Their
+            // opaque wrapper holds the linked Result in its first slot.
+            binding.operation == Primitive.TASK_OBSERVE and args.is_empty() -> Storage.project(source, 0, false);
+            binding.operation == Primitive.FIRST_REFERENCES and args.is_empty() -> Some(ReferenceIndex.emit(source));
+            binding.operation == Primitive.ISOLATE and args.is_empty() -> when {
+                Some(tags) <- binding.variants
+            } else {
+                _ -> None
+            };
+            when { true <- source.host } else { _ -> Isolation.unavailable(source, tags) };
+            let parent = {-117, source.position};
+            let denied = {-118, source.position};
+            let child = Isolation.begin(source, parent, denied);
+            when {
+                Some(result) <- enter(frame, child, false, Callbacks.dispatcher(), [], depth, true, 0, [])
+            } else {
+                _ -> None
+            };
+            Isolation.finish(result, parent, denied, tags);
+            binding.operation.console() and args.is_empty() ->
+                unit_result(Process.line(source, binding.operation == Primitive.ERROR_LINE), item);
+            _ -> with_operand(frame, source, binding, args, depth, item.local_mask() >> 1)
+        }
+    }.
+
+with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int], depth: Int, mask: Int): Option[Assembler] ->
+    case {binding.operation, args} {
+        {Primitive.SAME_ALLOCATION, [other]} -> case operand(frame, Value.push(source), other, depth, (mask & 1) != 0) {
+            None -> None;
+            Some(right) -> Some(Value.same_allocation(right))
+        };
+        {Primitive.ARG_GET, []} -> case binding.variants {
+            Some(tags) -> LaunchArguments.get(source, tags);
+            None -> None
+        };
+        {op, []} where op == Primitive.COPY_MANY or op == Primitive.WRITE_TEXT_MANY or op == Primitive.WRITE_BYTES_MANY ->
+            FileOutput.request(source, binding);
+        {op, []} where op == Primitive.DELETE_FILE or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE ->
+            FileOutput.request(FileInput.save_path(source), binding);
+        {op, [value]} where op == Primitive.WRITE_TEXT or op == Primitive.WRITE_BYTES
+            or op == Primitive.APPEND_TEXT or op == Primitive.SET_EXECUTABLE or op == Primitive.COPY_FILE -> when {
+            Some(data) <- operand(frame, FileInput.save_path(source), value, depth, (mask & 1) != 0)
+        } else {
+            _ -> None
+        };
+        FileOutput.request(data, binding);
+        {Primitive.SET_TIMESTAMPS, [read, written]} -> when {
+            Some(first) <- operand(frame, FileInput.save_path(source), read, depth, (mask & 1) != 0);
+            Some(last) <- operand(frame, FileOutput.save_time(first), written, depth, (mask & 2) != 0)
+        } else {
+            _ -> None
+        };
+        FileOutput.request(last, binding);
+        {op, _} where op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.TEXT_DIRECTORY
+            or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE -> when {
+            Some(values) <- arguments(frame, FileInput.save_path(source), args, depth, mask)
+        } else {
+            _ -> None
+        };
+        TreeWalk.request(values, binding, args.length());
+        {Primitive.FILE_EXISTS, []} -> Some(FileInput.exists(source));
+        {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS
+            or op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> FileInput.request(source, binding, false);
+        {op, [limit]} where op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> when {
+            Some(bound) <- operand(frame, FileInput.save_path(source), limit, depth, (mask & 1) != 0)
+        } else {
+            _ -> None
+        };
+        FileInput.request(bound, binding, true);
+        {op, []} where op == Primitive.FLOAT_SIN or op == Primitive.FLOAT_COS or op == Primitive.FLOAT_TAN ->
+            Extended.circular(source, op);
+        {Primitive.FLOAT_CBRT, []} -> Extended.cube_root(source);
+        {op, []} where op == Primitive.FLOAT_SINH or op == Primitive.FLOAT_COSH or op == Primitive.FLOAT_TANH ->
+            Extended.hyperbolic(source, op);
+        {op, []} where op == Primitive.FLOAT_ASINH or op == Primitive.FLOAT_ACOSH or op == Primitive.FLOAT_ATANH ->
+            Extended.inverse_hyperbolic(source, op);
+        {Primitive.FLOAT_ATAN, []} -> Extended.atan(source);
+        {Primitive.FLOAT_ASIN, []} -> Extended.inverse(source, false);
+        {Primitive.FLOAT_ACOS, []} -> Extended.inverse(source, true);
+        {op, []} where op == Primitive.FLOAT_LOG or op == Primitive.FLOAT_LOG2 or op == Primitive.FLOAT_LOG10 ->
+            Extended.logarithm(source, op);
+        {Primitive.FLOAT_LOG1P, []} -> Extended.log1p(source);
+        {Primitive.FLOAT_EXP, []} -> Extended.exponential(source, false);
+        {Primitive.FLOAT_EXP2, []} -> Extended.exponential(source, true);
+        {Primitive.FLOAT_EXPM1, []} -> Extended.expm1(source);
+        {Primitive.FLOAT_SQRT, []} -> Value.result(Floating.square_root(source), Provider.FLOAT);
+        {Primitive.ATOM_TEXT, []} -> Some(source.singleton_text());
+        {Primitive.FLOAT_TEXT, []} -> Some(Decimal.render(source));
+        {Primitive.FLOAT_PARSE, []} -> case binding.variants {
+            None -> None;
+            Some(tags) -> Decimal.parse(source, tags)
+        };
+        {Primitive.FLOAT_TO_INT_EXACT, []} -> case binding.variants {
+            None -> None;
+            Some(tags) ->
+                let missing = {-37, source.position};
+                let integer = Floating.exact(source, missing);
+                Storage.optional(integer, tags, missing, Floating.integer_payload)
+        };
+        {Primitive.STRING_SIZE, []} -> Some(Buffers.size(source, BufferKind.TEXT));
+        {Primitive.BYTES_SIZE, []} -> Some(Buffers.size(source, BufferKind.RAW));
+        {Primitive.BITS_TO_UINT_BE, []} -> Some(PackedBits.decode(source, false, false));
+        {Primitive.BITS_TO_INT_BE, []} -> Some(PackedBits.decode(source, true, false));
+        {Primitive.BITS_TO_UINT_LE, []} -> Some(PackedBits.decode(source, false, true));
+        {Primitive.BITS_TO_INT_LE, []} -> Some(PackedBits.decode(source, true, true));
+        {Primitive.BITS_SCALAR, []} -> Some(Buffers.utf8_scalar(source));
+        {Primitive.BITS_LENGTH, []} -> Some(Buffers.size(source, BufferKind.BITS));
+        {Primitive.BITS_SIZE, []} -> Some(Buffers.byte_length(source));
+        {Primitive.BITS_ALIGNED, []} -> Some(Buffers.aligned(source));
+        {Primitive.BITS_BYTES, []} -> Some(Buffers.from_bits(source));
+        {Primitive.BYTES_TEXT, []} -> Some(Buffers.as_bytes(source));
+        {Primitive.BYTES_PACK, []} -> Some(Buffers.pack(source));
+        {Primitive.BYTES_PREFIX, []} -> Utf8.prefix(source);
+        {op, [start, size]} where op == Primitive.STRING_SLICE or op == Primitive.BYTES_SLICE
+            or op == Primitive.BITS_SLICE or op == Primitive.BYTES_UNSIGNED or op == Primitive.BYTES_SIGNED -> when {
+            Some(offset) <- operand(frame, Value.push(source), start, depth, (mask & 1) != 0);
+            Some(length) <- operand(frame, Value.push(offset), size, depth, (mask & 2) != 0)
+        } else {
+            _ -> None
+        };
+        case op {
+            Primitive.STRING_SLICE -> Some(Buffers.slice(length, BufferKind.TEXT));
+            Primitive.BITS_SLICE -> Some(PackedBits.slice(length, BufferKind.BITS));
+            Primitive.BYTES_SLICE -> Some(Buffers.slice(length, BufferKind.RAW));
+            Primitive.BYTES_UNSIGNED -> Some(Buffers.read_be(length, false));
+            Primitive.BYTES_SIGNED -> Some(Buffers.read_be(length, true));
+            _ -> None
+        };
+        {Primitive.MAP_FROM_LIST, []} -> Some(CompactIndex.from_list(source, IndexKind.MAP));
+        {Primitive.SET_FROM_LIST, []} -> Some(CompactIndex.from_list(source, IndexKind.SET));
+        {Primitive.MAP_ORDER, []} -> Some(CompactIndex.order(source, IndexKind.MAP));
+        {Primitive.SET_ORDER, []} -> Some(CompactIndex.order(source, IndexKind.SET));
+        {Primitive.SET_CLEAR, []} -> Some(CompactIndex.empty(source, IndexKind.SET));
+        {Primitive.MAP_PUT, [key, element]} -> when {
+            Some(first) <- operand(frame, Value.push(source), key, depth, (mask & 1) != 0);
+            Some(second) <- operand(frame, Value.push(first), element, depth, (mask & 2) != 0);
+            Some(pair) <- CompactIndex.tuple(second)
+        } else {
+            _ -> None
+        };
+        Some(CompactIndex.include(pair, IndexKind.MAP));
+        {Primitive.LIST_SIZE, []} -> Some(ListStorage.size(source));
+        {op, [id]} -> when {
+            Some(value) <- operand(frame, Value.push(source), id, depth, (mask & 1) != 0)
+        } else {
+            _ -> None
+        };
+        case op {
+            Primitive.FLOAT_POW -> Extended.power(value);
+            Primitive.FLOAT_ATAN2 -> Extended.atan2(value);
+            Primitive.FLOAT_HYPOT -> Extended.hypot(value);
+            Primitive.SET_CONTAINS -> Some(CompactIndex.contains(value));
+            Primitive.SET_ADD -> Some(CompactIndex.include(value, IndexKind.SET));
+            Primitive.SET_REMOVE -> Some(CompactIndex.remove(value));
+            _ where op == Primitive.MAP_GET or op == Primitive.MAP_TAKE -> case binding.variants {
+                Some(tags) -> CompactIndex.lookup(value, tags, op == Primitive.MAP_TAKE);
+                None -> None
+            };
+            Primitive.LIST_INDEX -> Some(ListStorage.index(value));
+            Primitive.LIST_APPEND -> Some(ListStorage.append(value));
+            Primitive.STRING_BYTE -> Some(Buffers.byte_at(value));
+            Primitive.BITS_FROM_UINT_BE -> Some(PackedBits.encode(value, false, false));
+            Primitive.BITS_FROM_INT_BE -> Some(PackedBits.encode(value, true, false));
+            Primitive.BITS_FROM_UINT_LE -> Some(PackedBits.encode(value, false, true));
+            Primitive.BITS_FROM_INT_LE -> Some(PackedBits.encode(value, true, true));
+            Primitive.BITS_PACK -> Some(PackedBits.slice(value, BufferKind.RAW));
+            Primitive.BITS_JOIN -> Some(PackedBits.join(value));
+            Primitive.BYTES_JOIN -> Some(Buffers.join(Value.push(value), 2, BufferKind.RAW));
+            _ -> None
+        };
+        _ -> None
+    }.
+
+admissible(kind: Provider, depth: Int, position: Int): Bool ->
+    depth < 128 and position < 67108864 and
+        (kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.ORDINARY or kind == Provider.ATOM
+            or kind == Provider.STRING or kind == Provider.LIST or kind == Provider.UNIT or kind == Provider.FLOAT).
+
+/**
+ * Match the evaluator's work and depth checks, including short-circuit
+ * branches. A call inherits the remaining depth. A tail transfer keeps
+ * the caller's original depth allowance.
+ */
+expression(frame: Frame, start: Assembler, id: Int, depth: Int): Option[Assembler] ->
+    when {
+        Some(item) <- frame.body.code.get(id);
+        true <- admissible(item.provider, depth, start.position)
+    } else {
+        _ -> None
+    };
+    let out = charge(start, depth);
+    case item.op {
+        Op.CONSTANT -> case Value.literal(out, item.constant) {
+            Some({next, value}) -> Some(value.load(next));
+            None -> None
+        };
+        Op.LOCAL -> when {
+            [slot] <- item.inputs;
+            Some(offset) <- frame.slots.get(slot)
+        } else {
+            _ -> None
+        };
+        Some(Value.read(out, offset));
+        Op.STORE -> when {
+            [rhs] <- item.inputs;
+            Some(next) <- expression(frame, out, rhs, depth + 1)
+        } else {
+            _ -> None
+        };
+        case item.clauses {
+            [] -> case frame.slots.get(id) {
+                Some(offset) -> Some(Value.store(next, offset));
+                None -> None
+            };
+            [rule] where rule.pattern.product_binding() -> Patterns.bind(next, frame.slots, rule.pattern, {-2, 73});
+            _ -> None
+        };
+        Op.TUPLE -> pack(frame, out, item, item.inputs, depth);
+        Op.LIST -> pack(frame, out, item, item.inputs, depth);
+        Op.CONSTRUCT -> pack(frame, out, item, item.inputs, depth);
+        Op.LOCAL_RECORD -> pack(frame, out, item, item.inputs, depth);
+        Op.RECORD -> pack(frame, out, item, item.inputs, depth);
+        Op.STRUCTURAL -> pack(frame, out, item, item.inputs, depth);
+        Op.CONS -> cons(frame, out, item, depth);
+        Op.RECORD_COPY -> copy_record(frame, out, item, depth);
+        Op.COMMAND -> receiver(frame, out, id, item, depth);
+        Op.UPDATE -> receiver(frame, out, id, item, depth);
+        Op.FIELD_WRITE -> write_field(frame, out, item, depth);
+        Op.FIELD_READ -> when {
+            [slot, position] <- item.inputs;
+            Some(offset) <- frame.slots.get(slot)
+        } else {
+            _ -> None
+        };
+        Storage.project(Value.read(out, offset), position, true);
+        Op.PROJECT -> when {
+            [base, position] <- item.inputs;
+            Some(value) <- expression(frame, out, base, depth + 1)
+        } else {
+            _ -> None
+        };
+        Storage.project(value, position, true);
+        Op.UNARY -> when {
+            [rhs] <- item.inputs;
+            Some(next) <- expression(frame, out, rhs, depth + 1)
+        } else {
+            _ -> None
+        };
+        if {
+            item.provider != Provider.FLOAT -> Scalar.unary(next, item.operator);
+            item.operator == Operator.SUB -> Some(Floating.negate(next));
+            _ -> None
+        };
+        Op.LOCAL_LITERAL -> when {
+            [slot] <- item.inputs;
+            Some(offset) <- frame.slots.get(slot);
+            Some({next, value}) <- Value.literal(Value.push(Value.read(out, offset)), item.constant)
+        } else {
+            _ -> None
+        };
+        let kind = literal_provider(item.constant);
+        combine(value.load(next), item, kind, kind);
+        Op.BINARY -> binary(frame, out, item, depth, []);
+        Op.CLOSURE -> when {
+            Some(data) <- Callbacks.create(out, frame.program, item)
+        } else {
+            _ -> None
+        };
+        fill(frame, data, item.layout, depth, -1, Map[Int, Int](), 0);
+        Op.INTERPOLATE -> case arguments(frame, out, item.inputs, depth, 0) {
+            Some(parts) -> Some(Buffers.join(parts, item.inputs.length(), BufferKind.TEXT));
+            None -> None
+        };
+        Op.INTRINSIC -> intrinsic(frame, out, item, depth);
+        Op.INVOKE -> invoke(frame, out, id, item, depth);
+        Op.CALL -> call(frame, out, id, item, depth);
+        Op.LOCAL_CALL -> call(frame, out, id, item, depth);
+        Op.CHECK_CALL -> call(frame, out, id, item, depth);
+        Op.SEQUENCE -> sequence(frame, out, item.inputs, depth);
+        Op.CHOICE -> choice(frame, out, item.inputs, depth, {-109, out.position});
+        Op.MATCH -> match_value(frame, out, item, depth);
+        _ -> None
+    }.
+
+functions(program: Program, items: Iterator[{{Int, Int}, Function}], space: Int, out: Assembler, coverage: LabelTable): Option[Assembler] ->
+    case items.next() {
+        None -> Some(out);
+        Some({value: {key, body}, next: more}) ->
+            let params = parameters(body.parameters, Map[Int, Int]());
+            let {bound, used} = locals(body.code.iterator(), params, 0);
+            when {
+                Some(ids) <- Callbacks.captures(body, key);
+                size <- used + ids.length() * Value.width();
+                true <- size <= 512 * Value.width()
+            } else {
+                _ -> None
+            };
+            let stack = TestCoverage.mark(out.label(key), coverage.get(key)).emit([0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec]).emit(little(size, 4));
+            let {start, slots, _total} = Callbacks.restore(stack, ids, bound, used, 0);
+            let frame = Frame {program: program, body: body, slots: slots, space: space};
+            when {
+                Some(done) <- expression(frame, start, body.result, 0);
+                Some(result) <- return_value(frame, done)
+            } else {
+                _ -> None
+            };
+            functions(program, more, space, Regions.returning(result, space).emit([0xc9, 0xc3]), coverage)
+    }.
+
+start(program: Program, target: OutputTarget, space: Int, plan: CoveragePlan): Option[Assembler] ->
+    when { false <- target == OutputTarget.LINUX_X86_64_TESTS } else {
+        _ -> TestProcess.start(program, space, plan)
+    };
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        None <- body.owner;
+        None <- body.writeback;
+        [] <- body.parameters;
+        Some(item) <- body.code.get(body.result)
+    } else {
+        _ -> None
+    };
+    let host = target == OutputTarget.LINUX_X86_64_HOST;
+    case entry.result {
+        Some(tags) where host -> Process.command(entry.address, tags, space);
+        None where item.provider == Provider.INTEGER or item.provider == Provider.BOOL
+            or item.provider == Provider.STRING or item.provider == Provider.UNIT ->
+                Some(Process.start(entry.address, item.provider, space, host));
+        _ -> None
+    }.
+
+pub encode(program: Program, target: OutputTarget): Option[Bytes] ->
+    encode_with(program, target, CoveragePlan()).
+
+/**
+ * Transfer ownership of the relocation graph to the linker in tail
+ * position. Keeping an assembler in the caller retains every linked
+ * fragment until the entire executable has been copied.
+ */
+assemble(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
+    when {
+        true <- plan.declarations.is_empty() or target == OutputTarget.LINUX_X86_64_TESTS;
+        true <- plan.threshold >= 0 and plan.threshold <= 100 and plan.declarations.length() <= 67108864;
+        space <- width(program.functions.iterator(), 0);
+        true <- space <= 64 * Value.width();
+        Some(start) <- start(program, target, space, plan);
+        coverage <- TestCoverage.slots(plan.declarations, LabelTable(), 0);
+        Some(out) <- functions(program, program.functions.iterator(), space, start, coverage);
+        Some(linked) <- Callbacks.finish(out, program)
+    } else {
+        _ -> None
+    };
+    linked.finish_image(Elf64.displacement() + 7).
+
+pub encode_with(program: Program, target: OutputTarget, plan: CoveragePlan): Option[Bytes] ->
+    case assemble(program, target, plan) {
+        Some(code) ->
+            let host = target == OutputTarget.LINUX_X86_64_HOST or target == OutputTarget.LINUX_X86_64_TESTS;
+            let extra = if { plan.declarations.is_empty() -> 0; _ -> 8 };
+            Some(Elf64.executable(code, Storage.mapped(if { host -> hosted(); _ -> Assembler() }) + extra));
+        None -> None
+    }.

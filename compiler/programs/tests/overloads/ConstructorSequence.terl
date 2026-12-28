@@ -1,0 +1,45 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Unit.
+
+/**
+ * Release invalidates the receiver's value. Both paths must observe
+ * exactly one release, and the success path still owns the saved value.
+ */
+module overloads.ConstructorSequence.
+
+struct Buffer {
+    item: Option[Int],
+    releases: Int = 0,
+}.
+
+(mut buffer: Buffer) release(): Unit ->
+    Buffer(None, buffer.releases + 1).
+
+struct Count {
+    size: Int,
+    releases: Int,
+}.
+
+constructor Count {
+    (buffer: Buffer): Count ->
+        let result = buffer.item;
+        buffer.release();
+        when { Some(size) <- result } else {
+            _ -> Count {size: 0, releases: buffer.releases}
+        };
+        Count {size, releases: buffer.releases};
+    (): Count ->
+        Count {size: 0, releases: 0}
+}.
+
+@test
+pub saved_value_survives_one_release_before_the_guard(): Bool ->
+    let original = Buffer(Some(7));
+    let count = Count(original);
+    count.size == 7 and count.releases == 1
+        and original.item == Some(7) and original.releases == 0.
+
+@test
+pub fallback_observes_one_release_and_other_overloads_observe_none(): Bool ->
+    let count = Count(Buffer(None));
+    count.size == 0 and count.releases == 1 and Count().releases == 0.

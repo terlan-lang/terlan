@@ -163,7 +163,6 @@ pub merge_self_test(paths: List[String]): Bool ->
 @pure
 excluded(path: String): Bool ->
     String.contains(path, "/.git/")
-        or String.contains(path, "/.lake/")
         or String.contains(path, "/__pycache__/")
         or String.contains(path, "/node_modules/")
         or String.contains(path, "/target/").
@@ -174,7 +173,7 @@ excluded(path: String): Bool ->
 pub directory_files(root: String, relative_directory: String): Result[List[String], String] ->
     case Directory.files_recursive_excluding(
         child(root, relative_directory),
-        [".git", ".lake", "__pycache__", "node_modules", "target"],
+        [".git", "__pycache__", "node_modules", "target"],
     ) {
         Err(reason) -> Err(reason.message);
         Ok(files) -> Ok(sort_unique(relative_paths(root, files, List[String]())))

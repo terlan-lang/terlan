@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ZoomIn.
 
-pub type ZoomIn = Atom["zoom-in"].
+pub const ZoomIn = "zoom-in".

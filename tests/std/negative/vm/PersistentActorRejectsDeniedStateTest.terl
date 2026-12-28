@@ -1,4 +1,4 @@
-import std.vm.PersistentActor.{ActorId, Persistable, SchemaId, SnapshotPlan, snapshot}.
+import std.vm.PersistentActor.{ActorId, SchemaId, SnapshotPlan, snapshot}.
 
 module std.vm.PersistentActor.PersistentActorRejectsDeniedStateTest.
 
@@ -6,13 +6,11 @@ pub struct EphemeralState {
     value: Int,
 }.
 
-pub impl not Persistable[EphemeralState].
-
 pub struct Envelope[T] {
     items: List[T],
 }.
 
-plan(actor: ActorId, schema: SchemaId, state: Envelope[EphemeralState]): SnapshotPlan ->
+plan(actor: ActorId, schema: SchemaId, state: Envelope[EphemeralState]): SnapshotPlan[Envelope[EphemeralState]] ->
     actor.snapshot(schema, 1, state).
 
 @test

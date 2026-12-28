@@ -123,10 +123,10 @@
       "name": "FieldSuffix"
     },
     {
-      "expr_id": "rule:RawMacroExpr/expr",
-      "id": "rule:RawMacroExpr",
+      "expr_id": "rule:RawBlockExpr/expr",
+      "id": "rule:RawBlockExpr",
       "kind": "alternation",
-      "name": "RawMacroExpr"
+      "name": "RawBlockExpr"
     },
     {
       "expr_id": "rule:ConfigDecl/expr",

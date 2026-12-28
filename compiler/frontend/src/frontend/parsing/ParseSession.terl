@@ -1,0 +1,56 @@
+import frontend.lexing.Lexer.{Scanner}.
+import frontend.parsing.Cursor.
+import frontend.parsing.Parser.{ParseProgress}.
+import frontend.syntax.Document.{Document, from_cursor}.
+import frontend.syntax.LexicalIndex.
+import frontend.syntax.SourceKind.{SourceKind}.
+import std.time.Clock.
+
+/**
+ * Preserve one lexical index and one postorder arena. Discard tokens as
+ * the cursor consumes them and exclude time between calls from timings.
+ */
+module frontend.parsing.ParseSession.
+
+pub struct ParseSession {
+    #text: String,
+    #kind: SourceKind,
+    #scan: LexicalIndex,
+    #state: ParseProgress,
+    #lex_ns: Int,
+    #index_ns: Int,
+    #parse_ns: Int = 0,
+}.
+
+pub constructor ParseSession {
+    (scanner: Scanner): ParseSession ->
+        let {text, kind, limits, tokens, lex_ns} = scanner.finish();
+        let start = Clock.monotonic_time_ns();
+        let cursor = Cursor.begin(tokens, limits);
+        let elapsed = Clock.monotonic_time_ns() - start;
+        ParseSession {#text: text, #kind: kind, #scan: LexicalIndex(tokens),
+            #state: ParseProgress(cursor, complete = false), #lex_ns: lex_ns, #index_ns: elapsed}
+}.
+
+/**
+ * Resume a module whose header was parsed by the previous window.
+ * Once dispatch is required, later qualifiers need no extra checks.
+ */
+pub (session: ParseSession) after_header(dispatch: Bool): ParseSession ->
+    let state = session.#state;
+    let cursor = state.cursor;
+    session {#state: state {declared: true, cursor: cursor {dispatch}}}.
+
+pub (session: ParseSession) through(offset: Int): ParseSession ->
+    if {
+        session.#state.complete or session.#state.cursor.current.start >= offset -> session;
+        _ ->
+            let start = Clock.monotonic_time_ns();
+            let state = session.#state.through(session.#kind == SourceKind.SCRIPT, offset);
+            let elapsed = session.#parse_ns + (Clock.monotonic_time_ns() - start);
+            session {#state: state, #parse_ns: elapsed}
+    }.
+
+pub (session: ParseSession) finish(): Document ->
+    let done = session.through(session.#text.byte_size() + 1);
+    from_cursor(done.#text, done.#kind, done.#scan, done.#state.cursor, done.#lex_ns, done.#index_ns, done.#parse_ns).

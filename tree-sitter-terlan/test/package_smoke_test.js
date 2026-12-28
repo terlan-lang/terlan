@@ -404,7 +404,7 @@ function testShapeSynonymCorpusCoverage() {
 function testCanonicalBooleanOperatorSpelling() {
   const grammar = readText("grammar.js");
   const binaryExpression = grammar.match(
-    /\n\s{4}binary_expression:[\s\S]*?\n\s{4}raw_macro_expression:/
+    /\n\s{4}binary_expression:[\s\S]*?\n\s{4}raw_block_expression:/
   );
 
   assert.ok(binaryExpression, "grammar should expose the binary expression production");

@@ -591,7 +591,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                         .push(
                             limitation(
                                 "semantic.query.relations_scope",
-                                "Definitions and bounds belong to the selected declaration, shape expansion origins to the selected pattern, and explicit conformances to the containing module. Generic variables are local to each checked requirement record. These facts do not enumerate all satisfying values, prove applicability at a call site, or imply an implementation from absent negative evidence.",
+                                "Definitions and bounds belong to the selected declaration, shape expansion origins to the selected pattern, and explicit conformances to the containing module. Generic variables are local to each checked requirement record. These facts do not enumerate all satisfying values, prove applicability at a call site or infer any undeclared implementation.",
                             ),
                         );
                 let bounded =

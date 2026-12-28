@@ -2,7 +2,7 @@ use super::*;
 
 use crate::terlan_typeck::CoreProofCoverage;
 
-/// Builds a Lean-covered expression summary for direct target-profile tests.
+/// Builds a core-subset expression summary for direct target-profile tests.
 ///
 /// Inputs:
 /// - `expr`: typed Core expression shape under test.
@@ -11,14 +11,14 @@ use crate::terlan_typeck::CoreProofCoverage;
 /// - `CoreExprSummary` carrying the expression as a typed payload.
 ///
 /// Transformation:
-/// - Wraps the expression in minimal Lean-covered summary metadata without
+/// - Wraps the expression in minimal core-subset summary metadata without
 ///   adding child summaries or runtime-boundary annotations.
-pub(super) fn lean_expr_summary(expr: CoreExpr) -> CoreExprSummary {
+pub(super) fn subset_expr_summary(expr: CoreExpr) -> CoreExprSummary {
     CoreExprSummary {
         kind: "direct-test".to_string(),
         core_expr: Some(expr),
         checked_preservation_evidence: Some(expr_evidence("direct-test")),
-        proof_coverage: CoreProofCoverage::LeanCovered,
+        proof_coverage: CoreProofCoverage::CoreSubset,
         text: None,
         remote: None,
         operator: None,
@@ -67,7 +67,7 @@ pub(super) fn pattern_evidence(target: &str) -> CoreCheckedPreservationEvidence 
     }
 }
 
-/// Builds zeroed Lean-covered module metadata for direct profile tests.
+/// Builds zeroed core-subset module metadata for direct profile tests.
 ///
 /// Inputs:
 /// - No runtime input.
@@ -78,18 +78,18 @@ pub(super) fn pattern_evidence(target: &str) -> CoreCheckedPreservationEvidence 
 /// Transformation:
 /// - Creates metadata sufficient for target-profile validation, where only
 ///   constructor-resolution counters are consumed by the validator.
-pub(super) fn lean_core_metadata() -> CoreModuleMetadata {
+pub(super) fn subset_core_metadata() -> CoreModuleMetadata {
     CoreModuleMetadata {
         interface_function_count: 1,
         interface_type_count: 0,
         constructor_count: 0,
-        proof_readiness: CoreProofReadiness::LeanCovered,
-        lean_covered_expr_count: 1,
+        proof_readiness: CoreProofReadiness::CoreSubset,
+        core_subset_expr_count: 1,
         partial_expr_count: 0,
         proof_model_required_expr_count: 0,
         runtime_boundary_expr_count: 0,
         artifact_only_expr_count: 0,
-        lean_covered_pattern_count: 1,
+        core_subset_pattern_count: 1,
         partial_pattern_count: 0,
         proof_model_required_pattern_count: 0,
         runtime_boundary_pattern_count: 0,
@@ -164,7 +164,7 @@ pub(super) fn empty_interface(module: &str) -> ModuleInterface {
 /// - `CoreModule` containing one public unary function.
 ///
 /// Transformation:
-/// - Wraps the body in a Lean-covered clause with one variable pattern and
+/// - Wraps the body in a core-subset clause with one variable pattern and
 ///   zero unresolved constructor metadata.
 pub(super) fn module_with_core_body(body: CoreExpr) -> CoreModule {
     module_with_core_body_and_evidence(
@@ -183,7 +183,7 @@ pub(super) fn module_with_core_body(body: CoreExpr) -> CoreModule {
 /// - `pattern_candidates`: unresolved constructor-pattern candidate count.
 ///
 /// Output:
-/// - `CoreModule` with a Lean-covered integer body and the provided
+/// - `CoreModule` with a core-subset integer body and the provided
 ///   unresolved constructor metadata counts.
 ///
 /// Transformation:
@@ -289,7 +289,7 @@ pub(super) fn assert_unresolved_constructor_violation_for_profile(
 /// - `CoreModule` containing one public unary function.
 ///
 /// Transformation:
-/// - Wraps the body in a Lean-covered clause with one variable pattern and
+/// - Wraps the body in a core-subset clause with one variable pattern and
 ///   caller-controlled preservation evidence.
 pub(super) fn module_with_core_body_and_evidence(
     body: CoreExpr,
@@ -331,12 +331,12 @@ pub(super) fn module_with_core_body_and_evidence(
             clauses: vec![CoreFunctionClause {
                 patterns: vec!["input".to_string()],
                 core_patterns: vec![Some(CorePattern::Var("input".to_string()))],
-                pattern_proof_coverage: vec![CoreProofCoverage::LeanCovered],
+                pattern_proof_coverage: vec![CoreProofCoverage::CoreSubset],
                 pattern_checked_preservation_evidence: pattern_evidence,
                 guard: None,
                 body: CoreExprSummary {
                     checked_preservation_evidence: body_evidence,
-                    ..lean_expr_summary(body)
+                    ..subset_expr_summary(body)
                 },
             }],
         }],
@@ -346,7 +346,7 @@ pub(super) fn module_with_core_body_and_evidence(
         trait_conformances: Vec::new(),
         binding_identities: Default::default(),
         termination: Default::default(),
-        metadata: lean_core_metadata(),
+        metadata: subset_core_metadata(),
         interface: empty_interface(&module_name),
     }
 }
@@ -450,7 +450,7 @@ pub(super) fn target_profile_accepts_documented_core_v0_shape_matrix() {
 /// checked-preservation evidence.
 ///
 /// Inputs:
-/// - A directly constructed Core module with a Lean-covered typed
+/// - A directly constructed Core module with a core-subset typed
 ///   expression payload and no expression evidence.
 ///
 /// Output:
@@ -484,7 +484,7 @@ pub(super) fn target_profile_rejects_missing_expr_evidence_for_core_v0_profile()
 /// checked-preservation evidence.
 ///
 /// Inputs:
-/// - A directly constructed Core module with a Lean-covered typed pattern
+/// - A directly constructed Core module with a core-subset typed pattern
 ///   payload and no pattern evidence.
 ///
 /// Output:

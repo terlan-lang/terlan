@@ -1,0 +1,135 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.runtime.Fiber.
+import vm.runtime.Fifo.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.TaskStatus.{Completed, Deferred, Running, TaskStatus}.
+import vm.runtime.Trap.{Trap}.
+
+/**
+ * One FIFO per launch. The root owns slot zero. Unobserved deferred
+ * callbacks never enter the ready queue. No task can outlive its owner.
+ */
+module vm.runtime.RunQueue.
+
+pub struct RunQueue {
+    #ready: Fifo[Fiber] = Fifo[Fiber](),
+    #messages: Map[List[Int], Fifo[RuntimeValue]] = Map[List[Int], Fifo[RuntimeValue]](),
+    #receivers: Map[List[Int], Fifo[Fiber]] = Map[List[Int], Fifo[Fiber]](),
+    #tasks: Map[Int, TaskStatus] = Map[Int, TaskStatus](),
+}.
+
+pub (queue: RunQueue) idle(): Bool ->
+    queue.#ready.idle().
+
+pub (queue: RunQueue) enqueue(job: Fiber): RunQueue ->
+    queue {#ready: queue.#ready.add(job)}.
+
+pub (queue: RunQueue) blocked(): Option[Fiber] ->
+    when {
+        Some({value: {_, jobs}, next: _}) <- queue.#receivers.iterator().next();
+        Some({job, _}) <- jobs.pop()
+    } else {
+        _ -> None
+    };
+    Some(job).
+
+push[T](table: Map[List[Int], Fifo[T]], key: List[Int], value: T): Map[List[Int], Fifo[T]] ->
+    let pending = case table.get(key) {
+        Some(items) -> items;
+        None -> Fifo[T]()
+    };
+    let _saved = table.put(key, pending.add(value));
+    table.
+
+pull[T](table: Map[List[Int], Fifo[T]], key: List[Int]): Option[{T, Map[List[Int], Fifo[T]]}] ->
+    when {
+        Some(items) <- table.get(key);
+        Some({first, rest}) <- items.pop()
+    } else {
+        _ -> None
+    };
+    let _saved = if {
+        rest.idle() -> table.remove(key);
+        _ -> table.put(key, rest)
+    };
+    Some({first, table}).
+
+/**
+ * A launch owns a single actor. Tasks are continuations of that actor,
+ * so a parked receiver and queued data never coexist for the same key.
+ */
+pub (queue: RunQueue) post(key: List[Int], message: RuntimeValue): RunQueue ->
+    case pull(queue.#receivers, key) {
+        Some({job, rest}) -> (queue {#receivers: rest}).enqueue(job {value: message});
+        None -> queue {#messages: push(queue.#messages, key, message)}
+    }.
+
+pub (queue: RunQueue) receive(key: List[Int], caller: Fiber): RunQueue ->
+    case pull(queue.#messages, key) {
+        Some({value, rest}) -> (queue {#messages: rest}).enqueue(caller {value});
+        None -> queue {#receivers: push(queue.#receivers, key, caller)}
+    }.
+
+pub (queue: RunQueue) take(): Option[{Fiber, RunQueue}] ->
+    case queue.#ready.pop() {
+        Some({first, rest}) -> case first.cancelled {
+            Some(issue) where first.id != 0 -> when {
+                Some(updated) <- (queue {#ready: rest}).complete(first.id, Err(issue))
+            } else {
+                _ -> None
+            };
+            updated.take();
+            _ -> Some({first, queue {#ready: rest}})
+        };
+        None -> None
+    }.
+
+pub (queue: RunQueue) next_id(): Int ->
+    queue.#tasks.size() + 1.
+
+(queue: RunQueue) set(id: Int, status: TaskStatus): RunQueue ->
+    let tasks = queue.#tasks;
+    let _updated = tasks.put(id, status);
+    queue {#tasks: tasks}.
+
+pub (queue: RunQueue) submit(work: Fiber, lazy: Bool): RunQueue ->
+    if {
+        lazy -> queue.set(work.id, Deferred(work));
+        _ -> queue.set(work.id, Running([])).enqueue(work)
+    }.
+
+/**
+ * The first observer moves the callback into the ready queue. Every
+ * later observer either waits in arrival order or reads the same result.
+ */
+pub (queue: RunQueue) observe(id: Int, caller: Fiber): Option[RunQueue] ->
+    case queue.#tasks.get(id) {
+        None -> None;
+        Some(Deferred(work)) -> Some(queue.set(id, Running([caller])).enqueue(work));
+        Some(Running(waiters)) -> (waiters.push(caller); Some(queue.set(id, Running(waiters))));
+        Some(Completed(result)) -> Some(queue.enqueue(observer(caller, result)))
+    }.
+
+/**
+ * Only observation propagates a child's cancellation. Neither a waiting
+ * caller nor a later observer may run its success continuation afterward.
+ */
+observer(job: Fiber, result: Result[RuntimeValue, Trap]): Fiber ->
+    case result {
+        Ok(value) -> job {value};
+        Err(issue) -> job {cancelled: Some(issue)}
+    }.
+
+(queue: RunQueue) wake(waiters: List[Fiber], result: Result[RuntimeValue, Trap]): RunQueue ->
+    case waiters {
+        [] -> queue;
+        [job | more] -> queue.enqueue(observer(job, result)).wake(more, result)
+    }.
+
+pub (queue: RunQueue) complete(id: Int, result: Result[RuntimeValue, Trap]): Option[RunQueue] ->
+    case queue.#tasks.get(id) {
+        Some(Running(waiters)) -> Some(queue.set(id, Completed(result)).wake(waiters, result));
+        _ -> None
+    }.

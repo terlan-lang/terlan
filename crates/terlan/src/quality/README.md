@@ -22,7 +22,7 @@ and tested in Rust.
 - `terlan-quality cli-exact-selectors`: validates CLI Makefile exact-test
   selectors against Cargo's current test list.
 - `terlan-quality core-typing-spec`: validates the human and machine-readable
-  core typing spec, initial form classification, Lean anchors, and gate names.
+  core typing spec, initial form classification, and gate names.
 - `terlan-quality test-hierarchy`: validates that Makefile script gates remain
   release-owned policy, drift, generator, or orchestration checks.
 - `terlan-quality internal-docs`: validates that published docs do not contain

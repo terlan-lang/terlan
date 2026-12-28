@@ -668,6 +668,4 @@ impl LanguageServer for Backend {
 mod lib_test;
 
 #[cfg(test)]
-#[path = "trait_negative_test.rs"]
-#[cfg(test)]
-mod trait_negative_test;
+mod guard_diagnostic_test;

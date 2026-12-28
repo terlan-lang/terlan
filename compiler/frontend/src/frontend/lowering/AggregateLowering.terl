@@ -1,0 +1,366 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, local_fields, output, put, record_slot, synthetic}.
+import frontend.lowering.Expectations.{list_type, record_type}.
+import frontend.lowering.LiteralDecoder.{enumeration}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, product, shape}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Node}.
+import frontend.typing.FieldDefault.
+import frontend.typing.ValueTypes.{ValueType, declared_slot, element}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Op.{Op}.
+
+/**
+ * Construct and project aggregates in evaluation order and preserve field writeback.
+ */
+module frontend.lowering.AggregateLowering.
+
+pub ready(build: Build, ids: List[Int]): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> output(build, id).known() and ready(build, more)
+    }.
+
+components(build: Build, ids: List[Int], out: List[Shape]): List[Shape] ->
+    case ids {
+        [] -> out;
+        [id | more] -> (
+            out.push(output(build, id));
+            components(build, more, out))
+    }.
+
+/**
+ * Evaluate supplied fields once in source order. Copies can also read
+ * the old fields, placed after the supplied values in declaration order.
+ */
+permutation(order: Map[Int, Int], width: Int, slot: Int, result: List[Int]): List[Int] ->
+    if {
+        slot == width -> result;
+        _ ->
+            let index = case order.get(slot) {
+                Some(position) -> position;
+                None -> order.size() + slot
+            };
+            result.push(index);
+            permutation(order, width, slot + 1, result)
+    }.
+
+record_inputs(frame: Frame, build: Build, ids: List[Int], order: Map[Int, Int], fields: List[Int]): Option[{List[Int], Map[Int, Int]}] ->
+    case ids {
+        [] -> Some({fields, order});
+        [pair | more] -> when {
+            Some(slot) <- frame.expectations.slots.get(pair);
+            false <- order.contains_key(slot);
+            value <- frame.source.doc.field_value(pair);
+            true <- accepts(frame.context, frame.expectations.required(value), output(build, value))
+        } else {
+            _ -> None
+        };
+        (order.put(slot, fields.length());
+        fields.push(value);
+        record_inputs(frame, build, more, order, fields))
+    }.
+
+record_width(frame: Frame, item: ValueType, form: Kind): Option[Int] ->
+    if {
+        not item.labels.is_empty() and (form == Kind.TUPLE or form == Kind.RECORD_UPDATE) -> Some(item.labels.length());
+        _ -> when {
+            Some(target) <- item.owner;
+            true <- form == Kind.RECORD_UPDATE or form == Kind.APPLY or target.module_id == frame.module_id
+                or (form == Kind.RECORD and frame.context.can_construct_fields(target));
+            source <- frame.package.sources[target.module_id];
+            kind <- source.doc.tree.nodes[target.declaration].kind;
+            true <- (form != Kind.TUPLE and kind == Kind.STRUCTURE)
+                or (form == Kind.TUPLE and kind == Kind.ALIAS)
+        } else {
+            _ -> None
+        };
+        frame.context.record_size(item)
+    }.
+
+pub record(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    let doc = frame.source.doc;
+    let node = doc.tree.nodes[id];
+    let pairs = case doc.children(id) {
+        [_ | more] where node.kind != Kind.TUPLE -> more;
+        ids -> ids
+    };
+    let defaults = case frame.expectations.table.sites.get(id) {
+        Some(call) -> call.defaults;
+        None -> []
+    };
+    assemble_record(frame, build, id, pairs, defaults).
+
+/**
+ * A stored argument is both a sequence step and a local binding. Store
+ * supplied expressions in source order before calling any initializer.
+ */
+struct Construction {
+    build: Build,
+    order: Map[Int, Int],
+    stores: List[Int],
+}.
+
+(state: Construction) save(frame: Frame, node: Node, value: Int): Construction ->
+    let id = synthetic(frame, state.build);
+    let kind = output(state.build, value);
+    let item = instruction(frame, node, Op.STORE, kind, [value], None, None, [], [], [], None);
+    let next = record_slot(state.build, id, item, kind, state.build.lambdas, state.build.dependencies);
+    let stores = state.stores;
+    let _saved = stores.push(id);
+    Construction {build: next, order: state.order, stores: stores}.
+
+(state: Construction) supplied(frame: Frame, node: Node, values: List[Int]): Construction ->
+    case values {
+        [] -> state;
+        [id | more] -> state.save(frame, node, id).supplied(frame, node, more)
+    }.
+
+/**
+ * Only preceding fields from the same declaration are parameters of the
+ * default function. An included parent's field indices are local to it.
+ */
+(state: Construction) earlier(frame: Frame, node: Node, position: Int, stop: Int, args: List[Int]): Option[{Build, List[Int]}] ->
+    if {
+        position == stop -> Some({state.build, args});
+        _ -> when {
+            Some(index) <- state.order.get(position);
+            true <- index < state.stores.length()
+        } else {
+            _ -> None
+        };
+        let source = state.stores[index];
+        let kind = output(state.build, source);
+        let id = synthetic(frame, state.build);
+        let local = instruction(frame, node, Op.LOCAL, kind, [source], None, None, [], [], [], None);
+        let next = record_slot(state.build, id, local, kind, state.build.lambdas, state.build.dependencies);
+        let _read = args.push(id);
+        let updated = Construction {build: next, order: state.order, stores: state.stores};
+        updated.earlier(frame, node, position + 1, stop, args)
+    }.
+
+(state: Construction) initialize(frame: Frame, id: Int, item: ValueType, remaining: List[FieldDefault]): Result[Build, Failure] ->
+    let node = frame.source.doc.tree.nodes[id];
+    let order = state.order;
+    case remaining {
+        [] ->
+            let result = shape(frame.context, item);
+            let record = synthetic(frame, state.build);
+            let fields = permutation(order, state.stores.length(), 0, []);
+            let inputs = ordered_stores(state.stores, fields, []);
+            let pack = instruction(frame, node, Op.LOCAL_RECORD, result, inputs, None, result.address(), [], [], [], None);
+            let next = record_slot(state.build, record, pack, result, state.build.lambdas, state.build.dependencies);
+            let steps = state.stores;
+            let _result = steps.push(record);
+            Ok(put(frame, next, id, Op.SEQUENCE, result, steps, None, None));
+        [field | more] -> when {
+            slot <- field.slot;
+            target <- field.target;
+            false <- order.contains_key(slot.position);
+            Some({_, actual}) <- declared_slot(frame.context, item, slot, slot.path);
+            kind <- shape(frame.context, actual);
+            true <- complete(frame.context, kind, 0);
+            Some({build, args}) <- state.earlier(frame, node, slot.position - slot.field.position, slot.position, [])
+        } else {
+            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+        };
+        let value = synthetic(frame, build);
+        let address = Some({target.module_id, target.function});
+        let call = instruction(frame, node, Op.CALL, kind, args, None, address, [], [], [], None);
+        let next = record_slot(build, value, call, kind, build.lambdas, [target | build.dependencies]);
+        let _slot = order.put(slot.position, state.stores.length());
+        let updated = Construction {build: next, order: order, stores: state.stores};
+        updated.save(frame, node, value).initialize(frame, id, item, more)
+    }.
+
+ordered_stores(stores: List[Int], positions: List[Int], result: List[Int]): List[Int] ->
+    case positions {
+        [] -> result;
+        [position | more] -> (result.push(stores[position]); ordered_stores(stores, more, result))
+    }.
+
+pub assemble_record(frame: Frame, build: Build, id: Int, pairs: List[Int], defaults: List[FieldDefault]): Result[Build, Failure] ->
+    let node = frame.source.doc.tree.nodes[id];
+    let copy = node.kind == Kind.RECORD_UPDATE;
+    when {
+        Some(item) <- record_type(frame.context, frame.package.calls[frame.module_id], id, frame.expectations.required(id));
+        Some(width) <- record_width(frame, item, node.kind);
+        true <- (copy and not pairs.is_empty()) or (not copy and pairs.length() + defaults.length() == width);
+        Some({fields, order}) <- record_inputs(frame, build, pairs, Map[Int, Int](), [])
+    } else {
+        _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+    };
+    let kind = shape(frame.context, item);
+    if {
+        not complete(frame.context, kind, 0) ->
+            Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        not defaults.is_empty() ->
+            let state = Construction {build: build, order: order, stores: []};
+            state.supplied(frame, node, fields).initialize(frame, id, item, defaults);
+        copy and not accepts(frame.context, kind, output(build, node.first)) ->
+            Err(frame.source.failure(node.first, DiagnosticCode.LOWER_BINDING));
+        copy -> Ok(emit(frame, build, id, Op.RECORD_COPY, kind, [node.first | fields], None, None, [], [], permutation(order, width, 0, []), None));
+        _ ->
+            let layout = permutation(order, width, 0, []);
+            case local_fields(frame, build.code, fields, layout, []) {
+            Some({code, slots}) where not slots.is_empty() ->
+                let next = build {code};
+                Ok(put(frame, next, id, Op.LOCAL_RECORD, kind, slots, None, None));
+            _ ->
+                let op = if { item.labels.is_empty() -> Op.RECORD; _ -> Op.STRUCTURAL };
+                Ok(emit(frame, build, id, op, kind, fields, None, None, [], [], layout, None))
+        }
+    }.
+
+/**
+ * Only lexical roots can be rebound. Each projection has already checked
+ * the field's owner, privacy and substitutions. Reject projections of
+ * variants and temporary values even when their layout happens to match.
+ */
+write_path(frame: Frame, build: Build, id: Int, slots: List[Int]): Option[{Int, List[Int]}] ->
+    when { Some(item) <- build.code.get(id) } else { _ -> None };
+    case item.inputs {
+        [slot] where item.op == Op.LOCAL and not slots.is_empty() -> Some({slot, slots});
+        [slot, position] where item.op == Op.FIELD_READ -> when {
+            Some(parent) <- output(build, id - 1).applied;
+            Some(_) <- record_width(frame, parent, Kind.RECORD_UPDATE)
+        } else {
+            _ -> None
+        };
+        Some({slot, [position | slots]});
+        [base, position] where item.op == Op.PROJECT -> when {
+            Some(parent) <- output(build, base).applied;
+            Some(_) <- record_width(frame, parent, Kind.RECORD_UPDATE)
+        } else {
+            _ -> None
+        };
+        write_path(frame, build, base, [position | slots]);
+        _ -> None
+    }.
+
+pub write_field(frame: Frame, build: Build, id: Int, field: Int, rhs: Int): Result[Build, Failure] ->
+    when {
+        Some({slot, path}) <- write_path(frame, build, field, []);
+        Some(unit) <- frame.package.calls[frame.module_id].values.get(id)
+    } else {
+        _ -> Err(frame.source.failure(field, DiagnosticCode.LOWER_BINDING))
+    };
+    let result = shape(frame.context, unit);
+    if {
+        not is_unit(frame.package, result) or not accepts(frame.context, output(build, field), output(build, rhs)) ->
+            Err(frame.source.failure(rhs, DiagnosticCode.LOWER_TYPE));
+        _ -> Ok(emit(frame, build, id, Op.FIELD_WRITE, result, [slot, rhs], None, None, [], [], path, None))
+    }.
+
+/**
+ * Only the adjacent lexical reference belongs exclusively to this read.
+ * Keep its checked shape for assignment validation. Calls, representation
+ * conversions and all other computed receivers must execute exactly once.
+ */
+projection(frame: Frame, build: Build, id: Int, result: Shape, position: Int): Build ->
+    let base = id - 1;
+    when {
+        Kind.REF <- frame.source.doc.tree.nodes[base].kind;
+        Some(load) <- build.code.get(base);
+        Op.LOCAL <- load.op;
+        [slot] <- load.inputs
+    } else {
+        _ -> put(frame, build, id, Op.PROJECT, result, [base, position], None, None)
+    };
+    let {_, code} = build.code.take(base);
+    let next = build {code};
+    put(frame, next, id, Op.FIELD_READ, result, [slot, position], None, None).
+
+pub select(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    let table = frame.package.calls[frame.module_id];
+    case table.values.get(id) {
+        Some(item) -> case table.projections.get(id) {
+            Some(position) ->
+                let result = shape(frame.context, item);
+                if {
+                    not result.known() or not output(build, id - 1).known() -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+                    position < 0 ->
+                        let slot = synthetic(frame, build);
+                        let signature = callback_shape([result, output(build, id - 1)]);
+                        let load = instruction(frame, frame.source.doc.tree.nodes[id], Op.LOCAL, signature, [position], None, None, [], [], [], None);
+                        let next = record_slot(build, slot, load, signature, build.lambdas, build.dependencies);
+                        Ok(put(frame, next, id, Op.INVOKE, result, [slot, id - 1], None, None));
+                    _ -> Ok(projection(frame, build, id, result, position))
+                };
+            None -> when {
+                Some(target) <- item.owner;
+                Some(value) <- enumeration(frame.package.sources[item.module_id].doc, item.module_id, target.declaration, item.node)
+            } else {
+                _ -> Ok(build)
+            };
+            Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(value), None))
+        };
+        None -> Ok(build)
+    }.
+
+pub aggregate(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    let doc = frame.source.doc;
+    when { None <- doc.cons_parts(id) } else {
+        Some({prefix, tail}) ->
+            let table = frame.package.calls[frame.module_id];
+            when {
+                Some(list) <- list_type(frame.context, table, id, frame.expectations.required(id));
+                Some(part) <- element(frame.context, list);
+                true <- homogeneous(frame, build, shape(frame.context, part), prefix);
+                true <- accepts(frame.context, shape(frame.context, list), output(build, tail))
+            } else {
+                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+            };
+            let _tail = prefix.push(tail);
+            Ok(put(frame, build, id, Op.CONS, shape(frame.context, list), prefix, None, None))
+    };
+    let inputs = doc.children(id);
+    if {
+        not ready(build, inputs) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        doc.tree.nodes[id].kind == Kind.TUPLE ->
+            Ok(put(frame, build, id, Op.TUPLE, product(components(build, inputs, [])), inputs, None, None));
+        doc.tree.nodes[id].kind == Kind.ARRAY -> when {
+            Some(item) <- frame.expectations.fixed_array(id);
+            Some({length, part}) <- item.fixed;
+            true <- inputs.length() == length and complete(frame.context, shape(frame.context, part), 0);
+            true <- homogeneous(frame, build, shape(frame.context, part), inputs)
+        } else {
+            _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+        };
+        Ok(put(frame, build, id, Op.LIST, shape(frame.context, item), inputs, None, None));
+        _ -> list_constructor(frame, build, id, inputs)
+    }.
+
+/**
+ * All literal and explicit list constructions produce the same instruction.
+ * Only an actual List declaration with a resolved element type can supply
+ * the layout, even when there are no elements to inspect.
+ */
+pub list_constructor(frame: Frame, build: Build, id: Int, inputs: List[Int]): Result[Build, Failure] ->
+    let table = frame.package.calls[frame.module_id];
+    when {
+        Some(inferred) <- list_type(frame.context, table, id, frame.expectations.required(id));
+        Some(item) <- if {
+            inputs.is_empty() and frame.expectations.observed.contains(id) ->
+                frame.expectations.empty_type(frame.context, id, inferred);
+            _ -> Some(inferred)
+        };
+        Some(part) <- element(frame.context, item)
+    } else {
+        _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
+    };
+    let required = shape(frame.context, part);
+    if {
+        not required.known() or not homogeneous(frame, build, required, inputs) ->
+            Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+        _ -> Ok(put(frame, build, id, Op.LIST, shape(frame.context, item), inputs, None, None))
+    }.
+
+pub homogeneous(frame: Frame, build: Build, part: Shape, inputs: List[Int]): Bool ->
+    case inputs {
+        [] -> true;
+        [id | more] -> accepts(frame.context, part, output(build, id)) and homogeneous(frame, build, part, more)
+    }.

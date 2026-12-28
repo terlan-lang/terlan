@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Around.
 
-pub type Around.
+pub const Around = "around".

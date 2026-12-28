@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RepeatY.
 
-pub type RepeatY = Atom["repeat-y"].
+pub const RepeatY = "repeat-y".

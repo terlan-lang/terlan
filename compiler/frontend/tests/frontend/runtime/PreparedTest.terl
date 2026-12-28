@@ -1,0 +1,348 @@
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble, link_source}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.Set.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Execution.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Capture.
+import vm.runtime.Launch.
+import vm.runtime.PreparationWorker.
+import vm.runtime.Runner.
+import vm.runtime.Prepared.{Prepared, prepare}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TestSetup.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.runtime.PreparedTest.
+
+compile(text: String, platform: Bool): Option[Program] ->
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- if { platform -> link_source(source, "../../std", defaults()); _ -> assemble([source]) };
+        Ok(program) <- lower_package(package, Mode.RUN)
+    } else {
+        _ -> None
+    };
+    Some(program).
+
+@test
+pub prepared_record_is_a_snapshot_on_both_paths(): Bool ->
+    let text = "module app.Main. struct Box {value: Int, valid: Bool}. pub main(): () -> Bool -> let box = Box(5, true); () -> let copy = box; let n = copy.value; if { copy.valid -> n == 5; _ -> false }.";
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile(text, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        Ok(first) <- prepare(program, launch);
+        Ok(second) <- prepare(saved, launch);
+        Ok(result) <- first.run(launch);
+        Ok(again) <- first.run(launch);
+        Ok(other) <- second.run(launch)
+    } else {
+        _ -> false
+    };
+    first.steps == second.steps and first.inspected == 3 and first.allocated_bytes == second.allocated_bytes
+        and first.profile == second.profile and result.value == BoolValue(true) and result == again and result == other
+        and first.profile.entered.size() == 2 and result.profile.entered.size() == 1 and result.profile.entered != first.profile.entered.
+
+rejects(text: String, platform: Bool, code: TrapCode): Bool ->
+    when {
+        Some(program) <- compile(text, platform);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        Err(issue) <- prepare(program, Launch([]));
+        Err(other) <- prepare(saved, Launch([]))
+    } else {
+        _ -> false
+    };
+    issue == other and issue.issue.code == code and issue.remaining != None.
+
+@test
+pub preparation_rejects_noncallbacks_arguments_and_hidden_code(): Bool ->
+    let head = "module app.Main. pub main(): ";
+    rejects(head + "Int -> 3.", false, TrapCode.CAPTURE)
+        and rejects(head + "(Int) -> Int -> (i) -> i.", false, TrapCode.CAPTURE)
+        and rejects("module app.Main. wrap(f: () -> Int): () -> Int -> let pair = {true, f}; () -> let {_, call} = pair; call(). pub main(): () -> Int -> wrap(() -> 1).", false, TrapCode.CAPTURE)
+        and rejects(head + "Int -> 1 div 0.", false, TrapCode.ARITHMETIC).
+
+
+@test
+pub explicit_stages_revalidate_captures_and_preserve_the_original_snapshot(): Bool ->
+    let text = "module app.Main. pub main(): () -> () -> Bool -> let value = 12; () -> let pair = {value, true}; () -> let {n, flag} = pair; n == 12 and flag.";
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile(text, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        Ok(initial) <- prepare(program, launch);
+        Ok(copy) <- prepare(saved, launch);
+        Ok(next) <- initial.advance(launch);
+        Ok(other) <- copy.advance(launch);
+        Ok(done) <- next.run(launch);
+        Ok(repeated) <- initial.advance(launch);
+        Ok(restored) <- repeated.run(launch);
+        Ok(decoded) <- other.run(launch);
+        Err(invalid) <- next.advance(launch)
+    } else {
+        _ -> false
+    };
+    initial.inspected == 1 and next.inspected == 3 and next.inspected == other.inspected
+        and next.steps == other.steps and next.allocated_bytes == other.allocated_bytes
+        and initial.profile.entered != next.profile.entered and next.profile == other.profile
+        and done.passed_test() and done == restored and done == decoded
+        and invalid.issue.code == TrapCode.CAPTURE and invalid.remaining != None.
+
+@test
+pub a_later_stage_cannot_smuggle_a_nested_callback(): Bool ->
+    let text = "module app.Main. wrap(f: () -> Bool): () -> Bool -> let pair = {1, f}; () -> let {_, call} = pair; call(). pub main(): () -> () -> Bool -> () -> wrap(() -> true).";
+    let launch = Launch([]);
+    when {
+        Some(program) <- compile(text, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(data);
+        Ok(initial) <- prepare(program, launch);
+        Ok(copy) <- prepare(saved, launch);
+        Err(problem) <- initial.advance(launch);
+        Err(other) <- copy.advance(launch);
+        Err(again) <- initial.advance(launch)
+    } else {
+        _ -> false
+    };
+    problem == other and problem == again and problem.issue.code == TrapCode.CAPTURE and problem.remaining != None.
+
+/**
+ * The in-process worker and the isolated worker use the same checked
+ * handoff. A guest may inspect its own data but cannot spawn children.
+ */
+@test
+pub worker_response_keeps_stage_costs_and_the_exact_callback(): Bool ->
+    let text = "module app.Main. pub main(): () -> () -> Bool -> let value = 12; () -> let pair = {value, true}; () -> let {n, flag} = pair; n == 12 and flag.";
+    let launch = Launch([], profile = true);
+    when {
+        Some(program) <- compile(text, false);
+        [main] <- program.entries;
+        initial <- Prepared(program.functions, main.address);
+        true <- PreparationWorker.accepts(program.functions, main.address);
+        None <- initial.isolate(0);
+        None <- initial.isolate(129);
+        Ok(first) <- initial.advance(launch);
+        Ok(next) <- first.advance(launch);
+        {_, expected} <- next.binding();
+        Some(base) <- Capture.snapshot([]);
+        data <- PreparationWorker.run(initial, 2, Writer(), base);
+        Some({copy, [a, b], _}) <- PreparationWorker.response(Reader(data), 2, [], base);
+        None <- PreparationWorker.response(Reader(data.slice(0, data.length() - 1)), 2, [], base)
+    } else { _ -> false };
+    copy == expected and a.steps == first.steps and a.inspected == first.inspected
+        and a.allocated_bytes == first.allocated_bytes and a.profile == first.profile
+        and b.steps == next.steps and b.inspected == next.inspected
+        and b.allocated_bytes == next.allocated_bytes and b.profile == next.profile.
+
+/**
+ * Numbered preparations choose the next stage from guest data. Every
+ * successful handoff checks one returned callback. Reusing an earlier
+ * checkpoint must neither inherit permissions nor mutate its capture.
+ */
+@test
+pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
+    let types = "type Pending(ordinal: Int, resume: () -> Stage). type Ready(run: () -> Bool). type Stage = Pending | Ready. ";
+    let body = "stage(n: Int): Stage -> if { n < 3 -> Pending(n, () -> stage(n + 1)); _ -> Ready(() -> n == 3) }. pub main(): Stage -> stage(1).";
+    let launch = Launch([], profile = true);
+    when {
+        Some(program) <- compile("module sample.Work. " + types + body, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        [entry] <- program.entries;
+        first <- Prepared(program.functions, entry.address);
+        second <- Prepared(copy.functions, entry.address);
+        Err(bare) <- first.advance(launch);
+        Err(wrong) <- first.checkpoint(launch, 2);
+        Ok({a, false}) <- first.checkpoint(launch, 1);
+        Ok({b, false}) <- a.checkpoint(launch, 2);
+        Ok({c, true}) <- b.checkpoint(launch, 3);
+        Ok(done) <- c.run(launch);
+        stored <- c.store(true);
+        true <- stored.packed() == Execution.supports_isolation();
+        Some(first_copy) <- stored.open();
+        Some(second_copy) <- stored.open();
+        Ok(replayed) <- first_copy.run(launch);
+        true <- done == replayed and first_copy.binding() == second_copy.binding();
+        false <- b.store(true).packed();
+        {_, expected} <- c.binding();
+        Some(base) <- Capture.snapshot([]);
+        transferred <- PreparationWorker.progress(second, 1, 0, 100000, 100000, launch, Writer(), base, 0);
+        Some({3, flag}) <- Reader(transferred).number();
+        Some({Some(tag), rest}) <- flag.address();
+        true <- c.ready_tag() == Some(tag);
+        Some({worker, [one, two, three], _}) <- PreparationWorker.response(rest, 3, [], base);
+        None <- first.checkpoint_group(0, Launch([], coverage = true), 1, 1);
+        None <- first.checkpoint_group(129, Launch([], coverage = true), 1, 1)
+    } else { _ -> false };
+    done.passed_test() and worker == expected and bare.issue.code == TrapCode.CAPTURE
+        and wrong.issue.code == TrapCode.CAPTURE and one.steps == a.steps and two.steps == b.steps
+        and three.steps == c.steps and one.inspected == 1 and two.inspected == 1 and three.inspected == 1.
+
+@test
+pub numbered_preparation_rejects_hidden_code_and_malformed_payloads(): Bool ->
+    let head = "module sample.Work. type Ready(run: () -> Bool). ";
+    let body = "hold(test: () -> Bool): Ready -> Ready(() -> test()). pub main(): Ready -> hold(() -> true).";
+    let launch = Launch([]);
+    when {
+        Some(program) <- compile(head + body, false);
+        [entry] <- program.entries;
+        Err(hidden) <- Prepared(program.functions, entry.address).checkpoint(launch, 1);
+        Some(other) <- compile("module sample.Other. pub main(): Bool -> true.", false);
+        [plain] <- other.entries;
+        Err(malformed) <- Prepared(other.functions, plain.address).checkpoint(launch, 1)
+    } else { _ -> false };
+    hidden.issue.code == TrapCode.CAPTURE and hidden.remaining != None
+        and malformed.issue.code == TrapCode.CAPTURE and malformed.remaining != None.
+
+/**
+ * A native supervisor can receive an isolated result. An interpreted
+ * entry must reject the same request without running the child.
+ */
+@test
+pub numbered_preparation_crosses_only_an_isolating_host(): Bool ->
+    let types = "type Pending(ordinal: Int, resume: () -> Stage). type Ready(run: () -> Bool). type Stage = Pending | Ready. ";
+    let body = "pub main(): Stage -> let n = 7; Pending(1, () -> Ready(() -> n == 7)).";
+    when {
+        Some(program) <- compile("module sample.Work. " + types + body, false);
+        [entry] <- program.entries;
+        first <- Prepared(program.functions, entry.address)
+    } else { _ -> false };
+    let partial = first.checkpoint_group(1, Launch([], coverage = true), 1, 1000);
+    when { true <- Execution.supports_isolation() } else { _ -> partial == None };
+    when {
+        Some({next, false, [a], _}) <- partial;
+        Some({worker, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
+        Ok(done) <- worker.run(Launch([]));
+        Some({whole, true, [left, right], _}) <- first.checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
+        Ok(other) <- whole.run(Launch([]))
+    } else { _ -> false };
+    done.passed_test() and other == done and left == a and right == b and a.inspected == 1 and b.inspected == 1
+        and a.profile.entered.contains(entry.address) and b.profile.entered.size() == 1
+        and not b.profile.entered.contains(entry.address) and done.profile.entered.is_empty().
+
+/**
+ * The callback owns its checked data, never the setup launch. Exercise
+ * a failing assertion, a typed execution trap and a subsequent success
+ * in direct and decoded code. Every invocation keeps its own counters.
+ */
+@test
+pub prepared_assertions_are_isolated_and_keep_coverage_on_failure(): Bool ->
+    let text = "module app.Main. pass(x: Int): Bool -> x == 7. pub main(): () -> Bool -> let value = 7; () -> pass(value).";
+    let failed = "module app.Main. pub main(): () -> Bool -> () -> false.";
+    let trapped = "module app.Main. divide(x: Int): Bool -> 1 div x == 0. pub main(): () -> Bool -> () -> divide(0).";
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile(text, false);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(bad) <- compile(failed, false);
+        Some(error) <- compile(trapped, false);
+        Ok(first) <- prepare(program, launch);
+        Ok(other) <- prepare(copy, launch);
+        Ok(no) <- prepare(bad, launch);
+        Ok(trap) <- prepare(error, launch);
+        [entry] <- program.entries;
+        {_, callback} <- first.binding()
+    } else { _ -> false };
+    let a = Runner.run_test(first, "accepted", launch);
+    let b = Runner.run_test(no, "rejected", launch);
+    let c = Runner.run_test(trap, "trapped", launch);
+    let d = Runner.run_test(other, "replayed", launch);
+    a == d and a.failed == 0 and a.executed == 1 and a.completed_steps > 0 and a.trapped_steps == 0
+        and a.entered.contains(callback.address) and not a.entered.contains(entry.address)
+        and a.entered.size() == 2 and first.profile.entered.contains(entry.address)
+        and b.failed == 1 and b.completed_steps > 0 and b.trapped_steps == 0 and b.entered.size() == 1
+        and c.failed == 1 and c.trapped_steps > 0 and c.completed_steps == 0 and c.entered.size() == 2
+        and c.unmetered == 0.
+
+@test
+pub setup_receipts_survive_a_failed_handoff_and_reject_grants(): Bool ->
+    let types = "type Pending(ordinal: Int, resume: () -> Stage). type Ready(run: () -> Bool). type Stage = Pending | Ready. ";
+    let body = "pub main(): Stage -> let n = 7; Pending(1, () -> Ready(() -> n == 7)).";
+    let bad = "pub main(): Stage -> let n = 7; Pending(1, () -> Pending(9, () -> Ready(() -> n == 7))).";
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile("module sample.Work. " + types + body, false);
+        Some(other) <- compile("module sample.Work. " + types + bad, false);
+        [entry] <- program.entries;
+        [broken] <- other.entries;
+        first <- Prepared(program.functions, entry.address);
+        rejected <- TestSetup.start(first, Launch([], Set({FilePermission.WRITE, "sentinel"})), 1, 1);
+        Err(_) <- rejected.result;
+        valid <- TestSetup.start(first, launch, 1, 1);
+        [a, b] <- valid.groups;
+        Ok(ready) <- valid.result;
+        failure <- TestSetup.start(Prepared(other.functions, broken.address), launch, 1, 1);
+        [receipt] <- failure.groups;
+        Err(problem) <- failure.result;
+        true <- problem.issue.code == TrapCode.CAPTURE
+    } else { _ -> false };
+    let done = Runner.run_test(ready, "bound", launch);
+    done.failed == 0 and done.executed == 1 and rejected.groups.is_empty() and receipt.first == 1
+        and a.first == 1 and b.first == 2 and a.stages[0].profile.entered.contains(entry.address)
+        and b.stages[0].profile.entered.size() == 1 and b.worker_bytes == 0.
+
+/**
+ * The test expression applies a checked worker to no arguments. Run
+ * the same setup separately and compare the result to the cold entry.
+ */
+mixed_setup(program: Program, address: {Int, Int}, copyable: Bool): Bool ->
+    let launch = Launch([], coverage = true);
+    when {
+        Some(body) <- program.functions.get(address);
+        Some(call) <- body.code.get(body.result);
+        [input] <- call.inputs;
+        Some(prepare_call) <- body.code.get(input);
+        Some(target) <- prepare_call.target;
+        true <- PreparationWorker.accepts(program.functions, address) == copyable;
+        cold <- Prepared(program.functions, address);
+        Ok(original) <- cold.run(launch);
+        entry <- Prepared(program.functions, target);
+        setup <- TestSetup.start(entry, launch, 100000, 10000);
+        [group] <- setup.groups;
+        [cost] <- group.stages;
+        Ok(ready) <- setup.result;
+        Ok(checked) <- ready.run(launch)
+    } else { _ -> false };
+    original.passed_test() and checked.value == original.value and cost.inspected > 0
+        and cost.profile.entered.contains(target) and not checked.profile.entered.contains(target)
+        and (group.worker_bytes > 0) == (copyable and Execution.supports_isolation()).
+
+/**
+ * Program-wide rejection would disable isolation for the independent
+ * recursive test. Following direct calls alone would miss the observer
+ * inside the nested callback.
+ */
+@test
+pub setup_follows_only_reachable_calls_and_closures(): Bool ->
+    let head = "import std.vm.Storage. module app.Observe. type Ready(run: () -> Bool). ";
+    let loop = "loop(n: Int): Bool -> if { n == 0 -> true; _ -> loop(n - 1) }. ";
+    let check = "use(f: () -> Bool): Bool -> f(). inspect(s: String): Bool -> use(() -> Storage.same_allocation(s, s)). ";
+    let safe_setup = "plain(): Ready -> let n = 2; Ready(() -> loop(n)). ";
+    let other_setup = "sensitive(): Ready -> let text = \"data\"; Ready(() -> inspect(text)). ";
+    let invoke = "verify(r: Ready): Bool -> case r { Ready(f) -> f() }. ";
+    let suite = "@test pub safe(): Bool -> verify(plain()). @test pub observes(): Bool -> verify(sensitive()).";
+    when {
+        Ok(source) <- read("app/Observe.terl", head + loop + check + safe_setup + other_setup + invoke + suite, defaults());
+        Ok(package) <- link_source(source, "../../std", defaults());
+        Ok(program) <- lower_package(package, Mode.TEST);
+        [safe, observes] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(bytes)
+    } else { _ -> false };
+    mixed_setup(program, safe.address, true) and mixed_setup(saved, safe.address, true)
+        and mixed_setup(program, observes.address, false) and mixed_setup(saved, observes.address, false)
+        and not PreparationWorker.accepts(saved.functions, {-1, -1}).

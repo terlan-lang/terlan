@@ -1,8 +1,7 @@
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Eq}.
-import std.core.Unit.{Unit, compare, equal, from_string, to_string}.
-import std.test.Gen.{constant, for_all}.
-import std.test.Test.{each}.
+import std.core.Unit.{Unit, from_string}.
+import std.test.Gen.{constant}.
 
 /**
  * Property-based Unit invariants.
@@ -22,7 +21,7 @@ module std.core.UnitPropertyTest.
  */
 @test
 pub generated_units_equal_is_reflexive(): Bool ->
-    for_all(constant(Unit), (value) -> equal(value, value)).
+    constant(Unit).for_all((value) -> value.equal(value)).
 
 /**
  * Verifies comparing a generated Unit value to itself returns equality.
@@ -34,7 +33,7 @@ pub generated_units_equal_is_reflexive(): Bool ->
  */
 @test
 pub generated_units_compare_self_as_equal(): Bool ->
-    for_all(constant(Unit), (value) -> compare(value, value) == Eq).
+    constant(Unit).for_all((value) -> value.compare(value) == Eq).
 
 /**
  * Verifies generated Unit values survive canonical string roundtrips.
@@ -45,10 +44,9 @@ pub generated_units_compare_self_as_equal(): Bool ->
  */
 @test
 pub generated_units_string_round_trip(): Bool ->
-    for_all(
-        constant(Unit),
+    constant(Unit).for_all(
         (value) ->
-            case from_string(to_string(value)) {
+            case from_string(value.to_string()) {
                 Some(parsed) -> parsed == value;
                 None -> false
             },

@@ -99,7 +99,7 @@ fn function(body: CoreExpr) -> CoreFunction {
                 kind: "scalar-replacement-test".to_owned(),
                 core_expr: Some(body),
                 checked_preservation_evidence: None,
-                proof_coverage: CoreProofCoverage::LeanCovered,
+                proof_coverage: CoreProofCoverage::CoreSubset,
                 text: None,
                 remote: None,
                 operator: None,

@@ -1,0 +1,49 @@
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+
+/**
+ * All list roots retain their length and data offset. Each backing
+ * allocation includes one extra slot. Only the first unused slot can
+ * have a negative tag, the negated number of remaining element slots.
+ * A fresh, full allocation has a zero tag there from the zeroed arena.
+ *
+ * Appending to the latest prefix can consume that unused slot. A saved
+ * shorter prefix sees the nonnegative tag of an existing value instead,
+ * so it must fork. A suffix ends at the same slot as its original list.
+ * No update writes to an element visible through any published root.
+ */
+module vm.backend.amd64.ListStorage.
+
+pub size(out: Assembler): Assembler ->
+    let valid = out.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73});
+    valid.emit([0x49, 0x8b, 0x04, 0x04, 0x31, 0xd2]).
+
+pub index(out: Assembler): Assembler ->
+    // RCX = root, RAX = index. Unsigned comparison rejects negatives.
+    let pair = out.emit([0x59, 0x41, 0x58, 0x41, 0x83, 0xf8, 4]).branch([0x0f, 0x85], {-2, 73});
+    let integer = pair.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let valid = integer.emit([0x49, 0x3b, 0x04, 0x0c]).branch([0x0f, 0x83], {-2, 76});
+    let slot = valid.emit([0x48, 0xc1, 0xe0, 4, 0x49, 0x03, 0x44, 0x0c, 8]);
+    slot.emit([0x49, 0x8b, 0x54, 0x04, 8, 0x49, 0x8b, 0x04, 0x04]).
+
+pub append(out: Assembler): Assembler ->
+    let split = {-10, out.position};
+    let store = {-11, out.position};
+    let valid = out.emit([0x5f, 0x41, 0x58, 0x41, 0x83, 0xf8, 4]).branch([0x0f, 0x85], {-2, 73});
+    // Save the appended pair. RCX = length, RSI = data, RDI = end.
+    let root = Value.push(valid).emit([0xba, 4, 0, 0, 0, 0x4d, 0x8d, 0x1c, 0x3c]);
+    let data = root.emit([0x49, 0x8b, 0x0b, 0x4d, 0x8b, 0x53, 8, 0x4b, 0x8d, 0x34, 0x14]);
+    let end = data.emit([0x48, 0x89, 0xcf, 0x48, 0xc1, 0xe7, 4, 0x48, 0x01, 0xf7]);
+    let room = end.emit([0x4c, 0x8b, 0x5f, 8, 0x4d, 0x85, 0xdb]).branch([0x0f, 0x89], split);
+    // Share existing data and reserve only the new root.
+    let checked = Storage.reserve(room, Value.width());
+    let header = checked.emit([0x4c, 0x89, 0xe8, 0x49, 0x83, 0xc5, 16, 0x48, 0xff, 0xc1]);
+    let shared = header.emit([0x49, 0x89, 0x0c, 0x04, 0x4d, 0x89, 0x54, 0x04, 8, 0x49, 0xff, 0xc3]);
+    // Fork or grow geometrically. R11 = new length, RCX = twice that.
+    let grow = shared.branch([0xe9], store).label(split).emit([0x4c, 0x8d, 0x59, 1, 0x4b, 0x8d, 0x0c, 0x1b]);
+    let fresh = Storage.allocate(grow, true);
+    let count = fresh.emit([0x4d, 0x89, 0x1c, 0x04, 0x48, 0x83, 0xe9, 2]);
+    let copied = count.emit([0xf3, 0x48, 0xa5, 0x49, 0xf7, 0xdb]);
+    // Pop the complete pair, then move the marker beyond it.
+    copied.label(store).emit([0x8f, 7, 0x8f, 0x47, 8, 0x4c, 0x89, 0x5f, 24]).

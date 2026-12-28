@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Shrink.
 
-pub type Shrink.
+pub const Shrink = "shrink".

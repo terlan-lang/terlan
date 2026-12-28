@@ -13,7 +13,7 @@ must preserve.
 
 ## Public Surface
 
-- Primitive/core value modules: `Atom`, `Bool`, `Int`, `Float`, `String`,
+- Primitive/core value modules: `Bool`, `Int`, `Float`, `String`,
   `Object`, and `Unit`.
 - Algebraic modules: `Option`, `Result`, `Ordering`, `Effect`,
   `GuardResult`, and `Task`.
@@ -42,11 +42,15 @@ compiler substitutions. The language conversions `Bool(text)` and
 `String(value)` still have primitive lowering; this migration does not claim to
 have removed that separate conversion machinery.
 
-`String.equal`, `compare`, `to_string`, `from_string`, `is_empty`, and `append`
-also execute ordinary Terlan bodies, including receiver and generic callback
-calls. The compiler still owns the underlying string operators, representation,
-and remaining Unicode/conversion primitives; source ownership of these six
-methods does not imply that every String operation has been migrated.
+String traversal, search, splitting, replacement, trimming and case conversion
+run in Terlan. `length()`, `characters()`, `codepoints()` and `reverse()` operate
+on Unicode scalars. `byte_size()`, `utf8_byte_at()` and `utf8_slice()` use byte
+offsets. Case conversion follows Unicode 17.0.0 default mappings, including
+expansions and context-sensitive Greek sigma. It is locale-independent.
+
+`Float.floor()`, `ceil()`, `trunc()` and `round()` operate directly on finite
+binary64 values. `round()` takes exact halfway cases away from zero.
+Use `checked_exp()` or `checked_expm1()` to handle `FloatOverflow` as a result.
 
 `Float.pi` and `Float.tau` return their source-defined constants through ordinary
 calls. JavaScript links reachable library bodies as private functions; it does
@@ -67,8 +71,7 @@ Important invariants:
 ## Edge Cases
 
 - `Unit` is both a type and value, not a nullary constructor call.
-- Atoms are language-level symbolic values.
-- Atom aliases use `Atom["name"]`; runtime text must not create new atoms.
+- Declare a singleton with `pub type Ready.`, a payload with `pub type First(pair: Proof).` or an exact external spelling with `pub const SameOrigin = "same-origin".`
   Dynamic input should stay as `String` or map through a finite checked table.
 - Core string behavior is UTF-8 source behavior, even when targets represent
   strings differently.

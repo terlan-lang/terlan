@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 /**
  * The `scroll-margin-block` [CSS](https://developer.mozilla.org/en-US/docs/Web/CSS)
@@ -23,7 +23,7 @@ module std.css.properties.ScrollMarginBlock.
 
 pub type Component = Length.
 
-pub opaque type Checked = {Atom["css_parts"], List[std.css.Values.Length]}.
+pub opaque type Checked = {CssParts, List[Length]}.
 
 pub struct Property {
     scroll_margin_block: Length | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -33,10 +33,10 @@ pub struct Property {
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).

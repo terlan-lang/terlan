@@ -1,0 +1,26 @@
+/**
+ * A suite can share an immutable input between assertions. Each pending
+ * step hands its checked state to the next numbered launch, starting at
+ * one. The final callback supplies the input, never a test result.
+ */
+module std.test.Fixture.
+
+pub type Pending[T](ordinal: Int, resume: () -> Stage[T]).
+pub type Ready[T](materialize: () -> T).
+pub type Stage[T] = Pending[T] | Ready[T].
+
+/**
+ * A direct call evaluates the full preparation. At a test entry, the
+ * runner can share a completed setup with other users of that initializer
+ * in this suite. The assertion always executes with its own launch.
+ */
+pub run[T](stage: Stage[T], check: (T) -> Bool): Bool ->
+    resume_stage(stage, check, 1).
+
+resume_stage[T](stage: Stage[T], check: (T) -> Bool, expected: Int): Bool ->
+    case stage {
+        _ where expected > 128 -> false;
+        Ready(materialize) -> check(materialize());
+        Pending(n, resume) where n == expected -> resume_stage(resume(), check, expected + 1);
+        _ -> false
+    }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TrimBoth.
 
-pub type TrimBoth = Atom["trim-both"].
+pub const TrimBoth = "trim-both".

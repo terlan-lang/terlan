@@ -3,4 +3,4 @@
  */
 module std.css.keywords.GridOrder.
 
-pub type GridOrder = Atom["grid-order"].
+pub const GridOrder = "grid-order".

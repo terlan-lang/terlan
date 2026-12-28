@@ -1,0 +1,20 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{StorageFull, TextWritePlan, Unknown}.
+
+/**
+ * Fail the second publication during write, sync, or close. Both files
+ * and all newly created parent directories must be rolled back.
+ */
+module io.PublicationFailure.
+
+pub main(): Int ->
+    let first = TextWritePlan("keep/new/first", "one");
+    let last = TextWritePlan("keep/new/next/second", "two");
+    case File.write_text_many([first, last]) {
+        Ok(_) -> 0;
+        Err(issue) where issue.path != "keep/new/next/second" -> 98;
+        Err(issue) where issue.code == StorageFull -> 1;
+        Err(issue) where issue.code == Unknown -> 2;
+        _ -> 99
+    }.

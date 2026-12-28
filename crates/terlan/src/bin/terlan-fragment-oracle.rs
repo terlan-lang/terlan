@@ -55,7 +55,6 @@ fn normalized_kind(kind: LalrpopSyntaxNodeKind) -> &'static str {
         Let => "let",
         Refutable => "refutable",
         Case => "case",
-        Try => "try",
         If => "if",
         Clause => "clause",
         Lambda => "lambda",

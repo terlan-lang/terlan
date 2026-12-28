@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BreakAll.
 
-pub type BreakAll = Atom["break-all"].
+pub const BreakAll = "break-all".

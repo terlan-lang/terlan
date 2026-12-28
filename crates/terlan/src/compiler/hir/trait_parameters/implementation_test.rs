@@ -220,30 +220,6 @@ pub impl Size[Int] for List[Int] { (items: List[Int]) size(): Int -> 0. }.
     assert_eq!(source, normalize_trait_parameters(&source, &HashMap::new()));
 }
 #[test]
-fn negative_conformance_retains_one_target() {
-    let source = parse_module_as_syntax_output(
-        r#"
-module secured.
-pub trait Show[T] { (item: T) show(): String. }.
-pub opaque type Secret.
-pub impl not Show[Secret].
-"#,
-    )
-    .unwrap();
-    assert_eq!(normalize_trait_parameters(&source, &HashMap::new()), source);
-    let mut interfaces = HashMap::from([(
-        source.module_name.clone(),
-        syntax_module_output_to_interface(&source),
-    )]);
-    normalize_trait_parameter_interfaces(&mut interfaces);
-    let rendered = interfaces[&source.module_name].to_terlan_interface_text();
-    assert!(
-        rendered.contains("pub impl not Show[Secret]."),
-        "{rendered}"
-    );
-}
-
-#[test]
 fn structural_implication_supplies_evidence_on_the_target() {
     let source = parse_module_as_syntax_output(
         r#"

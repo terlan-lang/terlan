@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Stroke.
 
-pub type Stroke.
+pub const Stroke = "stroke".

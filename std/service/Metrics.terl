@@ -5,9 +5,14 @@ import std.core.Unit.
  */
 module std.service.Metrics.
 
+pub const CounterKind = "counter".
+pub const GaugeKind = "gauge".
+pub const HistogramKind = "histogram".
+pub type MetricsKind = CounterKind | GaugeKind | HistogramKind.
+
 pub struct Instrument {
     name: String,
-    kind: Atom,
+    kind: MetricsKind,
     label_keys: List[String],
     cardinality_limit: Int,
 }.
@@ -15,7 +20,7 @@ pub struct Instrument {
 pub declared_counter(name: String, label_keys: List[String], cardinality_limit: Int): Instrument ->
     Instrument(
         name = name,
-        kind = Atom["counter"],
+        kind = CounterKind,
         label_keys = label_keys,
         cardinality_limit = cardinality_limit,
     ).
@@ -23,7 +28,7 @@ pub declared_counter(name: String, label_keys: List[String], cardinality_limit: 
 pub declared_gauge(name: String, label_keys: List[String], cardinality_limit: Int): Instrument ->
     Instrument(
         name = name,
-        kind = Atom["gauge"],
+        kind = GaugeKind,
         label_keys = label_keys,
         cardinality_limit = cardinality_limit,
     ).
@@ -31,7 +36,7 @@ pub declared_gauge(name: String, label_keys: List[String], cardinality_limit: In
 pub declared_histogram(name: String, label_keys: List[String], cardinality_limit: Int): Instrument ->
     Instrument(
         name = name,
-        kind = Atom["histogram"],
+        kind = HistogramKind,
         label_keys = label_keys,
         cardinality_limit = cardinality_limit,
     ).

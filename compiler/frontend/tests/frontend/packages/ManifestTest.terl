@@ -1,0 +1,94 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{read}.
+import frontend.packages.Discovery.
+import frontend.packages.Manifest.
+import frontend.packages.Paths.
+import frontend.packages.SourceRoot.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+module frontend.packages.ManifestTest.
+
+rejected(text: String, code: DiagnosticCode): Bool ->
+    case Manifest.parse("terlan.toml", text) {
+        Err(problem) -> problem.issue.code == code and problem.path == "terlan.toml" and problem.text == text;
+        _ -> false
+    }.
+
+@test
+pub read_quoted_fields_comments_and_multiline_roots(): Bool ->
+    let text = "# µ\r\n[package]\r\n name = 'my-lib' # label\n[build]\nsource_roots = [\n 'src', # one\n \"gen\", ]\n[dependencies]\nother = {path='../other'}";
+    case Manifest.parse("my-lib/terlan.toml", text) {
+        Ok(info) -> info.name == "my-lib" and info.namespace == "my_lib" and info.roots == ["src", "gen"]
+            and info.dependencies == ["../other"];
+        _ -> false
+    }.
+
+@test
+pub malformed_input_retains_the_original_utf8_range(): Bool ->
+    let prefix = "# µ\n[package]\nname = ";
+    case Manifest.parse("terlan.toml", prefix + "π") {
+        Err(issue) -> issue.issue.code == DiagnosticCode.MANIFEST_SYNTAX
+            and issue.issue.start == prefix.byte_size() and issue.issue.stop == prefix.byte_size() + 2;
+        _ -> false
+    }.
+
+@test
+pub reject_ambiguous_or_unimplemented_settings(): Bool ->
+    rejected("[package]\nname='a'\nname='b'", DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejected("[build]\n[build]", DiagnosticCode.MANIFEST_DUPLICATE)
+        and rejected("[dependencies]\nlib='0.1'", DiagnosticCode.MANIFEST_DEPENDENCY)
+        and rejected("[dependencies]\nlib={path='/usr/lib'}", DiagnosticCode.MANIFEST_DEPENDENCY)
+        and rejected("[build]\nartifact='unknown'", DiagnosticCode.MANIFEST_UNSUPPORTED)
+        and rejected("[build]\nsource_roots=['src/../../escape']", DiagnosticCode.MANIFEST_SYNTAX)
+        and rejected("[package]\nname='demo'", DiagnosticCode.MANIFEST_REQUIRED)
+        and rejected("[package]\nname='broken", DiagnosticCode.MANIFEST_SYNTAX)
+        and rejected("[package]\nname='ok' name='oops'", DiagnosticCode.MANIFEST_SYNTAX).
+
+@test
+pub root_paths_keep_unresolved_parents_and_normalize_aliases(): Bool ->
+    Paths.normalize("../../a/../b") == "../../b" and Paths.normalize("/../pkg/./dir//..") == "/pkg"
+        and Paths.directory("terlan.toml") == "." and Paths.directory("/terlan.toml") == "/"
+        and Paths.directory("./lib/../lib/terlan.toml") == "lib" and Paths.join("/", "src") == "/src".
+
+@test
+pub namespace_and_module_path_both_belong_to_the_declaring_root(): Bool ->
+    when {
+        Ok(source) <- read("src/my/lib/Thing.terl", "module my.lib.Thing. pub value(): Int -> 2.", defaults())
+    } else {
+        _ -> false
+    };
+    SourceRoot("src", Some("my.lib")).accepts(source)
+        and not SourceRoot("src", Some("my.li")).accepts(source)
+        and not SourceRoot("other", Some("my.lib")).accepts(source)
+        and SourceRoot("src", None).accepts(source).
+
+@test
+pub only_the_application_contributes_test_roots(): Bool ->
+    when {
+        Ok(build) <- Discovery.plan(["../programs"], false, defaults());
+        Ok(suite) <- Discovery.plan(["../programs/terlan.toml"], true, defaults());
+        [runtime, library] <- build.libraries;
+        [owner] <- build.application;
+        [src, tests] <- suite.application
+    } else {
+        _ -> false
+    };
+    runtime.path == "../vm/src" and runtime.namespace == Some("vm")
+        and library.path == "../frontend/src" and library.namespace == Some("frontend")
+        and owner.path == "../programs/src" and owner.namespace == Some("compiler")
+        and src == owner and tests.path == "../programs/tests" and tests.namespace == None
+        and suite.libraries == build.libraries.
+
+@test
+pub explicit_raw_roots_do_not_accept_implicit_dependencies(): Bool ->
+    when {
+        Ok(raw) <- Discovery.plan(["src", "tests"], true, defaults());
+        Err(mixed) <- Discovery.plan(["../programs", "src"], true, defaults());
+        Err(missing) <- Discovery.plan(["missing/terlan.toml"], false, defaults())
+    } else {
+        _ -> false
+    };
+    raw.application.length() == 2 and raw.libraries.is_empty()
+        and mixed.issue.code == DiagnosticCode.MANIFEST_UNSUPPORTED and missing.issue.code == DiagnosticCode.PACKAGE_READ.

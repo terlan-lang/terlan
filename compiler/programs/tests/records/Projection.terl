@@ -1,0 +1,46 @@
+import records.Shapes.{Choice, Envelope, First as Left, Second}.
+
+module records.Projection.
+
+struct Point {x: Int, y: Int}.
+struct Circle {center: Point, radius: Int}.
+type Shape = Point | Circle.
+
+measure(s: Shape): Int ->
+    case s {
+        Point {x, y} -> x + y;
+        Circle {center, radius} -> radius
+    }.
+
+@test
+pub nominal_members_keep_their_own_slots(): Bool ->
+    let p = Point {x: 2, y: 3};
+    measure(p) == 5 and measure(Circle {center: p, radius: 4}) == 4.
+
+select[T](choice: Choice[T], fallback: T): T ->
+    case choice {
+        Left {value, valid} where valid -> value;
+        Left {value: _} -> fallback;
+        Second {valid: true} -> fallback;
+        Second {valid: false, value: v} -> v
+    }.
+
+@test
+pub renamed_generic_members_keep_distinct_tags(): Bool ->
+    let a = Left {value: "first"};
+    let b = Second {value: "second", valid: false};
+    select(a, "other") == "first" and select(b, "other") == "second"
+        and select(Second(true), false) == false and select(Left(1, false), 2) == 2.
+
+inspect(e: Envelope[Point]): Bool ->
+    case e {
+        Envelope {choice: Left {value: Point {x, y}}} -> x < y;
+        Envelope {choice: Second {value: Point {x: a, y: b}}} -> a > b
+    }.
+
+enclose(choice: Choice[Point]): Envelope[Point] -> Envelope(choice).
+
+@test
+pub nested_record_members_use_the_inner_subject(): Bool ->
+    let p = Point(2, 5);
+    inspect(enclose(Left(p))) and not inspect(enclose(Second(p))).

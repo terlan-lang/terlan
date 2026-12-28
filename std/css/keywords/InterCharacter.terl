@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InterCharacter.
 
-pub type InterCharacter = Atom["inter-character"].
+pub const InterCharacter = "inter-character".

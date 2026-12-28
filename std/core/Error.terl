@@ -1,3 +1,5 @@
+import std.core.ErrorCode.
+
 /**
  * Core typed error value.
  *
@@ -22,20 +24,12 @@ pub struct Error {
     /**
      * Stable machine-readable error code.
      */
-    code: Atom,
+    code: ErrorCode,
 
     /**
      * Human-readable explanation of the failure.
      */
     message: String,
-}.
-
-/**
- * Constructs a Error value.
- */
-pub constructor Error {
-    (code: Atom, message: String): Error ->
-        Error {code: code, message: message}
 }.
 
 /**

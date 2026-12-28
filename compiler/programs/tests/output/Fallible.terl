@@ -1,0 +1,12 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+import std.system.Arguments.
+
+module output.Fallible.
+
+pub main(): Result[Unit, String] ->
+    case Arguments.get(0) {
+        Some(message) -> Err(message);
+        _ -> Ok(Unit)
+    }.

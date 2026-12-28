@@ -453,7 +453,7 @@ fn worker_lifecycle_events_write_native_boundary_report() {
     let report: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("read NativeBoundary report"))
             .expect("parse NativeBoundary report");
-    assert_eq!(report["schema"], "terlan-vm-native-boundary-report-v1");
+    assert_eq!(report["schema"], "terlan-vm-native-boundary-report-v2");
     assert_eq!(report["events"].as_array().expect("events").len(), 22);
     assert_eq!(
         report["resourceEvents"]
@@ -473,36 +473,16 @@ fn worker_lifecycle_events_write_native_boundary_report() {
     assert_eq!(report["workerClassUsage"]["blocking"], 1);
     assert_eq!(report["workerClassUsage"]["resource_owning"], 1);
     assert_eq!(report["workerClassUsage"]["unclassified"], 2);
-    let proof = &report["proofManifestCorrelation"];
-    assert_eq!(proof["featureClass"], "native-boundary");
-    assert_eq!(proof["status"], "current");
-    assert_eq!(proof["proofFamily"], "native-boundary");
-    assert_eq!(
-        proof["proofPath"],
-        "proofs/lean/native_boundary/NativeBoundary.lean"
-    );
-    assert_eq!(
-        proof["bridgeStatus"],
-        "runtime sources checked; full Aeneas/Rust refinement pending"
-    );
-    assert_eq!(proof["runtimeManifest"], "std.db.Postgres");
+    let manifest = &report["runtimeManifestCorrelation"];
+    assert_eq!(manifest["runtimeManifest"], "std.db.Postgres");
     // The report describes the admitted worker manifest. Its operation
     // coverage is checked independently by the metadata contract tests.
     assert_eq!(
-        proof["runtimeManifestExports"],
+        manifest["runtimeManifestExports"],
         crate::terlan_native_boundary::metadata::POSTGRES_EXPORTS.len()
     );
-    assert_eq!(proof["correlatedDispatches"], 3);
-    assert_eq!(proof["unmanifestedDispatches"], 2);
-    let gaps = include_str!("../../../../../docs/compiler/proof_track/lean_proof_gaps.tsv");
-    let gap = gaps
-        .lines()
-        .find(|line| line.starts_with("native-boundary contracts\t"))
-        .expect("NativeBoundary proof gap");
-    let gap = gap.split('\t').collect::<Vec<_>>();
-    assert_eq!(proof["gapCategory"], gap[0]);
-    assert_eq!(proof["owner"], gap[4]);
-    assert_eq!(proof["plannedGate"], gap[5]);
+    assert_eq!(manifest["correlatedDispatches"], 3);
+    assert_eq!(manifest["unmanifestedDispatches"], 2);
     assert_eq!(report["reservedCredits"], 0);
 }
 

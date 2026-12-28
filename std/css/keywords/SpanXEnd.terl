@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanXEnd.
 
-pub type SpanXEnd = Atom["span-x-end"].
+pub const SpanXEnd = "span-x-end".

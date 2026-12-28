@@ -1,0 +1,10 @@
+import std.vm.Bytes.
+module binary.LittleEndian.
+
+@test
+pub little_endian_groups_use_the_declared_width(): Bool ->
+    let wire = Bytes.from_list([0xBC, 0xA0, 0xFF, 0xE0]);
+    let wide = Bytes.from_list([1, 255, 255, 255, 255, 255, 255, 255, 252]);
+    wire.read_uint_le(0, 12) == 0xABC and wire.read_int_le(16, 12) == -257
+        and wire.read_int_le(0, 1) == -1 and wire.read_uint_le(3, 8) == 229
+        and wide.read_uint_le(7, 63) == 9223372036854775807 and wide.read_int_le(7, 63) == -1.

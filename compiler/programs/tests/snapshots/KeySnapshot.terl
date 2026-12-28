@@ -1,0 +1,26 @@
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
+
+module snapshots.KeySnapshot.
+
+struct Key {
+    group: String,
+    id: Int,
+}.
+
+pub main(): Bool ->
+    let first = Key {group: "one", id: 1};
+    let same = Key {group: "one", id: 1};
+    let second = Key {group: "one", id: 2};
+    let values = Map[Key, Option[Int]]({first, Some(1)}, {second, Some(2)}, {same, None});
+    let prior = values;
+    let _put = values.put(first, Some(3));
+    let {old, rest} = values.take(second);
+    let {missing, unchanged} = rest.take(second);
+    prior.get(same) == Some(None) and values.get(same) == Some(Some(3))
+        and prior.size() == 2 and old == Some(Some(2)) and missing == None
+        and rest.get(second) == None and unchanged == rest and rest.size() == 1
+        and values.get(second) == Some(Some(2)).
+
+@test
+pub optional_values_and_immutable_roots(): Bool -> main().

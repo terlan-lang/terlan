@@ -267,7 +267,7 @@ pub unwrap(input: Dynamic): Dynamic ->\n\
 ///
 /// Output:
 /// - Test passes when both payloads report `Partial` coverage and remain
-///   outside the current Lean-modeled expression subset.
+///   outside the CoreV0 expression subset.
 ///
 /// Transformation:
 /// - Exercises the named constructor-chain proof policy without parsing a
@@ -309,7 +309,7 @@ fn syntax_output_lowering_to_core_constructor_chain_policy_stays_partial_for_ide
             constructor_chain_proof_coverage_policy(Some(core_expr)),
             CoreProofCoverage::Partial
         );
-        assert!(!core_expr_is_lean_modeled(core_expr));
+        assert!(!core_expr_is_in_core_subset(core_expr));
     }
 }
 
@@ -427,7 +427,7 @@ pub make(id: Int, name: Binary): Dynamic ->\n\
 /// Transformation:
 /// - Resolves and lowers a type-alias constructor-chain through the same
 ///   CoreIR identity annotation pass used for declared constructors,
-///   without promoting constructor chains to Lean-covered proof status.
+///   without promoting constructor chains to membership in CoreV0.
 #[test]
 fn syntax_output_lowering_to_core_resolves_local_alias_constructor_chain_identity() {
     let module = parse_module_as_syntax_output(
@@ -588,7 +588,7 @@ pub make(id: Int, name: Binary): Dynamic ->\n\
 /// Transformation:
 /// - Resolves the consumer against an explicit interface map, lowers it to
 ///   CoreIR, and verifies imported constructor-chain identity metadata
-///   without promoting constructor chains to Lean-covered proof status.
+///   without promoting constructor chains to membership in CoreV0.
 #[test]
 fn syntax_output_lowering_to_core_resolves_imported_constructor_chain_identity() {
     let provider = parse_interface_module_as_syntax_output(

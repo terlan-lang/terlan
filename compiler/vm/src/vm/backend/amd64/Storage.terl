@@ -1,0 +1,182 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+import vm.backend.amd64.IntegerIndex.
+import vm.backend.amd64.Value.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.Variants.
+import vm.runtime.RuntimeValue.{symbol}.
+
+/**
+ * A handle contains a byte offset and a shape discriminator. R12 is the
+ * private arena base and R13 the first free offset. The header stores
+ * length and first field offset so list tails can share immutable slots.
+ * Only an unexposed destination can be initialized. Slots contain both
+ * words of the original value, including any nested handle.
+ */
+module vm.backend.amd64.Storage.
+
+/**
+ * A host has a bounded region for the interpreter itself. Guest entry
+ * limits remain in Program.run_entry and are independent of this region.
+ */
+pub capacity(out: Assembler): Int ->
+    if { out.host -> 268435456; _ -> 16777216 }.
+
+pub statistics(out: Assembler): Int -> capacity(out) * 2.
+
+pub mapped(out: Assembler): Int ->
+    if { out.host -> statistics(out) + 32 + IntegerIndex.bytes(); _ -> capacity(out) }.
+
+/**
+ * The first three discriminators belong to immediate values. Tuple and
+ * list use 3 and 4. Text, byte and bit buffers occupy 5 through 7.
+ * Binary64 uses 8. Reserve the remaining low tags through 15 for
+ * non-record storage. Positional reads also admit tuples. Nominal
+ * records and variants use disjoint keys even for the same declaration.
+ */
+tuple_tag(): Int -> 3.
+
+record_tag(): Int -> 16.
+
+pub identity(out: Assembler, kind: TestKind, owner: Option[{Int, Int}]): Option[{Assembler, Int}] ->
+    case {kind, owner} {
+        {TestKind.TUPLE, None} -> Some({out, tuple_tag()});
+        {TestKind.LIST, None} -> Some({out, 4});
+        {TestKind.CONS, None} -> Some({out, 4});
+        {TestKind.MAP, None} -> Some({out, IndexKind.MAP.code()});
+        {TestKind.RECORD, None} -> Some({out, record_tag()});
+        {TestKind.RECORD, Some(key)} ->
+            let {next, id} = out.shape_id(key);
+            Some({next, id * 2 + record_tag() + 1});
+        {TestKind.VARIANT, Some(key)} ->
+            let {next, id} = out.shape_id(key);
+            Some({next, id * 2 + record_tag() + 2});
+        _ -> None
+    }.
+
+/**
+ * The entire reservation precedes child evaluation. A single saved
+ * handle suffices at each nesting depth, even for a wide literal.
+ */
+pub reserve(out: Assembler, bytes: Int): Assembler ->
+    out.emit([0x49, 0x81, 0xfd]).emit(little(capacity(out) - bytes, 4)).branch([0x0f, 0x87], {-2, 75}).
+
+/**
+ * The host reserves the first zeroed slot. Its length and data offset
+ * are both zero. Its own zero tag is a full growth marker, so every
+ * append must fork. Keep the actual collection kind on the handle.
+ */
+pub empty_collection(out: Assembler, tag: Int): Assembler ->
+    out.emit([0x31, 0xc0, 0xba, tag, 0, 0, 0]).
+
+pub fresh(out: Assembler, tag: Int, count: Int): Option[Assembler] ->
+    // Every list reserves a final slot for the private growth marker.
+    let overhead = if { tag == 4 -> 2; _ -> 1 };
+    let bytes = (count + overhead) * Value.width();
+    if {
+        out.host and tag == 4 and count == 0 -> Some(Value.push(empty_collection(out, tag)));
+        count < 0 or bytes > capacity(out) -> None;
+        _ ->
+            let checked = reserve(out, bytes);
+            // RDI = base + cursor, RCX = first slot offset.
+            let header = checked.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x48, 0xc7, 0x07]).emit(little(count, 4));
+            let fields = header.emit([0x49, 0x8d, 0x4d, 16, 0x48, 0x89, 0x4f, 8]);
+            let next = fields.emit([0x4c, 0x89, 0xe8, 0x49, 0x81, 0xc5]).emit(little(bytes, 4));
+            Some(Value.push(next.emit([0xba]).emit(little(tag, 4))))
+    }.
+
+pub initialize(out: Assembler, slot: Int): Assembler ->
+    let offset = (slot + 1) * Value.width();
+    // Recover the private handle without disturbing the evaluated field.
+    let base = out.emit([0x48, 0x8b, 0x3c, 0x24]);
+    let value = base.emit([0x49, 0x89, 0x84, 0x3c]).emit(little(offset, 4));
+    value.emit([0x49, 0x89, 0x94, 0x3c]).emit(little(offset + 8, 4)).
+
+pub restore(out: Assembler): Assembler -> out.emit([0x58, 0x5a]).
+
+/**
+ * Only the present path allocates a variant. The reservation preserves
+ * RSI and R8 for the payload emitter. Both paths return a typed pair.
+ */
+pub optional(data: Assembler, tags: Variants, missing: {Int, Int}, payload: (Assembler) -> Assembler): Option[Assembler] ->
+    let done = {-28, data.position};
+    when {
+        Some({linked, tag}) <- identity(data, TestKind.VARIANT, Some(tags.present));
+        Some(root) <- fresh(linked, tag, 1)
+    } else {
+        _ -> None
+    };
+    let value = restore(initialize(payload(root), 0));
+    let absent = value.branch([0xe9], done).label(missing);
+    case Value.literal(absent, Some(symbol(tags.absent))) {
+        Some({next, none}) -> Some(none.load(next).label(done));
+        None -> None
+    }.
+
+pub field(out: Assembler, index: Int): Assembler ->
+    let offset = index * Value.width();
+    // Load the data offset before replacing the enclosing handle.
+    let base = out.emit([0x49, 0x8b, 0x4c, 0x04, 8]);
+    let value = base.emit([0x49, 0x8b, 0x84, 0x0c]).emit(little(offset, 4));
+    value.emit([0x49, 0x8b, 0x94, 0x0c]).emit(little(offset + 8, 4)).
+
+pub project(out: Assembler, index: Int, allow_tuple: Bool): Option[Assembler] ->
+    if {
+        index < 0 or index >= capacity(out) div Value.width() -> None;
+        _ ->
+            // Only positional reads admit the tuple tag. Never accept
+            // lists or buffers, even when the requested index is in range.
+            let slot = {-81, out.position};
+            let start = if {
+                allow_tuple -> out.emit([0x83, 0xfa, tuple_tag()]).branch([0x0f, 0x84], slot);
+                _ -> out
+            };
+            let record = start.emit([0x83, 0xfa, record_tag()]).branch([0x0f, 0x82], {-2, 73});
+            let handle = if { allow_tuple -> record.label(slot); _ -> record };
+            let count = handle.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(index, 4));
+            Some(field(count.branch([0x0f, 0x86], {-2, 73}), index))
+    }.
+
+/**
+ * A prefix pattern has already checked the minimum length. Only the
+ * view header is fresh. No list element changes ownership or position.
+ */
+pub suffix(out: Assembler, count: Int): Assembler ->
+    let checked = reserve(out, Value.width());
+    let length = checked.emit([0x49, 0x8b, 0x0c, 0x04, 0x48, 0x81, 0xe9]).emit(little(count, 4));
+    let offset = length.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x48, 0x81, 0xc6]).emit(little(count * Value.width(), 4));
+    let next = offset.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x48, 0x89, 0x0f, 0x48, 0x89, 0x77, 8]);
+    next.emit([0x4c, 0x89, 0xe8, 0x49, 0x83, 0xc5, 16]).
+
+/**
+ * Allocate a contiguous result for RCX slots. Keep RDX intact. Copy
+ * complete values from the immutable source with the forward string
+ * instructions. All lengths originate in bounded arena allocations.
+ */
+pub allocate(out: Assembler, list: Bool): Assembler ->
+    let overhead = if { list -> 32; _ -> 16 };
+    // R8 = cursor + header + 16 * count, RDI = old cursor address.
+    let size = out.emit([0x49, 0x89, 0xc8, 0x49, 0xc1, 0xe0, 4, 0x4f, 0x8d, 0x44, 0x05, overhead]);
+    let checked = size.emit([0x49, 0x81, 0xf8]).emit(little(capacity(out), 4)).branch([0x0f, 0x87], {-2, 75});
+    let head = checked.emit([0x4b, 0x8d, 0x3c, 0x2c, 0x48, 0x89, 0x0f, 0x4d, 0x8d, 0x4d, 16]);
+    head.emit([0x4c, 0x89, 0x4f, 8, 0x48, 0x83, 0xc7, 16, 0x4c, 0x89, 0xe8, 0x4d, 0x89, 0xc5]).
+
+pub copy(out: Assembler): Assembler ->
+    let verified = out.emit([0x83, 0xfa, record_tag()]).branch([0x0f, 0x82], {-2, 73});
+    let source = verified.emit([0x49, 0x8b, 0x0c, 0x04, 0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    Value.push(allocate(source, false).emit([0x48, 0x01, 0xc9, 0xf3, 0x48, 0xa5])).
+
+/**
+ * Append the final list to a prefix kept on the stack. Both sources
+ * remain available to their callers, including a sliced tail.
+ */
+pub prepend(out: Assembler): Assembler ->
+    let list = out.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73});
+    // R10 = suffix header, R11 = prefix header.
+    let sources = list.emit([0x4d, 0x8d, 0x14, 0x04, 0x41, 0x5b, 0x5a, 0x4d, 0x01, 0xe3]);
+    let count = sources.emit([0x49, 0x8b, 0x0b, 0x49, 0x03, 0x0a]);
+    let target = allocate(count, true);
+    let prefix = target.emit([0x49, 0x8b, 0x0b, 0x49, 0x8b, 0x73, 8, 0x4c, 0x01, 0xe6, 0x48, 0x01, 0xc9, 0xf3, 0x48, 0xa5]);
+    prefix.emit([0x49, 0x8b, 0x0a, 0x49, 0x8b, 0x72, 8, 0x4c, 0x01, 0xe6, 0x48, 0x01, 0xc9, 0xf3, 0x48, 0xa5]).

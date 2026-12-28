@@ -3,4 +3,4 @@
  */
 module std.css.keywords.XEnd.
 
-pub type XEnd = Atom["x-end"].
+pub const XEnd = "x-end".

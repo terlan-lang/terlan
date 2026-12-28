@@ -1,0 +1,5 @@
+import std.sample.Marker.
+
+module output.MarkerApp.
+
+pub main(): Marker -> Marker().

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.HorizontalTb.
 
-pub type HorizontalTb = Atom["horizontal-tb"].
+pub const HorizontalTb = "horizontal-tb".

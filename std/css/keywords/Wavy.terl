@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Wavy.
 
-pub type Wavy.
+pub const Wavy = "wavy".

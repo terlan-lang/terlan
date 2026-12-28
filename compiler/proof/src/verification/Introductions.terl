@@ -1,0 +1,246 @@
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Calls.{Table}.
+import frontend.typing.Resolution.{Resolution}.
+import frontend.typing.ValueTypes.{Context, provider, type_at}.
+import std.collections.{Iterator, List}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import verification.Constructor.{Arm, Body, Literal, Return, Subject, returns_result}.
+import vm.executable.Function.
+import vm.executable.Instruction.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Account for the entire opaque owner, including declarations for which
+ * the test entry points may never have requested a body. This inventory
+ * alone carries no safety verdict.
+ */
+module verification.Introductions.
+
+pub struct Forward {
+    function: Int,
+    slot: Int,
+    call: Int,
+}.
+
+pub struct Inventory {
+    alias: {Int, Int},
+    clause: {Int, Int},
+    wraps: List[Return],
+    forwards: List[Forward],
+}.
+
+pub type Obstacle: Int =
+    BOUNDARY = 1 | DECLARATION = 2 | MISSING = 3 | CODE = 4 | INVENTORY = 5 | CERTIFICATE = 6.
+
+struct Sites {
+    wraps: List[Return],
+    calls: Int,
+    instructions: Int,
+}.
+
+// Each leaf emits a Result tag and optionally a representation wrap.
+// A literal needs its own instruction. A masked input reads the parameter.
+include_leaf(sites: Sites, leaf: Return): Sites ->
+    let wraps = sites.wraps;
+    let count = if { leaf.success -> (wraps.push(leaf); 2); _ -> 1 };
+    let constants = case leaf.value { Literal(_) -> 1; _ -> 0 };
+    Sites(wraps, sites.calls + count, sites.instructions + count + constants).
+
+leaves(arms: List[Arm], last: Return, sites: Sites): Sites ->
+    case arms {
+        [] -> include_leaf(sites, last);
+        [arm | more] ->
+            let nodes = sites.instructions + 1;
+            leaves(more, last, include_leaf(sites {instructions: nodes}, arm.result))
+    }.
+
+direct(table: Table, id: Int, address: {Int, Int}, input: Int): Bool ->
+    when {
+        Some(site) <- table.sites.get(id);
+        Resolution.DIRECT <- site.decision.kind;
+        Some(t) <- site.decision.target
+    } else { _ -> false };
+    {t.module_id, t.function} == address and site.arguments == [input].
+
+// The complete source call set must match the checked returns and
+// forwarding calls. The declaration table predates reachability pruning.
+application(p: Package, m: Int, id: Int, target: {Int, Int}): Bool ->
+    let doc = p.sources[m].doc;
+    when {
+        true <- doc.tree.nodes[id].kind == Kind.APPLY;
+        [callee, argument] <- doc.children(id);
+        true <- doc.tree.nodes[callee].kind == Kind.REF
+    } else { _ -> false };
+    direct(p.calls[m], id, target, argument).
+
+matches_leaf(p: Package, s: Subject, leaf: Return): Bool ->
+    let {m, _} = s.address;
+    if {
+        leaf.success -> application(p, m, leaf.node, s.success) and application(p, m, leaf.consumer, s.alias);
+        _ -> application(p, m, leaf.node, s.failure)
+    }.
+
+matches_arms(p: Package, s: Subject, arms: List[Arm]): Bool ->
+    case arms {
+        [] -> true;
+        [arm | more] -> matches_leaf(p, s, arm.result) and matches_arms(p, s, more)
+    }.
+
+signature(p: Package, s: Subject, slot: Int, output: Int): Bool ->
+    let {m, _} = s.address;
+    let doc = p.sources[m].doc;
+    let ctx = Context(p.sources, m, p.scopes, p.layouts);
+    when {
+        true <- doc.tree.nodes[slot].kind == Kind.PARAM;
+        [binding, annotation] <- doc.children(slot);
+        true <- doc.tree.nodes[binding].kind == Kind.BINDING;
+        true <- doc.formal_annotation(slot) == Some(annotation);
+        true <- provider(ctx, type_at(ctx, m, annotation)) == Provider.INTEGER;
+        true <- doc.tree.nodes[output].kind == Kind.RETURN_TYPE
+    } else { _ -> false };
+    returns_result(ctx, type_at(ctx, m, output), s).
+
+// Only one ordinary unary call on the original parameter can forward a
+// result. A direct return, coercion, callback or default is outside scope.
+forward(p: Package, s: Subject, id: Int, exported: Bool): Option[Forward] ->
+    let {m, _} = s.address;
+    let source = p.sources[m];
+    let doc = source.doc;
+    when {
+        [name, slot, output, call] <- doc.children(id);
+        Some([def]) <- source.definitions.get(doc.tree.nodes[name].anchor.symbol);
+        true <- def.node == id and def.exported == exported;
+        Some(head) <- def.signature;
+        true <- head.generics.is_empty() and head.constraints.is_empty() and head.receiver == None;
+        true <- head.owner == None and not head.variadic and head.parameters == [slot];
+        true <- head.result == Some(output) and signature(p, s, slot, output);
+        true <- application(p, m, call, s.address);
+        [_, ref] <- doc.children(call);
+        true <- doc.tree.nodes[ref].kind == Kind.REF and p.calls[m].references.get(ref) == Some(slot)
+    } else { _ -> None };
+    Some(Forward(id, slot, call)).
+
+struct Roots {
+    alias: Bool,
+    clause: Bool,
+    forwards: List[Forward],
+}.
+
+declarations(p: Package, s: Subject, roots: List[Int], found: Roots): Option[List[Forward]] ->
+    let {m, clause} = s.address;
+    let {_, alias} = s.alias;
+    let doc = p.sources[m].doc;
+    case roots {
+        [] where found.alias and found.clause -> Some(found.forwards);
+        [] -> None;
+        [root | more] ->
+            let exported = doc.tree.nodes[root].kind == Kind.EXPORTED;
+            let id = declaration(doc, root);
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                (exported and doc.children(root) != [id]) or (not exported and id != root) -> None;
+                exported and kind == Kind.ALIAS and id == alias and not found.alias ->
+                    declarations(p, s, more, found {alias: true});
+                exported and kind == Kind.CONSTRUCTOR_DECL and not found.clause ->
+                    when {
+                        [_, selected] <- doc.children(id);
+                        true <- selected == clause;
+                        [slot, output, body] <- doc.children(clause);
+                        true <- slot == s.slot and body == s.body.result and signature(p, s, slot, output)
+                    } else { _ -> None };
+                    declarations(p, s, more, found {clause: true});
+                kind == Kind.FUNCTION ->
+                    when { Some(f) <- forward(p, s, id, exported) } else { _ -> None };
+                    let entries = found.forwards;
+                    let _add = entries.push(f);
+                    declarations(p, s, more, found {forwards: entries});
+                _ -> None
+            }
+    }.
+
+plain(ins: Instruction): Bool ->
+    ins.intrinsic == None and ins.binary == None and ins.unit == None and ins.operator == Operator.NONE
+        and ins.arms.is_empty() and ins.clauses.is_empty() and ins.dispatch == None and ins.constant == None.
+
+forward_code(p: Package, s: Subject, f: Forward, body: Function): Bool ->
+    let {m, _} = s.address;
+    let doc = p.sources[m].doc;
+    when {
+        true <- body.owner == None and body.writeback == None and body.parameters == [f.slot];
+        true <- body.code.size() == 2 and body.result == f.call;
+        true <- body.tails.size() == 1 and body.tails.contains(f.call);
+        Some(slot) <- body.code.get(f.slot);
+        true <- slot.op == Op.LOCAL and plain(slot) and slot.inputs_only() and slot.inputs == [f.slot];
+        Some(call) <- body.code.get(f.call);
+        true <- call.op == Op.LOCAL_CALL and plain(call) and call.inputs == [f.slot];
+        true <- call.layout == [1] and call.target == Some(s.address);
+        [_, ref] <- doc.children(f.call);
+        true <- p.calls[m].references.get(ref) == Some(f.slot) and direct(p.calls[m], f.call, s.address, ref);
+        Some(result) <- p.calls[m].values.get(f.call)
+    } else { _ -> false };
+    returns_result(Context(p.sources, m, p.scopes, p.layouts), result, s).
+
+check_forwards(p: Package, program: Program, s: Subject, forwards: List[Forward]): Result[Bool, Obstacle] ->
+    let {m, _} = s.address;
+    case forwards {
+        [] -> Ok(true);
+        [f | more] -> case program.functions.get({m, f.function}) {
+            None -> Err(Obstacle.MISSING);
+            Some(body) where forward_code(p, s, f, body) -> check_forwards(p, program, s, more);
+            _ -> Err(Obstacle.CODE)
+        }
+    }.
+
+// Count owner functions as well as looking them up. Extra generated
+// helpers are outside the fragment, even if they have no callers.
+owner_size(it: Iterator[{{Int, Int}, Function}], m: Int, count: Int): Int ->
+    case it.next() {
+        None -> count;
+        Some({value: {{id, _}, _}, next}) ->
+            owner_size(next, m, if { id == m -> count + 1; _ -> count })
+    }.
+
+/** Use both the unpruned project and the final compiler decisions. The
+ * caller must bind the body to the decoded image before using this report. */
+pub inspect(linked: Package, lowered: Package, program: Program, body: Body): Result[Inventory, Obstacle] ->
+    let s = body.subject;
+    let {m, _} = s.address;
+    let {result, _} = s.success;
+    let source = linked.sources[m];
+    let doc = source.doc;
+    let deps = linked.outgoing[m];
+    when {
+        true <- program.functions.size() <= 128;
+        true <- doc.tree.nodes.length() <= 512 and doc == lowered.sources[m].doc;
+        true <- m < linked.platform_start and result >= linked.platform_start;
+        true <- deps.unique == [result] and deps.platform.is_empty();
+        true <- source.implementations.is_empty() and source.defaults.bodies.is_empty();
+        true <- source.markers.is_empty() and source.assertions.is_empty();
+        true <- source.unions.is_empty() and source.data.size() == 1;
+        [entry] <- source.imports;
+        [first, name | roots] <- doc.roots();
+        true <- first == entry and doc.tree.nodes[first].kind == Kind.IMPORT_PATH;
+        true <- name == source.declaration and roots.length() <= 34
+    } else { _ -> Err(Obstacle.BOUNDARY) };
+    when {
+        Some(forwards) <- declarations(linked, s, roots, Roots(false, false, []));
+        true <- source.definitions.size() == forwards.length() + 1;
+        true <- matches_leaf(linked, s, body.fallback) and matches_arms(linked, s, body.arms)
+    } else { _ -> Err(Obstacle.DECLARATION) };
+    let base = if { body.arms.is_empty() -> 1; _ -> 2 };
+    let sites = leaves(body.arms, body.fallback, Sites([], 0, base));
+    let calls = sites.calls + forwards.length();
+    when { Ok(_) <- check_forwards(lowered, program, s, forwards) } else { Err(issue) -> Err(issue) };
+    if {
+        linked.calls[m].sites.size() != calls or lowered.calls[m].sites.size() != calls -> Err(Obstacle.CODE);
+        s.body.owner != None or not s.body.tails.is_empty() or s.body.code.size() != sites.instructions -> Err(Obstacle.CODE);
+        program.functions.get(s.address) != Some(s.body) -> Err(Obstacle.CODE);
+        owner_size(program.functions.iterator(), m, 0) != forwards.length() + 1 -> Err(Obstacle.CODE);
+        _ -> Ok(Inventory(s.alias, s.address, sites.wraps, forwards))
+    }.

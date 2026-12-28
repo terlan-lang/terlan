@@ -3,4 +3,4 @@
  */
 module std.css.keywords.CloseQuote.
 
-pub type CloseQuote = Atom["close-quote"].
+pub const CloseQuote = "close-quote".

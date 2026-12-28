@@ -1,0 +1,51 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.Unit.
+import std.system.Arguments.
+
+module prepared.Payloads.
+
+struct Point {x: Int, valid: Bool}.
+
+type Side: Int =
+    UP = 1      // Upward movement.
+    | DOWN = 2. // Downward movement.
+
+/**
+ * All operands must survive capture, including values reached only
+ * through a generic collection or a nested variant. Rebinding the
+ * local list must leave the following invocation's snapshot intact.
+ */
+pub main(): () -> Bool ->
+    let integer = 42;
+    let number = -1.25;
+    let flag = true;
+    let text = "row";
+    let unit = Unit;
+    let point = Point(1, true);
+    let side = Side.UP;
+    let pair = {1, true};
+    let nested = {"v", pair};
+    let values = [1, 2];
+    let flags = [true];
+    let strings = ["a"];
+    let rows = [values];
+    let points = [point];
+    let mapping = Map[Int, Bool]({1, true});
+    let keys = Set[Int](3, 1);
+    let present = Some(true);
+    let absent = None;
+    let success = Ok(false);
+    let failure = Err("bad");
+    let optional = Some(point);
+    () ->
+        let copy = values;
+        let _append = copy.push(3);
+        Arguments.get(0) == Some("worker") and Arguments.count() == 1
+            and integer == 42 and number == -1.25 and flag and text == "row" and unit == Unit
+            and point == Point(1, true) and side == Side.UP and pair == {1, true} and nested == {"v", {1, true}}
+            and values == [1, 2] and copy == [1, 2, 3] and flags == [true] and strings == ["a"]
+            and rows == [[1, 2]] and points == [point] and mapping.get(1) == Some(true)
+            and keys.contains(3) and present == Some(true) and absent == None and success == Ok(false)
+            and failure == Err("bad") and optional == Some(point).

@@ -39,11 +39,11 @@ pub sample_full_set_cookie_header(): String ->
         "strict",
     ).
 
-@compiler.native {std.test.fixture.http_request}
-request_fixture(cookie_header: String): Request.
+request_with_cookies(header: String): Request ->
+    Request(headers = [{"Cookie", header}]).
 
 pub sample_jar(): Jar ->
-    request_fixture("session=abc123").cookies().
+    request_with_cookies("session=abc123").cookies().
 
 pub option_string_or_empty(value: Option[String]): String ->
     case value {
@@ -179,8 +179,14 @@ pub raw_headers_decode_only_wire_syntax_and_preserve_source_precedence(): Bool -
     ).
 
 @test
+pub request_cookie_decoding_preserves_quoted_values_and_embedded_equals(): Bool ->
+    let jar = Cookies.parse(" ; signed=a==; bad; =absent; theme=\"dark mode\"; text=%20; signed=last");
+    jar.get("signed") == Some("a==") and jar.get("theme") == Some("\"dark mode\"")
+        and jar.get("text") == Some("%20") and jar.get("") == None and jar.get("bad") == None.
+
+@test
 pub duplicate_wire_cookie_values_agree_between_request_and_jar(): Bool ->
-    let request = request_fixture("sid=first; empty=; sid=second; SID=upper; empty=later");
+    let request = request_with_cookies("sid=first; empty=; sid=second; SID=upper; empty=later");
     let jar = request.cookies();
     assert_equal(Some("first"), request.cookie("sid"))
         and assert_equal(Some(""), request.cookie("empty"))
@@ -192,7 +198,7 @@ pub duplicate_wire_cookie_values_agree_between_request_and_jar(): Bool ->
 
 @test
 pub request_cookie_views_do_not_share_pending_mutations(): Bool ->
-    let request = request_fixture("session=original");
+    let request = request_with_cookies("session=original");
     let jar = request.cookies();
     jar.set("session", "outgoing");
     let fresh = request.cookies();

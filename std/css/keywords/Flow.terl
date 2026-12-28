@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Flow.
 
-pub type Flow.
+pub const Flow = "flow".

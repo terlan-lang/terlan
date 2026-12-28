@@ -92,26 +92,6 @@ pub struct SecurityHeaders {
 }.
 
 /**
- * Constructs a typed secure-header policy.
- *
- * Input: content sniffing flag, frame policy, referrer policy, HSTS max-age,
- * and HSTS subdomain flag.
- * Output: `SecurityHeaders`.
- * Transformation: centralizes public construction so response policy values
- * remain explicit and route-manifest-friendly.
- */
-pub constructor SecurityHeaders {
-    (content_type_options: Bool, frame_options: FrameOptions, referrer_policy: ReferrerPolicy, hsts_max_age: Int, hsts_include_subdomains: Bool): SecurityHeaders ->
-        SecurityHeaders {
-            content_type_options: content_type_options,
-            frame_options: frame_options,
-            referrer_policy: referrer_policy,
-            hsts_max_age: hsts_max_age,
-            hsts_include_subdomains: hsts_include_subdomains,
-        }
-}.
-
-/**
  * Returns the conservative development security-header policy.
  *
  * Input: no value input.

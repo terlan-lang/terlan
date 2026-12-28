@@ -1,0 +1,374 @@
+import std.core.Option.{Option}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Floating.
+import vm.backend.amd64.Storage.
+import vm.executable.Variants.
+
+/**
+ * Convert finite binary64 values using exact integer ratios. The working
+ * set is private to the call. RBX and R14 point to the numerator and
+ * denominator, followed by two rounding margins and a difference.
+ * Each has 64 little-endian 64-bit limbs. Even the largest denominator
+ * is only 10^1123, and doubling its remainder fits in 4096 bits.
+ * No host library, floating-point environment or process locale is used.
+ */
+module vm.backend.amd64.Decimal.
+
+convert(out: Assembler): Assembler ->
+    let entry = {-104, 0};
+    let done = {-105, 0};
+    let called = out.branch([0xe8], entry);
+    when { false <- out.defined(entry) } else { _ -> called };
+    assembled(called.branch([0xe9], done)).label(done).
+
+payload(out: Assembler): Assembler ->
+    out.emit([0x4c, 0x89, 0xc0, 0xba, Floating.discriminator(), 0, 0, 0]).
+
+pub parse(out: Assembler, tags: Variants): Option[Assembler] ->
+    let missing = {-106, out.position};
+    let parsed = convert(Buffers.require_kind(out, BufferKind.TEXT));
+    let present = parsed.emit([0x85, 0xd2]).branch([0x0f, 0x84], missing);
+    Storage.optional(present, tags, missing, payload).
+
+pub render(out: Assembler): Assembler ->
+    let typed = out.emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x85], {-2, 73});
+    convert(typed).
+
+/**
+ * Discard leading zeros. Keep 800 significant digits and a sticky bit. No binary64 midpoint needs more than 768 digits.
+ */
+scan(out: Assembler): Assembler ->
+    let entry_point = {-104, 0};
+    let render_point = {-104, 26};
+    let invalid_point = {-104, 25};
+    let plus_point = {-104, 1};
+    let consume_point = {-104, 2};
+    let digits_point = {-104, 3};
+    let magnitude_point = {-104, 12};
+    let point_point = {-104, 5};
+    let exponent_point = {-104, 6};
+    let sticky_point = {-104, 4};
+    let accumulate_point = {-104, 57};
+    let entry_step = out.label(entry_point);
+    let frame_code = entry_step.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 8, 0xc, 0, 0]);
+    let input_code = frame_code.emit([0x49, 0x89, 0xc0, 0x48, 0x8d, 0x9d, 0x60, 0xf5, 0xff, 0xff, 0x4c, 0x8d, 0xb3, 0, 2, 0, 0, 0x48, 0x89, 0xdf, 0xb9, 0x51, 1, 0, 0, 0x31, 0xc0, 0xf3, 0x48, 0xab]);
+    let mode_code = input_code.emit([0x49, 0xc7, 6, 1, 0, 0, 0, 0x83, 0xfa, 8]).branch([0xf, 0x84], render_point);
+    let view_code = mode_code.emit([0x4f, 0x8b, 0xc, 4, 0x4b, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x49, 1, 0xf1, 0x4c, 0x39, 0xce]);
+    let invalid_step = view_code.branch([0xf, 0x84], invalid_point);
+    let minus_code = invalid_step.emit([0x80, 0x3e, 0x2d]).branch([0xf, 0x85], plus_point);
+    let negative_code = minus_code.emit([0x48, 0xf, 0xba, 0x6d, 0xe0, 0x3f]).branch([0xe9], consume_point).label(plus_point);
+    let positive_code = negative_code.emit([0x80, 0x3e, 0x2b]).branch([0xf, 0x85], digits_point).label(consume_point);
+    let skip_code = positive_code.emit([0x48, 0xff, 0xc6]).label(digits_point);
+    let end_code = skip_code.emit([0x4c, 0x39, 0xce]).branch([0xf, 0x84], magnitude_point);
+    let get_code = end_code.emit([0x44, 0xf, 0xb6, 6, 0x48, 0xff, 0xc6, 0x41, 0x83, 0xf8, 0x2e]).branch([0xf, 0x84], point_point);
+    let marker_code = get_code.emit([0x41, 0x83, 0xf8, 0x45]).branch([0xf, 0x84], exponent_point);
+    let lower_code = marker_code.emit([0x41, 0x83, 0xf8, 0x65]).branch([0xf, 0x84], exponent_point);
+    let digit_code = lower_code.emit([0x41, 0x83, 0xe8, 0x30, 0x41, 0x83, 0xf8, 9]).branch([0xf, 0x87], invalid_point);
+    let seen_code = digit_code.emit([0xc6, 0x45, 0xc8, 1, 0x48, 0x8b, 0x45, 0xc0, 0x48, 0x29, 0x45, 0xb8, 0x81, 0x7d, 0xd0, 0x20, 3, 0, 0]);
+    let sticky_step = seen_code.branch([0xf, 0x83], sticky_point);
+    let leading_code = sticky_step.emit([0x8b, 0x45, 0xd0, 0x44, 9, 0xc0]).branch([0xf, 0x84], digits_point);
+    let keep_code = leading_code.emit([0xff, 0x45, 0xd0, 0x48, 0x89, 0xdf, 0x41, 0xba, 0xa, 0, 0, 0]);
+    let accumulate_step = keep_code.branch([0xe8], accumulate_point).branch([0xe9], digits_point).label(sticky_point);
+    let tail_code = accumulate_step.emit([0x48, 0xff, 0x45, 0xb8, 0x44, 9, 0x45, 0xd8]).branch([0xe9], digits_point);
+    let point_step = tail_code.label(point_point);
+    let separator_code = point_step.emit([0x80, 0x7d, 0xc0, 0]).branch([0xf, 0x85], invalid_point);
+    separator_code.emit([0xc6, 0x45, 0xc0, 1]).branch([0xe9], digits_point).
+
+/**
+ * Accept a signed decimal exponent only with digits. Saturate beyond any addressable input length.
+ */
+power(out: Assembler): Assembler ->
+    let exponent_point = {-104, 6};
+    let invalid_point = {-104, 25};
+    let checkplus_point = {-104, 7};
+    let skip_point = {-104, 8};
+    let edigit_point = {-104, 9};
+    let advance_point = {-104, 10};
+    let adjust_point = {-104, 11};
+    let magnitude_point = {-104, 12};
+    let zero_point = {-104, 23};
+    let binary_point = {-104, 14};
+    let positive_point = {-104, 13};
+    let scale_point = {-104, 51};
+    let exponent_step = out.label(exponent_point);
+    let require_code = exponent_step.emit([0x4c, 0x39, 0xce]).branch([0xf, 0x84], invalid_point);
+    let sign_code = require_code.emit([0x45, 0x31, 0xd2, 0x45, 0x31, 0xc0, 0x80, 0x3e, 0x2d]).branch([0xf, 0x85], checkplus_point);
+    let minus_code = sign_code.emit([0x41, 0xff, 0xc2]).branch([0xe9], skip_point).label(checkplus_point);
+    let plus_code = minus_code.emit([0x80, 0x3e, 0x2b]).branch([0xf, 0x85], edigit_point).label(skip_point);
+    let next_code = plus_code.emit([0x48, 0xff, 0xc6, 0x4c, 0x39, 0xce]).branch([0xf, 0x84], invalid_point).label(edigit_point);
+    let read_code = next_code.emit([0xf, 0xb6, 6, 0x83, 0xe8, 0x30, 0x83, 0xf8, 9]).branch([0xf, 0x87], invalid_point);
+    let clamp_code = read_code.emit([0x4c, 0x89, 0xc2, 0x48, 0xc1, 0xea, 0x28]).branch([0xf, 0x85], advance_point);
+    let append_code = clamp_code.emit([0x4f, 0x8d, 4, 0x80, 0x4e, 0x8d, 4, 0x40]).label(advance_point);
+    let more_code = append_code.emit([0x48, 0xff, 0xc6, 0x4c, 0x39, 0xce]).branch([0xf, 0x82], edigit_point);
+    let direction_code = more_code.emit([0x45, 0x85, 0xd2]).branch([0xf, 0x84], adjust_point);
+    let negate_code = direction_code.emit([0x49, 0xf7, 0xd8]).label(adjust_point);
+    let scale_code = negate_code.emit([0x4c, 1, 0x45, 0xb8]).label(magnitude_point);
+    let required_code = scale_code.emit([0x80, 0x7d, 0xc8, 0]).branch([0xf, 0x84], invalid_point);
+    let count_code = required_code.emit([0x8b, 0x45, 0xd0, 0x85, 0xc0]).branch([0xf, 0x84], zero_point);
+    let order_code = count_code.emit([0x4c, 0x8b, 0x7d, 0xb8, 0x49, 0x8d, 0x44, 7, 0xff, 0x48, 0x3d, 0x34, 1, 0, 0]);
+    let invalid_step = order_code.branch([0xf, 0x8f], invalid_point);
+    let tiny_code = invalid_step.emit([0x48, 0x3d, 0xbc, 0xfe, 0xff, 0xff]).branch([0xf, 0x8c], zero_point);
+    let target_code = tiny_code.emit([0x48, 0x89, 0xdf, 0x4d, 0x85, 0xff]).branch([0xf, 0x84], binary_point);
+    let positive_step = target_code.branch([0xf, 0x8f], positive_point);
+    let denominator_code = positive_step.emit([0x49, 0xf7, 0xdf, 0x4c, 0x89, 0xf7]).label(positive_point);
+    denominator_code.emit([0x41, 0xba, 0xa, 0, 0, 0]).branch([0xe8], scale_point).
+
+/**
+ * Normalize to one leading bit, clamping the exponent at the subnormal boundary. Divide to exactly 53 bits.
+ */
+binary(out: Assembler): Assembler ->
+    let binary_point = {-104, 14};
+    let wide_point = {-104, 15};
+    let compare_point = {-104, 59};
+    let narrow_point = {-104, 16};
+    let twice_point = {-104, 55};
+    let divide_point = {-104, 17};
+    let invalid_point = {-104, 25};
+    let bit_point = {-104, 18};
+    let remainder_point = {-104, 19};
+    let subtract_point = {-104, 62};
+    let binary_step = out.label(binary_point);
+    let start_code = binary_step.emit([0x45, 0x31, 0xff]).label(wide_point);
+    let test_code = start_code.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let narrow_step = test_code.branch([0xf, 0x82], narrow_point);
+    let shift_code = narrow_step.emit([0x41, 0xff, 0xc7, 0x4c, 0x89, 0xf7]).branch([0xe8], twice_point).branch([0xe9], wide_point);
+    let narrow_step_next = shift_code.label(narrow_point);
+    let minimum_code = narrow_step_next.emit([0x41, 0x81, 0xff, 2, 0xfc, 0xff, 0xff]).branch([0xf, 0x84], divide_point);
+    let small_code = minimum_code.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let divide_step = small_code.branch([0xf, 0x83], divide_point);
+    let grow_code = divide_step.emit([0x41, 0xff, 0xcf, 0x48, 0x89, 0xdf]).branch([0xe8], twice_point).branch([0xe9], narrow_point);
+    let divide_step_next = grow_code.label(divide_point);
+    let range_code = divide_step_next.emit([0x41, 0x81, 0xff, 0xff, 3, 0, 0]).branch([0xf, 0x8f], invalid_point);
+    let init_code = range_code.emit([0x45, 0x31, 0xc9, 0x41, 0xbb, 0x35, 0, 0, 0]).label(bit_point);
+    let next_code = init_code.emit([0x4d, 1, 0xc9, 0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let remainder_step = next_code.branch([0xf, 0x82], remainder_point);
+    let take_code = remainder_step.emit([0x49, 0xff, 0xc1, 0x4c, 0x89, 0xf6, 0x48, 0x89, 0xdf]).branch([0xe8], subtract_point);
+    let remainder_step_next = take_code.label(remainder_point);
+    let double_code = remainder_step_next.emit([0x48, 0x89, 0xdf]).branch([0xe8], twice_point);
+    double_code.emit([0x41, 0xff, 0xcb]).branch([0xf, 0x85], bit_point).
+
+/**
+ * Compare twice the remainder to the divisor. Exact ties round to even. A carry may cross a binade.
+ */
+round_binary(out: Assembler): Assembler ->
+    let round_point = {-104, 20};
+    let compare_point = {-104, 59};
+    let pack_point = {-104, 22};
+    let increment_point = {-104, 21};
+    let invalid_point = {-104, 25};
+    let signed_point = {-104, 24};
+    let zero_point = {-104, 23};
+    let finish_point = {-104, 49};
+    let round_step = out.label(round_point);
+    let half_code = round_step.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let pack_step = half_code.branch([0xf, 0x82], pack_point).branch([0xf, 0x87], increment_point);
+    let sticky_code = pack_step.emit([0x83, 0x7d, 0xd8, 0]).branch([0xf, 0x85], increment_point);
+    let odd_code = sticky_code.emit([0x41, 0xf6, 0xc1, 1]).branch([0xf, 0x84], pack_point).label(increment_point);
+    let up_code = odd_code.emit([0x49, 0xff, 0xc1]).label(pack_point);
+    let biased_code = up_code.emit([0x41, 0x81, 0xc7, 0xfe, 3, 0, 0, 0x49, 0xc1, 0xe7, 0x34, 0x4f, 0x8d, 4, 0xf, 0x4c, 0x89, 0xc0, 0x48, 0xc1, 0xe8, 0x34, 0x3d, 0xff, 7, 0, 0]);
+    let invalid_step = biased_code.branch([0xf, 0x83], invalid_point).branch([0xe9], signed_point).label(zero_point);
+    let zero_code = invalid_step.emit([0x45, 0x31, 0xc0]).label(signed_point);
+    let sign_code = zero_code.emit([0x4c, 0xb, 0x45, 0xe0, 0xba, 8, 0, 0, 0]).branch([0xe9], finish_point).label(invalid_point);
+    sign_code.emit([0x31, 0xd2]).branch([0xe9], finish_point).
+
+/**
+ * Use units of a quarter ulp. A normal power of two above the smallest binade has a closer predecessor.
+ */
+interval(out: Assembler): Assembler ->
+    let render_point = {-104, 26};
+    let origin_point = {-104, 42};
+    let uniform_point = {-104, 27};
+    let denormal_point = {-104, 28};
+    let ratio_point = {-104, 29};
+    let decimal_point = {-104, 31};
+    let divisor_point = {-104, 30};
+    let scale_point = {-104, 51};
+    let render_step = out.label(render_point);
+    let sign_code = render_step.emit([0x4c, 0x89, 0xc0, 0x48, 0xc1, 0xe8, 0x3f, 0x48, 0x89, 0x45, 0xe0, 0x49, 0xf, 0xba, 0xf0, 0x3f, 0x4d, 0x85, 0xc0]);
+    let origin_step = sign_code.branch([0xf, 0x84], origin_point);
+    let exponent_code = origin_step.emit([0x4d, 0x89, 0xc7, 0x49, 0xc1, 0xef, 0x34, 0x4c, 0x89, 0xc0, 0x48, 0xc1, 0xe0, 0xc, 0x48, 0xc1, 0xe8, 0xc]);
+    let margins_code = exponent_code.emit([0x48, 0xc7, 0x83, 0, 4, 0, 0, 2, 0, 0, 0, 0x48, 0xc7, 0x83, 0, 6, 0, 0, 2, 0, 0, 0, 0x41, 0x83, 0xff, 1]);
+    let uniform_step = margins_code.branch([0xf, 0x86], uniform_point);
+    let exact_code = uniform_step.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x85], uniform_point);
+    let lower_code = exact_code.emit([0x48, 0xff, 0x8b, 0, 4, 0, 0]).label(uniform_point);
+    let hidden_code = lower_code.emit([0x45, 0x85, 0xff]).branch([0xf, 0x84], denormal_point);
+    let unit_code = hidden_code.emit([0x48, 0xf, 0xba, 0xe8, 0x34]).branch([0xe9], ratio_point).label(denormal_point);
+    let smallest_code = unit_code.emit([0x41, 0xff, 0xc7]).label(ratio_point);
+    let mantissa_code = smallest_code.emit([0x88, 0x45, 0xa8, 0x48, 0xc1, 0xe0, 2, 0x48, 0x89, 3, 0x41, 0x81, 0xef, 0x35, 4, 0, 0, 0x41, 0xba, 2, 0, 0, 0]);
+    let decimal_step = mantissa_code.branch([0xf, 0x84], decimal_point).branch([0xf, 0x88], divisor_point);
+    let multiply_code = decimal_step.emit([0x48, 0x89, 0xdf, 0x45, 0x89, 0xf9]).branch([0xe8], scale_point);
+    let below_code = multiply_code.emit([0x45, 0x89, 0xcf, 0x48, 0x8d, 0xbb, 0, 4, 0, 0]).branch([0xe8], scale_point);
+    let above_code = below_code.emit([0x45, 0x89, 0xcf, 0x48, 0x8d, 0xbb, 0, 6, 0, 0]).branch([0xe8], scale_point);
+    let decimal_step_next = above_code.branch([0xe9], decimal_point).label(divisor_point);
+    decimal_step_next.emit([0x41, 0xf7, 0xdf, 0x4c, 0x89, 0xf7]).branch([0xe8], scale_point).
+
+/**
+ * Normalize to one decimal digit before the point. Scale both distances with every numerator shift.
+ */
+decimal(out: Assembler): Assembler ->
+    let decimal_point = {-104, 31};
+    let large_point = {-104, 32};
+    let compare_point = {-104, 59};
+    let small_point = {-104, 33};
+    let multiply_point = {-104, 56};
+    let places_point = {-104, 50};
+    let digitstart_point = {-104, 34};
+    let digitloop_point = {-104, 35};
+    let boundary_point = {-104, 36};
+    let subtract_point = {-104, 62};
+    let inside_point = {-104, 37};
+    let roundup_point = {-104, 40};
+    let layout_point = {-104, 44};
+    let decimal_step = out.label(decimal_point);
+    let radix_code = decimal_step.emit([0x41, 0xba, 0xa, 0, 0, 0]).label(large_point);
+    let order_code = radix_code.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let small_step = order_code.branch([0xf, 0x82], small_point);
+    let shift_code = small_step.emit([0xff, 0x45, 0xb0, 0x4c, 0x89, 0xf7]).branch([0xe8], multiply_point).branch([0xe9], large_point);
+    let small_step_next = shift_code.label(small_point);
+    let lower_code = small_step_next.emit([0xff, 0x4d, 0xb0]).branch([0xe8], places_point);
+    let normalized_code = lower_code.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let small_step_next_next = normalized_code.branch([0xf, 0x82], small_point).label(digitstart_point);
+    let initial_code = small_step_next_next.emit([0x41, 0xbf, 0x30, 0, 0, 0]).label(digitloop_point);
+    let order_code_next = initial_code.emit([0x48, 0x89, 0xde, 0x4c, 0x89, 0xf7]).branch([0xe8], compare_point);
+    let boundary_step = order_code_next.branch([0xf, 0x82], boundary_point);
+    let take_code = boundary_step.emit([0x41, 0xff, 0xc7, 0x4c, 0x89, 0xf6, 0x48, 0x89, 0xdf]).branch([0xe8], subtract_point);
+    let digitloop_step = take_code.branch([0xe9], digitloop_point).label(boundary_point);
+    let save_code = digitloop_step.emit([0x8b, 0x45, 0xa0, 0x44, 0x88, 0xbc, 5, 0x60, 0xff, 0xff, 0xff, 0xff, 0x45, 0xa0]);
+    let low_code = save_code.emit([0x48, 0x89, 0xde, 0x48, 0x8d, 0xbb, 0, 4, 0, 0]).branch([0xe8], compare_point);
+    let inside_step = low_code.branch([0xe8], inside_point);
+    let near_code = inside_step.emit([0x41, 0x89, 0xc1, 0x48, 0x8d, 0xbb, 0, 8, 0, 0, 0x4c, 0x89, 0xf6, 0xb9, 0x40, 0, 0, 0, 0xf3, 0x48, 0xa5]);
+    let difference_code = near_code.emit([0x48, 0x8d, 0xbb, 0, 8, 0, 0, 0x48, 0x89, 0xde]).branch([0xe8], subtract_point);
+    let high_code = difference_code.emit([0x48, 0x8d, 0xb3, 0, 8, 0, 0, 0x48, 0x8d, 0xbb, 0, 6, 0, 0]).branch([0xe8], compare_point);
+    let inside_step_next = high_code.branch([0xe8], inside_point);
+    let upper_code = inside_step_next.emit([0x85, 0xc0]).branch([0xf, 0x85], roundup_point);
+    let lower_code_next = upper_code.emit([0x45, 0x85, 0xc9]).branch([0xf, 0x85], layout_point).branch([0xe8], places_point);
+    lower_code_next.branch([0xe9], digitstart_point).
+
+/**
+ * Stop at the first decimal inside the rounding interval. Choose the closer endpoint and round decimal ties upward.
+ */
+nearest(out: Assembler): Assembler ->
+    let inside_point = {-104, 37};
+    let lowerbound_point = {-104, 38};
+    let outside_point = {-104, 39};
+    let roundup_point = {-104, 40};
+    let carry_point = {-104, 41};
+    let compare_point = {-104, 59};
+    let layout_point = {-104, 44};
+    let increase_point = {-104, 43};
+    let origin_point = {-104, 42};
+    let inside_step = out.label(inside_point).branch([0xf, 0x82], lowerbound_point).branch([0xf, 0x87], outside_point);
+    let parity_code = inside_step.emit([0xf6, 0x45, 0xa8, 1]).branch([0xf, 0x85], outside_point).label(lowerbound_point);
+    let allowed_code = parity_code.emit([0xb8, 1, 0, 0, 0, 0xc3]).label(outside_point);
+    let excluded_code = allowed_code.emit([0x31, 0xc0, 0xc3]).label(roundup_point);
+    let both_code = excluded_code.emit([0x45, 0x85, 0xc9]).branch([0xf, 0x84], carry_point);
+    let closer_code = both_code.emit([0x48, 0x89, 0xde, 0x48, 0x8d, 0xbb, 0, 8, 0, 0]).branch([0xe8], compare_point);
+    let layout_step = closer_code.branch([0xf, 0x82], layout_point).label(carry_point);
+    let last_code = layout_step.emit([0x8b, 0x45, 0xa0, 0x80, 0xbc, 5, 0x5f, 0xff, 0xff, 0xff, 0x39]);
+    let increase_step = last_code.branch([0xf, 0x85], increase_point);
+    let trim_code = increase_step.emit([0xff, 0x4d, 0xa0]).branch([0xf, 0x85], carry_point);
+    let magnitude_code = trim_code.emit([0xff, 0x45, 0xb0, 0xc6, 0x85, 0x60, 0xff, 0xff, 0xff, 0x31, 0xc7, 0x45, 0xa0, 1, 0, 0, 0]);
+    let layout_step_next = magnitude_code.branch([0xe9], layout_point).label(origin_point);
+    let one_code = layout_step_next.emit([0xc6, 0x85, 0x60, 0xff, 0xff, 0xff, 0x30, 0xc7, 0x45, 0xa0, 1, 0, 0, 0]);
+    let layout_step_next_next = one_code.branch([0xe9], layout_point).label(increase_point);
+    layout_step_next_next.emit([0x8b, 0x45, 0xa0, 0xfe, 0x84, 5, 0x5f, 0xff, 0xff, 0xff]).
+
+/**
+ * Render plain decimal notation. Copy only the exact byte count from stack scratch to the arena.
+ */
+layout(out: Assembler): Assembler ->
+    let layout_point = {-104, 44};
+    let position_point = {-104, 45};
+    let whole_point = {-104, 46};
+    let publish_point = {-104, 48};
+    let middle_point = {-104, 47};
+    let finish_point = {-104, 49};
+    let layout_step = out.label(layout_point);
+    let buffer_code = layout_step.emit([0x48, 0x8d, 0xbd, 0xe0, 0xf3, 0xff, 0xff, 0x80, 0x7d, 0xe0, 0]);
+    let position_step = buffer_code.branch([0xf, 0x84], position_point);
+    let minus_code = position_step.emit([0xb0, 0x2d, 0xaa]).label(position_point);
+    let point_code = minus_code.emit([0x8b, 0x55, 0xb0, 0xff, 0xc2, 0x44, 0x8b, 0x45, 0xa0, 0x48, 0x8d, 0xb5, 0x60, 0xff, 0xff, 0xff, 0x85, 0xd2]);
+    let whole_step = point_code.branch([0xf, 0x8f], whole_point);
+    let fraction_code = whole_step.emit([0x66, 0xb8, 0x30, 0x2e, 0x66, 0xab, 0xb0, 0x30, 0xf7, 0xda, 0x89, 0xd1, 0xf3, 0xaa, 0x44, 0x89, 0xc1, 0xf3, 0xa4]);
+    let publish_step = fraction_code.branch([0xe9], publish_point).label(whole_point);
+    let integer_code = publish_step.emit([0x89, 0xd1, 0x44, 0x39, 0xc2]).branch([0xf, 0x82], middle_point);
+    let zeros_code = integer_code.emit([0x44, 0x89, 0xc1, 0xf3, 0xa4, 0x44, 0x29, 0xc2, 0x89, 0xd1, 0xb0, 0x30, 0xf3, 0xaa]);
+    let publish_step_next = zeros_code.branch([0xe9], publish_point).label(middle_point);
+    let split_code = publish_step_next.emit([0xf3, 0xa4, 0xb0, 0x2e, 0xaa, 0x44, 0x89, 0xc1, 0x29, 0xd1, 0xf3, 0xa4]);
+    let publish_step_next_next = split_code.label(publish_point);
+    let length_code = publish_step_next_next.emit([0x48, 0x8d, 0xb5, 0xe0, 0xf3, 0xff, 0xff, 0x48, 0x89, 0xf9, 0x48, 0x29, 0xf1, 0x49, 0x8d, 0x54, 0xd, 0x10]);
+    let space = length_code.emit([0x48, 0x81, 0xfa]).emit(little(Storage.capacity(out), 4)).branch([0x0f, 0x87], {-2, 75});
+    let header_code = space.emit([0x4c, 0x89, 0xe8, 0x4b, 0x89, 0xc, 0x2c, 0x49, 0x8d, 0x7d, 0x10, 0x4b, 0x89, 0x7c, 0x2c, 8, 0x4c, 1, 0xe7]);
+    let text_code = header_code.emit([0x49, 0x89, 0xd5, 0xf3, 0xa4, 0xba, 5, 0, 0, 0]).label(finish_point);
+    text_code.emit([0x48, 0x8d, 0x65, 0xe8, 0x41, 0x5f, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]).
+
+/**
+ * Multiply RDI by R10 and add R8. Carry advances from the least significant limb. The counters stay outside the input view.
+ */
+limbs(out: Assembler): Assembler ->
+    let places_point = {-104, 50};
+    let multiply_point = {-104, 56};
+    let scale_point = {-104, 51};
+    let repeat_point = {-104, 53};
+    let remainderbits_point = {-104, 52};
+    let singles_point = {-104, 54};
+    let twice_point = {-104, 55};
+    let accumulate_point = {-104, 57};
+    let mulloop_point = {-104, 58};
+    let places_step = out.label(places_point);
+    let numerator_code = places_step.emit([0x48, 0x89, 0xdf]).branch([0xe8], multiply_point);
+    let below_code = numerator_code.emit([0x48, 0x8d, 0xbb, 0, 4, 0, 0]).branch([0xe8], multiply_point);
+    let above_code = below_code.emit([0x48, 0x8d, 0xbb, 0, 6, 0, 0]).branch([0xe9], multiply_point).label(scale_point);
+    let factor_code = above_code.emit([0x41, 0x83, 0xfa, 2]).branch([0xf, 0x85], repeat_point);
+    let binary_code = factor_code.emit([0x41, 0x83, 0xff, 0x3f]).branch([0xf, 0x82], remainderbits_point);
+    let block_code = binary_code.emit([0x49, 0xba, 0, 0, 0, 0, 0, 0, 0, 0x80]).branch([0xe8], multiply_point);
+    let step_code = block_code.emit([0x41, 0xba, 2, 0, 0, 0, 0x41, 0x83, 0xef, 0x3f]).branch([0xf, 0x85], scale_point);
+    let done_code = step_code.emit([0xc3]).label(remainderbits_point);
+    let shift_code = done_code.emit([0x44, 0x89, 0xf9, 0x41, 0xba, 1, 0, 0, 0, 0x49, 0xd3, 0xe2]).branch([0xe8], multiply_point);
+    let reset_code = shift_code.emit([0x41, 0xba, 2, 0, 0, 0, 0xc3]).label(repeat_point);
+    let decimal_code = reset_code.emit([0x41, 0x83, 0xff, 0x13]).branch([0xf, 0x82], singles_point);
+    let power_code = decimal_code.emit([0x49, 0xba, 0, 0, 0xe8, 0x89, 4, 0x23, 0xc7, 0x8a]).branch([0xe8], multiply_point);
+    let restore_code = power_code.emit([0x41, 0xba, 0xa, 0, 0, 0, 0x41, 0x83, 0xef, 0x13]).branch([0xf, 0x85], repeat_point);
+    let done_code_next = restore_code.emit([0xc3]).label(singles_point).branch([0xe8], multiply_point);
+    let next_code = done_code_next.emit([0x41, 0xff, 0xcf]).branch([0xf, 0x85], singles_point);
+    let return_code = next_code.emit([0xc3]).label(twice_point);
+    let double_code = return_code.emit([0x41, 0xba, 2, 0, 0, 0]).label(multiply_point);
+    let clear_code = double_code.emit([0x45, 0x31, 0xc0]).label(accumulate_point);
+    let start_code = clear_code.emit([0x31, 0xc9]).label(mulloop_point);
+    let word_code = start_code.emit([0x48, 0x8b, 4, 0xcf, 0x49, 0xf7, 0xe2, 0x4c, 1, 0xc0, 0x48, 0x83, 0xd2, 0, 0x48, 0x89, 4, 0xcf]);
+    let next_code_next = word_code.emit([0x49, 0x89, 0xd0, 0xff, 0xc1, 0x83, 0xf9, 0x40]).branch([0xf, 0x82], mulloop_point);
+    next_code_next.emit([0xc3]).
+
+/**
+ * Compare high limbs first. Subtraction is only reached when the destination is at least as large as the source.
+ */
+ordering(out: Assembler): Assembler ->
+    let compare_point = {-104, 59};
+    let compareloop_point = {-104, 60};
+    let different_point = {-104, 61};
+    let subtract_point = {-104, 62};
+    let subtractloop_point = {-104, 63};
+    let compare_step = out.label(compare_point);
+    let begin_code = compare_step.emit([0xb9, 0x40, 0, 0, 0]).label(compareloop_point);
+    let limb_code = begin_code.emit([0x48, 0x8b, 0x44, 0xce, 0xf8, 0x48, 0x3b, 0x44, 0xcf, 0xf8]);
+    let different_step = limb_code.branch([0xf, 0x85], different_point);
+    let next_code = different_step.emit([0xff, 0xc9]).branch([0xf, 0x85], compareloop_point).label(different_point);
+    let return_code = next_code.emit([0xc3]).label(subtract_point);
+    let init_code = return_code.emit([0xb9, 0x40, 0, 0, 0, 0x31, 0xd2]).label(subtractloop_point);
+    let limb_code_next = init_code.emit([0x48, 0x8b, 4, 0xd6, 0x48, 0x19, 4, 0xd7, 0xff, 0xc2, 0xff, 0xc9]);
+    let subtractloop_step = limb_code_next.branch([0xf, 0x85], subtractloop_point);
+    subtractloop_step.emit([0xc3]).
+
+assembled(out: Assembler): Assembler ->
+    let scan_part = scan(out);
+    let power_part = power(scan_part);
+    let binary_part = binary(power_part);
+    let round_binary_part = round_binary(binary_part);
+    let interval_part = interval(round_binary_part);
+    let decimal_part = decimal(interval_part);
+    let nearest_part = nearest(decimal_part);
+    let layout_part = layout(nearest_part);
+    let limbs_part = limbs(layout_part);
+    ordering(limbs_part).

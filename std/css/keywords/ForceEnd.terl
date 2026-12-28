@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ForceEnd.
 
-pub type ForceEnd = Atom["force-end"].
+pub const ForceEnd = "force-end".

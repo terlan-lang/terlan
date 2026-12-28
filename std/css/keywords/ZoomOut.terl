@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ZoomOut.
 
-pub type ZoomOut = Atom["zoom-out"].
+pub const ZoomOut = "zoom-out".

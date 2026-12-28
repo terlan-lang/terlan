@@ -171,14 +171,14 @@ pub leaf(token: ProjectedCanonicalToken): ProjectedExpressionNode ->
 @pure
 leaf_kind(token: ProjectedCanonicalToken): String ->
     if {
-        token.terminal == "expression-raw-macro" and String.starts_with(token.text, "html") -> "html-raw-block";
+        token.terminal == "expression-raw-block" and String.starts_with(token.text, "html") -> "html-raw-block";
         _ -> leaf_raw_kind(token)
     }.
 
 @pure
 leaf_raw_kind(token: ProjectedCanonicalToken): String ->
     if {
-        token.terminal == "expression-raw-macro" -> "raw-macro";
+        token.terminal == "expression-raw-block" -> "raw-block";
         _ -> leaf_variable_kind(token)
     }.
 

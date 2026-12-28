@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Page.
 
-pub type Page.
+pub const Page = "page".

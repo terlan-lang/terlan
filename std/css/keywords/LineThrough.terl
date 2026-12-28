@@ -3,4 +3,4 @@
  */
 module std.css.keywords.LineThrough.
 
-pub type LineThrough = Atom["line-through"].
+pub const LineThrough = "line-through".

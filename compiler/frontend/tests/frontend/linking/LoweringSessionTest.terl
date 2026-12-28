@@ -1,0 +1,115 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{LoweringSession, begin_lowering, lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.linking.LoweringSessionTest.
+
+drain(session: LoweringSession): Result[LoweringSession, Failure] ->
+    if {
+        session.complete() -> Ok(session);
+        _ ->
+            when { Ok(next) <- session.advance(1) } else { Err(issue) -> Err(issue) };
+            drain(next)
+    }.
+
+@test
+pub branching_mid_cycle_preserves_callbacks_and_test_entries(): Bool ->
+    let text = "module app.Main. apply[T](x: T, f: (T) -> Bool): Bool -> f(x). "
+        + "loop(n: Int): Bool -> if { n == 0 -> true; _ -> loop(n - 1) }. "
+        + "@test pub first(): Bool -> let limit = 3; apply(3, (v) -> v == limit and loop(v)). "
+        + "@test pub second(): Bool -> loop(2) and loop(1).";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(cold) <- lower_package(package, Mode.TEST);
+        Some(expected) <- ImageEncoder.encode(cold, true);
+        Ok(start) <- begin_lowering(package, Mode.TEST, false);
+        Ok(idle) <- start.advance(-1);
+        Ok(branch) <- idle.advance(1);
+        false <- branch.complete();
+        Ok(done) <- drain(branch);
+        Ok(still) <- done.advance(10);
+        Ok({_, fine}) <- still.finish();
+        Ok({_, coarse}) <- branch.finish();
+        true <- Some(expected) == ImageEncoder.encode(fine, true) and Some(expected) == ImageEncoder.encode(coarse, true);
+        [first, second] <- fine.entries;
+        Ok(a) <- fine.execute(first.address, 5000, 64, 65536);
+        Ok(b) <- fine.execute(second.address, 5000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    a.value == BoolValue(true) and b.value == BoolValue(true).
+
+@test
+pub deferred_failure_matches_cold_lowering_and_keeps_the_input_reusable(): Bool ->
+    let text = "module app.Main. bad(): Int -> [1, 2]. pub main(): Int -> bad().";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Err(expected) <- lower_package(package, Mode.RUN);
+        Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        Ok(branch) <- start.advance(1);
+        Err(first) <- branch.advance(1);
+        Err(second) <- branch.finish();
+        Err(third) <- start.finish()
+    } else {
+        _ -> false
+    };
+    expected.issue.code == DiagnosticCode.LOWER_FORM and first == expected and second == expected and third == expected.
+
+/**
+ * The two halves of one body use the same local from the original source.
+ * The final match cannot be emitted from the first group of arena slots.
+ */
+@test
+pub large_match_resumes_with_the_same_slots_and_return_type(): Bool ->
+    let text = "module app.Main. pub main(): Bool -> let value = 17; case {value, true} { "
+        + "{0, _} -> false; {1, _} -> false; {2, _} -> false; {3, _} -> false; "
+        + "{4, _} -> false; {5, _} -> false; {6, _} -> false; {7, _} -> false; "
+        + "{8, _} -> false; {9, _} -> false; {10, _} -> false; {11, _} -> false; "
+        + "{17, _} where false -> false; {17, false} -> false; {17, true} -> value == 17; _ -> false }.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(cold) <- lower_package(package, Mode.RUN);
+        Some(data) <- ImageEncoder.encode(cold, false);
+        Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        Ok(mid) <- start.advance(1);
+        false <- mid.complete();
+        Ok(done) <- drain(mid);
+        Ok({_, single}) <- mid.finish();
+        Ok({_, many}) <- done.finish();
+        true <- Some(data) == ImageEncoder.encode(single, false) and Some(data) == ImageEncoder.encode(many, false);
+        [entry] <- many.entries;
+        Ok(out) <- many.execute(entry.address, 1000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    out.value == BoolValue(true).
+
+unreachable(text: String): Bool ->
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + text, defaults());
+        Ok(package) <- assemble([source]);
+        Err(problem) <- lower_package(package, Mode.RUN);
+        Ok(start) <- begin_lowering(package, Mode.RUN, false);
+        Err(same) <- drain(start)
+    } else {
+        _ -> false
+    };
+    same == problem and problem.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE.
+
+@test
+pub broad_arms_and_guards_keep_their_coverage_across_indexed_patterns(): Bool ->
+    let head = "pub main(): Bool -> case {1, true} { ";
+    unreachable(head + "{_, true} -> true; {1, true} -> false; _ -> false }.")
+        and unreachable(head + "{1, _} -> true; {1, false} -> false; _ -> false }.")
+        and unreachable("pub main(): Bool -> case 2 { _ -> true; 2 -> false }.")
+        and unreachable("type Flag: Int = A = 1 | B = 2. pub main(): Bool -> case Flag.A { Flag.A where true -> true; Flag.B -> false }.").

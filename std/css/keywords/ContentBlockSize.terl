@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContentBlockSize.
 
-pub type ContentBlockSize = Atom["content-block-size"].
+pub const ContentBlockSize = "content-block-size".

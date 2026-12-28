@@ -1,0 +1,30 @@
+import std.collections.Set.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+
+module vm.FilePermissionTest.
+
+@test
+pub arguments_and_profiling_do_not_grant_access(): Bool ->
+    let launch = Launch(["--allow-remove-tree", "workspace"]).profiled(true);
+    launch.profile and not launch.allows(FilePermission.REMOVE_TREE, "workspace")
+        and not launch.allows(FilePermission.CREATE, "workspace").
+
+@test
+pub permissions_are_exact_and_immutable_across_launches(): Bool ->
+    let grants = Set[{FilePermission, String}]();
+    let _create = grants.add({FilePermission.CREATE, "workspace"});
+    let first = Launch([], grants);
+    let _write = grants.add({FilePermission.WRITE, "workspace/input"});
+    let _remove = grants.add({FilePermission.DELETE, "workspace"});
+    let second = Launch([], grants).profiled(true);
+    first.allows(FilePermission.CREATE, "workspace")
+        and not first.allows(FilePermission.WRITE, "workspace/input")
+        and not first.allows(FilePermission.DELETE, "workspace")
+        and second.allows(FilePermission.CREATE, "workspace")
+        and second.allows(FilePermission.WRITE, "workspace/input")
+        and second.allows(FilePermission.DELETE, "workspace")
+        and not second.allows(FilePermission.WRITE, "workspace")
+        and not second.allows(FilePermission.METADATA, "workspace/input")
+        and not second.allows(FilePermission.REMOVE_TREE, "workspace")
+        and not second.allows(FilePermission.CREATE, "workspace/input").

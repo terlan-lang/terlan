@@ -1380,7 +1380,7 @@ trait_conformance_error(
     ).
 
 @pure
-validate_positive_trait_impl(
+validate_trait_impl(
     declaration: TypedDeclaration,
     implementation: TraitImplSyntax,
     module_name: String,
@@ -1395,19 +1395,6 @@ validate_positive_trait_impl(
                 message == "" -> state;
                 _ -> trait_conformance_error(state, declaration, message)
             }
-    }.
-
-@pure
-validate_trait_impl(
-    declaration: TypedDeclaration,
-    implementation: TraitImplSyntax,
-    module_name: String,
-    all: List[TypedDeclaration],
-    state: AnalysisState,
-): AnalysisState ->
-    if {
-        implementation.is_negative -> state;
-        _ -> validate_positive_trait_impl(declaration, implementation, module_name, all, state)
     }.
 
 @pure

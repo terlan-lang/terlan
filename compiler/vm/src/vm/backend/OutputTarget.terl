@@ -1,0 +1,7 @@
+module vm.backend.OutputTarget.
+
+pub type OutputTarget: Int =
+    VM = 1             // Portable executable for the Terlan VM.
+    | LINUX_X86_64 = 2 // Native application with ordinary execution limits.
+    | LINUX_X86_64_HOST = 3 // Native interpreter with a separate bounded working heap.
+    | LINUX_X86_64_TESTS = 4. // Isolated native test cases with a parent reporting their outcomes.

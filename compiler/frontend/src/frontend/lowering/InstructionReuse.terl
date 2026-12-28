@@ -1,0 +1,73 @@
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Instruction.
+import vm.executable.Pattern.
+import vm.executable.Rule.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, IntValue, RuntimeValue, StringValue}.
+
+/**
+ * Only share immutable storage after a fresh body has passed checking.
+ * Numeric equality loses the sign of zero. Aggregate equality can also
+ * hide the order of map entries. Keep those literal forms fresh, even
+ * inside a nested rule.
+ */
+module frontend.lowering.InstructionReuse.
+
+scalar(value: Option[RuntimeValue]): Bool ->
+    case value {
+        None -> true;
+        Some(AtomValue(_)) -> true;
+        Some(BoolValue(_)) -> true;
+        Some(IntValue(_)) -> true;
+        Some(StringValue(_)) -> true;
+        _ -> false
+    }.
+
+fields(items: List[Pattern]): Bool ->
+    case items {
+        [] -> true;
+        [head | more] -> scalar(head.constant) and fields(head.fields) and fields(more)
+    }.
+
+rules(items: List[Rule]): Bool ->
+    case items {
+        [] -> true;
+        [rule | more] -> scalar(rule.pattern.constant) and fields(rule.pattern.fields) and rules(more)
+    }.
+
+/**
+ * The dispatch table is derived from the ordered arms. File bindings
+ * carry an additional code map, so keep their original representation.
+ */
+eligible(item: Instruction): Bool ->
+    scalar(item.constant) and rules(item.clauses) and rules(item.arms)
+        and case item.intrinsic { Some(binding) -> binding.file == None; None -> true }.
+
+share(items: Iterator[{Int, Instruction}], before: Map[Int, Instruction],
+    output: Map[Int, Instruction]): Map[Int, Instruction] ->
+    case items.next() {
+        None -> output;
+        Some({value: {id, item}, next}) ->
+            let selected = case before.get(id) {
+                Some(old) where item == old and eligible(item) -> old;
+                _ -> item
+            };
+            let _slot = output.put(id, selected);
+            share(next, before, output)
+    }.
+
+safe(items: Iterator[{Int, Instruction}]): Bool ->
+    case items.next() {
+        None -> true;
+        Some({value: {_, item}, next}) -> eligible(item) and safe(next)
+    }.
+
+/**
+ * Compare in insertion order. A map can be equal after a key has moved,
+ * but the saved image must reproduce the fresh instruction stream.
+ */
+pub compact(code: Map[Int, Instruction], prior: Map[Int, Instruction]): Map[Int, Instruction] ->
+    if {
+        code.iterator() == prior.iterator() and safe(code.iterator()) -> prior;
+        _ -> share(code.iterator(), prior, Map[Int, Instruction]())
+    }.

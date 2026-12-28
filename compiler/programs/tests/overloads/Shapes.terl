@@ -1,0 +1,46 @@
+import std.collections.{List, Map, Set}.
+import std.core.Option.
+import std.core.Result.
+import std.core.Unit.
+
+/**
+ * All alternatives share their arity and first parameter. Each result
+ * identifies the selected declaration independently of the payload.
+ */
+module overloads.Shapes.
+
+pub struct Position {x: Int, y: Int}.
+
+pub type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.
+
+pub identify(prefix: Bool, value: Int): Int -> 1.
+pub identify(prefix: Bool, value: Float): Int -> 2.
+pub identify(prefix: Bool, value: Bool): Int -> 3.
+pub identify(prefix: Bool, value: String): Int -> 4.
+pub identify(prefix: Bool, value: Unit): Int -> 5.
+pub identify(prefix: Bool, value: Position): Int -> 6.
+pub identify(prefix: Bool, value: Side): Int -> 7.
+pub identify(prefix: Bool, value: {Int, Bool}): Int -> 8.
+pub identify(prefix: Bool, value: {String, {Int, Bool}}): Int -> 9.
+pub identify(prefix: Bool, value: List[Int]): Int -> 10.
+pub identify(prefix: Bool, value: List[Bool]): Int -> 11.
+pub identify(prefix: Bool, value: List[String]): Int -> 12.
+pub identify(prefix: Bool, value: List[List[Int]]): Int -> 13.
+pub identify(prefix: Bool, value: List[Position]): Int -> 14.
+pub identify(prefix: Bool, value: Map[Int, Bool]): Int -> 15.
+pub identify(prefix: Bool, value: Set[Int]): Int -> 16.
+pub identify(prefix: Bool, value: Option[Bool]): Int -> 17.
+pub identify(prefix: Bool, value: Option[Int]): Int -> 18.
+pub identify(prefix: Bool, value: Result[Bool, Int]): Int -> 19.
+pub identify(prefix: Bool, value: Result[Int, String]): Int -> 20.
+pub identify(prefix: Bool, value: Option[Position]): Int -> 21.
+
+/**
+ * The prefix is generic and the repeated arguments determine which
+ * declaration runs. Check their order even when the payload is empty.
+ */
+pub verify[T](value: T, ...flags: Bool): Bool -> flags == [true, false].
+
+pub verify[T](value: T, ...labels: String): Bool -> labels != ["a", "b"].

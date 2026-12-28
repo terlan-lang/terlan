@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanAll.
 
-pub type SpanAll = Atom["span-all"].
+pub const SpanAll = "span-all".

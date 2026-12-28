@@ -1,5 +1,7 @@
+import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.String.
 
 /**
  * Core integer conformance helpers.
@@ -145,12 +147,12 @@ pub (left: Int) checked_mul(right: Int): Option[Int] ->
                 true ->
                     case right > 0 {
                         true ->
-                            case left > maximum_value() / right {
+                            case left > maximum_value() div right {
                                 true -> None;
                                 false -> Some(left * right)
                             };
                         false ->
-                            case right < minimum_value() / left {
+                            case right < minimum_value() div left {
                                 true -> None;
                                 false -> Some(left * right)
                             }
@@ -158,12 +160,12 @@ pub (left: Int) checked_mul(right: Int): Option[Int] ->
                 false ->
                     case right > 0 {
                         true ->
-                            case left < minimum_value() / right {
+                            case left < minimum_value() div right {
                                 true -> None;
                                 false -> Some(left * right)
                             };
                         false ->
-                            case left < maximum_value() / right {
+                            case left < maximum_value() div right {
                                 true -> None;
                                 false -> Some(left * right)
                             }
@@ -179,8 +181,8 @@ pub (left: Int) checked_mul(right: Int): Option[Int] ->
  * in `Int`. Division truncates toward zero.
  */
 @pure
-@compiler.intrinsic
-pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
+pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int] ->
+    scale(left, multiplier, divisor, false).
 
 /**
  * Multiplies and divides through a widened intermediate, rounding to nearest.
@@ -189,8 +191,98 @@ pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
  * or when the rounded result does not fit in `Int`.
  */
 @pure
-@compiler.intrinsic
-pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int].
+pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int] ->
+    scale(left, multiplier, divisor, true).
+
+/**
+ * Hold magnitudes as nonpositive values so the magnitude of Int.MIN fits.
+ * Each pair represents the negative quotient and remainder relative to
+ * the negative divisor. Avoid the only overflowing division, MIN div -1.
+ */
+@pure
+negative_magnitude(value: Int): Int ->
+    if { value > 0 -> -value; _ -> value }.
+
+@pure
+divide_magnitude(value: Int, divisor: Int): {Int, Int} ->
+    if {
+        divisor == -1 -> {value, 0};
+        _ -> {-(value div divisor), value rem divisor}
+    }.
+
+/**
+ * Compare against the remaining gap before adding two remainders.
+ * A carry subtracts one from the negative quotient. All contributions
+ * have the same sign, so an overflow here cannot cancel later.
+ */
+@pure
+combine_parts(a: {Int, Int}, b: {Int, Int}, divisor: Int): Option[{Int, Int}] ->
+    let {left, x} = a;
+    let {right, y} = b;
+    let gap = divisor - y;
+    when {
+        Some(whole) <- left.checked_add(right)
+    } else {
+        _ -> None
+    };
+    if {
+        x > gap -> Some({whole, x + y});
+        whole == minimum_value() -> None;
+        _ -> Some({whole - 1, x - gap})
+    }.
+
+/**
+ * Only products outside Int need this path. Process one multiplier bit
+ * per step and stop before doubling the last contribution.
+ */
+@pure
+wide_parts(part: {Int, Int}, count: Int, divisor: Int, total: {Int, Int}): Option[{Int, Int}] ->
+    let next = if { count rem 2 == 0 -> Some(total); _ -> combine_parts(total, part, divisor) };
+    when {
+        Some(sum) <- next
+    } else {
+        _ -> None
+    };
+    if {
+        count == -1 -> Some(sum);
+        _ -> case combine_parts(part, part, divisor) {
+            None -> None;
+            Some(double) -> wide_parts(double, count div 2, divisor, sum)
+        }
+    }.
+
+@pure
+scale(value: Int, factor: Int, divisor: Int, nearest: Bool): Option[Int] ->
+    when {
+        false <- divisor == 0
+    } else {
+        _ -> None
+    };
+    let d = negative_magnitude(divisor);
+    let parts = case value.checked_mul(factor) {
+        Some(product) -> Some(divide_magnitude(negative_magnitude(product), d));
+        None ->
+            let a = negative_magnitude(value);
+            let b = negative_magnitude(factor);
+            if {
+                a < b -> wide_parts(divide_magnitude(a, d), b, d, {0, 0});
+                _ -> wide_parts(divide_magnitude(b, d), a, d, {0, 0})
+            }
+    };
+    when {
+        Some({whole, rest}) <- parts;
+        rounded <- nearest and rest <= d - rest;
+        false <- rounded and whole == minimum_value()
+    } else {
+        _ -> None
+    };
+    let magnitude = if { rounded -> whole - 1; _ -> whole };
+    let negative = ((value < 0) != (factor < 0)) != (divisor < 0);
+    if {
+        negative -> Some(magnitude);
+        magnitude == minimum_value() -> None;
+        _ -> Some(-magnitude)
+    }.
 
 /**
  * Divides two integers when the operation is defined and fits in `Int`.
@@ -205,7 +297,7 @@ pub (left: Int) checked_div(right: Int): Option[Int] ->
     } else {
         _ -> None
     };
-    Some(left / right).
+    Some(left div right).
 
 /**
  * Returns the absolute value when its magnitude fits in `Int`.
@@ -243,7 +335,7 @@ pub (value: Int) checked_abs(): Option[Int] ->
  *    1.compare(2).
  * ```
  */
-pub (left: Int) compare(right: Int): std.core.Ordering.Comparison ->
+pub (left: Int) compare(right: Int): Comparison ->
     case left == right {
         true -> Eq;
         false ->
@@ -254,77 +346,110 @@ pub (left: Int) compare(right: Int): std.core.Ordering.Comparison ->
     }.
 
 /**
- * Renders an `Int` as its canonical UTF-8 `String`.
- *
- * Input: one `Int` value.
- * Output: the canonical decimal string for the input integer.
- * Transformation: lowers through the compiler-owned `core.int.to_string`
- * intrinsic and returns the canonical text representation used by
- * `std.core.String.Show[Int]`.
- *
- * ```terlan
- * module int_to_string_example.
- *
- * pub demo(): String ->
- *    42.to_string().
- * ```
+ * Render a signed decimal integer without leading zeros.
  */
-@compiler.intrinsic
-pub (value: Int) to_string(): String.
+pub (value: Int) to_string(): String ->
+    render_integer(value, 10).
 
 /**
- * Renders an `Int` using an explicit base from 2 through 36.
- *
- * Input: an integer value and numeric base.
- * Output: `Some(String)` with canonical uppercase digits, or `None` when the
- * base is outside the supported range.
- * Transformation: lowers through `core.int.to_string_base` without exposing
- * backend conversion functions or exceptions.
- *
- * ```terlan
- * module int_to_string_base_example.
- *
- * pub demo(): Option[String] ->
- *     255.to_string_base(16).
- * ```
+ * Render a signed integer with uppercase digits in base 2 through 36.
+ * Return None for any other base.
  */
-@compiler.intrinsic
-pub (value: Int) to_string_base(base: Int): Option[String].
+pub (value: Int) to_string_base(base: Int): Option[String] ->
+    if {
+        base < 2 or base > 36 -> None;
+        _ -> Some(render_integer(value, base))
+    }.
+
+render_integer(value: Int, base: Int): String ->
+    let n = if { value > 0 -> 0 - value; _ -> value };
+    let digits = render_digits(n, places(n, base, []), false);
+    if { value < 0 -> "-" + digits; _ -> digits }.
 
 /**
- * Parses a canonical UTF-8 `String` into `Int`.
- *
- * Input: one `String` value.
- * Output: `Option[Int]`, where canonical signed decimal text returns
- * `Some(value)` and invalid text returns `None`.
- * Transformation: lowers through the compiler-owned `core.int.from_string`
- * intrinsic and accepts only inputs where the full string is consumed.
- *
- * ```terlan
- * module int_from_string_example.
- *
- * pub demo(): Option[Int] ->
- *    std.core.Int.from_string("42").
- * ```
+ * Collect powers for blocks of 1, 2, 4, ... digits, largest first.
+ * Only square a power when its square fits in the magnitude of n.
+ * The one unrepresentable magnitude (2^63) is not a square.
  */
-@compiler.intrinsic
-pub from_string(value: String): Option[Int].
+places(n: Int, power: Int, smaller: List[Int]): List[Int] ->
+    if {
+        n > 0 - power -> smaller;
+        n div power <= 0 - power -> places(n, power * power, [power | smaller]);
+        _ -> [power | smaller]
+    }.
 
 /**
- * Parses a complete signed integer string using a base from 2 through 36.
- *
- * Input: canonical integer text and numeric base.
- * Output: `Some(Int)` when the full string is valid and in range, or `None`
- * for an invalid base, malformed text, or integer overflow.
- * Transformation: lowers through `core.int.from_string_base` and accepts both
- * uppercase and lowercase input digits.
- *
- * ```terlan
- * module int_from_string_base_example.
- *
- * pub demo(): Option[Int] ->
- *     std.core.Int.from_string_base("FF", 16).
- * ```
+ * Split the nonpositive value into two blocks. Only the leading block
+ * can omit zeros. This also handles the minimum Int without negation.
  */
-@compiler.intrinsic
-pub from_string_base(value: String, base: Int): Option[Int].
+render_digits(n: Int, powers: List[Int], padded: Bool): String ->
+    case powers {
+        [] -> "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8_slice(0 - n, 1);
+        [power | smaller] ->
+            let high = n div power;
+            let low = n - high * power;
+            if {
+                high == 0 and not padded -> render_digits(low, smaller, false);
+                _ -> render_digits(high, smaller, padded) + render_digits(low, smaller, true)
+            }
+    }.
+
+/**
+ * Parse a complete, optionally signed decimal integer.
+ */
+pub from_string(value: String): Option[Int] ->
+    from_string_base(value, 10).
+
+/**
+ * Parse up to 128 UTF-8 bytes in base 2 through 36. Accept ASCII digits,
+ * either letter case and one optional leading sign. Reject whitespace,
+ * separators, missing digits and overflow.
+ */
+pub from_string_base(value: String, base: Int): Option[Int] ->
+    let size = value.byte_size();
+    if {
+        base < 2 or base > 36 or size == 0 or size > 128 -> None;
+        _ ->
+            let first = value.utf8_byte_at(0);
+            let negative = first == 45;
+            let start = if { negative or first == 43 -> 1; _ -> 0 };
+            let limit = if { negative -> minimum_value(); _ -> 0 - maximum_value() };
+            if {
+                start == size -> None;
+                _ -> case parse_digits(value, start, size, base, limit, limit div base, 0) {
+                    Some(n) where not negative -> Some(0 - n);
+                    parsed -> parsed
+                }
+            }
+    }.
+
+digit_value(byte: Int): Int ->
+    if {
+        byte >= 48 and byte <= 57 -> byte - 48;
+        byte >= 65 and byte <= 90 -> byte - 55;
+        byte >= 97 and byte <= 122 -> byte - 87;
+        _ -> -1
+    }.
+
+/**
+ * Accumulate below zero so the minimum Int never needs a positive
+ * counterpart. Check before both operations. Splitting the byte range
+ * keeps stack depth logarithmic without copying any part of the text.
+ */
+parse_digits(text: String, start: Int, stop: Int, base: Int, limit: Int, cutoff: Int, acc: Int): Option[Int] ->
+    if {
+        stop - start > 1 ->
+            let middle = start + (stop - start) div 2;
+            case parse_digits(text, start, middle, base, limit, cutoff, acc) {
+                None -> None;
+                Some(next) -> parse_digits(text, middle, stop, base, limit, cutoff, next)
+            };
+        _ ->
+            let digit = digit_value(text.utf8_byte_at(start));
+            if {
+                digit < 0 or digit >= base or acc < cutoff -> None;
+                _ ->
+                    let scaled = acc * base;
+                    if { scaled < limit + digit -> None; _ -> Some(scaled - digit) }
+            }
+    }.

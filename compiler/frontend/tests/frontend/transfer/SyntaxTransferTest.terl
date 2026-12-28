@@ -1,0 +1,148 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.{module_window}.
+import frontend.linking.Modules.{analyze, read}.
+import frontend.linking.Package.{discover_parsed, link_project}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.parsing.ParseSession.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import frontend.transfer.{SyntaxReader, SyntaxWriter}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Bytes.
+
+module frontend.transfer.SyntaxTransferTest.
+
+@test
+pub transfer_preserves_names_spans_and_implicit_providers(): Bool ->
+    let text = "module app.Main. @test pub sample(): Bool -> let name = \"λ🌍\"; name == \"λ🌍\".";
+    let original = Document(text, SourceKind.MODULE, defaults());
+    let writer = SyntaxWriter();
+    when {
+        Some(head) <- writer.page(original, 0);
+        Some(body) <- writer.page(original, 1);
+        Some(copy) <- SyntaxReader(defaults()).decode(head.concat(body));
+        Ok(a) <- analyze("Main.terl", original);
+        Ok(b) <- analyze("Main.terl", copy)
+    } else {
+        _ -> false
+    };
+    copy.text == text and copy.scan == original.scan and copy.tree == original.tree
+        and b.declaration == a.declaration and b.analysis == a.analysis.
+
+@test
+pub incomplete_or_misordered_pages_never_reach_the_linker(): Bool ->
+    let limits = defaults();
+    let original = Document("module app.Main. pub main(): Int -> 4.", SourceKind.MODULE, limits);
+    let writer = SyntaxWriter();
+    let reader = SyntaxReader(limits);
+    when {
+        Some(head) <- writer.page(original, 0);
+        Some(body) <- writer.page(original, 1);
+        data <- head.concat(body);
+        tail <- body.slice(1, body.length() - 1);
+        None <- reader.decode(head);
+        None <- reader.decode(data.slice(0, data.length() - 1));
+        None <- reader.decode(data.concat(body));
+        None <- reader.decode(head.concat(Bytes.from_list([2])).concat(tail));
+        None <- reader.decode(head.concat(Bytes.from_list([1, 255])).concat(tail.slice(1, tail.length() - 1)));
+        None <- SyntaxReader(limits {nodes: 1}).decode(data);
+        None <- SyntaxReader(limits {bytes: 1}).decode(data);
+        None <- SyntaxReader(limits {tokens: 1}).decode(data)
+    } else {
+        _ -> false
+    };
+    reader.decode(data) != None.
+
+@test
+pub only_complete_unmodified_module_parses_are_transferable(): Bool ->
+    let writer = SyntaxWriter();
+    let text = "module valid.Main.";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    writer.page(Document("module bad.Main. pub broken(: Bool -> .", SourceKind.MODULE, defaults()), 0) == None
+        and writer.page(Document("Unit.", SourceKind.SCRIPT, defaults()), 0) == None
+        and writer.page(doc, -1) == None and writer.page(doc, 2) == None
+        and writer.page(doc, doc.tree.nodes.length() + 1) == None.
+
+/**
+ * The callback supplies a module that differs from the on-disk input.
+ * A failed callback must never fall back to the file, even if it exists.
+ */
+@test
+pub discovery_uses_only_the_requested_worker_snapshot(): Bool ->
+    let path = "../programs/inputs/prepared/CounterMain.terl";
+    let paths = [path, path];
+    let limits = defaults();
+    let text = "module isolated.Test. pub main(): Bool -> true.";
+    when {
+        Ok(files) <- discover_parsed(paths, None, false, limits,
+            (name: String, budget: Limits) -> read(name, text, budget));
+        true <- files.scans == 1 and files.sources.length() == 1 and files.sources[0].doc.text == text;
+        Ok(package) <- link_project(files, None);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 50, 8, 1024);
+        Err(moved) <- discover_parsed(paths, None, false, limits,
+            (name: String, budget: Limits) -> read(name + ".other", text, budget));
+        Err(foreign) <- discover_parsed(paths, None, false, limits,
+            (name: String, budget: Limits) -> read(name, text, budget {nodes: 200}));
+        Err(failed) <- discover_parsed(paths, None, false, limits,
+            (name: String, budget: Limits) -> read(name, "module broken.Main. pub bad(: Bool -> .", budget))
+    } else {
+        _ -> false
+    };
+    done.passed_test() and moved.path == path and moved.issue.code == DiagnosticCode.PACKAGE_READ
+        and foreign.issue.code == DiagnosticCode.PACKAGE_READ and failed.path == path
+        and failed.issue.code != DiagnosticCode.PACKAGE_READ.
+
+/**
+ * The two nine-byte identifiers have the same hash. They first appear
+ * in opposite orders in the windows. The second spelling occurs twice.
+ * A trait method terminator is not the end of the trait declaration.
+ */
+@test
+pub window_join_preserves_collision_order_and_nested_declarations(): Bool ->
+    let head = "module app.Main. gcmeytqpf(): Int -> 1. pub trait Read[T] { (value: T) read(): Int.";
+    let prefix = head + " }.";
+    let text = prefix + " dzrbhuqhs(): Int -> gcmeytqpf(). @test pub sample(): Bool -> dzrbhuqhs() == 1.";
+    let limits = defaults();
+    let first = module_window(text, limits, 0).through(head.byte_size()).declaration_end();
+    let start = first.scanned();
+    let second = module_window(text, limits, start).through(text.byte_size());
+    let left = ParseSession(first).finish();
+    let right = ParseSession(second).after_header(left.tree.dispatch).finish();
+    let original = Document(text, SourceKind.MODULE, limits);
+    let writer = SyntaxWriter();
+    let suffix = SyntaxWriter(long_symbols = second.long_symbols());
+    let reader = SyntaxReader(limits);
+    when {
+        true <- start == prefix.byte_size() and original.scan.collisions == 2;
+        None <- writer.page(left, 0);
+        Some(a) <- writer.window(left, 0, 0);
+        Some(b) <- writer.window(left, 0, 1);
+        Some(prior) <- reader.decode(a.concat(b));
+        Some(c) <- suffix.window(right, start, 0);
+        Some(d) <- suffix.window(right, start, 1);
+        Some(incomplete) <- writer.window(right, start, 0);
+        None <- reader.append_window(incomplete.concat(d), Some(prior));
+        Some(doc) <- reader.append_window(c.concat(d), Some(prior));
+        None <- reader.append_window(c.concat(d), Some(doc))
+    } else {
+        _ -> false
+    };
+    doc.text == text and doc.tree == original.tree and doc.scan == original.scan.
+
+@test
+pub declaration_boundaries_skip_literal_comment_and_selector_dots(): Bool ->
+    let head = "module app.Main. pub text(): String -> /* ignored. */ \"λ. \".trim().";
+    let text = head + " pub value(): Bool -> true.";
+    let scanner = module_window(text, defaults(), 0);
+    let a = scanner.through(25).declaration_end();
+    let b = scanner.through(head.byte_size() - 6).declaration_end();
+    let duplicate = head + " module app.Other.";
+    let tail = module_window(duplicate, defaults(), head.byte_size()).through(duplicate.byte_size());
+    let errors = ParseSession(tail).after_header(false).finish().tree.errors;
+    a.scanned() == head.byte_size() and b.scanned() == a.scanned()
+        and not errors.is_empty() and errors[0].code == DiagnosticCode.MODULE_DUPLICATE.

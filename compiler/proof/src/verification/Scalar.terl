@@ -1,0 +1,243 @@
+import frontend.linking.Declarations.{declaration}.
+import frontend.linking.Package.{Package}.
+import frontend.syntax.Document.{Document, integer_value}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Calls.{function_signature}.
+import frontend.typing.ValueTypes.{Context, ValueType, provider, type_at}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue, RuntimeValue}.
+
+/**
+ * A small, closed expression fragment. Read only the resolved frontend
+ * package here. The emitted program is a separate input to Correspondence.
+ */
+module verification.Scalar.
+
+pub type Number(n: Int).
+pub type Truth(b: Bool).
+pub type Arithmetic(site: Int).
+pub type Observation = Number | Truth | Arithmetic.
+
+struct Fact {
+    kind: Provider,
+    result: Observation,
+}.
+
+struct Local {
+    symbol: Int,
+    slot: Int,
+    fact: Fact,
+}.
+
+struct Source {
+    doc: Document,
+    references: Map[Int, Int],
+    values: Map[Int, ValueType],
+    context: Context,
+}.
+
+// A folded comparison still has a source reference and a literal operand.
+// Retain the other same-typed slots in scope for the separate type check.
+pub struct Step {
+    id: Int,
+    op: Op,
+    kind: Provider,
+    inputs: List[Int],
+    operator: Operator = Operator.NONE,
+    constant: Option[RuntimeValue] = None,
+    reference: Option[Int] = None,
+    available: List[Int] = [],
+}.
+
+struct Part {
+    fact: Fact,
+    steps: List[Step],
+}.
+
+pub struct Plan {
+    address: {Int, Int},
+    root: Int,
+    steps: List[Step],
+    result: Observation,
+}.
+
+literal(doc: Document, id: Int): Option[{Fact, RuntimeValue}] ->
+    let token = doc.tree.nodes[id].anchor;
+    case token.tag {
+        Tag.INTEGER -> when { Some(n) <- integer_value(doc.text, token, false) } else { _ -> None };
+        Some({Fact(Provider.INTEGER, Number(n)), IntValue(n)});
+        Tag.BOOLEAN ->
+            let word = doc.text.utf8_slice(token.start, token.stop - token.start);
+            if {
+                word != "true" and word != "false" -> None;
+                _ -> Some({Fact(Provider.BOOL, Truth(word == "true")), BoolValue(word == "true")})
+            };
+        _ -> None
+    }.
+
+lookup(scope: List[Local], symbol: Int): Option[Local] ->
+    case scope {
+        [] -> None;
+        [h | t] -> if { h.symbol == symbol -> Some(h); _ -> lookup(t, symbol) }
+    }.
+
+slots(scope: List[Local], kind: Provider): List[Int] ->
+    case scope {
+        [] -> [];
+        [h | t] where h.fact.kind == kind -> [h.slot | slots(t, kind)];
+        [_ | t] -> slots(t, kind)
+    }.
+
+reference(src: Source, scope: List[Local], id: Int): Option[Part] ->
+    when {
+        Some(local) <- lookup(scope, src.doc.tree.nodes[id].anchor.symbol);
+        true <- src.references.get(id) == Some(local.slot);
+        Some(value) <- src.values.get(id);
+        Some(binding) <- src.values.get(local.slot);
+        true <- provider(src.context, value) == local.fact.kind;
+        true <- provider(src.context, binding) == local.fact.kind
+    } else { _ -> None };
+    let kind = local.fact.kind;
+    let read = Step(id, Op.LOCAL, kind, [local.slot], reference = Some(id), available = slots(scope, kind));
+    Some(Part(local.fact, [read])).
+
+operation(tag: Tag, a: Provider, b: Provider): Option[{Operator, Provider}] ->
+    if {
+        a != b -> None;
+        tag == Tag.AND and a == Provider.BOOL -> Some({Operator.AND, Provider.BOOL});
+        tag == Tag.EQUAL -> Some({Operator.EQUAL, Provider.BOOL});
+        tag == Tag.QUOTIENT and a == Provider.INTEGER -> Some({Operator.QUOTIENT, Provider.INTEGER});
+        _ -> None
+    }.
+
+// Compute hypothetical outcomes of pure subterms. Only a selected
+// subterm can propagate a failure to its parent.
+apply(id: Int, op: Operator, left: Observation, right: Observation): Option[Observation] ->
+    case {left, right} {
+        {Arithmetic(_), _} -> Some(left);
+        {Truth(false), _} where op == Operator.AND -> Some(Truth(false));
+        {_, Arithmetic(_)} -> Some(right);
+        _ where op == Operator.EQUAL -> Some(Truth(left == right));
+        {Truth(true), _} where op == Operator.AND -> Some(right);
+        {Number(a), Number(b)} where op == Operator.QUOTIENT ->
+            if {
+                b == 0 or (a == -9223372036854775808 and b == -1) -> Some(Arithmetic(id));
+                _ -> Some(Number(a div b))
+            };
+        _ -> None
+    }.
+
+binary(src: Source, scope: List[Local], id: Int): Option[Part] ->
+    when {
+        [a, b] <- src.doc.children(id);
+        Some(x) <- expression(src, scope, a);
+        Some(y) <- expression(src, scope, b);
+        Some({op, kind}) <- operation(src.doc.tree.nodes[id].anchor.tag, x.fact.kind, y.fact.kind);
+        Some(value) <- apply(id, op, x.fact.result, y.fact.result)
+    } else { _ -> None };
+    let fact = Fact(kind, value);
+    case {x.steps, y.steps} {
+        {[read], [literal]} where read.op == Op.LOCAL and literal.op == Op.CONSTANT and op != Operator.AND ->
+            let folded = Step(id, Op.LOCAL_LITERAL, kind, read.inputs, operator = op, constant = literal.constant,
+                reference = Some(a), available = read.available);
+            Some(Part(fact, [folded]));
+        _ ->
+            let step = Step(id, Op.BINARY, kind, [a, b], operator = op);
+            Some(Part(fact, [step | x.steps.concat(y.steps)]))
+    }.
+
+// Each sequence has a fresh list of names declared in this region.
+// The initializer sees the incoming environment, including any namesake.
+sequence(src: Source, scope: List[Local], here: List[Local], items: List[Int]): Option[Part] ->
+    case items {
+        [last] -> expression(src, scope, last);
+        [id | more] -> when {
+            Kind.LET_BINDING <- src.doc.tree.nodes[id].kind;
+            [name, init] <- src.doc.children(id);
+            node <- src.doc.tree.nodes[name];
+            Kind.BINDING <- node.kind;
+            None <- lookup(here, node.anchor.symbol);
+            Some(value) <- expression(src, scope, init);
+            binding <- Local(node.anchor.symbol, id, value.fact);
+            Some(rest) <- sequence(src, [binding | scope], [binding | here], more)
+        } else { _ -> None };
+        let save = Step(id, Op.STORE, value.fact.kind, [init]);
+        let fact = case value.fact.result {
+            Arithmetic(_) -> Fact(rest.fact.kind, value.fact.result);
+            _ -> rest.fact
+        };
+        Some(Part(fact, [save | value.steps.concat(rest.steps)]));
+        _ -> None
+    }.
+
+arms(src: Source, scope: List[Local], items: List[Int]): Option[{Part, List[Int]}] ->
+    when {
+        [arm | more] <- items;
+        Kind.ARM <- src.doc.tree.nodes[arm].kind;
+        [guard, body] <- src.doc.children(arm);
+        Some(branch) <- expression(src, scope, body)
+    } else { _ -> None };
+    if {
+        src.doc.tree.nodes[guard].anchor.tag == Tag.WILD ->
+            if { more.is_empty() -> Some({branch, [body]}); _ -> None };
+        _ -> when {
+            Some(test) <- expression(src, scope, guard);
+            Provider.BOOL <- test.fact.kind;
+            Some({rest, inputs}) <- arms(src, scope, more);
+            true <- branch.fact.kind == rest.fact.kind
+        } else { _ -> None };
+        let value = case test.fact.result {
+            Truth(true) -> branch.fact.result;
+            Truth(false) -> rest.fact.result;
+            _ -> test.fact.result
+        };
+        let steps = test.steps.concat(branch.steps).concat(rest.steps);
+        Some({Part(Fact(branch.fact.kind, value), steps), [guard | [body | inputs]]})
+    }.
+
+expression(src: Source, scope: List[Local], id: Int): Option[Part] ->
+    let doc = src.doc;
+    case doc.tree.nodes[id].kind {
+        Kind.LITERAL -> when { Some({fact, value}) <- literal(doc, id) } else { _ -> None };
+        Some(Part(fact, [Step(id, Op.CONSTANT, fact.kind, [], constant = Some(value))]));
+        Kind.REF -> reference(src, scope, id);
+        Kind.BINARY -> binary(src, scope, id);
+        Kind.CONDITIONAL -> when { Some({choice, inputs}) <- arms(src, scope, doc.children(id)) } else { _ -> None };
+        let step = Step(id, Op.CHOICE, choice.fact.kind, inputs);
+        Some(Part(choice.fact, [step | choice.steps]));
+        kind where kind == Kind.GROUP or kind == Kind.SEQUENCE ->
+            let inputs = doc.children(id);
+            when { Some(block) <- sequence(src, scope, [], inputs) } else { _ -> None };
+            let step = Step(id, Op.SEQUENCE, block.fact.kind, inputs);
+            Some(Part(block.fact, [step | block.steps]));
+        _ -> None
+    }.
+
+/** Derive predictions for one nullary Boolean function in one application
+ * module. Every local edge must also appear in the compiler's call table. */
+pub derive(p: Package): Option[Plan] ->
+    when {
+        true <- p.platform_start == 1;
+        source <- p.sources[0];
+        doc <- source.doc;
+        true <- doc.tree.nodes.length() <= 128;
+        [module_id, root] <- doc.roots();
+        true <- module_id == source.declaration;
+        entry <- declaration(doc, root);
+        Kind.FUNCTION <- doc.tree.nodes[entry].kind;
+        Some(head) <- function_signature(source, 0, entry);
+        true <- head.parameters.is_empty() and head.generics.is_empty() and head.receiver == None and not head.variadic;
+        [_, result, body] <- doc.children(entry);
+        true <- head.result == Some(result);
+        ctx <- Context(p.sources, 0, p.scopes, p.layouts);
+        Provider.BOOL <- provider(ctx, type_at(ctx, 0, result));
+        calls <- p.calls[0];
+        Some(part) <- expression(Source(doc, calls.references, calls.values, ctx), [], body);
+        Provider.BOOL <- part.fact.kind
+    } else { _ -> None };
+    Some(Plan({0, entry}, body, part.steps, part.fact.result)).

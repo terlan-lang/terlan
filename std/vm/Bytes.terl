@@ -154,13 +154,23 @@ pub from_list(values: List[Byte]): Bytes.
  *
  * Input: one `Bytes` receiver.
  * Output: the byte values in buffer order.
- * Transformation: asks the selected VM runtime to unpack the binary into a
- * typed Terlan list without exposing backend bit syntax.
+ * Read from the end so each octet can be prepended in constant time.
  */
 @pure
 @target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) to_list(): List[Byte].
+pub (bytes: Bytes) to_list(): List[Byte] ->
+    bytes.unpack(bytes.length(), []).
+
+@pure
+@target.vm {process_mailbox: true}
+(bytes: Bytes) unpack(remaining: Int, output: List[Byte]): List[Byte] ->
+    if {
+        remaining == 0 -> output;
+        _ ->
+            let index = remaining - 1;
+            let value = bytes.read_uint_be(index * 8, 8);
+            bytes.unpack(index, [value | output])
+    }.
 
 /**
  * Returns the byte length of a buffer.
@@ -260,8 +270,22 @@ pub (bytes: Bytes) read_int_be(bit_offset: Int, bit_width: Int): Int.
  * assigns each successive group increasing numeric significance.
  */
 @target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) read_uint_le(bit_offset: Int, bit_width: Int): Int.
+pub (bytes: Bytes) read_uint_le(bit_offset: Int, bit_width: Int): Int ->
+    let wire = bytes.read_uint_be(bit_offset, bit_width);
+    little_groups(wire, bit_width, 0, 0).
+
+/**
+ * The checked read already selected the exact field. Move complete
+ * octets first and keep the high partial group in its original bit order.
+ */
+little_groups(wire: Int, remaining: Int, offset: Int, value: Int): Int ->
+    if {
+        remaining <= 8 -> value | ((wire & ((1 << remaining) - 1)) << offset);
+        _ ->
+            let rest = remaining - 8;
+            let octet = (wire >> rest) & 255;
+            little_groups(wire, rest, offset + 8, value | (octet << offset))
+    }.
 
 /**
  * Reads one signed little-endian integer from an arbitrary bit range.
@@ -274,5 +298,7 @@ pub (bytes: Bytes) read_uint_le(bit_offset: Int, bit_width: Int): Int.
  * significant before sign-extending the declared width.
  */
 @target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (bytes: Bytes) read_int_le(bit_offset: Int, bit_width: Int): Int.
+pub (bytes: Bytes) read_int_le(bit_offset: Int, bit_width: Int): Int ->
+    let value = bytes.read_uint_le(bit_offset, bit_width);
+    let sign = 1 << (bit_width - 1);
+    (value ^ sign) - sign.

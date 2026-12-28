@@ -1,0 +1,53 @@
+import std.collections.{Iterator, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Function.
+
+/**
+ * Preserve link order for image encoding. A call resolves its full
+ * module and declaration address in a small page. Build the pages once
+ * when the program is assembled, before launching any of its entries.
+ */
+module vm.executable.FunctionTable.
+
+pub struct FunctionTable {
+    #ordered: Map[{Int, Int}, Function],
+    #pages: Map[Int, Map[{Int, Int}, Function]],
+}.
+
+page(address: {Int, Int}): Int ->
+    let {source, id} = address;
+    ((source & 63) * 17 + (id & 63) + ((id >> 6) & 63)) & 63.
+
+index(items: Iterator[{{Int, Int}, Function}], pages: Map[Int, Map[{Int, Int}, Function]]): Map[Int, Map[{Int, Int}, Function]] ->
+    case items.next() {
+        None -> pages;
+        Some({value: {address, body}, next}) ->
+            let key = page(address);
+            let entries = case pages.get(key) {
+                Some(group) -> group;
+                None -> Map[{Int, Int}, Function]()
+            };
+            let _slot = entries.put(address, body);
+            let _page = pages.put(key, entries);
+            index(next, pages)
+    }.
+
+pub constructor FunctionTable {
+    (ordered: Map[{Int, Int}, Function]): FunctionTable ->
+        let empty = Map[Int, Map[{Int, Int}, Function]]();
+        let pages = if { ordered.size() <= 32 -> empty; _ -> index(ordered.iterator(), empty) };
+        FunctionTable {#ordered: ordered, #pages: pages}
+}.
+
+pub (table: FunctionTable) get(address: {Int, Int}): Option[Function] ->
+    if {
+        table.#pages.is_empty() -> table.#ordered.get(address);
+        _ -> case table.#pages.get(page(address)) {
+            Some(entries) -> entries.get(address);
+            None -> None
+        }
+    }.
+
+pub (table: FunctionTable) size(): Int -> table.#ordered.size().
+
+pub (table: FunctionTable) iterator(): Iterator[{{Int, Int}, Function}] -> table.#ordered.iterator().

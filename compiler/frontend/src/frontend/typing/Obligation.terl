@@ -1,0 +1,116 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Definition, outer_name}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.typing.ValueTypes.{Context, Owner, parts, type_at}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A method belongs to its declaring trait even when a child supplies the
+ * implementation. Keep the defining document for all symbol comparisons.
+ */
+module frontend.typing.Obligation.
+
+pub struct Obligation {
+    contract: Owner,
+    method: Definition,
+}.
+
+struct Collected {
+    seen: Set[{Int, Int}],
+    entries: List[Obligation],
+}.
+
+append(owner: Owner, items: List[Definition], result: List[Obligation]): List[Obligation] ->
+    case items {
+        [] -> result;
+        [item | more] -> (
+            result.push(Obligation {contract: owner, method: item});
+            append(owner, more, result))
+    }.
+
+/**
+ * Parent arguments include the receiver explicitly. Only a reference to
+ * the child's receiver can establish the same implementation target.
+ */
+parents(context: Context, owner: Owner, key: Int, arity: Int, ids: List[Int], active: Set[{Int, Int}],
+    result: Collected, depth: Int): Option[Collected] ->
+    case ids {
+        [] -> Some(result);
+        [id | more] -> when {
+            doc <- context.sources[owner.module_id].doc;
+            [argument] <- parts(doc, id);
+            Some(name) <- outer_name(doc, argument);
+            true <- name.symbol == key and parts(doc, argument).is_empty();
+            Some(parent) <- type_at(context, owner.module_id, id).owner;
+            Some(data) <- context.sources[parent.module_id].data.get(parent.declaration);
+            true <- data.variables.is_empty();
+            Some(info) <- data.contract;
+            true <- info.receiver_arity == arity;
+            Some(next) <- visit(context, parent, active, result, depth)
+        } else {
+            _ -> None
+        };
+        parents(context, owner, key, arity, more, active, next, depth)
+    }.
+
+visit(context: Context, owner: Owner, active: Set[{Int, Int}], result: Collected, depth: Int): Option[Collected] ->
+    let source = context.sources[owner.module_id];
+    let address = {owner.module_id, owner.declaration};
+    if {
+        depth > source.doc.tree.limits.depth or active.contains(address) -> None;
+        result.seen.contains(address) -> Some(result);
+        _ -> when {
+            Some(data) <- source.data.get(owner.declaration);
+            Some(info) <- data.contract
+        } else {
+            _ -> None
+        };
+        let seen = result.seen;
+        let _visited = seen.add(address);
+        let _active = active.add(address);
+        let next = Collected {seen: seen, entries: append(owner, info.ordered, result.entries)};
+        parents(context, owner, info.receiver, info.receiver_arity, data.parents, active, next, depth + 1)
+    }.
+
+pub required_methods(context: Context, owner: Owner): Option[List[Obligation]] ->
+    let start = Collected {seen: Set[{Int, Int}](), entries: []};
+    case visit(context, owner, Set[{Int, Int}](), start, 0) {
+        Some(result) -> Some(result.entries);
+        None -> None
+    }.
+
+inherited_method(context: Context, name: Token, arity: Int, ids: List[Obligation], found: Option[Owner]): Option[Owner] ->
+    case ids {
+        [] -> found;
+        [entry | more] -> when {
+            Some(head) <- entry.method.signature;
+            true <- head.accepts(arity);
+            true <- Lexer.same_spelling(context.sources[context.current].doc.text, name,
+                context.sources[entry.contract.module_id].doc.text, entry.method.name)
+        } else {
+            _ -> inherited_method(context, name, arity, more, found)
+        };
+        if {
+            found != None -> None;
+            _ -> inherited_method(context, name, arity, more, Some(entry.contract))
+        }
+    }.
+
+/**
+ * A concrete override and a bounded receiver use the same declaring
+ * trait. The method name belongs to the lookup site's symbol table.
+ */
+pub declaring_contract(context: Context, root: Owner, name: Token, arity: Int): Option[Owner] ->
+    when {
+        Some(data) <- context.sources[root.module_id].data.get(root.declaration)
+    } else {
+        _ -> None
+    };
+    if {
+        data.parents.is_empty() -> Some(root);
+        _ -> case required_methods(context, root) {
+            Some(entries) -> inherited_method(context, name, arity, entries, None);
+            None -> None
+        }
+    }.

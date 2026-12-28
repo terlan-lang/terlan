@@ -1,0 +1,5 @@
+module edits.Base.
+
+pub struct Token {}.
+
+pub make(): Token -> Token().

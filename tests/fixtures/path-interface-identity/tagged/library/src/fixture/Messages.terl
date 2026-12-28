@@ -2,7 +2,7 @@ module fixture.Messages.
 
 import std.vm.Process.
 
-pub type AttachTag = Atom["attach_observer"].
+pub const AttachTag = "attach_observer".
 
 pub type Envelope[T] = {AttachTag, Process[T]}.
 
@@ -11,7 +11,7 @@ pub constructor AttachObserver[T] {
         {AttachTag, peer}
 }.
 
-pub type FrameTag = Atom["framed"].
+pub const FrameTag = "framed".
 
 pub type Frame = {FrameTag, Int}.
 

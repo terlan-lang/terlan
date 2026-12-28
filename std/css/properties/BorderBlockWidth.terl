@@ -1,6 +1,6 @@
 import std.core.Option.{None as Absent, Option, Some}.
 import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Medium, Thick, Thin}.
 
 /**
@@ -41,7 +41,7 @@ pub type Component = Thin | Medium | Thick | CheckedComponent.
 
 pub opaque type Checked =
       SerializedValue
-    | {Atom["css_parts"], List[Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue]}.
+    | {CssParts, List[Thin | Medium | Thick | SerializedValue]}.
 
 pub struct Property {
     border_block_width: Thin | Medium | Thick | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -69,17 +69,17 @@ pub component_length(value: Length): Option[CheckedComponent] ->
 
 component_value(
     value: Component,
-): Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue ->
+): Thin | Medium | Thick | SerializedValue ->
     value.
 
 /**
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [component_value(first)]}).
+    Checked({CssParts, [component_value(first)]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [component_value(first), component_value(second)]}).
+    Checked({CssParts, [component_value(first), component_value(second)]}).

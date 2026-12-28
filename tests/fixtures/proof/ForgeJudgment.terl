@@ -1,0 +1,9 @@
+import verification.Certificate.{Judgment}.
+import verification.Positive.{Safe}.
+
+module proof.ForgeJudgment.
+
+pub forge(): Judgment -> Judgment(Safe(1, 1)).
+
+@test
+pub use_forgery(): Bool -> forge() == forge().

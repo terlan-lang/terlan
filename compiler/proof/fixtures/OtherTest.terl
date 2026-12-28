@@ -1,0 +1,6 @@
+module example.OtherTest.
+
+@test
+pub outside_fragment(): Bool ->
+    let n = 1 + 1;
+    n == 2.

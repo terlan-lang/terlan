@@ -1,0 +1,112 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Utf8.
+import vm.backend.amd64.Value.
+import vm.backend.linux.FileReply.
+import vm.backend.linux.PathBuffer.
+import vm.backend.linux.ReadSyscall.
+import vm.executable.Binding.
+import vm.executable.FilePayload.{FileRecord, FileScalar}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.TestKind.{TestKind}.
+
+/**
+ * Only read operations belong here. File mutations go through the
+ * caller's separate grants. A syscall never supplies a type identity.
+ */
+module vm.backend.linux.FileInput.
+
+pub save_path(out: Assembler): Assembler ->
+    Value.push(Buffers.require_kind(out, BufferKind.TEXT)).
+
+pub exists(out: Assembler): Assembler ->
+    let stat = ReadSyscall.request(PathBuffer.reserve(save_path(out)), false);
+    let status = PathBuffer.release(stat).emit([0x48, 0x83, 0xc4, 16, 0x85, 0xc0]);
+    status.emit([0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0]).
+
+/**
+ * Multiply in signed double width, then add the fractional nanoseconds
+ * before checking the range. Pre-epoch timestamps can cross the lower
+ * endpoint during the multiplication and return to range on addition.
+ */
+nanoseconds(out: Assembler, offset: Int, overflow: {Int, Int}): Assembler ->
+    let seconds = out.emit([0x48, 0x8b, 0x44, 0x24, offset, 0xb9, 0, 0xca, 0x9a, 0x3b]);
+    let total = seconds.emit([0x48, 0xf7, 0xe9, 0x48, 3, 0x44, 0x24, offset + 8, 0x48, 0x83, 0xd2, 0]);
+    let sign = total.emit([0x48, 0x89, 0xc1, 0x48, 0xc1, 0xf9, 63, 0x48, 0x39, 0xca]);
+    sign.branch([0x0f, 0x85], overflow).
+
+times(out: Assembler, owner: {Int, Int}, overflow: {Int, Int}): Option[Assembler] ->
+    let accessed = nanoseconds(out, 72, overflow).emit([0x49, 0x89, 0xc0]);
+    let modified = nanoseconds(accessed, 88, overflow).emit([0x49, 0x89, 0xc1]);
+    when {
+        Some({start, tag}) <- Storage.identity(modified, TestKind.RECORD, Some(owner));
+        Some(root) <- Storage.fresh(start, tag, 2)
+    } else {
+        _ -> None
+    };
+    let first = Storage.initialize(root.emit([0x4c, 0x89, 0xc0, 0x31, 0xd2]), 0);
+    Some(Storage.restore(Storage.initialize(first.emit([0x4c, 0x89, 0xc8]), 1))).
+
+metadata(out: Assembler, binding: Binding, invalid: {Int, Int}, overflow: {Int, Int}): Option[Assembler] ->
+    let mode = out.emit([0x8b, 0x4c, 0x24, 24, 0x89, 0xc8, 0x25, 0, 240, 0, 0, 0x3d, 0, 128, 0, 0]);
+    let regular = mode.branch([0x0f, 0x85], invalid);
+    when { Some(file) <- binding.file } else { _ -> None };
+    case {binding.operation, file.payload} {
+        {Primitive.FILE_SIZE, FileScalar} ->
+            Some(regular.emit([0x48, 0x8b, 0x44, 0x24, 48, 0x31, 0xd2]));
+        {Primitive.IS_EXECUTABLE, FileScalar} ->
+            Some(regular.emit([0x31, 0xc0, 0xf6, 0xc1, 73, 0x0f, 0x95, 0xc0, 0xba, 1, 0, 0, 0]));
+        {Primitive.TIMESTAMPS, FileRecord(owner)} -> times(regular, owner, overflow);
+        _ -> None
+    }.
+
+/**
+ * The read routine returns only after closing its descriptor. Malformed
+ * text never escapes as a String. Reclaim its still-private allocation,
+ * including its header, before constructing the typed error.
+ */
+decode(out: Assembler, invalid: {Int, Int}): Assembler ->
+    let bad = {-59, out.position};
+    let done = {-60, out.position};
+    let valid = Utf8.complete_or(out, bad).branch([0xe9], done);
+    let base = valid.label(bad).emit([0x49, 0x8d, 0x3c, 4, 0x4c, 0x89, 0xe9, 0x48, 0x29, 0xc1]);
+    let clear = base.emit([0x49, 0x89, 0xc5, 0x31, 0xc0, 0xf3, 0xaa]);
+    clear.branch([0xe9], invalid).label(done).
+
+/**
+ * The path is saved before evaluating a bound. Every branch consumes
+ * the same stat buffer and path pair, including invalid limits and EOF.
+ */
+pub request(out: Assembler, binding: Binding, bounded: Bool): Option[Assembler] ->
+    let failed = {-61, out.position};
+    let invalid = {-62, out.position};
+    let overflow = {-63, out.position};
+    let done = {-64, out.position};
+    let op = binding.operation;
+    let read = op == Primitive.READ_BYTES or op == Primitive.READ_TEXT;
+    let cap = if {
+        bounded -> out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+        _ -> save_path(out).emit([0xb8]).emit(little(Storage.capacity(out), 4))
+    };
+    let input = if { read -> Storage.reserve(cap, 49); _ -> cap };
+    let result = ReadSyscall.request(PathBuffer.reserve(input), read);
+    let ok = result.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    when {
+        Some(file) <- binding.file;
+        Some(value) <- case {op, file.payload} {
+            {Primitive.READ_BYTES, FileScalar} -> Some(ok);
+            {Primitive.READ_TEXT, FileScalar} -> Some(decode(ok, invalid));
+            _ -> metadata(ok, binding, invalid, overflow)
+        };
+        Some(wrapped) <- FileReply.wrap(PathBuffer.release(value), file.success)
+    } else {
+        _ -> None
+    };
+    let success = wrapped.branch([0xe9], done);
+    let range = success.label(overflow).emit([0xb8, 181, 255, 255, 255]).branch([0xe9], failed);
+    let error = range.label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed);
+    when { Some(problem) <- FileReply.failure(PathBuffer.release(error), file) } else { _ -> None };
+    Some(problem.label(done).emit([0x48, 0x83, 0xc4, 16])).

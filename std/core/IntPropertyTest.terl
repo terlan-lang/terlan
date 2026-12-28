@@ -1,6 +1,5 @@
-import std.core.Int.{abs, max, min}.
-import std.test.Gen.{for_all, int_range}.
-import std.test.Test.{each}.
+import std.core.Int.
+import std.test.Gen.{int_range}.
 
 /**
  * Property-based Int invariants.
@@ -21,7 +20,7 @@ module std.core.IntPropertyTest.
  */
 @test
 pub generated_ints_add_zero_preserves_value(): Bool ->
-    for_all(int_range(-3, 3), (value) -> value + 0 == value and 0 + value == value).
+    int_range(-3, 3).for_all((value) -> value + 0 == value and 0 + value == value).
 
 /**
  * Verifies one is the multiplicative identity for generated integers.
@@ -33,19 +32,19 @@ pub generated_ints_add_zero_preserves_value(): Bool ->
  */
 @test
 pub generated_ints_multiply_one_preserves_value(): Bool ->
-    for_all(int_range(-3, 3), (value) -> value * 1 == value and 1 * value == value).
+    int_range(-3, 3).for_all((value) -> value * 1 == value and 1 * value == value).
 
 /**
  * Verifies min and max are idempotent for generated integers.
  *
  * Input: generated integer values.
- * Output: `true` when `min(value, value)` and `max(value, value)` both return
+ * Output: `true` when `value.min(value)` and `value.max(value)` both return
  * the original value.
  * Transformation: checks idempotence of the public Int helpers.
  */
 @test
 pub generated_ints_min_max_are_idempotent(): Bool ->
-    for_all(int_range(-3, 3), (value) -> min(value, value) == value and max(value, value) == value).
+    int_range(-3, 3).for_all((value) -> value.min(value) == value and value.max(value) == value).
 
 /**
  * Verifies absolute value is non-negative and symmetric.
@@ -57,4 +56,4 @@ pub generated_ints_min_max_are_idempotent(): Bool ->
  */
 @test
 pub generated_ints_abs_is_non_negative_and_symmetric(): Bool ->
-    for_all(int_range(-3, 3), (value) -> abs(value) >= 0 and abs(value) == abs(0 - value)).
+    int_range(-3, 3).for_all((value) -> value.abs() >= 0 and value.abs() == (0 - value).abs()).

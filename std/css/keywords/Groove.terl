@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Groove.
 
-pub type Groove.
+pub const Groove = "groove".

@@ -1,0 +1,113 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{CompactIndex, Storage, Value}.
+import vm.executable.Pattern.{Pattern}.
+import vm.executable.Rule.
+import vm.executable.TestKind.{TestKind}.
+
+/**
+ * A when block can send different subject types to the same fallback.
+ * Keep the scalar payload in RAX and its discriminator in EDX.
+ * Both are live until an arm accepts the subject.
+ */
+module vm.backend.amd64.Patterns.
+
+reserve_fields(fields: List[Pattern], slots: Map[Int, Int], size: Int): {Map[Int, Int], Int} ->
+    case fields {
+        [] -> {slots, size};
+        [item | more] where item.kind == TestKind.CAPTURE ->
+            let next = size + Value.width();
+            let _slot = slots.put(item.slot, -next);
+            reserve_fields(more, slots, next);
+        [item | more] ->
+            let {bound, used} = reserve_fields(item.fields, slots, size);
+            reserve_fields(more, bound, used)
+    }.
+
+pub reserve(rules: List[Rule], slots: Map[Int, Int], size: Int): {Map[Int, Int], Int} ->
+    case rules {
+        [] -> {slots, size};
+        [rule | more] ->
+            let {bound, used} = reserve_fields([rule.pattern], slots, size);
+            reserve(more, bound, used)
+    }.
+
+/**
+ * Reload the saved parent handle for each child. A failed comparison
+ * unwinds one saved pair per level before the next arm sees the subject.
+ */
+children(out: Assembler, slots: Map[Int, Int], fields: List[Pattern], index: Int, prefix: Bool, miss: {Int, Int}): Option[Assembler] ->
+    case fields {
+        [] -> Some(out);
+        [item | more] where item.kind == TestKind.IGNORE -> children(out, slots, more, index + 1, prefix, miss);
+        [item | more] ->
+            let parent = out.emit([0x48, 0x8b, 0x04, 0x24, 0x48, 0x8b, 0x54, 0x24, 8]);
+            let value = if {
+                prefix and more.is_empty() -> Storage.suffix(parent, index);
+                _ -> Storage.field(parent, index)
+            };
+            case bind(value, slots, item, miss) {
+                None -> None;
+                Some(next) -> children(next, slots, more, index + 1, prefix, miss)
+            }
+    }.
+
+keyed(out: Assembler, slots: Map[Int, Int], fields: List[Pattern], miss: {Int, Int}): Option[Assembler] ->
+    case fields {
+        [] -> Some(out);
+        [label, part | more] -> when {
+            Some(key) <- label.map_key();
+            Some({start, value}) <- Value.literal(out, Some(key));
+            Some(next) <- bind(CompactIndex.match_key(value.load(start), miss), slots, part, miss)
+        } else { _ -> None };
+        keyed(next, slots, more, miss);
+        _ -> None
+    }.
+
+aggregate(out: Assembler, slots: Map[Int, Int], pattern: Pattern, miss: {Int, Int}): Option[Assembler] ->
+    let prefix = pattern.kind == TestKind.CONS;
+    let count = if { prefix -> pattern.fields.length() - 1; _ -> pattern.fields.length() };
+    when {
+        true <- count >= 0;
+        Some({start, tag}) <- Storage.identity(out, pattern.kind, pattern.tag)
+    } else {
+        _ -> None
+    };
+    let typed = start.emit([0x81, 0xfa]).emit(little(tag, 4)).branch([0x0f, 0x85], miss);
+    let ready = if {
+        pattern.kind == TestKind.MAP -> typed;
+        _ ->
+            let checked = typed.emit([0x49, 0x81, 0x3c, 0x04]).emit(little(count, 4));
+            checked.branch([0x0f, if { prefix -> 0x82; _ -> 0x85 }], miss)
+    };
+    let failed = {-6, ready.position};
+    let done = {-8, ready.position};
+    when {
+        Some(next) <- if {
+            pattern.kind == TestKind.MAP -> keyed(Value.push(ready), slots, pattern.fields, failed);
+            _ -> children(Value.push(ready), slots, pattern.fields, 0, prefix, failed)
+        }
+    } else {
+        _ -> None
+    };
+    let ok = Storage.restore(next).branch([0xe9], done);
+    Some(Storage.restore(ok.label(failed)).branch([0xe9], miss).label(done)).
+
+/**
+ * A capture writes only its own lexical slot. Failed predicates can
+ * leave the slot unused without altering an outer binding of the same name.
+ */
+pub bind(out: Assembler, slots: Map[Int, Int], pattern: Pattern, miss: {Int, Int}): Option[Assembler] ->
+    case pattern.kind {
+        TestKind.IGNORE -> Some(out);
+        TestKind.CAPTURE -> case slots.get(pattern.slot) {
+            Some(offset) -> Some(Value.store(out, offset));
+            None -> None
+        };
+        TestKind.EXACT -> case Value.literal(out, pattern.constant) {
+            Some({next, value}) -> Some(value.compare(next, miss));
+            None -> None
+        };
+        _ -> aggregate(out, slots, pattern, miss)
+    }.

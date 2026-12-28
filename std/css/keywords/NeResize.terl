@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NeResize.
 
-pub type NeResize = Atom["ne-resize"].
+pub const NeResize = "ne-resize".

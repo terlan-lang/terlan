@@ -1,0 +1,6 @@
+module proof.EscapedLocal.
+
+@test
+pub exercise(): Bool ->
+    let y = if { true -> (let x = 11; x); _ -> 0 };
+    x == 7.

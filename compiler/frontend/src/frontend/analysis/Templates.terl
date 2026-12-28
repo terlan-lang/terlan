@@ -1,0 +1,74 @@
+import frontend.analysis.Origin.{Origin}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Token}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Keep the format boundary independent of rendering. Properties and embedded
+ * expressions point into the same arena used to check ordinary Terlan code.
+ */
+module frontend.analysis.Templates.
+
+pub struct Property {
+    name: Token,
+    private: Bool,
+    type_node: Int,
+    default_node: Option[Int],
+}.
+
+pub struct Template {
+    declaration: Int,
+    name: Token,
+    origin: Origin,
+    selector: Token,
+    properties: List[Property],
+    body: Option[Int],
+}.
+
+properties(doc: Document, ids: List[Int], seen: Set[Int], result: List[Property]): Result[List[Property], Diagnostic] ->
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.FIELD ->
+            let node = doc.tree.nodes[id];
+            let key = node.anchor;
+            if {
+                seen.contains(key.symbol) -> Err(doc.issue(node.first, DiagnosticCode.TEMPLATE_DUPLICATE));
+                _ ->
+                    let typed = doc.tree.nodes[id - 1].kind == Kind.PROPERTY_TYPE;
+                    let type_node = if { typed -> id - 1; _ -> doc.tree.nodes[id - 1].first - 1 };
+                    let fallback = if { typed -> None; _ -> Some(id - 1) };
+                    seen.add(key.symbol);
+                    result.push(Property {
+                        name: key, private: node.start < key.start, type_node: type_node, default_node: fallback,
+                    });
+                    properties(doc, more, seen, result)
+            };
+        _ -> Ok(result)
+    }.
+
+pub describe(doc: Document, id: Int): Result[Template, Diagnostic] ->
+    let node = doc.tree.nodes[id];
+    let name = doc.tree.nodes[node.first].anchor;
+    let last = doc.tree.nodes[id - 1];
+    let inline = last.kind == Kind.RAW_BLOCK;
+    let selector = if { inline -> doc.tree.nodes[last.first - 1].anchor; _ -> doc.tree.nodes[node.first + 1].anchor };
+    let children = doc.children(id);
+    let fields = case children {
+        [_ | more] where inline -> more;
+        [_, _ | more] -> more;
+        _ -> []
+    };
+    case properties(doc, fields, Set[Int](), []) {
+        Err(issue) -> Err(issue);
+        Ok(items) -> Ok(Template {
+            declaration: id,
+            name: name,
+            origin: if { inline -> Origin.INLINE; _ -> Origin.FILE },
+            selector: selector,
+            properties: items,
+            body: if { inline -> Some(id - 1); _ -> None },
+        })
+    }.

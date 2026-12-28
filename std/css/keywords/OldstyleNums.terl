@@ -3,4 +3,4 @@
  */
 module std.css.keywords.OldstyleNums.
 
-pub type OldstyleNums = Atom["oldstyle-nums"].
+pub const OldstyleNums = "oldstyle-nums".

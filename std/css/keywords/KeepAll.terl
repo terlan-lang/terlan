@@ -3,4 +3,4 @@
  */
 module std.css.keywords.KeepAll.
 
-pub type KeepAll = Atom["keep-all"].
+pub const KeepAll = "keep-all".

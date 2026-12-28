@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Progress.
 
-pub type Progress.
+pub const Progress = "progress".

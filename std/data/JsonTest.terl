@@ -1,7 +1,7 @@
 import std.collections.Map.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Atom, Option, Result}.
+import std.core.{Option, Result}.
 import std.data.Json.
 import std.data.Json.{Json, JsonError, NestedStringFieldRow, StringFieldRow}.
 import std.test.Test.{assert, assert_equal}.
@@ -247,7 +247,7 @@ pub string_fields_preserve_duplicates_empty_strings_and_nonstring_members(): Boo
 pub string_fields_validate_object_even_with_no_requested_fields(): Bool ->
     assert_equal(Ok([]), Json.object().string_fields([]))
         and (case Json.array().string_fields([]) {
-            Err(reason) -> Atom.to_string(reason.code) == "json.not_object";
+            Err(reason) -> reason.code.to_string() == "json.not_object";
             Ok(_) -> false
         }).
 

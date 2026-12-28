@@ -263,35 +263,6 @@ release-code-hygiene-check: \
 	$(TERLAN_QUALITY) release-code-hygiene
 
 
-# Direct proof execution is the release closeout; no second evidence composer
-# may re-hash or reseal already validated theorem outcomes.
-release-artifacts-closeout-check: lean-proof-lanes-check
-
-.PHONY: release-preparation-proof-check
-release-preparation-proof-check: proof-repro-check release-preparation-proof-binding-check
-
-.PHONY: release-preparation-proof-smoke-check
-
-.PHONY: release-preparation-proof-native-boundary-check
-# Validates preparation-proof native-boundary self-test via the release promotion tool
-release-preparation-proof-native-boundary-check: | terlan-release-promotion-bootstrap
-	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-proof-native-boundary-self-test
-
-
-# Validates preparation-proof smoke self-test via the release promotion tool
-release-preparation-proof-smoke-check: | terlan-release-promotion-bootstrap
-	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-proof-smoke-self-test
-
-.PHONY: release-preparation-proof-lanes-check
-# Validates preparation-proof lanes self-test via the release promotion tool
-release-preparation-proof-lanes-check: | terlan-release-promotion-bootstrap
-	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-proof-lanes-self-test
-
-.PHONY: release-preparation-proof-binding-check
-# Validates preparation-proof binding self-test via the release promotion tool
-release-preparation-proof-binding-check: | terlan-release-promotion-bootstrap
-	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-proof-binding-self-test
-
 
 # Exports a flag so the recursive check run also gathers release evidence
 
@@ -343,19 +314,11 @@ release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap
 		TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
 		TERLAN_VALIDATION_VM_PREBUILT=1 \
 		TERLAN_VALIDATION_VM="$(TERLAN_BOOTSTRAP_VM)" \
-		release-proof-evidence-check
-	$(MAKE) --no-print-directory \
-		TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
-		TERLAN_VALIDATION_VM_PREBUILT=1 \
-		TERLAN_VALIDATION_VM="$(TERLAN_BOOTSTRAP_VM)" \
 		TERLAN_RELEASE_CONTROL_PRECHECKED=1 \
 		TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1 \
 		check
 	bash scripts/clean_build_outputs.sh --check-partials
 
-
-# Checks proof lane freshness and semantic evidence before expensive builds
-release-proof-evidence-check: proof-repro-check lean-proof-track-gap-hygiene-check
 
 
 # Aggregates adversarial and coverage checks for release hardening
@@ -456,11 +419,7 @@ release-preparation-owner-graph-check: \
 	release-preparation-local-reports-check \
 	release-preparation-multicore-check \
 	release-preparation-readiness-check \
-	release-preparation-staged-distribution-check \
-	release-preparation-proof-check \
-	release-preparation-proof-smoke-check \
-	release-preparation-proof-native-boundary-check \
-	release-preparation-proof-lanes-check
+	release-preparation-staged-distribution-check
 	@echo '[release-preparation-owner-graph] all owner rehearsals passed'
 
 .PHONY: release-preparation-multicore-check
@@ -619,7 +578,7 @@ publish-remote-preflight: publish-source-preflight
 # decision comes from completed commands, never a caller's skip flag.
 publish-prepare: publish-source-preflight
 	bash scripts/publication_process_preflight.sh "$(CURDIR)"
-	@for tool in cargo rustc node npm jq lake clang flock sha256sum realpath timeout; do \
+	@for tool in cargo rustc node npm jq clang flock sha256sum realpath timeout; do \
 		command -v "$$tool" >/dev/null 2>&1 || { \
 			echo "publication preparation requires $$tool; install it before preparing the candidate" >&2; \
 			exit 127; \

@@ -1,0 +1,39 @@
+import std.core.Option.{None, Some}.
+import std.vm.{Bytes, Execution}.
+
+/**
+ * Only a native host can supervise a child. Verify the reply boundary,
+ * including empty bytes, a trapping task and a captured immutable value.
+ */
+module recursion.Isolated.
+
+grow(data: Bytes, rounds: Int): Bytes ->
+    if { rounds == 0 -> data; _ -> grow(data.concat(data), rounds - 1) }.
+
+empty(): Bytes -> Bytes.from_utf8("").
+
+invalid(): Bytes -> Bytes.from_list([256]).
+
+child(data: Bytes): Bytes ->
+    if {
+        Execution.supports_isolation() or Execution.isolate(empty) != None -> empty();
+        _ -> data
+    }.
+
+pub main(): Int ->
+    let before = Execution.remaining_fuel();
+    if {
+        Execution.supports_isolation() ->
+            let full = grow(Bytes.from_list([255]), 20);
+            when {
+                Some(reply) <- Execution.isolate(() -> child(full));
+                true <- reply == full and reply.length() == 1048576;
+                None <- Execution.isolate(() -> full.concat(Bytes.from_list([0])));
+                None <- Execution.isolate(invalid);
+                Some(last) <- Execution.isolate(empty);
+                true <- last.length() == 0 and Execution.remaining_fuel() < before
+            } else { _ -> -1 };
+            1;
+        Execution.isolate(invalid) == None and Execution.remaining_fuel() < before -> 0;
+        _ -> -1
+    }.

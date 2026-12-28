@@ -1,0 +1,91 @@
+import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound, PermissionDenied, StorageFull, Unknown}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider, vocabulary}.
+import vm.executable.TestKind.{TestKind}.
+import vm.image.Codebook.
+import vm.image.LiteralKind.{LiteralKind}.
+
+/**
+ * Version ten adds local allocation indexing to the primitive table.
+ * Changing the vocabulary order requires a new version.
+ * Only the seven file errors listed below are admitted.
+ */
+module vm.image.ImageCodes.
+
+pub version(): Int -> 10.
+
+pub struct ImageCodes {
+    operations: Codebook[Op],
+    primitives: Codebook[Primitive],
+    patterns: Codebook[TestKind],
+    literals: Codebook[LiteralKind],
+    providers: Codebook[Provider],
+    operators: Codebook[Operator],
+    errors: Codebook[Atom],
+}.
+
+pub constructor ImageCodes {
+    (): ImageCodes ->
+        ImageCodes {
+            operations: Codebook[Op]([
+                Op.CONSTANT, Op.LOCAL, Op.STORE, Op.UNARY, Op.BINARY,
+                Op.CALL, Op.SEQUENCE, Op.CHOICE, Op.CONSTRUCT, Op.MATCH,
+                Op.GUARD, Op.TUPLE, Op.LIST, Op.RECORD, Op.PROJECT,
+                Op.INTRINSIC, Op.COMMAND, Op.UPDATE, Op.CONS, Op.FIELD_WRITE,
+                Op.RECORD_COPY, Op.INTERPOLATE, Op.CLOSURE, Op.INVOKE, Op.STRUCTURAL, Op.FIELD_READ, Op.CHECK_CALL,
+                Op.LOCAL_RECORD, Op.LOCAL_CALL, Op.LOCAL_LITERAL]),
+            primitives: Codebook[Primitive]([
+                Primitive.MAP_ENTRIES, Primitive.MAP_FROM_LIST, Primitive.SET_ITEMS, Primitive.SET_FROM_LIST, Primitive.MAP_GET,
+                Primitive.MAP_TAKE, Primitive.MAP_PUT, Primitive.LIST_INDEX, Primitive.LIST_SIZE, Primitive.LIST_ITEMS,
+                Primitive.MAP_ORDER, Primitive.SET_ORDER, Primitive.LIST_APPEND, Primitive.SET_CONTAINS, Primitive.SET_ADD,
+                Primitive.SET_REMOVE, Primitive.SET_CLEAR, Primitive.STRING_SIZE, Primitive.STRING_BYTE, Primitive.STRING_SLICE,
+                Primitive.MONOTONIC_NS, Primitive.UNIX_NS, Primitive.BYTE_SEARCH_TRAP, Primitive.FILE_EXISTS, Primitive.READ_TEXT,
+                Primitive.ENTRIES, Primitive.FILES, Primitive.BITS_SCALAR, Primitive.BITS_BYTES, Primitive.BITS_LENGTH,
+                Primitive.BITS_SIZE, Primitive.BITS_ALIGNED, Primitive.BYTES_TEXT, Primitive.BYTES_SIZE, Primitive.BYTES_SLICE,
+                Primitive.BYTES_JOIN, Primitive.BYTES_PREFIX, Primitive.BYTES_PACK, Primitive.FLOAT_PARSE, Primitive.FLOAT_TEXT,
+                Primitive.ATOM_TEXT, Primitive.BYTES_UNSIGNED, Primitive.BYTES_SIGNED, Primitive.ARG_COUNT, Primitive.ARG_GET,
+                Primitive.WRITE_BYTES_MANY, Primitive.READ_BYTES, Primitive.PRINT_LINE, Primitive.ERROR_LINE,
+                Primitive.BITS_PACK, Primitive.BITS_SLICE, Primitive.BITS_JOIN,
+                Primitive.BITS_FROM_UINT_BE, Primitive.BITS_FROM_INT_BE, Primitive.BITS_FROM_UINT_LE,
+                Primitive.BITS_FROM_INT_LE, Primitive.BITS_TO_UINT_BE, Primitive.BITS_TO_INT_BE,
+                Primitive.BITS_TO_UINT_LE, Primitive.BITS_TO_INT_LE,
+                Primitive.DELETE_FILE, Primitive.WRITE_TEXT, Primitive.WRITE_BYTES,
+                Primitive.APPEND_TEXT, Primitive.COPY_FILE, Primitive.CREATE_DIRECTORY,
+                Primitive.FILE_SIZE, Primitive.IS_EXECUTABLE, Primitive.WRITE_TEXT_MANY,
+                Primitive.TIMESTAMPS, Primitive.SET_TIMESTAMPS, Primitive.SET_EXECUTABLE,
+                Primitive.COPY_MANY, Primitive.REMOVE_TREE, Primitive.TEXT_MANY,
+                Primitive.TEXT_DIRECTORY, Primitive.TEXT_TREE, Primitive.TEXT_PAGE,
+                Primitive.FLOAT_EXP, Primitive.FLOAT_EXPM1,
+                Primitive.FAILURE_REASON, Primitive.EXIT_FAILURE, Primitive.EXIT_CANCELLED,
+                Primitive.FLOAT_LOG, Primitive.FLOAT_ATAN, Primitive.FLOAT_SQRT, Primitive.FLOAT_LOG2,
+                Primitive.FLOAT_LOG10, Primitive.FLOAT_CBRT, Primitive.FLOAT_SIN, Primitive.FLOAT_COS,
+                Primitive.FLOAT_TAN, Primitive.FLOAT_ASIN, Primitive.FLOAT_ACOS, Primitive.FLOAT_SINH,
+                Primitive.FLOAT_COSH, Primitive.FLOAT_TANH, Primitive.FLOAT_ASINH, Primitive.FLOAT_ACOSH,
+                Primitive.FLOAT_ATANH, Primitive.FLOAT_EXP2, Primitive.FLOAT_LOG1P, Primitive.FLOAT_POW,
+                Primitive.FLOAT_ATAN2, Primitive.FLOAT_HYPOT, Primitive.FLOAT_TO_INT_EXACT, Primitive.YIELD_NOW,
+                Primitive.JSON_NULL, Primitive.JSON_BOOL, Primitive.JSON_INT, Primitive.JSON_FLOAT,
+                Primitive.JSON_STRING, Primitive.JSON_ARRAY, Primitive.JSON_PUSH, Primitive.JSON_EXTEND,
+                Primitive.JSON_SET, Primitive.JSON_STRINGIFY, Primitive.JSON_TEXT,
+                Primitive.SAME_ALLOCATION, Primitive.SHALLOW_SIZE, Primitive.RETAINED_SIZE, Primitive.REMAINING_FUEL,
+                Primitive.SUPPORTS_ISOLATION, Primitive.ISOLATE,
+                Primitive.TASK_DEFER, Primitive.TASK_SPAWN, Primitive.TASK_OBSERVE,
+                Primitive.PROCESS_CURRENT, Primitive.PROCESS_SEND, Primitive.PROCESS_RECEIVE, Primitive.FIRST_REFERENCES]),
+            patterns: Codebook[TestKind]([
+                TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
+                TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP]),
+            literals: Codebook[LiteralKind]([
+                LiteralKind.ABSENT, LiteralKind.INTEGER, LiteralKind.BINARY64, LiteralKind.FALSE, LiteralKind.TRUE,
+                LiteralKind.TEXT, LiteralKind.SYMBOL, LiteralKind.VARIANT]),
+            providers: Codebook[Provider](vocabulary()),
+            operators: Codebook[Operator]([
+                Operator.NONE, Operator.ADD, Operator.SUB, Operator.MUL,
+                Operator.SLASH, Operator.QUOTIENT, Operator.MODULO, Operator.AMP,
+                Operator.BAR, Operator.XOR, Operator.SHL, Operator.SHR,
+                Operator.COMPLEMENT, Operator.NOT, Operator.AND, Operator.OR,
+                Operator.LT, Operator.GT, Operator.LE, Operator.GE,
+                Operator.EQUAL, Operator.UNEQUAL]),
+            errors: Codebook[Atom]([NotFound, InvalidPath, PermissionDenied, Unknown, InvalidLimit, LimitExceeded, StorageFull]),
+        }
+}.

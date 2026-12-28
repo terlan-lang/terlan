@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Searchfield.
 
-pub type Searchfield.
+pub const Searchfield = "searchfield".

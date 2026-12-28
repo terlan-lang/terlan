@@ -1,0 +1,9 @@
+module output.ChainSum.
+
+sum(n: Int): Int ->
+    n + n + n + n + n + n + n + n + n + n + n + n +
+        n + n + n + n + n + n + n + n + n + n + n + n +
+        n + n + n + n + n + n + n + n + n + n + n + n +
+        n + n + n + n + n + n.
+
+pub main(): Bool -> sum(1) == 42 and sum(2) == 84 and sum(-1) == -42.

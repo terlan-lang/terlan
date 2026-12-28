@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Paused.
 
-pub type Paused.
+pub const Paused = "paused".

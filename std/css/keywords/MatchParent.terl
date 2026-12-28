@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MatchParent.
 
-pub type MatchParent = Atom["match-parent"].
+pub const MatchParent = "match-parent".

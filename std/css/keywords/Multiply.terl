@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Multiply.
 
-pub type Multiply.
+pub const Multiply = "multiply".

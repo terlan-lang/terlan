@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Smooth.
 
-pub type Smooth.
+pub const Smooth = "smooth".

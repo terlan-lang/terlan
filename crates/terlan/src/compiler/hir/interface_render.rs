@@ -445,14 +445,6 @@ impl ModuleInterface {
         public_conformances.sort();
 
         for conformance in public_conformances {
-            if conformance.is_negative {
-                out.push_str(&format!(
-                    "pub impl not {}[{}].\n\n",
-                    normalize_type_text(&conformance.trait_ref),
-                    normalize_type_text(&conformance.for_type)
-                ));
-                continue;
-            }
             out.push_str(&format!(
                 "pub impl {} for {} {{\n",
                 crate::terlan_syntax::render_trait_impl_ref(

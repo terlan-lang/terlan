@@ -1,0 +1,84 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits, Node, defaults}.
+import std.collections.List.
+
+module frontend.parsing.SqlTest.
+
+parameter(value: String): String -> "$" + "{" + value + "}".
+
+query(body: String): Document ->
+    let text = "module app.Query. rows(): Dynamic -> tx.sql[List[Row]] {" + body + "}.";
+    Document(text, SourceKind.MODULE, defaults()).
+
+parameters(nodes: List[Node], text: String, spans: List[String]): List[String] ->
+    case nodes {
+        [] -> spans.reverse();
+        [node | more] -> if {
+            node.kind == Kind.SQL_PARAMETER ->
+                let span = text.utf8_slice(node.start, node.stop - node.start);
+                parameters(more, text, [span | spans]);
+            _ -> parameters(more, text, spans)
+        }
+    }.
+
+@test
+pub spans_and_type_arguments(): Bool ->
+    let a = parameter(" user.id ");
+    let b = parameter("get[Key](opts, {slot: 3})");
+    let doc = query("/* λ */ select " + a + " where key = " + b);
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["user.id", "get[Key](opts, {slot: 3})"]
+        and (case doc.tree.nodes.reverse() {
+            [fn_node, select, raw, tail, param, call | _] ->
+                fn_node.kind == Kind.FUNCTION and select.kind == Kind.SQL_QUERY
+                    and raw.kind == Kind.RAW_BLOCK and tail.kind == Kind.SQL_FRAGMENT
+                    and param.kind == Kind.SQL_PARAMETER and call.kind == Kind.APPLY
+                    and param.first == call.first and param.first > raw.first;
+            _ -> false
+        }).
+
+@test
+pub ignore_quoted_and_commented_parameters(): Bool ->
+    let fake = parameter("not valid");
+    let hidden = "select 'a''" + fake + "}', \"" + fake + "\", /* nested /* " + fake + " */ } */";
+    let tail = " -- " + fake + "}\n where id = " + parameter("real");
+    let doc = query(hidden + tail);
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["real"].
+
+@test
+pub postgres_dollar_quotes_are_opaque(): Bool ->
+    let fake = parameter("bad expr");
+    let sql = "select $body$ } " + fake + " $inner$ $body$, $$ " + fake + " $$, $1, " + parameter("value");
+    let doc = query(sql);
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == ["value"]
+        and not query("select $body$ " + fake).tree.errors.is_empty().
+
+@test
+pub string_and_sql_frames_resume_their_owners(): Bool ->
+    let text = "\"prefix " + parameter("format({x: 1})") + " suffix\"";
+    let inner = "sql[Key] {select " + parameter("user.key") + "}";
+    let doc = query("{select " + parameter(text) + "} where k = " + parameter(inner));
+    doc.tree.errors == [] and parameters(doc.tree.nodes, doc.text, []) == [text, "user.key", inner].
+
+@test
+pub reject_malformed_parameters(): Bool ->
+    let empty = query("select " + parameter("  ") + " from orders");
+    case empty.tree.errors {
+        [issue] -> issue.code == DiagnosticCode.SQL_EMPTY
+            and empty.text.utf8_slice(issue.start, issue.stop - issue.start) == parameter("  ")
+            and not query("select " + parameter("a, b")).tree.errors.is_empty()
+            and not query("select " + parameter("value +")).tree.errors.is_empty()
+            and not query("select $" + "{value").tree.errors.is_empty();
+        _ -> false
+    }.
+
+@test
+pub sql_shares_the_expression_budget(): Bool ->
+    let text = "module app.Query. rows(): Dynamic -> sql[Row] {select " + parameter("((((x))))") + "}.";
+    let doc = Document(text, SourceKind.MODULE, Limits(512, 128, 128, 3, 5));
+    case doc.tree.errors {
+        [issue] -> issue.code == DiagnosticCode.LIMIT_DEPTH;
+        _ -> false
+    }.

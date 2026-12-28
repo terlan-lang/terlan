@@ -1,0 +1,18 @@
+module defaults.Parent.
+
+seed(): Int -> 3.
+
+pub struct Parent[T] {
+    value: T,
+    stamp: Int = seed(),
+}.
+
+pub struct Echo[T] {
+    input: T,
+    output: T = self.input,
+}.
+
+pub struct Hidden {
+    #internal: Int = seed(),
+    exposed: Int = self.#internal + 1,
+}.

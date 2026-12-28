@@ -5,7 +5,7 @@ import std.vm.{Message, Process}.
 
 module std.vm.ProcessTest.
 
-identity_message[T](value: ActorMessage[T]): T ->
+identity_message[T: ActorMessage](value: T): T ->
     value.message().
 
 @test

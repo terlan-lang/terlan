@@ -1,0 +1,109 @@
+import frontend.backend.Artifact.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.Launch.
+import vm.runtime.Prepared.
+import vm.runtime.Runner.
+import vm.runtime.RunSummary.
+import vm.runtime.RuntimeValue.{BoolValue, describe}.
+import vm.runtime.TestSetup.
+
+/**
+ * Link the real fixture module as the sole platform input. The nested
+ * suite shares only setup, including when an assertion fails.
+ */
+module frontend.runtime.FixtureTest.
+
+compile(body: String): Option[Program] ->
+    let head = "import std.test.Fixture.{Pending, Ready, Stage, run as expect}. module example.Shared. ";
+    when {
+        Ok(text) <- File.read_text_bounded("../../std/test/Fixture.terl", defaults().bytes);
+        Ok(source) <- read("example/Shared.terl", head + body, defaults());
+        Ok(lib) <- read("std/test/Fixture.terl", text, defaults());
+        Ok(package) <- link_project(ProjectFiles([source, lib], 0, Some(1), 2), None);
+        Ok(program) <- lower_package(package, Mode.TEST)
+    } else { _ -> None };
+    Some(program).
+
+run(program: Program): RunSummary ->
+    Runner.run(program, Launch([], coverage = true), true, (index: Int) -> None, describe, (trap) -> trap.issue.message()).
+
+@test
+pub shared_setup_keeps_assertions_distinct_and_bound_to_their_initializer(): Bool ->
+    let shape = "struct Row {x: Int}. stage(): Stage[Row] -> Pending(1, () -> Ready(() -> Row(7))). ";
+    let more = "other(): Stage[Row] -> Ready(() -> Row(8)). check(r: Row): Bool -> r.x == 7. ";
+    let first = "@test pub one(): Bool -> expect(stage(), check). @test pub two(): Bool -> expect(stage(), (r) -> r.x == 8). ";
+    let rest = "@test pub three(): Bool -> expect(other(), (r) -> r.x == 8). @test pub plain(): Bool -> true.";
+    let launch = Launch([], coverage = true);
+    when {
+        Some(program) <- compile(shape + more + first + rest);
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(data);
+        [one, two, three, plain] <- saved.entries;
+        true <- one.fixture and two.fixture and three.fixture and not plain.fixture;
+        Some(body) <- saved.functions.get(one.address);
+        Some({_, address}) <- one.initializer(body);
+        Ok(ready) <- TestSetup.start(Prepared(saved.functions, address), launch, 1, 1000).result;
+        None <- ready.assertion(three);
+        Some(worker) <- ready.assertion(one);
+        Ok(checked) <- worker.run(launch);
+        Ok(cold) <- saved.run_entry(one, launch)
+    } else { _ -> false };
+    let a = run(program);
+    let b = run(saved);
+    a == b and a.failed == 1 and a.executed == 4 and a.setup_stages == 3 and a.setup_steps > 0
+        and a.trapped_steps == 0 and a.unmetered == 0 and a.entered.contains(address)
+        and a.entered.contains(two.address) and a.entered.contains(three.address) and a.entered.contains(plain.address)
+        and checked.passed_test() and cold.passed_test() and cold.profile.entered.contains(address)
+        and not checked.profile.entered.contains(address) and checked.profile.entered.contains(one.address).
+
+@test
+pub an_invalid_handoff_fails_all_users_once_and_preserves_later_tests(): Bool ->
+    let stage = "bad(): Stage[Bool] -> Pending(2, () -> Ready(() -> true)). ";
+    let a = "@test pub left(): Bool -> expect(bad(), (x) -> x). @test pub right(): Bool -> expect(bad(), (x) -> x). ";
+    let b = "@test pub later(): Bool -> true.";
+    when {
+        Some(program) <- compile(stage + a + b);
+        [left, right, later] <- program.entries;
+        Ok(cold) <- program.run_entry(left, Launch([]));
+        Some(data) <- ImageEncoder.encode(program, true);
+        Some({saved, true}) <- ImageDecoder.decode(data);
+        Some(broken) <- ImageEncoder.encode(program {entries: [later {fixture: true}]}, true);
+        None <- ImageDecoder.decode(broken)
+    } else { _ -> false };
+    let total = run(program);
+    total == run(saved) and not cold.passed_test() and total.executed == 3 and total.failed == 2
+        and total.setup_stages == 0 and total.entered.contains(later.address)
+        and not total.entered.contains(left.address) and not total.entered.contains(right.address)
+        and ((total.unmetered == 1 and total.trapped_steps == 0) or (total.unmetered == 0 and total.trapped_steps > 0)).
+
+@test
+pub reference_groups_survive_lowering_image_replay_and_emission(): Bool ->
+    let head = "import std.vm.References. module example.Main. struct Box {n: Int}. ";
+    let body = "pub main(): Bool -> let a = Box(1); let b = Box(1); References.first_indices([a,b,a]) == [0,1,0].";
+    when {
+        Ok(text) <- File.read_text_bounded("../../std/vm/References.terl", defaults().bytes);
+        Ok(source) <- read("example/Main.terl", head + body, defaults());
+        Ok(lib) <- read("std/vm/References.terl", text, defaults());
+        Ok(list) <- read("std/collections/List.terl", "module std.collections.List. pub opaque type List[T].", defaults());
+        Ok(package) <- link_project(ProjectFiles([source, lib, list], 0, Some(1), 3), None);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 4096, 128, 1048576);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 4096, 128, 1048576);
+        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+    } else { _ -> false };
+    direct == saved and saved.value == BoolValue(true).

@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BorderBox, ContentBox, PaddingBox}.
 
 /**
@@ -30,8 +30,8 @@ pub type LengthPart = Length.
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          {Atom["content-box"] | Atom["padding-box"] | Atom["border-box"], std.css.Values.Length}
+          CssParts,
+          {ContentBox | PaddingBox | BorderBox, Length}
       }.
 
 pub struct Property {
@@ -43,4 +43,4 @@ pub struct Property {
  * typed unit choices directly.
  */
 pub (visual_box: VisualBoxPart) compose(length: LengthPart): Checked ->
-    Checked({Atom["css_parts"], {visual_box, length}}).
+    Checked({CssParts, {visual_box, length}}).

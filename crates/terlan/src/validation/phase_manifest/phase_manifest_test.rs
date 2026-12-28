@@ -48,12 +48,12 @@ fn phase_manifest_json_with_debug_trace(
         "core_ir_hash": 4_u64,
         "core_proof_coverage": {
             "readiness": "no-expressions",
-            "lean_covered": 0,
+            "core_subset": 0,
             "partial": 0,
             "proof_model_required": 0,
             "runtime_boundary": 0,
             "artifact_only": 0,
-            "pattern_lean_covered": 0,
+            "pattern_core_subset": 0,
             "pattern_partial": 0,
             "pattern_proof_model_required": 0,
             "pattern_runtime_boundary": 0,
@@ -180,7 +180,7 @@ fn phase_manifest_validation_rejects_debug_trace_core_hash_mismatch() {
     );
 }
 
-/// Verifies matched Lean-covered and typed-payload counts are accepted.
+/// Verifies matched core-subset and typed-payload counts are accepted.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture.
@@ -194,9 +194,9 @@ fn phase_manifest_validation_rejects_debug_trace_core_hash_mismatch() {
 #[test]
 fn phase_manifest_core_proof_coverage_accepts_typed_payload_match() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 2,
-        pattern_lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        core_subset: 2,
+        pattern_core_subset: 1,
         checked_preservation_expr: 2,
         checked_preservation_pattern: 1,
         checked_preservation_expr_structural: 2,
@@ -212,27 +212,27 @@ fn phase_manifest_core_proof_coverage_accepts_typed_payload_match() {
     assert!(coverage.validate_typed_payload_consistency().is_ok());
 }
 
-/// Verifies typed Core payloads may exceed Lean-covered counts.
+/// Verifies typed Core payloads may exceed core-subset counts.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture with typed
-///   partial/proof-model-required payloads in addition to Lean-covered
+///   partial/proof-model-required payloads in addition to core-subset
 ///   payloads.
 ///
 /// Output:
 /// - Test passes when `validate_typed_payload_consistency` returns `Ok`.
 ///
 /// Transformation:
-/// - Sets typed payload and checked-preservation counts above Lean-covered
+/// - Sets typed payload and checked-preservation counts above core-subset
 ///   counts to match production CoreIR forms that are typed but not yet
-///   Lean-modeled.
+///   within the core subset.
 #[test]
 fn phase_manifest_core_proof_coverage_accepts_typed_payload_superset() {
     let coverage = PhaseManifestCoreProofCoverage {
         readiness: "proof-model-required".to_string(),
-        lean_covered: 2,
+        core_subset: 2,
         proof_model_required: 1,
-        pattern_lean_covered: 1,
+        pattern_core_subset: 1,
         checked_preservation_expr: 3,
         checked_preservation_pattern: 1,
         checked_preservation_expr_structural: 3,
@@ -252,7 +252,7 @@ fn phase_manifest_core_proof_coverage_accepts_typed_payload_superset() {
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture whose readiness
-///   claims `lean-covered` while pattern coverage still has proof-model
+///   claims `core-subset` while pattern coverage still has proof-model
 ///   debt.
 ///
 /// Output:
@@ -265,8 +265,8 @@ fn phase_manifest_core_proof_coverage_accepts_typed_payload_superset() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_readiness_bucket_mismatch() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        core_subset: 1,
         pattern_proof_model_required: 1,
         typed_core_expr: 1,
         typed_core_pattern: 1,
@@ -281,7 +281,7 @@ fn phase_manifest_core_proof_coverage_rejects_readiness_bucket_mismatch() {
         .validate_typed_payload_consistency()
         .expect_err("readiness bucket mismatch should fail");
     assert!(
-        error.contains("proof readiness lean-covered does not match coverage buckets"),
+        error.contains("proof readiness core-subset does not match coverage buckets"),
         "unexpected error: {error}"
     );
 }
@@ -295,7 +295,7 @@ fn phase_manifest_core_proof_coverage_rejects_readiness_bucket_mismatch() {
 ///
 /// Output:
 /// - Test passes when expected readiness follows runtime-boundary,
-///   partial, proof-model-required, artifact-only, lean-covered, and
+///   partial, proof-model-required, artifact-only, core-subset, and
 ///   no-expressions order.
 ///
 /// Transformation:
@@ -310,7 +310,7 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
                 partial: 1,
                 proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..PhaseManifestCoreProofCoverage::default()
             },
             "runtime-boundary",
@@ -320,7 +320,7 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
                 pattern_partial: 1,
                 proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..PhaseManifestCoreProofCoverage::default()
             },
             "partial",
@@ -329,7 +329,7 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
             PhaseManifestCoreProofCoverage {
                 pattern_proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..PhaseManifestCoreProofCoverage::default()
             },
             "proof-model-required",
@@ -337,17 +337,17 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
         (
             PhaseManifestCoreProofCoverage {
                 pattern_artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..PhaseManifestCoreProofCoverage::default()
             },
             "artifact-only",
         ),
         (
             PhaseManifestCoreProofCoverage {
-                pattern_lean_covered: 1,
+                pattern_core_subset: 1,
                 ..PhaseManifestCoreProofCoverage::default()
             },
-            "lean-covered",
+            "core-subset",
         ),
         (PhaseManifestCoreProofCoverage::default(), "no-expressions"),
     ];
@@ -360,7 +360,7 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
 /// Verifies summary-only CoreType positions affect manifest readiness.
 ///
 /// Inputs:
-/// - None; constructs an in-memory proof coverage fixture with lean-covered
+/// - None; constructs an in-memory proof coverage fixture with core-subset
 ///   expression coverage and one summary-only CoreType position.
 ///
 /// Output:
@@ -372,7 +372,7 @@ fn phase_manifest_core_proof_coverage_readiness_precedence_matches_core_metadata
 #[test]
 fn phase_manifest_core_proof_coverage_readiness_includes_summary_only_type_debt() {
     let coverage = PhaseManifestCoreProofCoverage {
-        lean_covered: 1,
+        core_subset: 1,
         summary_only_type: 1,
         ..PhaseManifestCoreProofCoverage::default()
     };
@@ -462,7 +462,7 @@ fn phase_manifest_core_proof_coverage_rejects_none_readiness_with_counters() {
     );
 }
 
-/// Verifies expression Lean coverage cannot exceed typed CoreExpr payloads.
+/// Verifies expression structural coverage cannot exceed typed CoreExpr payloads.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture.
@@ -476,8 +476,8 @@ fn phase_manifest_core_proof_coverage_rejects_none_readiness_with_counters() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_expr_payload_mismatch() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 2,
+        readiness: "core-subset".to_string(),
+        core_subset: 2,
         typed_core_expr: 1,
         checked_preservation_expr: 1,
         checked_preservation_expr_structural: 1,
@@ -493,7 +493,7 @@ fn phase_manifest_core_proof_coverage_rejects_expr_payload_mismatch() {
     );
 }
 
-/// Verifies pattern Lean coverage cannot exceed typed CorePattern payloads.
+/// Verifies pattern structural coverage cannot exceed typed CorePattern payloads.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture.
@@ -507,8 +507,8 @@ fn phase_manifest_core_proof_coverage_rejects_expr_payload_mismatch() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_pattern_payload_mismatch() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        pattern_lean_covered: 2,
+        readiness: "core-subset".to_string(),
+        pattern_core_subset: 2,
         typed_core_pattern: 1,
         checked_preservation_pattern: 1,
         checked_preservation_pattern_structural: 1,
@@ -524,7 +524,7 @@ fn phase_manifest_core_proof_coverage_rejects_pattern_payload_mismatch() {
     );
 }
 
-/// Verifies expression Lean coverage requires checked-preservation evidence.
+/// Verifies expression structural coverage requires checked-preservation evidence.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture.
@@ -535,12 +535,12 @@ fn phase_manifest_core_proof_coverage_rejects_pattern_payload_mismatch() {
 ///
 /// Transformation:
 /// - Keeps typed expression payloads available while setting
-///   checked-preservation evidence below Lean-covered expression count.
+///   checked-preservation evidence below core-subset expression count.
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_expr_checked_evidence_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
         readiness: "proof-model-required".to_string(),
-        lean_covered: 2,
+        core_subset: 2,
         proof_model_required: 1,
         typed_core_expr: 3,
         checked_preservation_expr: 1,
@@ -553,12 +553,12 @@ fn phase_manifest_core_proof_coverage_rejects_expr_checked_evidence_gap() {
         .validate_typed_payload_consistency()
         .expect_err("expression checked-preservation gap should fail");
     assert!(
-        error.contains("lean-covered expressions"),
+        error.contains("core-subset expressions"),
         "unexpected error: {error}"
     );
 }
 
-/// Verifies pattern Lean coverage requires checked-preservation evidence.
+/// Verifies pattern structural coverage requires checked-preservation evidence.
 ///
 /// Inputs:
 /// - None; constructs an in-memory proof coverage fixture.
@@ -569,12 +569,12 @@ fn phase_manifest_core_proof_coverage_rejects_expr_checked_evidence_gap() {
 ///
 /// Transformation:
 /// - Keeps typed pattern payloads available while setting
-///   checked-preservation evidence below Lean-covered pattern count.
+///   checked-preservation evidence below core-subset pattern count.
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_pattern_checked_evidence_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
         readiness: "proof-model-required".to_string(),
-        pattern_lean_covered: 2,
+        pattern_core_subset: 2,
         pattern_proof_model_required: 1,
         typed_core_pattern: 3,
         checked_preservation_pattern: 1,
@@ -587,7 +587,7 @@ fn phase_manifest_core_proof_coverage_rejects_pattern_checked_evidence_gap() {
         .validate_typed_payload_consistency()
         .expect_err("pattern checked-preservation gap should fail");
     assert!(
-        error.contains("lean-covered patterns"),
+        error.contains("core-subset patterns"),
         "unexpected error: {error}"
     );
 }
@@ -607,8 +607,8 @@ fn phase_manifest_core_proof_coverage_rejects_pattern_checked_evidence_gap() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_missing_type_payload_metrics() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        core_subset: 1,
         checked_preservation_expr: 1,
         checked_preservation_expr_structural: 1,
         checked_preservation_expr_no_runtime_bindings: 1,
@@ -640,8 +640,8 @@ fn phase_manifest_core_proof_coverage_rejects_missing_type_payload_metrics() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_expr_structural_evidence_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        core_subset: 1,
         checked_preservation_expr: 1,
         checked_preservation_expr_structural: 0,
         typed_core_expr: 1,
@@ -673,8 +673,8 @@ fn phase_manifest_core_proof_coverage_rejects_expr_structural_evidence_gap() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_pattern_structural_evidence_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        pattern_lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        pattern_core_subset: 1,
         checked_preservation_pattern: 1,
         checked_preservation_pattern_structural: 0,
         typed_core_pattern: 1,
@@ -706,8 +706,8 @@ fn phase_manifest_core_proof_coverage_rejects_pattern_structural_evidence_gap() 
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_expr_freshness_partition_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        core_subset: 1,
         checked_preservation_expr: 1,
         checked_preservation_expr_structural: 1,
         checked_preservation_expr_no_runtime_bindings: 0,
@@ -741,8 +741,8 @@ fn phase_manifest_core_proof_coverage_rejects_expr_freshness_partition_gap() {
 #[test]
 fn phase_manifest_core_proof_coverage_rejects_pattern_freshness_partition_gap() {
     let coverage = PhaseManifestCoreProofCoverage {
-        readiness: "lean-covered".to_string(),
-        pattern_lean_covered: 1,
+        readiness: "core-subset".to_string(),
+        pattern_core_subset: 1,
         checked_preservation_pattern: 1,
         checked_preservation_pattern_structural: 1,
         checked_preservation_pattern_no_runtime_bindings: 0,
@@ -782,7 +782,7 @@ fn unresolved_constructor_candidate_coverage(
 ) -> PhaseManifestCoreProofCoverage {
     PhaseManifestCoreProofCoverage {
         readiness: "proof-model-required".to_string(),
-        lean_covered: 1,
+        core_subset: 1,
         proof_model_required: 1,
         checked_preservation_expr: 1,
         checked_preservation_expr_structural: 1,

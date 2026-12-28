@@ -8,10 +8,10 @@
 /// - Coarse proof coverage label used by release and conformance checks.
 ///
 /// Transformation:
-/// - Records whether the current proof model covers, partially covers, or
-///   defers the compiler construct.
+/// - CoreSubset records the portable structural fragment. Membership alone
+///   supplies no derivation or soundness guarantee.
 pub enum CoreProofCoverage {
-    LeanCovered,
+    CoreSubset,
     Partial,
     ProofModelRequired,
     RuntimeBoundary,
@@ -29,10 +29,10 @@ impl CoreProofCoverage {
     ///   conformance fixtures.
     ///
     /// Transformation:
-    /// - Maps internal enum variants to the documented LP7 coverage labels.
+    /// - Maps internal enum variants to the documented coverage labels.
     pub(super) fn as_str(&self) -> &'static str {
         match self {
-            CoreProofCoverage::LeanCovered => "lean-covered",
+            CoreProofCoverage::CoreSubset => "core-subset",
             CoreProofCoverage::Partial => "partial",
             CoreProofCoverage::ProofModelRequired => "proof-model-required",
             CoreProofCoverage::RuntimeBoundary => "runtime-boundary",
@@ -53,7 +53,7 @@ impl CoreProofCoverage {
 /// Transformation:
 /// - Summarizes expression-level proof coverage into a module-level status.
 pub enum CoreProofReadiness {
-    LeanCovered,
+    CoreSubset,
     Partial,
     ProofModelRequired,
     RuntimeBoundary,
@@ -75,7 +75,7 @@ impl CoreProofReadiness {
     ///   labels used by release tooling.
     pub fn as_str(&self) -> &'static str {
         match self {
-            CoreProofReadiness::LeanCovered => "lean-covered",
+            CoreProofReadiness::CoreSubset => "core-subset",
             CoreProofReadiness::Partial => "partial",
             CoreProofReadiness::ProofModelRequired => "proof-model-required",
             CoreProofReadiness::RuntimeBoundary => "runtime-boundary",
@@ -127,10 +127,10 @@ impl CoreSubstitutionFreshnessEvidence {
     ///
     /// Output:
     /// - Stable lowercase label suitable for CoreIR contract text and future
-    ///   Lean export.
+    ///   contract validation.
     ///
     /// Transformation:
-    /// - Maps internal freshness categories to the LP8 handoff vocabulary:
+    /// - Maps internal freshness categories to the handoff vocabulary:
     ///   values without runtime binding introduction need no freshness payload,
     ///   while binding forms require checked runtime freshness evidence later.
     fn as_str(&self) -> &'static str {
@@ -181,10 +181,10 @@ impl CoreCheckedPreservationEvidenceKind {
     ///
     /// Output:
     /// - Stable lowercase evidence label suitable for deterministic contract
-    ///   text and future Lean export.
+    ///   text and contract validation.
     ///
     /// Transformation:
-    /// - Maps the internal evidence enum to a documented LP8 evidence label.
+    /// - Maps the internal evidence enum to a documented evidence label.
     fn as_str(&self) -> &'static str {
         match self {
             CoreCheckedPreservationEvidenceKind::StructuralCoreExpr => "structural-core-expr",

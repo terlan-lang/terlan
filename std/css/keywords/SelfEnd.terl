@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SelfEnd.
 
-pub type SelfEnd = Atom["self-end"].
+pub const SelfEnd = "self-end".

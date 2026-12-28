@@ -1,0 +1,8 @@
+/**
+ * Invalid inputs to a persistent actor plan fail the owning execution.
+ */
+module std.vm.PersistenceError.
+
+pub type PersistenceError: Int =
+    EMPTY_TEXT = 1          // An identifier or a string payload is empty.
+    | NEGATIVE_COUNTER = 2. // A version, sequence, deadline or retention floor is negative.

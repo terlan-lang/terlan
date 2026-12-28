@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Uppercase.
 
-pub type Uppercase.
+pub const Uppercase = "uppercase".

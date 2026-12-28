@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TableRow.
 
-pub type TableRow = Atom["table-row"].
+pub const TableRow = "table-row".

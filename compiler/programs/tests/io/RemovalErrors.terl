@@ -1,0 +1,36 @@
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.
+import std.io.File.{InvalidPath}.
+import std.vm.Bytes.
+
+/**
+ * Start with a retained file and a symlink parent inside a temporary
+ * directory. Invalid removal targets must leave all three entries intact.
+ */
+module io.RemovalErrors.
+
+reject(count: Int): Bool ->
+    if {
+        count == 0 -> true;
+        _ ->
+            when {
+                Err(file) <- Directory.remove_all("retained/keep");
+                Err(link) <- Directory.remove_all("alias/inside")
+            } else {
+                _ -> false
+            };
+            file.code == InvalidPath and link.code == InvalidPath and reject(count - 1)
+    }.
+
+pub main(): Bool ->
+    when {
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        Err(bad) <- Directory.remove_all("retained" + nul + "rest");
+        Err(dot) <- Directory.remove_all("retained/.");
+        Err(parent) <- Directory.remove_all("retained/inside/..")
+    } else {
+        _ -> false
+    };
+    bad.code == InvalidPath and dot.code == InvalidPath and parent.code == InvalidPath
+        and reject(64) and File.exists("retained/inside") and File.exists("retained/keep").

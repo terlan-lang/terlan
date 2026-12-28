@@ -1,0 +1,338 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Constraint, Definition, Implementation, outer_name}.
+import frontend.linking.Marker.
+import frontend.linking.Scopes.{Candidate}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.CallTargets.{Target, method_slot}.
+import frontend.typing.FieldWitness.
+import frontend.typing.StructuralBounds.
+import frontend.typing.Implementations.{applicable}.
+import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.Markers.
+import frontend.typing.Published.{published_in}.
+import frontend.typing.Obligation.{Obligation, required_methods}.
+import frontend.typing.Substitutions.{Instantiation, align_receiver, bind_argument, from_constraint, method_scope}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, constructor_owner, parts, substitute, type_at, variable}.
+import frontend.typing.Witness.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Select implementations at the call site. The generic body receives
+ * the methods in declaration order, independent of concrete storage.
+ */
+module frontend.typing.Bounds.
+
+struct Selection {
+    instance: Instantiation,
+    source: Int,
+    block: Int,
+    witness: Witness,
+}.
+
+methods(context: Context, origin: Int, annotation: Int): Option[{Owner, List[Obligation]}] ->
+    when {
+        contract <- type_at(context, origin, annotation);
+        Some(owner) <- contract.owner;
+        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+        Some(ids) <- required_methods(context, owner);
+        true <- parts(context.sources[origin].doc, annotation).length() == data.variables.length()
+    } else {
+        _ -> None
+    };
+    Some({owner, ids}).
+
+pub default_methods(context: Context, target: Target): Option[{Int, List[Obligation]}] ->
+    let source = context.sources[target.module_id];
+    when {
+        Some(id) <- source.defaults.traits.get(target.function);
+        Some(owner) <- type_at(context, target.module_id, source.doc.tree.nodes[id].first).owner;
+        Some(entries) <- required_methods(context, owner)
+    } else {
+        _ -> None
+    };
+    Some({id, entries}).
+
+pub slots(context: Context, origin: Int, bounds: List[Constraint], params: List[Int]): List[Int] ->
+    trait_slots(context, origin, bounds, StructuralBounds.slots(context, origin, bounds, params)).
+
+trait_slots(context: Context, origin: Int, bounds: List[Constraint], params: List[Int]): List[Int] ->
+    case bounds {
+        [] -> params;
+        [bound | more] -> case methods(context, origin, bound.annotation) {
+            Some({_, ids}) -> trait_slots(context, origin, more, method_slots(context, origin, bound.annotation, ids, params));
+            None -> trait_slots(context, origin, more, params)
+        }
+    }.
+
+pub method_slots(context: Context, origin: Int, annotation: Int, ids: List[Obligation], params: List[Int]): List[Int] ->
+    case ids {
+        [] -> params;
+        [id | more] -> (
+            params.push(method_slot(context, origin, annotation, id.contract.module_id, id.method.node));
+            method_slots(context, origin, annotation, more, params))
+    }.
+
+concrete(context: Context, target: Target, current: Instantiation, annotation: Int, contract: Owner, required: Obligation,
+    receiver: ValueType, candidate: Candidate): Option[Selection] ->
+    let origin = candidate.origin;
+    let item = candidate.implementation;
+    let method = item.method;
+    when {
+        Some(head) <- method.signature;
+        Some(formal) <- required.method.signature;
+        true <- Lexer.same_spelling(context.sources[required.contract.module_id].doc.text, required.method.name, context.sources[origin].doc.text, method.name);
+        Some(header) <- context.scopes[origin].headers.get(item.interface);
+        true <- header.contract.owner == Some(contract);
+        Some({bindings, polymorphic}) <- applicable(context, candidate, receiver, formal.parameters.length(), required);
+        Some(supplied) <- case receiver.owner {
+            Some(owner) where origin == owner.module_id and item.subject == owner.declaration ->
+                case context.sources[origin].data.get(item.subject) {
+                    Some(data) -> Some(arguments(context, receiver, owner, data.variables));
+                    None -> None
+                };
+            _ -> Some(bindings)
+        };
+        actual <- substitute(context, origin, item.interface, supplied);
+        Some(next) <- from_constraint(context, target.module_id, target.signature, current, annotation, actual)
+    } else {
+        _ -> None
+    };
+    let body = Target(origin, method.node, head);
+    let slots = if { polymorphic -> bindings; _ -> method_scope(context, origin, head.generics, bindings) };
+    let witness = Witness(annotation, {required.contract.module_id, required.method.node}, body, slots, None, polymorphic or not head.generics.is_empty());
+    Some(Selection {instance: next, source: origin, block: item.interface, witness: witness}).
+
+select(context: Context, target: Target, current: Instantiation, annotation: Int, contract: Owner, required: Obligation,
+    receiver: ValueType, candidates: List[Candidate], found: Option[Selection]): Option[Selection] ->
+    case candidates {
+        [] -> found;
+        [candidate | more] -> case concrete(context, target, current, annotation, contract, required, receiver, candidate) {
+            None -> select(context, target, current, annotation, contract, required, receiver, more, found);
+            Some(choice) -> case found {
+                Some(first) where first.source != choice.source or first.witness.method.function != choice.witness.method.function -> None;
+                _ -> select(context, target, current, annotation, contract, required, receiver, more, Some(choice))
+            }
+        }
+    }.
+
+forwarded_bindings(context: Context, method: Target, bindings: Map[Int, ValueType], key: Int, arity: Int,
+    receiver: ValueType): Option[Map[Int, ValueType]] ->
+    if {
+        arity == 0 ->
+            let _this = bindings.put(key, receiver);
+            Some(method_scope(context, method.module_id, method.signature.generics, bindings));
+        _ -> when {
+            Some(owner) <- constructor_owner(context, receiver);
+            Some(param) <- method.signature.receiver;
+            Some(annotation) <- context.sources[method.module_id].doc.formal_annotation(param)
+        } else {
+            _ -> None
+        };
+        let constructor_type = type_at(context, owner.module_id, owner.declaration);
+        let _target = bindings.put(key, constructor_type);
+        let formal = substitute(context, method.module_id, annotation, bindings);
+        let variables = align_receiver(context, method.module_id, formal, formal, InferenceMode.SIGNATURE);
+        let _bound = variables.put(key, constructor_type);
+        Some(method_scope(context, method.module_id, method.signature.generics, variables))
+    }.
+
+forwarded(context: Context, target: Target, current: Instantiation, annotation: Int, contract: Owner, required: Obligation,
+    receiver: ValueType, origin: Int, ids: List[Int], found: Option[Selection]): Option[Selection] ->
+    case ids {
+        [] -> found;
+        [id | more] where context.sources[origin].doc.tree.nodes[id].kind == Kind.CONSTRAINT
+            or context.sources[origin].doc.tree.nodes[id].kind == Kind.PARAM_TYPE ->
+            let actual = type_at(context, origin, id);
+            case {actual.owner, required.method.signature} {
+                {Some(owner), Some(head)} where owner == contract -> case from_constraint(context, target.module_id, target.signature, current, annotation, actual) {
+                    None -> forwarded(context, target, current, annotation, contract, required, receiver, origin, more, found);
+                    Some(_) where found != None -> None;
+                    Some(next) -> when {
+                        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+                        Some(info) <- data.contract
+                    } else {
+                        _ -> None
+                    };
+                    let defining = required.contract;
+                    let body = Target(defining.module_id, required.method.node, head);
+                    when {
+                        Some(declared) <- context.sources[defining.module_id].data.get(defining.declaration);
+                        Some(parent) <- declared.contract;
+                        independent <- arguments(context, actual, defining, declared.variables);
+                        Some(bindings) <- forwarded_bindings(context, body, independent, parent.receiver, info.receiver_arity, receiver)
+                    } else {
+                        _ -> None
+                    };
+                    let slot = method_slot(context, origin, id, defining.module_id, required.method.node);
+                    let witness = Witness(annotation, {defining.module_id, required.method.node}, body, bindings, Some(slot), info.receiver_arity > 0 or not head.generics.is_empty());
+                    let choice = Selection {instance: next, source: origin, block: id, witness: witness};
+                    forwarded(context, target, current, annotation, contract, required, receiver, origin, more, Some(choice))
+                };
+                _ -> forwarded(context, target, current, annotation, contract, required, receiver, origin, more, found)
+            };
+        [_ | more] -> forwarded(context, target, current, annotation, contract, required, receiver, origin, more, found)
+    }.
+
+/**
+ * Only a declared contract may use the owner's inherent methods as
+ * witnesses. Lookup starts in the owner module, even for factory results.
+ */
+witnesses(context: Context, owner: Owner, entry: Marker, group: List[Definition], found: List[Candidate]): List[Candidate] ->
+    let doc = context.sources[owner.module_id].doc;
+    case group {
+        [] -> found;
+        [item | more] -> when {
+            true <- owner.module_id == context.current or item.exported;
+            Some(head) <- item.signature;
+            Some(param) <- head.receiver;
+            Some(annotation) <- doc.formal_annotation(param);
+            Some(name) <- outer_name(doc, annotation);
+            true <- name.symbol == owner.symbol
+        } else {
+            _ -> witnesses(context, owner, entry, more, found)
+        };
+        let candidate = Candidate(owner.module_id, Implementation(entry.interface, entry.subject, item));
+        witnesses(context, owner, entry, more, [candidate | found])
+    }.
+
+declared(context: Context, owner: Owner, contract: Owner, required: Obligation, entries: List[Marker], found: List[Candidate]): List[Candidate] ->
+    case entries {
+        [] -> found;
+        [entry | more] -> when {
+            true <- entry.subject == owner.declaration and (context.current == owner.module_id or entry.exported);
+            Some(header) <- context.scopes[owner.module_id].headers.get(entry.interface);
+            true <- header.contract.owner == Some(contract);
+            source <- context.sources[owner.module_id];
+            text <- context.sources[required.contract.module_id].doc.text;
+            Some(symbol) <- Lexer.lookup(text, required.method.name, source.doc.text, source.doc.scan.symbols);
+            Some(group) <- source.definitions.get(symbol.id)
+        } else {
+            _ -> declared(context, owner, contract, required, more, found)
+        };
+        declared(context, owner, contract, required, more, witnesses(context, owner, entry, group, found))
+    }.
+
+/**
+ * A public implementation can travel with either defining declaration,
+ * even when a caller imports only a factory for the concrete value.
+ * Foreign extension modules still require an explicit import.
+ */
+candidates(context: Context, contract: Owner, required: Obligation, receiver: ValueType): List[Candidate] ->
+    let source = context.sources[required.contract.module_id].doc;
+    let current = context.sources[context.current].doc;
+    let local = context.scopes[context.current].extensions;
+    let matches = case Lexer.lookup(source.text, required.method.name, current.text, current.scan.symbols) {
+        Some(symbol) -> case local.named.get(symbol.id) { Some(items) -> items; None -> [] };
+        None -> local.visible
+    };
+    let visible = published_in(context, contract.module_id, source.text, required.method.name, false, matches);
+    case receiver.owner {
+        Some(owner) ->
+            let entries = if {
+                owner.module_id == contract.module_id -> visible;
+                _ -> published_in(context, owner.module_id, source.text, required.method.name, false, visible)
+            };
+            declared(context, owner, contract, required, context.sources[owner.module_id].markers, entries);
+        None -> visible
+    }.
+
+/**
+ * A default fills a missing method only after an implementation block
+ * has been established. A mismatched override must never be ignored.
+ */
+overrides(context: Context, source: Int, block: Int, required: Obligation, entries: List[Candidate]): Bool ->
+    case entries {
+        [] -> false;
+        [entry | more] -> when {
+            true <- entry.origin == source and entry.implementation.interface == block;
+            Some(actual) <- entry.implementation.method.signature;
+            Some(head) <- required.method.signature;
+            true <- actual.accepts(head.parameters.length());
+            true <- Lexer.same_spelling(context.sources[required.contract.module_id].doc.text, required.method.name,
+                context.sources[source].doc.text, entry.implementation.method.name)
+        } else {
+            _ -> overrides(context, source, block, required, more)
+        };
+        true
+    }.
+
+default_method(context: Context, current: Instantiation, annotation: Int, required: Obligation,
+    receiver: ValueType): Option[Selection] ->
+    let origin = required.contract.module_id;
+    when {
+        Some(head) <- context.sources[origin].defaults.bodies.get(required.method.node);
+        Some(data) <- context.sources[origin].data.get(required.contract.declaration);
+        Some(info) <- data.contract;
+        true <- info.receiver_arity == 0 and data.variables.is_empty();
+        Some(formal) <- required.method.signature
+    } else {
+        _ -> None
+    };
+    let bindings = method_scope(context, origin, formal.generics, Map[Int, ValueType]());
+    let _receiver = bindings.put(info.receiver, receiver);
+    let body = Target(origin, required.method.node, head);
+    let witness = Witness(annotation, {origin, required.method.node}, body, bindings, None, true);
+    Some(Selection {instance: current, source: origin, block: -1, witness: witness}).
+
+valid_defaults(context: Context, contract: Owner, receiver: ValueType, group: Option[{Int, Int}], missing: List[Obligation]): Bool ->
+    case {missing, group} {
+        {[], _} -> true;
+        {[item | more], Some({origin, block})} ->
+            not overrides(context, origin, block, item, candidates(context, contract, item, receiver))
+                and valid_defaults(context, contract, receiver, group, more);
+        _ -> false
+    }.
+
+implementation(context: Context, target: Target, current: Instantiation, annotation: Int, contract: Owner, receiver: ValueType,
+    ids: List[Obligation], group: Option[{Int, Int}], missing: List[Obligation], evidence: List[Witness]): Option[{Instantiation, List[Witness]}] ->
+    case ids {
+        [] -> if { valid_defaults(context, contract, receiver, group, missing) -> Some({current, evidence}); _ -> None };
+        [required | more] ->
+            let choice = case variable(context, receiver) {
+                Some({origin, id}) ->
+                    let doc = context.sources[origin].doc;
+                    let ids = if { doc.tree.nodes[id].kind == Kind.PARAM_TYPE -> [id]; _ -> doc.children(id) };
+                    // Preserve the caller's binder when entering the method's own generic scope.
+                    let subject = type_at(context, origin, id);
+                    forwarded(context, target, current, annotation, contract, required, subject, origin, ids, None);
+                None -> case select(context, target, current, annotation, contract, required, receiver, candidates(context, contract, required, receiver), None) {
+                    None -> default_method(context, current, annotation, required, receiver);
+                    found -> found
+                }
+            };
+            when {
+                Some(selected) <- choice;
+                key <- if { selected.block < 0 -> group; _ -> Some({selected.source, selected.block}) };
+                true <- group == None or group == key
+            } else {
+                _ -> None
+            };
+            let _added = evidence.push(selected.witness);
+            let pending = if { selected.block < 0 -> [required | missing]; _ -> missing };
+            implementation(context, target, selected.instance, annotation, contract, receiver, more, key, pending, evidence)
+    }.
+
+pub solve(context: Context, target: Target, current: Instantiation, bounds: List[Constraint], inputs: List[Int], values: Map[Int, ValueType],
+    evidence: List[Witness], readers: List[FieldWitness]): Option[{Instantiation, List[Witness], List[FieldWitness]}] ->
+    case bounds {
+        [] -> Some({current, evidence, readers});
+        [bound | more] where StructuralBounds.structural(context.sources[target.module_id].doc, bound.annotation) -> when {
+            Some(receiver) <- current.bindings.get(bound.key);
+            ids <- context.sources[target.module_id].doc.children(bound.annotation);
+            Some(fields) <- StructuralBounds.check(context, target.module_id, receiver, current.bindings, ids, Set[Int](), readers)
+        } else {
+            _ -> None
+        };
+        solve(context, target, current, more, inputs, values, evidence, fields);
+        [bound | more] -> when {
+            Some(bound_call) <- bind_argument(current, bound, inputs, values);
+            Some(receiver) <- bound_call.bindings.get(bound.key);
+            Some({contract, ids}) <- methods(context, target.module_id, bound.annotation);
+            true <- not ids.is_empty() or Markers.proven(context, contract, receiver);
+            Some({next, resolved}) <- implementation(context, target, bound_call, bound.annotation, contract, receiver, ids, None, [], evidence)
+        } else {
+            _ -> None
+        };
+        solve(context, target, next, more, inputs, values, resolved, readers)
+    }.

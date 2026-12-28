@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpaceEvenly.
 
-pub type SpaceEvenly = Atom["space-evenly"].
+pub const SpaceEvenly = "space-evenly".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlexStart.
 
-pub type FlexStart = Atom["flex-start"].
+pub const FlexStart = "flex-start".

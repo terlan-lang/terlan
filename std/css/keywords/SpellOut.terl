@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpellOut.
 
-pub type SpellOut = Atom["spell-out"].
+pub const SpellOut = "spell-out".

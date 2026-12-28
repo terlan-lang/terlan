@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MostHeight.
 
-pub type MostHeight = Atom["most-height"].
+pub const MostHeight = "most-height".

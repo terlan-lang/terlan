@@ -1,0 +1,146 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure}.
+import frontend.packages.Paths.
+import frontend.packages.Reader.
+import frontend.packages.Table.{Table}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+
+/**
+ * Decode supported manifest fields into a typed build plan. Unrecognized
+ * dependency kinds and build settings must fail before reading sources.
+ */
+module frontend.packages.Manifest.
+
+pub struct Manifest {
+    name: String,
+    namespace: String,
+    roots: List[String],
+    dependencies: List[String],
+}.
+
+struct Values {
+    name: String,
+    namespace: Option[String],
+    roots: List[String],
+    dependencies: List[String],
+}.
+
+section(r: Reader, start: Int): Result[{Table, Int}, Failure] ->
+    when {
+        Ok({key, end}) <- r.key(r.spaces(start + 1));
+        Ok(stop) <- r.expect(end, 93);
+        Ok(next) <- r.end_line(stop)
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    case key {
+        "package" -> Ok({Table.PACKAGE, next});
+        "build" -> Ok({Table.BUILD, next});
+        "dependencies" -> Ok({Table.DEPENDENCIES, next});
+        _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
+    }.
+
+dependency(r: Reader, i: Int): Result[{String, Int}, Failure] ->
+    when {
+        true <- r.byte(i) == 123;
+        Ok({key, end}) <- r.key(r.spaces(i + 1));
+        true <- key == "path";
+        Ok(value) <- r.expect(end, 61);
+        Ok({path, stop}) <- r.string(value);
+        true <- Paths.relative(path);
+        Ok(next) <- r.expect(stop, 125)
+    } else {
+        Err(issue) -> Err(issue);
+        _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DEPENDENCY))
+    };
+    Ok({path, next}).
+
+valid_roots(paths: List[String]): Bool ->
+    case paths {
+        [] -> true;
+        [path | more] ->
+            let clean = Paths.normalize(path);
+            Paths.relative(path) and clean != ".." and not clean.starts_with("../") and valid_roots(more)
+    }.
+
+field(r: Reader, table: Table, key: String, start: Int, i: Int, values: Values): Result[{Values, Int}, Failure] ->
+    if {
+        table == Table.DEPENDENCIES -> when {
+            Ok({path, stop}) <- dependency(r, i)
+        } else {
+            Err(issue) -> Err(issue)
+        };
+        let edges = values.dependencies;
+        let _edge = edges.push(path);
+        Ok({Values {name: values.name, namespace: values.namespace, roots: values.roots, dependencies: edges}, stop});
+        table == Table.BUILD and key == "source_roots" -> when {
+            Ok({paths, stop}) <- r.strings(i);
+            true <- not paths.is_empty() and valid_roots(paths)
+        } else {
+            Err(issue) -> Err(issue);
+            _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_SYNTAX))
+        };
+        Ok({Values {name: values.name, namespace: values.namespace, roots: paths, dependencies: values.dependencies}, stop});
+        table == Table.PACKAGE or (table == Table.BUILD and key == "artifact") -> when {
+            Ok({text, stop}) <- r.string(i)
+        } else {
+            Err(issue) -> Err(issue)
+        };
+        if {
+            table == Table.BUILD and (text == "terlan-vm" or text == "library") -> Ok({values, stop});
+            table == Table.BUILD -> Err(r.issue(i, DiagnosticCode.MANIFEST_UNSUPPORTED));
+            key == "name" and text != "" -> Ok({Values {name: text, namespace: values.namespace,
+                roots: values.roots, dependencies: values.dependencies}, stop});
+            key == "namespace" and text != "" -> Ok({Values {name: values.name, namespace: Some(text),
+                roots: values.roots, dependencies: values.dependencies}, stop});
+            key == "version" or key == "description" or key == "license" or key == "repository" -> Ok({values, stop});
+            _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
+        };
+        _ -> Err(r.issue(start, DiagnosticCode.MANIFEST_UNSUPPORTED))
+    }.
+
+finish(r: Reader, values: Values): Result[Manifest, Failure] ->
+    when {
+        true <- values.name != "" and not values.roots.is_empty()
+    } else {
+        _ -> Err(r.issue(0, DiagnosticCode.MANIFEST_REQUIRED))
+    };
+    let namespace = case values.namespace {
+        Some(name) -> name;
+        None -> String.join(values.name.split("-"), "_")
+    };
+    Ok(Manifest {name: values.name, namespace: namespace, roots: values.roots, dependencies: values.dependencies}).
+
+entries(r: Reader, i: Int, table: Table, tables: Set[Table], seen: Set[String], values: Values): Result[Manifest, Failure] ->
+    if {
+        i >= r.text.byte_size() -> finish(r, values);
+        r.byte(i) == 91 -> when {
+            Ok({next, end}) <- section(r, i);
+            false <- tables.contains(next)
+        } else {
+            Err(issue) -> Err(issue);
+            _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DUPLICATE))
+        };
+        let _table = tables.add(next);
+        entries(r, end, next, tables, Set[String](), values);
+        _ -> when {
+            Ok({name, end}) <- r.key(i);
+            false <- seen.contains(name);
+            Ok(start) <- r.expect(end, 61);
+            Ok({result, stop}) <- field(r, table, name, i, start, values);
+            Ok(next) <- r.end_line(stop)
+        } else {
+            Err(issue) -> Err(issue);
+            _ -> Err(r.issue(i, DiagnosticCode.MANIFEST_DUPLICATE))
+        };
+        let _key = seen.add(name);
+        entries(r, next, table, tables, seen, result)
+    }.
+
+pub parse(path: String, text: String): Result[Manifest, Failure] ->
+    let r = Reader(path, text);
+    let initial = Values {name: "", namespace: None, roots: [], dependencies: []};
+    entries(r, r.skip(0), Table.INITIAL, Set[Table](), Set[String](), initial).

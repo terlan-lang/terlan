@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ScrollPosition.
 
-pub type ScrollPosition = Atom["scroll-position"].
+pub const ScrollPosition = "scroll-position".

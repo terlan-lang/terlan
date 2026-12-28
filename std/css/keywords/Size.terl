@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Size.
 
-pub type Size.
+pub const Size = "size".

@@ -795,7 +795,7 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_p
 ///
 /// Transformation:
 /// - Runs the CLI check command through the formal pipeline and validates
-///   the manifest fields that future Lean proof export will consume.
+///   the manifest fields that the phase manifest will consume.
 #[test]
 pub(super) fn run_check_single_file_accepts_declared_constructor_pattern_in_core_phase() {
     let dir = make_temp_dir("check_single_file_declared_constructor_pattern");

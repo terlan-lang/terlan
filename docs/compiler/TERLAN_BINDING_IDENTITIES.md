@@ -20,7 +20,7 @@ Identity requirements inside a pattern must use a guard or explicit `==`.
 
 ## Compiler contract
 
-Binding analysis runs after hygienic macro and shape expansion and before type
+Binding analysis runs after shape expansion and before type
 inference populates its local type environment. Every accepted declaration and
 local reference is resolved to a deterministic `CoreBindingId` and
 `CoreBindingRegionId`. The IDs derive from semantic declaration and lexical

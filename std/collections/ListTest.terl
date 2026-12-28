@@ -59,7 +59,7 @@ pub rest_returns_ordered_tail(): Bool ->
         None -> false
     }.
 
-ordered_tail_starts_with_two(tail: std.collections.List[Int]): Bool ->
+ordered_tail_starts_with_two(tail: List[Int]): Bool ->
     case tail.first() {
         Some(first) -> tail.length() == 2 and first == 2;
         None -> false
@@ -169,3 +169,22 @@ increment(value: Int): Int ->
 
 duplicate(value: Int): List[Int] ->
     List(value, value + 10).
+
+@test
+pub map_and_apply_preserve_order_and_empty_inputs(): Bool ->
+    let values = List(1, 2);
+    let callbacks = List(increment, negate);
+    let empty = empty_values();
+    assert_equal(List(true, false), values.map(is_one))
+        and assert_equal(List(2, 3, -1, -2), callbacks.apply(values))
+        and assert_equal(empty, callbacks.apply(empty))
+        and assert_equal(empty, empty_callbacks().apply(values))
+        and assert_equal(values, List(1, 2)).
+
+negate(value: Int): Int -> -value.
+
+is_one(value: Int): Bool -> value == 1.
+
+empty_callbacks(): List[(Int) -> Int] -> [].
+
+empty_values(): List[Int] -> [].

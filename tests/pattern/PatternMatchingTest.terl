@@ -8,6 +8,8 @@ import std.vm.Bytes.
 
 module tests.pattern.PatternMatchingTest.
 
+const ShipTag = "ship".
+
 type Ready.
 
 type Done.
@@ -15,8 +17,8 @@ type Done.
 pub type Status = Ready | Done.
 
 pub constructor Ship {
-    (id: Int, size: Int): {Atom["ship"], Int, Int} ->
-        {Atom["ship"], id, size}
+    (id: Int, size: Int): {ShipTag, Int, Int} ->
+        {ShipTag, id, size}
 }.
 
 pub struct ResponseShape {

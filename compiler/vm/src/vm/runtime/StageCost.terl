@@ -1,0 +1,68 @@
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Program.{entry_budget}.
+import vm.image.Reader.
+import vm.image.Writer.
+import vm.runtime.Checkpoint.
+import vm.runtime.ExecutionProfile.{ExecutionProfile, read_hits, write_hits}.
+import vm.runtime.Remaining.
+
+/**
+ * Preserve the metering of each launch. Isolated preparation accepts
+ * initial arguments and coverage but no file grants. Keep setup hits
+ * separate from the declarations entered by subsequent assertions.
+ */
+module vm.runtime.StageCost.
+
+pub struct StageCost {
+    steps: Int,
+    inspected: Int,
+    allocated_bytes: Int,
+    profile: ExecutionProfile,
+}.
+
+write_points(out: Writer, items: List[Checkpoint]): Writer ->
+    case items {
+        [] -> out;
+        [point | more] ->
+            let start = out.pair(point.address).number(point.start).slot(point.read_bytes);
+            write_points(start.number(point.remaining.fuel).number(point.remaining.bytes), more)
+    }.
+
+pub (stage: StageCost) write(out: Writer): Writer ->
+    let head = out.number(stage.steps).number(stage.inspected).number(stage.allocated_bytes);
+    let samples = write_points(head.number(stage.profile.dropped).number(stage.profile.samples.length()), stage.profile.samples);
+    write_hits(samples.number(stage.profile.entered.size()), stage.profile.entered.iterator()).
+
+points(input: Reader, count: Int, result: List[Checkpoint]): Option[{List[Checkpoint], Reader}] ->
+    if {
+        count == 0 -> Some({result, input});
+        _ -> when {
+            Some({address, a}) <- input.pair();
+            Some({start, b}) <- a.number();
+            Some({read, c}) <- b.slot();
+            Some({fuel, d}) <- c.number();
+            Some({bytes, next}) <- d.number()
+        } else { _ -> None };
+        let _point = result.push(Checkpoint(address, start, read, Remaining(fuel, bytes)));
+        points(next, count - 1, result)
+    }.
+
+pub read(input: Reader): Option[{StageCost, Reader}] ->
+    let limit = entry_budget();
+    when {
+        Some({steps, a}) <- input.number();
+        Some({inspected, b}) <- a.number();
+        Some({allocated, c}) <- b.number();
+        true <- inspected >= 0 and inspected <= steps and steps <= limit.fuel;
+        true <- allocated >= 0 and allocated <= limit.bytes;
+        Some({dropped, d}) <- c.number();
+        Some({count, e}) <- d.count();
+        true <- dropped >= 0 and dropped <= steps and count <= 1024;
+        Some({samples, f}) <- points(e, count, []);
+        Some({size, g}) <- f.count();
+        true <- size <= steps;
+        Some({entered, next}) <- read_hits(g, size, Set[{Int, Int}]());
+        true <- entered.size() == size
+    } else { _ -> None };
+    Some({StageCost(steps, inspected, allocated, ExecutionProfile(samples, dropped, entered)), next}).

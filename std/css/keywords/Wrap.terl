@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Wrap.
 
-pub type Wrap.
+pub const Wrap = "wrap".

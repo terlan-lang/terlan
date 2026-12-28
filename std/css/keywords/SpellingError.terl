@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpellingError.
 
-pub type SpellingError = Atom["spelling-error"].
+pub const SpellingError = "spelling-error".

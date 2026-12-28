@@ -3,4 +3,4 @@
  */
 module std.css.keywords.InlineBlock.
 
-pub type InlineBlock = Atom["inline-block"].
+pub const InlineBlock = "inline-block".

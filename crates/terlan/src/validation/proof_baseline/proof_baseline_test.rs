@@ -1,11 +1,11 @@
 use super::{
-    contract_baselines, manifest_baselines, next_lean_model_candidate_baselines,
-    next_lean_model_candidate_manifest_baselines, validate_contract_baseline,
+    contract_baselines, manifest_baselines, model_required_baselines,
+    model_required_manifest_baselines, validate_contract_baseline,
     validate_manifest_baseline_artifact, validate_manifest_baseline_counts,
     RESOLVED_CONSTRUCTOR_COUNTER_FIELDS, UNRESOLVED_CONSTRUCTOR_COUNTER_FIELDS,
 };
 
-/// Verifies contract and manifest baselines protect the same LP8 fixtures.
+/// Verifies contract and manifest baselines protect the same fixtures.
 ///
 /// Inputs:
 /// - Static `contract_baselines` and `manifest_baselines` tables.
@@ -15,7 +15,7 @@ use super::{
 ///
 /// Transformation:
 /// - Extracts module names from both static tables and compares them to the
-///   expected gate-backed LP8 fixture sequence.
+///   expected gate-backed fixture sequence.
 #[test]
 fn proof_baseline_tables_cover_same_fixture_set() {
     let contract_names = contract_baselines()
@@ -35,7 +35,7 @@ fn proof_baseline_tables_cover_same_fixture_set() {
         "phase_binary_gte",
         "phase_binary_mul",
         "phase_binary_sub",
-        "phase_core_lean",
+        "phase_core_identity",
         "phase_int_literal",
         "phase_atom_literal",
         "phase_binary_literal",
@@ -59,8 +59,8 @@ fn proof_baseline_tables_cover_same_fixture_set() {
 /// Verifies candidate contract and manifest baselines protect the same fixtures.
 ///
 /// Inputs:
-/// - Static `next_lean_model_candidate_baselines` table.
-/// - Static `next_lean_model_candidate_manifest_baselines` table.
+/// - Static `model_required_baselines` table.
+/// - Static `model_required_manifest_baselines` table.
 ///
 /// Output:
 /// - Test assertion only; no files or compiler artifacts are modified.
@@ -70,11 +70,11 @@ fn proof_baseline_tables_cover_same_fixture_set() {
 ///   that the contract and manifest candidate lists stay aligned.
 #[test]
 fn proof_baseline_next_model_candidate_tables_cover_same_fixture_set() {
-    let contract_names = next_lean_model_candidate_baselines()
+    let contract_names = model_required_baselines()
         .iter()
         .map(|baseline| baseline.module_name)
         .collect::<Vec<_>>();
-    let manifest_names = next_lean_model_candidate_manifest_baselines()
+    let manifest_names = model_required_manifest_baselines()
         .iter()
         .map(|baseline| baseline.module_name)
         .collect::<Vec<_>>();
@@ -85,8 +85,8 @@ fn proof_baseline_next_model_candidate_tables_cover_same_fixture_set() {
 /// Verifies candidate blocked-form snippets match manifest debt counters.
 ///
 /// Inputs:
-/// - Static `next_lean_model_candidate_baselines` table.
-/// - Static `next_lean_model_candidate_manifest_baselines` table.
+/// - Static `model_required_baselines` table.
+/// - Static `model_required_manifest_baselines` table.
 ///
 /// Output:
 /// - Test assertion only; no files or compiler artifacts are modified.
@@ -97,8 +97,8 @@ fn proof_baseline_next_model_candidate_tables_cover_same_fixture_set() {
 ///   manifest baseline reports the same `proof_model_required` count.
 #[test]
 fn proof_baseline_next_model_candidate_blocked_form_counts_match_manifest() {
-    for contract_candidate in next_lean_model_candidate_baselines() {
-        let manifest_candidate = next_lean_model_candidate_manifest_baselines()
+    for contract_candidate in model_required_baselines() {
+        let manifest_candidate = model_required_manifest_baselines()
             .iter()
             .find(|candidate| candidate.module_name == contract_candidate.module_name)
             .unwrap_or_else(|| {
@@ -132,36 +132,10 @@ fn proof_baseline_next_model_candidate_blocked_form_counts_match_manifest() {
     }
 }
 
-/// Verifies the Lean resume cycle has exactly one pinned candidate.
+/// Verifies next-model candidates are not mixed into core-subset baselines.
 ///
 /// Inputs:
-/// - Static `next_lean_model_candidate_baselines` table.
-/// - Static `next_lean_model_candidate_manifest_baselines` table.
-///
-/// Output:
-/// - Test assertion only; no files or compiler artifacts are modified.
-///
-/// Transformation:
-/// - Counts next-model candidate contract and manifest entries and checks
-///   that each table contains one selected fixture for the current cycle.
-#[test]
-fn proof_baseline_next_model_candidates_select_exactly_one_fixture() {
-    assert_eq!(
-        next_lean_model_candidate_baselines().len(),
-        1,
-        "LP8 should select exactly one next-model contract candidate"
-    );
-    assert_eq!(
-        next_lean_model_candidate_manifest_baselines().len(),
-        1,
-        "LP8 should select exactly one next-model manifest candidate"
-    );
-}
-
-/// Verifies next-model candidates are not mixed into Lean-ready baselines.
-///
-/// Inputs:
-/// - Static Lean-ready and next-model candidate baseline tables.
+/// - Static core-subset and next-model candidate baseline tables.
 ///
 /// Output:
 /// - Test assertion only; no files or compiler artifacts are modified.
@@ -169,11 +143,11 @@ fn proof_baseline_next_model_candidates_select_exactly_one_fixture() {
 /// Transformation:
 /// - Checks candidate snippets explicitly require `proof-model-required`
 ///   readiness plus at least one concrete proof-model-required contract
-///   form, and that no candidate fixture is already in the Lean-ready
+///   form, and that no candidate fixture is already in the core-subset
 ///   baseline table.
 #[test]
 fn proof_baseline_next_model_candidates_are_separate_from_ready_baselines() {
-    for candidate in next_lean_model_candidate_baselines() {
+    for candidate in model_required_baselines() {
         assert!(
             candidate
                 .required_snippets
@@ -194,12 +168,12 @@ fn proof_baseline_next_model_candidates_are_separate_from_ready_baselines() {
             !contract_baselines()
                 .iter()
                 .any(|baseline| baseline.module_name == candidate.module_name),
-            "{} must not be listed as Lean-ready yet",
+            "{} must not be listed as core-subset yet",
             candidate.module_name
         );
     }
 
-    for candidate in next_lean_model_candidate_manifest_baselines() {
+    for candidate in model_required_manifest_baselines() {
         let proof_model_count = candidate
             .counts
             .iter()
@@ -214,7 +188,7 @@ fn proof_baseline_next_model_candidates_are_separate_from_ready_baselines() {
             !manifest_baselines()
                 .iter()
                 .any(|baseline| baseline.module_name == candidate.module_name),
-            "{} must not be listed as Lean-ready manifest baseline yet",
+            "{} must not be listed as core-subset manifest baseline yet",
             candidate.module_name
         );
     }
@@ -230,9 +204,9 @@ fn proof_baseline_next_model_candidates_are_separate_from_ready_baselines() {
 ///
 /// Transformation:
 /// - Checks each baseline has nonempty snippets and explicitly requires
-///   `proof_readiness:lean-covered` in the expected CoreIR contract text.
+///   `proof_readiness:core-subset` in the expected CoreIR contract text.
 #[test]
-fn proof_baseline_contracts_require_lean_covered_readiness() {
+fn proof_baseline_contracts_require_core_subset_readiness() {
     for baseline in contract_baselines() {
         assert!(
             !baseline.required_snippets.is_empty(),
@@ -243,8 +217,8 @@ fn proof_baseline_contracts_require_lean_covered_readiness() {
             baseline
                 .required_snippets
                 .iter()
-                .any(|snippet| snippet.contains("proof_readiness:lean-covered")),
-            "{} must require lean-covered metadata readiness",
+                .any(|snippet| snippet.contains("proof_readiness:core-subset")),
+            "{} must require core-subset metadata readiness",
             baseline.module_name
         );
     }
@@ -254,23 +228,23 @@ fn proof_baseline_contracts_require_lean_covered_readiness() {
 ///
 /// Inputs:
 /// - Static `manifest_baselines` table.
-/// - Static `next_lean_model_candidate_manifest_baselines` table.
+/// - Static `model_required_manifest_baselines` table.
 ///
 /// Output:
 /// - Test assertion only; no files or compiler artifacts are modified.
 ///
 /// Transformation:
-/// - Checks every Lean-ready and next-model candidate manifest baseline has
+/// - Checks every core-subset and next-model candidate manifest baseline has
 ///   nonempty counters, requires zero unresolved constructor call, chain,
 ///   and pattern candidates, and records both expression freshness
 ///   partitions.
-/// - Checks Lean-ready baselines, but not next-model candidates, require
+/// - Checks core-subset baselines, but not next-model candidates, require
 ///   zero proof-readiness debt counters.
 #[test]
 fn proof_baseline_manifests_require_resolution_and_freshness_counters() {
     for baseline in manifest_baselines()
         .iter()
-        .chain(next_lean_model_candidate_manifest_baselines())
+        .chain(model_required_manifest_baselines())
     {
         assert!(
             !baseline.counts.is_empty(),
@@ -352,20 +326,20 @@ fn proof_baseline_manifests_require_resolution_and_freshness_counters() {
 ///
 /// Inputs:
 /// - Static `manifest_baselines` table.
-/// - Static `next_lean_model_candidate_manifest_baselines` table.
+/// - Static `model_required_manifest_baselines` table.
 ///
 /// Output:
 /// - Test assertion only; no files or compiler artifacts are modified.
 ///
 /// Transformation:
 /// - Compares each counter field with preceding fields in the same baseline
-///   and fails if a static Lean-ready or next-model candidate manifest
+///   and fails if a static core-subset or next-model candidate manifest
 ///   contract repeats a field name.
 #[test]
 fn proof_baseline_manifest_fields_are_unique() {
     for baseline in manifest_baselines()
         .iter()
-        .chain(next_lean_model_candidate_manifest_baselines())
+        .chain(model_required_manifest_baselines())
     {
         for (index, count) in baseline.counts.iter().enumerate() {
             assert!(
@@ -471,7 +445,7 @@ fn proof_baseline_manifest_artifact_validator_reports_bad_readiness() {
 ///   tests so release compiler crates do not include roadmap prose.
 #[test]
 fn proof_baseline_phase_trait_pins_receiver_dispatch_contract() {
-    let Some(phase_trait_candidate) = next_lean_model_candidate_baselines()
+    let Some(phase_trait_candidate) = model_required_baselines()
         .iter()
         .find(|candidate| candidate.module_name == "phase_trait")
     else {

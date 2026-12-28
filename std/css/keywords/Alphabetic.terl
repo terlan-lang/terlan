@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Alphabetic.
 
-pub type Alphabetic.
+pub const Alphabetic = "alphabetic".

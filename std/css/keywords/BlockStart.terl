@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BlockStart.
 
-pub type BlockStart = Atom["block-start"].
+pub const BlockStart = "block-start".

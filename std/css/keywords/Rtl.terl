@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Rtl.
 
-pub type Rtl.
+pub const Rtl = "rtl".

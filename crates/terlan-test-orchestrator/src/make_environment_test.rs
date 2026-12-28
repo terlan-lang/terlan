@@ -32,9 +32,7 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
             "TERLAN_RUST_SUITE_NATIVE_WORKER",
             "/bound/test-programs/terlan-native-worker",
         )
-        .env("TERLAN_VALIDATION_BOOTSTRAPPED", "1")
-        .env("TERLAN_PROOF_RUNTIME_RUN", ":")
-        .env("TERLAN_PROOF_TRACK_RUN", ":");
+        .env("TERLAN_VALIDATION_BOOTSTRAPPED", "1");
     assert_eq!(observed_identity(&make).unwrap(), baseline);
     for scope in ["current-inputs", "hosted-source"] {
         make.env(SCOPE, scope);
@@ -43,12 +41,6 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
     make.env(SCOPE, "unchecked");
     assert!(observed_identity(&make).is_err());
     make.env_remove(SCOPE);
-    let key = "TERLAN_LEAN_PROOF_ROOT";
-    make.env(key, std::env::current_dir().unwrap());
-    assert_eq!(observed_identity(&make).unwrap(), baseline);
-    make.env(key, "/another-checkout");
-    assert!(observed_identity(&make).is_err());
-    make.env_remove(key);
     for key in [
         "RUSTFLAGS",
         "CARGO_HOME",
@@ -65,7 +57,7 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
     assert_ne!(
         observed_identity(&duplicated_test_path).unwrap(),
         baseline,
-        "proof children must preserve the coverage owner's exact PATH"
+        "test children must preserve the coverage owner's exact PATH"
     );
     make.env("MAKELEVEL", "invalid");
     assert!(observed_identity(&make).is_err());

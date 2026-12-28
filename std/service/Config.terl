@@ -13,19 +13,3 @@ pub struct ValueRef[T] {
 pub struct SecretRef {
     name: String,
 }.
-
-/**
- * Names a configuration value without reading it.
- */
-pub constructor ValueRef[T] {
-    (name: String): ValueRef[T] ->
-        ValueRef {name: name}
-}.
-
-/**
- * Names a secret without exposing its contents.
- */
-pub constructor SecretRef {
-    (name: String): SecretRef ->
-        SecretRef {name: name}
-}.

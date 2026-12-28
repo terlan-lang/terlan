@@ -3,4 +3,4 @@
  */
 module std.css.keywords.GeometricPrecision.
 
-pub type GeometricPrecision = Atom["geometricPrecision"].
+pub const GeometricPrecision = "geometricPrecision".

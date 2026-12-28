@@ -1,0 +1,92 @@
+import frontend.backend.Artifact.
+import frontend.driver.Command.
+import frontend.linking.Modules.{read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.image.ImageDecoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.backend.RegionsTest.
+
+@test
+pub host_is_an_explicit_build_target(): Bool ->
+    when {
+        Some(host) <- Command.parse(["--build", "--target", "linux-x86_64-host", "runner", "src"]);
+        Some(app) <- Command.parse(["--build", "--target", "linux-x86_64", "app", "src"])
+    } else {
+        _ -> false
+    };
+    host.output == OutputTarget.LINUX_X86_64_HOST and app.output == OutputTarget.LINUX_X86_64
+        and Command.parse(["--run", "--target", "linux-x86_64-host", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "linux-x86_64-host", "app", "src"]) == None.
+
+@test
+pub isolated_tests_require_an_explicit_suite_target(): Bool ->
+    let target = OutputTarget.LINUX_X86_64_TESTS;
+    let args = ["--target", "linux-x86_64-tests", "suite", "tests"];
+    let head = "module app.Main. @test pub pass(): Bool -> true. @test pub fail(): Bool -> false. ";
+    let tail = "@test pub trap(): Bool -> 1 div 0 == 1. @test pub last(): Bool -> true.";
+    when {
+        Some(command) <- Command.parse(["--build-tests" | args]);
+        None <- Command.parse(["--build" | args]);
+        Ok(source) <- read("app/Main.terl", head + tail, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.TEST);
+        Some(data) <- Artifact.encode(program, Mode.TEST, OutputTarget.VM);
+        Some({copy, true}) <- ImageDecoder.decode(data);
+        Some(suite) <- Artifact.encode(copy, Mode.TEST, target)
+    } else {
+        _ -> false
+    };
+    command.output == target and command.destination == Some("suite")
+        and program.entries.length() == 4 and Artifact.encode(program, Mode.TEST, target) == Some(suite)
+        and Artifact.encode(program, Mode.RUN, target) == None
+        and Artifact.encode(program {entries: []}, Mode.TEST, target) == None.
+
+@test
+pub tail_transfer_keeps_the_captured_record_and_older_alias(): Bool ->
+    let helper = "struct Box {value: Int}. apply(f: (Int) -> Box, n: Int): Box -> f(n). ";
+    let body = "pub main(): Bool -> let box = Box {value: 7}; let saved = box; "
+        + "let next = apply((n) -> box {value: n + box.value}, 1); saved.value == 7 and next.value == 8.";
+    when {
+        Ok(source) <- read("app/Main.terl", "module app.Main. " + helper + body, defaults());
+        Ok(package) <- assemble([source]);
+        Ok(program) <- lower_package(package, Mode.RUN);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(app) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+        Some(host) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+        [entry] <- copy.entries;
+        Ok(result) <- copy.execute(entry.address, 1000, 128, 4096)
+    } else {
+        _ -> false
+    };
+    result.value == BoolValue(true) and app != host
+        and Artifact.encode(program, Mode.RUN, OutputTarget.LINUX_X86_64_HOST) == Some(host)
+        and Artifact.encode(copy, Mode.TEST, OutputTarget.LINUX_X86_64_HOST) == None.
+
+/**
+ * All three empty handles can share a host header. Their first writes
+ * must fork even when they use different element representations.
+ */
+@test
+pub first_insert_preserves_every_empty_snapshot(): Bool ->
+    let list = List[Int]();
+    let map = Map[Int, String]();
+    let set = Set[Bool]();
+    let before = {list, map, set};
+    let other = list;
+    list.push(7);
+    map.put(7, "seven");
+    set.add(false);
+    other.push(8);
+    let {items, entries, members} = before;
+    items.is_empty() and entries.is_empty() and members.is_empty()
+        and list == [7] and other == [8] and map.get(7) == Some("seven")
+        and set.contains(false) and not set.contains(true).

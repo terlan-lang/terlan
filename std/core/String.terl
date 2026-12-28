@@ -1,6 +1,7 @@
-import std.core.Option.{Some}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.{Bool, Float, Int, Option, Unit}.
+import std.core.{Bool, Float, Int, Option, UnicodeCase, UnicodeScalar, Unit}.
 
 /**
  * Core UTF-8 string contract.
@@ -11,11 +12,11 @@ import std.core.{Bool, Float, Int, Option, Unit}.
  * behavior.
  *
  * This module exposes conversion traits, receiver methods on the intrinsic
- * `String` type, and collection transformations that produce strings. Public
- * operations lower through compiler-owned intrinsics so
- * portable Terlan source never depends on runtime-private modules,
- * JavaScript prototype methods, Rust crate APIs, or platform-specific
- * encodings.
+ * `String` type, and collection transformations that produce strings.
+ * Terlan implements Unicode scalar operations on validated UTF-8. Each
+ * backend provides byte counts, indexed byte access and checked slices.
+ * Case conversion uses default Unicode mappings independently of the
+ * caller's locale.
  *
  * Target-specific string types, such as `std.js.String.JsString`, must not
  * extend or redefine core `String`. They should expose their own platform API
@@ -91,7 +92,7 @@ pub trait Convertable[From, To] {
  */
 pub impl Show for Bool {
     (value: Bool) to_string(): String ->
-        std.core.Bool.to_string(value).
+        value.to_string().
 }.
 
 /**
@@ -104,7 +105,7 @@ pub impl Show for Bool {
  */
 pub impl Show for Int {
     (value: Int) to_string(): String ->
-        std.core.Int.to_string(value).
+        value.to_string().
 }.
 
 /**
@@ -117,7 +118,7 @@ pub impl Show for Int {
  */
 pub impl Show for Float {
     (value: Float) to_string(): String ->
-        std.core.Float.to_string(value).
+        value.to_string().
 }.
 
 /**
@@ -142,7 +143,7 @@ pub impl Show for String {
  */
 pub impl Show for Unit {
     (value: Unit) to_string(): String ->
-        std.core.Unit.to_string(value).
+        value.to_string().
 }.
 
 /**
@@ -187,7 +188,7 @@ pub (left: String) equal(right: String): Bool ->
  *    "a".compare("b").
  * ```
  */
-pub (left: String) compare(right: String): std.core.Ordering.Comparison ->
+pub (left: String) compare(right: String): Comparison ->
     case left == right {
         true -> Eq;
         false ->
@@ -268,22 +269,10 @@ pub (left: String) append(right: String): String ->
     left + right.
 
 /**
- * Concatenates a list of `String` values.
- *
- * Input: a `List[String]`.
- * Output: one `String` containing each input string in list order.
- * Transformation: lowers through the compiler-owned `core.string.concat`
- * intrinsic for each target backend.
- *
- * ```terlan
- * module string_concat_example.
- *
- * pub demo(): String ->
- *    std.core.String.concat(["hello", "world"]).
- * ```
+ * Concatenate strings in list order, returning empty text for an empty list.
  */
-@compiler.intrinsic
-pub concat(values: List[String]): String.
+pub concat(values: List[String]): String ->
+    joined(values, "", 0, values.length()).
 
 /**
  * Enables receiver-oriented concatenation for a list of strings.
@@ -294,10 +283,7 @@ pub trait ConcatStrings[Source] {
 
 pub impl ConcatStrings for List[String] {
     (values: List[String]) concat(): String ->
-        case values {
-            [] -> "";
-            [first | rest] -> join_after(first, rest, "")
-        }.
+        joined(values, "", 0, values.length()).
 }.
 
 /**
@@ -305,8 +291,8 @@ pub impl ConcatStrings for List[String] {
  *
  * Input: a source `String` and a pattern `String`.
  * Output: `true` when the pattern is present; otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.string.contains`
- * intrinsic for each target backend.
+ * Search UTF-8 bytes directly. A valid pattern starts on a scalar boundary,
+ * so no conversion to characters or allocation of substrings is needed.
  *
  * ```terlan
  * module string_contains_example.
@@ -316,64 +302,112 @@ pub impl ConcatStrings for List[String] {
  * ```
  */
 @pure
-@compiler.intrinsic
-pub (value: String) contains(pattern: String): Bool.
+pub (value: String) contains(pattern: String): Bool ->
+    let stop = value.byte_size();
+    let size = pattern.byte_size();
+    if {
+        size == 0 -> true;
+        size > stop -> false;
+        size == stop -> value == pattern;
+        _ ->
+            let prefixes = prefix_lengths(pattern, size, 1, 0, [0]);
+            match_end(value, stop, pattern, size, prefixes, 0, 0) >= 0
+    }.
 
 /**
- * Returns whether a `String` starts with a prefix.
- *
- * Input: a source `String` and a prefix `String`.
- * Output: `true` when the prefix is present at the start; otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.string.starts_with`
- * intrinsic for each target backend.
- *
- * ```terlan
- * module string_starts_with_example.
- *
- * pub demo(): Bool ->
- *    "hello".starts_with("he").
- * ```
+ * Each entry records the longest proper prefix that is also a suffix
+ * of the bytes seen so far. Reuse it after a mismatch in either pass.
  */
 @pure
-@compiler.intrinsic
-pub (value: String) starts_with(prefix: String): Bool.
+prefix_lengths(pattern: String, size: Int, index: Int, matched: Int, prefixes: List[Int]): List[Int] ->
+    if {
+        index == size -> prefixes;
+        _ ->
+            let next = extend_match(pattern, prefixes, matched, pattern.utf8_byte_at(index));
+            let _added = prefixes.push(next);
+            prefix_lengths(pattern, size, index + 1, next, prefixes)
+    }.
+
+@pure
+extend_match(pattern: String, prefixes: List[Int], matched: Int, byte: Int): Int ->
+    if {
+        pattern.utf8_byte_at(matched) == byte -> matched + 1;
+        matched == 0 -> 0;
+        _ -> extend_match(pattern, prefixes, prefixes[matched - 1], byte)
+    }.
+
+@pure
+match_end(value: String, stop: Int, pattern: String, size: Int, prefixes: List[Int], index: Int, matched: Int): Int ->
+    if {
+        matched == size -> index;
+        stop - index < size - matched -> -1;
+        _ ->
+            let next = extend_match(pattern, prefixes, matched, value.utf8_byte_at(index));
+            match_end(value, stop, pattern, size, prefixes, index + 1, next)
+    }.
 
 /**
- * Returns whether a `String` ends with a suffix.
- *
- * Input: a source `String` and a suffix `String`.
- * Output: `true` when the suffix is present at the end; otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.string.ends_with`
- * intrinsic for each target backend. The empty suffix is accepted for every
- * string.
- *
- * ```terlan
- * module string_ends_with_example.
- *
- * pub demo(): Bool ->
- *    "hello".ends_with("lo").
- * ```
+ * Compare a prefix byte for byte. An empty prefix always matches.
  */
-@compiler.intrinsic
-pub (value: String) ends_with(suffix: String): Bool.
+@pure
+pub (value: String) starts_with(prefix: String): Bool ->
+    let size = prefix.byte_size();
+    size <= value.byte_size() and same_bytes(value, 0, prefix, 0, size).
 
 /**
- * Counts user-visible text units in a `String`.
- *
- * Input: one UTF-8 `String` value.
- * Output: the selected portable text length for the text.
- * Transformation: lowers through the compiler-owned `core.string.length`
- * intrinsic for each target backend.
- *
- * ```terlan
- * module string_length_example.
- *
- * pub demo(): Int ->
- *    "hello".length().
- * ```
+ * Compare a suffix byte for byte. An empty suffix always matches.
  */
-@compiler.intrinsic
-pub (value: String) length(): Int.
+@pure
+pub (value: String) ends_with(suffix: String): Bool ->
+    let size = suffix.byte_size();
+    let offset = value.byte_size() - size;
+    offset >= 0 and same_bytes(value, offset, suffix, 0, size).
+
+/**
+ * Compare without slicing at a possible continuation byte. Stop at
+ * the first mismatch and bound recursion depth by the range width.
+ */
+@pure
+same_bytes(value: String, offset: Int, pattern: String, start: Int, stop: Int): Bool ->
+    if {
+        start == stop -> true;
+        stop - start == 1 -> value.utf8_byte_at(offset + start) == pattern.utf8_byte_at(start);
+        _ ->
+            let middle = start + (stop - start) div 2;
+            same_bytes(value, offset, pattern, start, middle)
+                and same_bytes(value, offset, pattern, middle, stop)
+    }.
+
+/**
+ * Count Unicode scalars, including combining marks. A String is valid
+ * UTF-8, so every byte outside the continuation range starts one scalar.
+ */
+@pure
+pub (value: String) length(): Int ->
+    scalar_count(value, 0, value.byte_size()).
+
+/**
+ * Count bounded runs with logarithmic stack depth. A range can start
+ * inside a scalar because only its leading byte contributes to the count.
+ */
+@pure
+scalar_count(value: String, start: Int, stop: Int): Int ->
+    if {
+        stop - start <= 16 -> count_run(value, start, stop, 0);
+        _ ->
+            let middle = start + (stop - start) div 2;
+            scalar_count(value, start, middle) + scalar_count(value, middle, stop)
+    }.
+
+@pure
+count_run(value: String, start: Int, stop: Int, count: Int): Int ->
+    if {
+        start == stop -> count;
+        _ ->
+            let byte = value.utf8_byte_at(start);
+            let next = if { byte < 128 or byte >= 192 -> count + 1; _ -> count };
+            count_run(value, start + 1, stop, next)
+    }.
 
 /**
  * Counts encoded bytes in a `String`.
@@ -398,8 +432,7 @@ pub (value: String) byte_size(): Int.
  *
  * Input: one UTF-8 `String` value.
  * Output: the lowercase form of the string.
- * Transformation: lowers through the compiler-owned `core.string.lowercase`
- * intrinsic for each target backend.
+ * Uses the full default Unicode mappings, independent of locale.
  *
  * ```terlan
  * module string_lowercase_example.
@@ -408,16 +441,16 @@ pub (value: String) byte_size(): Int.
  *    "HELLO".lowercase().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) lowercase(): String.
+@pure
+pub (value: String) lowercase(): String ->
+    UnicodeCase.lower(value).
 
 /**
  * Converts a `String` to uppercase.
  *
  * Input: one UTF-8 `String` value.
  * Output: the uppercase form of the string.
- * Transformation: lowers through the compiler-owned `core.string.uppercase`
- * intrinsic for each target backend.
+ * Uses the full default Unicode mappings, independent of locale.
  *
  * ```terlan
  * module string_uppercase_example.
@@ -426,17 +459,16 @@ pub (value: String) lowercase(): String.
  *    "hello".uppercase().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) uppercase(): String.
+@pure
+pub (value: String) uppercase(): String ->
+    UnicodeCase.upper(value).
 
 /**
  * Reverses a `String` by portable text units.
  *
  * Input: one UTF-8 `String` value.
  * Output: a `String` with the input text units in reverse order.
- * Transformation: lowers through the compiler-owned `core.string.reverse`
- * intrinsic for each target backend. The operation follows the same text-unit
- * boundary as `String.length`.
+ * Split at scalar boundaries and join the reversed halves in opposite order.
  *
  * ```terlan
  * module string_reverse_example.
@@ -445,8 +477,20 @@ pub (value: String) uppercase(): String.
  *    "hello".reverse().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) reverse(): String.
+@pure
+pub (value: String) reverse(): String ->
+    reversed(value, 0, value.byte_size()).
+
+@pure
+reversed(value: String, start: Int, stop: Int): String ->
+    if {
+        start == stop -> "";
+        start + UnicodeScalar.width(value.utf8_byte_at(start)) == stop -> value.utf8_slice(start, stop - start);
+        _ ->
+            let middle = UnicodeScalar.boundary(value, start + (stop - start) div 2);
+            let split = if { middle == start -> start + UnicodeScalar.width(value.utf8_byte_at(start)); _ -> middle };
+            reversed(value, split, stop) + reversed(value, start, split)
+    }.
 
 /**
  * Returns the Unicode scalar values in a `String`.
@@ -466,8 +510,9 @@ pub (value: String) reverse(): String.
  *     "aé🙂".characters().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) characters(): List[String].
+@pure
+pub (value: String) characters(): List[String] ->
+    scalar_segments(value, value.byte_size(), 0, []).
 
 /**
  * Returns the Unicode scalar numbers in a `String`.
@@ -479,8 +524,19 @@ pub (value: String) characters(): List[String].
  * scalar integers directly. Repository scanners should prefer this compact
  * representation over allocating a managed one-character `String` per scalar.
  */
-@compiler.intrinsic
-pub (value: String) codepoints(): List[Int].
+@pure
+pub (value: String) codepoints(): List[Int] ->
+    scalar_numbers(value, 0, []).
+
+@pure
+scalar_numbers(text: String, start: Int, points: List[Int]): List[Int] ->
+    if {
+        start == text.byte_size() -> points;
+        _ ->
+            let byte = text.utf8_byte_at(start);
+            let _added = points.push(UnicodeScalar.scalar(text, start, byte));
+            scalar_numbers(text, start + UnicodeScalar.width(byte), points)
+    }.
 
 /**
  * Reads one byte from the canonical UTF-8 encoding.
@@ -493,18 +549,71 @@ pub (value: String) codepoints(): List[Int].
 pub (value: String) utf8_byte_at(index: Int): Int.
 
 /**
- * Finds the next byte belonging to a caller-supplied ASCII candidate set.
- *
- * Input: a UTF-8 string, a byte offset in `0..=value.byte_size()`, and a
- * `String` containing only ASCII candidate bytes. Output: the first matching
- * byte offset at or after `start`, or `-1` when no candidate remains.
- * Transformation: scans the existing managed UTF-8 payload without producing
- * substrings, character lists, or host values. Invalid offsets and non-ASCII
- * candidate sets fail loudly. Repository lexers should include newline in the
- * candidate set when they need to preserve line accounting while jumping.
+ * Find the first ASCII candidate at or after a UTF-8 byte offset.
+ * Return -1 when none match. The start can fall inside a scalar.
+ * Invalid offsets and non-ASCII candidates trap even on an empty range.
+ */
+pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int ->
+    let stop = value.byte_size();
+    let size = candidates.byte_size();
+    if {
+        start < 0 or start > stop -> invalid_byte_search();
+        size == 0 -> -1;
+        size == 1 ->
+            let byte = candidates.utf8_byte_at(0);
+            if {
+                byte >= 128 -> invalid_byte_search();
+                _ -> find_single(value, start, stop, byte)
+            };
+        _ -> case ascii_bytes(candidates, 0, size, Set[Int]()) {
+            Some(bytes) -> find_byte(value, start, stop, bytes);
+            None -> invalid_byte_search()
+        }
+    }.
+
+/**
+ * Only the VM can stop execution and report an invalid byte search.
  */
 @compiler.intrinsic
-pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int.
+invalid_byte_search(): Int.
+
+/**
+ * Build a membership index with at most 128 entries. Split the candidates
+ * to keep stack use logarithmic even for long duplicate candidate lists.
+ */
+ascii_bytes(text: String, start: Int, stop: Int, bytes: Set[Int]): Option[Set[Int]] ->
+    if {
+        stop - start == 1 ->
+            let byte = text.utf8_byte_at(start);
+            if {
+                byte >= 128 -> None;
+                _ -> (bytes.add(byte); Some(bytes))
+            };
+        _ ->
+            let middle = start + (stop - start) div 2;
+            case ascii_bytes(text, start, middle, bytes) {
+                Some(left) -> ascii_bytes(text, middle, stop, left);
+                None -> None
+            }
+    }.
+
+/**
+ * Scan once in byte order. The common single delimiter needs no set.
+ * Both loops tail call with the original upper bound.
+ */
+find_single(text: String, start: Int, stop: Int, byte: Int): Int ->
+    if {
+        start == stop -> -1;
+        text.utf8_byte_at(start) == byte -> start;
+        _ -> find_single(text, start + 1, stop, byte)
+    }.
+
+find_byte(text: String, start: Int, stop: Int, bytes: Set[Int]): Int ->
+    if {
+        start == stop -> -1;
+        bytes.contains(text.utf8_byte_at(start)) -> start;
+        _ -> find_byte(text, start + 1, stop, bytes)
+    }.
 
 /**
  * Copies one byte range whose endpoints are valid UTF-8 scalar boundaries.
@@ -520,8 +629,7 @@ pub (value: String) utf8_slice(start: Int, length: Int): String.
  *
  * Input: one UTF-8 `String` value.
  * Output: the string with surrounding whitespace removed.
- * Transformation: lowers through the compiler-owned `core.string.trim`
- * intrinsic for each target backend.
+ * Skip Unicode whitespace at both ends and copy the retained range once.
  *
  * ```terlan
  * module string_trim_example.
@@ -530,16 +638,17 @@ pub (value: String) utf8_slice(start: Int, length: Int): String.
  *    " hello ".trim().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) trim(): String.
+@pure
+pub (value: String) trim(): String ->
+    let start = UnicodeScalar.leading(value, 0);
+    value.utf8_slice(start, UnicodeScalar.trailing(value, start, value.byte_size()) - start).
 
 /**
  * Removes leading whitespace from a `String`.
  *
  * Input: one UTF-8 `String` value.
  * Output: the string with leading whitespace removed.
- * Transformation: lowers through the compiler-owned `core.string.trim_start`
- * intrinsic for each target backend.
+ * Skip leading Unicode whitespace.
  *
  * ```terlan
  * module string_trim_start_example.
@@ -548,16 +657,17 @@ pub (value: String) trim(): String.
  *    " hello ".trim_start().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) trim_start(): String.
+@pure
+pub (value: String) trim_start(): String ->
+    let start = UnicodeScalar.leading(value, 0);
+    value.utf8_slice(start, value.byte_size() - start).
 
 /**
  * Removes trailing whitespace from a `String`.
  *
  * Input: one UTF-8 `String` value.
  * Output: the string with trailing whitespace removed.
- * Transformation: lowers through the compiler-owned `core.string.trim_end`
- * intrinsic for each target backend.
+ * Skip trailing Unicode whitespace.
  *
  * ```terlan
  * module string_trim_end_example.
@@ -566,8 +676,9 @@ pub (value: String) trim_start(): String.
  *    " hello ".trim_end().
  * ```
  */
-@compiler.intrinsic
-pub (value: String) trim_end(): String.
+@pure
+pub (value: String) trim_end(): String ->
+    value.utf8_slice(0, UnicodeScalar.trailing(value, 0, value.byte_size())).
 
 /**
  * Replaces every occurrence of a pattern in a `String`.
@@ -575,8 +686,7 @@ pub (value: String) trim_end(): String.
  * Input: a source `String`, a pattern `String`, and a replacement `String`.
  * Output: a `String` where every occurrence of `pattern` has been replaced
  * by `replacement`.
- * Transformation: lowers through the compiler-owned `core.string.replace`
- * intrinsic for each target backend.
+ * Join non-overlapping segments. An empty pattern matches at every scalar boundary.
  *
  * ```terlan
  * module string_replace_example.
@@ -585,45 +695,68 @@ pub (value: String) trim_end(): String.
  *    "hello".replace("l", "x").
  * ```
  */
-@compiler.intrinsic
-pub (value: String) replace(pattern: String, replacement: String): String.
+pub (value: String) replace(pattern: String, replacement: String): String ->
+    join(value.split(pattern), replacement).
 
 /**
- * Splits a `String` on every occurrence of a separator.
- *
- * Input: a source `String` and separator `String`.
- * Output: a `List[String]` of split segments.
- * Transformation: lowers through the compiler-owned `core.string.split`
- * intrinsic for each target backend.
- *
- * ```terlan
- * module string_split_example.
- *
- * pub demo(): List[String] ->
- *    "a,b".split(",").
- * ```
+ * Split at non-overlapping matches and retain empty segments. An empty
+ * separator splits at every scalar boundary, including the two ends.
  */
-@compiler.intrinsic
-pub (value: String) split(on: String): List[String].
+@pure
+pub (value: String) split(on: String): List[String] ->
+    let stop = value.byte_size();
+    let size = on.byte_size();
+    if {
+        size == 0 ->
+            let parts = scalar_segments(value, stop, 0, [""]);
+            let _end = parts.push("");
+            parts;
+        size > stop -> [value];
+        _ -> segments(value, stop, on, size, prefix_lengths(on, size, 1, 0, [0]), 0, [])
+    }.
+
+@pure
+scalar_segments(value: String, stop: Int, start: Int, parts: List[String]): List[String] ->
+    if {
+        start == stop -> parts;
+        _ ->
+            let byte = value.utf8_byte_at(start);
+            let width = UnicodeScalar.width(byte);
+            let _scalar = parts.push(value.utf8_slice(start, width));
+            scalar_segments(value, stop, start + width, parts)
+    }.
 
 /**
- * Splits a `String` on the first occurrence of a separator.
- *
- * Input: a source `String` and separator `String`.
- * Output: `Some({left, right})` when the separator is present; otherwise
- * `None`.
- * Transformation: lowers through the compiler-owned `core.string.split_once`
- * intrinsic for each target backend.
- *
- * ```terlan
- * module string_split_once_example.
- *
- * pub demo(): Option[{String, String}] ->
- *    "a,b".split_once(",").
- * ```
+ * Each successful search consumes its separator. Reuse the prefix table
+ * across segments without revisiting bytes from a previous match.
  */
-@compiler.intrinsic
-pub (value: String) split_once(on: String): Option[{String, String}].
+@pure
+segments(value: String, stop: Int, on: String, size: Int, prefixes: List[Int], start: Int, parts: List[String]): List[String] ->
+    let end = match_end(value, stop, on, size, prefixes, start, 0);
+    if {
+        end < 0 -> (parts.push(value.utf8_slice(start, stop - start)); parts);
+        _ ->
+            let _part = parts.push(value.utf8_slice(start, end - size - start));
+            segments(value, stop, on, size, prefixes, end, parts)
+    }.
+
+/**
+ * Split once at the first match. An empty separator matches at offset zero.
+ */
+@pure
+pub (value: String) split_once(on: String): Option[{String, String}] ->
+    let stop = value.byte_size();
+    let size = on.byte_size();
+    if {
+        size == 0 -> Some({"", value});
+        size > stop -> None;
+        _ ->
+            let end = match_end(value, stop, on, size, prefix_lengths(on, size, 1, 0, [0]), 0, 0);
+            if {
+                end < 0 -> None;
+                _ -> Some({value.utf8_slice(0, end - size), value.utf8_slice(end, stop - end)})
+            }
+    }.
 
 /**
  * Joins ordered string values with one separator between adjacent values.
@@ -634,10 +767,7 @@ pub (value: String) split_once(on: String): Option[{String, String}].
  * separators.
  */
 pub join(values: List[String], separator: String): String ->
-    case values {
-        [] -> "";
-        [first | rest] -> join_after(first, rest, separator)
-    }.
+    joined(values, separator, 0, values.length()).
 
 /**
  * Enables receiver-oriented joining for a list of strings.
@@ -648,17 +778,20 @@ pub trait JoinStrings[Source] {
 
 pub impl JoinStrings for List[String] {
     (values: List[String]) join(separator: String): String ->
-        case values {
-            [] -> "";
-            [first | rest] -> join_after(first, rest, separator)
-        }.
+        joined(values, separator, 0, values.length()).
 }.
 
 /**
- * Completes a string join after the first value has initialized the output.
+ * Join balanced ranges to avoid copying the entire growing prefix at
+ * each step. Each split inserts one separator, even next to empty items.
  */
-join_after(output: String, values: List[String], separator: String): String ->
-    case values {
-        [] -> output;
-        [value | rest] -> join_after(concat([output, separator, value]), rest, separator)
+joined(values: List[String], separator: String, start: Int, stop: Int): String ->
+    if {
+        start == stop -> "";
+        stop - start == 1 -> values[start];
+        _ ->
+            let middle = start + (stop - start) div 2;
+            let left = joined(values, separator, start, middle);
+            let right = joined(values, separator, middle, stop);
+            if { separator == "" -> left + right; _ -> left + separator + right }
     }.

@@ -1,0 +1,235 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, Proposition}.
+
+/**
+ * Constructive natural deduction. Only check can issue a checked judgment.
+ * Variable numbers index one interpretation. Assumption IDs name lexical
+ * bindings and have no relationship to those numbers.
+ */
+module std.proof.Kernel.
+
+pub struct Symbols {
+    key: String,
+    count: Int,
+}.
+
+pub struct Binding {
+    id: Int,
+    formula: Proposition,
+}.
+
+pub type Assume(id: Int, formula: Proposition).
+pub type Discharge(local: Binding, body: Proof).
+pub type Apply(implication: Proof, argument: Proof).
+pub type Both(left: Proof, right: Proof).
+pub type First(pair: Proof).
+pub type Second(pair: Proof).
+pub type Left(proof: Proof, other: Proposition).
+pub type Right(other: Proposition, proof: Proof).
+pub type Cases(choice: Proof, a: Int, left: Proof, b: Int, right: Proof).
+pub type Absurd(contradiction: Proof, goal: Proposition).
+
+pub type Proof = Assume | Discharge | Apply | Both | First | Second | Left | Right | Cases | Absurd.
+
+pub struct Evidence {
+    symbols: Symbols,
+    tree: Proof,
+}.
+
+pub type Failure: Int =
+    STALE = 1 | UNKNOWN_VARIABLE = 2 | CONFLICT = 3 | UNKNOWN_ASSUMPTION = 4
+    | INVALID_RULE = 5 | WRONG_GOAL = 6 | LIMIT = 7.
+
+struct Step {
+    formula: Proposition,
+    used: List[Binding],
+}.
+
+struct Receipt {
+    symbols: Symbols,
+    step: Step,
+}.
+
+pub opaque type Checked = Receipt.
+
+receipt(value: Checked): Receipt -> value.
+
+/** Read the verified conclusion. */
+pub conclusion(value: Checked): Proposition -> receipt(value).step.formula.
+
+/** Return exactly the open bindings used in the tree. */
+pub assumptions(value: Checked): List[Binding] -> receipt(value).step.used.
+
+/** Return the interpretation checked with this tree. */
+pub symbols(value: Checked): Symbols -> receipt(value).symbols.
+
+/** This kernel admits no axiom rule. */
+pub dependencies(value: Checked): List[String] -> [].
+
+lookup(env: List[Binding], id: Int): Option[Binding] ->
+    case env {
+        [] -> None;
+        [head | rest] -> if { head.id == id -> Some(head); _ -> lookup(rest, id) }
+    }.
+
+union_bindings(x: List[Binding], y: List[Binding]): List[Binding] ->
+    case x {
+        [] -> y;
+        [h | t] -> if {
+            lookup(y, h.id) == None -> union_bindings(t, [h | y]);
+            _ -> union_bindings(t, y)
+        }
+    }.
+
+remove_id(items: List[Binding], id: Int): List[Binding] ->
+    case items {
+        [] -> [];
+        [h | t] -> if { h.id == id -> t; _ -> [h | remove_id(t, id)] }
+    }.
+
+// A single budget charges every proof node and every explicit formula node,
+// including the context and goal. Validate before structural comparisons.
+// Negative sentinels propagate across siblings without inspecting more nodes.
+formula_budget(p: Proposition, n: Int, depth: Int, fuel: Int): Int ->
+    if {
+        fuel < 0 -> fuel;
+        depth == 0 or fuel == 0 -> -1;
+        _ -> case p {
+            PropVar(i) -> if { i >= 0 and i < n -> fuel - 1; _ -> -2 };
+            Falsum -> fuel - 1;
+            Conj(a, b) -> formula_budget(b, n, depth - 1, formula_budget(a, n, depth - 1, fuel - 1));
+            Disj(a, b) -> formula_budget(b, n, depth - 1, formula_budget(a, n, depth - 1, fuel - 1));
+            Implies(a, b) -> formula_budget(b, n, depth - 1, formula_budget(a, n, depth - 1, fuel - 1))
+        }
+    }.
+
+context_budget(env: List[Binding], n: Int, fuel: Int): Int ->
+    if {
+        fuel < 0 -> fuel;
+        _ -> case env {
+            [] -> fuel;
+            [h | t] -> context_budget(t, n, formula_budget(h.formula, n, 32, fuel))
+        }
+    }.
+
+budget(tree: Proof, n: Int, depth: Int, fuel: Int): Int ->
+    if {
+        fuel < 0 -> fuel;
+        depth == 0 or fuel == 0 -> -1;
+        _ ->
+            let d = depth - 1;
+            let f = fuel - 1;
+            case tree {
+                Assume(_, p) -> formula_budget(p, n, 32, f);
+                Discharge(local, body) -> budget(body, n, d, formula_budget(local.formula, n, 32, f));
+                Apply(x, y) -> budget(y, n, d, budget(x, n, d, f));
+                Both(x, y) -> budget(y, n, d, budget(x, n, d, f));
+                First(x) -> budget(x, n, d, f);
+                Second(x) -> budget(x, n, d, f);
+                Left(x, p) -> budget(x, n, d, formula_budget(p, n, 32, f));
+                Right(p, x) -> budget(x, n, d, formula_budget(p, n, 32, f));
+                Cases(x, _, y, _, z) -> budget(z, n, d, budget(y, n, d, budget(x, n, d, f)));
+                Absurd(x, p) -> budget(x, n, d, formula_budget(p, n, 32, f))
+            }
+    }.
+
+unique(env: List[Binding]): Bool ->
+    case env {
+        [] -> true;
+        [h | t] -> lookup(t, h.id) == None and unique(t)
+    }.
+
+project(result: Result[Step, Failure], first: Bool): Result[Step, Failure] ->
+    when { Ok(step) <- result; Conj(a, b) <- step.formula } else {
+        Err(error) -> Err(error);
+        _ -> Err(Failure.INVALID_RULE)
+    };
+    Ok(Step(if { first -> a; _ -> b }, step.used)).
+
+branches(env: List[Binding], choice: Step, a: Int, left: Proof, b: Int, right: Proof): Result[Step, Failure] ->
+    if {
+        a == b or lookup(env, a) != None or lookup(env, b) != None -> Err(Failure.CONFLICT);
+        _ -> when {
+            Disj(p, q) <- choice.formula;
+            Ok(x) <- infer([Binding(a, p) | env], left);
+            Ok(y) <- infer([Binding(b, q) | env], right);
+            true <- x.formula == y.formula
+        } else {
+            Err(error) -> Err(error);
+            _ -> Err(Failure.INVALID_RULE)
+        };
+        let open = union_bindings(remove_id(x.used, a), remove_id(y.used, b));
+        Ok(Step(x.formula, union_bindings(choice.used, open)))
+    }.
+
+// Each result contains a subset of the input environment. Consequently two
+// children checked in the same scope agree on every common open ID.
+infer(env: List[Binding], tree: Proof): Result[Step, Failure] ->
+    case tree {
+        Assume(id, p) -> case lookup(env, id) {
+            Some(h) where h.formula == p -> Ok(Step(p, [h]));
+            _ -> Err(Failure.UNKNOWN_ASSUMPTION)
+        };
+        Discharge(local, body) -> if {
+            lookup(env, local.id) != None -> Err(Failure.CONFLICT);
+            _ -> case infer([local | env], body) {
+                Err(error) -> Err(error);
+                Ok(x) -> Ok(Step(Implies(local.formula, x.formula), remove_id(x.used, local.id)))
+            }
+        };
+        Apply(implication, argument) -> when {
+            Ok(x) <- infer(env, implication);
+            Implies(p, q) <- x.formula;
+            Ok(y) <- infer(env, argument);
+            true <- p == y.formula
+        } else {
+            Err(error) -> Err(error);
+            _ -> Err(Failure.INVALID_RULE)
+        };
+        Ok(Step(q, union_bindings(x.used, y.used)));
+        Both(left, right) -> when {
+            Ok(x) <- infer(env, left);
+            Ok(y) <- infer(env, right)
+        } else { Err(error) -> Err(error) };
+        Ok(Step(Conj(x.formula, y.formula), union_bindings(x.used, y.used)));
+        First(pair) -> project(infer(env, pair), true);
+        Second(pair) -> project(infer(env, pair), false);
+        Left(proof, other) -> case infer(env, proof) {
+            Err(error) -> Err(error);
+            Ok(x) -> Ok(Step(Disj(x.formula, other), x.used))
+        };
+        Right(other, proof) -> case infer(env, proof) {
+            Err(error) -> Err(error);
+            Ok(x) -> Ok(Step(Disj(other, x.formula), x.used))
+        };
+        Cases(proof, a, left, b, right) -> case infer(env, proof) {
+            Err(error) -> Err(error);
+            Ok(choice) -> branches(env, choice, a, left, b, right)
+        };
+        Absurd(proof, goal) -> case infer(env, proof) {
+            Err(error) -> Err(error);
+            Ok(x) where x.formula == Falsum -> Ok(Step(goal, x.used));
+            _ -> Err(Failure.INVALID_RULE)
+        }
+    }.
+
+/** Replay finite evidence against an independently supplied scope and goal. */
+pub check(table: Symbols, env: List[Binding], goal: Proposition, evidence: Evidence): Result[Checked, Failure] ->
+    if {
+        table.count < 0 or table.key == "" or table != evidence.symbols -> Err(Failure.STALE);
+        _ ->
+            let initial = formula_budget(goal, table.count, 32, 256);
+            let remaining = budget(evidence.tree, table.count, 32, context_budget(env, table.count, initial));
+            if {
+                remaining == -2 -> Err(Failure.UNKNOWN_VARIABLE);
+                remaining < 0 -> Err(Failure.LIMIT);
+                not unique(env) -> Err(Failure.CONFLICT);
+                _ -> case infer(env, evidence.tree) {
+                    Err(error) -> Err(error);
+                    Ok(step) where step.formula == goal -> Ok(Checked(Receipt(table, step)));
+                    _ -> Err(Failure.WRONG_GOAL)
+                }
+            }
+    }.

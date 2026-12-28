@@ -1,0 +1,69 @@
+import std.core.{Bool, Int, String}.
+
+/**
+ * Decode validated UTF-8 at known scalar boundaries. The byte offsets here
+ * refer to the original string throughout traversal.
+ */
+module std.core.UnicodeScalar.
+
+@pure
+pub width(first: Int): Int ->
+    if { first < 128 -> 1; first < 224 -> 2; first < 240 -> 3; _ -> 4 }.
+
+@pure
+pub scalar(text: String, start: Int, first: Int): Int ->
+    if {
+        first < 128 -> first;
+        _ ->
+            let b = text.utf8_byte_at(start + 1) & 63;
+            if {
+                first < 224 -> (first & 31) * 64 + b;
+                _ ->
+                    let c = text.utf8_byte_at(start + 2) & 63;
+                    if {
+                        first < 240 -> (first & 15) * 4096 + b * 64 + c;
+                        _ -> (first & 7) * 262144 + b * 4096 + c * 64 + (text.utf8_byte_at(start + 3) & 63)
+                    }
+            }
+    }.
+
+@pure
+pub boundary(text: String, index: Int): Int ->
+    let byte = text.utf8_byte_at(index);
+    if {
+        byte >= 128 and byte < 192 -> boundary(text, index - 1);
+        _ -> index
+    }.
+
+/**
+ * Unicode White_Space excludes zero-width spaces and the byte order mark.
+ */
+@pure
+space(point: Int): Bool ->
+    (point >= 9 and point <= 13) or point == 32 or point == 0x85 or point == 0xA0 or point == 0x1680
+        or (point >= 0x2000 and point <= 0x200A) or point == 0x2028 or point == 0x2029
+        or point == 0x202F or point == 0x205F or point == 0x3000.
+
+@pure
+pub leading(text: String, start: Int): Int ->
+    if {
+        start == text.byte_size() -> start;
+        _ ->
+            let byte = text.utf8_byte_at(start);
+            if {
+                space(scalar(text, start, byte)) -> leading(text, start + width(byte));
+                _ -> start
+            }
+    }.
+
+@pure
+pub trailing(text: String, start: Int, stop: Int): Int ->
+    if {
+        start == stop -> start;
+        _ ->
+            let last = boundary(text, stop - 1);
+            if {
+                space(scalar(text, last, text.utf8_byte_at(last))) -> trailing(text, start, last);
+                _ -> stop
+            }
+    }.

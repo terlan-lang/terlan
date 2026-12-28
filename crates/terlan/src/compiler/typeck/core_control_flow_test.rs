@@ -46,7 +46,7 @@ pub choose(x: Int): Int ->\n\
     );
     assert!(
             core.contract_text().contains(
-                "Case:core=Case(Var(x);Int(0)=>Int(1)|Wildcard=>Var(x)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Case(Var(x);Int(0)=>Int(1)|Wildcard=>Var(x))):proof=lean-covered"
+                "Case:core=Case(Var(x);Int(0)=>Int(1)|Wildcard=>Var(x)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Case(Var(x);Int(0)=>Int(1)|Wildcard=>Var(x))):proof=core-subset"
             ),
             "contract text: {}",
             core.contract_text()
@@ -54,7 +54,7 @@ pub choose(x: Int): Int ->\n\
 }
 
 /// Verifies case expressions with typed-but-unmodeled patterns are not
-/// reported as Lean-covered.
+/// reported as core-subset.
 ///
 /// Inputs:
 /// - None; parses a function whose case branch uses a record pattern.
@@ -65,7 +65,7 @@ pub choose(x: Int): Int ->\n\
 ///
 /// Transformation:
 /// - Exercises the case coverage gate that requires every branch pattern to
-///   map to the current Lean pattern subset.
+///   map to the current CoreV0 pattern subset.
 #[test]
 fn syntax_output_lowering_to_core_case_with_record_pattern_requires_proof_model() {
     let module = parse_module_as_syntax_output(
@@ -120,7 +120,7 @@ pub read(value: Dynamic): Int ->\n\
 }
 
 /// Verifies case expressions with typed-but-unmodeled branch bodies are not
-/// reported as Lean-covered.
+/// reported as core-subset.
 ///
 /// Inputs:
 /// - None; parses a case expression whose branch body is a binary
@@ -132,9 +132,9 @@ pub read(value: Dynamic): Int ->\n\
 ///
 /// Transformation:
 /// - Exercises the case coverage gate that requires branch bodies to map to
-///   the current Lean expression subset.
+///   the current CoreV0 expression subset.
 #[test]
-fn syntax_output_lowering_to_core_case_with_binary_body_is_lean_covered() {
+fn syntax_output_lowering_to_core_case_with_binary_body_is_core_subset() {
     let module = parse_module_as_syntax_output(
         "\
 module core_case_binary_body_boundary.\n\
@@ -172,11 +172,11 @@ pub choose(x: Int): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
             core.contract_text().contains(
-                "Case:core=Case(Var(x);Int(0)=>BinaryOp(+;Int(1), Int(2))):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Case(Var(x);Int(0)=>BinaryOp(+;Int(1), Int(2)))):proof=lean-covered"
+                "Case:core=Case(Var(x);Int(0)=>BinaryOp(+;Int(1), Int(2))):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Case(Var(x);Int(0)=>BinaryOp(+;Int(1), Int(2)))):proof=core-subset"
             ),
             "contract text: {}",
             core.contract_text()
@@ -266,11 +266,11 @@ pub choose(flag: Bool): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
             core.contract_text()
-                .contains("If:core=If(Var(flag)=>Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=If(Var(flag)=>Int(1))):proof=lean-covered"),
+                .contains("If:core=If(Var(flag)=>Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=If(Var(flag)=>Int(1))):proof=core-subset"),
             "contract text: {}",
             core.contract_text()
         );
@@ -369,7 +369,7 @@ pub choose(x: Int): Int ->\n\
     );
     assert_eq!(core.metadata.proof_model_required_expr_count, 1);
     assert_eq!(core.metadata.runtime_boundary_expr_count, 1);
-    assert_eq!(core.metadata.lean_covered_expr_count, 3);
+    assert_eq!(core.metadata.core_subset_expr_count, 3);
     assert_eq!(core.metadata.typed_core_expr_count, 3);
     assert_eq!(core.metadata.summary_only_expr_count, 2);
     assert_eq!(core.metadata.checked_preservation_expr_count, 3);
@@ -420,14 +420,14 @@ pub id_fun(): Term ->\n\
     );
     assert!(
             core.contract_text()
-                .contains("Fun:core=Lam(Var(x);Var(x)):preservation=structural-core-expr(freshness=runtime-bindings-required;target=Lam(Var(x);Var(x))):proof=lean-covered"),
+                .contains("Fun:core=Lam(Var(x);Var(x)):preservation=structural-core-expr(freshness=runtime-bindings-required;target=Lam(Var(x);Var(x))):proof=core-subset"),
             "contract text: {}",
             core.contract_text()
         );
 }
 
 /// Verifies lambdas with typed-but-unmodeled bodies are not reported as
-/// Lean-covered.
+/// core-subset.
 ///
 /// Inputs:
 /// - None; parses an anonymous function whose body is a binary operation.
@@ -437,10 +437,10 @@ pub id_fun(): Term ->\n\
 ///   proof-model-required coverage.
 ///
 /// Transformation:
-/// - Exercises recursive Lean-shape validation for anonymous function
+/// - Exercises recursive structural validation for anonymous function
 ///   bodies.
 #[test]
-fn syntax_output_lowering_to_core_fun_with_binary_body_is_lean_covered() {
+fn syntax_output_lowering_to_core_fun_with_binary_body_is_core_subset() {
     let module = parse_module_as_syntax_output(
         "\
 module core_fun_binary_body_boundary.\n\
@@ -472,11 +472,11 @@ pub add_fun(): Term ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
             core.contract_text().contains(
-                "Fun:core=Lam(Var(x);BinaryOp(+;Var(x), Int(1))):preservation=structural-core-expr(freshness=runtime-bindings-required;target=Lam(Var(x);BinaryOp(+;Var(x), Int(1)))):proof=lean-covered"
+                "Fun:core=Lam(Var(x);BinaryOp(+;Var(x), Int(1))):preservation=structural-core-expr(freshness=runtime-bindings-required;target=Lam(Var(x);BinaryOp(+;Var(x), Int(1)))):proof=core-subset"
             ),
             "contract text: {}",
             core.contract_text()

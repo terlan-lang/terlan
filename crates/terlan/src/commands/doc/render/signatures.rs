@@ -270,17 +270,8 @@ pub(super) fn render_trait_impl_signature(
     trait_ref: &SyntaxTypeOutput,
     generic_params: &[String],
     for_type: &SyntaxTypeOutput,
-    is_negative: bool,
     is_public: bool,
 ) -> String {
-    if is_negative {
-        return format!(
-            "{}impl not {}[{}].",
-            if is_public { "pub " } else { "" },
-            trait_ref.text,
-            for_type.text
-        );
-    }
     format!(
         "{}impl {} for {}.",
         if is_public { "pub " } else { "" },

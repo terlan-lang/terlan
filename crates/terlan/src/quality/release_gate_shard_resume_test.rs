@@ -30,8 +30,8 @@ fn complete_makefile() -> String {
         "release-preflight:\n",
         "\ttest -s release-evidence.json\n",
         "\tterlan-vm run release-preflight.tvm\n\n",
-        "lean-proof-track-release-closeout-check: proof-repro-check\n",
-        "\ttarget/debug/terlan-quality lean-proof-track\n\n",
+        "release-artifacts-closeout-check: publish-evidence-staged-inputs\n",
+        "\ttest -s staged-inputs\n\n",
     ));
     for &(target, prerequisite) in RELEASE_GATE_CHAIN {
         text.push_str(&format!(
@@ -189,8 +189,8 @@ fn release_gate_shard_resume_rejects_release_chain_in_check() {
 #[test]
 fn release_gate_shard_resume_rejects_duplicate_closeout_suite() {
     let makefile = complete_makefile().replace(
-        "\ttarget/debug/terlan-quality lean-proof-track\n",
-        "\t$(RUST_TEST) --locked -p terlan --lib --features quality-tools\n\ttarget/debug/terlan-quality lean-proof-track\n",
+        "\ttest -s staged-inputs\n",
+        "\t$(RUST_TEST) --locked -p terlan --lib --features quality-tools\n\ttest -s staged-inputs\n",
     );
 
     let diagnostics = validate_release_makefile(&makefile);

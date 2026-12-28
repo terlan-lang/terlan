@@ -25,7 +25,7 @@ pub generated_text_round_trips_standard_base64(): Bool ->
     for_all(
         strings(),
         (text) ->
-            case std.encoding.Base64.decode(std.encoding.Base64.encode(text)) {
+            case Base64.decode(Base64.encode(text)) {
                 Ok(decoded) -> assert_equal(text, decoded);
                 _ -> false
             },
@@ -44,7 +44,7 @@ pub generated_text_round_trips_url_base64(): Bool ->
     for_all(
         strings(),
         (text) ->
-            case std.encoding.Base64.decode_url(std.encoding.Base64.encode_url(text)) {
+            case Base64.decode_url(Base64.encode_url(text)) {
                 Ok(decoded) -> assert_equal(text, decoded);
                 _ -> false
             },
@@ -64,7 +64,7 @@ pub generated_bytes_round_trip_standard_base64(): Bool ->
         list_of(int_range(0, 255)),
         (values) ->
             let bytes = from_list(values);
-            case std.encoding.Base64.decode_bytes(std.encoding.Base64.encode_bytes(bytes)) {
+            case Base64.decode_bytes(Base64.encode_bytes(bytes)) {
                 Ok(decoded) -> assert_equal(bytes, decoded);
                 _ -> false
             },
@@ -84,7 +84,7 @@ pub generated_bytes_round_trip_url_base64(): Bool ->
         list_of(int_range(0, 255)),
         (values) ->
             let bytes = from_list(values);
-            case std.encoding.Base64.decode_url_bytes(std.encoding.Base64.encode_url_bytes(bytes)) {
+            case Base64.decode_url_bytes(Base64.encode_url_bytes(bytes)) {
                 Ok(decoded) -> assert_equal(bytes, decoded);
                 _ -> false
             },

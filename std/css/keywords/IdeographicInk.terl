@@ -3,4 +3,4 @@
  */
 module std.css.keywords.IdeographicInk.
 
-pub type IdeographicInk = Atom["ideographic-ink"].
+pub const IdeographicInk = "ideographic-ink".

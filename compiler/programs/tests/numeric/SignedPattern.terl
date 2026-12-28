@@ -1,0 +1,31 @@
+module numeric.SignedPattern.
+
+exact(n: Int): Bool ->
+    case n {
+        -9_223_372_036_854_775_808 -> true;
+        -0xFF -> true;
+        -0b1_010 -> true;
+        - 0o12_3 -> true;
+        _ -> false
+    }.
+
+decimal(n: Float): Bool ->
+    case n {
+        -1.2_5 -> true;
+        -5e-324 -> true;
+        -0.0 -> true;
+        _ -> false
+    }.
+
+pub main(): Bool ->
+    when {
+        {-1, -2.5} <- {-1, -2.5}
+    } else {
+        _ -> false
+    };
+    exact(-9223372036854775808) and exact(-0x8000000000000000) and exact(-255) and exact(-10) and exact(-83)
+        and not exact(255) and decimal(-1.25) and decimal(-5e-324)
+        and decimal(0.0) and not decimal(1.25).
+
+@test
+pub signed_numeric_patterns_keep_their_type_and_sign(): Bool -> main().

@@ -1,0 +1,98 @@
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.vm.{Bytes, Execution}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.FilePermission.{FilePermission}.
+import vm.runtime.Launch.
+import vm.runtime.Prepared.{Prepared, prepare}.
+
+resume(stage: Prepared, intervals: List[{String, String}], charges: String): Option[{Prepared, String}] ->
+    case intervals {
+        [] -> Some({stage, charges});
+        [{phase, amount} | more] ->
+            when {
+                Ok(next) <- stage.advance(Launch([amount], profile = true));
+                true <- next.inspected > 0 and next.profile.dropped == 0 and next.profile.file_reads() == 0
+            } else {
+                Err(trap) -> (Console.eprintln(trap.issue.message()); None);
+                _ -> None
+            };
+            let row = "${phase}_steps=${next.steps} inspected=${next.inspected} allocated_bytes=${next.allocated_bytes} ";
+            resume(next, more, charges + row)
+    }.
+
+/**
+ * Only discovery receives the source paths. Give that launch create access
+ * to prove its grant cannot reach a later stage. Reuse the final snapshot
+ * after a denied publication, then check the new artifact outside the VM.
+ */
+build(driver: Program, source: String, destination: String, intervals: List[{String, String}], standalone: Bool): Bytes ->
+    let grant = Set({FilePermission.CREATE, destination});
+    let inputs = if {
+        standalone -> ["--build-tests", destination, source];
+        _ -> ["--build-tests", "--std", "../../std", destination, "../programs/inputs/prepared/Caller.terl", source]
+    };
+    let empty = Launch([], profile = true);
+    when {
+        false <- File.exists(destination);
+        Ok(scanned) <- prepare(driver, Launch(inputs, grant, profile = true));
+        true <- scanned.inspected > 0 and scanned.profile.dropped == 0 and if {
+            standalone -> scanned.profile.file_reads() == 1;
+            _ -> scanned.profile.file_reads() > 2
+        };
+        Some({ready, extra}) <- resume(scanned, intervals, "");
+        Ok(final) <- ready.advance(empty);
+        true <- final.inspected > 0 and final.profile.dropped == 0 and final.profile.file_reads() == 0;
+        Ok(refused) <- final.run(empty);
+        false <- refused.passed_test() or File.exists(destination);
+        Ok(done) <- final.run(Launch([], grant, profile = true));
+        true <- done.passed_test() and File.exists(destination);
+        true <- done.profile.dropped == 0 and done.profile.file_reads() == 0
+    } else {
+        Err(trap) -> (Console.eprintln(trap.issue.message()); Bytes.from_utf8(""));
+        _ -> Bytes.from_utf8("")
+    };
+    let a = "discover_steps=${scanned.steps} inspected=${scanned.inspected} allocated_bytes=${scanned.allocated_bytes}";
+    let phase = if { intervals.is_empty() -> "link"; _ -> "encode" };
+    let b = "${phase}_steps=${final.steps} inspected=${final.inspected} allocated_bytes=${final.allocated_bytes}";
+    let c = "denied_steps=${refused.steps} allocated_bytes=${refused.allocated_bytes}";
+    let d = "publish_steps=${done.steps} allocated_bytes=${done.allocated_bytes}";
+    let charges = "${a} ${extra}${b} ${c} ${d}";
+    let _row = Console.println(charges);
+    Bytes.from_utf8(charges).
+
+replay(): Bool ->
+    let host = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
+    let standalone = Arguments.get(2) == Some("--standalone");
+    let intervals = if {
+        standalone -> [{"resolve", "512"}, {"resolve", "512"}, {"link", ""}, {"lower", "126"}, {"lower", "126"}];
+        Arguments.get(2) == Some("--pause") -> [{"resolve", "37"}, {"resolve", "83"}, {"link", ""}, {"lower", "3"}, {"lower", "7"}];
+        _ -> []
+    };
+    let entry = if { intervals.is_empty() -> "Driver"; _ -> "Link" };
+    let inputs = ["src", "../vm/src", "../programs/inputs/prepared/" + entry + ".terl"];
+    when {
+        Some(source) <- Arguments.get(0);
+        Some(path) <- Arguments.get(1);
+        Ok({_, _, driver}) <- host.project(inputs);
+        Some(data) <- ImageEncoder.encode(driver, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(first) <- Execution.isolate(() -> build(driver, source, path + ".live", intervals, standalone));
+        true <- first.length() > 0;
+        Some(second) <- Execution.isolate(() -> build(copy, source, path + ".copy", intervals, standalone))
+    } else {
+        _ -> false
+    };
+    first == second.
+
+assert(replay());
+Unit.

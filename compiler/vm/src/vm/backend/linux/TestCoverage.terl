@@ -1,0 +1,71 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.LabelTable.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+import vm.backend.linux.ChildProcess.
+import vm.backend.linux.Process.
+import vm.executable.CoveragePlan.
+import vm.runtime.RuntimeValue.{StringValue}.
+
+/**
+ * All test children see the same zero-filled byte per source declaration.
+ * Only emitted entry points can set a byte. A pruned function therefore
+ * stays uncovered, and a crash cannot discard earlier observations.
+ */
+module vm.backend.linux.TestCoverage.
+
+pub slots(items: List[{{Int, Int}, String}], table: LabelTable, index: Int): LabelTable ->
+    case items {
+        [] -> table;
+        [{address, _} | more] -> slots(more, table.marked(address, index), index + 1)
+    }.
+
+/**
+ * mmap(NULL, count, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0).
+ * Keep the address after all managed regions and index pages. It never
+ * becomes a value in the guest. The kernel drops it on process exit.
+ */
+pub prepare(out: Assembler, size: Int): Assembler ->
+    when { true <- size > 0 } else { _ -> out };
+    let mapped = ChildProcess.shared(out, size);
+    mapped.emit([0x49, 0x89, 0x84, 0x24]).emit(little(Storage.mapped(out), 4)).
+
+pointer(out: Assembler): Assembler ->
+    out.emit([0x4d, 0x8b, 0x9c, 0x24]).emit(little(Storage.mapped(out), 4)).
+
+pub mark(out: Assembler, slot: Option[Int]): Assembler ->
+    case slot {
+        None -> out;
+        Some(index) -> pointer(out).emit([0x41, 0xc6, 0x83]).emit(little(index, 4)).emit([1])
+    }.
+
+/**
+ * The parent has no managed allocations. After the last wait it can
+ * reuse R13 as a hit count. A set byte contributes exactly once.
+ */
+read_hits(out: Assembler, items: List[{{Int, Int}, String}], index: Int): Option[Assembler] ->
+    case items {
+        [] -> Some(out);
+        [{_, message} | rest] ->
+            let next = {-115, index};
+            let read = pointer(out).emit([0x41, 0x0f, 0xb6, 0x83]).emit(little(index, 4));
+            let hit = read.emit([0x49, 0x01, 0xc5, 0x85, 0xc0]).branch([0x0f, 0x85], next);
+            when { Some({text, value}) <- Value.literal(hit, Some(StringValue(message))) } else { _ -> None };
+            let reported = Process.line(value.load(text), true);
+            read_hits(reported.label(next), rest, index + 1)
+    }.
+
+pub report(out: Assembler, plan: CoveragePlan): Option[Assembler] ->
+    when { false <- plan.declarations.is_empty() } else { _ -> Some(out) };
+    let prefix = "coverage declarations=${plan.declarations.length()} threshold=${plan.threshold} covered=";
+    when {
+        Some(checked) <- read_hits(out.emit([0x45, 0x31, 0xed]), plan.declarations, 0);
+        Some({text, value}) <- Value.literal(checked, Some(StringValue(prefix)))
+    } else {
+        _ -> None
+    };
+    let count = Process.count_line(value.load(text));
+    let threshold = count.emit([0x49, 0x81, 0xfd]).emit(little(plan.required(), 4));
+    Some(threshold.branch([0x0f, 0x82], {-2, 80})).

@@ -1,6 +1,5 @@
 # Rust build outputs
 /target/
-/proofs/lean/.lake/
 /dist/
 /_build/
 **/_build/

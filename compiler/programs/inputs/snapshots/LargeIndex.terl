@@ -1,0 +1,38 @@
+import std.collections.Map.
+import std.core.Option.{None, Some}.
+
+/**
+ * Cross both native index boundaries and revisit old roots after large
+ * pages have been recycled. The final append uses the ordered scan.
+ */
+module snapshots.LargeIndex.
+
+fill(table: Map[Int, Int], start: Int, stop: Int): Map[Int, Int] ->
+    if {
+        start == stop -> table;
+        _ -> (table.put(-start, start); fill(table, start + 1, stop))
+    }.
+
+replace(table: Map[Int, Int], n: Int): Bool ->
+    if {
+        n == 0 -> true;
+        _ ->
+            let prior = table;
+            let _change = table.put(-4096, n);
+            table.get(-4096) == Some(n) and replace(table, n - 1)
+                and table.get(-4096) == Some(n) and prior.get(-4096) != Some(n)
+    }.
+
+pub main(): Bool ->
+    let small = fill(Map[Int, Int](), 0, 4096);
+    let promoted = fill(small, 4096, 4097);
+    let large = fill(promoted, 4097, 65536);
+    let beyond = fill(large, 65536, 65537);
+    let {old, reduced} = beyond.take(-65536);
+    small.get(-4096) == None and small.get(-4095) == Some(4095)
+        and promoted.get(-4096) == Some(4096) and promoted.get(-4097) == None
+        and large.get(-65535) == Some(65535) and large.get(-65536) == None
+        and beyond.get(-65536) == Some(65536) and old == Some(65536)
+        and reduced.get(-65536) == None and reduced.get(-65535) == Some(65535)
+        and replace(promoted, 12) and promoted.get(-4096) == Some(4096)
+        and large.get(0) == Some(0) and large.get(-4096) == Some(4096).

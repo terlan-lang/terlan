@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MinContent.
 
-pub type MinContent = Atom["min-content"].
+pub const MinContent = "min-content".

@@ -2,7 +2,7 @@ import std.core.Float.{to_string}.
 import std.core.Option.{None as Absent, Some}.
 import std.core.{Float, Option}.
 import std.css.Values.
-import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
+import std.css.Values.{CssParts, Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
 import std.css.keywords.Auto.
 
 /**
@@ -37,7 +37,7 @@ pub type Component = Auto | CheckedComponent.
 
 pub opaque type Checked =
       SerializedValue
-    | {Atom["css_parts"], List[Atom["auto"] | SerializedValue]}.
+    | {CssParts, List[Auto | SerializedValue]}.
 
 pub struct Property {
     border_image_width: Auto | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -103,20 +103,20 @@ pub component_number(value: Float): Option[CheckedComponent] ->
         false -> Absent
     }.
 
-component_value(value: Component): Atom["auto"] | SerializedValue ->
+component_value(value: Component): Auto | SerializedValue ->
     value.
 
 /**
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [component_value(first)]}).
+    Checked({CssParts, [component_value(first)]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [component_value(first), component_value(second)]}).
+    Checked({CssParts, [component_value(first), component_value(second)]}).
 
 /**
  * Supplies 3 components in grammar order.
@@ -124,7 +124,7 @@ pub (first: Component) pair(second: Component): Checked ->
 pub (first: Component) triple(second: Component, third: Component): Checked ->
     Checked(
         {
-            Atom["css_parts"],
+            CssParts,
             [component_value(first), component_value(second), component_value(third)],
         },
     ).
@@ -135,7 +135,7 @@ pub (first: Component) triple(second: Component, third: Component): Checked ->
 pub (first: Component) quad(second: Component, third: Component, fourth: Component): Checked ->
     Checked(
         {
-            Atom["css_parts"],
+            CssParts,
             [
                 component_value(first),
                 component_value(second),

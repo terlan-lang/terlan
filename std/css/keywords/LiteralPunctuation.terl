@@ -3,4 +3,4 @@
  */
 module std.css.keywords.LiteralPunctuation.
 
-pub type LiteralPunctuation = Atom["literal-punctuation"].
+pub const LiteralPunctuation = "literal-punctuation".

@@ -8,7 +8,7 @@ module std.css.Stylesheet.
  * Style fields use generated property Value types. Struct inclusion combines
  * property groups with the language's normal conflict checks.
  */
-pub type Rule[T] = {Atom["css_rule"], selector: String, style: T}.
+pub type Rule[T](selector: String, style: T).
 
 /**
  * Constructs a rule while preserving its style's concrete type.

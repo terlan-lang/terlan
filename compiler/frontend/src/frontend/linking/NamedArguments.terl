@@ -1,0 +1,180 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Definition}.
+import frontend.linking.Initializers.{labelled}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.Scopes.{Scope}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Node, Token}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Only call shapes present in the package can require a forwarding body.
+ * Names are interned in the defining document. The original source and
+ * every checked expression keep their existing arena offsets.
+ */
+module frontend.linking.NamedArguments.
+
+struct Request {
+    text: String,
+    name_text: String,
+    name: Token,
+    prefix: Int,
+    labels: List[Token],
+}.
+
+pub symbols(text: String, labels: List[Token], target: Document, keys: List[Int]): Option[List[Int]] ->
+    case labels {
+        [] -> Some(keys);
+        [name | more] -> case Lexer.lookup(text, name, target.text, target.scan.symbols) {
+            None -> None;
+            Some(key) ->
+                let _key = keys.push(key.id);
+                symbols(text, more, target, keys)
+        }
+    }.
+
+pub split(doc: Document, ids: List[Int], values: List[Int], labels: List[Token]): {List[Int], List[Token]} ->
+    case ids {
+        [] -> {values, labels};
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            let _slot = if {
+                node.kind == Kind.NAMED_ARGUMENT ->
+                    let _name = labels.push(node.anchor);
+                    values.push(id - 1);
+                _ -> values.push(id)
+            };
+            split(doc, more, values, labels)
+    }.
+
+request(sources: List[Source], doc: Document, scope: Scope, callee: Int, args: List[Int]): Request ->
+    let node = doc.tree.nodes[callee];
+    let {values, labels} = split(doc, args, [], []);
+    let count = values.length() - labels.length();
+    when {
+        Kind.REF <- node.kind;
+        Some(binding) <- scope.names.get(node.anchor.symbol);
+        Some(member) <- binding.member;
+        remote <- sources[binding.target];
+        Some([first | _]) <- remote.definitions.get(member)
+    } else {
+        _ -> Request {text: doc.text, name_text: doc.text, name: node.anchor, prefix: count, labels: labels}
+    };
+    Request {text: doc.text, name_text: remote.doc.text, name: first.name,
+        prefix: count, labels: labels}.
+
+requests(sources: List[Source], scopes: List[Scope], at: Int, sites: List[Int], found: List[Request]): List[Request] ->
+    case sites {
+        [] where at + 1 >= sources.length() -> found;
+        [] -> requests(sources, scopes, at + 1, sources[at + 1].doc.tree.checks, found);
+        [id | more] ->
+            let doc = sources[at].doc;
+            let _call = if {
+                doc.tree.nodes[id].kind != Kind.APPLY -> Unit;
+                _ -> case doc.children(id) {
+                    [callee | args] ->
+                        let actual = case args {
+                            [first | rest] where doc.tree.nodes[first].kind == Kind.TYPE_ARGUMENTS -> rest;
+                            _ -> args
+                        };
+                        found.push(request(sources, doc, scopes[at], callee, actual));
+                    _ -> Unit
+                }
+            };
+            requests(sources, scopes, at, more, found)
+    }.
+
+struct Expansion {
+    doc: Document,
+    nodes: List[Node],
+    seen: Set[{Int, Int, List[Int]}],
+}.
+
+/**
+ * Generated constructor parameters carry only their type. The original
+ * structure retains the defaults and private field markers. Explicit
+ * constructors always bind against their own clause instead.
+ */
+(state: Expansion) add(group: List[Definition], prefix: Int, keys: List[Int], structure: Option[Int]): Result[Expansion, Diagnostic] ->
+    case group {
+        [] -> Ok(state);
+        [item | more] ->
+            let node = state.doc.tree.nodes[item.node];
+            // An overload group shares its name token. A clause and
+            // its default forwarders share the clause's source start.
+            let key = {node.start, prefix, keys};
+            if {
+                node.kind == Kind.STRUCTURE -> state.add(more, prefix, keys, Some(item.node));
+                (node.kind != Kind.FUNCTION and node.kind != Kind.CONSTRUCTOR_CLAUSE) or state.seen.contains(key) ->
+                    state.add(more, prefix, keys, structure);
+                _ ->
+                    let seen = state.seen;
+                    let _seen = seen.add(key);
+                    let formals = case structure {
+                        Some(id) where item.node >= state.doc.tree.parsed_nodes and node.kind == Kind.CONSTRUCTOR_CLAUSE -> id;
+                        _ -> item.node
+                    };
+                    case labelled(state.doc, item, formals, prefix, keys, state.nodes) {
+                        Err(issue) -> Err(issue);
+                        Ok(nodes) ->
+                            let next = Expansion {doc: state.doc, nodes: nodes, seen: seen};
+                            next.add(more, prefix, keys, structure)
+                    }
+            }
+    }.
+
+(state: Expansion) expand(source: Source, pending: List[Request]): Result[Source, Failure] ->
+    case pending {
+        [] where state.nodes.length() == state.doc.tree.nodes.length() -> Ok(source);
+        [] -> Ok(source.with_declarations(state.doc.with_nodes(state.nodes)));
+        [call | more] -> when {
+            Some(name) <- Lexer.lookup(call.name_text, call.name, state.doc.text, state.doc.scan.symbols);
+            Some(group) <- source.definitions.get(name.id);
+            Some(keys) <- symbols(call.text, call.labels, state.doc, [])
+        } else {
+            _ -> state.expand(source, more)
+        };
+        case state.add(group, call.prefix, keys, None) {
+            Err(issue) -> Err(source.diagnostic(issue));
+            Ok(next) -> next.expand(source, more)
+        }
+    }.
+
+expand_all(sources: List[Source], calls: List[Request], result: List[Source]): Result[List[Source], Failure] ->
+    case sources {
+        [] -> Ok(result);
+        [source | more] ->
+            let state = Expansion {doc: source.doc, nodes: source.doc.tree.nodes, seen: Set[{Int, Int, List[Int]}]()};
+            case state.expand(source, calls) {
+                Err(issue) -> Err(issue);
+                Ok(updated) ->
+                    let _item = result.push(updated);
+                    expand_all(more, calls, result)
+            }
+    }.
+
+pub prepare(sources: List[Source], scopes: List[Scope]): Result[List[Source], Failure] ->
+    let calls = requests(sources, scopes, 0, sources[0].doc.tree.checks, []);
+    if {
+        calls.is_empty() -> Ok(sources);
+        _ -> expand_all(sources, calls, [])
+    }.
+
+/**
+ * A named call can generate a forwarding declaration in another module.
+ * Its labels are part of the link input even if the signature is stable.
+ */
+pub requested(doc: Document, checks: List[Int]): Bool ->
+    case checks {
+        [] -> false;
+        [id | more] -> doc.tree.nodes[id].kind == Kind.APPLY or requested(doc, more)
+    }.
+
+pub adapted(source: Source): Bool ->
+    let nodes = source.doc.tree.nodes;
+    let last = nodes.length() - 1;
+    last >= 0 and (nodes[last].kind == Kind.FUNCTION or nodes[last].kind == Kind.EXPORTED)
+        and nodes[last].anchor.symbol < 0.

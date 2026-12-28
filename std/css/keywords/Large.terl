@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Large.
 
-pub type Large.
+pub const Large = "large".

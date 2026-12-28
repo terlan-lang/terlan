@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BaseSelect.
 
-pub type BaseSelect = Atom["base-select"].
+pub const BaseSelect = "base-select".

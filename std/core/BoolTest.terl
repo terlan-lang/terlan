@@ -1,4 +1,4 @@
-import std.core.Bool.{compare, equal, from_string, is_false, is_true, to_string}.
+import std.core.Bool.{from_string}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert, assert_equal, assert_false}.
@@ -10,43 +10,43 @@ pub ordering_compare(left: Bool, right: Bool): Comparison ->
 
 @test
 pub equal_accepts_matching_values(): Bool ->
-    assert(equal(true, true)).
+    assert(true.equal(true)).
 
 @test
 pub equal_rejects_different_values(): Bool ->
-    assert_equal(false, equal(true, false)).
+    assert_equal(false, true.equal(false)).
 
 @test
 pub is_true_accepts_true(): Bool ->
-    assert(is_true(true)).
+    assert(true.is_true()).
 
 @test
 pub is_true_rejects_false(): Bool ->
-    assert_false(is_true(false)).
+    assert_false(false.is_true()).
 
 @test
 pub is_false_accepts_false(): Bool ->
-    assert(is_false(false)).
+    assert(false.is_false()).
 
 @test
 pub is_false_rejects_true(): Bool ->
-    assert_false(is_false(true)).
+    assert_false(true.is_false()).
 
 @test
 pub compare_orders_false_before_true(): Bool ->
-    assert_equal(Lt, compare(false, true)).
+    assert_equal(Lt, false.compare(true)).
 
 @test
 pub compare_orders_true_after_false(): Bool ->
-    assert_equal(Gt, compare(true, false)).
+    assert_equal(Gt, true.compare(false)).
 
 @test
 pub compare_accepts_equal_false_values(): Bool ->
-    assert_equal(Eq, compare(false, false)).
+    assert_equal(Eq, false.compare(false)).
 
 @test
 pub compare_accepts_equal_true_values(): Bool ->
-    assert_equal(Eq, compare(true, true)).
+    assert_equal(Eq, true.compare(true)).
 
 @test
 pub ordering_trait_orders_false_before_true(): Bool ->
@@ -58,11 +58,11 @@ pub ordering_trait_orders_true_after_false(): Bool ->
 
 @test
 pub to_string_renders_true(): Bool ->
-    assert_equal("true", to_string(true)).
+    assert_equal("true", true.to_string()).
 
 @test
 pub to_string_renders_false(): Bool ->
-    assert_equal("false", to_string(false)).
+    assert_equal("false", false.to_string()).
 
 @test
 pub from_string_parses_true(): Bool ->

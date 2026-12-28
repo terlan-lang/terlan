@@ -1,4 +1,4 @@
-import std.core.Ordering.Comparison.
+import std.core.Ordering.{Comparison}.
 import std.core.Unit.
 
 /**

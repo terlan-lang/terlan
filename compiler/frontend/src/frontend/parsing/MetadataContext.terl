@@ -1,0 +1,8 @@
+module frontend.parsing.MetadataContext.
+
+pub type MetadataContext: Int =
+    ANNOTATION = 1 // Positional values and named annotation arguments.
+    | OBJECT = 2   // Named entries nested in an annotation.
+    | SCHEMA = 3   // Key declarations with optional constraints.
+    | TARGET = 4   // Semicolon-separated settings of a target.
+    | MAP = 5.     // Comma-separated entries inside target settings.

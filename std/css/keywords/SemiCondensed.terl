@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SemiCondensed.
 
-pub type SemiCondensed = Atom["semi-condensed"].
+pub const SemiCondensed = "semi-condensed".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Lowercase.
 
-pub type Lowercase.
+pub const Lowercase = "lowercase".

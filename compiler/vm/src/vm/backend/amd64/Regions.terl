@@ -1,0 +1,178 @@
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Storage.
+import vm.backend.amd64.Value.
+
+/**
+ * Only the native interpreter owns a copying region. Each ordinary
+ * call saves its allocation frontier after evaluating its arguments.
+ * The caller can hold older references, including partially initialized
+ * records, but cannot see allocations above this frontier. Tail transfers
+ * inherit the frontier. The only live younger roots at these safe points
+ * are the transferred arguments and closure, or the returned value.
+ */
+module vm.backend.amd64.Regions.
+
+pub extra(out: Assembler): Int ->
+    if { out.host -> Value.width(); _ -> 0 }.
+
+/**
+ * The two private words follow the fixed argument area. Never reset
+ * the frontier on a tail jump, even when the new arity differs.
+ */
+pub enter(out: Assembler, space: Int): Assembler ->
+    when { true <- out.host } else { _ -> out };
+    let floor = out.emit([0x4c, 0x89, 0xac, 0x24]).emit(little(space, 4));
+    // Give nested calls less slack near the arena limit. A child cannot
+    // reclaim temporary allocations below its own frontier.
+    let ready = {-107, 18 + out.position};
+    let next = floor.emit([0x4d, 0x8d, 0x9d]).emit(little(1048576, 4));
+    let check = next.emit([0x49, 0x81, 0xfd]).emit(little(Storage.capacity(out) - 16777216, 4));
+    let tight = check.branch([0x0f, 0x82], ready).emit([0x41, 0xbb]).emit(little(Storage.capacity(out), 4));
+    let limited = tight.emit([0x4d, 0x29, 0xeb, 0x49, 0xc1, 0xeb, 4, 0x4d, 0x01, 0xeb]);
+    limited.label(ready).emit([0x4c, 0x89, 0x9c, 0x24]).emit(little(space + 8, 4)).
+
+pub check(out: Assembler, space: Int, roots: Int): Assembler ->
+    when { true <- out.host } else { _ -> out };
+    let skip = {-108, out.position};
+    let threshold = out.emit([0x4c, 0x3b, 0xad]).emit(little(space + 24, 4));
+    let active = threshold.branch([0x0f, 0x82], skip);
+    let mark = active.emit([0x48, 0x8d, 0xb5]).emit(little(space + 16, 4));
+    let count = mark.emit([0xba]).emit(little(roots, 4));
+    count.branch([0xe8], {-107, 0}).label(skip).
+
+pub returning(out: Assembler, space: Int): Assembler ->
+    if {
+        out.host -> Storage.restore(check(Value.push(out), space, 1));
+        _ -> out
+    }.
+
+pub routine(out: Assembler): Assembler ->
+    if { out.host -> assembled(out); _ -> out }.
+
+/**
+ * R15 is the floor, R13 the next live offset, R14 the parallel scratch base. The original upper bound is saved at minus 40.
+ */
+collect(out: Assembler): Assembler ->
+    let entry_point = {-107, 0};
+    let evacuate_point = {-107, 3};
+    let scan_point = {-107, 1};
+    let install_point = {-107, 14};
+    let leaf_point = {-107, 2};
+    let entry_step = out.label(entry_point);
+    let frame_code = entry_step.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x56, 0x41, 0x57, 0x56, 0x41, 0x55]);
+    let capacity = frame_code.emit([0xbb]).emit(little(Storage.capacity(out), 4));
+    let scratch_code = capacity.emit([0x4d, 0x8d, 0x34, 0x1c, 0x4c, 0x8b, 0x3e, 0x4d, 0x89, 0xfd]);
+    let roots_code = scratch_code.emit([0x4c, 0x8d, 0x45, 0x10, 0x48, 0xc1, 0xe2, 4, 0x4d, 0x8d, 0xc, 0x10]);
+    let evacuate_step = roots_code.branch([0xe8], evacuate_point);
+    let cursor_code = evacuate_step.emit([0x4d, 0x89, 0xfa]).label(scan_point);
+    let more_code = cursor_code.emit([0x4d, 0x39, 0xea]).branch([0xf, 0x83], install_point);
+    let header_code = more_code.emit([0x4f, 0x8d, 4, 0x16, 0x41, 0x8b, 0x50, 4, 0x41, 0xc7, 0x40, 4, 0, 0, 0, 0, 0xf, 0xba, 0xf2, 0x1f]);
+    let leaf_step = header_code.branch([0xf, 0x82], leaf_point);
+    let children_code = leaf_step.emit([0x45, 0x8b, 8, 0x49, 0x83, 0xc0, 0x10, 0x49, 0xc1, 0xe1, 4, 0x4d, 1, 0xc1, 0x49, 1, 0xd2]);
+    let evacuate_step_next = children_code.branch([0xe8], evacuate_point).branch([0xe9], scan_point).label(leaf_point);
+    evacuate_step_next.emit([0x49, 1, 0xd2]).branch([0xe9], scan_point).
+
+/**
+ * Visit tagged slots. A negative source length is a forwarding offset.
+ * For a large growing list keep at most 4096 of its unused slots. Only
+ * a negative marker belongs to this prefix. An older snapshot can see
+ * a live element instead and must fork on the next append.
+ */
+evacuate(out: Assembler): Assembler ->
+    let evacuate_point = {-107, 3};
+    let done_point = {-107, 13};
+    let next_point = {-107, 12};
+    let forwarded_point = {-107, 11};
+    let fields_point = {-107, 4};
+    let buffer_point = {-107, 7};
+    let spare_point = {-107, 5};
+    let allocate_point = {-107, 6};
+    let exhausted_point = {-107, 17};
+    let moved_point = {-107, 10};
+    let evacuate_step = out.label(evacuate_point);
+    let slots_code = evacuate_step.emit([0x4d, 0x39, 0xc8]).branch([0xf, 0x83], done_point);
+    let tag_code = slots_code.emit([0x41, 0x8b, 0x50, 8, 0x83, 0xfa, 3]).branch([0xf, 0x82], next_point);
+    let float_code = tag_code.emit([0x83, 0xfa, 8]).branch([0xf, 0x84], next_point);
+    let young_code = float_code.emit([0x4d, 0x8b, 0x18, 0x4d, 0x39, 0xfb]).branch([0xf, 0x8c], next_point);
+    let source_code = young_code.emit([0x4d, 1, 0xe3, 0x49, 0x8b, 0xb, 0x48, 0x85, 0xc9]).branch([0xf, 0x88], forwarded_point);
+    let data_code = source_code.emit([0x49, 0x8b, 0x73, 8, 0x83, 0xfa, 5]).branch([0xf, 0x82], fields_point);
+    let type_code = data_code.emit([0x83, 0xfa, 7]).branch([0xf, 0x86], buffer_point).label(fields_point);
+    let size_code = type_code.emit([0x48, 0x89, 0xc8, 0x48, 0xc1, 0xe0, 4, 0x48, 0x83, 0xc0, 0x10, 0x83, 0xfa, 4]);
+    let spare_step = size_code.branch([0xf, 0x84], spare_point);
+    let map_code = spare_step.emit([0x83, 0xfa, 9]).branch([0xf, 0x84], spare_point);
+    let set_code = map_code.emit([0x83, 0xfa, 0xa]).branch([0xf, 0x85], allocate_point).label(spare_point);
+    let extra_code = set_code.emit([0x48, 0x83, 0xc0, 0x10, 0x48, 0x81, 0xf9, 0, 4, 0, 0]).branch([0xf, 0x82], allocate_point);
+    let marker_code = extra_code.emit([0x48, 0x8d, 0x3c, 6, 0x49, 0x8b, 0x54, 0x3c, 0xe8, 0x48, 0x85, 0xd2]);
+    let allocate_step = marker_code.branch([0xf, 0x89], allocate_point);
+    let spare_count_code = allocate_step.emit([0x48, 0xf7, 0xda, 0xbf, 0, 0x10, 0, 0, 0x48, 0x39, 0xfa, 0x48, 0xf, 0x47, 0xd7, 0x48, 0xc1, 0xe2, 4, 0x48, 1, 0xd0]);
+    let allocate_step_next = spare_count_code.label(allocate_point);
+    let extent_code = allocate_step_next.emit([0x49, 0x8d, 0x7c, 5, 0, 0x48, 0x39, 0xdf]).branch([0xf, 0x87], exhausted_point);
+    let destination_code = extent_code.emit([0x4b, 0x8d, 0x3c, 0x2e, 0x89, 0xf, 0x89, 0x47, 4, 0x49, 0x8d, 0x55, 0x10, 0x48, 0x89, 0x57, 8]);
+    let copy_code = destination_code.emit([0x48, 0x83, 0xc7, 0x10, 0x4c, 1, 0xe6, 0x48, 1, 0xc9, 0xf3, 0x48, 0xa5]);
+    let marker_code_next = copy_code.emit([0x4b, 0x8d, 0x14, 0x2e, 0x48, 1, 0xc2, 0x48, 0x39, 0xd7]).branch([0xf, 0x84], moved_point);
+    let clear_code = marker_code_next.emit([0x48, 0xc7, 7, 0, 0, 0, 0, 0x48, 0x8d, 0x4f, 0x10, 0x48, 0x29, 0xd1, 0x48, 0xc1, 0xf9, 4, 0x48, 0x89, 0x4f, 8]);
+    clear_code.branch([0xe9], moved_point).
+
+/**
+ * Preserve older byte views and copy only the visible range of a young slice. Bit counts round up only for the physical copy.
+ */
+buffers(out: Assembler): Assembler ->
+    let buffer_point = {-107, 7};
+    let shared_point = {-107, 9};
+    let bytes_point = {-107, 8};
+    let exhausted_point = {-107, 17};
+    let moved_point = {-107, 10};
+    let next_point = {-107, 12};
+    let forwarded_point = {-107, 11};
+    let evacuate_point = {-107, 3};
+    let done_point = {-107, 13};
+    let buffer_step = out.label(buffer_point);
+    let older_code = buffer_step.emit([0x4c, 0x39, 0xfe]).branch([0xf, 0x8c], shared_point);
+    let octets_code = older_code.emit([0x48, 0x89, 0xc8, 0x83, 0xfa, 7]).branch([0xf, 0x85], bytes_point);
+    let bits_code = octets_code.emit([0x48, 0x83, 0xc0, 7, 0x48, 0xc1, 0xe8, 3]).label(bytes_point);
+    let size_code = bits_code.emit([0x48, 0x83, 0xc0, 0x10, 0x49, 0x8d, 0x7c, 5, 0, 0x48, 0x39, 0xdf]);
+    let exhausted_step = size_code.branch([0xf, 0x87], exhausted_point);
+    let header_code = exhausted_step.emit([0x4b, 0x8d, 0x3c, 0x2e, 0x89, 0xf, 0x89, 0x47, 4, 0xf, 0xba, 0x6f, 4, 0x1f]);
+    let copy_code = header_code.emit([0x49, 0x8d, 0x55, 0x10, 0x48, 0x89, 0x57, 8, 0x48, 0x83, 0xc7, 0x10, 0x4c, 1, 0xe6, 0x48, 0x8d, 0x48, 0xf0, 0xf3, 0xa4]);
+    let moved_step = copy_code.branch([0xe9], moved_point).label(shared_point);
+    let room_code = moved_step.emit([0x49, 0x8d, 0x7d, 0x10, 0x48, 0x39, 0xdf]).branch([0xf, 0x87], exhausted_point);
+    let view_code = room_code.emit([0x4b, 0x8d, 0x3c, 0x2e, 0x89, 0xf, 0xc7, 0x47, 4, 0x10, 0, 0, 0x80, 0x48, 0x89, 0x77, 8, 0xb8, 0x10, 0, 0, 0]);
+    let moved_step_next = view_code.label(moved_point);
+    let forward_code = moved_step_next.emit([0x4d, 0x89, 0x28, 0x4c, 0x89, 0xea, 0x48, 0xf7, 0xd2, 0x49, 0x89, 0x13, 0x49, 1, 0xc5]);
+    let next_step = forward_code.branch([0xe9], next_point).label(forwarded_point);
+    let reuse_code = next_step.emit([0x48, 0xf7, 0xd1, 0x49, 0x89, 8]).label(next_point);
+    let advance_code = reuse_code.emit([0x49, 0x83, 0xc0, 0x10]).branch([0xe9], evacuate_point).label(done_point);
+    advance_code.emit([0xc3]).
+
+/**
+ * Restore zero-filled free space and track collection count, reclaimed
+ * bytes, peak cursor and bytes copied. Grow the next interval with the
+ * surviving data, starting at 1 MiB. Clamp it to a quarter of remaining
+ * space. A nested call owns its own frontier, so it needs room to
+ * assemble output before its caller can collect older temporaries.
+ */
+install(out: Assembler): Assembler ->
+    let install_point = {-107, 14};
+    let peak_point = {-107, 15};
+    let watermark_point = {-107, 16};
+    let exhausted_point = {-107, 17};
+    let install_step = out.label(install_point);
+    let used_code = install_step.emit([0x48, 0x8b, 0x55, 0xd8, 0x4d, 0x8d, 4, 0x1e, 0x49, 0xff, 0, 0x49, 0x3b, 0x50, 0x10]);
+    let peak_step = used_code.branch([0xf, 0x86], peak_point);
+    let record_code = peak_step.emit([0x49, 0x89, 0x50, 0x10]).label(peak_point);
+    let live_code = record_code.emit([0x4c, 0x89, 0xe9, 0x4c, 0x29, 0xf9, 0x49, 1, 0x48, 0x18, 0x48, 0x89, 0xc8, 0x4b, 0x8d, 0x34, 0x3e, 0x4b, 0x8d, 0x3c, 0x3c, 0xf3, 0xa4]);
+    let release_code = live_code.emit([0x4c, 0x29, 0xea]).branch([0xf, 0x86], watermark_point);
+    let clear_code = release_code.emit([0x49, 1, 0x50, 8, 0x48, 0x89, 0xd1, 0x50, 0x31, 0xc0, 0xf3, 0xaa, 0x58]);
+    let watermark_step = clear_code.label(watermark_point);
+    let pace_code = watermark_step.emit([0xb9, 0, 0, 0x10, 0, 0x48, 0x39, 0xc8, 0x48, 0xf, 0x42, 0xc1, 0x48, 0x89, 0xda, 0x4c, 0x29, 0xea, 0x48, 0xc1, 0xea, 2]);
+    // Below 64 MiB free, reserve more of the remaining room for children.
+    let room = pace_code.emit([0x48, 0x81, 0xfa, 0, 0, 0, 1, 0x73, 4, 0x48, 0xc1, 0xea, 2]);
+    let clamp_code = room.emit([0x48, 0x39, 0xd0, 0x48, 0xf, 0x47, 0xc2, 0x4c, 1, 0xe8, 0x48, 0x8b, 0x75, 0xe0, 0x48, 0x89, 0x46, 8]);
+    let restore_code = clamp_code.emit([0x48, 0x8d, 0x65, 0xe8, 0x41, 0x5f, 0x41, 0x5e, 0x5b, 0x5d, 0xc3]).label(exhausted_point);
+    restore_code.branch([0xe9], {-2, 75}).
+
+assembled(out: Assembler): Assembler ->
+    let collect_part = collect(out);
+    let evacuate_part = evacuate(collect_part);
+    let buffers_part = buffers(evacuate_part);
+    install(buffers_part).

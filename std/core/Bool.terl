@@ -25,15 +25,15 @@ module std.core.Bool.
  * ```terlan
  * module bool_equal_example.
  *
- * pub (Left: Bool) equal(Right: Bool): Bool ->
- *    Left == Right.
+ * pub (left: Bool) equal(right: Bool): Bool ->
+ *    left == right.
  *
- * pub demo(Value: Bool): Bool ->
- *    Value.equal(Value).
+ * pub demo(value: Bool): Bool ->
+ *    value.equal(value).
  * ```
  */
-pub (Left: Bool) equal(Right: Bool): Bool ->
-    Left == Right.
+pub (left: Bool) equal(right: Bool): Bool ->
+    left == right.
 
 /**
  * Returns whether a `Bool` value is true.
@@ -90,7 +90,7 @@ pub (value: Bool) is_false(): Bool ->
  *    false.compare(true).
  * ```
  */
-pub (left: Bool) compare(right: Bool): std.core.Ordering.Comparison ->
+pub (left: Bool) compare(right: Bool): Comparison ->
     case left == right {
         true -> Eq;
         false ->

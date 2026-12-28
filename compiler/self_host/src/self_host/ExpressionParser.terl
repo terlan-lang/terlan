@@ -4,7 +4,7 @@
 module self_host.ExpressionParser.
 
 import self_host.Delimited.
-import self_host.ExpressionSyntax.{AddExpression, AndExpression, ArrayExpression, AssignmentExpression, BinaryExpression, BinaryLayoutExpression, BitAndExpression, BitOrExpression, BitXorExpression, CallExpression, CaseExpression, CastExpression, CompareExpression, ConstructorChainExpression, ExpressionClass, ExpressionParse, ExpressionSyntax, FloatExpression, GroupExpression, IfExpression, IntegerExpression, InvalidExpression, LambdaExpression, LetExpression, ListComprehensionExpression, ListConsExpression, ListExpression, MacroExpression, MapExpression, MultiplyExpression, NameExpression, NominalKeyedExpression, OrExpression, QuoteExpression, RefutableExpression, SequenceExpression, ShiftExpression, StringExpression, TryExpression, TupleExpression, UnaryExpression, UnquoteExpression}.
+import self_host.ExpressionSyntax.{AddExpression, AndExpression, ArrayExpression, AssignmentExpression, BinaryExpression, BinaryLayoutExpression, BitAndExpression, BitOrExpression, BitXorExpression, CallExpression, CaseExpression, CastExpression, CompareExpression, ConstructorChainExpression, ExpressionClass, ExpressionParse, ExpressionSyntax, FloatExpression, GroupExpression, IfExpression, IntegerExpression, InvalidExpression, LambdaExpression, LetExpression, ListComprehensionExpression, ListConsExpression, ListExpression, MapExpression, MultiplyExpression, NameExpression, NominalKeyedExpression, OrExpression, RefutableExpression, SequenceExpression, ShiftExpression, StringExpression, TryExpression, TupleExpression, UnaryExpression}.
 import std.collections.List.
 import std.core.{Int, String}.
 
@@ -316,24 +316,10 @@ classify_string(source: String, sequence: List[String]): ExpressionClass ->
     }.
 
 @pure
-classify_macro(source: String, sequence: List[String]): ExpressionClass ->
-    if {
-        String.starts_with(source, "?") -> MacroExpression;
-        _ -> classify_string(source, sequence)
-    }.
-
-@pure
-classify_unquote(source: String, sequence: List[String]): ExpressionClass ->
-    if {
-        String.starts_with(source, "unquote(") -> UnquoteExpression;
-        _ -> classify_macro(source, sequence)
-    }.
-
-@pure
 classify_if(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "if {") -> IfExpression;
-        _ -> classify_unquote(source, sequence)
+        _ -> classify_string(source, sequence)
     }.
 
 @pure
@@ -351,17 +337,10 @@ classify_case(source: String, sequence: List[String]): ExpressionClass ->
     }.
 
 @pure
-classify_quote(source: String, sequence: List[String]): ExpressionClass ->
-    if {
-        String.starts_with(source, "quote ") -> QuoteExpression;
-        _ -> classify_case(source, sequence)
-    }.
-
-@pure
 classify_lambda(source: String, sequence: List[String]): ExpressionClass ->
     if {
         is_lambda(source) -> LambdaExpression;
-        _ -> classify_quote(source, sequence)
+        _ -> classify_case(source, sequence)
     }.
 
 @pure

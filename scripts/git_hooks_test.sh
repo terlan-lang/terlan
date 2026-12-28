@@ -636,64 +636,6 @@ refresh_early_toolchain
   grep -Fq 'canonical hosted suites own affected Rust lane: commands-doctor' \
     "$temporary/hosted-affected-rust.log"
 )
-# A skipped hosted workspace lane still owns proof runtime-oracle coverage.
-# Proof validation must not launch the complete canonical Rust suite again.
-mkdir -p "$temporary/early-bindings/scripts/git_hooks"
-cat > "$temporary/early-bindings/scripts/git_hooks/proof_evidence.sh" <<'PROOF'
-#!/usr/bin/env bash
-exit "${PROOF_PREFLIGHT_STATUS:-0}"
-PROOF
-cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
-#!/usr/bin/env bash
-set -eu
-case "$*" in
-  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
-    printf 'workspace\nproofs\n'
-    ;;
-  *) exit 98 ;;
-esac
-TERLC
-cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
-#!/usr/bin/env bash
-if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
-exit 42
-CARGO
-chmod +x "$temporary/early-bindings/cache/debug/terlc" \
-  "$temporary/early-bindings/bin/cargo"
-refresh_early_toolchain
-(
-  cd "$temporary/early-bindings"
-  status=0
-  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
-    TERLAN_HOSTED_AFFECTED_RUST_LANES=skip \
-    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
-    > "$temporary/hosted-proof-owner.log" 2>&1 || status=$?
-  test "$status" != 0
-  grep -Fq 'pre-commit: early proof evidence' "$temporary/hosted-proof-owner.log"
-  grep -Fq 'canonical hosted suites own affected Rust lane: workspace' \
-    "$temporary/hosted-proof-owner.log"
-  if grep -Fq 'canonical Rust suite required by proof runtime oracles' \
-    "$temporary/hosted-proof-owner.log"; then
-    echo 'Hosted proof validation replayed the canonical Rust suite' >&2
-    exit 1
-  fi
-)
-# A failed proof preflight stops before any affected Rust lane is selected.
-(
-  cd "$temporary/early-bindings"
-  status=0
-  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
-    TERLAN_HOSTED_AFFECTED_RUST_LANES=skip PROOF_PREFLIGHT_STATUS=9 \
-    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
-    > "$temporary/failed-proof-preflight.log" 2>&1 || status=$?
-  test "$status" = 9
-  grep -Fq 'pre-commit: early proof evidence' "$temporary/failed-proof-preflight.log"
-  if grep -Fq 'canonical hosted suites own affected Rust lane:' \
-    "$temporary/failed-proof-preflight.log"; then
-    echo 'Rust lane ran after failed proof preflight' >&2
-    exit 1
-  fi
-)
 # Compiler-heavy Rust lanes must divide host capacity between the Rust test
 # harness and each test's bounded compiler workers instead of multiplying both.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
@@ -1086,8 +1028,6 @@ if grep -Eq '^export TERLAN_CUDA_DIR$$' "$(dirname "$driver")/../Makefile"; then
   echo 'CUDA package routing leaked into every validation recipe' >&2
   exit 1
 fi
-grep -Fq 'stopping after canonical Rust suite failure' \
-  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'duplicate affected Rust lane remained scheduled' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'check tests/language/RepeatedLetSyntaxTest.terl' \
@@ -1136,10 +1076,6 @@ test "$early_terlan_format_line" -lt "$deferred_rust_reports_line"
 test "$deferred_rust_reports_line" -lt "$early_terlan_line"
 test "$early_terlan_line" -lt "$early_affected_rust_line"
 test "$specialized_rust_owner_line" -lt "$early_affected_rust_line"
-early_proof_line=$(grep -n -F 'pre-commit: early proof evidence' \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
-test -n "$early_proof_line"
-test "$early_proof_line" -lt "$specialized_rust_owner_line"
 
 # Public API documentation is checked before expensive Rust execution.
 early_rustdoc_line=$(grep -n -F 'pre-commit: early Rust documentation' \
@@ -1229,46 +1165,6 @@ chmod +x "$temporary/workflow-preflight/compiler"
   test "$(cat calls)" = rust
 )
 
-# Proof semantics depend on the exact staged compiler inputs, not Cargo's
-# optimization profile. Reuse the already validated candidate compiler so the
-# earliest proof gate cannot trigger a redundant release-profile rebuild.
-proof_evidence_block=$(sed -n '/^run_proof_evidence()/,/^}/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'TERLC="$terlc" bash scripts/git_hooks/proof_evidence.sh' \
-  <<< "$proof_evidence_block"
-# Successful preflight runs once; failures never produce reusable in-run state.
-mkdir -p "$temporary/proof-preflight/scripts/git_hooks"
-cat > "$temporary/proof-preflight/scripts/git_hooks/proof_evidence.sh" <<'PROOF'
-#!/usr/bin/env bash
-printf 'proof\n' >> "$PROOF_PREFLIGHT_CALLS"
-exit "${PROOF_PREFLIGHT_STATUS:-0}"
-PROOF
-(
-  cd "$temporary/proof-preflight"
-  export PROOF_PREFLIGHT_CALLS="$PWD/calls"
-  export PROOF_PREFLIGHT_STATUS=9
-  terlc=unused
-  proof_evidence_ready=false
-  ensure_quality_tools() { :; }
-  eval "$proof_evidence_block"
-  for attempt in 1 2; do
-    status=0
-    run_proof_evidence || status=$?
-    test "$status" = 9
-    test "$proof_evidence_ready" = false
-  done
-  export PROOF_PREFLIGHT_STATUS=0
-  run_proof_evidence
-  run_proof_evidence
-  test "$proof_evidence_ready" = true
-  test "$(wc -l < "$PROOF_PREFLIGHT_CALLS")" = 3
-)
-proof_evidence_driver="$(dirname "$driver")/git_hooks/proof_evidence.sh"
-grep -Fq '"$quality" lean-proof-pr' "$proof_evidence_driver"
-test ! -e "$(dirname "$driver")/../proofs/lean/release_evidence/baseline.json"
-proof_pr_line=$(grep -n -F '"$quality" lean-proof-pr' "$proof_evidence_driver" | cut -d: -f1)
-proof_runtime_line=$(grep -n -F '"$quality" lean-proof-runtime' "$proof_evidence_driver" | cut -d: -f1)
-test "$proof_pr_line" -lt "$proof_runtime_line"
 check_driver="$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver"; then
   echo 'Pre-commit invokes the incomplete compiler-only Clippy owner' >&2
@@ -1301,10 +1197,6 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 64')" -eq 1
 grep -Fq "echo 'pre-commit: prepare exact candidate toolchain'" \
   "$check_driver"
-if grep -Fq 'run_artifact_budget' <<< "$proof_evidence_block"; then
-  echo 'Proof evidence rebuilt release-profile compiler unnecessarily' >&2
-  exit 1
-fi
 release_manifest_block=$(sed -n \
   '/^if preflight_has release-manifest; then/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
@@ -1314,18 +1206,13 @@ if grep -Fq 'run_artifact_budget' <<< "$release_manifest_block"; then
   echo 'Release manifest rebuilt optimized compiler tools unnecessarily' >&2
   exit 1
 fi
-if grep -Eq '\$\(RUST_TEST\).* -p terlan --lib.*lean_proof_' \
-  "$(dirname "$driver")/../mk/lean-proof-checks.mk"; then
-  echo 'Proof producers duplicated Rust tests owned by rust-test-suite' >&2
-  exit 1
-fi
 native_boundary_security_block=$(sed -n \
   '/^native-boundary-security-check:/,/^[^[:space:]#][^=]*:/p' \
   "$(dirname "$driver")/../mk/accelerator-checks.mk")
 grep -Fq '$(TERLAN_QUALITY) native-boundary-security' \
   <<< "$native_boundary_security_block"
 if grep -Fq '$(RUST_TEST)' <<< "$native_boundary_security_block"; then
-  echo 'Native-boundary proof producer duplicated rust-test-suite' >&2
+  echo 'Native-boundary validator duplicated rust-test-suite' >&2
   exit 1
 fi
 workspace_native_binding_block=$(sed -n \
@@ -1492,8 +1379,6 @@ workspace_lane=$(sed -n '/^    workspace)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 workspace_suite=$(sed -n '/^run_workspace_suite()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-proof_checks=$(sed -n '/^run_proof_checks()/,/^}/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'ensure_native_test_companions' <<< "$commands_lane"
 if grep -Fq 'ensure_test_program_snapshots' <<< "$workspace_lane"; then
   echo 'Workspace lane redundantly provisions snapshots outside its owner' >&2
@@ -1523,55 +1408,11 @@ if grep -Fq 'make --no-print-directory rust-test-suite' <<< "$workspace_suite"; 
   exit 1
 fi
 grep -Fq 'canonical Rust suite failed with status' <<< "$workspace_suite"
-grep -Fq 'ensure_test_program_snapshots' <<< "$proof_checks"
-grep -Fq 'bash scripts/git_hooks/proofs.sh' <<< "$proof_checks"
-grep -Fq 'TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh' \
-  <<< "$proof_checks"
 grep -Fq 'workspace_lane_selected=true' \
   "$(dirname "$driver")/git_hooks/check.sh"
-proof_evidence_line=$(grep -n "proof checks follow canonical Rust suite" \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 workspace_loop_line=$(grep -n 'run_cached_affected_rust_lane "$lane"' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
-test -n "$proof_evidence_line"
 test -n "$workspace_loop_line"
-test "$workspace_loop_line" -lt "$proof_evidence_line"
-test "$(grep -c 'bash scripts/git_hooks/proof_evidence.sh' \
-  "$(dirname "$driver")/git_hooks/check.sh")" = 1
-early_proof_checks_block=$(sed -n \
-  '/^if \[\[ "$workspace_lane_selected" == true \]\] && lane_has proofs;/,/^fi$/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'proof checks follow canonical Rust suite' \
-  <<< "$early_proof_checks_block"
-grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
-grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
-grep -Fq "grep -Fvx 'proofs'" <<< "$early_proof_checks_block"
-early_proof_checks_line=$(grep -n \
-  'proof checks follow canonical Rust suite' \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
-test "$workspace_loop_line" -lt "$early_proof_checks_line"
-proof_lane=$(sed -n '/^    proofs)/,/^      ;;/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'if [[ "$workspace_lane_selected" == false ]]' <<< "$proof_lane"
-grep -Fq 'run_workspace_suite' <<< "$proof_lane"
-grep -Fq 'stopping after canonical Rust suite failure' <<< "$proof_lane"
-grep -Fq 'run_proof_evidence' <<< "$proof_lane"
-grep -Fq 'run_proof_checks' <<< "$proof_lane"
-grep -Fq 'make --no-print-directory' \
-  "$(dirname "$driver")/git_hooks/proofs.sh"
-if grep -Fq -- '--with-cargo-coverage' \
-  "$(dirname "$driver")/git_hooks/proofs.sh"; then
-  echo 'Direct proof checks still require unrelated Rust coverage requests' >&2
-  exit 1
-fi
-if grep -Fq 'PATH=' "$(dirname "$driver")/git_hooks/proofs.sh"; then
-  echo 'Proof coverage changed the owner-provided canonical test PATH' >&2
-  exit 1
-fi
-grep -Fq 'TERLAN_PROOF_RUNTIME_RUN=:' \
-  "$(dirname "$driver")/git_hooks/proofs.sh"
-grep -Fq 'TERLAN_PROOF_TRACK_RUN=:' \
-  "$(dirname "$driver")/git_hooks/proofs.sh"
 tail -20 "$(dirname "$driver")/git_hooks/check.sh" \
   | grep -Fq 'make --no-print-directory rust-artifact-retention-check'
 orchestrator_provisioning=$(sed -n '/^ensure_orchestrator()/,/^}/p' \

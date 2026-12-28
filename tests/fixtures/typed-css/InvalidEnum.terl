@@ -2,8 +2,10 @@ module typed_css.InvalidEnum.
 
 import std.css.properties.Width.{Property as BaseProperty}.
 
+const NotAWidthValueTag = "not-a-width-value".
+
 pub struct Style includes BaseProperty {
 }.
 
 pub invalid(): Style ->
-    Style {width: Atom["not-a-width-value"]}.
+    Style {width: NotAWidthValueTag}.

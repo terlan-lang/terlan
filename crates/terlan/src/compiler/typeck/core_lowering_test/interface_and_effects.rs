@@ -125,9 +125,9 @@ pub value(): Int ->\n\
         core.metadata.proof_readiness,
         CoreProofReadiness::NoExpressions
     );
-    assert_eq!(core.metadata.lean_covered_expr_count, 0);
+    assert_eq!(core.metadata.core_subset_expr_count, 0);
     assert_eq!(core.metadata.proof_model_required_expr_count, 0);
-    assert_eq!(core.metadata.lean_covered_pattern_count, 0);
+    assert_eq!(core.metadata.core_subset_pattern_count, 0);
     assert_eq!(core.metadata.proof_model_required_pattern_count, 0);
     assert_eq!(core.metadata.typed_core_expr_count, 0);
     assert_eq!(core.metadata.summary_only_expr_count, 0);
@@ -662,7 +662,7 @@ pub find_user(id: Int, active: Bool): Result[Option[UserRow], Error] ->\n\
 ///
 /// Output:
 /// - Test passes when readiness follows runtime-boundary, partial,
-///   proof-model-required, artifact-only, lean-covered, and no-expressions
+///   proof-model-required, artifact-only, core-subset, and no-expressions
 ///   order.
 ///
 /// Transformation:
@@ -677,7 +677,7 @@ pub find_user(id: Int, active: Bool): Result[Option[UserRow], Error] ->\n\
 ///
 /// Output:
 /// - Test passes when readiness follows runtime-boundary, partial,
-///   proof-model-required, artifact-only, lean-covered, and no-expressions
+///   proof-model-required, artifact-only, core-subset, and no-expressions
 ///   order.
 ///
 /// Transformation:
@@ -692,7 +692,7 @@ pub(super) fn syntax_output_lowering_to_core_readiness_precedence_matches_metada
                 partial: 1,
                 proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
             },
             CoreProofReadiness::RuntimeBoundary,
         ),
@@ -701,7 +701,7 @@ pub(super) fn syntax_output_lowering_to_core_readiness_precedence_matches_metada
                 partial: 1,
                 proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..CoreProofCoverageCounts::default()
             },
             CoreProofReadiness::Partial,
@@ -710,7 +710,7 @@ pub(super) fn syntax_output_lowering_to_core_readiness_precedence_matches_metada
             CoreProofCoverageCounts {
                 proof_model_required: 1,
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..CoreProofCoverageCounts::default()
             },
             CoreProofReadiness::ProofModelRequired,
@@ -718,17 +718,17 @@ pub(super) fn syntax_output_lowering_to_core_readiness_precedence_matches_metada
         (
             CoreProofCoverageCounts {
                 artifact_only: 1,
-                lean_covered: 1,
+                core_subset: 1,
                 ..CoreProofCoverageCounts::default()
             },
             CoreProofReadiness::ArtifactOnly,
         ),
         (
             CoreProofCoverageCounts {
-                lean_covered: 1,
+                core_subset: 1,
                 ..CoreProofCoverageCounts::default()
             },
-            CoreProofReadiness::LeanCovered,
+            CoreProofReadiness::CoreSubset,
         ),
         (
             CoreProofCoverageCounts::default(),
@@ -768,8 +768,8 @@ pub(super) fn syntax_output_lowering_to_core_readiness_precedence_matches_metada
 ///   building a full Core module.
 #[test]
 pub(super) fn syntax_output_lowering_to_core_readiness_includes_summary_only_type_debt() {
-    let lean_coverage = CoreProofCoverageCounts {
-        lean_covered: 1,
+    let subset_coverage = CoreProofCoverageCounts {
+        core_subset: 1,
         ..CoreProofCoverageCounts::default()
     };
     let expression_free_coverage = CoreProofCoverageCounts::default();
@@ -783,7 +783,7 @@ pub(super) fn syntax_output_lowering_to_core_readiness_includes_summary_only_typ
     };
 
     assert_eq!(
-        core_module_proof_readiness(&lean_coverage, &summary_types),
+        core_module_proof_readiness(&subset_coverage, &summary_types),
         CoreProofReadiness::ProofModelRequired
     );
     assert_eq!(
@@ -823,7 +823,7 @@ pub add(x: Int): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].pattern_proof_coverage,
-        vec![CoreProofCoverage::LeanCovered]
+        vec![CoreProofCoverage::CoreSubset]
     );
     assert_eq!(
         function.clauses[0].pattern_checked_preservation_evidence,
@@ -853,11 +853,11 @@ pub add(x: Int): Int ->\n\
     );
     assert_eq!(
         core.metadata.proof_readiness,
-        CoreProofReadiness::LeanCovered
+        CoreProofReadiness::CoreSubset
     );
-    assert_eq!(core.metadata.lean_covered_expr_count, 3);
+    assert_eq!(core.metadata.core_subset_expr_count, 3);
     assert_eq!(core.metadata.proof_model_required_expr_count, 0);
-    assert_eq!(core.metadata.lean_covered_pattern_count, 1);
+    assert_eq!(core.metadata.core_subset_pattern_count, 1);
     assert_eq!(core.metadata.proof_model_required_pattern_count, 0);
     assert_eq!(core.metadata.typed_core_expr_count, 3);
     assert_eq!(core.metadata.summary_only_expr_count, 0);
@@ -903,22 +903,22 @@ pub add(x: Int): Int ->\n\
         core.contract_text()
     );
     assert!(
-        core.contract_text().contains("pattern_proof=lean-covered"),
+        core.contract_text().contains("pattern_proof=core-subset"),
         "contract text: {}",
         core.contract_text()
     );
     assert!(
             core.contract_text().contains(
-                "body=BinaryOp:core=BinaryOp(+;Var(x), Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=BinaryOp(+;Var(x), Int(1))):proof=lean-covered:op=+:"
+                "body=BinaryOp:core=BinaryOp(+;Var(x), Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=BinaryOp(+;Var(x), Int(1))):proof=core-subset:op=+:"
             ),
             "contract text: {}",
             core.contract_text()
         );
     assert!(
             core.contract_text().contains(
-                "Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=lean-covered"
+                "Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=core-subset"
             ) && core.contract_text().contains(
-                "Int:core=Int(1):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Int(1)):proof=lean-covered"
+                "Int:core=Int(1):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Int(1)):proof=core-subset"
             ),
             "contract text: {}",
             core.contract_text()
@@ -971,7 +971,7 @@ pub bad(Point{x: 1}): Int ->\n\
         core.metadata.proof_readiness,
         CoreProofReadiness::ProofModelRequired
     );
-    assert_eq!(core.metadata.lean_covered_pattern_count, 0);
+    assert_eq!(core.metadata.core_subset_pattern_count, 0);
     assert_eq!(core.metadata.proof_model_required_pattern_count, 1);
     assert_eq!(core.metadata.typed_core_pattern_count, 1);
     assert_eq!(core.metadata.summary_only_pattern_count, 0);

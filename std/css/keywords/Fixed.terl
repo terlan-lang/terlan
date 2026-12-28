@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Fixed.
 
-pub type Fixed.
+pub const Fixed = "fixed".

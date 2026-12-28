@@ -7,19 +7,19 @@ import std.core.Result.{Err, Ok}.
 
 pub type ImportedFailure: Int = REJECTED = 1.
 
-pub type InvalidModelTag = Atom["invalid_model"].
+pub const InvalidModelTag = "invalid_model".
 
-pub type InvalidStateTag = Atom["invalid_state"].
+pub const InvalidStateTag = "invalid_state".
 
-pub type InvalidInputTag = Atom["invalid_input"].
+pub const InvalidInputTag = "invalid_input".
 
-pub type ConfigMismatchTag = Atom["config_mismatch"].
+pub const ConfigMismatchTag = "config_mismatch".
 
-pub type ObservationRejectedTag = Atom["observation_rejected"].
+pub const ObservationRejectedTag = "observation_rejected".
 
-pub type TransitionRejectedTag = Atom["transition_rejected"].
+pub const TransitionRejectedTag = "transition_rejected".
 
-pub type DetailedFailureTag = Atom["detailed_failure"].
+pub const DetailedFailureTag = "detailed_failure".
 
 pub type MixedFailure =
       InvalidModelTag

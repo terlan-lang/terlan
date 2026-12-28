@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Evenodd.
 
-pub type Evenodd.
+pub const Evenodd = "evenodd".

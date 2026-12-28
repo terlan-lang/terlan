@@ -1,0 +1,56 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.io.File.
+import std.io.File.{InvalidLimit, InvalidPath, LimitExceeded, NotFound}.
+import std.system.Arguments.
+import std.vm.Bytes.
+
+/**
+ * Run from a package root or pass a nonempty UTF-8 file as argument zero.
+ * The file must have no sibling with the ".absent" suffix.
+ */
+module probe.FileReads.
+
+snapshot(path: String): Bool ->
+    when {
+        true <- File.exists(path);
+        Ok(size) <- File.size(path);
+        true <- size > 0;
+        Ok(times) <- File.timestamps(path);
+        Ok(executable) <- File.is_executable(path);
+        Ok(text) <- File.read_text_bounded(path, size);
+        Ok(raw) <- File.read_bytes_bounded(path, size);
+        Ok(again) <- File.read_text(path);
+        Ok(bytes) <- File.read_bytes(path);
+        Ok(recheck) <- File.timestamps(path);
+        Ok(mode) <- File.is_executable(path)
+    } else {
+        _ -> false
+    };
+    text.byte_size() == size and text == again and raw == bytes
+        and Bytes.from_utf8(text) == raw and executable == mode
+        and times.modified_unix_ns == recheck.modified_unix_ns.
+
+errors(path: String): Bool ->
+    let missing = path + ".absent";
+    when {
+        false <- File.exists(missing);
+        Err(absent) <- File.size(missing);
+        Err(invalid) <- File.read_bytes_bounded(missing, -1);
+        Err(short) <- File.read_text_bounded(path, 0);
+        Err(directory) <- File.read_bytes(".")
+    } else {
+        _ -> false
+    };
+    absent.code == NotFound and absent.path == missing and absent.message == "file not found"
+        and invalid.code == InvalidLimit and invalid.path == missing
+        and short.code == LimitExceeded and short.path == path
+        and directory.code == InvalidPath and directory.path == ".".
+
+pub main(): Bool ->
+    let path = case Arguments.get(0) { Some(file) -> file; None -> "terlan.toml" };
+    snapshot(path) and errors(path).
+
+@test
+pub read_only_files_keep_result_owners_and_paths(): Bool -> main().

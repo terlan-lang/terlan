@@ -1,0 +1,49 @@
+import factories.Model.{Approve as Verified, Seal}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.Unit.
+
+/**
+ * Preserve an independent constructor's declared result through a
+ * renamed import, an explicit type argument and an inferred call.
+ */
+module factories.Typed.
+
+type Ready.
+
+struct Point {x: Int, y: Int}.
+
+type Side: Int =
+    BID = 1      // Buy side.
+    | ASK = 2.   // Sell side.
+
+matches[T](seal: Seal[T], value: T): Bool ->
+    seal.valid and seal.item == value.
+
+roundtrip[T](value: T): Bool ->
+    matches(Verified[T](value), value) and matches(Verified(value), value).
+
+@test
+pub primitive_and_literal_payloads(): Bool ->
+    roundtrip(3) and roundtrip(2.5) and roundtrip(false)
+        and roundtrip("λ") and roundtrip(Unit) and roundtrip(Ready).
+
+@test
+pub nominal_and_product_payloads(): Bool ->
+    roundtrip(Point(1, 2)) and roundtrip(Side.ASK)
+        and roundtrip({3, false}) and roundtrip({"a", {1, true}})
+        and roundtrip(Verified(Point(3, 5))).
+
+@test
+pub collection_payloads(): Bool ->
+    roundtrip([1, 2]) and roundtrip([false]) and roundtrip(["a"])
+        and roundtrip([[1], [2]]) and roundtrip([Point(1, 2)])
+        and roundtrip(Map[Int, Bool]({1, true})) and roundtrip(Set[Int](2, 1)).
+
+@test
+pub union_payloads(): Bool ->
+    roundtrip[Option[Bool]](Some(true)) and roundtrip[Option[Int]](None)
+        and roundtrip[Result[Bool, Int]](Ok(false))
+        and roundtrip[Result[Int, String]](Err("bad"))
+        and roundtrip[Option[Point]](Some(Point(1, 3))).

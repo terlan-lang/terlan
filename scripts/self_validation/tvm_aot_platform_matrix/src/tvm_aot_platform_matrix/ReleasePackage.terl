@@ -7,7 +7,7 @@ import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.
-import std.system.Process.Output.
+import std.system.Process.{Output}.
 import tvm_aot_platform_matrix.ReleasePayload.{GeneratedMetadata, Payload}.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform}.
 

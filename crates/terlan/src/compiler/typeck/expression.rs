@@ -114,7 +114,6 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) receiver_methods: &'a HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
     pub(super) trait_method_calls: &'a HashMap<(String, String), Vec<ResolvedTraitMethod>>,
     pub(super) trait_bound_impl_type_args: &'a HashMap<String, Vec<Vec<Type>>>,
-    pub(super) negative_trait_impl_type_args: &'a HashMap<String, Vec<Vec<Type>>>,
     pub(super) trait_signatures: &'a HashMap<String, ParsedTraitSignature>,
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) current_bounds: &'a [FunctionBound],

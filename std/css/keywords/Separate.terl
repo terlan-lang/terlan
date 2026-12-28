@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Separate.
 
-pub type Separate.
+pub const Separate = "separate".

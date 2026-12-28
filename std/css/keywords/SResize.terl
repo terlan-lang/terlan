@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SResize.
 
-pub type SResize = Atom["s-resize"].
+pub const SResize = "s-resize".

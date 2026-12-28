@@ -105,8 +105,6 @@ pub(super) fn with_module_context<R>(
     let import_maps = collect_syntax_import_maps(module, &resolved.interface_map);
 
     let trait_bound_impl_type_args = collect_trait_bound_impl_type_args(&trait_method_calls);
-    let negative_trait_impl_type_args =
-        collect_visible_negative_trait_impl_type_args(module, resolved, &alias_names);
     let trait_lookup_cache = RefCell::new(TraitLookupCache::default());
     let fresh_type_var_floor = enclosing_type_var_floor(&function_signatures, &struct_fields);
     let next_inference_var = std::cell::Cell::new(fresh_type_var_floor);
@@ -145,7 +143,6 @@ pub(super) fn with_module_context<R>(
         receiver_methods: &receiver_methods,
         trait_method_calls: &trait_method_calls,
         trait_bound_impl_type_args: &trait_bound_impl_type_args,
-        negative_trait_impl_type_args: &negative_trait_impl_type_args,
         trait_signatures: &trait_signatures,
         alias_names: &alias_names,
         current_bounds: &[],
@@ -200,7 +197,6 @@ pub(super) fn with_const_context<R>(
         receiver_methods: &HashMap::new(),
         trait_method_calls: &HashMap::new(),
         trait_bound_impl_type_args: &HashMap::new(),
-        negative_trait_impl_type_args: &HashMap::new(),
         trait_signatures: &HashMap::new(),
         alias_names: &HashSet::new(),
         current_bounds: &[],

@@ -1,0 +1,29 @@
+import std.core.Result.{Ok}.
+import std.vm.{BitString, Bytes}.
+
+/**
+ * Share a bitstring with a byte view and decode it after other allocations.
+ * Cover each change of UTF-8 width and both sides of the surrogate range.
+ */
+module output.Unicode.
+
+matches(n: Int, expected: List[Int]): Bool ->
+    let bits = BitString.utf8_scalar(n);
+    let bytes = bits.to_bytes();
+    let another = BitString.utf8_scalar(n);
+    when {
+        Ok(text) <- bytes.to_utf8()
+    } else {
+        _ -> false
+    };
+    bits.is_byte_aligned() and bits.bit_length() == 8 * bytes.length()
+        and bits.byte_length() == bytes.length() and bytes == Bytes.from_list(expected)
+        and Bytes.from_utf8(text) == bytes and {bits, n} == {another, n}.
+
+pub main(): Bool ->
+    matches(0, [0]) and matches(127, [127])
+        and matches(128, [194, 128]) and matches(2047, [223, 191])
+        and matches(2048, [224, 160, 128]) and matches(0xD7FF, [237, 159, 191])
+        and matches(0xE000, [238, 128, 128]) and matches(0xFFFF, [239, 191, 191])
+        and matches(0x10000, [240, 144, 128, 128]) and matches(0x10FFFF, [244, 143, 191, 191])
+        and BitString.utf8_scalar(0x10000) != BitString.utf8_scalar(0x10001).

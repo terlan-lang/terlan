@@ -1,10 +1,10 @@
 import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
-import std.core.Ordering.Lt.
+import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
-import std.crypto.Hash.LabeledFile.
+import std.crypto.Hash.{LabeledFile}.
 import std.data.Json.
 import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.

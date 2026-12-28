@@ -1,0 +1,13 @@
+import std.collections.Map.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+
+/**
+ * A linked function address and an immutable snapshot of its free slots.
+ * Every invocation starts with the same bindings, including across tail calls.
+ */
+module vm.runtime.Closure.
+
+pub struct Closure {
+    address: {Int, Int},
+    captures: Map[Int, RuntimeValue],
+}.

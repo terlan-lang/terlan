@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ColumnReverse.
 
-pub type ColumnReverse = Atom["column-reverse"].
+pub const ColumnReverse = "column-reverse".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Cursive.
 
-pub type Cursive.
+pub const Cursive = "cursive".

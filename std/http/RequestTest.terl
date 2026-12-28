@@ -2,14 +2,14 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, Option, Result}.
 import std.data.Json.
-import std.http.Cookies.Jar.
+import std.http.Cookies.{Jar}.
 import std.http.Request.
 import std.service.Context.{RequestContext, Source}.
 import std.test.Test.{assert_equal}.
 
 module std.http.RequestTest.
 
-type InvalidBody = Atom["http.body_json"].
+const InvalidBody = "http.body_json".
 
 pub accepts_request(value: Request): Request ->
     value.

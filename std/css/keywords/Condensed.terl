@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Condensed.
 
-pub type Condensed.
+pub const Condensed = "condensed".

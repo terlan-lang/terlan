@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BreakSpaces.
 
-pub type BreakSpaces = Atom["break-spaces"].
+pub const BreakSpaces = "break-spaces".

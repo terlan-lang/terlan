@@ -1,5 +1,7 @@
 module self_host_corpus.Expressions.
 
+const ReadyTag = "ready".
+
 pub struct Person {
     name: String,
     age: Int,
@@ -23,7 +25,7 @@ pub keyed_value(): Dynamic ->
 pub nominal_value(): Dynamic ->
     Person {name: "Ada", age: 42}.
 
-pub atom_value(): Dynamic -> Atom["ready"].
+pub atom_value(): Dynamic -> ReadyTag.
 
 pub named_call(): Dynamic ->
     render(name = "Ada", age = 42).
@@ -42,9 +44,6 @@ pub record_update(person: Person): Person ->
 
 pub constructor_chain(): Dynamic ->
     prepare() with finish().
-
-pub quoted(value: Dynamic): Dynamic ->
-    quote render(unquote(value)).
 
 pub lambda_value(): Dynamic ->
     (value) -> value.
@@ -90,5 +89,5 @@ pub html_value(): Dynamic ->
         </article>
     }.
 
-pub raw_macro_value(): Dynamic ->
+pub sql_query_value(): Dynamic ->
     sql[List[Person]] {select * from examples where active = true}.

@@ -65,7 +65,7 @@ impl<'a> Providers<'a> {
                 continue;
             }
             for signature in &interface.trait_conformances {
-                if !signature.public || signature.is_negative {
+                if !signature.public {
                     continue;
                 }
                 let Some(target) = parse_trait_instance_from_text(&signature.trait_ref) else {

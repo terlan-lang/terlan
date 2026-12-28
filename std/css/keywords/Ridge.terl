@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ridge.
 
-pub type Ridge.
+pub const Ridge = "ridge".

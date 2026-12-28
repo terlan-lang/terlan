@@ -1,0 +1,12 @@
+[package]
+name = "terlan-compiler-programs"
+version = "0.0.1"
+namespace = "compiler"
+
+[build]
+source_roots = ["src"]
+artifact = "terlan-vm"
+
+[dependencies]
+frontend = { path = "../frontend" }
+vm = { path = "../vm" }

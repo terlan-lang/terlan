@@ -571,10 +571,7 @@ fn collect_syntax_explicit_trait_method_calls(
     inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
 ) {
     for declaration in &module.declarations {
-        let SyntaxDeclarationPayload::TraitImpl {
-            is_negative: false, ..
-        } = &declaration.payload
-        else {
+        let SyntaxDeclarationPayload::TraitImpl { .. } = &declaration.payload else {
             continue;
         };
         let Some(impl_decl) = syntax_trait_impl_to_parsed(declaration, imported_type_refs) else {

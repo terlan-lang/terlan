@@ -1,0 +1,69 @@
+import frontend.linking.Marker.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Unification.{merge}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, parts, type_at, variable}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * A methodless bound still needs positive evidence. Match declaration
+ * identities and concrete types, without allocating a runtime method slot.
+ */
+module frontend.typing.Markers.
+
+forwarded(context: Context, contract: Owner, origin: Int, ids: List[Int]): Bool ->
+    case ids {
+        [] -> false;
+        [id | more] ->
+            let doc = context.sources[origin].doc;
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                (kind == Kind.CONSTRAINT or kind == Kind.PARAM_TYPE) and type_at(context, origin, id).owner == Some(contract)
+                    and parts(doc, id).is_empty() -> true;
+                _ -> forwarded(context, contract, origin, more)
+            }
+    }.
+
+matches(context: Context, contract: Owner, receiver: ValueType, entries: List[{Int, Marker}],
+    published: Option[Int], seen: Set[{Int, Int}]): Set[{Int, Int}] ->
+    case entries {
+        [] -> seen;
+        [{origin, entry} | more] -> when {
+            true <- published == None or (published == Some(origin) and entry.exported);
+            false <- seen.contains({origin, entry.interface});
+            true <- type_at(context, origin, entry.interface).owner == Some(contract);
+            true <- parts(context.sources[origin].doc, entry.interface).is_empty();
+            subject <- type_at(context, origin, entry.subject);
+            true <- if {
+                context.sources[origin].doc.tree.nodes[entry.subject].kind == Kind.STRUCTURE -> subject.owner == receiver.owner and receiver.owner != None;
+                _ -> merge(context, receiver, subject) != None and merge(context, subject, receiver) != None
+            }
+        } else {
+            _ -> matches(context, contract, receiver, more, published, seen)
+        };
+        (seen.add({origin, entry.interface}); matches(context, contract, receiver, more, published, seen))
+    }.
+
+published_in(context: Context, contract: Owner, receiver: ValueType, origin: Int, seen: Set[{Int, Int}]): Set[{Int, Int}] ->
+    if {
+        origin == context.current -> seen;
+        _ -> matches(context, contract, receiver, context.scopes[origin].extensions.markers, Some(origin), seen)
+    }.
+
+pub proven(context: Context, contract: Owner, receiver: ValueType): Bool ->
+    case variable(context, receiver) {
+        Some({origin, id}) ->
+            let doc = context.sources[origin].doc;
+            let ids = if { doc.tree.nodes[id].kind == Kind.PARAM_TYPE -> [id]; _ -> doc.children(id) };
+            forwarded(context, contract, origin, ids);
+        None ->
+            let visible = context.scopes[context.current].extensions.markers;
+            let local = matches(context, contract, receiver, visible, None, Set[{Int, Int}]());
+            let declared = published_in(context, contract, receiver, contract.module_id, local);
+            let all = case receiver.owner {
+                Some(owner) where owner.module_id != contract.module_id ->
+                    published_in(context, contract, receiver, owner.module_id, declared);
+                _ -> declared
+            };
+            all.size() == 1
+    }.

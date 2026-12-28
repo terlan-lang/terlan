@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Digits.
 
-pub type Digits.
+pub const Digits = "digits".

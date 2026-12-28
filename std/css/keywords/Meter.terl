@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Meter.
 
-pub type Meter.
+pub const Meter = "meter".

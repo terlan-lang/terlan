@@ -1,0 +1,202 @@
+import std.core.Option.{None, Option, Some}.
+
+module vm.executable.Primitive.
+
+pub type Primitive: Int =
+    MAP_ENTRIES = 1      // Build a map from the constructor's ordered pairs.
+    | MAP_FROM_LIST = 2  // Build a map from one list of key-value pairs.
+    | SET_ITEMS = 3      // Construct a set from ordered values.
+    | SET_FROM_LIST = 4  // Build a set from one list of elements.
+    | MAP_GET = 5        // Return a nominal Option for a lookup.
+    | MAP_TAKE = 6       // Return the lookup and a copy without the key.
+    | MAP_PUT = 7        // Replace the receiver with an updated map.
+    | LIST_INDEX = 10    // Read one element using a checked integer index.
+    | LIST_SIZE = 11     // Count list elements.
+    | LIST_ITEMS = 13    // Initialize a list root from ordered constructor arguments.
+    | MAP_ORDER = 14     // Read the immutable list of entries in insertion order.
+    | SET_ORDER = 15     // Read the immutable list of distinct values in insertion order.
+    | LIST_APPEND = 16   // Add one checked value to persistent list storage.
+    | SET_CONTAINS = 17  // Check membership by value.
+    | SET_ADD = 18       // Insert an element into the receiver.
+    | SET_REMOVE = 19    // Remove an element from the receiver.
+    | SET_CLEAR = 20     // Reset the receiver to the empty set.
+    | STRING_SIZE = 21   // Read the UTF-8 byte length.
+    | STRING_BYTE = 22   // Read one checked byte, including continuation bytes.
+    | STRING_SLICE = 23  // Copy a byte range between scalar boundaries.
+    | MONOTONIC_NS = 24  // Read the process monotonic clock in nanoseconds.
+    | UNIX_NS = 25       // Read the system clock in nanoseconds since the Unix epoch.
+    | BYTE_SEARCH_TRAP = 26  // Stop after a rejected offset or non-ASCII candidate.
+    | FILE_EXISTS = 27   // Check for a path without opening its contents.
+    | READ_TEXT = 28     // Read bounded UTF-8 text in one operation.
+    | ENTRIES = 29       // List immediate directory entries in order.
+    | FILES = 30         // List regular files recursively in order.
+    | BITS_SCALAR = 31   // Pack one Unicode scalar into aligned UTF-8 bits.
+    | BITS_BYTES = 32    // Expose an aligned bitstring as immutable bytes.
+    | BITS_LENGTH = 33   // Read the exact number of logical bits.
+    | BITS_SIZE = 34     // Read the number of packed bytes.
+    | BITS_ALIGNED = 35  // Test whether a bitstring has a partial final byte.
+    | BYTES_TEXT = 36    // Copy a string's UTF-8 encoding.
+    | BYTES_SIZE = 37    // Read the immutable byte count.
+    | BYTES_SLICE = 38   // Copy a checked byte range.
+    | BYTES_JOIN = 39    // Concatenate immutable byte buffers.
+    | BYTES_PREFIX = 40  // Decode the complete UTF-8 prefix and report validity.
+    | BYTES_PACK = 41    // Validate and pack an ordered list of unsigned octets.
+    | FLOAT_PARSE = 42   // Convert text into an optional finite binary64 value.
+    | FLOAT_TEXT = 43    // Render a finite binary64 value as decimal text.
+    | ATOM_TEXT = 44     // Read the canonical name of a linked singleton or literal.
+    | BYTES_UNSIGNED = 45 // Read an unsigned big-endian bit range.
+    | BYTES_SIGNED = 46   // Read a signed big-endian bit range.
+    | ARG_COUNT = 47      // Count arguments supplied to this execution.
+    | ARG_GET = 48        // Return one argument through the program's Option type.
+    | WRITE_BYTES_MANY = 49 // Create an approved batch of new files atomically.
+    | READ_BYTES = 50     // Read a bounded byte snapshot without UTF-8 conversion.
+    | PRINT_LINE = 51     // Write one text line to standard output.
+    | ERROR_LINE = 52     // Write one text line to standard error.
+    | BITS_PACK = 53 // Copy a canonical prefix of a byte buffer.
+    | BITS_SLICE = 54 // Copy a checked logical bit range.
+    | BITS_JOIN = 55 // Append logical bits without padding.
+    | BITS_FROM_UINT_BE = 56 // Encode an unsigned big-endian integer.
+    | BITS_FROM_INT_BE = 57 // Encode a signed big-endian integer.
+    | BITS_FROM_UINT_LE = 58 // Encode an unsigned little-endian integer.
+    | BITS_FROM_INT_LE = 59 // Encode a signed little-endian integer.
+    | BITS_TO_UINT_BE = 60 // Decode an unsigned big-endian integer.
+    | BITS_TO_INT_BE = 61 // Decode a signed big-endian integer.
+    | BITS_TO_UINT_LE = 62 // Decode an unsigned little-endian integer.
+    | BITS_TO_INT_LE = 63 // Decode a signed little-endian integer.
+    | DELETE_FILE = 64 // Remove one file with an explicit deletion grant.
+    | WRITE_TEXT = 65 // Write UTF-8 to a writable file.
+    | WRITE_BYTES = 66 // Write a byte snapshot to a writable file.
+    | APPEND_TEXT = 67 // Append UTF-8 to a writable file.
+    | COPY_FILE = 68 // Copy into an approved new destination.
+    | CREATE_DIRECTORY = 69 // Create a granted directory and missing parents.
+    | FILE_SIZE = 70 // Read the byte length without loading the file.
+    | IS_EXECUTABLE = 71 // Read the executable marker of a file.
+    | WRITE_TEXT_MANY = 72 // Create an approved batch of UTF-8 files atomically.
+    | TIMESTAMPS = 73 // Read the linked pair of nanosecond timestamps.
+    | SET_TIMESTAMPS = 74 // Restore a granted file’s timestamps.
+    | SET_EXECUTABLE = 75 // Change a granted executable marker.
+    | COPY_MANY = 76 // Copy files into granted destinations atomically.
+    | REMOVE_TREE = 77 // Remove one explicitly granted subtree.
+    | TEXT_MANY = 78 // Read text records in caller order.
+    | TEXT_DIRECTORY = 79 // Read immediate text files in sorted order.
+    | TEXT_TREE = 80 // Read text files with directory pruning.
+    | TEXT_PAGE = 81 // Filter and page a tree before decoding text.
+    | FLOAT_EXP = 82 // Compute the finite exponential or trap on overflow.
+    | FLOAT_EXPM1 = 83 // Compute the finite exponential minus one without cancellation.
+    | FAILURE_REASON = 84 // Seal a materializable failure value for deferred propagation.
+    | EXIT_FAILURE = 85 // Terminate the owning execution with its original failure value.
+    | EXIT_CANCELLED = 86 // Cancel the owning execution without continuing a plan.
+    | FLOAT_LOG = 87 // Natural logarithm of a positive value.
+    | FLOAT_ATAN = 88 // Principal inverse tangent.
+    | FLOAT_SQRT = 89 // Principal nonnegative square root.
+    | FLOAT_LOG2 = 90 // Binary logarithm.
+    | FLOAT_LOG10 = 91 // Decimal logarithm.
+    | FLOAT_CBRT = 92 // Real cube root.
+    | FLOAT_SIN = 93 // Sine in radians.
+    | FLOAT_COS = 94 // Cosine in radians.
+    | FLOAT_TAN = 95 // Tangent in radians.
+    | FLOAT_ASIN = 96 // Principal inverse sine.
+    | FLOAT_ACOS = 97 // Principal inverse cosine.
+    | FLOAT_SINH = 98 // Hyperbolic sine.
+    | FLOAT_COSH = 99 // Hyperbolic cosine.
+    | FLOAT_TANH = 100 // Hyperbolic tangent.
+    | FLOAT_ASINH = 101 // Inverse hyperbolic sine.
+    | FLOAT_ACOSH = 102 // Inverse hyperbolic cosine.
+    | FLOAT_ATANH = 103 // Inverse hyperbolic tangent.
+    | FLOAT_EXP2 = 104 // Two raised to a finite power.
+    | FLOAT_LOG1P = 105 // Natural logarithm of one plus the input.
+    | FLOAT_POW = 106 // Raise the base to the supplied power.
+    | FLOAT_ATAN2 = 107 // Angle of a Cartesian pair in radians.
+    | FLOAT_HYPOT = 108 // Euclidean length of a Cartesian pair.
+    | FLOAT_TO_INT_EXACT = 109 // Exact signed integer or absence.
+    | YIELD_NOW = 110 // Suspend the current process until the next scheduler slice.
+    | JSON_NULL = 111 // Create a null value.
+    | JSON_BOOL = 112 // Store a Boolean.
+    | JSON_INT = 113 // Store a signed integer.
+    | JSON_FLOAT = 114 // Store a finite number in the linked Result.
+    | JSON_STRING = 115 // Store a UTF-8 string.
+    | JSON_ARRAY = 116 // Create an empty shared array.
+    | JSON_PUSH = 117 // Append a snapshot to a shared array.
+    | JSON_EXTEND = 118 // Append the members of another array.
+    | JSON_SET = 119 // Replace an existing array element.
+    | JSON_STRINGIFY = 120 // Serialize compact JSON in the linked Result.
+    | JSON_TEXT = 121 // Serialize a validated value.
+    | SAME_ALLOCATION = 122 // Compare managed identities without publishing addresses.
+    | MEMORY_LAYOUT = 123 // Resolve a concrete type to a layout during lowering.
+    | SHALLOW_SIZE = 124 // Count only the storage directly owned by one value.
+    | RETAINED_SIZE = 125 // Trace the distinct allocations reachable from a value.
+    | REMAINING_FUEL = 126 // Inspect the current instruction allowance after admission.
+    | SUPPORTS_ISOLATION = 127 // Detect a native host outside an isolated child.
+    | ISOLATE = 128 // Supervise a bounded byte-returning callback in a child.
+    | TASK_DEFER = 129 // Hold a zero-argument callback until its first observer.
+    | TASK_SPAWN = 130 // Enqueue a callback in the current execution.
+    | TASK_OBSERVE = 131 // Read a typed outcome or park the waiting continuation.
+    | PROCESS_CURRENT = 132 // Refer to the current actor with a concrete mailbox type.
+    | PROCESS_SEND = 133 // Deliver an immutable payload to a typed process.
+    | PROCESS_RECEIVE = 134 // Take the oldest matching message or park the caller.
+    | FIRST_REFERENCES = 135. // First index of each managed reference in one list.
+
+pub (op: Primitive) mailbox(): Bool ->
+    op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
+
+pub (op: Primitive) task(): Bool ->
+    op == Primitive.TASK_DEFER or op == Primitive.TASK_SPAWN or op == Primitive.TASK_OBSERVE.
+
+pub (op: Primitive) measures_value(): Bool ->
+    op == Primitive.SHALLOW_SIZE or op == Primitive.RETAINED_SIZE.
+
+pub (op: Primitive) json_arity(): Option[Int] ->
+    case op {
+        Primitive.JSON_NULL -> Some(0);
+        Primitive.JSON_BOOL -> Some(1);
+        Primitive.JSON_INT -> Some(1);
+        Primitive.JSON_FLOAT -> Some(1);
+        Primitive.JSON_STRING -> Some(1);
+        Primitive.JSON_ARRAY -> Some(0);
+        Primitive.JSON_PUSH -> Some(2);
+        Primitive.JSON_EXTEND -> Some(2);
+        Primitive.JSON_SET -> Some(3);
+        Primitive.JSON_STRINGIFY -> Some(1);
+        Primitive.JSON_TEXT -> Some(1);
+        _ -> None
+    }.
+
+pub (op: Primitive) result_tags(): Bool ->
+    op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
+
+pub (op: Primitive) option_result(): Bool ->
+    op == Primitive.MAP_GET or op == Primitive.ARG_GET or op == Primitive.ISOLATE
+        or op == Primitive.FLOAT_PARSE or op == Primitive.FLOAT_TO_INT_EXACT.
+
+pub (op: Primitive) file_unit(): Bool ->
+    op == Primitive.WRITE_BYTES_MANY or op == Primitive.WRITE_TEXT_MANY
+        or op == Primitive.WRITE_BYTES or op == Primitive.WRITE_TEXT or op == Primitive.APPEND_TEXT
+        or op == Primitive.DELETE_FILE or op == Primitive.COPY_FILE or op == Primitive.COPY_MANY
+        or op == Primitive.CREATE_DIRECTORY or op == Primitive.REMOVE_TREE
+        or op == Primitive.SET_TIMESTAMPS or op == Primitive.SET_EXECUTABLE.
+
+pub (op: Primitive) file_record(): Bool ->
+    op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
+        or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE.
+
+pub (op: Primitive) file_result(): Bool ->
+    op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op == Primitive.READ_BYTES
+        or op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
+
+pub (op: Primitive) console(): Bool ->
+    op == Primitive.PRINT_LINE or op == Primitive.ERROR_LINE.
+
+pub (op: Primitive) writes(): Bool ->
+    op == Primitive.MAP_PUT
+        or op == Primitive.SET_ADD or op == Primitive.SET_REMOVE or op == Primitive.SET_CLEAR.
+
+/**
+ * Persistent collection updates only replace a local value. File operations
+ * and clocks observe the world outside the caller's input snapshot.
+ */
+pub (op: Primitive) observes_host(): Bool ->
+    op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS
+        or op == Primitive.ARG_COUNT or op == Primitive.ARG_GET or op == Primitive.REMAINING_FUEL
+        or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
+        or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND
+        or op == Primitive.EXIT_FAILURE or op == Primitive.EXIT_CANCELLED or op == Primitive.YIELD_NOW.

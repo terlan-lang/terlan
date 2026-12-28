@@ -28,7 +28,7 @@ pub trait Handler[Source] {
  * Transformation: hides raw WebSocket frame bytes while preserving typed
  * handler code without allocating a connection or native resource.
  */
-pub type TextFrame = {Atom["text"], value: String}.
+pub type TextFrame(value: String).
 
 /**
  * PingFrame carries an outbound heartbeat payload.
@@ -37,7 +37,7 @@ pub type TextFrame = {Atom["text"], value: String}.
  * Output: a source-owned tagged control-frame value.
  * Transformation: records intent; transport admission validates byte limits.
  */
-pub type PingFrame = {Atom["ping"], value: String}.
+pub type PingFrame(value: String).
 
 /**
  * PongFrame carries an outbound heartbeat response.
@@ -46,7 +46,7 @@ pub type PingFrame = {Atom["ping"], value: String}.
  * Output: a source-owned tagged control-frame value.
  * Transformation: preserves payload bytes without performing socket I/O.
  */
-pub type PongFrame = {Atom["pong"], value: String}.
+pub type PongFrame(value: String).
 
 /**
  * CloseFrame represents a request to close the channel.
@@ -55,7 +55,7 @@ pub type PongFrame = {Atom["pong"], value: String}.
  * Output: a singleton close intent.
  * Transformation: separates close intent from transport lifecycle execution.
  */
-pub type CloseFrame = Atom["close"].
+pub const CloseFrame = "close".
 
 /**
  * Frame is an outbound text or control-frame intent.
@@ -80,15 +80,13 @@ pub struct Endpoint {
     #policies: List[Policy],
 }.
 
-type Callbacks =
-      {
-          Atom["callbacks"],
-          open: () -> Unit,
-          inbound: (String) -> Unit,
-          writable: () -> Unit,
-          close: () -> Unit,
-          cancellation: (String) -> Unit
-      }.
+type Callbacks(
+    open: () -> Unit,
+    inbound: (String) -> Unit,
+    writable: () -> Unit,
+    close: () -> Unit,
+    cancellation: (String) -> Unit
+).
 
 type PairContext = {String, Int, String, String}.
 
@@ -138,36 +136,32 @@ matched_delivery(matched: (String, Int, String, String) -> String): Matched ->
 
 type Restored = (String, String, Int, String, String) -> String.
 
-type StatefulPairing =
-      {
-          Atom["stateful_pairing"],
-          waiting: String,
-          first_matched: String,
-          second_matched: String,
-          peer_left: String,
-          inbound: StatefulInbound,
-          cancellation: (String) -> Unit
-      }.
+type StatefulPairing(
+    waiting: String,
+    first_matched: String,
+    second_matched: String,
+    peer_left: String,
+    inbound: StatefulInbound,
+    cancellation: (String) -> Unit
+).
 
-type RestorablePairing =
-      {
-          Atom["restorable_pairing"],
-          waiting: () -> String,
-          peer_left: () -> String,
-          identity: (String) -> Result[Option[{String, Int}], String],
-          room_identity: (Int) -> String,
-          retention_ms: Int,
-          retained_room_capacity: Int,
-          matched: Matched,
-          restored: Restored,
-          inbound: StatefulInbound,
-          cancellation: (String) -> Unit
-      }.
+type RestorablePairing(
+    waiting: () -> String,
+    peer_left: () -> String,
+    identity: (String) -> Result[Option[{String, Int}], String],
+    room_identity: (Int) -> String,
+    retention_ms: Int,
+    retained_room_capacity: Int,
+    matched: Matched,
+    restored: Restored,
+    inbound: StatefulInbound,
+    cancellation: (String) -> Unit
+).
 
 /**
  * One connection to a server-local broadcast topic.
  */
-type TopicBroadcast = {Atom["topic_broadcast"], topic: String, capacity: Int, inbound: (String) -> String}.
+type TopicBroadcast(topic: String, capacity: Int, inbound: (String) -> String).
 
 type Policy = Callbacks | StatefulPairing | RestorablePairing | TopicBroadcast.
 

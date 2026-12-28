@@ -1,0 +1,92 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, read}.
+import frontend.linking.Package.{assemble}.
+import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+/**
+ * A public constructor may expose a private tuple tag without exposing
+ * its name. The subject supplies the generic argument in both arms.
+ */
+module frontend.runtime.TupleConstructorTest.
+
+compile(implementation: String, pattern: String): Result[Program, Failure] ->
+    let api = "module lib.Samples. type MissingTag. type ReadingTag. pub struct Rate[T] {unit:T, ratio:Float}. "
+        + "pub type Sample[T] = {MissingTag,T} | {ReadingTag,Rate[T]}. "
+        + "pub constructor Missing[T] { (unit:T):Sample[T] -> {MissingTag,unit} }. "
+        + "pub constructor Reading[T] { (rate:Rate[T]):Sample[T] -> " + implementation + " }.";
+    let text = "import lib.Samples.{Rate,Sample,Missing,Reading as Found}. module app.Main. type UnitTag. "
+        + "score(value:Sample[UnitTag]):Float -> case value { Missing(_) -> -1.0; " + pattern + " -> rate.ratio * 2.0 }. "
+        + "pub main():Bool -> score(Missing(UnitTag)) == -1.0 and score(Found(Rate(UnitTag,0.0))) == 0.0 "
+        + "and score(Found(Rate(UnitTag,1.25))) == 2.5.";
+    when {
+        Ok(source) <- read("lib/Samples.terl", api, defaults());
+        Ok(caller) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([caller, source])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub transparent_patterns_recover_the_declared_generic_record(): Bool ->
+    when {
+        Ok(program) <- compile("{ReadingTag,rate}", "Found(rate)");
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 500, 32, 32768);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 500, 32, 32768)
+    } else {
+        _ -> false
+    };
+    direct == saved and saved.value == BoolValue(true).
+
+@test
+pub transformed_or_incomplete_patterns_cannot_supply_payload_types(): Bool ->
+    when {
+        Err(transformed) <- compile("{ReadingTag,rate {ratio:0.0}}", "Found(rate)");
+        Err(extra) <- compile("{ReadingTag,rate}", "Found(rate,_)")
+    } else {
+        _ -> false
+    };
+    transformed.issue.code == DiagnosticCode.LOWER_TYPE and extra.issue.code == DiagnosticCode.LOWER_TYPE.
+
+compile_tag(pattern: String, body: String): Result[Program, Failure] ->
+    let api = "module lib.Money. pub struct Amount {value:Int}. pub (v:Amount) doubled():Int -> v.value * 2.";
+    let text = "import lib.Money.{Amount,doubled}. module app.Main. type PaidTag. type EmptyTag. type OtherTag. "
+        + "type Family = {PaidTag, Amount} | {EmptyTag, Bool}. "
+        + "score(item:Family):Int -> case item { " + pattern + " -> " + body + "; EmptyTag(_) -> 0 }. "
+        + "pub main():Bool -> score({PaidTag,Amount(21)}) == 42 and score({EmptyTag,true}) == 0.";
+    when {
+        Ok(source) <- read("lib/Money.terl", api, defaults());
+        Ok(caller) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([caller, source])
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    lower_package(package, Mode.RUN).
+
+@test
+pub declared_tuple_tag_retains_the_imported_receiver(): Bool ->
+    when {
+        Ok(program) <- compile_tag("PaidTag(v)", "v.doubled()");
+        [entry] <- program.entries;
+        Ok(direct) <- program.execute(entry.address, 500, 32, 32768);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(saved) <- copy.execute(entry.address, 500, 32, 32768);
+        Err(extra) <- compile_tag("PaidTag(v,_)", "42");
+        Err(other) <- compile_tag("OtherTag(v)", "42")
+    } else {
+        _ -> false
+    };
+    direct == saved and saved.value == BoolValue(true)
+        and extra.issue.code == DiagnosticCode.LOWER_PATTERN and other.issue.code == DiagnosticCode.LOWER_PATTERN.

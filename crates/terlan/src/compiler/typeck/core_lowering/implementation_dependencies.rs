@@ -114,7 +114,7 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
                 && interface
                     .trait_conformances
                     .iter()
-                    .filter(|conformance| conformance.public && !conformance.is_negative)
+                    .filter(|conformance| conformance.public)
                     .filter_map(|conformance| {
                         parse_trait_instance_from_text(&conformance.trait_ref)
                     })

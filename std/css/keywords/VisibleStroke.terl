@@ -3,4 +3,4 @@
  */
 module std.css.keywords.VisibleStroke.
 
-pub type VisibleStroke = Atom["visibleStroke"].
+pub const VisibleStroke = "visibleStroke".

@@ -1,5 +1,3 @@
-import std.core.Unit.
-
 /**
  * Terlan VM message contract.
  *
@@ -18,7 +16,7 @@ module std.vm.Message.
  * the mailbox envelope and transfer metadata.
  */
 @target.vm {process_mailbox: true}
-pub opaque type Message[T].
+pub opaque type Message[T] = T.
 
 /**
  * Wraps a source value as a typed VM message.
@@ -29,8 +27,8 @@ pub opaque type Message[T].
  * exposing mailbox internals or requiring a source-visible allocation.
  */
 @target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub wrap[T](value: T): Message[T].
+pub wrap[T](value: T): Message[T] ->
+    Message(value).
 
 /**
  * Reads a typed payload from a VM message.
@@ -41,5 +39,5 @@ pub wrap[T](value: T): Message[T].
  * selected and transferred the typed mailbox envelope.
  */
 @target.vm {process_mailbox: true}
-@compiler.intrinsic
-pub (message: Message[T]) unwrap(): T.
+pub (message: Message[T]) unwrap(): T ->
+    message.

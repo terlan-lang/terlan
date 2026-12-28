@@ -1,0 +1,27 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{PermissionDenied, StorageFull, Unknown}.
+
+/**
+ * Start with an existing regular file named target. Test interrupted
+ * writes, zero progress, storage failure and deferred errors on close
+ * independently. Never change metadata after a failed write.
+ */
+module io.FileFailure.
+
+pub main(): Int ->
+    case File.write_text("target", "complete") {
+        Ok(_) ->
+            when {
+                Ok(_) <- File.set_executable("target", true);
+                Ok(_) <- File.set_timestamps("target", -1000000001, 2000000003)
+            } else {
+                _ -> 99
+            };
+            0;
+        Err(issue) where issue.path != "target" -> 98;
+        Err(issue) where issue.code == StorageFull -> 1;
+        Err(issue) where issue.code == PermissionDenied -> 2;
+        Err(issue) where issue.code == Unknown -> 3;
+        _ -> 97
+    }.

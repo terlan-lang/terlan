@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TableCaption.
 
-pub type TableCaption = Atom["table-caption"].
+pub const TableCaption = "table-caption".

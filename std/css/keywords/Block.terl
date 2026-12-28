@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Block.
 
-pub type Block.
+pub const Block = "block".

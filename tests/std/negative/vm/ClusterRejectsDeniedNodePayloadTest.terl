@@ -1,13 +1,11 @@
 import std.vm.Cluster.
-import std.vm.Cluster.{SendAcrossNode, SendResult, Session}.
+import std.vm.Cluster.{SendResult, Session}.
 
 module std.vm.Cluster.ClusterRejectsDeniedNodePayloadTest.
 
 pub struct LocalOnlyPayload {
     value: Int,
 }.
-
-pub impl not SendAcrossNode[LocalOnlyPayload].
 
 deliver(session: Session, payload: LocalOnlyPayload): SendResult ->
     session.send("message", payload).

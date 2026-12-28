@@ -1,0 +1,86 @@
+import std.collections.List.
+import std.test.Fixture.{Pending, Ready, Stage, run}.
+import std.vm.{References, Storage}.
+
+/**
+ * Exercise whole-list identity, including repeated values that share
+ * no storage. Keep the original roots alive across indexing and append.
+ */
+module memory.ReferenceTest.
+
+struct Box {n: Int}.
+
+box(n: Int): Box -> Box(n).
+
+@test
+pub alias_groups_follow_allocations_instead_of_field_equality(): Bool ->
+    let a = box(3);
+    let b = box(3);
+    let c = box(4);
+    let refs = [a, b, a, c, b, b, c];
+    let ids = References.first_indices(refs);
+    let before = ids;
+    let _push = ids.push(9);
+    before == [0, 1, 0, 3, 1, 1, 3] and ids == [0, 1, 0, 3, 1, 1, 3, 9]
+        and refs[0] == refs[1] and Storage.same_allocation(refs[0], refs[2])
+        and not Storage.same_allocation(refs[0], refs[1]).
+
+@test
+pub immediate_values_have_independent_indices(): Bool ->
+    let x = 3;
+    let f = 2.5;
+    References.first_indices([x, x, 3, 4]) == [0, 1, 2, 3]
+        and References.first_indices([f, f]) == [0, 1]
+        and References.first_indices([true, false, true]) == [0, 1, 2]
+        and References.first_indices[Bool]([]) == [].
+
+@test
+pub reference_numbers_start_at_the_visible_list_head(): Bool ->
+    let a = box(3);
+    let b = box(3);
+    case [a, b, a, b] {
+        [_ | rest] -> References.first_indices(rest) == [0, 1, 0];
+        _ -> false
+    }.
+
+groups(n: Int, items: List[Box]): List[Box] ->
+    if {
+        n == 0 -> items;
+        _ ->
+            let a = box(n rem 3);
+            let b = box(n rem 3);
+            let _first = items.push(a);
+            let _other = items.push(b);
+            let _again = items.push(a);
+            groups(n - 1, items)
+    }.
+
+valid(ids: List[Int], start: Int): Bool ->
+    case ids {
+        [] -> start == 3072;
+        [a, b, again | more] -> a == start and b == start + 1 and again == a and valid(more, start + 3);
+        _ -> false
+    }.
+
+@test
+pub equal_contents_do_not_merge_on_bucket_collisions(): Bool ->
+    valid(References.first_indices(groups(1024, [])), 0).
+
+struct Sample {text: String, boxes: List[Box], first: Box}.
+
+literal(): String -> "original".
+
+shared(): Stage[Sample] ->
+    let first = box(1);
+    let sample = Sample(literal(), [first, box(1), first], first);
+    Pending(1, () -> Ready(() -> sample)).
+
+@test
+pub staged_aliases_retain_their_positions_across_slots(): Bool ->
+    run(shared(), (sample) ->
+        References.first_indices(sample.boxes) == [0, 1, 0]
+            and Storage.same_allocation(sample.first, sample.boxes[2])).
+
+@test
+pub staged_literals_refer_to_the_original_instruction(): Bool ->
+    run(shared(), (sample) -> Storage.same_allocation(sample.text, literal())).

@@ -18,32 +18,30 @@ pub type AgentGetAndUpdate.
 
 pub type AgentStop.
 
-pub type AgentTag = Atom["agent"].
+pub const AgentTag = "agent".
 
-pub type AgentCommandTag = Atom["agent_command"].
+pub const AgentCommandTag = "agent_command".
 
 pub type AgentCommandKind = AgentInit | AgentGet | AgentUpdate | AgentGetAndUpdate | AgentStop.
 
-pub type AgentReply[T] = {Atom["agent_reply"], request_id: Int, value: T}.
+pub type AgentReply[T](request_id: Int, value: T).
 
-pub type AgentCommand[T] =
-      {
-          Atom["agent_command"],
-          kind: AgentCommandKind,
-          request_id: Int,
-          reply_to: std.vm.Process[AgentReply[T]],
-          value: T
-      }.
+pub type AgentCommand[T](
+    kind: AgentCommandKind,
+    request_id: Int,
+    reply_to: Process[AgentReply[T]],
+    value: T
+).
 
-pub type Agent[T] = {Atom["agent"], process: std.vm.Process[AgentCommand[T]], placeholder: T}.
+pub type Agent[T](process: Process[AgentCommand[T]], placeholder: T).
 
 struct SendRequest[T] {
-    process: std.vm.Process[T],
+    process: Process[T],
     value: T,
 }.
 
 struct ReplyRequest[T] {
-    reply_to: std.vm.Process[AgentReply[T]],
+    reply_to: Process[AgentReply[T]],
     request_id: Int,
     value: T,
 }.
@@ -61,7 +59,7 @@ send_reply_value[T](request: ReplyRequest[T]): Unit ->
     send_value(SendRequest {process: request.reply_to, value: reply}).
 
 @target.vm {process_mailbox: true}
-pub start[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
+pub start[T](process: Process[AgentCommand[T]], initial: T): Agent[T] ->
     let agent = Agent(process, initial);
     let reply_to = Process.current[AgentReply[T]]();
     let command = AgentCommand(AgentInit, 0, reply_to, initial);
@@ -90,7 +88,7 @@ pub (agent: Agent[T]) get(request_id: Int): T ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) request_get(request_id: Int, reply_to: std.vm.Process[AgentReply[T]]): Unit ->
+pub (agent: Agent[T]) request_get(request_id: Int, reply_to: Process[AgentReply[T]]): Unit ->
     case agent {
         {AgentTag, process, placeholder} ->
             let command = AgentCommand(AgentGet, request_id, reply_to, placeholder);
@@ -159,7 +157,7 @@ pub serve_state[T](state: T): Unit ->
             }
     }.
 
-pub send_reply[T](reply_to: std.vm.Process[AgentReply[T]], request_id: Int, value: T): Unit ->
+pub send_reply[T](reply_to: Process[AgentReply[T]], request_id: Int, value: T): Unit ->
     send_reply_value(ReplyRequest {reply_to: reply_to, request_id: request_id, value: value}).
 
 /**

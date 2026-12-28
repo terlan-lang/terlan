@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import std.css.Values.
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
+import std.css.Values.{Color, CssParts, CurrentColor, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, Medium, Outset, Ridge, Solid, Thick, Thin}.
 
 /**
@@ -91,7 +91,7 @@ pub type ColorPart = Color | Transparent | CurrentColor.
 
 pub opaque type Checked =
       SerializedValue
-    | {Atom["css_parts"], {Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue, Atom["none"] | Atom["hidden"] | Atom["dotted"] | Atom["dashed"] | Atom["solid"] | Atom["double"] | Atom["groove"] | Atom["ridge"] | Atom["inset"] | Atom["outset"], std.css.Values.Color | Atom["transparent"] | Atom["currentColor"]}}.
+    | {CssParts, {Thin | Medium | Thick | SerializedValue, None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset, Color | Transparent | CurrentColor}}.
 
 pub struct Property {
     border_inline_end: Thin | Medium | Thick | None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer | Checked,
@@ -117,7 +117,7 @@ pub line_width_length(value: Length): Option[CheckedLineWidth] ->
 
 line_width_value(
     value: LineWidthPart,
-): Atom["thin"] | Atom["medium"] | Atom["thick"] | SerializedValue ->
+): Thin | Medium | Thick | SerializedValue ->
     value.
 
 /**
@@ -125,4 +125,4 @@ line_width_value(
  * keyword or typed unit choices directly.
  */
 pub (line_width: LineWidthPart) compose(line_style: LineStylePart, color: ColorPart): Checked ->
-    Checked({Atom["css_parts"], {line_width_value(line_width), line_style, color}}).
+    Checked({CssParts, {line_width_value(line_width), line_style, color}}).

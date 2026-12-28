@@ -1,0 +1,18 @@
+import frontend.linking.Imports.{Dependencies}.
+import frontend.linking.Scopes.{Scope}.
+import frontend.typing.Calls.{Table}.
+import std.collections.List.
+
+/**
+ * Only independent library modules may survive an application boundary.
+ * Module addresses are absolute. Keep the same number of application
+ * slots free, and rebuild every reverse edge from the new root set.
+ */
+module frontend.linking.LinkedLibrary.
+
+pub struct LinkedLibrary {
+    start: Int,
+    outgoing: List[Dependencies] = [],
+    scopes: List[Scope] = [],
+    calls: List[Table] = [],
+}.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Spaces.
 
-pub type Spaces.
+pub const Spaces = "spaces".

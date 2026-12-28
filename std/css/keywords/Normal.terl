@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Normal.
 
-pub type Normal.
+pub const Normal = "normal".

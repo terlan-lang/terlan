@@ -1,0 +1,85 @@
+import std.core.Int.
+import std.core.Option.{None, Some}.
+
+module std.core.IntegerConversionTest.
+
+@test
+pub signed_limits_round_trip_in_decimal(): Bool ->
+    let maximum = 9223372036854775807;
+    let minimum = -9223372036854775807 - 1;
+    when {
+        Some(high) <- Int.from_string("+9223372036854775807");
+        Some(low) <- Int.from_string("-9223372036854775808");
+        Some(zero) <- Int.from_string("-000")
+    } else {
+        _ -> false
+    };
+    high == maximum and low == minimum and zero == 0
+        and high.to_string() == "9223372036854775807" and low.to_string() == "-9223372036854775808"
+        and zero.to_string() == "0".
+
+@test
+pub radix_digits_preserve_interior_zeros_and_accept_both_cases(): Bool ->
+    when {
+        Some(number) <- Int.from_string_base("-f00Fa", 16);
+        Some(hex) <- number.to_string_base(16);
+        Some(last) <- Int.from_string_base("+z", 36);
+        Some(letter) <- last.to_string_base(36);
+        Some(bits) <- Int.from_string_base("-1000000000000000000000000000000000000000000000000000000000000000", 2);
+        Some(binary) <- bits.to_string_base(2)
+    } else {
+        _ -> false
+    };
+    hex == "-F00FA" and last == 35 and letter == "Z" and bits == -9223372036854775807 - 1
+        and binary == "-1000000000000000000000000000000000000000000000000000000000000000".
+
+@test
+pub overflow_is_rejected_before_arithmetic_can_trap(): Bool ->
+    Int.from_string("9223372036854775808") == None
+        and Int.from_string("-9223372036854775809") == None
+        and Int.from_string_base("8000000000000000", 16) == None
+        and Int.from_string_base("-10000000000000000", 16) == None
+        and Int.from_string_base("zzzzzzzzzzzzzzzzz", 36) == None.
+
+@test
+pub parsing_rejects_missing_digits_junk_and_invalid_bases(): Bool ->
+    Int.from_string("") == None and Int.from_string("-") == None and Int.from_string("+") == None
+        and Int.from_string(" 12") == None and Int.from_string("12 ") == None
+        and Int.from_string("1_2") == None and Int.from_string("λ") == None
+        and Int.from_string_base("0xF", 16) == None and Int.from_string_base("2", 2) == None
+        and Int.from_string_base("1", 1) == None and Int.from_string_base("1", 37) == None
+        and 1.to_string_base(1) == None and 1.to_string_base(37) == None.
+
+@test
+pub parse_budget_counts_sign_and_leading_zero_bytes(): Bool ->
+    let zeros = "00000000000000000000000000000000";
+    let half = zeros + zeros;
+    let full = half + half;
+    when {
+        Some(n) <- Int.from_string(full);
+        None <- Int.from_string("+" + full)
+    } else {
+        _ -> false
+    };
+    n == 0.
+
+@test
+pub every_radix_preserves_place_values_and_signs(): Bool ->
+    check_radices(2, 36).
+
+check_radices(first: Int, last: Int): Bool ->
+    if {
+        first < last ->
+            let middle = first + (last - first) div 2;
+            check_radices(first, middle) and check_radices(middle + 1, last);
+        _ ->
+            let value = 0 - (first * first * first * first + 1);
+            when {
+                Some(ten) <- first.to_string_base(first);
+                Some(text) <- value.to_string_base(first);
+                Some(parsed) <- Int.from_string_base("-10001", first)
+            } else {
+                _ -> false
+            };
+            ten == "10" and text == "-10001" and parsed == value
+    }.

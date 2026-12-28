@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Start.
 
-pub type Start.
+pub const Start = "start".

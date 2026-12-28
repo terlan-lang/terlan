@@ -1,0 +1,29 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.{Scanner}.
+import frontend.linking.Modules.{Failure, Source, analyze}.
+import frontend.parsing.ParseSession.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.File.
+
+/**
+ * Own the path and the scanner together. Completing an input never
+ * consults the filesystem again, even if a different worker resumes it.
+ */
+module frontend.linking.LibraryFile.
+
+pub struct LibraryFile {
+    #path: String,
+    #input: Scanner,
+}.
+
+pub scan(path: String, limits: Limits): Result[LibraryFile, Failure] ->
+    when { Ok(text) <- File.read_text_bounded(path, limits.bytes) } else {
+        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+    };
+    let input = Scanner(text, SourceKind.MODULE, limits).through(text.byte_size());
+    Ok(LibraryFile {#path: path, #input: input}).
+
+pub (file: LibraryFile) finish(): Result[Source, Failure] ->
+    analyze(file.#path, ParseSession(file.#input).finish()).

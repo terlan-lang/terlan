@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Circle.
 
-pub type Circle.
+pub const Circle = "circle".

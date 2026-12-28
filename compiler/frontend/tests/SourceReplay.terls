@@ -1,0 +1,310 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, Source, analyze}.
+import frontend.linking.Package.{CheckSession, LinkSession, Package, begin_link, discover, discover_parsed, link_project}.
+import frontend.linking.ProjectFiles.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import frontend.transfer.SyntaxReader.
+import frontend.transfer.SyntaxWriter.{page_size}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import std.io.{Console, File}.
+import std.system.Arguments.
+import std.vm.{Bytes, Execution}.
+import vm.backend.HostImage.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.executable.Program.
+import vm.image.ImageDecoder.
+import vm.image.ImageEncoder.
+import vm.image.Reader.
+import vm.runtime.Checkpoint.
+import vm.runtime.Launch.
+import vm.runtime.Prepared.{Prepared, prepare}.
+import vm.runtime.RuntimeValue.{BytesValue}.
+
+reads(points: List[Checkpoint]): Int ->
+    case points {
+        [] -> 0;
+        [point | more] -> if { point.read_bytes == None -> reads(more); _ -> 1 + reads(more) }
+    }.
+
+/**
+ * Charge each returned page to a fresh launch of the same captured tree.
+ * Include the header, all checkpoints and transfer visits in the totals.
+ * Refuse oversized output before appending beyond the isolation limit.
+ */
+pages(stage: Prepared, path: String, count: Int, at: Int, data: Bytes, steps: Int, bytes: Int): Bytes ->
+    if {
+        at > count ->
+            let _row = Console.println("source=${path} steps=${steps} allocated_bytes=${bytes} frame=${data.length()}");
+            data;
+        _ ->
+            when {
+                Ok(done) <- stage.run(Launch([at.to_string()], profile = true));
+                true <- done.profile.dropped == 0 and reads(done.profile.samples) == 0;
+                BytesValue(chunk) <- done.value;
+                true <- chunk.length() > 0
+            } else {
+                Err(issue) -> (Console.eprintln(path + " page ${at} " + issue.issue.message()); Bytes.from_utf8(""));
+                _ -> (Console.eprintln(path + " empty page"); Bytes.from_utf8(""))
+            };
+            let size = if {
+                at == 0 -> case Reader(chunk).number() {
+                    Some({n, _}) where n >= 0 and n <= defaults().nodes -> n;
+                    _ -> -1
+                };
+                _ -> count
+            };
+            when { true <- size >= 0 and chunk.length() <= 1048576 - data.length() } else { _ -> Bytes.from_utf8("") };
+            let offset = if { at == 0 -> 1; _ -> at + page_size() };
+            pages(stage, path, size, offset, data.concat(chunk), steps + done.steps, bytes + done.allocated_bytes)
+    }.
+
+resume(stage: Prepared, path: String, remaining: Int, steps: Int, bytes: Int): Bytes ->
+    let total = steps + stage.steps;
+    let allocated = bytes + stage.allocated_bytes;
+    if {
+        remaining == 0 -> pages(stage, path, 0, 0, Bytes.from_utf8(""), total, allocated);
+        _ ->
+            when {
+                Ok(next) <- stage.advance(Launch([], profile = true));
+                true <- next.profile.dropped == 0 and reads(next.profile.samples) == 0
+            } else {
+                Err(issue) -> (Console.eprintln(path + " " + issue.issue.message()); Bytes.from_utf8(""));
+                _ -> Bytes.from_utf8("")
+            };
+            resume(next, path, remaining - 1, total, allocated)
+    }.
+
+worker(input: Prepared, path: String, start: Int, dispatch: Bool): Bytes ->
+    let flag = if { dispatch -> "1"; _ -> "0" };
+    when {
+        Ok(first) <- input.advance(Launch([start.to_string(), flag], profile = true));
+        true <- first.profile.dropped == 0 and reads(first.profile.samples) == 0
+    } else {
+        Err(issue) -> (Console.eprintln(path + " " + issue.issue.message()); Bytes.from_utf8(""));
+        _ -> Bytes.from_utf8("")
+    };
+    if {
+        start == 0 -> resume(first, path, 7, input.steps, input.allocated_bytes);
+        _ -> resume(first, path, 7, 0, 0)
+    }.
+
+/**
+ * All workers start from the same immutable read. Verify progress,
+ * cumulative limits and the declared snapshot size before analyzing the
+ * joined module. Never analyze a partial module as a standalone source.
+ */
+collect_source(input: Prepared, reader: SyntaxReader, path: String, prior: Option[Document], expected: Int): Result[Source, Failure] ->
+    let start = case prior { None -> 0; Some(doc) -> doc.scan.scanned };
+    let dispatch = case prior { None -> false; Some(doc) -> doc.tree.dispatch };
+    let base = case prior { None -> 0; Some(doc) -> doc.tree.parsed_nodes };
+    when {
+        Some(packet) <- Execution.isolate(() -> worker(input, path, start, dispatch));
+        Some({{parsed, size}, header}) <- Reader(packet).pair();
+        true <- size <= reader.limits.bytes and (start == 0 or size == expected);
+        Some({{count, declaration}, body}) <- header.pair();
+        Some(doc) <- reader.append_window(packet.slice(body.at, body.remaining()), prior);
+        true <- base + parsed == doc.tree.parsed_nodes and doc.scan.scanned > start and doc.scan.scanned <= size
+    } else {
+        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+    };
+    if {
+        doc.scan.scanned < size -> collect_source(input, reader, path, Some(doc), size);
+        _ ->
+            when {
+                Ok(source) <- analyze(path, doc);
+                true <- start > 0 or (source.doc.tree.nodes.length() == count and source.declaration == declaration)
+            } else {
+                Err(issue) -> Err(issue);
+                _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+            };
+            Ok(source)
+    }.
+
+load_source(program: Program, reader: SyntaxReader, path: String, limits: Limits): Result[Source, Failure] ->
+    when {
+        true <- limits == reader.limits;
+        Ok(input) <- prepare(program, Launch([path], profile = true));
+        true <- input.profile.dropped == 0 and reads(input.profile.samples) == 1
+    } else {
+        _ -> Err(Failure(path, DiagnosticCode.PACKAGE_READ))
+    };
+    collect_source(input, reader, path, None, 0).
+
+/**
+ * Pause within declarations, including unresolved calls and deferred
+ * lambdas. These are native supervisor costs, separate from guest fuel.
+ */
+resolve_calls(session: LinkSession, count: Int, peak: Int): Result[Package, Failure] ->
+    if {
+        session.resolved() ->
+            let _row = Console.println("link_checkpoints=${count} peak_native_steps=${peak}");
+            when { Ok(checks) <- session.start_checks() } else { Err(issue) -> Err(issue) };
+            resolve_effects(checks, 0, 0);
+        _ ->
+            let start = Execution.remaining_fuel();
+            when { Ok(next) <- session.advance(64) } else { Err(issue) -> Err(issue) };
+            let steps = start - Execution.remaining_fuel();
+            resolve_calls(next, count + 1, if { steps > peak -> steps; _ -> peak })
+    }.
+
+resolve_effects(session: CheckSession, count: Int, peak: Int): Result[Package, Failure] ->
+    if {
+        session.complete() ->
+            let _row = Console.println("effect_checkpoints=${count} peak_native_steps=${peak}");
+            session.finish();
+        _ ->
+            let start = Execution.remaining_fuel();
+            when { Ok(next) <- session.advance(1) } else { Err(issue) -> Err(issue) };
+            let steps = start - Execution.remaining_fuel();
+            resolve_effects(next, count + 1, if { steps > peak -> steps; _ -> peak })
+    }.
+
+lower_steps(session: LoweringSession, count: Int, peak: Int): Result[Program, Failure] ->
+    if {
+        session.complete() ->
+            let _row = Console.println("lower_checkpoints=${count} peak_native_steps=${peak}");
+            when { Ok({_, program}) <- session.finish() } else { Err(issue) -> Err(issue) };
+            Ok(program);
+        _ ->
+            let start = Execution.remaining_fuel();
+            when { Ok(next) <- session.advance(1) } else { Err(issue) -> Err(issue) };
+            let steps = start - Execution.remaining_fuel();
+            lower_steps(next, count + 1, if { steps > peak -> steps; _ -> peak })
+    }.
+
+compare_tables(project: ProjectFiles, staged: Package): Bytes ->
+    when {
+        Ok(cold) <- link_project(project, None);
+        true <- cold.calls == staged.calls and cold.plans == staged.plans
+            and cold.scopes == staged.scopes and cold.layouts == staged.layouts
+            and cold.incoming == staged.incoming and cold.outgoing == staged.outgoing
+            and cold.fresh == staged.fresh
+    } else {
+        _ -> Bytes.from_utf8("")
+    };
+    Bytes.from_utf8("matched").
+
+/**
+ * Compile using only the worker snapshots. The reference image enters
+ * the comparison after encoding. No native parse supplies a source,
+ * module list or expected declaration to this build.
+ */
+rebuild(program: Program, destination: String, tests: Bool, reference_path: String): Bool ->
+    let roots = if { tests -> ["src", "../vm/src", "tests", "../vm/tests"]; _ -> ["../programs"] };
+    let mode = if { tests -> Mode.TEST; _ -> Mode.RUN };
+    let limits = defaults();
+    let reader = SyntaxReader(limits);
+    let start = Execution.remaining_fuel();
+    when {
+        Ok(project) <- discover_parsed(roots, Some("../../std"), tests, limits,
+            (path: String, budget: Limits) -> load_source(program, reader, path, budget));
+        true <- project.sources.length() == project.scans;
+        ready <- Execution.remaining_fuel();
+        Ok(session) <- begin_link(project);
+        Ok(package) <- resolve_calls(session, 0, 0);
+        linked <- Execution.remaining_fuel();
+        Some(comparison) <- Execution.isolate(() -> compare_tables(project, package));
+        true <- comparison == Bytes.from_utf8("matched");
+        confirmed <- Execution.remaining_fuel();
+        Ok(plan) <- begin_lowering(package, mode, false);
+        Ok(compiled) <- lower_steps(plan, 0, 0)
+    } else {
+        Err(issue) -> (Console.eprintln("failed source=" + issue.path); false);
+        _ -> false
+    };
+    let lowered = Execution.remaining_fuel();
+    when {
+        Some(data) <- ImageEncoder.encode(compiled, tests);
+        Ok(reference) <- File.read_bytes(reference_path);
+        true <- data == reference;
+        Ok(_) <- HostImage.publish(OutputTarget.VM, destination, data)
+    } else {
+        _ -> false
+    };
+    let _row = Console.println("staged_sources=${project.scans} discover_steps=${start-ready} link_steps=${ready-linked} verify_steps=${linked-confirmed} lower_steps=${confirmed-lowered} image_bytes=${data.length()} remaining=${Execution.remaining_fuel()}");
+    validate(project, roots, tests).
+
+/**
+ * Use cold discovery only to select files. Preparing them in reverse
+ * order must not alter addresses, import visibility or executable bytes.
+ */
+prepare_library(files: List[Source], start: Int, stop: Int, session: SourceSession): Bool ->
+    if {
+        stop > start ->
+            let path = files[stop - 1].path;
+            let prefix = "../../std/";
+            when {
+                true <- path.starts_with(prefix);
+                name <- path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
+                Ok(scan) <- session.scan_library(name);
+                Ok(next) <- scan.finish()
+            } else {
+                _ -> (Console.eprintln(path); false)
+            };
+            prepare_library(files, start, stop - 1, next);
+        _ ->
+            let before = Execution.remaining_fuel();
+            when {
+                Ok({next, package, program}) <- CompilerSession(session, Mode.RUN).project(["../programs"]);
+                true <- package.platform_start == start and package.sources.length() == files.length();
+                true <- next.sources().files_read == start and next.sources().scans == start;
+                Some(data) <- ImageEncoder.encode(program, false);
+                Ok(reference) <- File.read_bytes("_build/native/compiler.bin");
+                true <- reference == data
+            } else {
+                _ -> false
+            };
+            let work = before - Execution.remaining_fuel();
+            let _row = Console.println("native_prepared=${files.length() - start} project_reads=${start} build_and_compare_steps=${work} image_bytes=${data.length()}");
+            true
+    }.
+
+check(): Bool ->
+    when {
+        Some(file) <- Arguments.get(0);
+        Some(destination) <- Arguments.get(1);
+        Ok(data) <- File.read_bytes(file);
+        Some({copy, false}) <- ImageDecoder.decode(data)
+    } else {
+        _ -> false
+    };
+    case Arguments.get(2) {
+        None -> rebuild(copy, destination, false, "_build/native/compiler.bin");
+        Some(reference) -> rebuild(copy, destination, true, reference)
+    }.
+
+/**
+ * Compare against independent native discovery only after the staged
+ * build. Ignore timing fields. Check all arenas and lexical indexes,
+ * including unused nodes that cannot affect the executable.
+ */
+same_sources(actual: List[Source], expected: List[Source]): Bool ->
+    case {actual, expected} {
+        {[], []} -> true;
+        {[a | more], [b | rest]} ->
+            a.path == b.path and a.declaration == b.declaration
+                and a.doc.text == b.doc.text and a.doc.scan == b.doc.scan and a.doc.tree == b.doc.tree
+                and same_sources(more, rest);
+        _ -> false
+    }.
+
+validate(actual: ProjectFiles, roots: List[String], tests: Bool): Bool ->
+    when {
+        Ok(project) <- discover(roots, Some("../../std"), tests, defaults(), None);
+        Some(start) <- project.platform_start;
+        true <- start < project.sources.length() and actual.platform_start == project.platform_start
+            and actual.entry_start == project.entry_start and same_sources(actual.sources, project.sources)
+    } else {
+        _ -> false
+    };
+    tests or prepare_library(project.sources, start, project.sources.length(), SourceSession("../../std", defaults())).
+
+assert(check());
+Unit.

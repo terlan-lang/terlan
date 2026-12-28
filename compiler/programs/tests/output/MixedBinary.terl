@@ -1,0 +1,10 @@
+module output.MixedBinary.
+
+chain(n: Int): Bool ->
+    let value = n - (1 - (2 - (3 - (4 - (5 - (6 - (7 - (8 - (9 - 10)))))))));
+    let bound = 1.5 + n * 2 - 0.5;
+    let label = "a" + ("bc" + "") + "δ";
+    (n == 0 or 10 div n > 1) and value == n + 5 and bound == 2 * n + 1 and label == "abcδ".
+
+pub main(): Bool ->
+    chain(0) and chain(3) and not chain(9).

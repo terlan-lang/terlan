@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpaceBetween.
 
-pub type SpaceBetween = Atom["space-between"].
+pub const SpaceBetween = "space-between".

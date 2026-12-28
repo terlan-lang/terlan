@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Dashed.
 
-pub type Dashed.
+pub const Dashed = "dashed".

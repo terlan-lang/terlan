@@ -1,0 +1,16 @@
+import std.time.Clock.{monotonic_time_ns as now, unix_time_ns}.
+
+/**
+ * A nested call observes the same monotonic origin. Epoch time must
+ * remain separate even when the calls interrupt another expression.
+ */
+module time.Clocks.
+
+elapsed(start: Int): Int -> now() - start.
+
+pub main(): Bool ->
+    let start = now();
+    let epoch = unix_time_ns();
+    let first = elapsed(start);
+    let next = now();
+    start >= 0 and epoch > next and first >= 0 and next - start >= first.

@@ -1,0 +1,126 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonText}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Visit each node and each source string byte once. Bound expansion
+ * independently of sharing. Concatenate only after admitting every byte.
+ */
+module vm.json.Rendering.
+
+pub struct Rendering {
+    fuel: Int,
+    bytes: Int,
+    parts: List[String] = [],
+}.
+
+(out: Rendering) add(text: String): Result[Rendering, TrapCode] ->
+    let size = text.byte_size();
+    if {
+        size > out.bytes -> Err(TrapCode.LIMIT);
+        _ ->
+            let parts = out.parts;
+            let _part = parts.push(text);
+            Ok(out {parts, bytes: out.bytes - size})
+    }.
+
+escape(c: Int): String ->
+    case c {
+        34 -> "\"";
+        92 -> "\\";
+        8 -> "b";
+        9 -> "t";
+        10 -> "n";
+        12 -> "f";
+        13 -> "r";
+        _ ->
+            let hex = "0123456789abcdef";
+            "u00" + hex.utf8_slice(c div 16, 1) + hex.utf8_slice(c rem 16, 1)
+    }.
+
+(out: Rendering) chunk(text: String, start: Int, stop: Int): Result[Rendering, TrapCode] ->
+    if {
+        start == stop -> Ok(out);
+        stop - start > out.bytes -> Err(TrapCode.LIMIT);
+        _ -> out.add(text.utf8_slice(start, stop - start))
+    }.
+
+(out: Rendering) quoted(text: String, start: Int, i: Int, size: Int): Result[Rendering, TrapCode] ->
+    if {
+        i == size -> case out.chunk(text, start, i) {
+            Err(issue) -> Err(issue);
+            Ok(last) -> last.add("\"")
+        };
+        _ ->
+            let c = text.utf8_byte_at(i);
+            if {
+                c >= 32 and c != 34 and c != 92 -> out.quoted(text, start, i + 1, size);
+                _ -> when {
+                    Ok(part) <- out.chunk(text, start, i);
+                    Ok(next) <- part.add("\\" + escape(c))
+                } else {
+                    Err(issue) -> Err(issue)
+                };
+                next.quoted(text, i + 1, i + 1, size)
+            }
+    }.
+
+(out: Rendering) scalar(node: JsonNode): Result[Rendering, TrapCode] ->
+    case node {
+        JsonNull -> out.add("null");
+        JsonBool(b) -> out.add(b.to_string());
+        JsonInt(n) -> out.add(n.to_string());
+        JsonFloat(f) -> out.add(f.to_string());
+        JsonText(text) ->
+            let n = text.byte_size();
+            if {
+                n > out.fuel -> Err(TrapCode.FUEL);
+                n + 2 > out.bytes -> Err(TrapCode.LIMIT);
+                _ -> case out.add("\"") {
+                    Err(issue) -> Err(issue);
+                    Ok(start) ->
+                        let ready = start {fuel: start.fuel - n};
+                        ready.quoted(text, 0, 0, n)
+                }
+            };
+        JsonArray(_) -> Err(TrapCode.INVALID)
+    }.
+
+/**
+ * Suspended sibling lists replace recursion over the JSON tree. Even
+ * self-insertion can only revisit earlier snapshots within the budget.
+ */
+(out: Rendering) visit(items: List[JsonNode], pending: List[List[JsonNode]], comma: Bool): Result[Rendering, TrapCode] ->
+    case items {
+        [] -> case pending {
+            [] -> Ok(out);
+            [rest | stack] -> case out.add("]") {
+                Err(issue) -> Err(issue);
+                Ok(next) -> next.visit(rest, stack, true)
+            }
+        };
+        [_ | _] where out.fuel <= 0 -> Err(TrapCode.FUEL);
+        [node | rest] -> when {
+            Ok(part) <- if { comma -> out.add(","); _ -> Ok(out) }
+        } else {
+            Err(issue) -> Err(issue)
+        };
+        let ready = part {fuel: part.fuel - 1};
+        case node {
+            JsonArray(children) -> case ready.add("[") {
+                Err(issue) -> Err(issue);
+                Ok(next) -> next.visit(children, [rest | pending], false)
+            };
+            _ -> case ready.scalar(node) {
+                Err(issue) -> Err(issue);
+                Ok(next) -> next.visit(rest, pending, true)
+            }
+        }
+    }.
+
+pub (out: Rendering) render(node: JsonNode): Result[Rendering, TrapCode] ->
+    out.visit([node], [], false).
+
+pub (out: Rendering) text(): String -> String.concat(out.parts).

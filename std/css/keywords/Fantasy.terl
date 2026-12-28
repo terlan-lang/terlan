@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Fantasy.
 
-pub type Fantasy.
+pub const Fantasy = "fantasy".

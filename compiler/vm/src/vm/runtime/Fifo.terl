@@ -1,0 +1,26 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Preserve arrival order across batches. Move each enqueued item to
+ * the front at most once, even when a consumer wakes between sends.
+ */
+module vm.runtime.Fifo.
+
+pub struct Fifo[T] {
+    #front: List[T] = [],
+    #rear: List[T] = [],
+}.
+
+pub (queue: Fifo[T]) idle(): Bool ->
+    queue.#front.is_empty() and queue.#rear.is_empty().
+
+pub (queue: Fifo[T]) add(value: T): Fifo[T] ->
+    queue {#rear: [value | queue.#rear]}.
+
+pub (queue: Fifo[T]) pop(): Option[{T, Fifo[T]}] ->
+    case queue.#front {
+        [first | rest] -> Some({first, queue {#front: rest}});
+        [] where queue.#rear.is_empty() -> None;
+        [] -> (queue {#front: queue.#rear.reverse(), #rear: []}).pop()
+    }.

@@ -1,0 +1,67 @@
+import std.collections.{List, Map, Set}.
+import std.core.Memory.{Inline, Managed, Opaque, layout_of, retained_size, shallow_size}.
+import std.vm.Storage.
+
+module memory.Ownership.
+
+pub struct Pair {
+    first: String,
+    second: String,
+}.
+
+join(left: String, right: String): String -> left + right.
+
+@test
+pub equal_contents_do_not_merge_distinct_allocations(): Bool ->
+    let first = join("λ", "abc");
+    let second = join("λa", "bc");
+    let pair = Pair {first, second};
+    first == second and not Storage.same_allocation(first, second)
+        and shallow_size(first) == 5
+        and retained_size(pair) == shallow_size(pair) + 10.
+
+@test
+pub shared_allocations_are_counted_once_across_branches(): Bool ->
+    let text = join("λ", "abc");
+    let pair = Pair {first: text, second: text};
+    let nested = [pair, pair];
+    Storage.same_allocation(pair.first, pair.second)
+        and retained_size(nested) == shallow_size(nested) + shallow_size(pair) + shallow_size(text).
+
+@test
+pub map_and_set_share_text_without_recounting_inline_fields(): Bool ->
+    let text = join("λ", "abc");
+    let set = Set[String](text);
+    let map = Map[String, String]({text, text});
+    let group = {set, map, 17, true};
+    retained_size(group) == shallow_size(group) + shallow_size(set) + shallow_size(map)
+        + shallow_size({text, text}) + shallow_size(text).
+
+@test
+pub inline_values_have_no_allocation_identity(): Bool ->
+    not Storage.same_allocation(42, 42) and not Storage.same_allocation(1.0, 1.0)
+        and not Storage.same_allocation(true, true) and layout_of[Float]().size == shallow_size(1.0)
+        and layout_of[Bool]().alignment == 1 and layout_of[Pair]().size == 8.
+
+pub opaque type Resource.
+pub const Ready = "memory.ownership.ready".
+
+@test
+pub storage_uses_the_linked_type_even_without_a_value(): Bool ->
+    let resource = layout_of[Resource]();
+    let atom = layout_of[Ready]();
+    let unit = layout_of[Unit]();
+    resource.storage == Opaque and resource.size == 0 and resource.alignment == 1
+        and atom.storage == Inline and atom.size == shallow_size(Ready) and atom.size == 4
+        and unit.size == 0 and unit.size == retained_size(Unit)
+        and layout_of[List[Ready]]().storage == Managed
+        and layout_of[Set[Int]]().storage == Managed and layout_of[Map[String, Int]]().storage == Managed.
+
+measure_callback(callback: (Int) -> String, text: String): Bool ->
+    let pair = {callback, text};
+    callback(1) == text and retained_size(pair) == shallow_size(pair) + shallow_size(callback) + 5.
+
+@test
+pub retained_callback_includes_the_shared_capture_once(): Bool ->
+    let text = join("λ", "abc");
+    measure_callback((n) -> if { n == 1 -> text; _ -> "" }, text).

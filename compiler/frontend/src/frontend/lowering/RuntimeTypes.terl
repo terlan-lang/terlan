@@ -1,0 +1,265 @@
+import frontend.linking.Declarations.{binder}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Unification.{admits, admits_scalar, matching_parts, tuple_parts, variant}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, atom_value, callback, numeric, provider, substitute, type_parameters, variable}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Preserve an applied nominal type until its layout is selected. Module and
+ * declaration IDs identify the owner. Type arguments still point into their
+ * defining arenas, including substitutions supplied by other modules.
+ */
+module frontend.lowering.RuntimeTypes.
+
+pub struct Shape {
+    signature: List[ValueType],
+    callback: List[Shape],
+    variable: Option[{Int, Int}],
+    parts: List[Shape],
+    primitive: Provider,
+    applied: Option[ValueType],
+}.
+
+pub scalar(kind: Provider): Shape -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: kind, applied: None}.
+
+pub product(parts: List[Shape]): Shape ->
+    Shape {signature: [], callback: [], variable: None, parts: parts, primitive: Provider.ORDINARY, applied: None}.
+
+tuple_types(context: Context, item: ValueType, doc: Document, ids: List[Int], parts: List[Shape]): Shape ->
+    case ids {
+        [] -> product(parts);
+        [id | more] where doc.tree.nodes[id].kind == Kind.MEMBER_TYPE ->
+            let component = substitute(context, item.module_id, id, item.bindings);
+            let part = shape(context, component);
+            if {
+                not part.known() -> scalar(Provider.ORDINARY);
+                _ ->
+                    parts.push(part);
+                    tuple_types(context, item, doc, more, parts)
+            };
+        _ -> scalar(Provider.ORDINARY)
+    }.
+
+tuple_items(context: Context, items: List[Option[ValueType]], parts: List[Shape]): Shape ->
+    case items {
+        [] -> product(parts);
+        [Some(item) | more] -> (
+            parts.push(shape(context, item));
+            tuple_items(context, more, parts));
+        _ -> scalar(Provider.ORDINARY)
+    }.
+
+pub callback_shape(parts: List[Shape]): Shape ->
+    Shape {signature: [], callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None}.
+
+callable(context: Context, signature: List[ValueType], items: List[ValueType], parts: List[Shape]): Shape ->
+    case items {
+        [] -> Shape {signature: signature, callback: parts, variable: None, parts: [], primitive: Provider.ORDINARY, applied: None};
+        [item | more] -> (parts.push(shape(context, item)); callable(context, signature, more, parts))
+    }.
+
+pub shape(context: Context, item: ValueType): Shape ->
+    case item.owner {
+        Some(target) where context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TRAIT_DECL ->
+            Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: Provider.ORDINARY, applied: None};
+        Some(target) where target.declaration != context.sources[target.module_id].declaration ->
+            if {
+                context.sources[target.module_id].provider == Provider.NUMBER and provider(context, item) == Provider.NUMBER ->
+                    scalar(Provider.NUMBER);
+                _ -> Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)}
+            };
+        None where not item.signature.is_empty() -> callable(context, item.signature, item.signature, []);
+        None where item.fixed != None or not item.labels.is_empty() ->
+            Shape {signature: [], callback: [], variable: None, parts: [], primitive: Provider.ORDINARY, applied: Some(item)};
+        None where not item.components.is_empty() -> tuple_items(context, item.components, []);
+        None ->
+            let doc = context.sources[item.module_id].doc;
+            case doc.children(item.node) {
+                [id] where doc.tree.nodes[id].kind == Kind.FUNCTION_TYPE ->
+                    let signature = callback(context, item);
+                    callable(context, signature, signature, []);
+                [id] where doc.tree.nodes[id].kind == Kind.TYPE_GROUP and doc.tree.nodes[id].anchor.tag == Tag.LC ->
+                    tuple_types(context, item, doc, doc.children(id), []);
+                _ -> Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: provider(context, item), applied: None}
+            };
+        _ -> scalar(provider(context, item))
+    }.
+
+pub positions(context: Context, kind: Shape): List[Shape] ->
+    case kind.applied {
+        Some(item) -> tuple_items(context, tuple_parts(context, item), []).parts;
+        None -> kind.parts
+    }.
+
+/**
+ * Keep nominal aliases and structural tuples on the ordinary positional
+ * path. Only a declared tag may supply a union's positional payload.
+ */
+pub tuple_positions(context: Context, required: Shape, first: Option[ValueType]): List[Shape] ->
+    case required.applied {
+        Some(item) -> tuple_items(context, matching_parts(context, item, [first]), []).parts;
+        None -> required.parts
+    }.
+
+pub (kind: Shape) known(): Bool ->
+    kind.variable != None or not kind.parts.is_empty() or not kind.callback.is_empty() or kind.applied != None or numeric(kind.primitive)
+        or kind.primitive == Provider.STRING or kind.primitive == Provider.BOOL or kind.primitive == Provider.ATOM.
+
+/**
+ * A known outer declaration does not prove that the argument is closed.
+ * Check only supplied type arguments, never the owner's recursive fields.
+ */
+complete_arguments(context: Context, doc: Document, ids: List[Int], bindings: Map[Int, ValueType], depth: Int): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> case bindings.get(binder(doc, id)) {
+            Some(part) -> complete(context, shape(context, part), depth + 1)
+                and complete_arguments(context, doc, more, bindings, depth);
+            None -> false
+        }
+    }.
+
+complete_parts(context: Context, parts: List[Shape], depth: Int): Bool ->
+    case parts {
+        [] -> true;
+        [item | more] -> complete(context, item, depth + 1) and complete_parts(context, more, depth)
+    }.
+
+pub complete(context: Context, kind: Shape, depth: Int): Bool ->
+    if {
+        depth > context.sources[context.current].doc.tree.limits.depth or not kind.known() -> false;
+        _ -> case kind.applied {
+            None where not kind.callback.is_empty() -> complete_parts(context, kind.callback, depth);
+            None -> complete_parts(context, kind.parts, depth);
+            Some(item) where item.fixed != None -> case item.fixed {
+                Some({_, part}) -> complete(context, shape(context, part), depth + 1);
+                None -> false
+            };
+            Some(item) where not item.labels.is_empty() ->
+                complete(context, tuple_items(context, item.components, []), depth + 1);
+            Some(item) -> when {
+                Some(owner) <- item.owner;
+                Some(ids) <- type_parameters(context, owner)
+            } else {
+                _ -> false
+            };
+            let doc = context.sources[owner.module_id].doc;
+            let bound = arguments(context, item, owner, ids);
+            complete_arguments(context, doc, ids, bound, depth)
+        }
+    }.
+
+pub (kind: Shape) address(): Option[{Int, Int}] ->
+    when {
+        Some(item) <- kind.applied;
+        Some(target) <- item.owner
+    } else {
+        _ -> None
+    };
+    Some({target.module_id, target.declaration}).
+
+parts_match(context: Context, required: List[Shape], actual: List[Shape]): Bool ->
+    case {required, actual} {
+        {[], []} -> true;
+        {[a | more], [b | rest]} -> accepts(context, a, b) and parts_match(context, more, rest);
+        _ -> false
+    }.
+
+pub accepts(context: Context, required: Shape, actual: Shape): Bool ->
+    case {required.applied, actual.applied} {
+        {None, None} where not required.callback.is_empty() or not actual.callback.is_empty() ->
+            case {required.callback, actual.callback} {
+                {[result | inputs], [output | params]} -> accepts(context, result, output) and parts_match(context, params, inputs);
+                _ -> false
+            };
+        {None, None} where required.variable != None or actual.variable != None -> required.variable == actual.variable;
+        _ where not required.parts.is_empty() or not actual.parts.is_empty() ->
+            let values = positions(context, actual);
+            let first = case values { [head | _] -> head.applied; [] -> None };
+            parts_match(context, tuple_positions(context, required, first), values);
+        {None, None} where required.primitive == Provider.NUMBER -> numeric(actual.primitive);
+        {None, None} -> required.known() and required.primitive == actual.primitive;
+        {None, Some(inner)} where required.primitive == Provider.ATOM -> atom_value(context, inner);
+        {Some(outer), None} -> admits_scalar(context, outer, actual.primitive);
+        {Some(outer), Some(inner)} -> admits(context, outer, inner);
+        _ -> false
+    }.
+
+pub common(context: Context, left: Shape, right: Shape): Shape ->
+    if {
+        accepts(context, left, right) -> left;
+        accepts(context, right, left) -> right;
+        _ -> scalar(Provider.ORDINARY)
+    }.
+
+/**
+ * Only control flow joins different scalar representations. A generic
+ * binding or storage constraint must still admit its exact input.
+ */
+pub branch_result(context: Context, left: Shape, right: Shape): Shape ->
+    if {
+        left.primitive != right.primitive and numeric(left.primitive) and numeric(right.primitive) -> scalar(Provider.NUMBER);
+        _ -> common(context, left, right)
+    }.
+
+/**
+ * Only the defining module can inspect a representation-bearing opaque
+ * type. Apply the same substitution on both sides of that boundary.
+ */
+pub representation(context: Context, item: ValueType): Option[Shape] ->
+    when {
+        Some(target) <- item.owner;
+        true <- target.module_id == context.current;
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        Some(head) <- data.representation;
+        [id] <- head.parameters
+    } else {
+        _ -> None
+    };
+    let bindings = arguments(context, item, target, data.variables);
+    Some(shape(context, substitute(context, target.module_id, id, bindings))).
+
+pub singleton(context: Context, target: Owner): Bool ->
+    atom_name(context, target) != None.
+
+fields(context: Context, target: Owner, bindings: Map[Int, ValueType], ids: List[Int], result: List[Shape]): List[Shape] ->
+    case ids {
+        [] -> result;
+        [id | more] -> (
+            result.push(shape(context, substitute(context, target.module_id, id, bindings)));
+            fields(context, target, bindings, more, result))
+    }.
+
+/**
+ * The tag is part of the representation. It is never a user argument.
+ * Use the same variant projection for construction and destructuring.
+ */
+pub payload(context: Context, outer: Shape, target: Owner): Option[List[Shape]] ->
+    if {
+        outer.primitive == Provider.ATOM -> if { singleton(context, target) -> Some([]); _ -> None };
+        _ -> nominal_payload(context, outer, target)
+    }.
+
+nominal_payload(context: Context, outer: Shape, target: Owner): Option[List[Shape]] ->
+    when {
+        Some(item) <- outer.applied;
+        Some(member) <- variant(context, item, target);
+        Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+    } else {
+        _ -> None
+    };
+    if {
+        singleton(context, target) -> Some([]);
+        data.representation != None -> case representation(context, member) {
+            Some(part) -> Some([part]);
+            None -> None
+        };
+        not data.tagged -> None;
+        _ ->
+            let bindings = arguments(context, member, target, data.variables);
+            Some(fields(context, target, bindings, data.members, []))
+    }.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ProgressBar.
 
-pub type ProgressBar = Atom["progress-bar"].
+pub const ProgressBar = "progress-bar".

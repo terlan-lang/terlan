@@ -1,0 +1,251 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Definition, Signature, binder}.
+import frontend.linking.ImplementationHead.
+import frontend.linking.Scopes.{Candidate}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Document.{Document}.
+import frontend.typing.Obligation.{Obligation, declaring_contract}.
+import frontend.typing.InferenceMode.{InferenceMode}.
+import frontend.typing.Substitutions.{align_receiver, project_receiver, receiver_types, signature_scope}.
+import frontend.typing.Unification.{merge}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, constructor_arity, parts, substitute, type_at, variable}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Select concrete implementation bodies during call resolution. A method
+ * spelling is only an index. The receiver, implementation target and
+ * substituted contract must all agree before a call becomes executable.
+ */
+module frontend.typing.Implementations.
+
+struct ContractScope {
+    arity: Int,
+    origin: Int,
+    implementation: Int,
+    bindings: Map[Int, ValueType],
+}.
+
+same(context: Context, left: ValueType, right: ValueType): Bool ->
+    merge(context, left, right) != None and merge(context, right, left) != None.
+
+parameters(context: Context, scope: ContractScope, required: List[Int], supplied: List[Int]): Bool ->
+    case {required, supplied} {
+        {[], []} -> true;
+        {[a | more], [b | rest]} -> when {
+            Some(left) <- context.sources[scope.origin].doc.formal_annotation(a);
+            Some(right) <- context.sources[scope.implementation].doc.formal_annotation(b)
+        } else {
+            _ -> false
+        };
+        same(context, substitute(context, scope.origin, left, scope.bindings), type_at(context, scope.implementation, right))
+            and parameters(context, scope, more, rest);
+        _ -> false
+    }.
+
+mutable(doc: Document, id: Int): Bool ->
+    doc.tree.nodes[id].start < doc.tree.nodes[id].anchor.start.
+
+/**
+ * A receiver such as F[(A) -> B] introduces independent variables.
+ * Match them to distinct rigid binders, never to concrete call arguments.
+ */
+align_variables(context: Context, pending: Iterator[{Int, ValueType}], bindings: Map[Int, ValueType], seen: Set[Int]): Option[Map[Int, ValueType]] ->
+    case pending.next() {
+        None -> Some(bindings);
+        Some({value: {key, value}, next: rest}) -> when {
+            false <- bindings.contains_key(key);
+            Some({origin, id}) <- variable(context, value);
+            true <- origin == context.current and not seen.contains(id)
+        } else {
+            _ -> None
+        };
+        let _visited = seen.add(id);
+        let _bound = bindings.put(key, value);
+        align_variables(context, rest, bindings, seen)
+    }.
+
+align(context: Context, scope: ContractScope, left: Int, right: Int): Option[ContractScope] ->
+    when {
+        Some(a) <- context.sources[scope.origin].doc.formal_annotation(left);
+        Some(b) <- context.sources[scope.implementation].doc.formal_annotation(right);
+        true <- parts(context.sources[scope.origin].doc, a).length() == scope.arity;
+        formal <- substitute(context, scope.origin, a, scope.bindings);
+        actual <- type_at(context, scope.implementation, b);
+        variables <- align_receiver(context, scope.origin, formal, actual, InferenceMode.SIGNATURE);
+        Some(bindings) <- align_variables(context, variables.iterator(), scope.bindings, Set[Int]());
+        true <- same(context, substitute(context, scope.origin, a, bindings), actual)
+    } else {
+        _ -> None
+    };
+    Some(ContractScope {arity: scope.arity, origin: scope.origin, implementation: scope.implementation, bindings: bindings}).
+
+/**
+ * Method parameters are independent of the receiver. Compare by
+ * declaration position so different spellings name the same rigid type.
+ */
+method_variables(context: Context, scope: ContractScope, required: List[Int], supplied: List[Int]): Option[ContractScope] ->
+    case {required, supplied} {
+        {[], []} -> Some(scope);
+        {[a | more], [b | rest]} -> when {
+            doc <- context.sources[scope.origin].doc;
+            other <- context.sources[scope.implementation].doc;
+            true <- doc.tree.nodes[a].first == a - 1 and other.tree.nodes[b].first == b - 1;
+            key <- binder(doc, a);
+            false <- scope.bindings.contains_key(key);
+            Some(slot) <- context.variables.get(binder(other, b));
+            true <- slot.module_id == scope.implementation and slot.node == b
+        } else {
+            _ -> None
+        };
+        let bindings = scope.bindings;
+        let _bound = bindings.put(key, slot);
+        let next = ContractScope {arity: scope.arity, origin: scope.origin, implementation: scope.implementation, bindings: bindings};
+        method_variables(context, next, more, rest);
+        _ -> None
+    }.
+
+agrees(context: Context, scope: ContractScope, required: Signature, supplied: Signature): Bool ->
+    when {
+        Some(a) <- required.receiver;
+        Some(b) <- supplied.receiver;
+        Some(left) <- required.result;
+        Some(right) <- supplied.result;
+        Some(receiver) <- if { scope.arity == 0 -> Some(scope); _ -> align(context, scope, a, b) };
+        Some(required_type) <- context.sources[scope.origin].doc.formal_annotation(a);
+        true <- scope.arity != 0 or parts(context.sources[scope.origin].doc, required_type).is_empty();
+        Some(checked) <- method_variables(context, receiver, required.generics, supplied.generics)
+    } else {
+        _ -> false
+    };
+    required.variadic == supplied.variadic
+        and mutable(context.sources[scope.origin].doc, a) == mutable(context.sources[scope.implementation].doc, b)
+        and parameters(context, checked, required.parameters, supplied.parameters)
+        and same(context, substitute(context, checked.origin, left, checked.bindings), type_at(context, checked.implementation, right)).
+
+matches(context: Context, scope: ContractScope, group: List[Definition], supplied: Signature, found: Bool): Bool ->
+    case group {
+        [] -> found;
+        [item | more] -> case item.signature {
+            Some(head) ->
+                let valid = agrees(context, scope, head, supplied);
+                not (valid and found) and matches(context, scope, more, supplied, found or valid);
+            _ -> matches(context, scope, more, supplied, found)
+        }
+    }.
+
+pub applicable(context: Context, candidate: Candidate, receiver: ValueType, arity: Int, required: Obligation): Option[{Map[Int, ValueType], Bool}] ->
+    when {
+        Some(head) <- candidate.implementation.method.signature;
+        true <- head.accepts(arity)
+    } else {
+        _ -> None
+    };
+    match_method(context, candidate, receiver, head, Some(required)).
+
+/**
+ * Match a variant against the implementation's declared union only.
+ * An unsolved or repeated alternative cannot supply type arguments.
+ */
+project(context: Context, header: ImplementationHead, receiver: ValueType): Option[ValueType] ->
+    if {
+        header.subject.owner == receiver.owner -> Some(receiver);
+        not header.projectable -> None;
+        _ -> case header.subject.owner {
+            Some(target) -> project_receiver(context, target.module_id, target.declaration, receiver);
+            None -> None
+        }
+    }.
+
+valid_subject(context: Context, arity: Int, subject: ValueType, formal: ValueType): Bool ->
+    if {
+        arity == 0 -> same(context, subject, formal);
+        _ -> when {
+            Some(target) <- subject.owner;
+            true <- formal.owner == subject.owner;
+            true <- parts(context.sources[subject.module_id].doc, subject.node).is_empty();
+            Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+        } else {
+            _ -> false
+        };
+        data.variables.length() == arity and parts(context.sources[formal.module_id].doc, formal.node).length() == arity
+    }.
+
+/**
+ * Rebind declared type arguments positionally in the method's own scope.
+ * A specialized receiver cannot witness a contract for every instantiation.
+ */
+declared_head(context: Context, header: ImplementationHead, formal: ValueType): Option[ImplementationHead] ->
+    when {
+        Some(owner) <- header.subject.owner;
+        true <- formal.owner == Some(owner);
+        Some(data) <- context.sources[owner.module_id].data.get(owner.declaration);
+        variables <- arguments(context, formal, owner, data.variables);
+        true <- variables.size() == data.variables.length();
+        Some(bindings) <- align_variables(context, variables.iterator(), Map[Int, ValueType](), Set[Int]())
+    } else {
+        _ -> None
+    };
+    let contract = substitute(context, owner.module_id, header.contract.node, bindings);
+    Some(header {subject: formal, contract}).
+
+/**
+ * Match the use in the caller's scope, then check the contract with
+ * distinct symbolic parameters in the implementation's own scope. Equal
+ * concrete arguments must never mask a swapped parameter in a method.
+ */
+pub receiver_match(context: Context, candidate: Candidate, receiver: ValueType, head: Signature): Option[Map[Int, ValueType]] ->
+    case match_method(context, candidate, receiver, head, None) {
+        Some({bindings, _}) -> Some(bindings);
+        None -> None
+    }.
+
+match_method(context: Context, candidate: Candidate, receiver: ValueType, head: Signature, required: Option[Obligation]): Option[{Map[Int, ValueType], Bool}] ->
+    let index = candidate.origin;
+    let item = candidate.implementation;
+    let doc = context.sources[index].doc;
+    when {
+        Some(header) <- context.scopes[index].headers.get(item.interface);
+        Some(projected) <- project(context, header, receiver);
+        Some(param) <- head.receiver;
+        Some(typed) <- doc.formal_annotation(param);
+        origin <- Context(context.sources, index, context.scopes, context.layouts);
+        local <- origin.with_variables(signature_scope(origin, index, head));
+        formal <- type_at(local, index, typed);
+        Some(resolved) <- if {
+            doc.tree.nodes[item.subject].kind == Kind.STRUCTURE -> declared_head(local, header, formal);
+            _ -> Some(header)
+        };
+        subject <- resolved.subject;
+        contract <- resolved.contract;
+        Some(root) <- contract.owner;
+        Some(declared) <- context.sources[root.module_id].data.get(root.declaration);
+        true <- header.arity == declared.variables.length();
+        Some(owner) <- case required {
+            Some(entry) -> Some(entry.contract);
+            None -> declaring_contract(local, root, item.method.name, head.parameters.length())
+        };
+        source <- context.sources[owner.module_id];
+        Some(data) <- source.data.get(owner.declaration);
+        Some(info) <- data.contract;
+        whole_constructor <- required != None and info.receiver_arity > 0;
+        true <- not whole_constructor or (receiver.owner == subject.owner and constructor_arity(context, receiver, info.receiver_arity));
+        actual <- if {
+            whole_constructor -> local.variables;
+            _ -> receiver_types(context, index, head, Some(projected), InferenceMode.RECEIVER)
+        };
+        true <- whole_constructor or same(context, substitute(context, index, typed, actual), projected);
+        true <- valid_subject(local, info.receiver_arity, subject, formal);
+        Some(key) <- Lexer.lookup(doc.text, item.method.name, source.doc.text, source.doc.scan.symbols);
+        Some(group) <- case required {
+            Some(entry) where entry.method.name.symbol == key.id -> Some([entry.method]);
+            Some(_) -> None;
+            None -> info.methods.get(key.id)
+        }
+    } else {
+        _ -> None
+    };
+    let bindings = arguments(local, contract, owner, data.variables);
+    let _bound = bindings.put(info.receiver, subject);
+    let scope = ContractScope {arity: info.receiver_arity, origin: owner.module_id, implementation: index, bindings: bindings};
+    if { matches(local, scope, group, head, false) -> Some({actual, whole_constructor}); _ -> None }.

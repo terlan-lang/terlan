@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoLimit.
 
-pub type NoLimit = Atom["no-limit"].
+pub const NoLimit = "no-limit".

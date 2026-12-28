@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PreWrap.
 
-pub type PreWrap = Atom["pre-wrap"].
+pub const PreWrap = "pre-wrap".

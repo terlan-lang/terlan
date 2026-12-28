@@ -98,31 +98,37 @@ pub opaque type ExitReason.
 pub opaque type SchedulingClass.
 
 /**
- * ActorMessage marks payloads that may enter a local VM process mailbox.
- *
- * Input: actor message payload type `T`.
- * Output: an identity proof method used by generic mailbox boundaries.
- * Transformation: keeps local actor messages typed while allowing a concrete
- * `impl not ActorMessage[LocalType]` to prohibit mailbox delivery at compile
- * time.
+ * A payload must implement ActorMessage to enter local mailboxes.
+ * The receiver preserves the original type and value.
  */
 @target.vm {process_mailbox: true}
 pub trait ActorMessage[T] {
     (value: T) message(): T.
 }.
 
-/**
- * Provides actor-message evidence for payloads without a concrete denial.
- *
- * Input: any source value of type `T`.
- * Output: the same typed value.
- * Transformation: supplies compile-time evidence only; message wrapping,
- * mailbox ownership, scheduling, and delivery remain VM-owned.
- */
 @target.vm {process_mailbox: true}
-pub impl ActorMessage for T {
-    (value: T) message(): T ->
-        value.
+pub impl ActorMessage for Bool {
+    (value: Bool) message(): Bool -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for Int {
+    (value: Int) message(): Int -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for Float {
+    (value: Float) message(): Float -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for String {
+    (value: String) message(): String -> value.
+}.
+
+@target.vm {process_mailbox: true}
+pub impl ActorMessage for Unit {
+    (value: Unit) message(): Unit -> value.
 }.
 
 /**
@@ -351,7 +357,7 @@ pub receive_binary(): Binary.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub send_atom(recipient: Int, payload: Atom): Unit.
+send_atom(recipient: Int, payload: Atom): Unit.
 
 /**
  * Receives the oldest typed Atom available to the current native process.
@@ -363,7 +369,7 @@ pub send_atom(recipient: Int, payload: Atom): Unit.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub receive_atom(): Atom.
+receive_atom(): Atom.
 
 /**
  * Builds a VM timer descriptor.

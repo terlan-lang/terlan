@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NonScalingSize.
 
-pub type NonScalingSize = Atom["non-scaling-size"].
+pub const NonScalingSize = "non-scaling-size".

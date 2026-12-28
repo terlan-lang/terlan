@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Region.
 
-pub type Region.
+pub const Region = "region".

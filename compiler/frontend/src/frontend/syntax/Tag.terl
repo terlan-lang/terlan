@@ -1,0 +1,154 @@
+import vm.executable.Provider.{Provider}.
+
+module frontend.syntax.Tag.
+
+pub type Tag: Int =
+    END = 0              // End of the token stream at the last scanned byte.
+    | BAD = 1            // Invalid source span with a lexer diagnostic.
+    | NAME = 2           // Identifier starting with a lowercase letter or underscore.
+    | UPPER = 3          // Identifier starting with an uppercase letter.
+    | INTEGER = 4        // Whole number in decimal, binary, octal or hexadecimal.
+    | DECIMAL = 5        // Number with a fractional part or exponent.
+    | TEXT = 6           // Quoted string without interpolation.
+    | LP = 7             // Opening parenthesis for arguments, parameters or grouping.
+    | RP = 8             // Closing parenthesis.
+    | LB = 9             // Opening bracket for a list, index or type arguments.
+    | RB = 10            // Closing bracket.
+    | LC = 11            // Opening brace for a block, record or tuple.
+    | RC = 12            // Closing brace.
+    | DOT = 13           // Separates path components or ends a declaration.
+    | COMMA = 14         // Separates items within a group.
+    | COLON = 15         // Introduces a type, bound or keyed value.
+    | SEMI = 16          // Separates expressions, bindings or arms.
+    | BAR = 17           // Separates variants, introduces a list tail or denotes bitwise OR.
+    | ARROW = 18         // Introduces a function body, return type or arm body (->).
+    | BIND = 19          // Matches a pattern against a value (<-).
+    | ASSIGN = 20        // Introduces a definition or assignment (=).
+    | EQUAL = 21         // Compares two values for equality (==).
+    | ADD = 22           // Addition, another trait bound or positive variance (+).
+    | SUB = 23           // Subtraction, negation or negative variance (-).
+    | MUL = 24           // Multiplication or a wildcard import (*).
+    | SHL = 25           // Shifts bits left (<<).
+    | XOR = 26           // Bitwise exclusive OR (^).
+    | AMP = 27           // Bitwise AND (&).
+    | NOT = 28           // Boolean negation written as not.
+    | AT = 29            // Starts an annotation (@).
+    | HASH = 30          // Marks a private field or fixed array (#).
+    | MODULE = 32        // Introduces the module path.
+    | IMPORT = 33        // Introduces an import.
+    | PUBLIC = 34        // Marks a public declaration (pub).
+    | STRUCT = 35        // Introduces a structure and its fields.
+    | TYPE = 36          // Introduces a type declaration.
+    | CONST = 37         // Introduces a constant or a constant parameter.
+    | TRAIT = 38         // Introduces a trait declaration.
+    | IMPL = 39          // Introduces a trait implementation (impl).
+    | FOR = 40           // Separates a trait from its implementation owner.
+    | CONSTRUCTOR = 41   // Introduces a constructor block.
+    | LET = 42           // Introduces a local pattern binding.
+    | CASE = 43          // Selects an arm by matching a value.
+    | IF = 44            // Selects an arm by evaluating conditions.
+    | WHEN = 45          // Starts a block of refutable bindings.
+    | ELSE = 46          // Starts the fallback arms of a when expression.
+    | WHERE = 47         // Adds a guard to a pattern or function clause.
+    | OR = 48            // Logical disjunction.
+    | AND = 49           // Logical conjunction.
+    | CAST = 50          // Introduces a cast or an import alias (as).
+    | WITH = 51          // Chains constructor expressions with the word with.
+    | MUT = 52           // Marks a mutable binding or receiver (mut).
+    | OPAQUE = 53        // Hides the representation of a declared type.
+    | ELLIPSIS = 54      // Marks a variadic parameter (...).
+    | RANGE = 55         // Separates the endpoints of a range (..).
+    | EXTENDS = 56       // Lists the parent traits of a trait.
+    | IMPLEMENTS = 57    // Lists traits implemented by a structure.
+    | WILD = 58          // Matches a value without binding a name (_).
+    | TEXT_HEAD = 59     // String prefix ending at the first interpolation opener.
+    | TEXT_MIDDLE = 60   // String segment between two interpolated expressions.
+    | TEXT_TAIL = 61     // String suffix after the final interpolated expression.
+    | UNEQUAL = 62       // Compares two values for inequality (!=).
+    | LT = 63            // Strict less-than comparison (<).
+    | GT = 64            // Strict greater-than comparison (>).
+    | LE = 65            // Less-than-or-equal comparison (<=).
+    | GE = 66            // Greater-than-or-equal comparison (>=).
+    | IN = 67            // Tests collection membership (in).
+    | SHR = 68           // Shifts bits right (>>).
+    | SLASH = 69         // Division with the slash operator (/).
+    | QUOTIENT = 70      // Integer division (div).
+    | MODULO = 71        // Integer remainder (rem).
+    | BANG = 72          // Exclamation mark used as a prefix operator (!).
+    | COMPLEMENT = 73    // Bitwise complement (~).
+    | SHAPE = 74         // Introduces a named pattern shape.
+    | HTML = 76          // Introduces an HTML block.
+    | SQL = 77           // Introduces a typed SQL block.
+    | RAW = 78           // Unparsed body of an embedded language, including its braces.
+    | INCLUDES = 79      // Introduces fields inherited from other structures.
+    | TEMPLATE = 80      // Introduces a template declaration in declaration position.
+    | FROM = 81          // Introduces an external template path.
+    | IMPLIES = 82       // Introduces evidence required by a type parameter (=>).
+    | ATOM = 83          // The internal singleton provider.
+    | ANNOTATION = 84    // Introduces a schema before an annotation path.
+    | TARGET = 85        // Selects a compilation target at declaration scope.
+    | MACHINE = 86       // Names the machine for a configuration declaration.
+    | STATIC = 87        // Introduces a static value or configuration name.
+    | BINARY = 88        // The name Binary, which can introduce a binary layout.
+    | BIG = 89           // The contextual name for big-endian field order.
+    | LITTLE = 90        // The contextual name for little-endian field order.
+    | STD = 91           // The root name of the standard library.
+    | BINARY_NS = 92     // The binary module segment of a qualified name.
+    | UINT = 93          // The contextual descriptor name UInt.
+    | INT_BITS = 94      // The contextual descriptor name IntBits.
+    | BYTES = 95         // The name Bytes in types and layout descriptors.
+    | BITS = 96          // The contextual descriptor name Bits.
+    | UTF8 = 97          // The contextual descriptor name Utf8.
+    | UTF16 = 98         // The contextual descriptor name Utf16.
+    | UTF32 = 99         // The contextual descriptor name Utf32.
+    | REST = 100         // The contextual descriptor name Rest.
+    | EMBED_HEAD = 101   // Embedded text through the first interpolation opener.
+    | EMBED_MIDDLE = 102 // Embedded text between two expressions.
+    | EMBED_TAIL = 103   // Embedded text following the final expression.
+    | EXISTS = 104       // Contextual name introducing an existential type.
+    | BOOLEAN = 105.     // A true or false literal.
+
+pub (tag: Tag) equality(): Bool ->
+    tag == Tag.EQUAL or tag == Tag.UNEQUAL.
+
+pub (tag: Tag) comparison(): Bool ->
+    tag.equality() or tag == Tag.LT
+        or tag == Tag.LE or tag == Tag.GT or tag == Tag.GE.
+
+pub (tag: Tag) literal_provider(): Provider ->
+    case tag {
+        Tag.INTEGER -> Provider.INTEGER;
+        Tag.DECIMAL -> Provider.FLOAT;
+        Tag.TEXT -> Provider.STRING;
+        Tag.TEXT_HEAD -> Provider.STRING;
+        Tag.TEXT_MIDDLE -> Provider.STRING;
+        Tag.TEXT_TAIL -> Provider.STRING;
+        Tag.ATOM -> Provider.ATOM;
+        Tag.BOOLEAN -> Provider.BOOL;
+        _ -> Provider.ORDINARY
+    }.
+
+/**
+ * Normalize both sides of a group to its closing tag. Keep the two
+ * arm markers distinct and ignore all other tokens with END.
+ */
+pub (tag: Tag) boundary(): Tag ->
+    case tag {
+        Tag.SEMI -> Tag.SEMI;
+        Tag.ARROW -> Tag.ARROW;
+        Tag.LP -> Tag.RP;
+        Tag.RP -> Tag.RP;
+        Tag.LB -> Tag.RB;
+        Tag.RB -> Tag.RB;
+        Tag.LC -> Tag.RC;
+        Tag.RC -> Tag.RC;
+        Tag.TEXT_HEAD -> Tag.TEXT_TAIL;
+        Tag.TEXT_TAIL -> Tag.TEXT_TAIL;
+        Tag.EMBED_HEAD -> Tag.EMBED_TAIL;
+        Tag.EMBED_TAIL -> Tag.EMBED_TAIL;
+        _ -> Tag.END
+    }.
+
+pub (open: Tag) closing(): Tag ->
+    let end = open.boundary();
+    if { open == end -> Tag.END; _ -> end }.

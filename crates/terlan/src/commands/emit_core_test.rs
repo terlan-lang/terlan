@@ -328,18 +328,21 @@ fn requirements_serialize_the_actual_checked_implication_types() {
 }
 
 #[test]
-fn checked_conformances_preserve_explicit_negative_evidence() {
+fn checked_conformances_preserve_explicit_owners() {
     let value = checked(
-        "module sample.\npub trait Encode[T] { encode(value: T): String. }.\npub opaque type Secret.\npub impl not Encode[Secret].\n",
+        "module sample.\npub trait Encode[T] { (value: T) encode(): String. }.\npub impl Encode for Int { (value: Int) encode(): String -> \"integer\". }.\n",
     );
     let facts = value["conformance_contracts"].as_array().unwrap();
     assert_eq!(facts.len(), 1);
-    assert_eq!(facts[0]["is_negative"], true);
+    assert_eq!(facts[0]["for_type"], "Int");
     assert_eq!(facts[0]["source"], "explicit_impl");
-    assert!(value["core"]["trait_conformances"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        value["core"]["trait_conformances"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]

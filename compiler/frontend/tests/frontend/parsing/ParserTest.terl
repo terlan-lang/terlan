@@ -1,0 +1,459 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
+import frontend.lexing.Lexer.
+import frontend.parsing.Cursor.
+import frontend.parsing.Parser.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Limits, Node, defaults}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import vm.executable.Provider.{Provider}.
+
+module frontend.parsing.ParserTest.
+
+read(text: String): Cursor ->
+    let limits = defaults();
+    Parser.parse(Cursor.begin(Lexer.scan(text, limits), limits)).
+
+contains(nodes: List[Node], kind: Kind): Bool ->
+    case nodes {
+        [] -> false;
+        [node | more] -> node.kind == kind or contains(more, kind)
+    }.
+
+@test
+pub service_contract(): Bool ->
+    let p = read("import std.core.Option.{Some, None}. module service.Inbox. pub struct Inbox[T] { items: List[T], }. pub trait Read[T] { (value: T) read(): Int. }. pub impl Read for Inbox[Int] { (value: Inbox[Int]) read(): Int -> case value.items { [a, b | rest] -> a + b; _ -> 0 }. }.");
+    p.at(Tag.END) and p.errors == [] and p.skipped == 0
+        and contains(p.nodes, Kind.CONS_PATTERN) and contains(p.nodes, Kind.RECEIVER)
+        and contains(p.nodes, Kind.IMPLEMENTATION) and contains(p.nodes, Kind.TYPE_APPLY).
+
+@test
+pub nested_replies_and_guards(): Bool ->
+    let p = read("module app.Test. reply(x: Result[Option[{Int, List[Int]}], Error]): Int -> case x { Ok(Some({n, [a | _]})) where n > 0 -> a; _ -> 0 }.");
+    p.errors == [] and contains(p.nodes, Kind.GUARD) and contains(p.nodes, Kind.VARIANT).
+
+@test
+pub control_flow(): Bool ->
+    let p = read("module app.Test. @test check(): Bool -> when { Some(v) <- find(1); true <- v > 0 } else { _ -> false }; let y = f(v); if { (y > 1) -> report(y); true; _ -> false }.");
+    p.errors == [] and contains(p.nodes, Kind.SEQUENCE) and contains(p.nodes, Kind.CLAUSE)
+        and contains(p.nodes, Kind.ANNOTATION) and contains(p.nodes, Kind.CONDITIONAL).
+
+@test
+pub declarations(): Bool ->
+    let p = read("module app.A. pub type A = B | C. pub type Mode: Int = ON = 1 | OFF = 0. const N: Int = 3. pub constructor A { (x: Int): A -> B }. pub trait T[V] extends Read[V] { const N: Int. }. pub apply[T: Read](f: (T) -> Int, v: T): Int -> f(v).");
+    p.errors == [] and contains(p.nodes, Kind.FUNCTION_TYPE) and contains(p.nodes, Kind.TYPE_UNION)
+        and contains(p.nodes, Kind.CONSTRUCTOR_DECL) and contains(p.nodes, Kind.CONSTANT).
+
+@test
+pub recover_at_period(): Bool ->
+    let p = read("module app.Test. broken(): Int -> * 2. good(): Int -> 3.");
+    p.errors.length() > 0 and p.skipped > 0 and (case p.nodes.reverse() {
+        [last | _] -> last.kind == Kind.FUNCTION and last.anchor.start == 39;
+        _ -> false
+    }).
+
+@test
+pub finite_diagnostics(): Bool ->
+    let limits = Limits(120, 60, 60, 3, 8);
+    let p = Parser.parse(Cursor.begin(Lexer.scan("module app.Test. f(): Int -> ((((1)))).", limits), limits));
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.LIMIT_DEPTH and p.peak == 3;
+        _ -> false
+    }.
+
+@test
+pub logical_runs_share_source_depth_and_recover_missing_operands(): Bool ->
+    let prefix = "module app.Test. f(): Bool -> ";
+    let row = "a or b or c or d or e or f or g or h or i";
+    let single = read(prefix + "a or b.");
+    let run = read(prefix + row + ".");
+    let broken = read(prefix + row + " or . good(): Bool -> true.");
+    single.errors == [] and run.errors == [] and single.peak == run.peak
+        and run.nodes.length() == single.nodes.length() + 14
+        and not broken.errors.is_empty() and (case broken.nodes.reverse() {
+            [last | _] -> last.kind == Kind.FUNCTION and last.anchor.start > prefix.byte_size() + row.byte_size();
+            _ -> false
+        }).
+
+@test
+pub node_limit(): Bool ->
+    let limits = Limits(120, 60, 2, 20, 8);
+    let p = Parser.parse(Cursor.begin(Lexer.scan("module app.Test. f(): Int -> a + b.", limits), limits));
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.LIMIT_NODES and p.nodes.length() == 2;
+        _ -> false
+    }.
+
+@test
+pub truncated_input_stops_before_parsing(): Bool ->
+    let limits = Limits(120, 2, 60, 20, 8);
+    let p = Parser.parse(Cursor.begin(Lexer.scan("module app.Test. f(): Int -> 3.", limits), limits));
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.LIMIT_TOKENS and p.nodes.is_empty();
+        _ -> false
+    }.
+
+@test
+pub missing_module(): Bool ->
+    case read("f(): Int -> 1.").errors {
+        [issue] -> issue.code == DiagnosticCode.MODULE_MISSING;
+        _ -> false
+    }.
+
+@test
+pub readable_diagnostic(): Bool ->
+    let text = "module app.Test.\n/*µ*/ +";
+    let parsed = read(text);
+    case parsed.errors.reverse() {
+        [first | _] -> first.code == DiagnosticCode.DECL_EXPECTED and Diagnostics.render(first, "bad.terl", text) ==
+            "bad.terl:2:7 [decl.expected] Expected a declaration (bytes 24..25)";
+        _ -> false
+    }.
+
+@test
+pub nested_interpolation(): Bool ->
+    let open = "$" + "{";
+    let inner = "\"µ " + open + "price}\"";
+    let p = read("module app.Test. msg(): String -> \"first " + open + "show({a: " + inner + "})} second " + open + "b}\".");
+    p.errors == [] and contains(p.nodes, Kind.INTERPOLATION) and contains(p.nodes, Kind.PAIR)
+        and contains(p.nodes, Kind.APPLY).
+
+@test
+pub interpolation_errors(): Bool ->
+    let empty = read("module app.Test. f(): String -> \"" + "$" + "{}\".");
+    let unclosed = read("module app.Test. f(): String -> \"" + "$" + "{x");
+    empty.errors.length() > 0 and unclosed.errors.length() > 0.
+
+@test
+pub scripts_keep_declarations_and_expressions_separate(): Bool ->
+    let limits = defaults();
+    let input = Lexer.scan("ping(x: Int): Int -> x. assert(ping(1) == 1); Unit.", limits);
+    let parsed = Parser.script(Cursor.begin(input, limits));
+    parsed.at(Tag.END) and parsed.errors == [] and contains(parsed.nodes, Kind.FUNCTION)
+        and contains(parsed.nodes, Kind.SCRIPT).
+
+@test
+pub receiver_call_before_case_block(): Bool ->
+    let p = read("module app.Test. next(): Int -> case Inbox.receive(0) { Some(msg) -> msg.id; None -> 0 }.");
+    p.errors == [] and contains(p.nodes, Kind.MATCH) and not contains(p.nodes, Kind.RECORD).
+
+@test
+pub overloaded_constructors_and_pattern_heads(): Bool ->
+    let p = read("module app.Example. constructor Value { (): Value -> Value(1); (n: Int): Value -> Value {n: n} }. read(0) -> 0; read(n) -> n. pub shape Named(name) = {name: name}.");
+    p.errors == [] and contains(p.nodes, Kind.SHAPE_DECL) and contains(p.nodes, Kind.RECORD).
+
+@test
+pub constructor_bindings_require_a_body_even_when_it_starts_with_a_lambda(): Bool ->
+    let head = "module app.Main. constructor Handler { (n: Int): Handler -> let saved = n; ";
+    let tail = "(value) -> saved + value; (f: (Int) -> Int): Handler -> Handler {f} }.";
+    let parsed = read(head + tail);
+    parsed.at(Tag.END) and parsed.errors.is_empty() and parsed.skipped == 0
+        and contains(parsed.nodes, Kind.LAMBDA) and contains(parsed.nodes, Kind.SEQUENCE).
+
+@test
+pub malformed_module_and_pattern(): Bool ->
+    let missing = read("pub missing(): Int -> 2.");
+    let record = read("module app.Test. field({name}) -> name.");
+    let tuple = read("module app.Test. broken({1}) -> 1.");
+    missing.errors.length() == 1 and missing.errors[0].code == DiagnosticCode.MODULE_MISSING
+        and record.errors == [] and contains(record.nodes, Kind.BINDING)
+        and not tuple.errors.is_empty() and tuple.errors[0].code == DiagnosticCode.PATTERN_TUPLE.
+
+@test
+pub raw_blocks_preserve_quoted_braces(): Bool ->
+    let p = read("module app.Reader. fetch(): Dynamic -> sql[List[Row]] {select '}' /* } */ from rows}. view(): Dynamic -> html {<b>{value}</b>}.");
+    p.errors == [] and p.skipped == 0 and contains(p.nodes, Kind.RAW_BLOCK).
+
+@test
+pub typed_failure_and_absence(): Bool ->
+    let p = read("module app.Reader. read(): Result[Int, Error] -> when { Ok(Some(v)) <- fetch() } else { Ok(None) -> Err(Missing); Err(reason) -> Err(reason) }; Ok(v).");
+    p.errors == [] and p.skipped == 0 and contains(p.nodes, Kind.CLAUSE)
+        and contains(p.nodes, Kind.VARIANT) and contains(p.nodes, Kind.ARM).
+
+@test
+pub generic_calls_keep_type_arguments_separate_from_indices(): Bool ->
+    let p = read("module app.Test. f(xs: List[Int]): Int -> run[List[Int]](xs, (item) -> item[0]).");
+    p.errors == [] and contains(p.nodes, Kind.TYPE_ARGUMENTS)
+        and contains(p.nodes, Kind.INDEX) and contains(p.nodes, Kind.LAMBDA).
+
+@test
+pub typed_imports(): Bool ->
+    let p = read("import std.core.Option.{None as Absent, Some, map as transform}. import std.io.{*}. import std.time.Clock as Time. module service.Tick.");
+    p.errors == [] and contains(p.nodes, Kind.IMPORT_ALIAS) and contains(p.nodes, Kind.IMPORT_ALL)
+        and not read("import std.io.{File as file}. module service.Tick.").errors.is_empty()
+        and not read("import std.io.{*, File}. module service.Tick.").errors.is_empty()
+        and not read("import std.io.{File as }. module service.Tick.").errors.is_empty().
+
+@test
+pub implementations_require_a_trait_owner_and_body(): Bool ->
+    let head = "module service.Tick. ";
+    read(head + "impl Show for Fault { (f: Fault) ok(): Bool -> not false. }.").errors.is_empty()
+        and not read(head + "pub impl not Send[Fault].").errors.is_empty()
+        and not read(head + "impl not Show for Fault.").errors.is_empty()
+        and not read(head + "impl Show[Fault].").errors.is_empty().
+
+@test
+pub included_fields_and_private_selection(): Bool ->
+    let p = read("module service.Tick. pub struct Fault includes Error, Trace implements Show { #code: Int }. read(e: Fault): Int -> e.#code.");
+    p.errors == [] and contains(p.nodes, Kind.INCLUDED_TYPE)
+        and contains(p.nodes, Kind.PRIVATE_SELECT)
+        and not read("module service.Tick. read(e: Fault): Int -> e.#.").errors.is_empty()
+        and not read("module service.Tick. pub struct Fault includes { id: Int }.").errors.is_empty().
+
+@test
+pub higher_kinded_parameters(): Bool ->
+    let p = read("module app.Map. pub trait Map[F[+_, -_]] { }. pub opaque type Container[+Item, -Key]. pub get[F[_]: Read + Write, Value => std.js.Record.Partial[Shape], Shape, const N: Int](f: F[Int]): Int -> 0.");
+    p.errors == [] and contains(p.nodes, Kind.TYPE_SLOT) and contains(p.nodes, Kind.VARIANCE)
+        and contains(p.nodes, Kind.CONSTRAINT) and contains(p.nodes, Kind.CONST_PARAM)
+        and not read("module app.Map. pub trait Map[F[T]] { }.").errors.is_empty()
+        and not read("module app.Map. pub trait Map[F[]] { }.").errors.is_empty()
+        and not read("module app.Map. pub get[T: Read + ](v: T): T -> v.").errors.is_empty().
+
+@test
+pub templates_and_contextual_names(): Bool ->
+    let p = read("module app.Page. template Page from \"page.html\" { title: String }. template Badge { count: Int = 0 } -> html {<b>count</b>}. template(from: Int): Int -> from.");
+    p.errors == [] and contains(p.nodes, Kind.TEMPLATE_DECL) and contains(p.nodes, Kind.RAW_BLOCK)
+        and not read("module app.Page. template A from { title: String }.").errors.is_empty()
+        and not read("module app.Page. template A {} -> 1.").errors.is_empty().
+
+@test
+pub sequence_boundaries(): Bool ->
+    let p = read("module app.Test. f(xs: List[Int]): Bool -> visit(xs, (value) -> let state = make(); state.put(value); state.any(), (reset(); true)).");
+    p.errors == [] and contains(p.nodes, Kind.SEQUENCE) and contains(p.nodes, Kind.LAMBDA)
+        and not read("module app.Test. f(): Bool -> call(reset(); true).").errors.is_empty()
+        and not read("module app.Test. f(): Bool -> (true;).").errors.is_empty().
+
+@test
+pub singleton_cases_require_named_declarations(): Bool ->
+    let p = read("module service.Route. const Respond = \"respond\". type Status. test(item: Status): Bool -> case item { Respond -> true; _ -> false }.");
+    p.errors == [] and contains(p.nodes, Kind.ALIAS) and not contains(p.nodes, Kind.INDEX)
+        and not read("module service.Route. type Key = Atom[\"ok\"].").errors.is_empty()
+        and not read("module service.Route. key(): Key -> Atom[\"ok\"].").errors.is_empty()
+        and not read("module service.Route. check(v: Key): Bool -> case v { Atom[\"ok\"] -> true }.").errors.is_empty().
+
+@test
+pub refutable_case_body(): Bool ->
+    let p = read("module app.Values. read(xs: List[Int]): List[Int] -> case xs { [x | rest] -> [n] <- size(x); [x | read(rest, n + 1)]; _ -> [] }.");
+    p.errors == [] and contains(p.nodes, Kind.REFUTABLE) and contains(p.nodes, Kind.CONS)
+        and not read("module app.Values. read(xs: List[Int]): Int -> [n] <- xs.").errors.is_empty().
+
+@test
+pub comprehension_qualifiers(): Bool ->
+    let p = read("module app.Values. read(xs: List[Int]): List[Int] -> [x + y | x <- xs, Some(y) <- more(x), y > 0].");
+    p.errors == [] and contains(p.nodes, Kind.GENERATOR) and contains(p.nodes, Kind.COMPREHENSION)
+        and not contains(p.nodes, Kind.CONS)
+        and not read("module app.Values. bad(): List[Int] -> [x | x <- ].").errors.is_empty().
+
+@test
+pub sibling_bindings_share_depth(): Bool ->
+    let limits = Limits(512, 128, 128, 3, 8);
+    let source = "module app.Test. f(): Int -> let a = 1; let b = a; let c = b; let d = c; [x] <- [d]; let e = x; e.";
+    let p = Parser.parse(Cursor.begin(Lexer.scan(source, limits), limits));
+    let nested = "module app.Test. f(): Int -> let a = (((1))); a.";
+    let q = Parser.parse(Cursor.begin(Lexer.scan(nested, limits), limits));
+    p.errors == [] and p.peak == 3 and contains(p.nodes, Kind.SEQUENCE)
+        and (case q.errors {
+            [issue] -> issue.code == DiagnosticCode.LIMIT_DEPTH;
+            _ -> false
+        }).
+
+@test
+pub nested_recovery_resumes_at_the_outer_comma(): Bool ->
+    let p = read("module app.Test. f(): Int -> call(1 extra [2,3], x). valid(): Int -> 2.");
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.EXPR_CLOSE and p.skipped == 6
+            and contains(p.nodes, Kind.APPLY) and (case p.nodes.reverse() {
+                [last | _] -> last.kind == Kind.FUNCTION and last.anchor.start > issue.stop;
+                _ -> false
+            });
+        _ -> false
+    }.
+
+@test
+pub unclosed_groups_preserve_the_next_declaration(): Bool ->
+    let p = read("module app.Test. broken(): Int -> (((((1. next(): Int -> 2.");
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.EXPR_CLOSE and (case p.nodes.reverse() {
+            [last | _] -> last.kind == Kind.FUNCTION and last.anchor.start > issue.stop;
+            _ -> false
+        });
+        _ -> false
+    }.
+
+@test
+pub nested_lookahead_stays_with_its_owner(): Bool ->
+    let p = read("module app.Test. f(): Int -> if { ready() -> work(); use((x) -> x); done(); other(ok()) -> pick[List[Int]](2); _ -> 0 }.");
+    p.errors == [] and contains(p.nodes, Kind.LAMBDA) and contains(p.nodes, Kind.TYPE_ARGUMENTS)
+        and contains(p.nodes, Kind.CONDITIONAL) and contains(p.nodes, Kind.SEQUENCE).
+
+@test
+pub schema_and_metadata_values(): Bool ->
+    let p = read("module service.Route. pub annotation route.get { applies_to: function; path: String { required: true }; }. @route.get {path: \"/ping\"; tags: [read, health,]; limits: {rate: 3; seconds: 1.5};} pub ping(): Bool -> true.");
+    p.errors == [] and contains(p.nodes, Kind.SCHEMA) and contains(p.nodes, Kind.KEY_OPTIONS)
+        and contains(p.nodes, Kind.METADATA_LIST) and contains(p.nodes, Kind.METADATA_OBJECT)
+        and contains(p.nodes, Kind.ANNOTATION) and not contains(p.nodes, Kind.RECORD).
+
+@test
+pub annotation_names_and_native_paths(): Bool ->
+    let p = read("module app.Main. @compiler.native {std.core.example} @module.type {struct: name; trait: read} pub value(): Int.");
+    p.errors == [] and contains(p.nodes, Kind.METADATA_NAME) and contains(p.nodes, Kind.METADATA_ENTRY)
+        and not contains(p.nodes, Kind.SELECT).
+
+@test
+pub invalid_metadata_stays_out_of_expressions(): Bool ->
+    let p = read("module app.Main. @route {action: run()} pub value(): Int -> 3.");
+    not p.errors.is_empty() and not contains(p.nodes, Kind.APPLY) and contains(p.nodes, Kind.FUNCTION)
+        and not read("module app.Main. annotation route { path String }.").errors.is_empty()
+        and not read("module app.Main. @route {tags: [read; write]} pub value(): Int -> 3.").errors.is_empty()
+        and not read("module app.Main. @route {opts: {required}} pub value(): Int -> 3.").errors.is_empty().
+
+@test
+pub target_machine_and_static_declarations(): Bool ->
+    let p = read("module app.Main. machine linux. target vm with service.policy. target vm { server.port: 8080; features: [ssl, sockets]; options: {ssl: false, retries: 3} }. static mode. static greeting: String = \"Hi\". static page \"/ping\" -> reply().");
+    p.errors == [] and contains(p.nodes, Kind.MACHINE_DECL) and contains(p.nodes, Kind.TARGET_DECL)
+        and contains(p.nodes, Kind.STATIC_DECL) and contains(p.nodes, Kind.APPLY)
+        and contains(p.nodes, Kind.METADATA_OBJECT).
+
+@test
+pub contextual_config_names(): Bool ->
+    read("module app.Main. target(machine: Int): Int -> machine. annotation(static: Int): Int -> target(static).").errors == []
+        and not read("module app.Main. static greeting: String.").errors.is_empty()
+        and not read("module app.Main. static page \"/ping\".").errors.is_empty()
+        and not read("module app.Main. target vm { ports: {http: 80; https: 443} }.").errors.is_empty().
+
+@test
+pub raw_blocks_and_sql(): Bool ->
+    let p = read("module app.Main. @route.get{path: \"/ping\"} pub body(): Dynamic -> format{<section>{#path: 🌲}</section>}. query(): Dynamic -> sql{select '}' as name}.");
+    p.errors == [] and contains(p.nodes, Kind.RAW_BLOCK)
+        and contains(p.nodes, Kind.METADATA_ENTRY)
+        and not read("module app.Main. body(): Dynamic -> format {<p>}.").errors.is_empty()
+        and not read("module app.Main. body(): Dynamic -> format{unfinished.").errors.is_empty().
+
+@test
+pub sql_result_is_a_type(): Bool ->
+    let p = read("module app.Main. rows(): Dynamic -> sql[List[Row]] {select '}' from logs /* } */}. ");
+    p.errors == [] and contains(p.nodes, Kind.SQL_QUERY) and contains(p.nodes, Kind.TYPE_APPLY)
+        and not contains(p.nodes, Kind.INDEX)
+        and not read("module app.Main. rows(): Dynamic -> sql[Row, Other] {select 1}.").errors.is_empty()
+        and not read("module app.Main. rows(): Dynamic -> sql[] {select 1}.").errors.is_empty().
+
+@test
+pub binary_layout_construction_and_patterns(): Bool ->
+    let p = read("module wire.Packet. make(): Binary -> Binary[big] {opcode: UInt[8], payload: Rest}. read(Binary[little] {tag: UInt[8], _: Bits[3],}): Int -> tag. parse(b: Binary): Int -> case b { Binary[big] {\"tag\": UInt[8], payload: Rest} -> 1; _ -> 0 }.");
+    p.errors == [] and contains(p.nodes, Kind.BINARY_LAYOUT) and contains(p.nodes, Kind.BYTE_ORDER)
+        and contains(p.nodes, Kind.DESCRIPTOR) and contains(p.nodes, Kind.TYPE_APPLY)
+        and not contains(p.nodes, Kind.INDEX).
+
+@test
+pub binary_layout_boundaries(): Bool ->
+    let p = read("module wire.Packet. make(): Binary -> Binary[middle] {opcode: UInt[8]}.");
+    case p.errors {
+        [issue] -> issue.code == DiagnosticCode.LAYOUT_ORDER
+            and not read("module wire.Packet. make(): Binary -> Binary[big] {}.").errors.is_empty()
+            and not read("module wire.Packet. make(): Binary -> Binary[little] {x UInt[8]}.").errors.is_empty()
+            and not read("module wire.Packet. read(Binary[big] {x: UInt[8] y: Rest}): Int -> x.").errors.is_empty();
+        _ -> false
+    }.
+
+@test
+pub sql_receiver_preserves_the_result_type(): Bool ->
+    let p = read("module app.Main. items(tx: Transaction): Dynamic -> tx.sql[List[Item]] {select * from items}.first().");
+    p.errors == [] and contains(p.nodes, Kind.SQL_QUERY) and contains(p.nodes, Kind.TYPE_APPLY)
+        and contains(p.nodes, Kind.SELECT) and contains(p.nodes, Kind.APPLY)
+        and not contains(p.nodes, Kind.INDEX).
+
+@test
+pub contextual_names_and_modifiers(): Bool ->
+    let p = read("module demo.Api. shape(x: Int): Int -> x. mut(mut: Int): Int -> mut. exists(mut x: Int): Int -> x.");
+    p.errors == [] and contains(p.nodes, Kind.FUNCTION)
+        and read("module demo.Api. shape item(x) = [x].").errors == [].
+
+@test
+pub bounded_parameters_and_evidence(): Bool ->
+    let p = read("module demo.Api. f[T => app.Record[T]: Read + app.Write[T], U: Codec[Reader + Writer]](a: U): U -> a. g[T => {id: Int, name: String}](x: T): T -> x.");
+    p.errors == [] and contains(p.nodes, Kind.TYPE_SUM) and contains(p.nodes, Kind.CONSTRAINT)
+        and not read("module demo.Api. struct Sample[T: Read] { item: T }.").errors.is_empty()
+        and not read("module demo.Api. f[T => Int](x: T): T -> x.").errors.is_empty()
+        and not read("module demo.Api. f[T => {Int, Int}](x: T): T -> x.").errors.is_empty()
+        and not read("module demo.Api. f[T => {" + "}](x: T): T -> x.").errors.is_empty()
+        and not read("module demo.Api. f[T: Codec[A + ]](x: T): T -> x.").errors.is_empty().
+
+@test
+pub existential_scope(): Bool ->
+    let p = read("module demo.Api. pub type Hidden = exists T, U. {T, (T) -> U}.");
+    p.errors == [] and contains(p.nodes, Kind.EXISTENTIAL)
+        and not read("module demo.Api. type Hidden = exists T, . T.").errors.is_empty()
+        and not read("module demo.Api. type Hidden = exists T {T}.").errors.is_empty().
+
+@test
+pub template_properties_and_exact_body(): Bool ->
+    read("module demo.Api. template Page from \"p.html\" { #title: String, from: String = \"hello\", }.").errors == []
+        and not read("module demo.Api. template Card {1: Int} -> html {x}.").errors.is_empty()
+        and not read("module demo.Api. template Card {x: Int} -> html {x} + suffix.").errors.is_empty().
+
+@test
+pub guards_keep_their_arrow_after_parenthesized_tests(): Bool ->
+    let flat = read("module app.Main. test(x) where (x > 0) -> case x { n where n != 1 and (n == 2 or n == 3) -> n; _ -> 0 }.");
+    let nested = read("module app.Main. run(x: Int): Int -> case x { n where check((k) -> k == n) and (n > 0) -> n; _ -> 0 }.");
+    let conditional = read("module app.Main. run(x: Int): Int -> if { x > 0 and (x < 5) -> 1; _ -> 0 }.");
+    let prefixed = read("module app.Main. run(x: Int): Int -> case x { n where not not (n > 0) -> n; _ -> 0 }.");
+    let signed = read("module app.Main. run(x: Int): Int -> if { x < -(x + 1) -> 1; _ -> 0 }.");
+    flat.errors.is_empty() and not contains(flat.nodes, Kind.LAMBDA)
+        and prefixed.errors.is_empty() and not contains(prefixed.nodes, Kind.LAMBDA)
+        and signed.errors.is_empty() and not contains(signed.nodes, Kind.LAMBDA)
+        and nested.errors.is_empty() and contains(nested.nodes, Kind.LAMBDA)
+        and conditional.errors.is_empty() and not contains(conditional.nodes, Kind.LAMBDA).
+
+sequence_count(nodes: List[Node]): Int ->
+    case nodes {
+        [] -> 0;
+        [node | more] -> if {
+            node.kind == Kind.SEQUENCE -> 1 + sequence_count(more);
+            _ -> sequence_count(more)
+        }
+    }.
+
+@test
+pub one_sequence_per_lexical_scope(): Bool ->
+    let head = "module app.Test. f(): Bool -> ";
+    let flat = read(head + "let x = 1; x; let y = 2; y; true.");
+    let nested = read(head + "if { true -> 1; 2; (3; 4; true); _ -> false }.");
+    flat.errors == [] and sequence_count(flat.nodes) == 1
+        and nested.errors == [] and sequence_count(nested.nodes) == 2.
+
+@test
+pub nested_enum_and_constructor_patterns_are_distinct(): Bool ->
+    let p = read("module app.Main. f(v: Maybe): Bool -> case v { Some({Color.RED, x}) -> x; _ -> false }.");
+    p.errors == [] and contains(p.nodes, Kind.VARIANT) and contains(p.nodes, Kind.ENUM_PATTERN).
+
+@test
+pub array_prefix_and_struct_owner_survive_grouping(): Bool ->
+    let doc = read("module app.Main. run():Bool -> case first((#[Box(true)])) { Box {flag} -> flag }.");
+    doc.errors == [] and contains(doc.nodes, Kind.ARRAY) and contains(doc.nodes, Kind.RECORD_PATTERN)
+        and not contains(doc.nodes, Kind.LIST) and not contains(doc.nodes, Kind.VARIANT).
+
+@test
+pub labels_are_scoped_to_call_arguments(): Bool ->
+    let call = read("module app.Main. test():Int -> f(1,z=3).");
+    let field = read("module app.Main. test():Int -> p.x = 7; p.x.");
+    let invalid = read("module app.Main. test():Int -> f(z=3,1).");
+    call.errors == [] and contains(call.nodes, Kind.NAMED_ARGUMENT)
+        and not contains(call.nodes, Kind.BINARY)
+        and field.errors == [] and contains(field.nodes, Kind.BINARY)
+        and not contains(field.nodes, Kind.NAMED_ARGUMENT)
+        and not invalid.errors.is_empty().
+
+@test
+pub syntax_dependencies_survive_terminal_and_group_emission(): Bool ->
+    let parsed = read("module app.Test. type Ready. f(x: T): T -> (x = []; x = [x]; 0 .. 3).");
+    let variadic = read("module app.Test. g(...items: T): T -> items.");
+    let names = read("module app.Test. type Box = T. f(x: T): T -> x.");
+    parsed.errors == [] and variadic.errors == [] and names.errors == []
+        and parsed.providers.contains_key(Provider.ATOM)
+        and parsed.providers.contains_key(Provider.UNIT)
+        and parsed.providers.contains_key(Provider.RANGE)
+        and parsed.providers.contains_key(Provider.LIST)
+        and variadic.providers.contains_key(Provider.LIST)
+        and not names.providers.contains_key(Provider.ATOM)
+        and not names.providers.contains_key(Provider.LIST).

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Hanging.
 
-pub type Hanging.
+pub const Hanging = "hanging".

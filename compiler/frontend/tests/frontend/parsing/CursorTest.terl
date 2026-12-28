@@ -1,0 +1,52 @@
+import frontend.lexing.Lexer.
+import frontend.parsing.Cursor.
+import frontend.syntax.Syntax.{defaults}.
+import frontend.syntax.Tag.{Tag}.
+
+module frontend.parsing.CursorTest.
+
+read(text: String): Cursor ->
+    let limits = defaults();
+    Cursor.begin(Lexer.scan(text, limits), limits).
+
+@test
+pub keep_only_decisive_group_suffixes(): Bool ->
+    let p = read("()[]{}");
+    p.errors == [] and p.lookahead.size() == 1 and p.suffix() == Tag.END
+        and p.advance().advance().suffix() == Tag.LC
+        and read("[T](x)").suffix() == Tag.LP
+        and read("(x): T").suffix() == Tag.COLON
+        and read("(x) where ok").suffix() == Tag.WHERE
+        and read("{x} <- pair").suffix() == Tag.BIND.
+
+@test
+pub restore_outer_separator_only_after_matching_close(): Bool ->
+    let both = read("; (a; b -> c) -> d");
+    let inner = both.advance();
+    both.lookahead.size() == 3 and both.suffix() == Tag.ARROW
+        and inner.suffix() == Tag.ARROW and inner.advance().advance().suffix() == Tag.ARROW
+        and read("; (a -> b)").suffix() == Tag.END
+        and read("; ([a) ] -> b").lookahead.size() == 0
+        and read("; ] -> b").lookahead.size() == 0
+        and read("; a; b -> c").suffix() == Tag.END.
+
+@test
+pub keep_interpolation_arrows_local(): Bool ->
+    let hole = "$" + "{x -> y}";
+    let text = read("; \"" + hole + "\"");
+    let sql = read("; sql[Row] { select " + hole + " }");
+    text.errors == [] and sql.errors == []
+        and text.advance().at(Tag.TEXT_HEAD)
+        and sql.advance().advance().advance().advance().advance().at(Tag.EMBED_HEAD)
+        and text.suffix() == Tag.END and sql.suffix() == Tag.END
+        and read("; \"" + hole + "\" -> z").suffix() == Tag.ARROW
+        and read("; sql[Row] { select " + hole + " } -> z").suffix() == Tag.ARROW.
+
+@test
+pub recover_at_caller_delimiter_after_nested_arms(): Bool ->
+    let p = read("(a; b -> c, [d, e]), f").synchronize(Tag.RC, Tag.COMMA);
+    let broken = read("([a), f").synchronize(Tag.RC, Tag.COMMA);
+    let period = read("(a. f").synchronize(Tag.RC, Tag.COMMA);
+    p.at(Tag.COMMA) and p.current.start == 19
+        and broken.at(Tag.COMMA) and broken.current.start == 4
+        and period.at(Tag.DOT) and period.current.start == 2.

@@ -1,0 +1,555 @@
+import frontend.linking.AtomNames.{declared_name}.
+import frontend.linking.Marker.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.AtomName.
+
+/**
+ * All IDs refer to the defining document. Keep formal parameters, the
+ * receiver, type binders and result distinct so later passes can substitute
+ * types without reconstructing the signature from a storage representation.
+ */
+module frontend.linking.Declarations.
+
+pub struct Constraint {
+    key: Int,
+    annotation: Int,
+    argument: Option[Int],
+}.
+
+/**
+ * Formal trait parameters have independent identities even where both
+ * annotations have the same spelling. Symbol IDs are nonnegative.
+ */
+pub parameter_key(annotation: Int): Int -> -1 - annotation.
+
+pub parameter_bound(annotation: Int, position: Int): Constraint ->
+    Constraint {key: parameter_key(annotation), annotation: annotation, argument: Some(position)}.
+
+pub struct Signature {
+    constraints: List[Constraint],
+    receiver: Option[Int],
+    owner: Option[Int],
+    generics: List[Int],
+    parameters: List[Int],
+    variadic: Bool,
+    result: Option[Int],
+}.
+
+/**
+ * Only the body of a default method binds the enclosing receiver.
+ */
+pub (head: Signature) with_receiver_parameter(param: Int): Signature ->
+    head {generics: [param | head.generics]}.
+
+/**
+ * The script body has no parameters or written result type. Its final
+ * expression supplies the checked result at the entry point.
+ */
+pub script_signature(): Signature ->
+    Signature {constraints: [], receiver: None, owner: None, generics: [],
+        parameters: [], variadic: false, result: None}.
+
+pub struct Definition {
+    node: Int,
+    name: Token,
+    exported: Bool,
+    signature: Option[Signature],
+}.
+
+pub struct Field {
+    defaulted: Bool,
+    position: Int,
+    annotation: Int,
+    private: Bool,
+}.
+
+pub struct Slot {
+    origin: {Int, Int},
+    path: List[Int],
+    position: Int,
+    field: Field,
+}.
+
+pub struct Layout {
+    edges: Map[{Int, Int}, Int],
+    slots: Map[Int, Slot],
+    ordered: List[Slot],
+}.
+
+pub struct Contract {
+    receiver_arity: Int,
+    ordered: List[Definition],
+    receiver: Int,
+    methods: Map[Int, List[Definition]],
+}.
+
+pub struct Data {
+    atom: Option[AtomName],
+    parents: List[Int],
+    constants: Map[Int, Int],
+    contract: Option[Contract],
+    representation: Option[Signature],
+    tagged: Bool,
+    variables: List[Int],
+    fields: Map[Int, Field],
+    members: List[Int],
+    alternatives: List[Int],
+}.
+
+pub struct Implementation {
+    interface: Int,
+    subject: Int,
+    method: Definition,
+}.
+
+pub struct Interface {
+    markers: List[Marker],
+    implementations: List[Implementation],
+    unions: Map[Int, List[Definition]],
+    data: Map[Int, Data],
+    declaration: Option[Int],
+    imports: List[Int],
+    definitions: Map[Int, List[Definition]],
+}.
+
+/**
+ * A constructor parameter has one slot per applied argument. Variance
+ * markers qualify slots without adding parameters of their own.
+ */
+pub constructor_slots(doc: Document, ids: List[Int], result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_SLOT -> (
+            result.push(id);
+            constructor_slots(doc, more, result));
+        [_ | more] -> constructor_slots(doc, more, result)
+    }.
+
+receiver_arity(doc: Document, ids: List[Int], symbol: Int): Int ->
+    case ids {
+        [] -> 0;
+        [id | more] where binder(doc, id) == symbol -> constructor_slots(doc, doc.children(id), []).length();
+        [_ | more] -> receiver_arity(doc, more, symbol)
+    }.
+
+receiver_name(doc: Document, param: Int): Option[Token] ->
+    case doc.formal_annotation(param) {
+        Some(annotation) -> outer_name(doc, annotation);
+        None -> None
+    }.
+
+/**
+ * Only an unqualified outer name can be looked up by local symbol.
+ * A type argument can never be the owner of the enclosing application.
+ */
+pub outer_name(doc: Document, annotation: Int): Option[Token] ->
+    case doc.children(annotation) {
+        [name] where doc.tree.nodes[name].kind == Kind.TYPE_NAME -> Some(doc.tree.nodes[name].anchor);
+        [app] where doc.tree.nodes[app].kind == Kind.TYPE_APPLY ->
+            case doc.children(app) {
+                [name, first | _] where doc.tree.nodes[first].kind == Kind.TYPE_ARGUMENT ->
+                    Some(doc.tree.nodes[name].anchor);
+                _ -> None
+            };
+        _ -> None
+    }.
+
+owner(doc: Document, receiver: Option[Int]): Option[Int] ->
+    case receiver {
+        None -> None;
+        Some(id) -> case receiver_name(doc, id) { Some(token) -> Some(token.symbol); None -> None }
+    }.
+
+constraints(doc: Document, ids: List[Int], current: Int, nodes: List[Int], found: List[Constraint]): List[Constraint] ->
+    case {nodes, ids} {
+        {[id | more], _} where doc.tree.nodes[id].kind == Kind.CONSTRAINT -> (
+            found.push(Constraint {key: binder(doc, current), annotation: id, argument: None});
+            constraints(doc, ids, current, more, found));
+        {[_ | more], _} -> constraints(doc, ids, current, more, found);
+        {[], [id | more]} ->
+            let nested = if { doc.tree.nodes[id].first == id - 1 -> []; _ -> doc.children(id) };
+            constraints(doc, more, id, nested, found);
+        _ -> found
+    }.
+
+head(doc: Document, receiver: Option[Int], generics: List[Int], params: List[Int], result: Option[Int]): Signature ->
+    let count = params.length();
+    let variadic = if { count == 0 -> false; _ -> doc.tree.nodes[params[count - 1]].kind == Kind.REST_PARAM };
+    Signature {constraints: constraints(doc, generics, 0, [], []), receiver: receiver, owner: owner(doc, receiver), generics: generics,
+        parameters: params, variadic: variadic, result: result}.
+
+pub (head: Signature) accepts(arity: Int): Bool ->
+    let count = head.parameters.length();
+    if { head.variadic -> arity >= count - 1; _ -> arity == count }.
+
+signature(doc: Document, ids: List[Int], receiver: Option[Int], generics: List[Int], params: List[Int]): Signature ->
+    case ids {
+        [] -> head(doc, receiver, generics, params, None);
+        [id | more] ->
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                kind == Kind.RECEIVER -> signature(doc, more, Some(id), generics, params);
+                kind == Kind.BINDING -> signature(doc, more, receiver, generics, params);
+                kind == Kind.GENERIC ->
+                    generics.push(id);
+                    signature(doc, more, receiver, generics, params);
+                kind == Kind.PARAM or kind == Kind.REST_PARAM ->
+                    params.push(id);
+                    signature(doc, more, receiver, generics, params);
+                kind == Kind.RETURN_TYPE ->
+                    head(doc, receiver, generics, params, Some(id));
+                _ -> head(doc, receiver, generics, params, None)
+            }
+    }.
+
+/**
+ * Only payload fields are constructor arguments. An ordinary tuple
+ * alias does not introduce a constructor.
+ */
+variant(doc: Document, id: Int, ids: List[Int], generics: List[Int]): Option[Signature] ->
+    case ids {
+        [binder | more] where doc.tree.nodes[binder].kind == Kind.GENERIC -> (
+            generics.push(binder);
+            variant(doc, id, more, generics));
+        [body] where doc.tree.nodes[body].kind == Kind.VARIANT_FIELDS ->
+            Some(head(doc, None, generics, doc.children(body), Some(id)));
+        _ -> None
+    }.
+
+definition(doc: Document, id: Int, exported: Bool): Option[Definition] ->
+    let node = doc.tree.nodes[id];
+    let kind = node.kind;
+    if {
+        kind == Kind.FUNCTION ->
+            let head = signature(doc, doc.children(id), None, [], []);
+            Some(Definition {node: id, name: node.anchor, exported: exported, signature: Some(head)});
+        kind == Kind.ALIAS -> case doc.children(id) {
+            [name | more] -> Some(Definition {node: id, name: doc.tree.nodes[name].anchor, exported: exported,
+                signature: variant(doc, id, more, [])});
+            [] -> None
+        };
+        kind == Kind.STRUCTURE or kind == Kind.CONSTANT or kind == Kind.TRAIT_DECL or kind == Kind.SHAPE_DECL
+            or kind == Kind.TEMPLATE_DECL or kind == Kind.STATIC_DECL ->
+            let name = doc.tree.nodes[node.first].anchor;
+            Some(Definition {node: id, name: name, exported: exported, signature: None});
+        _ -> None
+    }.
+
+/**
+ * A constructor group shares its name and type binders. Each alternative
+ * has its own parameters and declared result, which may be fallible.
+ */
+constructors(doc: Document, ids: List[Int], name: Token, exported: Bool, generics: List[Int], group: List[Definition]): List[Definition] ->
+    case ids {
+        [] -> group;
+        [id | more] ->
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                kind == Kind.GENERIC ->
+                    generics.push(id);
+                    constructors(doc, more, name, exported, generics, group);
+                kind == Kind.CONSTRUCTOR_CLAUSE ->
+                    let head = signature(doc, doc.children(id), None, generics, []);
+                    group.push(Definition {node: id, name: name, exported: exported, signature: Some(head)});
+                    constructors(doc, more, name, exported, generics, group);
+                _ -> constructors(doc, more, name, exported, generics, group)
+            }
+    }.
+
+/**
+ * Index member types in their declaring document. This keeps defaults out
+ * of type spans and makes field selection independent of the record size.
+ */
+fields(doc: Document, ids: List[Int], names: Map[Int, Field], members: List[Int]): {Map[Int, Field], List[Int]} ->
+    case ids {
+        [] -> {names, members};
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind == Kind.MEMBER_TYPE ->
+                    members.push(id);
+                    fields(doc, more, names, members);
+                node.kind == Kind.FIELD -> case doc.children(id) {
+                    [_, annotation | _] where doc.tree.nodes[annotation].kind == Kind.MEMBER_TYPE -> (
+                        names.put(node.anchor.symbol, Field {defaulted: annotation + 1 < id, position: members.length(), annotation: annotation, private: node.start < node.anchor.start});
+                        members.push(annotation);
+                        fields(doc, more, names, members));
+                    _ -> fields(doc, more, names, members)
+                };
+                _ -> fields(doc, more, names, members)
+            }
+    }.
+
+alternatives(doc: Document, id: Int, result: List[Int]): List[Int] ->
+    if {
+        doc.tree.nodes[id].kind != Kind.TYPE_UNION -> [id | result];
+        _ -> case doc.children(id) {
+            [left, right] -> alternatives(doc, left, [right | result]);
+            _ -> []
+        }
+    }.
+
+pub binder(doc: Document, id: Int): Int ->
+    let first = doc.tree.nodes[id].first;
+    let node = doc.tree.nodes[first];
+    if {
+        // Anonymous constructor slots have distinct positions but no name.
+        node.kind == Kind.TYPE_SLOT -> parameter_key(id);
+        node.kind == Kind.VARIANCE -> doc.tree.nodes[first + 1].anchor.symbol;
+        _ -> node.anchor.symbol
+    }.
+
+contains_parameter(doc: Document, ids: List[Int], symbol: Int): Bool ->
+    case ids {
+        [] -> false;
+        [id | more] -> binder(doc, id) == symbol or contains_parameter(doc, more, symbol)
+    }.
+
+independent(doc: Document, ids: List[Int], receiver: Int, result: List[Int]): List[Int] ->
+    case ids {
+        [] -> result;
+        [id | more] where binder(doc, id) == receiver -> independent(doc, more, receiver, result);
+        [id | more] -> (
+            result.push(id);
+            independent(doc, more, receiver, result))
+    }.
+
+/**
+ * A receiver parameter is established by all methods together. It may
+ * occur anywhere in the parameter list. Associated functions give no
+ * evidence and a method's own generic names shadow the trait parameters.
+ */
+contract(doc: Document, ids: List[Int], variables: List[Int], key: Option[Int], methods: Map[Int, List[Definition]], ordered: List[Definition]): Option[Contract] ->
+    case ids {
+        [] -> case key {
+            Some(receiver) -> Some(Contract {receiver_arity: receiver_arity(doc, variables, receiver), receiver: receiver, methods: methods, ordered: ordered});
+            None -> None
+        };
+        [root | more] ->
+            let id = declaration(doc, root);
+            if {
+                doc.tree.nodes[id].kind != Kind.FUNCTION -> contract(doc, more, variables, key, methods, ordered);
+                _ -> when {
+                    Some(item) <- definition(doc, id, true);
+                    Some(head) <- item.signature
+                } else {
+                    _ -> None
+                };
+                case head.receiver {
+                    None -> contract(doc, more, variables, key, methods, ordered);
+                    Some(param) -> case receiver_name(doc, param) {
+                        None -> None;
+                        Some(token) -> if {
+                            (key != None and key != Some(token.symbol)) or not contains_parameter(doc, variables, token.symbol)
+                                or contains_parameter(doc, head.generics, token.symbol) -> None;
+                            _ ->
+                                let name = item.name.symbol;
+                                let group = case methods.get(name) { Some(items) -> items; None -> [] };
+                                group.push(item);
+                                methods.put(name, group);
+                                ordered.push(item);
+                                contract(doc, more, variables, Some(token.symbol), methods, ordered)
+                        }
+                    }
+                }
+            }
+    }.
+
+pub declaration(doc: Document, root: Int): Int ->
+    let inner = if { doc.tree.nodes[root].kind == Kind.EXPORTED -> root - 1; _ -> root };
+    if { doc.tree.nodes[inner].kind == Kind.ANNOTATED -> inner - 1; _ -> inner }.
+
+case_index(doc: Document, ids: List[Int], result: Map[Int, Int]): Map[Int, Int] ->
+    case ids {
+        [name, literal | more] where doc.tree.nodes[name].kind == Kind.BINDING
+            and doc.tree.nodes[literal].kind.enum_literal() -> (
+            result.put(doc.tree.nodes[name].anchor.symbol, literal);
+            case_index(doc, more, result));
+        _ -> result
+    }.
+
+trait_parents(doc: Document, ids: List[Int], result: List[Int]): List[Int] ->
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_APPLY or doc.tree.nodes[id].kind == Kind.TYPE_NAME -> (
+            result.push(id);
+            trait_parents(doc, more, result));
+        _ -> result
+    }.
+
+data_type(doc: Document, id: Int, ids: List[Int], variables: List[Int], constructor_head: Option[Signature]): Data ->
+    case ids {
+        [first | more] where doc.tree.nodes[first].kind == Kind.GENERIC -> (
+            variables.push(first);
+            data_type(doc, id, more, variables, constructor_head));
+        _ ->
+            let root = doc.tree.nodes[id];
+            let public_body = root.kind == Kind.ALIAS and root.start == root.anchor.start;
+            let body = case constructor_head {
+                Some(signature) -> signature.parameters;
+                None where root.kind == Kind.STRUCTURE -> ids;
+                None where public_body and doc.tree.nodes[id - 1].kind == Kind.TYPE_GROUP
+                    and doc.tree.nodes[id - 1].anchor.tag == Tag.LC -> doc.children(id - 1);
+                _ -> []
+            };
+            let choices = if {
+                public_body and doc.tree.nodes[id - 1].kind == Kind.TYPE_UNION -> alternatives(doc, id - 1, []);
+                _ -> []
+            };
+            let {names, members} = fields(doc, body, Map[Int, Field](), []);
+            let representation = if {
+                root.kind == Kind.ALIAS and not public_body and doc.tree.nodes[id - 1].kind == Kind.MEMBER_TYPE ->
+                    Some(head(doc, None, variables, [id - 1], Some(id)));
+                _ -> None
+            };
+            let inherited = if { root.kind == Kind.TRAIT_DECL -> trait_parents(doc, ids, []); _ -> [] };
+            let receiver = case variables {
+                [only] where ids.is_empty() or not inherited.is_empty() -> Some(binder(doc, only));
+                _ -> None
+            };
+            let interface = if {
+                root.kind == Kind.TRAIT_DECL -> contract(doc, ids, variables, receiver, Map[Int, List[Definition]](), []);
+                _ -> None
+            };
+            let params = case interface {
+                Some(info) -> independent(doc, variables, info.receiver, []);
+                None -> variables
+            };
+            let cases = case ids {
+                [_ | more] where public_body -> case_index(doc, more, Map[Int, Int]());
+                _ -> Map[Int, Int]()
+            };
+            let parents = case ids {
+                [first | _] where doc.tree.nodes[first].kind == Kind.INCLUDED_TYPE -> doc.children(first);
+                _ -> inherited
+            };
+            let atom = if { public_body and variables.is_empty() -> declared_name(doc, id); _ -> None };
+            Data {atom: atom, parents: parents, constants: cases, contract: interface, representation: representation, tagged: constructor_head != None, variables: params,
+                fields: names, members: members, alternatives: choices}
+    }.
+
+/**
+ * Index union declarations by the local symbol of each alternative.
+ * Symbol IDs are meaningful only in their defining document.
+ */
+parents(doc: Document, item: Definition, choices: List[Int], index: Map[Int, List[Definition]]): Map[Int, List[Definition]] ->
+    case choices {
+        [] -> index;
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            let key = doc.tree.nodes[node.first].anchor.symbol;
+            let group = case index.get(key) { Some(items) -> items; None -> [] };
+            let _added = index.put(key, [item | group]);
+            parents(doc, item, more, index)
+    }.
+
+/**
+ * Keep implementation methods separate from ordinary functions. An impl
+ * must never introduce a new unqualified or inherent method candidate.
+ */
+methods(doc: Document, interface: Int, subject: Int, ids: List[Int], exported: Bool, entries: List[Implementation]): List[Implementation] ->
+    case ids {
+        [] -> entries;
+        [id | more] -> case definition(doc, declaration(doc, id), exported) {
+            Some(item) where item.signature != None ->
+                let _added = entries.push(Implementation {interface: interface, subject: subject, method: item});
+                methods(doc, interface, subject, more, exported, entries);
+            _ -> methods(doc, interface, subject, more, exported, entries)
+        }
+    }.
+
+/**
+ * Only direct names on the right of a type alias can name a module.
+ * A generic binder also contains a type name in the postorder arena.
+ */
+pub alias_path(doc: Document, ids: List[Int], path: List[Int]): List[Int] ->
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.GENERIC and path.is_empty() ->
+            alias_path(doc, more, path);
+        [id] where doc.tree.nodes[id].kind == Kind.TYPE_NAME and path.length() >= 2 -> path;
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_NAME and not more.is_empty() ->
+            let _segment = path.push(id);
+            alias_path(doc, more, path);
+        _ -> []
+    }.
+
+/**
+ * Inline contracts belong to the nominal declaration. Keep them separate
+ * from included fields and from the namespace of ordinary receiver calls.
+ */
+memberships(doc: Document, owner: Int, exported: Bool, ids: List[Int], markers: List[Marker]): List[Marker] ->
+    case ids {
+        [id | more] where doc.tree.nodes[id].kind == Kind.GENERIC or doc.tree.nodes[id].kind == Kind.INCLUDED_TYPE ->
+            memberships(doc, owner, exported, more, markers);
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_NAME or doc.tree.nodes[id].kind == Kind.TYPE_APPLY -> (
+            markers.push(Marker(id, owner, exported));
+            memberships(doc, owner, exported, more, markers));
+        _ -> markers
+    }.
+
+gather(doc: Document, ids: List[Int], module_id: Option[Int], imports: List[Int], definitions: Map[Int, List[Definition]],
+    data: Map[Int, Data], unions: Map[Int, List[Definition]], implementations: List[Implementation], markers: List[Marker]): Interface ->
+    case ids {
+        [] -> Interface {markers: markers, implementations: implementations, unions: unions, data: data, declaration: module_id, imports: imports, definitions: definitions};
+        [root | more] ->
+            let exported = doc.tree.nodes[root].kind == Kind.EXPORTED;
+            let id = declaration(doc, root);
+            let kind = doc.tree.nodes[id].kind;
+            if {
+                kind == Kind.MODULE_NAME or kind == Kind.SCRIPT -> gather(doc, more, Some(id), imports, definitions, data, unions, implementations, markers);
+                kind == Kind.IMPORT_PATH ->
+                    imports.push(id);
+                    gather(doc, more, module_id, imports, definitions, data, unions, implementations, markers);
+                kind == Kind.IMPLEMENTATION ->
+                    let next = case doc.children(id) {
+                        [interface, subject] ->
+                            let _marker = markers.push(Marker(interface, subject, exported));
+                            implementations;
+                        [interface, subject | members] -> methods(doc, interface, subject, members, exported, implementations);
+                        _ -> implementations
+                    };
+                    gather(doc, more, module_id, imports, definitions, data, unions, next, markers);
+                kind == Kind.CONSTRUCTOR_DECL ->
+                    let name = doc.tree.nodes[doc.tree.nodes[id].first].anchor;
+                    let group = case definitions.get(name.symbol) { Some(items) -> items; None -> [] };
+                    let entries = constructors(doc, doc.children(id), name, exported, [], group);
+                    definitions.put(name.symbol, entries);
+                    gather(doc, more, module_id, imports, definitions, data, unions, implementations, markers);
+                _ -> case definition(doc, id, exported) {
+                    None -> gather(doc, more, module_id, imports, definitions, data, unions, implementations, markers);
+                    Some(item) -> (
+                        let {indexed, declared} = if {
+                            kind == Kind.STRUCTURE or kind == Kind.ALIAS or kind == Kind.TRAIT_DECL -> case doc.children(id) {
+                                [_ | rest] ->
+                                    let node = doc.tree.nodes[id];
+                                    let _dependency = if {
+                                        kind == Kind.ALIAS and node.start == node.anchor.start
+                                            and not alias_path(doc, rest, []).is_empty() -> imports.push(id);
+                                        _ -> Unit
+                                    };
+                                    let info = data_type(doc, id, rest, [], item.signature);
+                                    let _added = data.put(id, info);
+                                    let traits = if {
+                                        kind == Kind.STRUCTURE -> memberships(doc, id, exported, rest, markers);
+                                        _ -> markers
+                                    };
+                                    {parents(doc, item, info.alternatives, unions), traits};
+                                [] -> {unions, markers}
+                            };
+                            _ -> {unions, markers}
+                        };
+                        let key = item.name.symbol;
+                        let group = case definitions.get(key) { Some(items) -> items; None -> [] };
+                        group.push(item);
+                        definitions.put(key, group);
+                        gather(doc, more, module_id, imports, definitions, data, indexed, implementations, declared))
+                }
+            }
+    }.
+
+pub collect(doc: Document): Interface ->
+    gather(doc, doc.declarations(), None, [], Map[Int, List[Definition]](), Map[Int, Data](), Map[Int, List[Definition]](), [], []).

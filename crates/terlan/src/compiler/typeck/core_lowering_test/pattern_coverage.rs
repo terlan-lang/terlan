@@ -45,8 +45,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_list_cons
     );
 }
 
-/// Verifies structural patterns require Lean-modeled child patterns before
-/// they are reported as Lean-covered.
+/// Verifies structural patterns belong to CoreV0 only when all children do.
 ///
 /// Inputs:
 /// - None; constructs a tuple pattern containing a float child pattern.
@@ -56,7 +55,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_list_cons
 ///   but reports proof-model-required coverage.
 ///
 /// Transformation:
-/// - Exercises recursive Lean-shape validation for structural CorePattern
+/// - Exercises recursive structural validation for structural CorePattern
 ///   payloads.
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_tuple_children() {
@@ -91,8 +90,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_t
     );
 }
 
-/// Verifies list patterns require Lean-modeled child patterns before they
-/// are reported as Lean-covered.
+/// Verifies list patterns belong to CoreV0 only when all children do.
 ///
 /// Inputs:
 /// - None; constructs a list pattern containing a float child pattern.
@@ -102,7 +100,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_t
 ///   but reports proof-model-required coverage.
 ///
 /// Transformation:
-/// - Exercises recursive Lean-shape validation for list CorePattern
+/// - Exercises recursive structural validation for list CorePattern
 ///   payloads.
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_list_children() {
@@ -137,8 +135,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_l
     );
 }
 
-/// Verifies constructor patterns require Lean-modeled argument patterns
-/// before they are reported as Lean-covered.
+/// Verifies constructor patterns belong to CoreV0 only when all arguments do.
 ///
 /// Inputs:
 /// - None; constructs a constructor pattern containing a float argument
@@ -149,7 +146,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_l
 ///   payload but reports proof-model-required coverage.
 ///
 /// Transformation:
-/// - Exercises recursive Lean-shape validation for constructor CorePattern
+/// - Exercises recursive structural validation for constructor CorePattern
 ///   payloads.
 #[test]
 pub(super) fn syntax_output_lowering_to_core_pattern_coverage_requires_covered_constructor_args() {
@@ -235,7 +232,7 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_compat_wi
         assert_eq!(core_pattern, Some(CorePattern::Wildcard));
         assert_eq!(
             core_pattern_proof_coverage(&pattern, core_pattern.as_ref()),
-            CoreProofCoverage::LeanCovered
+            CoreProofCoverage::CoreSubset
         );
     }
 }
@@ -272,11 +269,11 @@ pub call_it(): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
             core.contract_text()
-                .contains("Call:core=Call(identity;Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Call(identity;Int(1))):proof=lean-covered"),
+                .contains("Call:core=Call(identity;Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Call(identity;Int(1))):proof=core-subset"),
             "contract text: {}",
             core.contract_text()
         );
@@ -768,7 +765,7 @@ pub(super) fn syntax_output_lowering_to_core_records_constructor_call_candidate(
 /// Output:
 /// - The test passes when both paths report `ProofModelRequired`, and the
 ///   promotion helper still prevents remote calls from counting as
-///   Lean-modeled.
+///   within the core subset.
 ///
 /// Transformation:
 /// - Exercises the named compiler-side promotion policy without lowering a
@@ -795,8 +792,8 @@ pub(super) fn syntax_output_lowering_to_core_remote_call_policy_switch_stays_pro
         remote_call_proof_coverage_policy(None),
         CoreProofCoverage::ProofModelRequired
     );
-    assert!(!remote_call_is_promoted_to_lean_covered());
-    assert!(!core_expr_is_lean_modeled(&remote_call));
+    assert!(!remote_call_is_promoted_to_core_subset());
+    assert!(!core_expr_is_in_core_subset(&remote_call));
 }
 
 /// Verifies a local structural generic impl is erased into one compiler-owned

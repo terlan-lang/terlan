@@ -114,7 +114,7 @@ pub (value: Float) abs(): Float ->
  *    1.5.compare(2.5).
  * ```
  */
-pub (left: Float) compare(right: Float): std.core.Ordering.Comparison ->
+pub (left: Float) compare(right: Float): Comparison ->
     case left == right {
         true -> Eq;
         false ->
@@ -178,22 +178,24 @@ pub (value: Float) to_int_exact(): Option[Int].
  *
  * Input: one finite `Float` value.
  * Output: the mathematical floor represented as a `Float`.
- * Transformation: delegates deterministic finite rounding to the VM-owned
- * primitive intrinsic.
+ * Adjust the truncated value by one only on the fractional side.
  */
-@compiler.intrinsic
-pub (value: Float) floor(): Float.
+@pure
+pub (value: Float) floor(): Float ->
+    let whole = value.trunc();
+    if { value < whole -> whole - 1.0; _ -> whole }.
 
 /**
  * Returns the least whole Float not less than the input.
  *
  * Input: one finite `Float` value.
  * Output: the mathematical ceiling represented as a `Float`.
- * Transformation: delegates deterministic finite rounding to the VM-owned
- * primitive intrinsic.
+ * Adjust the truncated value by one only on the fractional side.
  */
-@compiler.intrinsic
-pub (value: Float) ceil(): Float.
+@pure
+pub (value: Float) ceil(): Float ->
+    let whole = value.trunc();
+    if { value > whole -> whole + 1.0; _ -> whole }.
 
 /**
  * Returns the natural logarithm of a positive finite Float.
@@ -233,14 +235,33 @@ pub (value: Float) sqrt(): Float.
 /**
  * Returns the nearest whole binary64 value, with halfway cases away from zero.
  */
-@compiler.intrinsic
-pub (value: Float) round(): Float.
+@pure
+pub (value: Float) round(): Float ->
+    let whole = value.trunc();
+    let fraction = value - whole;
+    if {
+        fraction >= 0.5 -> whole + 1.0;
+        fraction <= -0.5 -> whole - 1.0;
+        _ -> whole
+    }.
 
 /**
  * Removes the fractional component of a finite binary64 value.
+ * At 2^52 the spacing between successive binary64 values is one.
+ * Adding that offset rounds a smaller magnitude to the integer grid.
+ * Correct any upward rounding before restoring the original sign.
  */
-@compiler.intrinsic
-pub (value: Float) trunc(): Float.
+@pure
+pub (value: Float) trunc(): Float ->
+    let unit_grid = 4503599627370496.0;
+    if {
+        value == 0.0 or value >= unit_grid or value <= -unit_grid -> value;
+        _ ->
+            let magnitude = if { value < 0.0 -> -value; _ -> value };
+            let nearest = (magnitude + unit_grid) - unit_grid;
+            let whole = if { nearest > magnitude -> nearest - 1.0; _ -> nearest };
+            if { value < 0.0 -> -whole; _ -> whole }
+    }.
 
 /**
  * Returns `e` raised to a finite binary64 exponent.
@@ -341,6 +362,7 @@ pub (value: Float) exp2(): Float.
 
 /**
  * Returns `exp(value) - 1` without losing precision near zero.
+ * Use `checked_expm1()` when the result could overflow.
  */
 @compiler.intrinsic
 pub (value: Float) expm1(): Float.
@@ -390,7 +412,7 @@ pub (value: Float) reciprocal(): Float ->
  * the same finite-scalar contract as the primitive logarithms.
  */
 pub (value: Float) log_base(base: Float): Float ->
-    log(value) / log(base).
+    value.log() / base.log().
 
 /**
  * Returns the positive real `degree`th root of a non-negative value.
@@ -399,13 +421,13 @@ pub (value: Float) log_base(base: Float): Float ->
  * must be supported.
  */
 pub (value: Float) root(degree: Float): Float ->
-    pow(value, 1.0 / degree).
+    value.pow(1.0 / degree).
 
 /**
  * Returns the signed fractional component of a finite value.
  */
 pub (value: Float) fract(): Float ->
-    value - trunc(value).
+    value - value.trunc().
 
 /**
  * Returns `-1.0`, `0.0`, or `1.0` according to a finite value's sign.
@@ -424,7 +446,7 @@ pub (value: Float) signum(): Float ->
  * finite-scalar arithmetic contract.
  */
 pub (dividend: Float) remainder(divisor: Float): Float ->
-    dividend - trunc(dividend / divisor) * divisor.
+    dividend - (dividend / divisor).trunc() * divisor.
 
 /**
  * Constrains a finite value to inclusive ordered bounds.
@@ -433,7 +455,7 @@ pub (dividend: Float) remainder(divisor: Float): Float ->
  */
 pub (value: Float) clamp(lower: Float, upper: Float): Option[Float] ->
     case lower <= upper {
-        true -> Some(min(max(value, lower), upper));
+        true -> Some(value.max(lower).min(upper));
         false -> None
     }.
 
@@ -566,14 +588,29 @@ pub (left: Float) checked_div(right: Float): Result[Float, FloatArithmeticError]
     }.
 
 /**
- * Computes a finite exponential or returns a typed overflow.
- * 709.782712893384 is the last binary64 input below log(MAX_FLOAT).
- * Its immediate successor overflows. Underflow to zero is a finite result.
+ * The next binary64 input above this value overflows both exponentials.
+ * Subtracting one cannot bring that result back into the finite range.
+ */
+(value: Float) exponential_overflows(): Bool ->
+    value > 709.782712893384.
+
+/**
+ * Return a typed overflow. Underflow to zero is a finite result.
  */
 pub (value: Float) checked_exp(): Result[Float, FloatArithmeticError] ->
-    case value > 709.782712893384 {
+    case value.exponential_overflows() {
         true -> Err(FloatOverflow);
         false -> Ok(value.exp())
+    }.
+
+/**
+ * Preserve precision near zero and reject overflow before the result
+ * crosses the finite floating-point boundary.
+ */
+pub (value: Float) checked_expm1(): Result[Float, FloatArithmeticError] ->
+    case value.exponential_overflows() {
+        true -> Err(FloatOverflow);
+        false -> Ok(value.expm1())
     }.
 
 /**
@@ -585,4 +622,99 @@ pub (value: Float) checked_log(): Result[Float, FloatArithmeticError] ->
         value == 0.0 -> Err(FloatPole);
         value < 0.0 -> Err(FloatDomainError);
         _ -> Ok(value.log())
+    }.
+
+pub (n: Float) checked_sqrt(): Result[Float, FloatArithmeticError] ->
+    if { n < 0.0 -> Err(FloatDomainError); _ -> Ok(n.sqrt()) }.
+
+pub (n: Float) checked_log2(): Result[Float, FloatArithmeticError] ->
+    if {
+        n == 0.0 -> Err(FloatPole);
+        n < 0.0 -> Err(FloatDomainError);
+        _ -> Ok(n.log2())
+    }.
+
+pub (n: Float) checked_log10(): Result[Float, FloatArithmeticError] ->
+    if {
+        n == 0.0 -> Err(FloatPole);
+        n < 0.0 -> Err(FloatDomainError);
+        _ -> Ok(n.log10())
+    }.
+
+pub (n: Float) checked_log1p(): Result[Float, FloatArithmeticError] ->
+    if {
+        n == -1.0 -> Err(FloatPole);
+        n < -1.0 -> Err(FloatDomainError);
+        _ -> Ok(n.log1p())
+    }.
+
+pub (n: Float) checked_asin(): Result[Float, FloatArithmeticError] ->
+    if { n.abs() > 1.0 -> Err(FloatDomainError); _ -> Ok(n.asin()) }.
+
+pub (n: Float) checked_acos(): Result[Float, FloatArithmeticError] ->
+    if { n.abs() > 1.0 -> Err(FloatDomainError); _ -> Ok(n.acos()) }.
+
+pub (n: Float) checked_acosh(): Result[Float, FloatArithmeticError] ->
+    if { n < 1.0 -> Err(FloatDomainError); _ -> Ok(n.acosh()) }.
+
+pub (n: Float) checked_atanh(): Result[Float, FloatArithmeticError] ->
+    if {
+        n.abs() == 1.0 -> Err(FloatPole);
+        n.abs() > 1.0 -> Err(FloatDomainError);
+        // A rounded 2n/(1-n) can lose the last bit before log1p near -1.
+        // Reduce both signs to the positive half of the domain.
+        n < 0.0 -> Ok(-(-n).atanh());
+        _ -> Ok(n.atanh())
+    }.
+
+/**
+ * The next binary64 magnitude overflows both hyperbolic functions.
+ */
+hyperbolic_overflows(n: Float): Bool -> n.abs() > 710.4758600739439.
+
+pub (n: Float) checked_sinh(): Result[Float, FloatArithmeticError] ->
+    if { hyperbolic_overflows(n) -> Err(FloatOverflow); _ -> Ok(n.sinh()) }.
+
+pub (n: Float) checked_cosh(): Result[Float, FloatArithmeticError] ->
+    if { hyperbolic_overflows(n) -> Err(FloatOverflow); _ -> Ok(n.cosh()) }.
+
+pub (n: Float) checked_exp2(): Result[Float, FloatArithmeticError] ->
+    if { n >= 1024.0 -> Err(FloatOverflow); _ -> Ok(n.exp2()) }.
+
+/**
+ * Only scale when the hypotenuse could overflow. Halving large inputs
+ * is exact and the checked sum restores their original scale.
+ */
+pub (x: Float) checked_hypot(y: Float): Result[Float, FloatArithmeticError] ->
+    if {
+        x.abs() <= 8.988465674311579e307 and y.abs() <= 8.988465674311579e307 -> Ok(x.hypot(y));
+        _ ->
+            let half = (x * 0.5).hypot(y * 0.5);
+            half.checked_add(half)
+    }.
+
+/**
+ * Keep the logarithm away from the rounding boundary. Within one bit
+ * of overflow the half-power is finite and can be compared with 2^512.
+ * Use the platform power for the final rounding and signed result.
+ */
+power_overflows(magnitude: Float, exponent: Float): Bool ->
+    if {
+        magnitude == 0.0 or magnitude == 1.0 -> false;
+        (magnitude < 1.0 and exponent >= 0.0) or (magnitude > 1.0 and exponent <= 0.0) -> false;
+        _ ->
+            let bits = magnitude.log2().abs();
+            if {
+                exponent.abs() < 1023.0 / bits -> false;
+                exponent.abs() > 1025.0 / bits -> true;
+                _ -> magnitude.pow(exponent * 0.5) >= 1.3407807929942597e154
+            }
+    }.
+
+pub (base: Float) checked_pow(exponent: Float): Result[Float, FloatArithmeticError] ->
+    if {
+        base == 0.0 and exponent < 0.0 -> Err(FloatPole);
+        base < 0.0 and exponent.trunc() != exponent -> Err(FloatDomainError);
+        power_overflows(base.abs(), exponent) -> Err(FloatOverflow);
+        _ -> Ok(base.pow(exponent))
     }.

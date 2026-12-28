@@ -1,0 +1,92 @@
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Floating.
+import vm.backend.amd64.IndexKind.{IndexKind}.
+
+module vm.backend.amd64.Equality.
+
+/**
+ * Start with the same two operand pairs as scalar comparisons. Bound
+ * nested descent and total field visits independently of instruction fuel.
+ * Identical offsets are safe to share because published slots are immutable.
+ */
+pub compare(out: Assembler, invert: Bool): Assembler ->
+    let checked = out.emit([0x41, 0xba, 128, 0, 0, 0]).branch([0xe8], {-7, 0});
+    if { invert -> checked.emit([0x83, 0xf0, 1]); _ -> checked }.
+
+/**
+ * Compare tagged slots at RSI and RDI. Preserve both cursors, the
+ * remaining count and depth across recursive collection comparisons.
+ */
+compare_slot(out: Assembler): Assembler ->
+    let budget = out.emit([0x48, 0x83, 0xeb, 1]).branch([0x0f, 0x82], {-2, 71});
+    let depth = budget.emit([0x41, 0x83, 0xea, 1]).branch([0x0f, 0x82], {-2, 72});
+    let saved = depth.emit([0x56, 0x57, 0x41, 0x51]);
+    let a = saved.emit([0x48, 0x8b, 0x06, 0x4c, 0x8b, 0x46, 8]);
+    let b = a.emit([0x48, 0x8b, 0x0f, 0x48, 0x8b, 0x57, 8]);
+    b.branch([0xe8], {-7, 0}).emit([0x41, 0x59, 0x5f, 0x5e, 0x41, 0xff, 0xc2]).
+
+/**
+ * Keys are unique. Equal-length maps are equal when every complete
+ * pair occurs on the right, and sets use the same test for members.
+ * Try matching insertion order first. After a difference, search each
+ * remaining left slot in the right snapshot. Every probe is charged.
+ * Preserve R11 for callers that are themselves looking up a key.
+ */
+unordered(out: Assembler): Assembler ->
+    let ordered = {-7, 7};
+    let row = {-7, 8};
+    let probe = {-7, 9};
+    let found = {-7, 10};
+    let done = {-7, 11};
+    // Save R11, right base and original count. R11 counts left slots.
+    let saved = out.label({-7, 6}).emit([0x41, 0x53, 0x57, 0x41, 0x51]);
+    let first = saved.label(ordered).emit([0x4d, 0x89, 0xcb]);
+    let pair = compare_slot(first).emit([0x85, 0xc0]).branch([0x0f, 0x84], row);
+    let next = pair.emit([0x48, 0x83, 0xc6, 16, 0x48, 0x83, 0xc7, 16, 0x49, 0xff, 0xc9]);
+    let scan = next.branch([0x0f, 0x85], ordered).branch([0xe9], done);
+    let reset = scan.label(row).emit([0x4c, 0x8b, 0x0c, 0x24, 0x48, 0x8b, 0x7c, 0x24, 8]);
+    let match = compare_slot(reset.label(probe)).emit([0x85, 0xc0]).branch([0x0f, 0x85], found);
+    let retry = match.emit([0x48, 0x83, 0xc7, 16, 0x49, 0xff, 0xc9]).branch([0x0f, 0x85], probe);
+    let advance = retry.branch([0xe9], done).label(found).emit([0x48, 0x83, 0xc6, 16, 0x49, 0xff, 0xcb]);
+    advance.branch([0x0f, 0x85], row).label(done).emit([0x48, 0x83, 0xc4, 16, 0x41, 0x5b, 0xc3]).
+
+pub routine(out: Assembler): Assembler ->
+    let yes = {-7, 1};
+    let no = {-7, 2};
+    let loop = {-7, 3};
+    // Require equal discriminators before accepting equal payloads.
+    let same = out.label({-7, 0}).emit([0x49, 0x39, 0xd0]).branch([0x0f, 0x85], no);
+    let distinct = same.emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x84], yes);
+    // Two distinct finite payloads compare equal only for opposite
+    // signs of zero. No floating payload can be used as an arena offset.
+    let aggregates = {-7, 5};
+    let scalar = distinct.emit([0x83, 0xfa, Floating.discriminator()]).branch([0x0f, 0x85], aggregates);
+    let zero = scalar.emit([0x48, 0x09, 0xc8, 0x48, 0x01, 0xc0]).branch([0x0f, 0x84], yes);
+    let handles = zero.branch([0xe9], no).label(aggregates).emit([0x83, 0xfa, 3]).branch([0x0f, 0x82], no);
+    // Compare lengths, then resolve the two data offsets into RSI and RDI.
+    let length = handles.emit([0x4d, 0x8b, 0x0c, 0x04, 0x4d, 0x3b, 0x0c, 0x0c]).branch([0x0f, 0x85], no);
+    let start = length.emit([0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], yes);
+    let left = start.emit([0x49, 0x8b, 0x74, 0x04, 8, 0x4c, 0x01, 0xe6]);
+    let right = left.emit([0x49, 0x8b, 0x7c, 0x0c, 8, 0x4c, 0x01, 0xe7]);
+    // Only tuple, list and record elements contain tagged slots.
+    let bytes = {-7, 4};
+    let text = BufferKind.TEXT;
+    let raw = BufferKind.RAW;
+    let bits = BufferKind.BITS;
+    let map = IndexKind.MAP;
+    let set = IndexKind.SET;
+    let collection = right.emit([0x83, 0xfa, map.code()]).branch([0x0f, 0x84], {-7, 6})
+        .emit([0x83, 0xfa, set.code()]).branch([0x0f, 0x84], {-7, 6});
+    let binary = collection.emit([0x83, 0xfa, text.code()]).branch([0x0f, 0x84], bytes);
+    let packed = binary.emit([0x83, 0xfa, raw.code()]).branch([0x0f, 0x84], bytes);
+    // Exact bit counts already match. Padding bits in storage are zero.
+    let fields = packed.emit([0x83, 0xfa, bits.code()]).branch([0x0f, 0x85], loop);
+    let data = fields.emit([0x49, 0x83, 0xc1, 7, 0x49, 0xc1, 0xe9, 3]).branch([0xe9], bytes);
+    let result = compare_slot(data.label(loop));
+    let more = result.emit([0x85, 0xc0]).branch([0x0f, 0x84], no);
+    let step = more.emit([0x48, 0x83, 0xc6, 16, 0x48, 0x83, 0xc7, 16, 0x49, 0xff, 0xc9]).branch([0x0f, 0x85], loop);
+    let compare = step.branch([0xe9], yes).label(bytes).emit([0x4c, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 71});
+    let result_bytes = compare.emit([0x4c, 0x89, 0xc9, 0xf3, 0xa6]).branch([0x0f, 0x85], no);
+    let scalar_result = result_bytes.label(yes).emit([0xb8, 1, 0, 0, 0, 0xc3]).label(no).emit([0x31, 0xc0, 0xc3]);
+    unordered(scalar_result).

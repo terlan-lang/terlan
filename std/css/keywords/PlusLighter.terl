@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PlusLighter.
 
-pub type PlusLighter = Atom["plus-lighter"].
+pub const PlusLighter = "plus-lighter".

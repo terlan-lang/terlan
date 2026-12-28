@@ -1,0 +1,111 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * A region inherits a persistent snapshot of the visible names. A name
+ * may shadow that snapshot once. Compare declaration identities so a
+ * later declaration cannot silently replace the first local binding.
+ */
+module frontend.typing.LocalBindings.
+
+pub insert(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], name: Int, target: Int): Result[Map[Int, Int], Failure] ->
+    let token = source.doc.tree.nodes[name].anchor;
+    if {
+        token.tag == Tag.WILD -> Ok(locals);
+        _ -> case locals.get(token.symbol) {
+            Some(previous) where outer.get(token.symbol) != Some(previous) ->
+                Err(source.diagnostic(Diagnostic(DiagnosticCode.SAME_REGION, token.start, token.stop)));
+            _ ->
+                let _bound = locals.put(token.symbol, target);
+                Ok(locals)
+        }
+    }.
+
+pub pattern(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], id: Int): Result[Map[Int, Int], Failure] ->
+    let doc = source.doc;
+    let kind = doc.tree.nodes[id].kind;
+    if {
+        kind == Kind.BINDING or kind == Kind.REF -> insert(source, outer, locals, id, id);
+        kind.pattern_container() or kind == Kind.GROUP or kind == Kind.BINARY_LAYOUT ->
+            patterns(source, outer, locals, doc.children(id));
+        kind == Kind.PATTERN_FIELD -> pattern(source, outer, locals, id - 1);
+        kind == Kind.PAIR or kind == Kind.DESCRIPTOR -> first_pattern(source, outer, locals, id);
+        _ -> Ok(locals)
+    }.
+
+patterns(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], ids: List[Int]): Result[Map[Int, Int], Failure] ->
+    case ids {
+        [] -> Ok(locals);
+        [id | more] -> case pattern(source, outer, locals, id) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> patterns(source, outer, next, more)
+        }
+    }.
+
+first_pattern(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], id: Int): Result[Map[Int, Int], Failure] ->
+    case source.doc.children(id) {
+        [first | _] -> pattern(source, outer, locals, first);
+        [] -> Ok(locals)
+    }.
+
+conditions(source: Source, outer: Map[Int, Int], locals: Map[Int, Int], ids: List[Int]): Result[Map[Int, Int], Failure] ->
+    case ids {
+        [id | more] where source.doc.tree.nodes[id].kind == Kind.CLAUSE ->
+            case first_pattern(source, outer, locals, id) {
+                Err(issue) -> Err(issue);
+                Ok(next) -> conditions(source, outer, next, more)
+            };
+        _ -> Ok(locals)
+    }.
+
+/**
+ * A simple name points at the typed declaration. Structural bindings
+ * point at their respective pattern leaves. Field labels never bind.
+ */
+pub following(source: Source, parent: Option[Kind], outer: Map[Int, Int], locals: Map[Int, Int], id: Int): Result[Map[Int, Int], Failure] ->
+    let doc = source.doc;
+    let node = doc.tree.nodes[id];
+    let kind = node.kind;
+    if {
+        (kind == Kind.PARAM or kind == Kind.REST_PARAM or kind == Kind.RECEIVER or kind == Kind.LET_BINDING
+            or (kind == Kind.FIELD and parent == Some(Kind.TEMPLATE_DECL)))
+            and doc.tree.nodes[node.first].kind == Kind.BINDING
+            and (node.anchor.symbol == doc.tree.nodes[node.first].anchor.symbol
+                or (kind == Kind.LET_BINDING and doc.tree.nodes[id - 1].first == node.first + 1)) ->
+            insert(source, outer, locals, node.first, id);
+        kind == Kind.PARAM or kind == Kind.REST_PARAM or kind == Kind.RECEIVER or kind == Kind.LET_BINDING
+            or kind == Kind.REFUTABLE or kind == Kind.CLAUSE or kind == Kind.GENERATOR ->
+            first_pattern(source, outer, locals, id);
+        kind == Kind.GUARD and node.anchor.tag == Tag.WHEN ->
+            // The success chain has its own region. A failed clause exposes
+            // the unchanged outer locals to its fallback arms.
+            conditions(source, locals, locals, doc.children(id));
+        parent == Some(Kind.ARM) and (kind == Kind.BINDING or kind.pattern_container() or kind == Kind.BINARY_LAYOUT) ->
+            pattern(source, outer, locals, id);
+        _ -> Ok(locals)
+    }.
+
+/**
+ * A callable's parameters and top-level let chain share one region,
+ * even when a lambda body is parenthesized. Arm patterns similarly
+ * own the selected body. Other expressions start with fresh locals.
+ */
+pub boundary(parent: Option[Kind], kind: Kind, outer: Map[Int, Int], locals: Map[Int, Int]): Map[Int, Int] ->
+    if {
+        kind != Kind.SEQUENCE and kind != Kind.GROUP -> locals;
+        _ -> case parent {
+            Some(Kind.FUNCTION) -> outer;
+            Some(Kind.FUNCTION_CLAUSE) -> outer;
+            Some(Kind.CONSTRUCTOR_CLAUSE) -> outer;
+            Some(Kind.LAMBDA) -> outer;
+            Some(Kind.ARM) -> outer;
+            Some(Kind.GROUP) -> outer;
+            _ -> locals
+        }
+    }.

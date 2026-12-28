@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Flip.
 
-pub type Flip.
+pub const Flip = "flip".

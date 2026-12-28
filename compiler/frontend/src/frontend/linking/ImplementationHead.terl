@@ -1,0 +1,14 @@
+import frontend.typing.ValueTypes.{ValueType}.
+
+/**
+ * A block has one subject and one trait application, shared by every
+ * method. Only these declaration facts are invariant across callers.
+ */
+module frontend.linking.ImplementationHead.
+
+pub struct ImplementationHead {
+    subject: ValueType,
+    contract: ValueType,
+    arity: Int,
+    projectable: Bool,
+}.

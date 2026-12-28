@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Menulist.
 
-pub type Menulist.
+pub const Menulist = "menulist".

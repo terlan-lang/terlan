@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Style.
 
-pub type Style.
+pub const Style = "style".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.XStart.
 
-pub type XStart = Atom["x-start"].
+pub const XStart = "x-start".

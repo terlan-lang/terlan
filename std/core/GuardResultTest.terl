@@ -1,5 +1,5 @@
 import std.core.Effect.
-import std.core.GuardResult.{GuardResult, accept, both, either, from_bool, reject, value}.
+import std.core.GuardResult.{GuardResult, accept, from_bool, reject}.
 import std.test.Test.{assert_equal}.
 
 module std.core.GuardResultTest.
@@ -11,24 +11,24 @@ pub deferred_guard_keeps_the_effect_decision(): Bool ->
 
 @test
 pub from_bool_wraps_completed_decision(): Bool ->
-    assert_equal(true, value(from_bool(3 > 1))).
+    assert_equal(true, from_bool(3 > 1).value()).
 
 @test
 pub accept_records_true_decision(): Bool ->
-    assert_equal(true, value(accept())).
+    assert_equal(true, accept().value()).
 
 @test
 pub reject_records_false_decision(): Bool ->
-    assert_equal(false, value(reject())).
+    assert_equal(false, reject().value()).
 
 @test
 pub both_requires_two_completed_accepts(): Bool ->
     let accepted = accept();
     let rejected = reject();
-    assert_equal(false, value(both(accepted, rejected))).
+    assert_equal(false, accepted.both(rejected).value()).
 
 @test
 pub either_accepts_one_completed_accept(): Bool ->
     let accepted = accept();
     let rejected = reject();
-    assert_equal(true, value(either(rejected, accepted))).
+    assert_equal(true, rejected.either(accepted).value()).

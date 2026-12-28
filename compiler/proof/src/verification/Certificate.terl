@@ -1,0 +1,286 @@
+import frontend.linking.Package.{Package}.
+import frontend.linking.SourceSession.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.
+import std.proof.Kernel.{Symbols}.
+import verification.Claim.{Candidate, propose_for}.
+import verification.Constructor.{Body}.
+import verification.Introductions.{Inventory, Obstacle, inspect}.
+import verification.Positive.{Safe, classify, lower}.
+import vm.executable.EntryPoint.
+import vm.image.ImageCodes.{version}.
+
+/**
+ * Replay untrusted in-memory evidence against independently loaded inputs.
+ * No disk format or persisted verdict is accepted.
+ */
+module verification.Certificate.
+
+// The invoking build supplies SHA-256 identities, independently of any
+// certificate. The linked text and executable bytes are also checked in full.
+pub struct Build {
+    producer: String,
+    checker: String,
+    vm: String,
+    sources: String,
+    imports: String,
+    image: String,
+}.
+
+pub struct Request {
+    root: String,
+    platform: String,
+    image: String,
+    group: String,
+    member: String,
+    symbol: String,
+    build: Build,
+}.
+
+pub struct Policy {
+    contract: String,
+    interpretation: String,
+    target: String,
+    mode: Mode,
+    profile: Bool,
+    limits: Limits,
+    schema: Int,
+    axioms: List[String],
+}.
+
+pub struct Declaration {
+    group: String,
+    member: String,
+    symbol: String,
+    address: {Int, Int},
+    alias: {Int, Int},
+    ok: {Int, Int},
+    error: {Int, Int},
+    signature: String,
+}.
+
+pub struct ModuleInput {
+    path: String,
+    text: String,
+    imports: List[Int],
+    platform: List[Int],
+}.
+
+pub struct Identity {
+    build: Build,
+    policy: Policy,
+    declaration: Declaration,
+    modules: List[ModuleInput],
+    entry_start: Int,
+    platform_start: Int,
+    entries: List[EntryPoint],
+    image: Bytes,
+}.
+
+pub struct Certificate {
+    format: Int,
+    identity: Identity,
+    candidate: Candidate,
+}.
+
+pub type Rejection: Int =
+    LOAD = 1 | FORMAT = 2 | LIMIT = 3 | BUILD = 4 | POLICY = 5 | DECLARATION = 6
+    | SOURCES = 7 | ENTRIES = 8 | IMAGE = 9 | EVIDENCE = 10.
+
+struct Snapshot {
+    sources: SourceSession,
+    platform: String,
+    identity: Identity,
+    body: Body,
+    owner: Result[Inventory, Obstacle],
+}.
+
+struct Receipt {
+    identity: Identity,
+    witness: Safe,
+}.
+
+struct OwnerReceipt {
+    checked: Judgment,
+    inventory: Inventory,
+}.
+
+pub opaque type OwnerJudgment = OwnerReceipt.
+pub opaque type Session = Snapshot.
+pub opaque type Judgment = Receipt.
+
+current(session: Session): Snapshot -> session.
+receipt(value: Judgment): Receipt -> value.
+owner_receipt(value: OwnerJudgment): OwnerReceipt -> value.
+
+/** Read the verified subject and the exact dependencies of this judgment. */
+pub identity(value: Judgment): Identity -> receipt(value).identity.
+
+/** Read the successful input and decoded payload reproduced at admission. */
+pub witness(value: Judgment): Safe -> receipt(value).witness.
+
+hex(text: String, i: Int): Bool ->
+    if {
+        i == 64 -> true;
+        _ ->
+            let b = text.utf8_byte_at(i);
+            ((b >= 48 and b <= 57) or (b >= 97 and b <= 102)) and hex(text, i + 1)
+    }.
+
+digest_sizes(b: Build): Bool ->
+    b.producer.byte_size() == 64 and b.checker.byte_size() == 64 and b.vm.byte_size() == 64
+        and b.sources.byte_size() == 64 and b.imports.byte_size() == 64 and b.image.byte_size() == 64.
+
+valid_build(b: Build): Bool ->
+    digest_sizes(b) and hex(b.producer, 0) and hex(b.checker, 0) and hex(b.vm, 0)
+        and hex(b.sources, 0) and hex(b.imports, 0) and hex(b.image, 0).
+
+// Bound both inputs before comparing any nested variable-sized fields.
+bounded_modules(items: List[ModuleInput], bytes: Int, links: Int): Bool ->
+    case items {
+        [] -> true;
+        [item | rest] ->
+            let size = item.text.byte_size();
+            let count = item.imports.length() + item.platform.length();
+            item.path.byte_size() <= 4096 and size <= bytes and count <= links
+                and bounded_modules(rest, bytes - size, links - count)
+    }.
+
+bounded_entries(items: List[EntryPoint]): Bool ->
+    case items {
+        [] -> true;
+        [entry | rest] -> entry.name.byte_size() <= 1024 and bounded_entries(rest)
+    }.
+
+bounded(id: Identity): Bool ->
+    let policy = id.policy;
+    let decl = id.declaration;
+    id.image.length() <= 1048576 and id.modules.length() <= 128 and id.entries.length() <= 128
+        and policy.contract.byte_size() <= 128 and policy.interpretation.byte_size() <= 128
+        and policy.target.byte_size() <= 128 and policy.axioms.is_empty()
+        and decl.group.byte_size() <= 256 and decl.member.byte_size() <= 256
+        and decl.symbol.byte_size() <= 256 and decl.signature.byte_size() <= 256
+        and bounded_modules(id.modules, 2097152, 2048) and bounded_entries(id.entries).
+
+modules(p: Package, i: Int, result: List[ModuleInput]): List[ModuleInput] ->
+    if {
+        i == p.sources.length() -> result;
+        _ ->
+            let source = p.sources[i];
+            let deps = p.outgoing[i];
+            let _added = result.push(ModuleInput(source.path, source.doc.text, deps.unique, deps.platform));
+            modules(p, i + 1, result)
+    }.
+
+/** Derive the expected identity from the invocation, linked package and decoded image. */
+prepare_session(r: Request, initial: SourceSession): Result[Session, Rejection] ->
+    when {
+        true <- valid_build(r.build);
+        Ok({sources, package}) <- initial.project([r.root], true);
+        Some({p, program, bytes, body}) <- lower(package, r.image, r.group, r.member, r.symbol)
+    } else { _ -> Err(Rejection.LOAD) };
+    let s = body.subject;
+    let decl = Declaration(r.group, r.member, r.symbol, s.address, s.alias, s.success, s.failure,
+        "Int->Result[opaque(Int),Int]");
+    let policy = Policy("signed-positive/v1", "i64:N,Z,P,success,positive-success/v1",
+        "terlan-vm", Mode.TEST, false, defaults(), version(), []);
+    if {
+        p.sources.length() > 128 or p.sources.length() != p.outgoing.length() -> Err(Rejection.LIMIT);
+        _ ->
+            let id = Identity(r.build, policy, decl, modules(p, 0, []), p.entry_start,
+                p.platform_start, program.entries, bytes);
+            if {
+                bounded(id) ->
+                    let owner = inspect(package, p, program, body);
+                    Ok(Session(Snapshot(sources, r.platform, id, body, owner)));
+                _ -> Err(Rejection.LIMIT)
+            }
+    }.
+
+/** Start with no prior files or linked package. */
+pub prepare(r: Request): Result[Session, Rejection] -> prepare_session(r, SourceSession(r.platform, defaults())).
+
+/** Refresh the frontend's source session. It re-reads all files and can
+ * reuse unchanged links. Always lower anew, re-encode and decode. */
+pub refresh(previous: Session, r: Request): Result[Session, Rejection] ->
+    let prior = current(previous);
+    if {
+        r.platform == prior.platform -> prepare_session(r, prior.sources);
+        _ -> prepare(r)
+    }.
+
+// The variable order is fixed by the interpretation. The six fixed-width
+// digests are validated on input. The declaration is local to this image.
+symbols(id: Identity): Symbols ->
+    let b = id.build;
+    let policy = id.policy;
+    let {m, clause} = id.declaration.address;
+    let key = "${policy.contract}/${policy.interpretation}/${policy.schema}/${m}/${clause}/"
+        + "${b.producer}${b.checker}${b.vm}${b.sources}${b.imports}${b.image}";
+    Symbols(key, 5).
+
+/** Produce a proposal only. The caller can change every field. */
+pub capture(session: Session): Option[Certificate] ->
+    let live = current(session);
+    when { Some(c) <- propose_for(live.body, symbols(live.identity)) } else { _ -> None };
+    Some(Certificate(1, live.identity, c)).
+
+bounded_candidate(c: Candidate): Bool ->
+    c.edges.length() <= 33 and case c.argument {
+        None -> true;
+        Some(a) -> a.context.length() <= 4 and a.evidence.symbols.key.byte_size() <= 512
+    }.
+
+/** Check one candidate in this session. The kernel budgets the tree before inference. */
+pub admit(session: Session, record: Certificate): Result[Judgment, Rejection] ->
+    let live = current(session);
+    let expected = live.identity;
+    let id = record.identity;
+    if {
+        record.format != 1 -> Err(Rejection.FORMAT);
+        not bounded(id) or not bounded_candidate(record.candidate) -> Err(Rejection.LIMIT);
+        not digest_sizes(id.build) or expected.build != id.build -> Err(Rejection.BUILD);
+        expected.policy != id.policy -> Err(Rejection.POLICY);
+        expected.declaration != id.declaration -> Err(Rejection.DECLARATION);
+        expected.entry_start != id.entry_start or expected.platform_start != id.platform_start
+            or expected.modules != id.modules -> Err(Rejection.SOURCES);
+        expected.entries != id.entries -> Err(Rejection.ENTRIES);
+        expected.image != id.image -> Err(Rejection.IMAGE);
+        _ -> case classify(live.body.subject, record.candidate, symbols(expected)) {
+            Safe(x, v) -> Ok(Judgment(Receipt(expected, Safe(x, v))));
+            _ -> Err(Rejection.EVIDENCE)
+        }
+    }.
+
+/** Always reopen and lower the requested project before cross-session replay. */
+pub replay(r: Request, record: Certificate): Result[Judgment, Rejection] ->
+    case prepare(r) {
+        Err(reason) -> Err(reason);
+        Ok(session) -> admit(session, record)
+    }.
+
+/** This report describes the sites only. Admission checks safety separately. */
+pub inventory(session: Session): Result[Inventory, Obstacle] -> current(session).owner.
+
+/** Accept only the complete ordered inventory in this exact session.
+ * The constructor still needs independent certificate replay. */
+pub admit_owner(session: Session, record: Certificate, sites: Inventory): Result[OwnerJudgment, Obstacle] ->
+    case inventory(session) {
+        Err(reason) -> Err(reason);
+        Ok(actual) -> if {
+            sites.wraps.length() > 17 or sites.forwards.length() > 32 or sites != actual -> Err(Obstacle.INVENTORY);
+            _ -> case admit(session, record) {
+                Ok(value) -> Ok(OwnerJudgment(OwnerReceipt(value, actual)));
+                Err(_) -> Err(Obstacle.CERTIFICATE)
+            }
+        }
+    }.
+
+/** Return the checked constructor and the introductions covered by it. */
+pub coverage(value: OwnerJudgment): {Judgment, Inventory} ->
+    let receipt = owner_receipt(value);
+    {receipt.checked, receipt.inventory}.

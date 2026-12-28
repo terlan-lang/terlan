@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Monospace.
 
-pub type Monospace.
+pub const Monospace = "monospace".

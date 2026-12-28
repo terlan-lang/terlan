@@ -1,0 +1,116 @@
+import frontend.lexing.TextLiteral.{literal}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Canonical slots for structural records. Compare identifier spans in
+ * their original arenas. Expression evaluation still follows source order.
+ */
+module frontend.typing.FieldOrder.
+
+label(doc: Document, pair: Int): Token ->
+    doc.tree.nodes[doc.tree.nodes[pair].first].anchor.
+
+/**
+ * Bare labels keep their source span. A quoted label compares by its
+ * decoded value, so an escaped spelling cannot hide a duplicate key.
+ */
+key(text: String, token: Token): Option[{String, Token}] ->
+    if {
+        token.tag != Tag.TEXT -> Some({text, token});
+        _ -> when { Some(value) <- literal(text, token) } else { _ -> None };
+        Some({value, Token(Tag.NAME, 0, value.byte_size(), 0)})
+    }.
+
+compare(left: String, a: Token, right: String, b: Token, offset: Int): Int ->
+    if {
+        b.start + offset == b.stop or a.start + offset == a.stop ->
+            (a.stop - a.start) - (b.stop - b.start);
+        _ ->
+            let x = left.utf8_byte_at(a.start + offset);
+            let y = right.utf8_byte_at(b.start + offset);
+            if { x == y -> compare(left, a, right, b, offset + 1); _ -> x - y }
+    }.
+
+order(left: String, a: Token, right: String, b: Token): Option[Int] ->
+    if {
+        a.tag != Tag.TEXT and b.tag != Tag.TEXT -> Some(compare(left, a, right, b, 0));
+        _ -> when {
+            Some({x, first}) <- key(left, a);
+            Some({y, second}) <- key(right, b)
+        } else { _ -> None };
+        Some(compare(x, first, y, second, 0))
+    }.
+
+merge(doc: Document, left: List[Int], right: List[Int], out: List[Int]): Option[List[Int]] ->
+    case {left, right} {
+        {[], _} -> Some(out.concat(right));
+        {_, []} -> Some(out.concat(left));
+        {[a | more], [b | rest]} ->
+            let x = label(doc, a);
+            let y = label(doc, b);
+            case order(doc.text, x, doc.text, y) {
+                Some(n) where n < 0 -> (out.push(a); merge(doc, more, right, out));
+                Some(n) where n > 0 -> (out.push(b); merge(doc, left, rest, out));
+                _ -> None
+            }
+    }.
+
+ordered(doc: Document, ids: List[Int], start: Int, stop: Int): Option[List[Int]] ->
+    if {
+        stop - start == 1 ->
+            let id = ids[start];
+            let node = doc.tree.nodes[id];
+            let key = doc.tree.nodes[node.first];
+            if {
+                key.anchor.tag == Tag.TEXT and literal(doc.text, key.anchor) == None -> None;
+                node.kind == Kind.PAIR and node.start == key.start and (key.kind == Kind.REF
+                    or (key.kind == Kind.LITERAL and key.anchor.tag == Tag.TEXT)) -> Some([id]);
+                node.kind == Kind.FIELD and key.kind == Kind.BINDING and node.start == key.start -> Some([id]);
+                _ -> None
+            };
+        _ ->
+            let mid = start + (stop - start) div 2;
+            when {
+                Some(left) <- ordered(doc, ids, start, mid);
+                Some(right) <- ordered(doc, ids, mid, stop)
+            } else {
+                _ -> None
+            };
+            merge(doc, left, right, [])
+    }.
+
+pub slots(doc: Document, ids: List[Int]): Option[List[Int]] ->
+    if {
+        ids.is_empty() -> None;
+        _ -> ordered(doc, ids, 0, ids.length())
+    }.
+
+pub same(a: Document, left: List[Int], b: Document, right: List[Int]): Bool ->
+    case {left, right} {
+        {[], []} -> true;
+        {[x | more], [y | rest]} -> order(a.text, label(a, x), b.text, label(b, y)) == Some(0)
+            and same(a, more, b, rest);
+        _ -> false
+    }.
+
+/**
+ * Labels already have canonical order. Search that order without assuming
+ * a quoted key is present in the target document's identifier table.
+ */
+pub position(doc: Document, pairs: List[Int], text: String, name: Token, start: Int, stop: Int): Option[Int] ->
+    if {
+        start >= stop -> None;
+        _ ->
+            let mid = start + (stop - start) div 2;
+            case order(text, name, doc.text, label(doc, pairs[mid])) {
+                Some(0) -> Some(mid);
+                Some(n) where n < 0 -> position(doc, pairs, text, name, start, mid);
+                Some(_) -> position(doc, pairs, text, name, mid + 1, stop);
+                None -> None
+            }
+    }.

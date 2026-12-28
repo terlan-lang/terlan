@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BreakWord.
 
-pub type BreakWord = Atom["break-word"].
+pub const BreakWord = "break-word".

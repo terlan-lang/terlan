@@ -1,0 +1,5 @@
+module example.LazyTest.
+
+@test
+pub false_skips_arithmetic(): Bool ->
+    (false and (1 div 0 == 0)) == false.

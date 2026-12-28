@@ -1,10 +1,10 @@
 use super::*;
 
-/// Verifies the `check` command accepts Lean-covered programs under the
+/// Verifies the `check` command accepts core-subset programs under the
 /// portable CoreIR v0 target profile.
 ///
 /// Inputs:
-/// - Temporary source file whose function body lowers to a Lean-covered
+/// - Temporary source file whose function body lowers to a core-subset
 ///   arithmetic CoreIR expression.
 ///
 /// Output:

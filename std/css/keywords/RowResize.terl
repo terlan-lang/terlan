@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RowResize.
 
-pub type RowResize = Atom["row-resize"].
+pub const RowResize = "row-resize".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FillBox.
 
-pub type FillBox = Atom["fill-box"].
+pub const FillBox = "fill-box".

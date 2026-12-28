@@ -131,7 +131,7 @@ const callable = name => {
 
 const keywordReservedTypes = new Set(['Value', 'Css', 'CssWide', 'Property', 'Component', 'ComponentCss', 'SerializedValue', 'Absent', 'Some', 'Option', 'Length', 'Percentage', 'Color', 'Angle', 'Time', 'Int', 'Float', 'String', 'Text', 'Binary', 'Number', 'Term', 'Dynamic', 'Never', 'Bool', 'Atom', 'List', 'Map', 'Set', 'Unit']);
 const keywordName = keyword => keywordReservedTypes.has(typeName(keyword)) ? typeName(keyword) + 'Keyword' : typeName(keyword);
-const sharedAtomAliases = new Map([
+const sharedNames = new Map([
   ['auto', 'std.core.Atom.Auto'],
   ['left', 'std.core.Atom.Left'],
   ['manual', 'std.core.Atom.Manual'],
@@ -143,8 +143,10 @@ const sharedAtomAliases = new Map([
 export function generateKeywords(keywords) {
   return new Map([...new Set(keywords)].sort().map(keyword => {
     const name = keywordName(keyword);
-    const body = sharedAtomAliases.get(keyword) ?? `Atom[${JSON.stringify(keyword)}]`;
-    return [name, `/** Shared CSS keyword ${keyword}. Generated; do not edit. */\nmodule std.css.keywords.${name}.\n\npub type ${name} = ${body}.\n`];
+    const alias = sharedNames.get(keyword);
+    const declaration = alias ? `type ${name} = ${alias}`
+      : `const ${name} = ${JSON.stringify(keyword)}`;
+    return [name, `/** Shared CSS keyword ${keyword}. Generated; do not edit. */\nmodule std.css.keywords.${name}.\n\npub ${declaration}.\n`];
   }));
 }
 

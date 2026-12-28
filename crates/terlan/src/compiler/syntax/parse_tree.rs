@@ -814,7 +814,6 @@ pub struct TraitImplDecl {
     pub for_type: TypeExpr,
     pub methods: Vec<FunctionDecl>,
     pub constants: Vec<ImplConstDecl>,
-    pub is_negative: bool,
     pub is_public: bool,
     pub docs: Vec<String>,
     pub span: Span,

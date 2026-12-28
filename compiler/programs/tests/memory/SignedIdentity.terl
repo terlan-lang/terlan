@@ -1,0 +1,10 @@
+import std.vm.Storage.
+
+module memory.SignedIdentity.
+
+negate(x: Float): Float -> -x.
+
+pub main(): Bool ->
+    let text = "shared";
+    let alias = text;
+    Storage.same_allocation(text, alias) and negate(1.25) == -1.25.

@@ -15,7 +15,7 @@ use super::*;
 /// - Accumulates each coverage class without interpreting readiness by itself.
 #[derive(Clone, Default)]
 pub(crate) struct CoreProofCoverageCounts {
-    pub(crate) lean_covered: usize,
+    pub(crate) core_subset: usize,
     pub(crate) partial: usize,
     pub(crate) proof_model_required: usize,
     pub(crate) runtime_boundary: usize,
@@ -198,12 +198,12 @@ pub(crate) fn core_module_metadata(
         interface_type_count: types.len(),
         constructor_count: constructors.len(),
         proof_readiness: core_module_proof_readiness(&combined_coverage, &type_payloads),
-        lean_covered_expr_count: expr_coverage.lean_covered,
+        core_subset_expr_count: expr_coverage.core_subset,
         partial_expr_count: expr_coverage.partial,
         proof_model_required_expr_count: expr_coverage.proof_model_required,
         runtime_boundary_expr_count: expr_coverage.runtime_boundary,
         artifact_only_expr_count: expr_coverage.artifact_only,
-        lean_covered_pattern_count: pattern_coverage.lean_covered,
+        core_subset_pattern_count: pattern_coverage.core_subset,
         partial_pattern_count: pattern_coverage.partial,
         proof_model_required_pattern_count: pattern_coverage.proof_model_required,
         runtime_boundary_pattern_count: pattern_coverage.runtime_boundary,
@@ -347,7 +347,7 @@ fn combined_core_proof_coverage(
     pattern_coverage: &CoreProofCoverageCounts,
 ) -> CoreProofCoverageCounts {
     CoreProofCoverageCounts {
-        lean_covered: expr_coverage.lean_covered + pattern_coverage.lean_covered,
+        core_subset: expr_coverage.core_subset + pattern_coverage.core_subset,
         partial: expr_coverage.partial + pattern_coverage.partial,
         proof_model_required: expr_coverage.proof_model_required
             + pattern_coverage.proof_model_required,
@@ -377,8 +377,8 @@ pub(crate) fn core_proof_readiness(coverage: &CoreProofCoverageCounts) -> CorePr
         CoreProofReadiness::ProofModelRequired
     } else if coverage.artifact_only > 0 {
         CoreProofReadiness::ArtifactOnly
-    } else if coverage.lean_covered > 0 {
-        CoreProofReadiness::LeanCovered
+    } else if coverage.core_subset > 0 {
+        CoreProofReadiness::CoreSubset
     } else {
         CoreProofReadiness::NoExpressions
     }
@@ -411,7 +411,7 @@ pub(crate) fn core_module_proof_readiness(
         | CoreProofReadiness::Partial
         | CoreProofReadiness::ProofModelRequired => readiness,
         CoreProofReadiness::ArtifactOnly
-        | CoreProofReadiness::LeanCovered
+        | CoreProofReadiness::CoreSubset
         | CoreProofReadiness::NoExpressions => CoreProofReadiness::ProofModelRequired,
     }
 }
@@ -430,7 +430,7 @@ pub(crate) fn core_module_proof_readiness(
 ///   visits child expression summaries.
 fn count_core_expr_proof_coverage(expr: &CoreExprSummary, counts: &mut CoreProofCoverageCounts) {
     match expr.proof_coverage {
-        CoreProofCoverage::LeanCovered => counts.lean_covered += 1,
+        CoreProofCoverage::CoreSubset => counts.core_subset += 1,
         CoreProofCoverage::Partial => counts.partial += 1,
         CoreProofCoverage::ProofModelRequired => counts.proof_model_required += 1,
         CoreProofCoverage::RuntimeBoundary => counts.runtime_boundary += 1,
@@ -799,7 +799,7 @@ fn count_core_pattern_proof_coverage(
     counts: &mut CoreProofCoverageCounts,
 ) {
     match coverage {
-        CoreProofCoverage::LeanCovered => counts.lean_covered += 1,
+        CoreProofCoverage::CoreSubset => counts.core_subset += 1,
         CoreProofCoverage::Partial => counts.partial += 1,
         CoreProofCoverage::ProofModelRequired => counts.proof_model_required += 1,
         CoreProofCoverage::RuntimeBoundary => counts.runtime_boundary += 1,

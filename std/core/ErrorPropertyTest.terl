@@ -1,6 +1,5 @@
-import std.core.Error.{Error, to_string}.
-import std.test.Gen.{atoms, for_all, pair_of, strings}.
-import std.test.Test.{each}.
+import std.core.Error.{Error}.
+import std.test.Gen.{atoms, strings}.
 
 /**
  * Property-based Error invariants.
@@ -21,8 +20,7 @@ module std.core.ErrorPropertyTest.
  */
 @test
 pub constructor_preserves_generated_fields(): Bool ->
-    for_all(
-        pair_of(atoms(), strings()),
+    atoms().pair_of(strings()).for_all(
         (pair) ->
             case pair {
                 {error_code, error_message} ->
@@ -40,12 +38,11 @@ pub constructor_preserves_generated_fields(): Bool ->
  */
 @test
 pub generated_errors_to_string_is_message_projection(): Bool ->
-    for_all(
-        pair_of(atoms(), strings()),
+    atoms().pair_of(strings()).for_all(
         (pair) ->
             case pair {
                 {error_code, error_message} ->
                     let value = Error(error_code, error_message);
-                    to_string(value) == error_message
+                    value.to_string() == error_message
             },
     ).

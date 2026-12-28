@@ -1,0 +1,14 @@
+import std.core.Float.
+import std.core.Option.{None, Some}.
+import std.system.Arguments.
+
+module numeric.DecimalArgument.
+
+pub main(): String ->
+    when {
+        Some(text) <- Arguments.get(0);
+        Some(value) <- Float.from_string(text)
+    } else {
+        _ -> "invalid"
+    };
+    value.to_string().

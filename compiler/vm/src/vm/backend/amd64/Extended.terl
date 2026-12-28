@@ -1,0 +1,272 @@
+import std.core.Option.{None, Option}.
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.Floating.
+import vm.backend.amd64.Quadrant.
+import vm.backend.amd64.Value.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Use the x86-64 extended exponent range for intermediate products.
+ * Every path empties the x87 stack and rounds to the stored binary64
+ * format before the same finite-result check used by SSE arithmetic.
+ * No expression or function call can observe a live x87 register.
+ */
+module vm.backend.amd64.Extended.
+
+finish(out: Assembler, consumed: Int): Option[Assembler] ->
+    let rounded = out.emit([0xdd, 0x1c, 0x24, 0xf2, 0x0f, 0x10, 4, 0x24, 0x48, 0x83, 0xc4, consumed]);
+    Value.result(Floating.finite(rounded), Provider.FLOAT).
+
+load(out: Assembler): Assembler ->
+    out.emit([0x50, 0xdd, 4, 0x24]).
+
+/**
+ * FPATAN uses ST(1) as the ordinate and ST(0) as the abscissa.
+ * Inverse sine and cosine use sqrt((1-x)(1+x)) to preserve precision
+ * near both endpoints. A negative radicand follows the domain trap.
+ */
+pub atan(out: Assembler): Option[Assembler] ->
+    finish(load(out).emit([0xd9, 0xe8, 0xd9, 0xf3]), 8).
+
+pub inverse(out: Assembler, cosine: Bool): Option[Assembler] ->
+    let factors = load(out).emit([0xd9, 0xe8, 0xd8, 0xe1, 0xd9, 0xe8, 0xd8, 0xc2]);
+    let root = factors.emit([0xde, 0xc9, 0xd9, 0xfa]);
+    let args = if { cosine -> root.emit([0xd9, 0xc9]); _ -> root };
+    finish(args.emit([0xd9, 0xf3]), 8).
+
+pub atan2(out: Assembler): Option[Assembler] ->
+    finish(out.emit([0x50, 0xdd, 0x44, 0x24, 8, 0xdd, 4, 0x24, 0xd9, 0xf3]), 24).
+
+pub hypot(out: Assembler): Option[Assembler] ->
+    let left = out.emit([0x50, 0xdd, 0x44, 0x24, 8, 0xd8, 0xc8]);
+    let squares = left.emit([0xdd, 4, 0x24, 0xd8, 0xc8]);
+    finish(squares.emit([0xde, 0xc1, 0xd9, 0xfa]), 24).
+
+/**
+ * FYL2X multiplies the binary logarithm by the base conversion factor.
+ */
+pub logarithm(out: Assembler, op: Primitive): Option[Assembler] ->
+    case op {
+        Primitive.FLOAT_LOG -> finish(load(out.emit([0xd9, 0xed])).emit([0xd9, 0xf1]), 8);
+        Primitive.FLOAT_LOG2 -> finish(load(out.emit([0xd9, 0xe8])).emit([0xd9, 0xf1]), 8);
+        Primitive.FLOAT_LOG10 -> finish(load(out.emit([0xd9, 0xec])).emit([0xd9, 0xf1]), 8);
+        _ -> None
+    }.
+
+/**
+ * Branch when the original magnitude exceeds one quarter. Compare
+ * both signless words including the low mantissa, preserving signed zero.
+ */
+outside(out: Assembler, large: {Int, Int}): Assembler ->
+    let magnitude = out.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9]);
+    let limit = magnitude.emit([0x48, 0xba, 0, 0, 0, 0, 0, 0, 0xa0, 0x7f]);
+    limit.emit([0x48, 0x39, 0xd1]).branch([0x0f, 0x87], large).
+
+pub log1p(out: Assembler): Option[Assembler] ->
+    let large = {-45, out.position};
+    let done = {-46, out.position};
+    let args = load(out.emit([0xd9, 0xed]));
+    // FYL2XP1 has a restricted argument interval. Use it only near zero.
+    let small = outside(args, large).emit([0xd9, 0xf9]).branch([0xe9], done);
+    let far = small.label(large).emit([0xd9, 0xe8, 0xde, 0xc1, 0xd9, 0xf1]);
+    finish(far.label(done), 8).
+
+/**
+ * Split the base-two exponent into its nearest integer and a fraction
+ * in [-0.5, 0.5]. F2XM1 handles only the fraction. FSCALE applies the
+ * integer without first materializing a binary64 power.
+ */
+scaled(out: Assembler): Assembler ->
+    let integral = out.emit([0xd9, 0xc0, 0xd9, 0xfc, 0xd9, 0xc9, 0xd8, 0xe1]);
+    let mantissa = integral.emit([0xd9, 0xf0, 0xd9, 0xe8, 0xde, 0xc1]);
+    mantissa.emit([0xd9, 0xfd, 0xdd, 0xd9]).
+
+pub exponential(out: Assembler, binary: Bool): Option[Assembler] ->
+    let value = load(out);
+    let power = if { binary -> value; _ -> value.emit([0xd9, 0xea, 0xde, 0xc9]) };
+    finish(scaled(power), 8).
+
+pub expm1(out: Assembler): Option[Assembler] ->
+    finish(difference(load(out)), 8).
+
+difference(out: Assembler): Assembler ->
+    let large = {-45, out.position};
+    let done = {-46, out.position};
+    let power = out.emit([0xd9, 0xea, 0xde, 0xc9]);
+    let small = outside(power, large).emit([0xd9, 0xf0]).branch([0xe9], done);
+    let far = scaled(small.label(large)).emit([0xd9, 0xe8, 0xde, 0xe9]);
+    far.label(done).
+
+/**
+ * Calculate on the magnitude and restore the sign before rounding. This
+ * preserves negative zero even when an intermediate sum is exactly zero.
+ */
+restore_sign(out: Assembler, offset: Int): Assembler ->
+    let positive = {-65, out.position};
+    let sign = out.emit([0x80, 0x7c, 0x24, offset + 7, 0]);
+    sign.branch([0x0f, 0x89], positive).emit([0xd9, 0xe0]).label(positive).
+
+half(out: Assembler): Assembler ->
+    out.emit([0xd9, 0xe8, 0xd8, 0xc0, 0xde, 0xf9]).
+
+/**
+ * Use t = expm1(|x|) so that tiny inputs survive the subtraction.
+ * sinh(x) = (t + t/(1+t))/2. For tanh, use expm1(2|x|) and saturate
+ * once the correctly rounded result is one. Avoid infinity/infinity.
+ */
+pub hyperbolic(out: Assembler, op: Primitive): Option[Assembler] ->
+    let value = load(out).emit([0xd9, 0xe1]);
+    let cosine = op == Primitive.FLOAT_COSH;
+    let tangent = op == Primitive.FLOAT_TANH;
+    when { false <- cosine } else {
+        _ ->
+            let e = scaled(value.emit([0xd9, 0xea, 0xde, 0xc9]));
+            let sum = e.emit([0xd9, 0xe8, 0xd8, 0xf1, 0xde, 0xc1]);
+            finish(half(sum), 8)
+    };
+    let saturated = {-66, out.position};
+    let done = {-67, out.position};
+    let argument = if {
+        tangent ->
+            let high = value.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9, 0x48, 0xc1, 0xe9, 48]);
+            high.emit([0x81, 0xf9, 0x80, 0x80, 0, 0]).branch([0x0f, 0x83], saturated).emit([0xd8, 0xc0]);
+        _ -> value
+    };
+    let t = difference(argument);
+    let result = if {
+        tangent ->
+            let ratio = t.emit([0xd9, 0xe8, 0xd8, 0xc0, 0xd8, 0xc1, 0xde, 0xf9]);
+            ratio.branch([0xe9], done).label(saturated).emit([0xdd, 0xd8, 0xd9, 0xe8]).label(done);
+        _ ->
+            let quotient = t.emit([0xd9, 0xc0, 0xd9, 0xe8, 0xd8, 0xc1, 0xde, 0xf9]);
+            half(quotient.emit([0xde, 0xc1]))
+    };
+    finish(restore_sign(result, 0), 8).
+
+/**
+ * ST(0) is the increment y for ln(1+y), ST(1) holds ln(2).
+ * Keep the small increment out of a rounded addition. The comparison
+ * uses an exact single-precision quarter without converting y.
+ */
+increment(out: Assembler): Assembler ->
+    let large = {-68, out.position};
+    let done = {-69, out.position};
+    let limit = out.emit([0x68, 0, 0, 0x80, 0x3e, 0xd9, 4, 0x24, 0x5a, 0xdf, 0xf1]);
+    let near = limit.branch([0x0f, 0x82], large).emit([0xd9, 0xf9]).branch([0xe9], done);
+    near.label(large).emit([0xd9, 0xe8, 0xde, 0xc1, 0xd9, 0xf1]).label(done).
+
+/**
+ * Form the argument to log1p in extended precision. Squaring any
+ * binary64 value is safe here, including the smallest subnormal.
+ * Invalid square roots and poles reach the common finite check.
+ */
+pub inverse_hyperbolic(out: Assembler, op: Primitive): Option[Assembler] ->
+    // Check both domains before forming the logarithm. A very large
+    // negative x can cancel the acosh root. Outside (-1, 1), atanh
+    // would send a negative increment outside FYL2XP1's valid range.
+    let checked = if {
+        op == Primitive.FLOAT_ATANH ->
+            let magnitude = out.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9]);
+            let limit = magnitude.emit([0x48, 0xba, 0, 0, 0, 0, 0, 0, 0xe0, 0x7f]);
+            limit.emit([0x48, 0x39, 0xd1]).branch([0x0f, 0x83], {-2, 70});
+        op == Primitive.FLOAT_ACOSH ->
+            let one = out.emit([0x48, 0xb9, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
+            one.emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x8c], {-2, 70});
+        _ -> out
+    };
+    let value = load(checked.emit([0xd9, 0xed]));
+    let magnitude = if { op == Primitive.FLOAT_ACOSH -> value; _ -> value.emit([0xd9, 0xe1]) };
+    when {
+        true <- op == Primitive.FLOAT_ASINH or op == Primitive.FLOAT_ACOSH or op == Primitive.FLOAT_ATANH
+    } else { _ -> None };
+    let y = case op {
+        Primitive.FLOAT_ASINH ->
+            // x + x² / (1 + sqrt(1 + x²))
+            let square = magnitude.emit([0xd9, 0xc0, 0xd8, 0xc8, 0xd9, 0xc0]);
+            let root = square.emit([0xd9, 0xe8, 0xde, 0xc1, 0xd9, 0xfa]);
+            root.emit([0xd9, 0xe8, 0xde, 0xc1, 0xde, 0xf9, 0xde, 0xc1]);
+        Primitive.FLOAT_ACOSH ->
+            // (x - 1) + sqrt((x - 1)(x + 1))
+            let delta = magnitude.emit([0xd9, 0xe8, 0xd8, 0xe9, 0xd9, 0xc9]);
+            let product = delta.emit([0xd9, 0xe8, 0xde, 0xc1, 0xd8, 0xc9]);
+            product.emit([0xd9, 0xfa, 0xde, 0xc1]);
+        _ ->
+            // 2x / (1 - x)
+            magnitude.emit([0xd9, 0xe8, 0xd8, 0xe1, 0xd9, 0xc9, 0xd8, 0xc0, 0xde, 0xf1])
+    };
+    let answer = increment(y);
+    let signed = case op {
+        Primitive.FLOAT_ATANH -> restore_sign(half(answer), 0);
+        Primitive.FLOAT_ACOSH -> answer;
+        _ -> restore_sign(answer, 0)
+    };
+    finish(signed, 8).
+
+/**
+ * Start with 2^(log2(|x|)/3). One Newton step removes the error from
+ * dividing a large exponent by three. Retain the original signed zero.
+ */
+pub cube_root(out: Assembler): Option[Assembler] ->
+    let done = {-70, out.position};
+    let value = load(out).emit([0x48, 0x01, 0xc0]).branch([0x0f, 0x84], done);
+    let logarithm = value.emit([0xd9, 0xe1, 0xd9, 0xe8, 0xd9, 0xc1, 0xd9, 0xf1]);
+    // Keep an exact integer three in a temporary stack slot.
+    let estimate = scaled(logarithm.emit([0x6a, 3, 0xda, 0x34, 0x24]));
+    let square = estimate.emit([0xd9, 0xc0, 0xd8, 0xc8]);
+    let ratio = square.emit([0xde, 0xfa, 0xd8, 0xc0, 0xde, 0xc1]);
+    let refined = ratio.emit([0xda, 0x34, 0x24, 0x5a]);
+    finish(restore_sign(refined, 0).label(done), 8).
+
+/**
+ * For a negative base the exponent must be integral. From 2^53 on,
+ * every representable exponent is even. Below that threshold a checked
+ * conversion gives the parity. Negative zero also accepts fractions.
+ * R9 holds the result sign, RCX the doubled bits of the base.
+ */
+power_sign(out: Assembler, ready: {Int, Int}): Assembler ->
+    let fraction = {-71, out.position};
+    let base = out.emit([0x45, 0x31, 0xc9, 0x48, 0x8b, 0x4c, 0x24, 8, 0x48, 0x01, 0xc9]);
+    let negative = base.branch([0x0f, 0x83], ready);
+    let high = negative.emit([0x48, 0xc1, 0xea, 48, 0x81, 0xfa, 0x80, 0x86, 0, 0]).branch([0x0f, 0x83], ready);
+    let integer = Floating.exact(high, fraction).emit([0x45, 0x89, 0xc1, 0x41, 0x83, 0xe1, 1]);
+    let check = integer.branch([0xe9], ready).label(fraction).emit([0x48, 0x85, 0xc9]);
+    check.branch([0x0f, 0x85], {-2, 70}).
+
+pub power(out: Assembler): Option[Assembler] ->
+    let ready = {-72, out.position};
+    let normal = {-73, out.position};
+    let one = {-74, out.position};
+    let sign = {-75, out.position};
+    let done = {-76, out.position};
+    let exponent = out.emit([0x50, 0x48, 0x89, 0xc2, 0x48, 0x01, 0xd2]).branch([0x0f, 0x84], one);
+    let base = power_sign(exponent, ready).label(ready).emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x85], normal);
+    let zero = base.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], {-2, 70}).emit([0xd9, 0xee]).branch([0xe9], sign);
+    let product = zero.label(normal).emit([0xdd, 4, 0x24, 0xdd, 0x44, 0x24, 8, 0xd9, 0xe1, 0xd9, 0xf1]);
+    let magnitude = scaled(product).label(sign).emit([0x45, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+    let signed = magnitude.emit([0xd9, 0xe0]).branch([0xe9], done);
+    finish(signed.label(one).emit([0xd9, 0xe8]).label(done), 24).
+
+/**
+ * FSINCOS leaves cosine above sine. Rotate by the quadrant before
+ * applying the original sign for the two odd functions.
+ */
+pub circular(out: Assembler, op: Primitive): Option[Assembler] ->
+    let odd = {-78, out.position};
+    let sign = {-79, out.position};
+    let done = {-80, out.position};
+    let pair = Quadrant.reduce(out).emit([0xd9, 0xfb]);
+    let cosine = op == Primitive.FLOAT_COS;
+    let rotated = if { cosine -> pair.emit([0x41, 0xff, 0xc1]); _ -> pair };
+    let even = rotated.emit([0x41, 0xf6, 0xc1, 1]).branch([0x0f, 0x85], odd);
+    let result = if {
+        op == Primitive.FLOAT_TAN ->
+            let ratio = even.emit([0xde, 0xf9]).branch([0xe9], done);
+            ratio.label(odd).emit([0xde, 0xf1, 0xd9, 0xe0]).label(done);
+        _ ->
+            let sine = even.emit([0xdd, 0xd8]).branch([0xe9], sign);
+            let chosen = sine.label(odd).emit([0xdd, 0xd9]).label(sign);
+            let negative = chosen.emit([0x41, 0xf6, 0xc1, 2]).branch([0x0f, 0x84], done);
+            negative.emit([0xd9, 0xe0]).label(done)
+    };
+    finish(if { cosine -> result; _ -> restore_sign(result, 0) }, 8).

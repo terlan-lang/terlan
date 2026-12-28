@@ -1,14 +1,14 @@
-import std.collections.Iterator.{Iterator, each, next}.
+import std.collections.Iterator.
 import std.core.Option.{None, Some}.
 import std.core.Unit.
 import std.test.Test.{assert_equal}.
 
 module std.collections.IteratorTest.
 
-sum_values(iterator: std.collections.Iterator[Int], sum: Int): Int ->
-    case next(iterator) {
+sum_values(iterator: Iterator[Int], sum: Int): Int ->
+    case iterator.next() {
         None -> sum;
-        Some({value: value, next: rest}) -> sum_values(rest, sum + value)
+        Some({value, next}) -> sum_values(next, sum + value)
     }.
 
 @test
@@ -20,13 +20,13 @@ pub next_yields_value_and_next_iterator(): Bool ->
     }.
 
 second_value_is_expected(iterator: Iterator[Int], first: Int): Bool ->
-    case next(iterator) {
+    case iterator.next() {
         Some({value: second, next: done}) -> iterator_is_done_with_total(done, first + second);
         None -> false
     }.
 
 iterator_is_done_with_total(iterator: Iterator[Int], total: Int): Bool ->
-    case next(iterator) {
+    case iterator.next() {
         None -> assert_equal(30, total);
         Some(_) -> false
     }.

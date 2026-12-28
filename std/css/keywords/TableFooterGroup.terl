@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TableFooterGroup.
 
-pub type TableFooterGroup = Atom["table-footer-group"].
+pub const TableFooterGroup = "table-footer-group".

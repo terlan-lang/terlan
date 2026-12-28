@@ -1,0 +1,15 @@
+import std.core.Error.
+import std.core.ErrorCode.
+
+module records.Codes.
+
+const MissingData = "source.missing-data".
+
+failure(code: ErrorCode): Error ->
+    Error {code, message: "no data"}.
+
+@test
+pub imported_literal_preserves_the_exact_code(): Bool ->
+    let error = failure(MissingData);
+    error.code == MissingData and error.code.to_string() == "source.missing-data"
+        and error.message == "no data".

@@ -250,46 +250,6 @@ pub trait Show[T] {
     assert!(markup.value.contains("@pure\nshow(value: T): String"));
 }
 
-/// Verifies local type hover exposes negative trait facts.
-#[test]
-fn hover_returns_same_document_negative_trait_impls() {
-    let uri = Uri::from_str("file:///tmp/hover_negative_trait.terl").expect("uri");
-    let document = OpenDocument {
-        version: 1,
-        language_id: "terlan".to_string(),
-        kind: DocumentKind::Source,
-        text: "\
-module hover_negative_trait.
-
-/**
- * Secret material that must not be logged.
- */
-pub type SecretKey = String.
-
-pub trait Log[T] { log(value: T): String. }.
-pub impl not Log[SecretKey].
-"
-        .to_string(),
-        parse_ok: true,
-        resolve_diagnostics: Vec::new(),
-        type_diagnostics: Vec::new(),
-        template_diagnostics: Vec::new(),
-    };
-
-    let hover =
-        hover_for_position(&uri, &document, Position::new(5, 12)).expect("negative trait hover");
-    let HoverContents::Markup(markup) = hover.contents else {
-        panic!("expected markdown hover");
-    };
-
-    assert!(markup.value.contains("**type `SecretKey`**"));
-    assert!(markup
-        .value
-        .contains("Secret material that must not be logged."));
-    assert!(markup.value.contains("**Negative trait implementations**"));
-    assert!(markup.value.contains("pub impl not Log[SecretKey]."));
-}
-
 /// Verifies local hover renders function-head pattern parameters as source.
 ///
 /// Inputs:
@@ -464,64 +424,6 @@ pub caller(): String ->
     assert!(markup
         .value
         .contains("Converts the value to provider text."));
-    fs::remove_dir_all(&temp_dir)?;
-    Ok(())
-}
-
-/// Verifies imported type hover exposes only exported negative trait facts.
-#[test]
-fn hover_returns_imported_negative_trait_impls_from_interface() -> std_io::Result<()> {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system time")
-        .as_nanos();
-    let temp_dir = std::env::temp_dir().join(format!(
-        "terlan-lsp-hover-negative-trait-import-{}-{unique}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&temp_dir)?;
-    crate::commands::interface_cache::publish_fixture(
-        temp_dir.join("provider.terl"),
-        "\
-module provider.
-
-/// Secret material owned by the provider.
-pub type SecretKey = String.
-pub trait Log[T] { log(value: T): String. }.
-pub trait Compare[T] { compare(left: T, right: T): Int. }.
-pub impl not Log[SecretKey].
-impl not Compare[SecretKey].
-",
-    )?;
-    let uri = crate::lsp::uri::from_file_path(temp_dir.join("consumer.terl"))
-        .map_err(|_| std_io::Error::new(ErrorKind::InvalidInput, "invalid temp URI"))?;
-    let document = OpenDocument {
-        version: 1,
-        language_id: "terlan".to_string(),
-        kind: DocumentKind::Source,
-        text: "\
-module consumer.
-
-import provider.{SecretKey}.
-
-pub expose(value: SecretKey): SecretKey -> value.
-"
-        .to_string(),
-        parse_ok: true,
-        resolve_diagnostics: Vec::new(),
-        type_diagnostics: Vec::new(),
-        template_diagnostics: Vec::new(),
-    };
-
-    let hover = hover_for_position(&uri, &document, Position::new(2, 24))
-        .expect("imported negative trait hover");
-    let HoverContents::Markup(markup) = hover.contents else {
-        panic!("expected markdown hover");
-    };
-
-    assert!(markup.value.contains("**type `provider.SecretKey`**"));
-    assert!(markup.value.contains("pub impl not Log[SecretKey]."));
-    assert!(!markup.value.contains("Compare"));
     fs::remove_dir_all(&temp_dir)?;
     Ok(())
 }

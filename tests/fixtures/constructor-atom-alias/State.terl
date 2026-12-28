@@ -2,7 +2,9 @@ module fixture.State.
 
 import fixture.Tags.{Offline as OfflineTag}.
 
-pub type State = {OfflineTag, Int, Bool} | {Atom["ready"], Int}.
+const ReadyTag = "ready".
+
+pub type State = {OfflineTag, Int, Bool} | {ReadyTag, Int}.
 
 pub constructor Offline {
     (sequence: Int, retry: Bool): State ->
@@ -11,7 +13,7 @@ pub constructor Offline {
 
 pub constructor Ready {
     (sequence: Int): State ->
-        {Atom["ready"], sequence}
+        {ReadyTag, sequence}
 }.
 
 pub sequence(state: State): Int ->

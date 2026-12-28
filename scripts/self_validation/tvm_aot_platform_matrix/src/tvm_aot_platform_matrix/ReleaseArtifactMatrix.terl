@@ -6,7 +6,7 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
-import tvm_aot_platform_matrix.ReleasePayload.Payload.
+import tvm_aot_platform_matrix.ReleasePayload.{Payload}.
 import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
 /**

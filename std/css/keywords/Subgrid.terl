@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Subgrid.
 
-pub type Subgrid.
+pub const Subgrid = "subgrid".

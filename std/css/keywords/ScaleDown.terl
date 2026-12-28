@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ScaleDown.
 
-pub type ScaleDown = Atom["scale-down"].
+pub const ScaleDown = "scale-down".

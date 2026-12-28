@@ -1,0 +1,130 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Binding.
+import vm.executable.Instruction.
+import vm.executable.Primitive.{Primitive}.
+import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonText}.
+import vm.json.Rendering.
+import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, JsonHandle, RuntimeValue, StringValue, tagged}.
+import vm.runtime.State.
+import vm.runtime.Trap.{Trap, invalid}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Handles are local to one execution. Aliases name the same slot while
+ * nested values retain the immutable snapshot seen at insertion time.
+ * No table is shared between entries or retained by a cancelled task.
+ */
+module vm.runtime.JsonAccess.
+
+pub struct JsonAccess {
+    address: {Int, Int},
+    item: Instruction,
+    binding: Binding,
+}.
+
+(access: JsonAccess) failure(state: State, code: TrapCode): Trap ->
+    state.failure(access.address, access.item, code).
+
+(access: JsonAccess) result(value: RuntimeValue): RuntimeValue ->
+    case access.binding.result {
+        Some(tags) -> tagged(tags.success, [value]);
+        None -> value
+    }.
+
+(access: JsonAccess) reserve(state: State, slots: Int): Result[State, Trap] ->
+    let extra = case access.binding.result { Some(_) -> 1; None -> 0 };
+    state.reserve_slots(access.address, access.item, slots + extra).
+
+(access: JsonAccess) publish(state: State, id: Int, node: JsonNode): Result[State, Trap] ->
+    let json = state.json;
+    let _saved = json.put(id, node);
+    Ok(state {json, value: access.result(JsonHandle(id))}).
+
+(access: JsonAccess) create(state: State, node: JsonNode): Result[State, Trap] ->
+    case access.reserve(state, 2) {
+        Err(issue) -> Err(issue);
+        Ok(ready) -> access.publish(ready, ready.json.size(), node)
+    }.
+
+snapshot(state: State, input: RuntimeValue): Option[JsonNode] ->
+    case input {
+        JsonHandle(id) -> state.json.get(id);
+        BoolValue(b) -> Some(JsonBool(b));
+        IntValue(n) -> Some(JsonInt(n));
+        FloatValue(f) -> Some(JsonFloat(f));
+        StringValue(text) -> Some(JsonText(text));
+        _ -> None
+    }.
+
+/**
+ * Copy the prefix through the replaced element and share the suffix.
+ */
+prepend(prefix: List[JsonNode], suffix: List[JsonNode]): List[JsonNode] ->
+    case prefix {
+        [] -> suffix;
+        [head | more] -> prepend(more, [head | suffix])
+    }.
+
+replace(items: List[JsonNode], index: Int, value: JsonNode, prefix: List[JsonNode]): List[JsonNode] ->
+    case items {
+        [] -> prefix;
+        [_ | more] where index == 0 -> prepend(prefix, [value | more]);
+        [head | more] -> replace(more, index - 1, value, [head | prefix])
+    }.
+
+(access: JsonAccess) update(state: State, id: Int, items: List[JsonNode], input: RuntimeValue, position: Option[Int]): Result[State, Trap] ->
+    when { Some(value) <- snapshot(state, input) } else { _ -> Err(access.failure(state, TrapCode.JSON)) };
+    case position {
+        Some(index) where index < 0 or index >= items.length() -> Err(access.failure(state, TrapCode.INDEX));
+        Some(index) where index >= state.fuel -> Err(access.failure(state, TrapCode.FUEL));
+        Some(index) -> case access.reserve(state, index + 1) {
+            Err(issue) -> Err(issue);
+            Ok(ready) -> access.publish(ready.charge(index + 1, 0), id, JsonArray(replace(items, index, value, [])))
+        };
+        None where access.binding.operation == Primitive.JSON_EXTEND -> case value {
+            JsonArray(additions) -> if {
+                additions.length() > state.fuel -> Err(access.failure(state, TrapCode.FUEL));
+                _ -> case access.reserve(state, additions.length()) {
+                    Err(issue) -> Err(issue);
+                    Ok(ready) -> access.publish(ready.charge(additions.length(), 0), id, JsonArray(items.concat(additions)))
+                }
+            };
+            _ -> Err(access.failure(state, TrapCode.JSON))
+        };
+        None -> case access.reserve(state, 1) {
+            Err(issue) -> Err(issue);
+            Ok(ready) -> (items.push(value); access.publish(ready, id, JsonArray(items)))
+        }
+    }.
+
+(access: JsonAccess) stringify(state: State, node: JsonNode): Result[State, Trap] ->
+    when { Ok(ready) <- access.reserve(state, 0) } else { Err(issue) -> Err(issue) };
+    case Rendering(ready.fuel, ready.bytes).render(node) {
+        Err(code) -> Err(access.failure(ready, code));
+        Ok(out) -> Ok(ready {fuel: out.fuel, bytes: out.bytes, value: access.result(StringValue(out.text()))})
+    }.
+
+pub (access: JsonAccess) execute(state: State, args: List[RuntimeValue]): Result[State, Trap] ->
+    let op = access.binding.operation;
+    case {op, args} {
+        {Primitive.JSON_NULL, []} -> access.create(state, JsonNull);
+        {Primitive.JSON_BOOL, [BoolValue(b)]} -> access.create(state, JsonBool(b));
+        {Primitive.JSON_INT, [IntValue(n)]} -> access.create(state, JsonInt(n));
+        {Primitive.JSON_FLOAT, [FloatValue(f)]} -> access.create(state, JsonFloat(f));
+        {Primitive.JSON_STRING, [StringValue(text)]} -> access.create(state, JsonText(text));
+        {Primitive.JSON_ARRAY, []} -> access.create(state, JsonArray([]));
+        {_, [JsonHandle(id) | rest]} -> case state.json.get(id) {
+            None -> Err(invalid(access.address));
+            Some(node) -> case {op, rest, node} {
+                {Primitive.JSON_STRINGIFY, [], _} -> access.stringify(state, node);
+                {Primitive.JSON_TEXT, [], _} -> access.stringify(state, node);
+                {Primitive.JSON_PUSH, [value], JsonArray(items)} -> access.update(state, id, items, value, None);
+                {Primitive.JSON_EXTEND, [value], JsonArray(items)} -> access.update(state, id, items, value, None);
+                {Primitive.JSON_SET, [IntValue(index), value], JsonArray(items)} -> access.update(state, id, items, value, Some(index));
+                _ -> Err(access.failure(state, TrapCode.JSON))
+            }
+        };
+        _ -> Err(invalid(access.address))
+    }.

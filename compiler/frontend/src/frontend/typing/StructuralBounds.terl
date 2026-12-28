@@ -1,0 +1,88 @@
+import frontend.lexing.Lexer.
+import frontend.linking.Declarations.{Constraint}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{method_slot}.
+import frontend.typing.FieldWitness.
+import frontend.typing.Unification.{admits}.
+import frontend.typing.ValueTypes.{Context, ValueType, project_field, substitute, variable}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Resolve structural constraints by public field name. The declaration
+ * order of a nominal record never determines the calling convention.
+ */
+module frontend.typing.StructuralBounds.
+
+pub structural(doc: Document, id: Int): Bool ->
+    doc.tree.nodes[id].anchor.tag == Tag.IMPLIES and id > 0 and doc.tree.nodes[id - 1].kind == Kind.FIELD.
+
+append(context: Context, origin: Int, bound: Int, fields: List[Int], params: List[Int]): List[Int] ->
+    case fields {
+        [] -> params;
+        [id | more] ->
+            let _slot = params.push(method_slot(context, origin, bound, origin, id));
+            append(context, origin, bound, more, params)
+    }.
+
+pub slots(context: Context, origin: Int, bounds: List[Constraint], params: List[Int]): List[Int] ->
+    case bounds {
+        [] -> params;
+        [bound | more] ->
+            let doc = context.sources[origin].doc;
+            let id = bound.annotation;
+            let next = if { structural(doc, id) -> append(context, origin, id, doc.children(id), params); _ -> params };
+            slots(context, origin, more, next)
+    }.
+
+lookup(context: Context, origin: Int, bound: Int, ids: List[Int], symbol: Int): Option[{Int, ValueType}] ->
+    case ids {
+        [] -> None;
+        [id | more] ->
+            let doc = context.sources[origin].doc;
+            if {
+                doc.tree.nodes[id].anchor.symbol != symbol -> lookup(context, origin, bound, more, symbol);
+                _ -> Some({method_slot(context, origin, bound, origin, id), substitute(context, origin, id - 1, context.variables)})
+            }
+    }.
+
+constraint(doc: Document, ids: List[Int]): Option[Int] ->
+    case ids {
+        [] -> None;
+        [id | more] -> if { structural(doc, id) -> Some(id); _ -> constraint(doc, more) }
+    }.
+
+pub field(context: Context, actual: ValueType, text: String, name: Token, private: Bool): Option[{Int, ValueType}] ->
+    when {
+        false <- private;
+        Some({origin, id}) <- variable(context, actual);
+        doc <- context.sources[origin].doc;
+        Some(bound) <- constraint(doc, doc.children(id));
+        Some(key) <- Lexer.lookup(text, name, doc.text, doc.scan.symbols)
+    } else {
+        _ -> project_field(context, actual, text, name, private)
+    };
+    lookup(context, origin, bound, doc.children(bound), key.id).
+
+pub check(context: Context, origin: Int, receiver: ValueType, bindings: Map[Int, ValueType],
+    fields: List[Int], seen: Set[Int], result: List[FieldWitness]): Option[List[FieldWitness]] ->
+    case fields {
+        [] -> Some(result);
+        [id | more] -> when {
+            doc <- context.sources[origin].doc;
+            node <- doc.tree.nodes[id];
+            Kind.FIELD <- node.kind;
+            false <- seen.contains(node.anchor.symbol);
+            Some({position, actual}) <- field(context, receiver, doc.text, node.anchor, false);
+            required <- substitute(context, origin, id - 1, bindings);
+            true <- admits(context, required, actual)
+        } else {
+            _ -> None
+        };
+        let _mark = seen.add(node.anchor.symbol);
+        let _reader = result.push(FieldWitness(receiver, required, position));
+        check(context, origin, receiver, bindings, more, seen, result)
+    }.

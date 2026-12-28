@@ -1,0 +1,228 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import vm.executable.AtomName.
+import vm.executable.BinaryOperands.
+import vm.executable.Binding.
+import vm.executable.MatchIndex.{MatchIndex, prepare}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider, vocabulary}.
+import vm.executable.Rule.
+import vm.runtime.RuntimeValue.{AtomValue, BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
+
+/**
+ * Keep only the result information needed at execution. The caller reads
+ * the entry provider and writes return the linked Unit tag. Type arguments
+ * and source arena nodes belong to the compiler alone.
+ */
+module vm.executable.Instruction.
+
+pub struct Instruction {
+    op: Op,
+    binary: Option[BinaryOperands],
+    intrinsic: Option[Binding],
+    provider: Provider,
+    unit: Option[AtomName],
+    clauses: List[Rule],
+    arms: List[Rule],
+    dispatch: Option[MatchIndex],
+    inputs: List[Int],
+    layout: List[Int],
+    operator: Operator,
+    constant: Option[RuntimeValue],
+    target: Option[{Int, Int}],
+    start: Int,
+    stop: Int,
+}.
+
+pub constructor Instruction {
+    (op: Op, intrinsic: Option[Binding], provider: Provider, unit: Option[AtomName], clauses: List[Rule],
+        arms: List[Rule], inputs: List[Int], layout: List[Int], operator: Operator, constant: Option[RuntimeValue],
+        target: Option[{Int, Int}], start: Int, stop: Int): Instruction ->
+        Instruction {op: op, binary: None, intrinsic: intrinsic, provider: provider, unit: unit, clauses: clauses, arms: arms,
+            dispatch: if { op == Op.MATCH or op == Op.GUARD -> prepare(arms); _ -> None },
+            inputs: inputs, layout: layout, operator: operator, constant: constant, target: target, start: start,
+            stop: stop}
+}.
+
+/**
+ * Invert a checked layout once. Record layouts use field positions,
+ * while reordered calls identify each destination by its formal slot.
+ */
+pub destinations(layout: List[Int], index: Int, result: Map[Int, Int]): Map[Int, Int] ->
+    case layout {
+        [] -> result;
+        [source | more] ->
+            let _slot = result.put(source, index);
+            destinations(more, index + 1, result)
+    }.
+
+parameter_indices(parameters: List[Int], slots: Map[Int, Int], order: List[Int]): Option[List[Int]] ->
+    case parameters {
+        [] -> if { slots.is_empty() -> Some(order); _ -> None };
+        [slot | more] -> when {
+            {Some(index), rest} <- slots.take(slot)
+        } else { _ -> None };
+        (order.push(index); parameter_indices(more, rest, order))
+    }.
+
+/**
+ * An empty order preserves the argument area. A lexical operand mask
+ * never names parameter slots. Otherwise require a complete permutation.
+ */
+pub (item: Instruction) call_order(parameters: List[Int]): Option[List[Int]] ->
+    if {
+        item.inputs.length() != parameters.length() -> None;
+        item.layout.is_empty() or item.op == Op.LOCAL_CALL -> Some([]);
+        item.layout.length() != parameters.length() -> None;
+        _ -> parameter_indices(parameters, destinations(item.layout, 0, Map[Int, Int]()), [])
+    }.
+
+/**
+ * Ordinary operations need only the source span and their input slots.
+ * Decide from the operands so a new use of an opcode cannot drop data.
+ */
+pub (item: Instruction) inputs_only(): Bool ->
+    item.target == None and item.constant == None and item.intrinsic == None and item.unit == None
+        and item.layout.is_empty() and item.clauses.is_empty() and item.arms.is_empty().
+
+/**
+ * A yield hands an already charged result back to the scheduler before
+ * the caller consumes it. The next slice resumes the pending continuation.
+ */
+pub (item: Instruction) yields(): Bool ->
+    case item.intrinsic {
+        Some(binding) -> binding.operation == Primitive.YIELD_NOW;
+        None -> false
+    }.
+
+/**
+ * A zero-input mailbox instruction carries a prefix tree of triples.
+ * Positive origins are module numbers plus one. Origin zero names a
+ * scalar or a positional tuple. Check the entire tree before scheduling.
+ */
+pub channel_limit(): Int -> 128 * 3.
+
+pub valid_channel(ids: List[Int]): Bool ->
+    ids.length() <= channel_limit() and channel_parts(ids, 1, vocabulary().length()).
+
+channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
+    case ids {
+        [] -> pending == 0;
+        [origin, id, children | rest] -> pending > 0 and origin >= 0 and id >= 0
+            and children >= 0 and children <= rest.length() div 3
+            and (origin > 0 or (id == 0 and children > 0) or (id > 0 and id < providers and children == 0))
+            and channel_parts(rest, pending - 1 + children, providers);
+        _ -> false
+    }.
+
+(item: Instruction) valid_binding(count: Int): Bool ->
+    when { Some(binding) <- item.intrinsic } else { _ -> true };
+    let linked = case binding.result {
+        Some(tags) -> binding.operation.result_tags() and tags.success != tags.failure;
+        None -> not binding.operation.result_tags()
+    };
+    let op = binding.operation;
+    let arity = if {
+        op == Primitive.REMAINING_FUEL or op == Primitive.SUPPORTS_ISOLATION or op == Primitive.EXIT_CANCELLED -> Some(0);
+        op.mailbox() -> Some(0);
+        op == Primitive.PROCESS_SEND -> Some(2);
+        op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES -> Some(1);
+        op == Primitive.SAME_ALLOCATION -> Some(2);
+        _ -> op.json_arity()
+    };
+    linked and op != Primitive.MEMORY_LAYOUT
+        and (not op.mailbox() or (item.provider == Provider.ORDINARY and valid_channel(item.layout)))
+        and (op != Primitive.PROCESS_SEND or item.provider == Provider.UNIT)
+        and (not op.task() or item.provider == Provider.ORDINARY)
+        and (op != Primitive.SUPPORTS_ISOLATION or (item.provider == Provider.BOOL and item.layout.is_empty()))
+        and (op != Primitive.ISOLATE or (count == 1 and item.provider == Provider.ORDINARY and binding.variants != None
+            and binding.file == None and binding.destination == None and item.target == None and item.unit == None
+            and item.arms.is_empty() and item.clauses.is_empty() and item.layout.is_empty()))
+        and (op != Primitive.REMAINING_FUEL or (item.provider == Provider.INTEGER and item.layout.is_empty()))
+        and (not op.measures_value() or item.provider == Provider.INTEGER)
+        and (op != Primitive.FIRST_REFERENCES or item.provider == Provider.ORDINARY)
+        and (op != Primitive.SAME_ALLOCATION or item.provider == Provider.BOOL)
+        and case arity {
+            None -> true;
+            Some(width) -> width == count and binding.destination == None and binding.file == None
+                and binding.variants == None and item.target == None and (item.unit != None) == (op == Primitive.PROCESS_SEND)
+                and item.arms.is_empty() and item.clauses.is_empty()
+        }.
+
+/**
+ * An operand mask contains one low bit per argument in source order.
+ * Bound the work of one dispatch even for a hand-crafted image.
+ */
+pub local_operand_width(): Int -> 8.
+
+pub (item: Instruction) local_mask(): Int ->
+    case item.binary {
+        Some(operands) -> operands.mask;
+        None -> case item.layout {
+            [mask] where item.op == Op.LOCAL_CALL or item.op.masked_fields() -> mask;
+            _ -> 0
+        }
+    }.
+
+(item: Instruction) valid_mask(n: Int): Bool ->
+    n > 0 and n <= local_operand_width() and item.local_mask() > 0 and item.local_mask() < (1 << n).
+
+/**
+ * Only homogeneous operands can share the literal's discriminator.
+ * Promoted expressions keep both typed operand instructions.
+ */
+pub literal_provider(value: Option[RuntimeValue]): Provider ->
+    case value {
+        Some(IntValue(_)) -> Provider.INTEGER;
+        Some(FloatValue(_)) -> Provider.FLOAT;
+        Some(StringValue(_)) -> Provider.STRING;
+        Some(BoolValue(_)) -> Provider.BOOL;
+        Some(AtomValue(_)) -> Provider.ATOM;
+        _ -> Provider.ORDINARY
+    }.
+
+/**
+ * Emission and admission must agree on operand widths, source spans and
+ * the metadata required to resume each instruction safely.
+ */
+pub (item: Instruction) valid_form(): Bool ->
+    let n = item.inputs.length();
+    let op = item.op;
+    item.start >= 0 and item.stop >= item.start and item.operator.accepts(op)
+        and (op == Op.CONSTANT or op == Op.LOCAL_LITERAL) == (item.constant != None)
+        and (op == Op.INTRINSIC) == (item.intrinsic != None)
+        and (item.binary == None or (op == Op.BINARY and item.inputs_only() and item.valid_mask(n)))
+        and item.valid_binding(n)
+        and (not item.yields() or (n == 0 and item.unit != None and item.provider == Provider.UNIT
+            and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))
+        and case op {
+            Op.CONSTANT -> n == 0;
+            Op.LOCAL -> n == 1;
+            Op.STORE -> n == 1;
+            Op.UNARY -> n == 1;
+            Op.MATCH -> n == 1;
+            Op.PROJECT -> n == 2;
+            Op.FIELD_READ -> n == 2 and item.inputs[1] >= 0;
+            Op.BINARY -> n == 2 and item.layout.is_empty();
+            Op.FIELD_WRITE -> n == 2;
+            Op.RECORD_COPY -> n > 0;
+            Op.LOCAL_RECORD -> n > 0 and item.layout.is_empty() and item.arms.is_empty()
+                and item.clauses.is_empty() and item.unit == None;
+            Op.INVOKE -> n > 0;
+            Op.CALL -> item.target != None;
+            Op.LOCAL_LITERAL -> n == 1 and literal_provider(item.constant) != Provider.ORDINARY
+                and item.target == None and item.layout.is_empty() and item.arms.is_empty()
+                and item.clauses.is_empty() and item.unit == None;
+            Op.INTRINSIC where n == 0 -> item.layout.is_empty() or case item.intrinsic {
+                Some(binding) -> binding.operation.mailbox();
+                None -> false
+            };
+            _ where op.masked_fields() -> item.layout.is_empty() or item.valid_mask(n);
+            Op.LOCAL_CALL -> item.valid_mask(n) and item.target != None
+                and item.arms.is_empty() and item.clauses.is_empty() and item.unit == None;
+            Op.CHECK_CALL -> item.target != None;
+            Op.CLOSURE -> item.target != None;
+            _ -> true
+        }.

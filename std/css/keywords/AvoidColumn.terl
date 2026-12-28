@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AvoidColumn.
 
-pub type AvoidColumn = Atom["avoid-column"].
+pub const AvoidColumn = "avoid-column".

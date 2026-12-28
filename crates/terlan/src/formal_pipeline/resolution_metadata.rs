@@ -66,17 +66,22 @@ pub(super) fn imports(resolved: &ResolvedModule) -> Vec<ResolvedImportMetadata> 
     rows
 }
 
-/// Includes explicit negative facts discarded by executable Core conformance lists.
+/// Report the owner and declaration source of each trait implementation.
 pub(crate) fn conformance_contracts(interface: &ModuleInterface) -> Vec<serde_json::Value> {
     let mut facts = interface.trait_conformances.clone();
     facts.sort();
     facts.dedup();
-    facts.into_iter().map(|fact| serde_json::json!({
-        "module": interface.module, "trait_ref": fact.trait_ref, "for_type": fact.for_type,
-        "generic_params": fact.generic_params, "is_negative": fact.is_negative, "public": fact.public,
-        "source": match fact.source {
-            crate::terlan_hir::TraitConformanceSource::Implements => "implements",
-            crate::terlan_hir::TraitConformanceSource::ExplicitImpl => "explicit_impl",
-        }
-    })).collect()
+    facts
+        .into_iter()
+        .map(|fact| {
+            serde_json::json!({
+                "module": interface.module, "trait_ref": fact.trait_ref, "for_type": fact.for_type,
+                "generic_params": fact.generic_params, "public": fact.public,
+                "source": match fact.source {
+                    crate::terlan_hir::TraitConformanceSource::Implements => "implements",
+                    crate::terlan_hir::TraitConformanceSource::ExplicitImpl => "explicit_impl",
+                }
+            })
+        })
+        .collect()
 }

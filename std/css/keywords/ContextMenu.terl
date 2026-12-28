@@ -3,4 +3,4 @@
  */
 module std.css.keywords.ContextMenu.
 
-pub type ContextMenu = Atom["context-menu"].
+pub const ContextMenu = "context-menu".

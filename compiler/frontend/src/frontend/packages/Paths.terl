@@ -1,0 +1,43 @@
+import std.collections.List.
+import std.core.String.
+
+/**
+ * Manifest paths are relative to the declaring file. Normalize the
+ * dependency key once so equivalent spellings share one graph node.
+ * Preserve leading parent segments for a relative project directory.
+ */
+module frontend.packages.Paths.
+
+fold(parts: List[String], absolute: Bool, stack: List[String]): List[String] ->
+    case parts {
+        [] -> stack.reverse();
+        [part | rest] where part == "" or part == "." -> fold(rest, absolute, stack);
+        [".." | rest] -> case stack {
+            [head | more] where head != ".." -> fold(rest, absolute, more);
+            _ where absolute -> fold(rest, absolute, stack);
+            _ -> fold(rest, absolute, [".." | stack])
+        };
+        [part | rest] -> fold(rest, absolute, [part | stack])
+    }.
+
+pub normalize(path: String): String ->
+    let absolute = path.starts_with("/");
+    let names = fold(path.split("/"), absolute, []);
+    if {
+        absolute -> "/" + String.join(names, "/");
+        names.is_empty() -> ".";
+        _ -> String.join(names, "/")
+    }.
+
+pub join(root: String, path: String): String ->
+    if { root == "." -> path; root == "/" -> root + path; _ -> root + "/" + path }.
+
+pub directory(path: String): String ->
+    if {
+        path == "terlan.toml" -> ".";
+        path.ends_with("/terlan.toml") -> normalize(path.utf8_slice(0, path.byte_size() - 11));
+        _ -> normalize(path)
+    }.
+
+pub relative(path: String): Bool ->
+    path != "" and not path.starts_with("/") and path.byte_size() <= 4096.

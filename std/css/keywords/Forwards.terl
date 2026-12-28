@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Forwards.
 
-pub type Forwards.
+pub const Forwards = "forwards".

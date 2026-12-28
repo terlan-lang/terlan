@@ -290,43 +290,6 @@ shape InternalResponse(body) =
     assert!(!html.contains("InternalResponse"));
 }
 
-/// Verifies public negative trait facts retain their polarity in every doc format.
-#[test]
-fn renders_public_negative_trait_impl_declarations() {
-    let source = r#"module docs.NegativeTraits.
-
-pub opaque type SecretKey.
-
-/**
- * Prevents accidental JSON serialization.
- */
-pub impl not JsonEncode[SecretKey].
-"#;
-    let module = crate::terlan_syntax::parse_module_as_syntax_output(source).expect("parse module");
-
-    let markdown = render_syntax_module_docs_markdown(&module);
-    assert!(markdown.contains("### `not JsonEncode[SecretKey]`"));
-    assert!(markdown.contains("pub impl not JsonEncode[SecretKey]."));
-    assert!(!markdown.contains("JsonEncode for SecretKey"));
-
-    let json = render_syntax_module_docs_json(&module);
-    let value: serde_json::Value = serde_json::from_str(&json).expect("parse docs json");
-    let declaration = value["declarations"]
-        .as_array()
-        .expect("declarations")
-        .iter()
-        .find(|declaration| declaration["signature"] == "pub impl not JsonEncode[SecretKey].")
-        .expect("negative impl declaration");
-    assert_eq!(
-        declaration["signature"],
-        "pub impl not JsonEncode[SecretKey]."
-    );
-
-    let html = render_syntax_module_docs_html(&module);
-    assert!(html.contains("not&#32;JsonEncode[SecretKey]"));
-    assert!(!html.contains("JsonEncode&#32;for&#32;SecretKey"));
-}
-
 /// Each overload owns its generic parameters. Lookup keys stay unqualified.
 #[test]
 fn renders_overload_specific_generic_parameters() {

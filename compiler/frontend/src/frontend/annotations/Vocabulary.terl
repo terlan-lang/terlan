@@ -1,0 +1,124 @@
+import frontend.annotations.Annotation.{Annotation}.
+import frontend.annotations.Word.{Word}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+
+/**
+ * Metadata words have meaning only in their own context. Paths and user keys
+ * retain the symbol IDs assigned during scanning.
+ */
+module frontend.annotations.Vocabulary.
+
+pub word(doc: Document, id: Int): Word ->
+    let node = doc.tree.nodes[id];
+    let token = node.anchor;
+    if {
+        node.kind == Kind.METADATA_PATH and id != node.first + 1 -> Word.USER;
+        _ -> case doc.text.utf8_slice(token.start, token.stop - token.start) {
+            "main" -> Word.MAIN;
+            "test" -> Word.TEST;
+            "Test" -> Word.TEST_MODULE;
+            "Assertion" -> Word.ASSERTION;
+            "benchmark" -> Word.BENCHMARK;
+            "pure" -> Word.PURE;
+            "compiler" -> Word.COMPILER;
+            "target" -> Word.TARGET;
+            "inline" -> Word.INLINE;
+            "native" -> Word.NATIVE;
+            "intrinsic" -> Word.INTRINSIC;
+            "vm" -> Word.VM;
+            "js" -> Word.JS;
+            "application" -> Word.APPLICATION;
+            "process_mailbox" -> Word.PROCESS_MAILBOX;
+            "name" -> Word.NAME;
+            "source_module" -> Word.SOURCE_MODULE;
+            "namespace" -> Word.NAMESPACE;
+            "profile" -> Word.PROFILE;
+            "global" -> Word.GLOBAL;
+            "applies_to" -> Word.APPLIES_TO;
+            "required" -> Word.REQUIRED;
+            "repeatable" -> Word.REPEATABLE;
+            "default" -> Word.DEFAULT;
+            "true" -> Word.TRUE;
+            "false" -> Word.FALSE;
+            "Bool" -> Word.BOOL;
+            "Int" -> Word.INT;
+            "Float" -> Word.FLOAT;
+            "String" -> Word.STRING;
+            "Name" -> Word.SYMBOL;
+            "Type" -> Word.TYPE_NAME;
+            "module" -> Word.MODULE;
+            "import" -> Word.IMPORT;
+            "type" -> Word.TYPE;
+            "opaque_type" -> Word.OPAQUE_TYPE;
+            "struct" -> Word.STRUCT;
+            "constructor" -> Word.CONSTRUCTOR;
+            "trait" -> Word.TRAIT;
+            "impl" -> Word.IMPL;
+            "function" -> Word.FUNCTION;
+            "method" -> Word.METHOD;
+            "template" -> Word.TEMPLATE;
+            "config" -> Word.CONFIG;
+            _ -> Word.USER
+        }
+    }.
+
+pub owner(doc: Document, id: Int): Word ->
+    let node = doc.tree.nodes[id];
+    case node.anchor.tag {
+        Tag.MODULE -> Word.MODULE;
+        Tag.IMPORT -> Word.IMPORT;
+        Tag.TYPE -> Word.TYPE;
+        Tag.OPAQUE -> Word.OPAQUE_TYPE;
+        Tag.STRUCT -> Word.STRUCT;
+        Tag.CONSTRUCTOR -> Word.CONSTRUCTOR;
+        Tag.TRAIT -> Word.TRAIT;
+        Tag.IMPL -> Word.IMPL;
+        Tag.LP -> Word.METHOD;
+        Tag.TEMPLATE -> if { doc.tree.nodes[id - 1].kind == Kind.TEMPLATE_DECL -> Word.TEMPLATE; _ -> Word.FUNCTION };
+        Tag.TARGET -> if { doc.tree.nodes[id - 1].kind == Kind.TARGET_DECL -> Word.CONFIG; _ -> Word.FUNCTION };
+        Tag.MACHINE -> if { doc.tree.nodes[id - 1].kind == Kind.MACHINE_DECL -> Word.CONFIG; _ -> Word.FUNCTION };
+        _ -> if { doc.tree.nodes[id - 1].kind == Kind.FUNCTION -> Word.FUNCTION; _ -> Word.USER }
+    }.
+
+pub is_target(value: Word): Bool ->
+    value == Word.MODULE or value == Word.IMPORT or value == Word.TYPE or value == Word.OPAQUE_TYPE
+        or value == Word.STRUCT or value == Word.CONSTRUCTOR or value == Word.TRAIT or value == Word.IMPL
+        or value == Word.FUNCTION or value == Word.METHOD or value == Word.TEMPLATE or value == Word.CONFIG.
+
+/**
+ * A complete path is a vector of interned segment IDs local to the document.
+ * Only predefined paths need contextual interpretation.
+ */
+segments(doc: Document, first: Int, stop: Int, parts: List[Int]): List[Int] ->
+    if {
+        first >= stop -> parts;
+        _ ->
+            parts.push(doc.tree.nodes[first].anchor.symbol);
+            segments(doc, first + 1, stop, parts)
+    }.
+
+pub identity(doc: Document, id: Int): List[Int] ->
+    segments(doc, doc.tree.nodes[id].first, id, []).
+
+pub classify(doc: Document, path: Int): Annotation ->
+    let first = doc.tree.nodes[path].first;
+    let root = word(doc, first);
+    let count = path - first;
+    if {
+        root == Word.COMPILER or root == Word.TARGET ->
+            let key = if { count == 2 -> word(doc, first + 1); _ -> Word.USER };
+            if {
+                root == Word.COMPILER and key == Word.INLINE -> Annotation.INLINE;
+                root == Word.COMPILER and (key == Word.INTRINSIC or key == Word.NATIVE) -> Annotation.BINDING;
+                root == Word.TARGET and key == Word.VM -> Annotation.VM;
+                root == Word.TARGET and key == Word.JS -> Annotation.JS;
+                _ -> Annotation.RESERVED
+            };
+        count != 1 -> Annotation.USER;
+        root == Word.TEST -> Annotation.TEST;
+        root == Word.BENCHMARK -> Annotation.BENCHMARK;
+        root == Word.PURE -> Annotation.PURE;
+        _ -> Annotation.USER
+    }.

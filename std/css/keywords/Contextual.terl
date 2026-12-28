@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Contextual.
 
-pub type Contextual.
+pub const Contextual = "contextual".

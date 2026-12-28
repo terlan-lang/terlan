@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Local.
 
-pub type Local.
+pub const Local = "local".

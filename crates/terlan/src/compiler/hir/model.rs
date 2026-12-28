@@ -231,12 +231,11 @@ pub struct TraitMethodSignature {
 ///
 /// Inputs: declaration-site `implements` or explicit impl declaration. Output:
 /// normalized conformance metadata. Transformation: records trait, owner type,
-/// polarity, source category, and visibility for imported conformance checks.
+/// source category, and visibility for imported conformance checks.
 pub struct TraitConformanceSignature {
     pub trait_ref: String,
     pub generic_params: Vec<String>,
     pub for_type: String,
-    pub is_negative: bool,
     pub source: TraitConformanceSource,
     pub public: bool,
 }

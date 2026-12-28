@@ -1,620 +1,354 @@
+import std.core.Effect.
+import std.vm.PersistenceError.{PersistenceError}.
+
 /**
- * Terlan VM persistent actor descriptor contract.
- *
- * `std.vm.PersistentActor` exposes source-visible descriptors for actor
- * identity, snapshot schema identity, source-visible schema declarations,
- * persistent actor declarations, retention policies, audit retention plans,
- * redaction policies, actor-family retention defaults, snapshot plans,
- * mailbox restore plans, migration rollback plans, package event variant
- * schema ids, durable adapter schema metadata, package migration
- * registrations, package retention policy bindings, model-sync retention
- * continuity plans, durable resource restore plans, and package store
- * bindings. The VM owns storage and replay mechanics; Terlan source owns
- * declaring the typed persistence identity and export policy passed into those
- * mechanics.
+ * Immutable descriptions of persistent actors, snapshots and replay.
+ * Creating a plan does not open a store or start an actor. A plan owns
+ * its data and the snapshot type retains the state parameter.
  */
 module std.vm.PersistentActor.
 
+nonempty(value: String): String ->
+    if {
+        value == "" -> Effect.fail[PersistenceError, String](PersistenceError.EMPTY_TEXT).run();
+        _ -> value
+    }.
+
+nonnegative(value: Int): Int ->
+    if {
+        value < 0 -> Effect.fail[PersistenceError, Int](PersistenceError.NEGATIVE_COUNTER).run();
+        _ -> value
+    }.
+
 /**
  * ActorId identifies one persistent actor instance.
- *
- * Input: actor family and actor id.
- * Output: an opaque actor identity descriptor.
- * Transformation: validates actor persistence identity through the VM.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ActorId.
+pub opaque type ActorId = {String, String}.
 
 /**
  * SchemaId identifies the typed snapshot schema for one actor family.
- *
- * Input: schema name and version.
- * Output: an opaque schema identity descriptor.
- * Transformation: keeps snapshot schema identity typed at the Terlan boundary.
  */
-@target.vm {process_mailbox: true}
-pub opaque type SchemaId.
+pub opaque type SchemaId = {String, Int}.
 
 /**
  * SchemaDeclaration describes a typed persistent actor schema surface.
- *
- * Input: schema id, state field names, event variant names, and mailbox schema.
- * Output: an opaque schema declaration descriptor.
- * Transformation: keeps persistent actor schema declarations source-visible
- * before VM-owned migration planning accepts stored state.
  */
-@target.vm {process_mailbox: true}
-pub opaque type SchemaDeclaration.
+pub opaque type SchemaDeclaration = {SchemaId, List[String], List[String], SchemaId}.
 
 /**
  * EventVariantSchemaId identifies one package-scoped actor event variant.
- *
- * Input: package id, actor id, owning schema id, event variant name, and
- * variant schema version.
- * Output: an opaque event variant schema id descriptor.
- * Transformation: keeps package event variant identity typed across package
- * boundaries before replay accepts persisted events.
  */
-@target.vm {process_mailbox: true}
-pub opaque type EventVariantSchemaId.
+pub opaque type EventVariantSchemaId = {String, ActorId, SchemaId, String, Int}.
 
 /**
  * DurableAdapterSchemaMetadata identifies one durable adapter schema contract.
- *
- * Input: package id, adapter name, expected schema id, storage lane, and
- * metadata version.
- * Output: an opaque durable adapter schema metadata descriptor.
- * Transformation: keeps durable adapter schema identity source-visible before
- * adapter restore accepts stored snapshots, events, or resource handles.
  */
-@target.vm {process_mailbox: true}
-pub opaque type DurableAdapterSchemaMetadata.
+pub opaque type DurableAdapterSchemaMetadata = {String, String, SchemaId, String, Int}.
 
 /**
  * PersistentActorDeclaration binds one actor id to its schema and store lane.
- *
- * Input: actor id, schema id, and storage lane.
- * Output: an opaque persistent actor declaration descriptor.
- * Transformation: keeps actor persistence declarations source-visible without
- * exposing raw store internals or ORM identity maps.
  */
-@target.vm {process_mailbox: true}
-pub opaque type PersistentActorDeclaration.
+pub opaque type PersistentActorDeclaration = {ActorId, SchemaId, String}.
 
 /**
  * RetentionPolicy describes actor history retention bounds.
- *
- * Input: retain-from sequence, schema migration floor, and audit floor.
- * Output: an opaque retention policy descriptor.
- * Transformation: keeps compaction and retention policy source-visible before
- * VM-owned compaction validates whether physical pruning is safe.
  */
-@target.vm {process_mailbox: true}
-pub opaque type RetentionPolicy.
+pub opaque type RetentionPolicy = {Int, Int, Int}.
 
 /**
  * ActorFamilyRetentionDefaults binds bounded defaults to an actor family.
- *
- * Input: actor family plus local-development and production retention policies.
- * Output: an opaque actor-family retention defaults descriptor.
- * Transformation: keeps default retention policy selection source-visible
- * before VM-owned compaction validates whether a concrete actor can prune.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ActorFamilyRetentionDefaults.
+pub opaque type ActorFamilyRetentionDefaults = {String, RetentionPolicy, RetentionPolicy}.
 
 /**
  * AuditRetentionPlan binds event retention to an audit floor.
- *
- * Input: actor id, retention policy, and required audit event names.
- * Output: an opaque audit retention plan descriptor.
- * Transformation: keeps audit-preserving event-retention intent
- * source-visible before VM-owned compaction validates retained event suffixes.
  */
-@target.vm {process_mailbox: true}
-pub opaque type AuditRetentionPlan.
+pub opaque type AuditRetentionPlan = {ActorId, RetentionPolicy, List[String]}.
 
 /**
  * PackageRetentionPolicyBinding binds a package actor to a retention policy.
- *
- * Input: package id, actor id, and retention policy.
- * Output: an opaque package retention policy binding descriptor.
- * Transformation: keeps package-provided retention policy integration
- * source-visible before VM-owned compaction resolves package store defaults.
  */
-@target.vm {process_mailbox: true}
-pub opaque type PackageRetentionPolicyBinding.
+pub opaque type PackageRetentionPolicyBinding = {String, ActorId, RetentionPolicy}.
 
 /**
  * ModelSyncRetentionContinuityPlan binds actor compaction to model streams.
- *
- * Input: actor id, retention policy, model name, and retained-from model
- * version.
- * Output: an opaque model-sync retention continuity descriptor.
- * Transformation: keeps model-sync stream continuity source-visible before
- * actor compaction prunes events that may still feed live model streams.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ModelSyncRetentionContinuityPlan.
+pub opaque type ModelSyncRetentionContinuityPlan = {ActorId, RetentionPolicy, String, Int}.
 
 /**
  * RedactionPolicy describes which actor export fields are hidden.
- *
- * Input: redacted field names plus mailbox/resource inclusion flags.
- * Output: an opaque redaction policy descriptor.
- * Transformation: keeps export redaction source-visible before VM-owned
- * export decides what can be serialized into replay fixtures.
  */
-@target.vm {process_mailbox: true}
-pub opaque type RedactionPolicy.
+pub opaque type RedactionPolicy = {List[String], Bool, Bool}.
 
 /**
  * SnapshotPlan describes one actor snapshot write.
- *
- * Input: actor id, schema id, sequence, and state payload.
- * Output: an opaque snapshot plan descriptor.
- * Transformation: lets Terlan code declare snapshot schema identity without
- * exposing raw storage internals.
  */
-@target.vm {process_mailbox: true}
-pub opaque type SnapshotPlan.
+pub opaque type SnapshotPlan[State] = {ActorId, SchemaId, Int, State}.
 
 /**
- * Persistable marks values that may enter VM-owned durable actor state.
- *
- * Input: actor state type `T`.
- * Output: an identity proof method used by generic persistence boundaries.
- * Transformation: lets ordinary typed state use the default snapshot path
- * while allowing `impl not Persistable[LocalType]` to prohibit persistence at
- * compile time.
+ * A state must implement Persistable to enter persistent actor state.
+ * Implementations validate the receiver. The plan retains the original state.
  */
-@target.vm {process_mailbox: true}
 pub trait Persistable[T] {
     (value: T) persist(): T.
 }.
 
-/**
- * Provides persistence evidence for state without a concrete denial.
- *
- * Input: any actor state value of type `T`.
- * Output: the same typed value.
- * Transformation: supplies compile-time evidence only; serialization,
- * durability, replay, and schema validation remain VM-owned.
- */
-@target.vm {process_mailbox: true}
-pub impl Persistable for T {
-    (value: T) persist(): T ->
-        value.
+pub impl Persistable for Bool {
+    (value: Bool) persist(): Bool -> value.
+}.
+
+pub impl Persistable for Int {
+    (value: Int) persist(): Int -> value.
+}.
+
+pub impl Persistable for Float {
+    (value: Float) persist(): Float -> value.
+}.
+
+pub impl Persistable for String {
+    (value: String) persist(): String -> nonempty(value).
+}.
+
+pub impl Persistable for Unit {
+    (value: Unit) persist(): Unit -> value.
 }.
 
 /**
  * ReplayPlan describes one actor replay request.
- *
- * Input: actor id and expected schema id.
- * Output: an opaque replay plan descriptor.
- * Transformation: keeps replay schema expectations source-visible.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ReplayPlan.
+pub opaque type ReplayPlan = {ActorId, SchemaId}.
 
 /**
  * ResourceCheckpoint identifies one actor-owned durable resource checkpoint.
- *
- * Input: actor id and durable resource handle.
- * Output: an opaque resource checkpoint descriptor.
- * Transformation: keeps actor restart resource restoration source-visible.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ResourceCheckpoint.
+pub opaque type ResourceCheckpoint = {ActorId, String}.
 
 /**
  * ResourceRestorePlan describes one actor resource restore request.
- *
- * Input: actor id and resource checkpoint.
- * Output: an opaque resource restore plan descriptor.
- * Transformation: lets actor restart code request VM-owned resource recovery.
  */
-@target.vm {process_mailbox: true}
-pub opaque type ResourceRestorePlan.
+pub opaque type ResourceRestorePlan = {ActorId, ResourceCheckpoint}.
 
 /**
  * MailboxCheckpoint identifies one actor mailbox checkpoint.
- *
- * Input: actor id and checkpoint sequence.
- * Output: an opaque mailbox checkpoint descriptor.
- * Transformation: keeps actor restart mailbox restoration source-visible.
  */
-@target.vm {process_mailbox: true}
-pub opaque type MailboxCheckpoint.
+pub opaque type MailboxCheckpoint = {ActorId, Int}.
 
 /**
  * MailboxRestorePlan describes one actor mailbox restore request.
- *
- * Input: actor id and mailbox checkpoint.
- * Output: an opaque mailbox restore plan descriptor.
- * Transformation: lets actor restart code request VM-owned mailbox recovery.
  */
-@target.vm {process_mailbox: true}
-pub opaque type MailboxRestorePlan.
+pub opaque type MailboxRestorePlan = {ActorId, MailboxCheckpoint}.
 
 /**
  * MigrationRollbackPlan describes one failed schema migration rollback.
- *
- * Input: actor id, source schema, target schema, migration sequence, and
- * reason.
- * Output: an opaque rollback plan descriptor.
- * Transformation: keeps failed migration rollback source-visible while the VM
- * owns idempotent rollback ordering and state-table cleanup.
  */
-@target.vm {process_mailbox: true}
-pub opaque type MigrationRollbackPlan.
+pub opaque type MigrationRollbackPlan = {ActorId, SchemaId, SchemaId, Int, String}.
 
 /**
  * PackageMigrationRegistration describes a package-provided schema migration.
- *
- * Input: package id, actor id, source schema, target schema, and migration
- * name.
- * Output: an opaque package migration registration descriptor.
- * Transformation: keeps package-provided migration edges source-visible before
- * VM-owned graph planning accepts package state.
  */
-@target.vm {process_mailbox: true}
-pub opaque type PackageMigrationRegistration.
+pub opaque type PackageMigrationRegistration = {String, ActorId, SchemaId, SchemaId, String}.
 
 /**
  * TimerCheckpoint identifies one actor-owned timer checkpoint.
- *
- * Input: actor id, timer name, and deadline in milliseconds.
- * Output: an opaque timer checkpoint descriptor.
- * Transformation: keeps actor restart timer restoration source-visible.
  */
-@target.vm {process_mailbox: true}
-pub opaque type TimerCheckpoint.
+pub opaque type TimerCheckpoint = {ActorId, String, Int}.
 
 /**
  * TimerRestorePlan describes one actor timer restore request.
- *
- * Input: actor id and timer checkpoint.
- * Output: an opaque timer restore plan descriptor.
- * Transformation: lets actor restart code request VM-owned timer recovery.
  */
-@target.vm {process_mailbox: true}
-pub opaque type TimerRestorePlan.
+pub opaque type TimerRestorePlan = {ActorId, TimerCheckpoint}.
 
 /**
  * PackageStoreBinding identifies a package-owned persistent actor store lane.
- *
- * Input: package id, actor id, and expected schema id.
- * Output: an opaque package store binding descriptor.
- * Transformation: keeps package-backed actor storage source-visible without
- * exposing package cache or registry internals.
  */
-@target.vm {process_mailbox: true}
-pub opaque type PackageStoreBinding.
+pub opaque type PackageStoreBinding = {String, ActorId, SchemaId}.
 
 /**
- * Builds a persistent actor id descriptor.
- *
- * Input: actor family and actor id.
- * Output: actor id descriptor.
- * Transformation: validates non-empty persistent actor identity through the VM.
+ * Both the actor family and the instance ID must be nonempty.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub actor_id(family: String, id: String): ActorId.
+pub actor_id(family: String, id: String): ActorId ->
+    ActorId({nonempty(family), nonempty(id)}).
 
 /**
- * Builds a typed snapshot schema id descriptor.
- *
- * Input: schema name and version.
- * Output: schema id descriptor.
- * Transformation: exposes typed actor snapshot schema ids to Terlan source.
+ * A schema pairs a nonempty name with a nonnegative version.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub schema_id(name: String, version: Int): SchemaId.
+pub schema_id(name: String, version: Int): SchemaId ->
+    SchemaId({nonempty(name), nonnegative(version)}).
 
 /**
  * Builds a persistent actor schema declaration descriptor.
- *
- * Input: schema id, state field names, event variant names, and mailbox schema.
- * Output: schema declaration descriptor.
- * Transformation: exposes the actor schema shape that migration planning must
- * validate before replay or snapshot restore.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (schema: SchemaId) schema(fields: List[String], events: List[String], mailbox_schema: SchemaId): SchemaDeclaration.
+pub (schema: SchemaId) schema(fields: List[String], events: List[String], mailbox_schema: SchemaId): SchemaDeclaration ->
+    SchemaDeclaration({schema, fields, events, mailbox_schema}).
 
 /**
  * Builds a package-scoped event variant schema id descriptor.
- *
- * Input: package id, actor id, owning schema id, event variant name, and
- * variant schema version.
- * Output: event variant schema id descriptor.
- * Transformation: lets packages persist actor event variants with explicit
- * typed identities before cross-package replay or migration.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub event_variant_schema(
     package_id: String,
     actor: ActorId,
     schema: SchemaId,
     variant: String,
     version: Int,
-): EventVariantSchemaId.
+): EventVariantSchemaId ->
+    EventVariantSchemaId({nonempty(package_id), actor, schema, nonempty(variant), nonnegative(version)}).
 
 /**
  * Builds durable adapter schema metadata for a package store lane.
- *
- * Input: package id, adapter name, expected schema id, storage lane, and
- * metadata version.
- * Output: durable adapter schema metadata descriptor.
- * Transformation: lets durable adapters publish explicit schema metadata
- * before VM-owned replay or restore accepts package-backed actor state.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub durable_adapter_schema(
     package_id: String,
     adapter: String,
     schema: SchemaId,
     storage_lane: String,
     metadata_version: Int,
-): DurableAdapterSchemaMetadata.
+): DurableAdapterSchemaMetadata ->
+    DurableAdapterSchemaMetadata({nonempty(package_id), nonempty(adapter), schema, nonempty(storage_lane), nonnegative(metadata_version)}).
 
 /**
  * Declares a persistent actor and its durable storage lane.
- *
- * Input: actor id, schema id, and storage lane.
- * Output: persistent actor declaration descriptor.
- * Transformation: exposes persistent actor declarations before VM-owned replay
- * validates snapshots, events, mailboxes, timers, and resource handles.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) persistent_actor(schema: SchemaId, storage_lane: String): PersistentActorDeclaration.
+pub (actor: ActorId) persistent_actor(schema: SchemaId, storage_lane: String): PersistentActorDeclaration ->
+    PersistentActorDeclaration({actor, schema, nonempty(storage_lane)}).
 
 /**
  * Builds a persistent actor retention policy descriptor.
- *
- * Input: retain-from sequence, schema migration floor, and audit floor.
- * Output: retention policy descriptor.
- * Transformation: exposes the history-retention bounds that compaction must
- * validate before pruning snapshots, events, checkpoints, or resources.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub retention_policy(
     retain_from_sequence: Int,
     schema_migration_floor: Int,
     audit_floor: Int,
-): RetentionPolicy.
+): RetentionPolicy ->
+    RetentionPolicy({nonnegative(retain_from_sequence), nonnegative(schema_migration_floor), nonnegative(audit_floor)}).
 
 /**
  * Builds actor-family retention defaults from explicit policy descriptors.
- *
- * Input: actor family plus local-development and production retention
- * policies.
- * Output: actor-family retention defaults descriptor.
- * Transformation: makes fallback retention policy selection explicit before
- * compaction evaluates actor-specific schema, audit, and recovery floors.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub family_retention_defaults(
     family: String,
     local: RetentionPolicy,
     production: RetentionPolicy,
-): ActorFamilyRetentionDefaults.
+): ActorFamilyRetentionDefaults ->
+    ActorFamilyRetentionDefaults({nonempty(family), local, production}).
 
 /**
  * Builds an audit-preserving event retention plan.
- *
- * Input: actor id, retention policy, and event names that must remain
- * audit-visible after compaction.
- * Output: audit retention plan descriptor.
- * Transformation: makes audit-preserving event-retention requirements explicit
- * before compaction chooses a retained event suffix.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) audit_retention(policy: RetentionPolicy, required_events: List[String]): AuditRetentionPlan.
+pub (actor: ActorId) audit_retention(policy: RetentionPolicy, required_events: List[String]): AuditRetentionPlan ->
+    AuditRetentionPlan({actor, policy, required_events}).
 
 /**
  * Binds a package-provided retention policy to a persistent actor.
- *
- * Input: package id, actor id, and retention policy.
- * Output: package retention policy binding descriptor.
- * Transformation: makes package retention ownership explicit before
- * compaction merges actor, actor-family, and package defaults.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub package_retention_policy(
     package_id: String,
     actor: ActorId,
     policy: RetentionPolicy,
-): PackageRetentionPolicyBinding.
+): PackageRetentionPolicyBinding ->
+    PackageRetentionPolicyBinding({nonempty(package_id), actor, policy}).
 
 /**
  * Builds a model-sync stream retention continuity plan.
- *
- * Input: actor id, retention policy, model name, and retained-from model
- * version.
- * Output: model-sync retention continuity descriptor.
- * Transformation: makes model stream continuity explicit before compaction
- * chooses retained actor events and model-sync change stream windows.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub (actor: ActorId) model_sync_retention_continuity(
     policy: RetentionPolicy,
     model: String,
     retained_from_version: Int,
-): ModelSyncRetentionContinuityPlan.
+): ModelSyncRetentionContinuityPlan ->
+    ModelSyncRetentionContinuityPlan({actor, policy, nonempty(model), nonnegative(retained_from_version)}).
 
 /**
  * Builds a persistent actor export redaction policy descriptor.
- *
- * Input: redacted field names plus mailbox/resource inclusion flags.
- * Output: redaction policy descriptor.
- * Transformation: exposes actor export redaction decisions before export
- * manifest generation serializes actor state, mailboxes, timers, or resources.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub redaction_policy(
     redacted_fields: List[String],
     include_mailbox: Bool,
     include_resources: Bool,
-): RedactionPolicy.
+): RedactionPolicy ->
+    RedactionPolicy({redacted_fields, include_mailbox, include_resources}).
 
 /**
- * Builds a snapshot write plan.
- *
- * Input: actor id, schema id, sequence, and actor state payload.
- * Output: snapshot plan descriptor.
- * Transformation: pairs actor state with an explicit typed schema id.
+ * Validate the sequence and the state's persistence contract before
+ * recording the original typed value. Running the plan is a separate step.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) snapshot[State](schema: SchemaId, sequence: Int, state: Persistable[State]): SnapshotPlan.
+pub (actor: ActorId) snapshot[State: Persistable](schema: SchemaId, sequence: Int, state: State): SnapshotPlan[State] ->
+    let index = nonnegative(sequence);
+    let _validated = state.persist();
+    SnapshotPlan({actor, schema, index, state}).
 
 /**
  * Builds a replay request plan.
- *
- * Input: actor id and expected schema id.
- * Output: replay plan descriptor.
- * Transformation: requires restore callers to state the schema they expect.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) replay(expected_schema: SchemaId): ReplayPlan.
+pub (actor: ActorId) replay(expected_schema: SchemaId): ReplayPlan ->
+    ReplayPlan({actor, expected_schema}).
 
 /**
  * Builds a durable resource checkpoint descriptor for an actor restart.
- *
- * Input: actor id and durable resource handle.
- * Output: resource checkpoint descriptor.
- * Transformation: exposes typed resource checkpoint identity to Terlan source.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) resource_checkpoint(handle: String): ResourceCheckpoint.
+pub (actor: ActorId) resource_checkpoint(handle: String): ResourceCheckpoint ->
+    ResourceCheckpoint({actor, nonempty(handle)}).
 
 /**
  * Builds a resource restore plan for an actor restart.
- *
- * Input: actor id and resource checkpoint descriptor.
- * Output: resource restore plan descriptor.
- * Transformation: pairs actor restart replay with VM-owned resource recovery.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) restore_resource(checkpoint: ResourceCheckpoint): ResourceRestorePlan.
+pub (actor: ActorId) restore_resource(checkpoint: ResourceCheckpoint): ResourceRestorePlan ->
+    ResourceRestorePlan({actor, checkpoint}).
 
 /**
  * Builds a mailbox checkpoint descriptor for an actor restart.
- *
- * Input: actor id and checkpoint sequence.
- * Output: mailbox checkpoint descriptor.
- * Transformation: exposes typed mailbox checkpoint identity to Terlan source.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) mailbox_checkpoint(sequence: Int): MailboxCheckpoint.
+pub (actor: ActorId) mailbox_checkpoint(sequence: Int): MailboxCheckpoint ->
+    MailboxCheckpoint({actor, nonnegative(sequence)}).
 
 /**
  * Builds a mailbox restore plan for an actor restart.
- *
- * Input: actor id and mailbox checkpoint descriptor.
- * Output: mailbox restore plan descriptor.
- * Transformation: pairs actor restart replay with VM-owned mailbox recovery.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) restore_mailbox(checkpoint: MailboxCheckpoint): MailboxRestorePlan.
+pub (actor: ActorId) restore_mailbox(checkpoint: MailboxCheckpoint): MailboxRestorePlan ->
+    MailboxRestorePlan({actor, checkpoint}).
 
 /**
  * Builds a failed schema migration rollback plan.
- *
- * Input: actor id, source schema, target schema, migration sequence, and
- * reason.
- * Output: migration rollback plan descriptor.
- * Transformation: exposes rollback after failed migration to Terlan code
- * without exposing in-flight VM migration tables.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub (actor: ActorId) migration_rollback(
     from_schema: SchemaId,
     to_schema: SchemaId,
     sequence: Int,
     reason: String,
-): MigrationRollbackPlan.
+): MigrationRollbackPlan ->
+    MigrationRollbackPlan({actor, from_schema, to_schema, nonnegative(sequence), nonempty(reason)}).
 
 /**
  * Registers a package-provided schema migration edge.
- *
- * Input: package id, actor id, source schema, target schema, and migration
- * name.
- * Output: package migration registration descriptor.
- * Transformation: exposes package-provided migration registration to Terlan
- * code before VM-owned migration graph planning accepts package state.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
 pub register_package_migration(
     package_id: String,
     actor: ActorId,
     from_schema: SchemaId,
     to_schema: SchemaId,
     migration_name: String,
-): PackageMigrationRegistration.
+): PackageMigrationRegistration ->
+    PackageMigrationRegistration({nonempty(package_id), actor, from_schema, to_schema, nonempty(migration_name)}).
 
 /**
  * Builds a timer checkpoint descriptor for an actor restart.
- *
- * Input: actor id, timer name, and deadline in milliseconds.
- * Output: timer checkpoint descriptor.
- * Transformation: exposes typed timer checkpoint identity to Terlan source.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) timer_checkpoint(name: String, deadline_millis: Int): TimerCheckpoint.
+pub (actor: ActorId) timer_checkpoint(name: String, deadline_millis: Int): TimerCheckpoint ->
+    TimerCheckpoint({actor, nonempty(name), nonnegative(deadline_millis)}).
 
 /**
  * Builds a timer restore plan for an actor restart.
- *
- * Input: actor id and timer checkpoint descriptor.
- * Output: timer restore plan descriptor.
- * Transformation: pairs actor restart replay with VM-owned timer recovery.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (actor: ActorId) restore_timer(checkpoint: TimerCheckpoint): TimerRestorePlan.
+pub (actor: ActorId) restore_timer(checkpoint: TimerCheckpoint): TimerRestorePlan ->
+    TimerRestorePlan({actor, checkpoint}).
 
 /**
  * Binds a persistent actor to a package-owned store lane.
- *
- * Input: package id, actor id, and expected schema id.
- * Output: package store binding descriptor.
- * Transformation: lets Terlan code declare package-provided actor persistence
- * without depending on hidden storage globals or ORM identity maps.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub package_store(package_id: String, actor: ActorId, schema: SchemaId): PackageStoreBinding.
+pub package_store(package_id: String, actor: ActorId, schema: SchemaId): PackageStoreBinding ->
+    PackageStoreBinding({nonempty(package_id), actor, schema}).
 
 /**
  * Returns true when two schema ids can be used for the same snapshot lane.
- *
- * Input: expected and actual schema ids.
- * Output: schema compatibility predicate.
- * Transformation: gives source code a typed preflight for schema drift checks.
  */
-@target.vm {process_mailbox: true}
-@compiler.native
-pub (expected: SchemaId) compatible_schema(actual: SchemaId): Bool.
+pub (expected: SchemaId) compatible_schema(actual: SchemaId): Bool ->
+    expected == actual.

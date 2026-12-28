@@ -1,0 +1,9 @@
+/**
+ * A canonical name selected from source while linking or decoding a literal.
+ * No operation on a running program can intern arbitrary input as an atom.
+ */
+module vm.executable.AtomName.
+
+pub struct AtomName {
+    text: String,
+}.

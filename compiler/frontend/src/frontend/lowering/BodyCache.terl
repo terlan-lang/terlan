@@ -1,0 +1,38 @@
+import frontend.lowering.LoweredBody.
+import std.collections.Map.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Function identifiers are local to one source. Index the two address
+ * components separately so reading and retaining a body never scans
+ * unrelated modules' declarations.
+ */
+module frontend.lowering.BodyCache.
+
+pub struct BodyCache {
+    #modules: Map[Int, Map[Int, LoweredBody]] = Map[Int, Map[Int, LoweredBody]](),
+    count: Int = 0,
+}.
+
+pub (cache: BodyCache) get(address: {Int, Int}): Option[LoweredBody] ->
+    let {index, id} = address;
+    case cache.#modules.get(index) {
+        Some(entries) -> entries.get(id);
+        None -> None
+    }.
+
+/**
+ * Assembly visits each address once. Only top-level bodies count
+ * toward replay statistics. Their nested callbacks travel with them.
+ */
+pub (cache: BodyCache) add(address: {Int, Int}, body: LoweredBody): BodyCache ->
+    let {index, id} = address;
+    let modules = cache.#modules;
+    let entries = case modules.get(index) {
+        Some(found) -> found;
+        None -> Map[Int, LoweredBody]()
+    };
+    let before = entries.size();
+    let _body = entries.put(id, body);
+    let _module = modules.put(index, entries);
+    cache {#modules: modules, count: cache.count + (entries.size() - before)}.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoDrop.
 
-pub type NoDrop = Atom["no-drop"].
+pub const NoDrop = "no-drop".

@@ -1,4 +1,4 @@
-import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+import std.css.Values.{Color, CssParts, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 import std.css.keywords.{Circle, Dot, DoubleCircle, Filled, None, Open, Sesame, Triangle}.
 
 /**
@@ -53,8 +53,8 @@ pub type TextEmphasisColorPart = Color | Transparent | CurrentColor.
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          {Atom["none"] | Atom["filled"] | Atom["open"] | Atom["dot"] | Atom["circle"] | Atom["double-circle"] | Atom["triangle"] | Atom["sesame"], std.css.Values.Color | Atom["transparent"] | Atom["currentColor"]}
+          CssParts,
+          {None | Filled | Open | Dot | Circle | DoubleCircle | Triangle | Sesame, Color | Transparent | CurrentColor}
       }.
 
 pub struct Property {
@@ -66,4 +66,4 @@ pub struct Property {
  * own keyword or typed unit choices directly.
  */
 pub (text_emphasis_style: TextEmphasisStylePart) compose(text_emphasis_color: TextEmphasisColorPart): Checked ->
-    Checked({Atom["css_parts"], {text_emphasis_style, text_emphasis_color}}).
+    Checked({CssParts, {text_emphasis_style, text_emphasis_color}}).

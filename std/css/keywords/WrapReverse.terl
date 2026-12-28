@@ -3,4 +3,4 @@
  */
 module std.css.keywords.WrapReverse.
 
-pub type WrapReverse = Atom["wrap-reverse"].
+pub const WrapReverse = "wrap-reverse".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Bold.
 
-pub type Bold.
+pub const Bold = "bold".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.XxLarge.
 
-pub type XxLarge = Atom["xx-large"].
+pub const XxLarge = "xx-large".

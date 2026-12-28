@@ -36,7 +36,7 @@ single_mark_at(values: List[ProjectionMark], start: Int, end: Int): Bool ->
 
 @pure
 html_raw_block(): Bool ->
-    case Projection.expression_raw_macro([
+    case Projection.expression_raw_block([
         token(AtomProjection, "html", 0, 4),
         token(LBraceProjection, "{", 5, 6),
         token(LBraceProjection, "{", 7, 8),

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.AllowKeywords.
 
-pub type AllowKeywords = Atom["allow-keywords"].
+pub const AllowKeywords = "allow-keywords".

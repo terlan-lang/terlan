@@ -1,0 +1,140 @@
+import frontend.linking.Package.{load_project}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{Iterator, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Certificate.{Certificate, Rejection, Request, Session, admit, admit_owner, capture, coverage, identity, inventory, prepare, witness}.
+import verification.Inputs.{request}.
+import verification.Introductions.{Inventory, Obstacle, inspect}.
+import verification.Positive.{Safe, lower, observe}.
+import vm.executable.Function.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+
+accepted(s: Session, c: Certificate, i: Inventory, wraps: Int, forwards: Int): Bool ->
+    when {
+        true <- i.alias == c.identity.declaration.alias and i.clause == c.identity.declaration.address;
+        true <- i.wraps.length() == wraps and i.forwards.length() == forwards;
+        Ok(value) <- admit_owner(s, c, i);
+        {checked, sites} <- coverage(value)
+    } else { _ -> false };
+    sites == i and identity(checked) == c.identity and witness(checked) == Safe(1, 1).
+
+intact(s: Session, c: Certificate): Bool ->
+    when {
+        Ok(i) <- inventory(s);
+        [wrap] <- i.wraps;
+        [forward] <- i.forwards
+    } else { _ -> false };
+    let invalid = Err(Obstacle.INVENTORY);
+    wrap.consumer != wrap.node and wrap.success and forward.call != wrap.consumer
+        and admit_owner(s, c, i {wraps: []}) == invalid
+        and admit_owner(s, c, i {wraps: [wrap, wrap]}) == invalid
+        and admit_owner(s, c, i {wraps: [wrap {consumer: wrap.node}]}) == invalid
+        and admit_owner(s, c, i {forwards: []}) == invalid
+        and admit_owner(s, c, i {forwards: [forward {call: wrap.consumer}]}) == invalid
+        and admit_owner(s, c, i {clause: i.alias}) == invalid
+        and admit_owner(s, c {format: 0}, i) == Err(Obstacle.CERTIFICATE)
+        and accepted(s, c, i, 1, 1).
+
+blocked(s: Session, c: Certificate, why: Obstacle): Bool ->
+    let decl = c.identity.declaration;
+    let empty = Inventory(decl.alias, decl.address, [], []);
+    inventory(s) == Err(why) and admit_owner(s, c, empty) == Err(why).
+
+// Unsupported declarations fail only the owner check. A complete inventory
+// for an unsafe constructor must still fail certificate replay.
+check(mode: String, r: Request): Bool ->
+    when {
+        Ok(s) <- prepare(r);
+        Some(c) <- capture(s)
+    } else { _ -> false };
+    if {
+        mode == "payload" ->
+            when { Ok(i) <- inventory(s) } else { _ -> false };
+            admit(s, c) == Err(Rejection.EVIDENCE) and admit_owner(s, c, i) == Err(Obstacle.CERTIFICATE);
+        _ ->
+            when { Ok(value) <- admit(s, c); Safe(1, 1) <- witness(value) } else { _ -> false };
+            case mode {
+                "original" -> intact(s, c);
+                "dead" -> blocked(s, c, Obstacle.DECLARATION);
+                "dead_nested" -> blocked(s, c, Obstacle.DECLARATION);
+                "dependency" -> blocked(s, c, Obstacle.BOUNDARY);
+                "unused" -> blocked(s, c, Obstacle.DECLARATION);
+                "spare" -> blocked(s, c, Obstacle.MISSING);
+                "helper" -> blocked(s, c, Obstacle.DECLARATION);
+                "forward" ->
+                    when { Ok(i) <- inventory(s); [first, second] <- i.forwards } else { _ -> false };
+                    first.function != second.function and accepted(s, c, i, 1, 2)
+                        and admit_owner(s, c, i {forwards: [first]}) == Err(Obstacle.INVENTORY);
+                "shadow" ->
+                    when { Ok(i) <- inventory(s); [early, last] <- i.wraps } else { _ -> false };
+                    early.consumer != last.consumer and accepted(s, c, i, 2, 1)
+                        and admit_owner(s, c, i {wraps: [last]}) == Err(Obstacle.INVENTORY);
+                _ -> false
+            }
+    }.
+
+copy(it: Iterator[{{Int, Int}, Function}], out: Map[{Int, Int}, Function]): Map[{Int, Int}, Function] ->
+    case it.next() {
+        None -> out;
+        Some({value: {addr, body}, next}) -> (out.put(addr, body); copy(next, out))
+    }.
+
+// A reachable unchecked source return is rejected by the compiler.
+// In an isolated copy replace the direct call with Ok(Wrap(x)). Encode,
+// decode and execute that route at zero while keeping the constructor.
+damage(r: Request): Bool ->
+    when {
+        Ok(linked) <- load_project([r.root], Some(r.platform), true, defaults());
+        Some({p, program, _, body}) <- lower(linked, r.image, r.group, r.member, r.symbol);
+        Ok(i) <- inspect(linked, p, program, body);
+        [f] <- i.forwards;
+        [leaf] <- i.wraps;
+        s <- body.subject;
+        {m, _} <- s.address;
+        addr <- {m, f.function};
+        Some(old) <- program.functions.get(addr);
+        Some(wrap) <- s.body.code.get(leaf.consumer);
+        Some(ok) <- s.body.code.get(leaf.node);
+        Some(call) <- old.code.get(f.call)
+    } else { _ -> false };
+    let funcs = copy(program.functions.iterator(), Map[{Int, Int}, Function]());
+    let {_, fewer} = funcs.take(addr);
+    let missing = Program(fewer, program.entries, program.instructions - old.code.size());
+    let wrong = old.code;
+    let _route = wrong.put(f.call, call {target: Some(addr)});
+    let _replace = funcs.put(addr, old {code: wrong});
+    let redirect = Program(funcs, program.entries, program.instructions);
+    let extra = copy(program.functions.iterator(), Map[{Int, Int}, Function]());
+    let _helper = extra.put({m, f.call}, old);
+    let generated = Program(extra, program.entries, program.instructions + old.code.size());
+    let code = old.code;
+    let _wrap = code.put(leaf.consumer, wrap {inputs: [f.slot]});
+    let _ok = code.put(f.call, ok {inputs: [leaf.consumer]});
+    let _mutate = funcs.put(addr, old {code, tails: Set[Int]()});
+    let unsafe = Program(funcs, program.entries, program.instructions + 1);
+    when {
+        Some(bytes) <- ImageEncoder.encode(unsafe, true);
+        Some({mutant, true}) <- ImageDecoder.decode(bytes);
+        Some(changed) <- mutant.functions.get(addr);
+        true <- mutant.functions.get(s.address) == Some(s.body);
+        true <- observe(s, 1) == Some(1) and observe(s, 0) == None;
+        true <- observe(s {address: addr, slot: f.slot, body: changed}, 0) == Some(0);
+        Err(Obstacle.MISSING) <- inspect(linked, p, missing, body);
+        Err(Obstacle.CODE) <- inspect(linked, p, redirect, body);
+        Err(Obstacle.CODE) <- inspect(linked, p, generated, body);
+        Err(Obstacle.CODE) <- inspect(linked, p, mutant, body);
+        Ok(again) <- inspect(linked, p, program, body)
+    } else { _ -> false };
+    let _proof = Console.println("unchecked route input=0 payload=0 rejected");
+    again == i.
+
+run(): Bool ->
+    when { Some(mode) <- Arguments.get(0); Some(r) <- request() } else { _ -> false };
+    if { mode == "damage" -> damage(r); _ -> check(mode, r) }.
+
+assert(run());
+Console.println("owner checks passed").

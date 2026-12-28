@@ -1,12 +1,14 @@
 import std.core.Float.{to_string as float_text}.
 import std.core.Int.{to_string as int_text}.
 import std.core.Option.{None, Some}.
-import std.core.{Atom, Float, Int, Option}.
+import std.core.{Float, Int, Option}.
 
 /**
  * Shared typed CSS values. Property constructors enforce property-specific ranges.
  */
 module std.css.Values.
+
+pub type CssParts.
 
 /**
  * Uses the parent element's computed value for this property.
@@ -31,7 +33,7 @@ pub type Revert.
 /**
  * Rolls back declarations from the current cascade layer.
  */
-pub type RevertLayer = Atom["revert-layer"].
+pub const RevertLayer = "revert-layer".
 
 /**
  * CSS-wide choices accepted by every generated property's Css enum.
@@ -66,17 +68,17 @@ pub type Vh.
 
 pub type LengthUnit = Px | Rem | Em | Vw | Vh.
 
-pub type Degree = Atom["deg"].
+pub const Degree = "deg".
 
-pub type Millisecond = Atom["ms"].
+pub const Millisecond = "ms".
 
-pub type Second = Atom["s"].
+pub const Second = "s".
 
 pub type TimeUnit = Millisecond | Second.
 
 pub type Transparent.
 
-pub type CurrentColor = Atom["currentColor"].
+pub const CurrentColor = "currentColor".
 
 pub type ColorCss = Transparent | CurrentColor.
 
@@ -190,7 +192,7 @@ pub rgb(red: Int, green: Int, blue: Int): Option[Color] ->
  * Serializes a length without accepting arbitrary CSS text.
  */
 pub (value: Length) length_css(): String ->
-    float_text(value.#amount) + Atom.to_string(value.#unit).
+    float_text(value.#amount) + value.#unit.to_string().
 
 /**
  * Reads a length's magnitude for generated range checks.
@@ -220,7 +222,7 @@ pub (value: Color) color_css(): String ->
  * Serializes an angle.
  */
 pub (value: Angle) angle_css(): String ->
-    float_text(value.#amount) + Atom.to_string(value.#unit).
+    float_text(value.#amount) + value.#unit.to_string().
 
 /**
  * Reads an angle's magnitude for generated range checks.
@@ -232,7 +234,7 @@ pub (value: Angle) angle_amount(): Float ->
  * Serializes a time.
  */
 pub (value: Time) time_css(): String ->
-    float_text(value.#amount) + Atom.to_string(value.#unit).
+    float_text(value.#amount) + value.#unit.to_string().
 
 /**
  * Reads a time's magnitude for generated range checks.

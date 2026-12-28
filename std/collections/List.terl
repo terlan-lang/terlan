@@ -1,5 +1,5 @@
 import std.collections.Iterator.
-import std.core.Option.{Option}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 
 /**
@@ -34,16 +34,9 @@ pub constructor List[T] {
 }.
 
 /**
- * Returns whether a list contains no values.
- *
- * Input: one `List[T]`.
- * Output: `true` when the list is empty;
- * otherwise `false`.
- * Transformation: lowers through the compiler-owned `core.list.is_empty`
- * intrinsic and observes the receiver without changing its contents.
+ * Returns true when the list has no entries.
  */
-@compiler.intrinsic
-pub (list: List[T]) is_empty(): Bool.
+pub (list: List[T]) is_empty(): Bool -> list.length() == 0.
 
 /**
  * Returns the number of values in a list.
@@ -53,33 +46,27 @@ pub (list: List[T]) is_empty(): Bool.
  * Transformation: lowers through the compiler-owned `core.list.length`
  * intrinsic and observes the receiver without changing its contents.
  */
+@pure
 @compiler.intrinsic
 pub (list: List[T]) length(): Int.
 
 /**
- * Returns the first value in a list.
- *
- * Input: one `List[T]`.
- * Output: `Some(value)` when the list is non-empty;
- * otherwise `None`.
- * Transformation: lowers through the compiler-owned `core.list.first`
- * intrinsic and observes the receiver without changing its contents.
+ * Returns the first element, or None for an empty list.
  */
-@compiler.intrinsic
-pub (list: List[T]) first(): Option[T].
+pub (list: List[T]) first(): Option[T] ->
+    case list {
+        [] -> None;
+        [head | _] -> Some(head)
+    }.
 
 /**
- * Returns every value after the first.
- *
- * Input: one `List[T]`.
- * Output: `Some(rest)` for a non-empty list, including `Some([])` for a
- * singleton list;
- * otherwise `None`.
- * Transformation: lowers through the compiler-owned `core.list.rest`
- * intrinsic without changing the receiver.
+ * Returns the tail of a nonempty list. A singleton has an empty tail.
  */
-@compiler.intrinsic
-pub (list: List[T]) rest(): Option[List[T]].
+pub (list: List[T]) rest(): Option[List[T]] ->
+    case list {
+        [] -> None;
+        [_ | tail] -> Some(tail)
+    }.
 
 /**
  * Returns the elements in reverse order without changing the original list.
@@ -94,16 +81,50 @@ reverse_into[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 /**
- * Concatenates two lists in source order.
- *
- * Input: a `List[T]` receiver and a second `List[T]`.
- * Output: a new list containing the receiver values followed by the second
- * list values.
- * Transformation: lowers through the compiler-owned `core.list.concat`
- * intrinsic and leaves both input lists unchanged.
+ * Append to the persistent storage without changing any prior root.
  */
 @compiler.intrinsic
-pub (list: List[T]) concat(other: List[T]): List[T].
+(list: List[T]) appended(value: T): List[T].
+
+/**
+ * Return the two lists in order. An empty operand reuses the other root.
+ */
+pub (list: List[T]) concat(other: List[T]): List[T] ->
+    if {
+        list.is_empty() -> other;
+        _ -> list.extend(other, 0, other.length())
+    }.
+
+/**
+ * Bisect the input range so call depth grows logarithmically. Each leaf
+ * appends one element without rebuilding the accumulated prefix.
+ */
+(list: List[T]) extend(other: List[T], start: Int, stop: Int): List[T] ->
+    if {
+        start == stop -> list;
+        start + 1 == stop -> list.appended(other[start]);
+        _ ->
+            let middle = start + (stop - start) div 2;
+            list.extend(other, start, middle).extend(other, middle, stop)
+    }.
+
+/**
+ * Transform the elements from left to right, preserving their order.
+ */
+pub (values: List[A]) map[B](callback: (A) -> B): List[B] ->
+    case values {
+        [] -> [];
+        [value | rest] -> [callback(value) | rest.map(callback)]
+    }.
+
+/**
+ * Apply each function to all values in order, grouping results by function.
+ */
+pub (functions: List[(A) -> B]) apply(values: List[A]): List[B] ->
+    case functions {
+        [] -> [];
+        [callback | rest] -> values.map(callback).concat(rest.apply(values))
+    }.
 
 /**
  * Maps each value to a list and concatenates those lists in source order.
@@ -114,34 +135,32 @@ pub (list: List[T]) concat(other: List[T]): List[T].
 pub (values: List[A]) flat_map[B](callback: (A) -> List[B]): List[B] ->
     case values {
         [] -> [];
-        [value | rest] -> callback(value).concat(flat_map(rest, callback))
+        [value | rest] -> callback(value).concat(rest.flat_map(callback))
     }.
 
 /**
- * Removes the first matching occurrence for each supplied value.
- *
- * Input: a `List[T]` receiver and a list of values to remove.
- * Output: a new list with one matching occurrence removed in removal-list
- * order for each supplied value.
- * Transformation: lowers through the compiler-owned `core.list.subtract`
- * intrinsic, uses structural value equality, and leaves both inputs unchanged.
+ * Remove the first matching element for each value in order.
+ * A missing value leaves the remaining elements unchanged.
  */
-@compiler.intrinsic
-pub (list: List[T]) subtract(values: List[T]): List[T].
+pub (list: List[T]) subtract(values: List[T]): List[T] ->
+    case values {
+        [] -> list;
+        [value | more] -> list.without_first(value, []).subtract(more)
+    }.
+
+(list: List[T]) without_first(value: T, prefix: List[T]): List[T] ->
+    case list {
+        [] -> prefix;
+        [head | tail] -> if {
+            head == value -> prefix.concat(tail);
+            _ -> tail.without_first(value, prefix.appended(head))
+        }
+    }.
 
 /**
- * Returns an iterator over the list.
- *
- * Input: one `List[T]`.
- * Output: a `std.collections.Iterator[T]` positioned at the beginning
- * of the list.
- * Transformation: lowers through the compiler-owned `core.list.iterator`
- * intrinsic. The source-level iterator state is immutable;
- * backends choose
- * the efficient representation behind the opaque iterator type.
+ * Retain the current list as a traversal snapshot.
  */
-@compiler.intrinsic
-pub (list: List[T]) iterator(): std.collections.Iterator[T].
+pub (list: List[T]) iterator(): Iterator[T] -> Iterator[T](list).
 
 /**
  * Applies a callback to each value in a list.
@@ -153,28 +172,16 @@ pub (list: List[T]) iterator(): std.collections.Iterator[T].
  * callback performs any requested effects.
  */
 pub (list: List[T]) each(cb: (T) -> Unit): Unit ->
-    let state = iterator(list);
-    Iterator.each(state, cb).
+    list.iterator().each(cb).
 
 /**
- * Appends a value to the end of a list.
- *
- * Input: a mutable `List[T]` receiver and one value of type `T`.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.list.push`
- * intrinsic and updates the receiver binding in source order. Pipe chains
- * continue with the updated receiver.
+ * Append a single element and rebind the receiver.
  */
-@compiler.intrinsic
-pub (mut list: List[T]) push(value: T): Unit.
+pub (mut list: List[T]) push(value: T): Unit ->
+    list.appended(value).
 
 /**
- * Removes every value from a list.
- *
- * Input: a mutable `List[T]` receiver.
- * Output: `Unit`.
- * Transformation: lowers through the compiler-owned `core.list.clear`
- * intrinsic and updates the receiver binding so it becomes empty.
+ * Replace the receiver with an empty list. Existing copies retain their elements.
  */
-@compiler.intrinsic
-pub (mut list: List[T]) clear(): Unit.
+pub (mut list: List[T]) clear(): Unit ->
+    [].

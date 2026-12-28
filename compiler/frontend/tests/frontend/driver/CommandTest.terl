@@ -1,0 +1,120 @@
+import frontend.driver.Action.{Action}.
+import frontend.driver.Command.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Some}.
+import vm.backend.OutputTarget.{OutputTarget}.
+
+module frontend.driver.CommandTest.
+
+@test
+pub source_arguments_end_at_the_first_separator(): Bool ->
+    let args = ["--profile", "", "λ", "--", "--allow-create", "denied"];
+    let command = ["--run", "--std", "std", "--profile", "src", "app.terls", "--"];
+    when {
+        Some(run) <- Command.parse(command.concat(args));
+        Some(tests) <- Command.parse(["--test", "tests", "--", "--std", "other"]);
+        Some(info) <- Command.parse(["--package", "--list", "--pending", "src"])
+    } else {
+        _ -> false
+    };
+    run.arguments == args and run.platform == Some("std") and run.destination == None
+        and run.roots == ["src", "app.terls"] and run.profile and run.action.mode() == Some(Mode.RUN)
+        and tests.action.mode() == Some(Mode.TEST) and tests.arguments == ["--std", "other"]
+        and not tests.profile and tests.platform == None and tests.destination == None
+        and info.action.mode() == None and info.listing and info.pending and info.roots == ["src"].
+
+@test
+pub build_destinations_are_separate_from_roots(): Bool ->
+    when {
+        Some(app) <- Command.parse(["--build", "app.bin", "src"]);
+        Some(tests) <- Command.parse(["--build-tests", "--std", "std", "--list", "--pending", "--profile", "tests.bin", "src", "tests"])
+    } else {
+        _ -> false
+    };
+    app.action.mode() == Some(Mode.RUN) and app.destination == Some("app.bin") and app.roots == ["src"]
+        and tests.action.mode() == Some(Mode.TEST) and tests.destination == Some("tests.bin")
+        and tests.roots == ["src", "tests"] and tests.listing and tests.pending and tests.profile.
+
+@test
+pub reject_incomplete_commands_and_build_arguments(): Bool ->
+    Command.parse([]) == None and Command.parse(["bad", "src"]) == None
+        and Command.parse(["--build", "app.bin"]) == None and Command.parse(["--build", "", "src"]) == None
+        and Command.parse(["--run", "--std"]) == None and Command.parse(["--test", "--std", "--", "tests"]) == None
+        and Command.parse(["--run", "--", "ignored"]) == None and Command.parse(["--test"]) == None
+        and Command.parse(["--build", "image.bin", "src", "--", "app"]) == None
+        and Command.parse(["--package", "src", "--", "--profile"]) == None.
+
+@test
+pub native_emission_requires_an_explicit_supported_build_target(): Bool ->
+    when {
+        Some(plain) <- Command.parse(["--build", "demo", "src"]);
+        Some(vm) <- Command.parse(["--build", "--target", "vm", "demo", "src"]);
+        Some(native) <- Command.parse(["--build", "--target", "linux-x86_64", "demo", "src"])
+    } else {
+        _ -> false
+    };
+    plain.output == OutputTarget.VM and vm.output == plain.output and native.output == OutputTarget.LINUX_X86_64
+        and Command.parse(["--run", "--target", "linux-x86_64", "src"]) == None
+        and Command.parse(["--build-tests", "--target", "linux-x86_64", "demo", "src"]) == None
+        and Command.parse(["--build", "--target", "unknown", "demo", "src"]) == None.
+
+@test
+pub compiler_options_are_independent_of_order(): Bool ->
+    let target = ["--target", "linux-x86_64"];
+    let command = ["--build"].concat(target);
+    let canonical = command.concat(["--std", "std", "--list", "--pending", "--profile", "demo", "src"]);
+    let reordered = ["--build", "--pending", "--profile", "--std", "std", "--list"].concat(target).concat(["demo", "src"]);
+    when {
+        Some(a) <- Command.parse(canonical);
+        Some(b) <- Command.parse(reordered)
+    } else {
+        _ -> false
+    };
+    a == b and b.platform == Some("std") and b.destination == Some("demo") and b.roots == ["src"].
+
+@test
+pub misplaced_flags_never_become_paths(): Bool ->
+    Command.parse(["--build", "--profile", "--list", "src"]) == None
+        and Command.parse(["--build", "--std", "--profile", "demo", "src"]) == None
+        and Command.parse(["--build", "--profile", "--profile", "demo", "src"]) == None
+        and Command.parse(["--build", "--std", "a", "--std", "b", "demo", "src"]) == None
+        and Command.parse(["--build", "--target", "vm", "--target", "vm", "demo", "src"]) == None
+        and Command.parse(["--build", "--typo", "demo", "src"]) == None
+        and Command.parse(["--run", "src", "--profile"]) == None
+        and Command.parse(["--build", "demo", "src", "--list"]) == None
+        and Command.parse(["--run", "./--profile", "--", "--profile"]) != None.
+
+@test
+pub replay_requires_a_library_root_and_only_source_inputs(): Bool ->
+    when {
+        Some(tests) <- Command.parse(["--session-tests", "--std", "std", "--coverage-threshold", "100", "proj", "proj"]);
+        Some(replay) <- Command.parse(["--session", "--profile", "--std", "std", "a.terl", "a.terl", "b.terl"])
+    } else {
+        _ -> false
+    };
+    tests.action.mode() == Some(Mode.TEST) and tests.threshold == 100 and tests.roots == ["proj", "proj"]
+        and Command.parse(["--session-tests", "proj"]) == None
+        and replay.action == Action.SESSION and replay.action.mode() == Some(Mode.RUN)
+        and replay.roots == ["a.terl", "a.terl", "b.terl"] and replay.profile
+        and replay.platform == Some("std") and replay.destination == None
+        and Command.parse(["--session", "a.terl"]) == None
+        and Command.parse(["--session", "--std", "std"]) == None
+        and Command.parse(["--session", "--std", "std", "--list", "a.terl"]) == None
+        and Command.parse(["--session", "--std", "std", "a.terl", "--", "b.terl"]) == None
+        and Command.parse(["--session", "--std", "std", "--target", "vm", "a.terl"]) == None.
+
+@test
+pub coverage_requires_tests_and_bounded_thresholds(): Bool ->
+    when {
+        Some(command) <- Command.parse(["--test", "--coverage-source", "src", "--coverage-threshold", "100", "--coverage-source", "lib", "tests"])
+    } else {
+        _ -> false
+    };
+    command.coverage and command.coverage_sources == ["src", "lib"] and command.threshold == 100
+        and Command.parse(["--test", "--coverage", "--coverage", "tests"]) == None
+        and Command.parse(["--test", "--coverage-source", "tests"]) == None
+        and Command.parse(["--test", "--coverage-threshold", "101", "tests"]) == None
+        and Command.parse(["--test", "--coverage-threshold", "-1", "tests"]) == None
+        and Command.parse(["--test", "--coverage-threshold", "1.5", "tests"]) == None
+        and Command.parse(["--test", "--coverage-threshold", "0", "--coverage-threshold", "99", "tests"]) == None
+        and Command.parse(["--run", "--coverage", "src"]) == None.

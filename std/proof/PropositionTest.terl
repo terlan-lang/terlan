@@ -1,0 +1,50 @@
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, iff, negate, same, substitute}.
+
+module std.proof.PropositionTest.
+
+@test
+pub negation_has_one_representation(): Bool ->
+    let p = PropVar(0);
+    same(negate(p), Implies(p, Falsum)).
+
+@test
+pub biconditional_expands_both_directions(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    same(iff(p, q), Conj(Implies(p, q), Implies(q, p))).
+
+@test
+pub syntax_preserves_order_and_connective(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    not same(Conj(p, q), Conj(q, p)) and not same(Conj(p, q), Disj(p, q)).
+
+@test
+pub substitution_replaces_only_the_selected_variable(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    let r = PropVar(2);
+    let formula = Implies(Conj(p, q), Disj(negate(p), q));
+    let expected = Implies(Conj(r, q), Disj(negate(r), q));
+    same(substitute(formula, 0, r), expected).
+
+@test
+pub substitution_does_not_rewrite_its_own_replacement(): Bool ->
+    let p = PropVar(0);
+    let replacement = negate(p);
+    same(substitute(p, 0, replacement), replacement).
+
+@test
+pub equality_and_identity(): Bool ->
+    let p = PropVar(7);
+    let q = PropVar(8);
+    let tree = iff(p, negate(q));
+    same(tree, tree) and not same(p, q) and same(p, q) == same(q, p)
+        and same(substitute(tree, 9, Falsum), tree)
+        and same(substitute(Falsum, 7, p), Falsum).
+
+@test
+pub repeated_substitution_preserves_free_occurrences(): Bool ->
+    let p = PropVar(1);
+    let r = Disj(p, Falsum);
+    same(substitute(Conj(p, negate(p)), 1, r), Conj(r, negate(r))).

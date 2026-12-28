@@ -37,7 +37,6 @@ struct SyntaxTraitImplDocumentation<'a> {
     trait_ref: &'a SyntaxTypeOutput,
     generic_params: &'a [String],
     for_type: &'a SyntaxTypeOutput,
-    is_negative: bool,
     is_public: bool,
     methods: &'a [SyntaxImplMethodOutput],
 }
@@ -262,7 +261,6 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
                 trait_ref,
                 generic_params,
                 for_type,
-                is_negative,
                 is_public,
                 methods,
                 ..
@@ -271,7 +269,6 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
                 trait_ref,
                 generic_params.as_slice(),
                 for_type,
-                is_negative,
                 is_public,
                 methods.as_slice(),
             )),
@@ -280,9 +277,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
         .collect();
     if !trait_impls.is_empty() {
         out.push_str("## Trait Implementations\n\n");
-        for (docs, trait_ref, generic_params, for_type, is_negative, is_public, methods) in
-            trait_impls
-        {
+        for (docs, trait_ref, generic_params, for_type, is_public, methods) in trait_impls {
             render_syntax_trait_impl_docs_markdown(
                 &mut out,
                 docs,
@@ -290,7 +285,6 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
                     trait_ref,
                     generic_params,
                     for_type,
-                    is_negative: *is_negative,
                     is_public: *is_public,
                     methods,
                 },
@@ -598,20 +592,13 @@ fn render_syntax_declaration_doc_json(
             trait_ref,
             generic_params,
             for_type,
-            is_negative,
             is_public,
             ..
         } if *is_public => (
             "impl",
             trait_ref.text.as_str(),
             *is_public,
-            render_trait_impl_signature(
-                trait_ref,
-                generic_params,
-                for_type,
-                *is_negative,
-                *is_public,
-            ),
+            render_trait_impl_signature(trait_ref, generic_params, for_type, *is_public),
         ),
         SyntaxDeclarationPayload::Import { .. }
         | SyntaxDeclarationPayload::Export { .. }
@@ -901,31 +888,15 @@ fn render_syntax_trait_impl_docs_markdown(
         trait_ref,
         generic_params,
         for_type,
-        is_negative,
         is_public,
         methods,
     } = declaration;
     let rendered_trait_ref =
         crate::terlan_syntax::render_trait_impl_ref(&trait_ref.text, generic_params);
-    let relationship = if is_negative {
-        format!("not {}[{}]", trait_ref.text, for_type.text)
-    } else {
-        format!("{rendered_trait_ref} for {}", for_type.text)
-    };
+    let relationship = format!("{rendered_trait_ref} for {}", for_type.text);
     out.push_str(&format!("### `{relationship}`\n\n"));
     push_markdown_doc_block(out, docs);
     out.push_str("```terlan\n");
-    if is_negative {
-        out.push_str(&render_trait_impl_signature(
-            trait_ref,
-            generic_params,
-            for_type,
-            true,
-            is_public,
-        ));
-        out.push_str("\n```\n\n");
-        return;
-    }
     out.push_str(if is_public { "pub impl " } else { "impl " });
     out.push_str(&rendered_trait_ref);
     out.push_str(" for ");

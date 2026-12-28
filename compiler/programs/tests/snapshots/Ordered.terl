@@ -1,0 +1,27 @@
+import std.collections.Map.{ToMap}.
+import std.collections.Set.{ToSet}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Some}.
+
+module snapshots.Ordered.
+
+pub main(): Bool ->
+    let table = [{"a", 1}, {"b", 2}, {"a", 3}].to_map();
+    let entries = table.iterator();
+    let _remove = table.remove("a");
+    let _insert = table.put("a", 4);
+    let seen = [3, 5, 3].to_set();
+    when {
+        Some({value: {"a", 3}, next: rest}) <- entries.next();
+        Some({value: {"b", 2}, next: last}) <- rest.next();
+        Some({value: {"b", 2}, next: more}) <- table.iterator().next();
+        Some({value: {"a", 4}, next: done}) <- more.next();
+        Some({value: 3, next: tail}) <- seen.iterator().next();
+        Some({value: 5, next: end}) <- tail.next()
+    } else {
+        _ -> false
+    };
+    last.next() == None and done.next() == None and end.next() == None.
+
+@test
+pub iteration_after_replacement_and_reinsertion(): Bool -> main().

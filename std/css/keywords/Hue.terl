@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Hue.
 
-pub type Hue.
+pub const Hue = "hue".

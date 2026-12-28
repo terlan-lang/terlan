@@ -1,0 +1,31 @@
+import frontend.linking.Modules.{Source}.
+import frontend.packages.Paths.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+module frontend.packages.SourceRoot.
+
+pub struct SourceRoot {
+    path: String,
+    namespace: Option[String],
+}.
+
+segments(source: Source, ids: List[Int], names: List[String]): List[String] ->
+    case ids {
+        [] -> names;
+        [id | more] ->
+            let token = source.doc.tree.nodes[id].anchor;
+            let _part = names.push(source.doc.text.utf8_slice(token.start, token.stop - token.start));
+            segments(source, more, names)
+    }.
+
+pub (root: SourceRoot) accepts(source: Source): Bool ->
+    case root.namespace {
+        None -> true;
+        Some(prefix) ->
+            let names = segments(source, source.doc.children(source.declaration), []);
+            let name = String.join(names, ".");
+            (name == prefix or name.starts_with(prefix + ".")) and
+                source.path == Paths.join(root.path, String.join(names, "/") + ".terl")
+    }.

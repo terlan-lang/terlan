@@ -5,8 +5,7 @@ name = "IntLiteral"
 ebnf = "Int"
 type_rule = "T-IntLiteral"
 core_ir = "Expr.int"
-status = "lean-covered"
-lean_anchor = "Expr.int"
+status = "core-subset"
 gate = "formal-cli-phase-contract-gate"
 
 [[forms]]
@@ -14,8 +13,7 @@ name = "StringLiteral"
 ebnf = "StringLiteral"
 type_rule = "T-StringLiteral"
 core_ir = "Expr.binary"
-status = "lean-covered"
-lean_anchor = "Expr.binary"
+status = "core-subset"
 gate = "formal-cli-phase-contract-gate"
 
 [[forms]]
@@ -23,8 +21,7 @@ name = "VariableReference"
 ebnf = "Binding"
 type_rule = "T-Var"
 core_ir = "Expr.var"
-status = "lean-covered"
-lean_anchor = "Expr.var"
+status = "core-subset"
 gate = "formal-cli-phase-contract-gate"
 
 [[forms]]
@@ -32,8 +29,7 @@ name = "TupleExpression"
 ebnf = "TupleExpr"
 type_rule = "T-Tuple"
 core_ir = "Expr.tuple"
-status = "lean-covered"
-lean_anchor = "Expr.tuple"
+status = "core-subset"
 gate = "formal-cli-a0-59-data-form-contract-gate"
 
 [[forms]]
@@ -41,17 +37,15 @@ name = "ListExpression"
 ebnf = "ListExpr"
 type_rule = "T-List"
 core_ir = "Expr.list"
-status = "lean-covered"
-lean_anchor = "Expr.list"
+status = "core-subset"
 gate = "formal-cli-a0-59-data-form-contract-gate"
 
 [[forms]]
 name = "NamedCall"
-ebnf = "CallExpr"
+ebnf = "FunCallSuffix"
 type_rule = "T-Call"
 core_ir = "Expr.call"
-status = "lean-covered"
-lean_anchor = "Expr.call"
+status = "core-subset"
 gate = "formal-cli-a0-58-calls-and-references-contract-gate"
 
 [[forms]]
@@ -59,8 +53,7 @@ name = "CaseExpression"
 ebnf = "CaseExpr"
 type_rule = "T-Case"
 core_ir = "Expr.caseOf"
-status = "lean-covered"
-lean_anchor = "Expr.caseOf"
+status = "core-subset"
 gate = "formal-cli-a0-57-keyword-expression-contract-gate"
 
 [[forms]]
@@ -68,13 +61,13 @@ name = "ConstructorPattern"
 ebnf = "ConstructorPattern"
 type_rule = "T-ConstructorPattern"
 core_ir = "Pattern.constructor"
-status = "lean-covered"
-lean_anchor = "Pattern.constructor"
+status = "core-subset"
 gate = "formal-cli-a0-60-pattern-contract-gate"
 
 [[forms]]
 name = "TraitTargetCall"
-ebnf = "TraitTargetCallExpr"
+# Trait targeting is resolved after parsing the ordinary call suffix.
+ebnf = "FunCallSuffix"
 type_rule = "T-TraitTargetCall"
 core_ir = "CoreCall.trait"
 status = "proof-model-required"
@@ -87,3 +80,27 @@ type_rule = "K-TypeParams"
 core_ir = "CoreType.params"
 status = "proof-model-required"
 gate = "formal-cli-a0-55-function-clause-contract-gate"
+
+[[forms]]
+name = "OpaqueConstructor"
+ebnf = "FunCallSuffix"
+type_rule = "T-OpaqueConstructor"
+core_ir = "CONSTRUCT or CALL"
+status = "proof-model-required"
+gate = "proof-opaque-check"
+
+[[forms]]
+name = "LocalBinding"
+ebnf = "LetExpr"
+type_rule = "T-Let"
+core_ir = "STORE and SEQUENCE"
+status = "proof-model-required"
+gate = "proof-correspondence-check"
+
+[[forms]]
+name = "OrderedConditional"
+ebnf = "IfExpr"
+type_rule = "T-If"
+core_ir = "CHOICE"
+status = "proof-model-required"
+gate = "proof-correspondence-check"

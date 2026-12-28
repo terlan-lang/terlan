@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FromFont.
 
-pub type FromFont = Atom["from-font"].
+pub const FromFont = "from-font".

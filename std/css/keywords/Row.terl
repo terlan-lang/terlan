@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Row.
 
-pub type Row.
+pub const Row = "row".

@@ -1,0 +1,163 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{alias_path}.
+import frontend.linking.Modules.{Catalog, Failure, Source, lookup}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{helpers}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * Link module imports after all declarations are indexed. Keep import sites
+ * for name resolution and deduplicate only the dependency edges. Imports from
+ * the platform remain explicit until its own module interfaces are loaded.
+ */
+module frontend.linking.Imports.
+
+pub struct Link {
+    site: Int,
+    target: Int,
+}.
+
+pub struct Dependencies {
+    assertions: Option[Int],
+    core: Map[Provider, Int],
+    links: List[Link],
+    unique: List[Int],
+    platform: List[Int],
+}.
+
+wildcard(site: Int, targets: List[Int], links: List[Link]): List[Link] ->
+    case targets {
+        [] -> links;
+        [id | more] -> (
+            links.push(Link {site: site, target: id});
+            wildcard(site, more, links))
+    }.
+
+selected(catalog: Catalog, source: Source, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
+    case ids {
+        [] -> Ok(links);
+        [id | more] ->
+            let node = source.doc.tree.nodes[id];
+            if {
+                node.kind == Kind.IMPORT_ALL -> case catalog.children.get(parent) {
+                    Some(targets) -> Ok(wildcard(id, targets, links));
+                    None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
+                };
+                node.kind == Kind.IMPORT_ALIAS -> selected(catalog, source, more, parent, links);
+                _ -> when {
+                    Some(name) <- catalog.segment(parent, source.doc.text, node.anchor);
+                    Some(target) <- catalog.modules.get(name)
+                } else {
+                    _ -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED))
+                };
+                links.push(Link {site: id, target: target});
+                selected(catalog, source, more, parent, links)
+            }
+    }.
+
+resolve(catalog: Catalog, source: Source, site: Int, ids: List[Int], parent: Int, links: List[Link]): Result[List[Link], Failure] ->
+    case ids {
+        [id | more] where source.doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
+            case catalog.segment(parent, source.doc.text, source.doc.tree.nodes[id].anchor) {
+                None -> Err(source.failure(id, DiagnosticCode.IMPORT_UNRESOLVED));
+                Some(next) -> resolve(catalog, source, site, more, next, links)
+            };
+        _ -> case catalog.modules.get(parent) {
+            Some(target) -> (
+                links.push(Link {site: site, target: target});
+                Ok(links));
+            None -> case ids {
+                [id | _] where source.doc.tree.nodes[id].kind != Kind.IMPORT_ALIAS ->
+                    selected(catalog, source, ids, parent, links);
+                _ -> Err(source.failure(site, DiagnosticCode.IMPORT_UNRESOLVED))
+            }
+        }
+    }.
+
+unique_targets(links: List[Link], seen: Set[Int], result: List[Int]): List[Int] ->
+    case links {
+        [] -> result;
+        [link | more] -> if {
+            seen.contains(link.target) -> unique_targets(more, seen, result);
+            _ ->
+                seen.add(link.target);
+                result.push(link.target);
+                unique_targets(more, seen, result)
+        }
+    }.
+
+/**
+ * A helper used by a primitive expression participates in invalidation
+ * just like an explicit import. Do not invent a source import node for it.
+ */
+implicit(catalog: Catalog, source: Source, ids: List[Provider], core: Map[Provider, Int], seen: Set[Int], targets: List[Int]): {Map[Provider, Int], Set[Int], List[Int]} ->
+    case ids {
+        [] -> {core, seen, targets};
+        [id | more] -> case catalog.providers.get(id) {
+            Some(target) where source.needs(id) ->
+                let _bound = core.put(id, target);
+                if {
+                    source.provider == id -> implicit(catalog, source, more, core, seen, targets);
+                    _ ->
+                        seen.add(target);
+                        targets.push(target);
+                        implicit(catalog, source, more, core, seen, targets)
+                };
+            _ -> implicit(catalog, source, more, core, seen, targets)
+        }
+    }.
+
+/**
+ * A qualified alias names its own declaration first and its target
+ * member last. Only the intervening names form the dependency path.
+ */
+pub module_path(source: Source, site: Int): List[Int] ->
+    let children = source.doc.children(site);
+    case children {
+        [_ | rest] where source.doc.tree.nodes[site].kind == Kind.ALIAS -> alias_path(source.doc, rest, []);
+        _ -> children
+    }.
+
+assertion_module(catalog: Catalog): Option[Int] ->
+    when {
+        Some(root) <- lookup(catalog.edges, 0, "std", 0, 3);
+        Some(group) <- lookup(catalog.edges, root, "test", 0, 4);
+        Some(name) <- lookup(catalog.edges, group, "Test", 0, 4)
+    } else {
+        _ -> None
+    };
+    catalog.modules.get(name).
+
+connect(catalog: Catalog, source: Source, platform_loaded: Bool, ids: List[Int], links: List[Link], platform: List[Int]): Result[Dependencies, Failure] ->
+    case ids {
+        [] ->
+            let selected = if { platform_loaded -> helpers(); _ -> [] };
+            let {core, seen, initial} = implicit(catalog, source, selected, Map[Provider, Int](), Set[Int](), []);
+            let assertions = if {
+                not platform_loaded or source.assertions.is_empty() -> None;
+                _ -> assertion_module(catalog)
+            };
+            let _link = case assertions {
+                Some(target) -> (seen.add(target); initial.push(target));
+                None -> Unit
+            };
+            Ok(Dependencies {assertions: assertions, links: links, unique: unique_targets(links, seen, initial), platform: platform, core: core});
+        [site | more] ->
+            let path = module_path(source, site);
+            if {
+                not platform_loaded and source.doc.tree.nodes[path[0]].anchor.tag == Tag.STD ->
+                    platform.push(site);
+                    connect(catalog, source, platform_loaded, more, links, platform);
+                _ -> case resolve(catalog, source, site, path, 0, links) {
+                    Err(issue) -> Err(issue);
+                    Ok(updated) -> connect(catalog, source, platform_loaded, more, updated, platform)
+                }
+            }
+    }.
+
+pub link(catalog: Catalog, source: Source, platform_loaded: Bool): Result[Dependencies, Failure] ->
+    connect(catalog, source, platform_loaded, source.imports, [], []).

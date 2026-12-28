@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TextKeyword.
 
-pub type TextKeyword = Atom["text"].
+pub const TextKeyword = "text".

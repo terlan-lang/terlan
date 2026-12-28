@@ -1,0 +1,93 @@
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.proof.Kernel.{Absurd, Apply, Assume, Binding, Both, Cases, Discharge, Evidence, Failure, First, Left, Proof, Right, Second, Symbols, assumptions, check, conclusion, dependencies, symbols}.
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, Proposition}.
+
+module std.proof.KernelTest.
+
+table(): Symbols -> Symbols("test", 2).
+
+accept(env: List[Binding], goal: Proposition, tree: Proof, expected: List[Binding]): Bool ->
+    case check(table(), env, goal, Evidence(table(), tree)) {
+        Err(_) -> false;
+        Ok(value) -> conclusion(value) == goal and assumptions(value) == expected
+            and symbols(value) == table() and dependencies(value).is_empty()
+    }.
+
+@test
+pub application_and_discharge(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    let arrow = Implies(p, q);
+    let a = Binding(1, arrow);
+    let b = Binding(2, p);
+    let x = Assume(1, arrow);
+    let y = Assume(2, p);
+    let z = Apply(x, y);
+    let inner = Discharge(b, z);
+    accept([a, b], arrow, x, [a]) and accept([a, b], p, y, [b])
+        and accept([a, b], q, z, [a, b]) and accept([a], arrow, inner, [a])
+        and accept([], Implies(arrow, arrow), Discharge(a, inner), []).
+
+reject(env: List[Binding], goal: Proposition, tree: Proof, expected: Failure): Bool ->
+    case check(table(), env, goal, Evidence(table(), tree)) {
+        Err(error) -> error == expected;
+        Ok(_) -> false
+    }.
+
+@test
+pub assumptions_are_scoped_by_id(): Bool ->
+    let p = PropVar(0);
+    let a = Binding(1, p);
+    let b = Binding(2, p);
+    let pair = Both(Assume(1, p), Assume(2, p));
+    accept([a], Implies(p, p), Discharge(b, First(pair)), [a])
+        and accept([a], Implies(p, p), Discharge(b, Second(pair)), [a])
+        and reject([a, a], p, Assume(1, p), Failure.CONFLICT)
+        and reject([a], p, Discharge(a, Assume(1, p)), Failure.CONFLICT)
+        and reject([], p, Assume(1, p), Failure.UNKNOWN_ASSUMPTION).
+
+@test
+pub cases_check_both_branches_and_discharge_only_locals(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    let sum = Disj(p, q);
+    let env = [Binding(1, sum)];
+    let choice = Assume(1, sum);
+    let x = Left(Assume(2, p), q);
+    let y = Right(p, Assume(3, q));
+    accept(env, sum, Cases(choice, 2, x, 3, y), env)
+        and reject(env, sum, Cases(choice, 2, x, 3, x), Failure.UNKNOWN_ASSUMPTION)
+        and reject(env, sum, Cases(choice, 2, x, 3, Assume(3, q)), Failure.INVALID_RULE)
+        and reject(env, sum, Cases(choice, 2, x, 2, y), Failure.CONFLICT).
+
+@test
+pub reject_invalid_application_and_falsehood(): Bool ->
+    let p = PropVar(0);
+    let q = PropVar(1);
+    let arrow = Implies(p, q);
+    let env = [Binding(1, arrow), Binding(2, q)];
+    let x = Assume(2, q);
+    reject(env, q, Apply(Assume(1, arrow), x), Failure.INVALID_RULE)
+        and reject(env, p, x, Failure.WRONG_GOAL)
+        and reject(env, p, Assume(2, p), Failure.UNKNOWN_ASSUMPTION)
+        and reject(env, p, First(x), Failure.INVALID_RULE)
+        and reject(env, p, Absurd(x, p), Failure.INVALID_RULE)
+        and accept([Binding(1, Falsum)], p, Absurd(Assume(1, Falsum), p), [Binding(1, Falsum)]).
+
+deep(n: Int): Proof ->
+    if { n == 0 -> Assume(1, Falsum); _ -> First(deep(n - 1)) }.
+
+wide(n: Int): Proof ->
+    if { n == 0 -> Assume(1, Falsum); _ -> Both(wide(n - 1), wide(n - 1)) }.
+
+@test
+pub limits_and_symbol_tables_fail_closed(): Bool ->
+    let p = PropVar(0);
+    let a = Binding(1, p);
+    let old = Evidence(Symbols("old", 2), Assume(1, p));
+    check(table(), [a], p, old) == Err(Failure.STALE)
+        and reject([], PropVar(2), Assume(0, p), Failure.UNKNOWN_VARIABLE)
+        and reject([a], p, Left(Assume(1, p), PropVar(-1)), Failure.UNKNOWN_VARIABLE)
+        and reject([], p, deep(33), Failure.LIMIT)
+        and reject([], p, wide(7), Failure.LIMIT).

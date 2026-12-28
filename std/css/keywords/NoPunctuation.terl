@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoPunctuation.
 
-pub type NoPunctuation = Atom["no-punctuation"].
+pub const NoPunctuation = "no-punctuation".

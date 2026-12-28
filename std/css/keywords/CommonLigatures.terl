@@ -3,4 +3,4 @@
  */
 module std.css.keywords.CommonLigatures.
 
-pub type CommonLigatures = Atom["common-ligatures"].
+pub const CommonLigatures = "common-ligatures".

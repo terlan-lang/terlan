@@ -3,4 +3,4 @@
  */
 module std.css.keywords.StepStart.
 
-pub type StepStart = Atom["step-start"].
+pub const StepStart = "step-start".

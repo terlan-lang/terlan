@@ -1,0 +1,110 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.lexing.Lexer.{Scanner}.
+import frontend.parsing.ParseSession.
+import frontend.syntax.Document.{Document, parse_snapshot}.
+import frontend.syntax.SourceKind.{SourceKind}.
+import frontend.syntax.Syntax.{Limits, defaults}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+module frontend.syntax.DocumentTest.
+
+preserved(text: String, kind: SourceKind, limits: Limits): Bool ->
+    let {doc, scan, parsed} = parse_snapshot(text, kind, limits);
+    let linked = Document(text, kind, limits);
+    doc.text == text and doc.kind == kind and doc.scan == linked.scan and doc.tree == linked.tree
+        and doc.scan.symbols == scan.symbols and doc.scan.collisions == scan.collisions
+        and doc.scan.count == scan.count and doc.scan.scanned == scan.scanned
+        and doc.tree.nodes == parsed.nodes and doc.tree.providers == parsed.providers
+        and doc.tree.errors == parsed.errors and doc.tree.checks == parsed.checks and doc.tree.limits == limits.
+
+@test
+pub completed_document_preserves_anchors_and_declarations(): Bool ->
+    let text = "module app.Main. @test pub sample(): Bool -> let name = \"λ🌍\"; name == \"λ🌍\".";
+    let doc = Document(text, SourceKind.MODULE, defaults());
+    doc.tree.errors.is_empty() and not doc.tree.checks.is_empty()
+        and preserved(text, SourceKind.MODULE, defaults()).
+
+@test
+pub completed_document_keeps_script_offsets_and_recovery(): Bool ->
+    preserved("let xs = [1, 2]; case xs { [a, b | rest] -> a + b; _ -> 0 }.", SourceKind.SCRIPT, defaults())
+        and preserved("module app.Bad. pub bad(: Bool -> . pub next(): Int -> 3.", SourceKind.MODULE, defaults()).
+
+@test
+pub token_limit_diagnostics_survive_without_the_parser_cursor(): Bool ->
+    let text = "module app.Main. pub main(): Bool -> true.";
+    let limits = Limits(512, 3, 64, 8, 2);
+    let doc = Document(text, SourceKind.MODULE, limits);
+    case doc.tree.errors {
+        [first | _] -> first.code == DiagnosticCode.LIMIT_TOKENS and preserved(text, SourceKind.MODULE, limits);
+        _ -> false
+    }.
+
+@test
+pub cons_parts_preserve_nested_heads_and_the_tail_subtree(): Bool ->
+    let doc = Document("[1 + 2, 4 | [5, 6]].", SourceKind.SCRIPT, defaults());
+    when {
+        [] <- doc.tree.errors;
+        [entry] <- doc.roots();
+        [list] <- doc.children(entry);
+        Some({[first, second], tail}) <- doc.cons_parts(list);
+        [a, b] <- doc.children(tail)
+    } else {
+        _ -> false
+    };
+    doc.tree.nodes[first].start == 1 and doc.tree.nodes[first].stop == 6
+        and doc.tree.nodes[second].start == 8 and doc.tree.nodes[tail].start == 12
+        and doc.tree.nodes[a].start == 13 and doc.tree.nodes[b].start == 16
+        and doc.cons_parts(tail) == None and doc.cons_parts(first) == None.
+
+scan_bytes(input: Scanner, offset: Int, size: Int): Scanner ->
+    if {
+        offset > size -> input;
+        _ -> scan_bytes(input.through(offset), offset + 1, size)
+    }.
+
+parse_bytes(session: ParseSession, offset: Int, size: Int): Document ->
+    if {
+        offset > size -> session.finish();
+        _ -> parse_bytes(session.through(offset), offset + 1, size)
+    }.
+
+/**
+ * Ask to pause at every byte, including inside multibyte scalars and
+ * nested raw values. Compare the transient tokens as well as the arena.
+ */
+resumed(text: String, kind: SourceKind, limits: Limits): Bool ->
+    let {doc, scan, _} = parse_snapshot(text, kind, limits);
+    let initial = Scanner(text, kind, limits);
+    let prefix = initial.through(1);
+    let input = scan_bytes(prefix.through(0), 0, text.byte_size());
+    let {bytes, mode, bound, tokens, _} = input.finish();
+    let session = ParseSession(input);
+    let linked = parse_bytes(session.through(1).through(0), 0, text.byte_size());
+    bytes == text and mode == kind and bound == limits and tokens == scan
+        and prefix.scanned() <= input.scanned() and input.scanned() == scan.scanned
+        and linked.text == text and linked.kind == kind and linked.scan == doc.scan and linked.tree == doc.tree.
+
+@test
+pub checkpoints_preserve_context_and_symbols(): Bool ->
+    resumed("import std.time.Clock. module app.Main. /** Note */ @test pub f(): Bool -> let s = \"λ🌍\"; \"\${s}\" == s.", SourceKind.MODULE, defaults())
+        and resumed("template Card {} -> html {<b>\${name}</b>}. sql[List[Row]] { select \${1} }.", SourceKind.SCRIPT, defaults())
+        and resumed("#!/usr/bin/env terlan\nf(): Int -> 3.\nf().", SourceKind.SCRIPT, defaults()).
+
+@test
+pub checkpoints_preserve_recovery_and_end_of_input(): Bool ->
+    resumed("", SourceKind.MODULE, defaults())
+        and resumed("#!only", SourceKind.SCRIPT, defaults())
+        and resumed("module a.A. module b.B. bad(): Int -> . ok(): Int -> 7.", SourceKind.MODULE, defaults())
+        and resumed("1. 2.", SourceKind.SCRIPT, defaults())
+        and resumed("let x = \"λ\${1 + ", SourceKind.SCRIPT, defaults()).
+
+@test
+pub hard_limits_survive_resumption(): Bool ->
+    let limits = defaults();
+    let text = "module a.A. f(): Int -> (((3))).";
+    resumed(text, SourceKind.MODULE, limits {tokens: 4})
+        and resumed(text, SourceKind.MODULE, limits {depth: 1})
+        and resumed(text, SourceKind.MODULE, limits {nodes: 3})
+        and resumed(text, SourceKind.MODULE, limits {errors: 0})
+        and resumed(text, SourceKind.MODULE, limits {bytes: 2}).

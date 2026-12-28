@@ -11,7 +11,7 @@ compiler-path artifacts.
   method semantics.
 - Load imported signatures and type aliases from module interfaces.
 - Enforce primitive surface and target-neutral type rules.
-- Lower checked modules toward CoreIR and proof-track artifacts.
+- Lower checked modules toward CoreIR and structural metadata.
 
 ## Public Surface
 

@@ -79,9 +79,9 @@ pub call_remote(): Int ->\n\
         CoreProofReadiness::ProofModelRequired
     );
     assert_eq!(core.metadata.proof_model_required_expr_count, 1);
-    assert!(core.metadata.lean_covered_expr_count >= 1);
+    assert!(core.metadata.core_subset_expr_count >= 1);
     assert!(core.metadata.checked_preservation_expr_count >= 1);
-    assert!(core.metadata.checked_preservation_expr_count >= core.metadata.lean_covered_expr_count);
+    assert!(core.metadata.checked_preservation_expr_count >= core.metadata.core_subset_expr_count);
     assert_eq!(core.metadata.typed_core_pattern_count, 0);
     assert_eq!(core.metadata.summary_only_pattern_count, 0);
     assert_eq!(core.metadata.checked_preservation_pattern_count, 0);
@@ -174,7 +174,7 @@ pub value(): Binary ->\n\
         value.contains("hello"),
         "binary literal should preserve source text: {value}"
     );
-    assert_eq!(body.proof_coverage, CoreProofCoverage::LeanCovered);
+    assert_eq!(body.proof_coverage, CoreProofCoverage::CoreSubset);
     assert!(
         core.contract_text().contains("Binary("),
         "contract text: {}",
@@ -261,7 +261,7 @@ pub add(): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
         core.contract_text().contains("BinaryOp(+;Int(1), Int(2))"),
@@ -298,7 +298,7 @@ pub negate(value: Int): Int ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
         core.contract_text().contains("UnaryOp(-;Var(value))"),
@@ -381,7 +381,7 @@ pub prepend(head: Int, tail: List[Int]): List[Int] ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
         core.contract_text()
@@ -631,7 +631,7 @@ pub read(point: Point): Dynamic ->\n\
     );
     assert_eq!(
         function.clauses[0].body.proof_coverage,
-        CoreProofCoverage::LeanCovered
+        CoreProofCoverage::CoreSubset
     );
     assert!(
         core.contract_text().contains("FieldAccess(Var(point).x)"),

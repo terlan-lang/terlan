@@ -1,6 +1,6 @@
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Ordering}.
-import std.core.Unit.{Unit, compare, equal, from_string, to_string}.
+import std.core.Unit.{Unit, from_string}.
 import std.test.Test.{assert, assert_equal}.
 
 module std.core.UnitTest.
@@ -17,11 +17,11 @@ pub unit_value_matches_unit(): Bool ->
 
 @test
 pub equal_accepts_singleton_values(): Bool ->
-    assert(equal(Unit, Unit)).
+    assert(Unit.equal(Unit)).
 
 @test
 pub compare_accepts_singleton_values(): Bool ->
-    assert_equal(Eq, compare(Unit, Unit)).
+    assert_equal(Eq, Unit.compare(Unit)).
 
 @test
 pub ordering_trait_accepts_singleton_values(): Bool ->
@@ -29,7 +29,7 @@ pub ordering_trait_accepts_singleton_values(): Bool ->
 
 @test
 pub to_string_renders_unit(): Bool ->
-    assert_equal("unit", to_string(Unit)).
+    assert_equal("unit", Unit.to_string()).
 
 @test
 pub from_string_parses_unit(): Bool ->

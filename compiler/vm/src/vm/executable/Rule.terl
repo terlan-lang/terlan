@@ -1,0 +1,10 @@
+import std.core.Option.{Option}.
+import vm.executable.Pattern.{Pattern}.
+
+module vm.executable.Rule.
+
+pub struct Rule {
+    pattern: Pattern,
+    predicate: Option[Int],
+    expression: Int,
+}.

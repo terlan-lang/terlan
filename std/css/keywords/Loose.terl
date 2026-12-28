@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Loose.
 
-pub type Loose.
+pub const Loose = "loose".

@@ -170,7 +170,6 @@ pub enum SyntaxDeclarationPayload {
         generic_params: Vec<String>,
         for_type: SyntaxTypeOutput,
         #[serde(default)]
-        is_negative: bool,
         is_public: bool,
         methods: Vec<SyntaxImplMethodOutput>,
         #[serde(default)]

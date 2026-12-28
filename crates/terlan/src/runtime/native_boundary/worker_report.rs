@@ -9,16 +9,9 @@ use serde_json::json;
 
 use crate::terlan_native_boundary::{
     metadata::postgres_worker_manifest,
-    proof_correlation::native_boundary_proof_correlation,
     runtime_events::{NativeBoundaryDispatchEvent, NativeBoundaryResourceEvent},
     worker::NativeBoundaryWorkerEvent,
 };
-
-const PROOF_FEATURE_CLASS: &str = "native-boundary";
-const PROOF_GAP_CATEGORY: &str = "native-boundary contracts";
-const PROOF_GAP_SOURCE: &str = "docs/compiler/proof_track/lean_proof_gaps.tsv";
-const PROOF_OWNER: &str = "runtime";
-const PROOF_STATUS: &str = "current";
 
 /// Bounded worker state and correlated runtime events written to one report.
 pub(super) struct NativeBoundaryWorkerReport<'a> {
@@ -64,9 +57,8 @@ pub(super) fn write_worker_report(
         .iter()
         .filter(|event| event.worker_class.is_some())
         .count();
-    let proof = native_boundary_proof_correlation()?;
     let report = json!({
-        "schema": "terlan-vm-native-boundary-report-v1",
+        "schema": "terlan-vm-native-boundary-report-v2",
         "creditLimit": credit_limit,
         "reservedCredits": reserved_credits,
         "availableCredits": available_credits,
@@ -76,16 +68,7 @@ pub(super) fn write_worker_report(
         "resourceEvents": resource_events,
         "dispatchEvents": dispatch_events,
         "workerClassUsage": worker_class_usage,
-        "proofManifestCorrelation": {
-            "featureClass": PROOF_FEATURE_CLASS,
-            "status": PROOF_STATUS,
-            "proofFamily": proof.family,
-            "proofPath": proof.proof_path,
-            "gapCategory": PROOF_GAP_CATEGORY,
-            "gapSource": PROOF_GAP_SOURCE,
-            "bridgeStatus": "runtime sources checked; full Aeneas/Rust refinement pending",
-            "owner": PROOF_OWNER,
-            "plannedGate": "lean-proof-native-boundary-check",
+        "runtimeManifestCorrelation": {
             "runtimeManifest": postgres_worker_manifest().adapter,
             "runtimeManifestExports": postgres_worker_manifest().exports.len(),
             "correlatedDispatches": correlated_dispatches,

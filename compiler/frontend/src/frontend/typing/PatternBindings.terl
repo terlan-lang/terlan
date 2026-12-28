@@ -1,0 +1,13 @@
+import frontend.typing.ValueTypes.{ValueType}.
+import std.collections.Map.
+
+/**
+ * A pattern binds lexical names and resolves named fields in one traversal.
+ * Slot numbers belong to the matched type, independent of pattern order.
+ */
+module frontend.typing.PatternBindings.
+
+pub struct PatternBindings {
+    values: Map[Int, ValueType],
+    projections: Map[Int, Int],
+}.

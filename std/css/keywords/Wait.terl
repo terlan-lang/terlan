@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Wait.
 
-pub type Wait.
+pub const Wait = "wait".

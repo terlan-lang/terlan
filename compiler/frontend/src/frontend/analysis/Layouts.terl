@@ -1,0 +1,134 @@
+import frontend.analysis.Encoding.{Encoding}.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.syntax.Document.{Document, integer}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Diagnostic, Node, Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.{List, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * Resolve binary layouts once, directly from the postorder arena. Field
+ * and layout IDs retain the source spans for both construction and matching.
+ */
+module frontend.analysis.Layouts.
+
+pub struct Field {
+    node: Int,
+    encoding: Encoding,
+    width: Option[Int],
+}.
+
+pub struct Layout {
+    node: Int,
+    order: Tag,
+    fields: List[Field],
+}.
+
+struct FieldName {
+    symbol: Int,
+    quoted: Option[String],
+}.
+
+spelling(source: String, token: Token): String ->
+    source.utf8_slice(token.start, token.stop - token.start).
+
+field_name(source: String, token: Token): FieldName ->
+    let quoted = if {
+        token.tag == Tag.TEXT -> Some(spelling(source, token));
+        _ -> None
+    };
+    FieldName {symbol: token.symbol, quoted: quoted}.
+
+encoding(tag: Tag): Option[Encoding] ->
+    case tag {
+        Tag.UINT -> Some(Encoding.UINT);
+        Tag.INT_BITS -> Some(Encoding.INT_BITS);
+        Tag.BYTES -> Some(Encoding.BYTES);
+        Tag.BITS -> Some(Encoding.BITS);
+        Tag.UTF8 -> Some(Encoding.UTF8);
+        Tag.UTF16 -> Some(Encoding.UTF16);
+        Tag.UTF32 -> Some(Encoding.UTF32);
+        Tag.REST -> Some(Encoding.REST);
+        _ -> None
+    }.
+
+descriptor_name(nodes: List[Node], start: Int, stop: Int): Int ->
+    if {
+        stop - start >= 3 and nodes[start].anchor.tag == Tag.STD
+            and nodes[start + 1].anchor.tag == Tag.BINARY_NS ->
+            if {
+                stop - start >= 4 and nodes[start + 2].anchor.tag == Tag.BINARY -> start + 3;
+                _ -> start + 2
+            };
+        _ -> start
+    }.
+
+descriptor(source: String, nodes: List[Node], id: Int): Result[Field, Diagnostic] ->
+    let first = nodes[id].first + 1;
+    let last = nodes[id - 1];
+    let head = descriptor_name(nodes, first, id);
+    let invalid = Diagnostic(DiagnosticCode.LAYOUT_DESCRIPTOR, nodes[first].start, last.stop);
+    case encoding(nodes[head].anchor.tag) {
+        None -> Err(invalid);
+        Some(kind) ->
+            let sized = kind == Encoding.UINT or kind == Encoding.INT_BITS
+                or kind == Encoding.BYTES or kind == Encoding.BITS;
+            if {
+                not sized and id == head + 1 and last.kind == Kind.TYPE_NAME ->
+                    Ok(Field {node: id, encoding: kind, width: None});
+                not sized -> Err(invalid);
+                id != head + 4 or last.kind != Kind.TYPE_APPLY or last.first != first
+                    or nodes[id - 2].kind != Kind.TYPE_ARGUMENT or nodes[id - 2].first != head + 1 ->
+                    Err(Diagnostic(DiagnosticCode.LAYOUT_WIDTH, nodes[first].start, last.stop));
+                _ ->
+                    let argument = nodes[head + 1];
+                    let error = Diagnostic(DiagnosticCode.LAYOUT_WIDTH, argument.start, argument.stop);
+                    if {
+                        argument.anchor.tag != Tag.INTEGER -> Err(error);
+                        _ -> case integer(source, argument.anchor) {
+                            Some(n) where n > 0 -> Ok(Field {node: id, encoding: kind, width: Some(n)});
+                            _ -> Err(error)
+                        }
+                    }
+            }
+    }.
+
+fields(source: String, nodes: List[Node], ids: List[Int], names: Set[FieldName], built: List[Field], rest: Option[Token]): Result[List[Field], Diagnostic] ->
+    case ids {
+        [] -> case rest {
+            Some(token) -> Err(Diagnostic(DiagnosticCode.LAYOUT_REST, token.start, token.stop));
+            None -> Ok(built)
+        };
+        [id | more] ->
+            let key = nodes[id].anchor;
+            let name = field_name(source, key);
+            case descriptor(source, nodes, id) {
+                Err(error) -> Err(error);
+                Ok(field) ->
+                    let token = nodes[id - 1].anchor;
+                    if {
+                        names.contains(name) -> Err(Diagnostic(DiagnosticCode.LAYOUT_DUPLICATE, key.start, key.stop));
+                        field.encoding == Encoding.REST and rest != None ->
+                            Err(Diagnostic(DiagnosticCode.LAYOUT_REPEAT_REST, token.start, token.stop));
+                        _ ->
+                            let pending = if {
+                                field.encoding == Encoding.REST and not more.is_empty() -> Some(token);
+                                _ -> rest
+                            };
+                            names.add(name);
+                            built.push(field);
+                            fields(source, nodes, more, names, built, pending)
+                    }
+            }
+    }.
+
+pub resolve(document: Document, id: Int): Result[Layout, Diagnostic] ->
+    let nodes = document.tree.nodes;
+    let order = nodes[id].first;
+    let keys = case document.children(id) { [_ | rest] -> rest; [] -> [] };
+    case fields(document.text, nodes, keys, Set[FieldName](), [], None) {
+        Err(issue) -> Err(issue);
+        Ok(items) -> Ok(Layout {node: id, order: nodes[order].anchor.tag, fields: items})
+    }.

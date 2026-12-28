@@ -50,6 +50,6 @@ pub length(value: Length): Option[Checked] ->
  */
 pub integer(value: Int): Option[Checked] ->
     case value >= 1 {
-        true -> Some(Checked(serialize("columns", std.core.Int.to_string(value))));
+        true -> Some(Checked(serialize("columns", Int.to_string(value))));
         false -> Absent
     }.

@@ -1,0 +1,99 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.Equality.
+import vm.backend.amd64.Floating.
+import vm.executable.MatchIndex.{indexable}.
+import vm.executable.Provider.{Provider}.
+import vm.numeric.Binary64.
+import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, RuntimeValue, StringValue}.
+import vm.runtime.ValueFields.{slot_bytes}.
+
+/**
+ * A native value occupies two machine words. RAX carries the payload,
+ * RDX its discriminator. All lexical slots and call frames use the same
+ * order. Exact constants share the VM's key including the nominal owner.
+ */
+module vm.backend.amd64.Value.
+
+pub struct Value {
+    #payload: Int,
+    #kind: Int,
+}.
+
+pub width(): Int -> slot_bytes().
+
+pub literal(out: Assembler, raw: Option[RuntimeValue]): Option[{Assembler, Value}] ->
+    case raw {
+        Some(IntValue(n)) -> Some({out, Value {#payload: n, #kind: 0}});
+        Some(BoolValue(b)) -> Some({out, Value {#payload: if { b -> 1; _ -> 0 }, #kind: 1}});
+        Some(FloatValue(n)) -> case Binary64.bits(n) {
+            Some(word) -> Some({out, Value {#payload: word, #kind: Floating.discriminator()}});
+            None -> None
+        };
+        Some(StringValue(text)) ->
+            let {next, id} = out.intern(StringValue(text));
+            Some({next, Value {#payload: id, #kind: 5}});
+        Some(key) where indexable(key) ->
+            let {next, id} = out.intern(key);
+            Some({next, Value {#payload: id, #kind: 2}});
+        _ -> None
+    }.
+
+pub (value: Value) load(out: Assembler): Assembler ->
+    let data = if {
+        value.#kind == 5 -> out.branch([0x48, 0x8d, 0x05], {-12, value.#payload}).emit([0x4c, 0x29, 0xe0]);
+        _ -> out.emit([0x48, 0xb8]).emit(little(value.#payload, 8))
+    };
+    data.emit([0xba, value.#kind, 0, 0, 0]).
+
+pub (value: Value) compare(out: Assembler, miss: {Int, Int}): Assembler ->
+    let typed = out.emit([0x83, 0xfa, value.#kind]).branch([0x0f, 0x85], miss);
+    if {
+        value.#kind == Floating.discriminator() and (value.#payload & 0x7FFFFFFFFFFFFFFF) == 0 ->
+            // Floating-point pattern equality accepts either sign of zero.
+            typed.emit([0x48, 0x89, 0xc1, 0x48, 0x01, 0xc9]).branch([0x0f, 0x85], miss);
+        value.#kind == 5 ->
+            // Compare contents and restore the subject even on a failed arm.
+            let saved = push(typed).emit([0x49, 0x89, 0xd0]);
+            let text = saved.branch([0x48, 0x8d, 0x0d], {-12, value.#payload}).emit([0x4c, 0x29, 0xe1]);
+            Equality.compare(text, false).emit([0x85, 0xc0, 0x58, 0x5a]).branch([0x0f, 0x84], miss);
+        _ ->
+            let operand = typed.emit([0x48, 0xb9]).emit(little(value.#payload, 8));
+            operand.emit([0x48, 0x39, 0xc8]).branch([0x0f, 0x85], miss)
+    }.
+
+pub read(out: Assembler, offset: Int): Assembler ->
+    let payload = out.emit([0x48, 0x8b, 0x85]).emit(little(offset, 4));
+    payload.emit([0x48, 0x8b, 0x95]).emit(little(offset + 8, 4)).
+
+pub store(out: Assembler, offset: Int): Assembler ->
+    let payload = out.emit([0x48, 0x89, 0x85]).emit(little(offset, 4));
+    payload.emit([0x48, 0x89, 0x95]).emit(little(offset + 8, 4)).
+
+pub push(out: Assembler): Assembler ->
+    out.emit([0x52, 0x50]).
+
+/**
+ * Division and remainder use RDX as scratch. Always publish the result
+ * discriminator after computing the payload, including comparisons.
+ */
+pub result(out: Assembler, provider: Provider): Option[Assembler] ->
+    case provider {
+        Provider.INTEGER -> Some(out.emit([0x31, 0xd2]));
+        Provider.FLOAT -> Some(out.emit([0xba, Floating.discriminator(), 0, 0, 0]));
+        Provider.BOOL -> Some(out.emit([0xba, 1, 0, 0, 0]));
+        _ -> None
+    }.
+
+
+/**
+ * The left tagged slot is on the stack, the right in RAX and RDX.
+ * Both are live across evaluation of the right operand. Compare the
+ * payload and tag together, excluding scalar tags and binary64.
+ */
+pub same_allocation(out: Assembler): Assembler ->
+    // RCX = left payload, R8 = left tag. Combine both differences.
+    let pair = out.emit([0x59, 0x41, 0x58, 0x48, 0x31, 0xc8, 0x49, 0x31, 0xd0, 0x4c, 0x09, 0xc0]);
+    let equal = pair.emit([0x0f, 0x94, 0xc0, 0x83, 0xfa, 3, 0x0f, 0x93, 0xc1, 0x20, 0xc8]);
+    let managed = equal.emit([0x83, 0xfa, Floating.discriminator(), 0x0f, 0x95, 0xc1, 0x20, 0xc8]);
+    managed.emit([0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0]).

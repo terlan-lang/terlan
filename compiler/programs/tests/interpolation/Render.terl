@@ -1,0 +1,42 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.diagnostics.Diagnostics.
+import frontend.syntax.Syntax.{Diagnostic}.
+import std.core.String.{Show as Display}.
+
+module interpolation.Render.
+
+struct Counter {count: Int}.
+
+impl Display for Counter {
+    (counter: Counter) to_string(): String -> "count=${counter.count}".
+}.
+
+@test
+pub render_the_compilers_own_diagnostic(): Bool ->
+    let text = "module app.Test.\n/*µ*/ ?";
+    let issue = Diagnostic(DiagnosticCode.DECL_EXPECTED, 24, 25);
+    Diagnostics.render(issue, "bad.terl", text) ==
+        "bad.terl:2:7 [decl.expected] Expected a declaration (bytes 24..25)".
+
+@test
+pub show_the_applied_receiver_once_per_location(): Bool ->
+    let c = Counter {count: 0};
+    let text = "${c} ${c.count = c.count + 1} ${c}";
+    text == "count=0 unit count=1" and c.count == 1.
+
+@test
+pub nested_expressions_and_adjacent_values(): Bool ->
+    let label = "µ";
+    "${label}:${"[${1 - 4}]"}${false}" == "µ:[-3]false".
+
+@test
+pub escaped_markers_and_utf8_in_every_fragment(): Bool ->
+    "µ\n${0}\\\\λ${true}\${literal}" == "µ\n0\\\\λtrue\${literal}".
+
+labelled(value: Display): String -> "<${value}>".
+bounded[T: Display](value: T): String -> "[${value}]".
+
+@test
+pub implicit_show_forwards_generic_and_renamed_trait_parameters(): Bool ->
+    let point = Counter {count: 7};
+    labelled(point) == "<count=7>" and bounded(false) == "[false]" and bounded(point) == "[count=7]".

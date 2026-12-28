@@ -1,0 +1,84 @@
+import std.core.Option.{None, Some}.
+import std.io.Console.
+import std.system.Arguments.
+import std.proof.Kernel.{Assume}.
+import std.proof.Proposition.{PropVar}.
+import verification.Audit.{Decision, logical, review}.
+import verification.Claim.{Candidate, Interval, argument, propose}.
+import verification.Constructor.{Body, Input, Literal}.
+import verification.Positive.{load}.
+
+// Mutate only proposed facts. Every review below receives the same
+// resolved subject, with its original decoded instructions and operand IDs.
+original(body: Body, c: Candidate): Bool ->
+    let s = body.subject;
+    let p = c.positive;
+    let value = p.result;
+    let a = argument(false, false, true);
+    let evidence = a.evidence;
+    let broken = evidence {tree: Assume(0, PropVar(4))};
+    c.argument == Some(a) and review(s, c) == Decision.PROVED
+        and review(s, c {address: s.alias}) == Decision.SUBJECT
+        and review(s, c {slot: s.slot + 1}) == Decision.SUBJECT
+        and review(s, c {root: s.slot}) == Decision.SUBJECT
+        and review(s, c {edges: []}) == Decision.EDGES
+        and review(s, c {positive: p {range: Interval(2, 9223372036854775807, 2)}}) == Decision.RANGE
+        and review(s, c {positive: p {result: value {mask: 0}}}) == Decision.OPERAND
+        and review(s, c {positive: p {result: value {input: s.slot + 1}}}) == Decision.OPERAND
+        and review(s, c {argument: None}) == Decision.PROOF
+        and review(s, c {argument: Some(a {evidence: broken})}) == Decision.PROOF
+        and review(s, c {argument: Some(argument(true, false, true))}) == Decision.NEGATIVE_PREMISE
+        and review(s, c {argument: Some(argument(false, false, false))}) == Decision.POSITIVE_PREMISE
+        and review(s, c) == Decision.PROVED.
+
+// Keep the actual zero path intact. Only the context and tree come from
+// the original LE case. Assuming Z -> not S is valid syntax but false here.
+relaxed(body: Body, c: Candidate): Bool ->
+    let s = body.subject;
+    let stale = argument(false, false, true);
+    let optimistic = argument(false, true, true);
+    c.zero.result.success and c.zero.result.value == Input
+        and review(s, c) == Decision.ZERO_WITNESS
+        and logical(stale) and review(s, c {argument: Some(stale)}) == Decision.ZERO_PREMISE
+        and logical(optimistic) and review(s, c {argument: Some(optimistic)}) == Decision.UNSAFE_PREMISE
+        and review(s, c) == Decision.ZERO_WITNESS.
+
+wrapped(body: Body, c: Candidate): Bool ->
+    let s = body.subject;
+    let p = c.positive;
+    let value = p.result;
+    let stale = argument(false, false, true);
+    let changed = p {result: value {value: Input}};
+    value.value == Literal(0) and review(s, c) == Decision.POSITIVE_WITNESS
+        and logical(stale)
+        and review(s, c {positive: changed, argument: Some(stale)}) == Decision.PAYLOAD
+        and review(s, c {argument: Some(stale)}) == Decision.UNSAFE_PREMISE
+        and review(s, c) == Decision.POSITIVE_WITNESS.
+
+overlap(body: Body, c: Candidate): Bool ->
+    when { [first, later] <- body.arms } else { _ -> false };
+    let z = c.zero;
+    let changed = z {index: 1, result: later.result};
+    first.operator == later.operator and z.index == 0 and later.result.success
+        and review(body.subject, c) == Decision.PROVED
+        and review(body.subject, c {zero: changed}) == Decision.ORDER
+        and review(body.subject, c) == Decision.PROVED.
+
+run(): Bool ->
+    when {
+        Some(root) <- Arguments.get(0);
+        Some(image) <- Arguments.get(1);
+        Some(variant) <- Arguments.get(2);
+        Some(body) <- load(root, image, "admission", "Positive", "Positive");
+        Some(c) <- propose(body)
+    } else { _ -> false };
+    case variant {
+        "original" where original(body, c) -> (Console.println("original subject edges range operand proof"); true);
+        "guard" where relaxed(body, c) -> (Console.println("guard kernel-accepted zero-premise unsafe-premise"); true);
+        "payload" where wrapped(body, c) -> (Console.println("payload literal-zero unsafe-premise"); true);
+        "priority" where overlap(body, c) -> (Console.println("priority first-match"); true);
+        _ -> false
+    }.
+
+assert(run());
+Unit.

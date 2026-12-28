@@ -1,0 +1,34 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Some}.
+
+module snapshots.Growth.
+
+grow(m: Map[Int, Int], s: Set[Int], n: Int): Bool ->
+    if {
+        n < 96 ->
+            let start = m;
+            let _key = s.add(n);
+            let _put = m.put(n, n + 100);
+            start.get(n) == None and grow(m, s, n + 1);
+        _ ->
+            let prior = m;
+            let _first = m.put(0, 3);
+            let _middle = m.put(64, 4);
+            let _last = m.put(95, 5);
+            let {old, next} = m.take(64);
+            let {end, reduced} = next.take(95);
+            let {begin, rest} = reduced.take(0);
+            let _member = s.remove(64);
+            let _again = s.add(64);
+            old == Some(4) and end == Some(5) and begin == Some(3)
+                and rest.size() == 93 and rest.get(64) == None
+                and rest.get(65) == Some(165) and rest.get(94) == Some(194)
+                and prior.get(0) == Some(100) and prior.get(64) == Some(164)
+                and prior.get(95) == Some(195) and prior.size() == 96
+                and s.size() == 96 and s.contains(64)
+    }.
+
+pub main(): Bool -> grow(Map[Int, Int](), Set[Int](), 0).
+
+@test
+pub editing_across_capacity_changes(): Bool -> main().

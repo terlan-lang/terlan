@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Inset.
 
-pub type Inset.
+pub const Inset = "inset".

@@ -1,0 +1,12 @@
+import std.collections.List.
+import std.core.Result.
+import vm.runtime.Fiber.
+import vm.runtime.RuntimeValue.{RuntimeValue}.
+import vm.runtime.Trap.{Trap}.
+
+module vm.runtime.TaskStatus.
+
+pub type Deferred(work: Fiber).
+pub type Running(waiters: List[Fiber]).
+pub type Completed(outcome: Result[RuntimeValue, Trap]).
+pub type TaskStatus = Deferred | Running | Completed.

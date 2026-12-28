@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FullSizeKana.
 
-pub type FullSizeKana = Atom["full-size-kana"].
+pub const FullSizeKana = "full-size-kana".

@@ -1,0 +1,24 @@
+import std.core.Option.{Some}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Positive.{Refuted, Safe, Unverified, Vacuous, verify}.
+
+run(): Bool ->
+    when {
+        Some(root) <- Arguments.get(0);
+        Some(group) <- Arguments.get(1);
+        Some(member) <- Arguments.get(2);
+        Some(symbol) <- Arguments.get(3);
+        Some(image) <- Arguments.get(4);
+        Some({{m, id}, paths, verdict}) <- verify(root, image, group, member, symbol)
+    } else { _ -> (Console.println("unverified extraction"); false) };
+    let _printed = Console.println("subject=${m}/${id} contract=signed-positive/v1 ${paths}");
+    case verdict {
+        Safe(x, v) -> (Console.println("verified input=${x} payload=${v}"); true);
+        Refuted(x, v) -> (Console.println("refuted input=${x} payload=${v}"); false);
+        Vacuous -> (Console.println("vacuous no-success"); false);
+        Unverified -> (Console.println("unverified check"); false)
+    }.
+
+assert(run());
+Unit.

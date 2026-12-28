@@ -1,0 +1,81 @@
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
+import frontend.typing.CallTargets.{pattern_constructor}.
+import frontend.typing.Substitutions.{from_result}.
+import frontend.typing.Unification.{merge, tagged_parts}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, owner, substitute, tuple_value}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Only a transparent constructor can name a tagged tuple pattern.
+ * Check each parameter against its original position and the declared
+ * union arm. Never execute a constructor to discover how to match it.
+ */
+module frontend.typing.TupleConstructors.
+
+forwarded(context: Context, origin: Int, bindings: Map[Int, ValueType], params: List[Int], refs: List[Int],
+    fields: List[Option[ValueType]]): Bool ->
+    case {params, refs, fields} {
+        {[], [], []} -> true;
+        {[param | more], [id | rest], [Some(field) | tail]} ->
+            let doc = context.sources[origin].doc;
+            when {
+                [name, annotation] <- doc.children(param);
+                Kind.BINDING <- doc.tree.nodes[name].kind;
+                Kind.PARAM_TYPE <- doc.tree.nodes[annotation].kind;
+                Kind.REF <- doc.tree.nodes[id].kind;
+                true <- doc.tree.nodes[id].anchor.symbol == doc.tree.nodes[name].anchor.symbol;
+                Some(_) <- merge(context, field, substitute(context, origin, annotation, bindings))
+            } else {
+                _ -> false
+            };
+            forwarded(context, origin, bindings, more, rest, tail);
+        _ -> false
+    }.
+
+/**
+ * A declared tag directly selects its tuple arm. A differently named
+ * constructor must prove the same mapping from its body. Both use the
+ * subject's bindings, including concrete arguments from another module.
+ */
+pub resolve(context: Context, id: Int, item: ValueType, named: Option[Owner]): Option[ValueType] ->
+    let caller = context.sources[context.current].doc;
+    when {
+        [group] <- caller.children(id);
+        Tag.LP <- caller.tree.nodes[group].anchor.tag
+    } else {
+        _ -> None
+    };
+    let count = caller.children(group).length();
+    when { None <- named } else {
+        Some(tag) ->
+            let parts = tagged_parts(context, item, tag);
+            if {
+                parts.length() == count + 1 -> Some(tuple_value(context.current, id, parts));
+                _ -> None
+            }
+    };
+    when {
+        Some(target) <- pattern_constructor(context, caller.tree.nodes[id].anchor);
+        head <- target.signature;
+        true <- head.constraints.is_empty() and not head.variadic and head.parameters.length() == count;
+        origin <- target.module_id;
+        doc <- context.sources[origin].doc;
+        body <- target.function - 1;
+        Kind.TUPLE <- doc.tree.nodes[body].kind;
+        true <- head.result == Some(doc.tree.nodes[body].first - 1);
+        [tag | refs] <- doc.children(body);
+        Kind.REF <- doc.tree.nodes[tag].kind;
+        Some(label) <- owner(context, origin, doc.tree.nodes[tag].anchor);
+        parts <- tagged_parts(context, item, label);
+        [_ | fields] <- parts;
+        Some(instance) <- from_result(context, origin, head, Map[Int, ValueType](), item);
+        Some(result) <- instance.result;
+        true <- result.owner == item.owner;
+        Some(_) <- merge(context, item, result);
+        true <- forwarded(context, origin, instance.bindings, head.parameters, refs, fields)
+    } else {
+        _ -> None
+    };
+    Some(tuple_value(context.current, id, parts)).

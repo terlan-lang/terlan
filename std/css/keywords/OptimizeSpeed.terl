@@ -3,4 +3,4 @@
  */
 module std.css.keywords.OptimizeSpeed.
 
-pub type OptimizeSpeed = Atom["optimizeSpeed"].
+pub const OptimizeSpeed = "optimizeSpeed".

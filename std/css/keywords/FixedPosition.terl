@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FixedPosition.
 
-pub type FixedPosition = Atom["fixed-position"].
+pub const FixedPosition = "fixed-position".

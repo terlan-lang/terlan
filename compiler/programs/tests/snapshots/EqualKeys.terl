@@ -1,0 +1,18 @@
+import std.collections.{Map, Set}.
+import std.core.Option.{None, Some}.
+
+module snapshots.EqualKeys.
+
+pub main(): Bool ->
+    let values = Map[Float, String]({0.0, "positive"}, {-0.0, "negative"});
+    let seen = Set[Float](0.0, -0.0, 5e-324);
+    let joined = "λ" + "δ";
+    let texts = Map[String, String]({joined, "ok"});
+    let ids = Set[Int](9007199254740992, 9007199254740993);
+    seen.size() == 2 and values.size() == 1 and values.get(0.0) == Some("negative")
+        and seen.contains(-0.0) and seen.contains(5e-324) and not seen.contains(-5e-324)
+        and texts.get("λδ") == Some("ok") and texts.get("δλ") == None
+        and ids.size() == 2 and not ids.contains(9007199254740994).
+
+@test
+pub structural_key_equality(): Bool -> main().

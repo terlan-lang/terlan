@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ease.
 
-pub type Ease.
+pub const Ease = "ease".

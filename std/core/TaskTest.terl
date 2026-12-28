@@ -1,4 +1,4 @@
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Error, Result, Task}.
 import std.test.Test.{assert_equal}.
 import std.vm.Process.
@@ -47,3 +47,33 @@ pub completed_task_retains_nested_task(): Bool ->
         Ok(inner) -> inner.result() == Ok(7);
         _ -> false
     }.
+
+type Invalid.
+
+task_error(): Error -> Error(Invalid, "not ready").
+
+should_skip(value: Int): Int -> 1 div (value - value).
+
+should_not_chain(value: Int): Task[String] ->
+    Task.done(should_skip(value).to_string()).
+
+recover_number(error: Error): Int ->
+    if { error.code == Invalid -> 42; _ -> 0 }.
+
+label(value: Int): Task[String] ->
+    Task.done("value=${value}").
+
+increment(value: Int): Int -> value + 1.
+
+@test
+pub completed_task_transforms_its_payload_and_keeps_the_original(): Bool ->
+    let task = Task.done(5);
+    let next = task.map(increment).recover(recover_number).then(label);
+    task.result() == Ok(5) and next.result() == Ok("value=6") and next.result() == Ok("value=6").
+
+@test
+pub failed_task_skips_both_success_callbacks_and_recovers(): Bool ->
+    let task = Task.failed[Int](task_error());
+    let next = task.map(should_skip).then(should_not_chain);
+    next.result() == Err(task_error()) and task.recover(recover_number).result() == Ok(42)
+        and task.result() == Err(task_error()).

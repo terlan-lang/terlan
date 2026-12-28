@@ -1,4 +1,4 @@
-import std.core.Float.{FloatDomainError, FloatOverflow, FloatPole, abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, checked_add, checked_div, checked_exp, checked_log, checked_mul, checked_sub, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
+import std.core.Float.{FloatDomainError, FloatOverflow, FloatPole, e, from_string, ln10, ln2, pi, sqrt2, sqrt_half, tau}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.core.Result.{Err, Ok}.
@@ -7,54 +7,54 @@ import std.test.Test.{assert, assert_equal, assert_false}.
 module std.core.FloatTest.
 
 pub ordering_compare(left: Float, right: Float): Comparison ->
-    compare(left, right).
+    left.compare(right).
 
 pub exact_int(value: Float): Option[Int] ->
     value.to_int_exact().
 
 @test
 pub equal_accepts_matching_floats(): Bool ->
-    assert(equal(1.5, 1.5)).
+    assert(1.5.equal(1.5)).
 
 @test
 pub equal_rejects_different_floats(): Bool ->
-    assert_false(equal(1.5, 2.5)).
+    assert_false(1.5.equal(2.5)).
 
 @test
 pub min_returns_smaller_float(): Bool ->
-    assert_equal(1.5, min(1.5, 2.25)).
+    assert_equal(1.5, 1.5.min(2.25)).
 
 @test
 pub min_accepts_equal_floats(): Bool ->
-    assert_equal(1.5, min(1.5, 1.5)).
+    assert_equal(1.5, 1.5.min(1.5)).
 
 @test
 pub max_returns_larger_float(): Bool ->
-    assert_equal(2.25, max(1.5, 2.25)).
+    assert_equal(2.25, 1.5.max(2.25)).
 
 @test
 pub max_accepts_equal_floats(): Bool ->
-    assert_equal(2.25, max(2.25, 2.25)).
+    assert_equal(2.25, 2.25.max(2.25)).
 
 @test
 pub abs_keeps_positive_float(): Bool ->
-    assert_equal(2.25, abs(2.25)).
+    assert_equal(2.25, 2.25.abs()).
 
 @test
 pub abs_flips_negative_float(): Bool ->
-    assert_equal(2.25, abs(-2.25)).
+    assert_equal(2.25, (-2.25).abs()).
 
 @test
 pub compare_orders_smaller_float_first(): Bool ->
-    assert_equal(Lt, compare(1.5, 2.25)).
+    assert_equal(Lt, 1.5.compare(2.25)).
 
 @test
 pub compare_orders_larger_float_after(): Bool ->
-    assert_equal(Gt, compare(2.25, 1.5)).
+    assert_equal(Gt, 2.25.compare(1.5)).
 
 @test
 pub compare_accepts_equal_floats(): Bool ->
-    assert_equal(Eq, compare(-2.25, -2.25)).
+    assert_equal(Eq, (-2.25).compare(-2.25)).
 
 @test
 pub ordering_trait_orders_smaller_float_first(): Bool ->
@@ -66,11 +66,11 @@ pub ordering_trait_orders_larger_float_after(): Bool ->
 
 @test
 pub to_string_renders_positive_float(): Bool ->
-    assert_equal("1.5", to_string(1.5)).
+    assert_equal("1.5", 1.5.to_string()).
 
 @test
 pub to_string_renders_negative_float(): Bool ->
-    assert_equal("-2.25", to_string(-2.25)).
+    assert_equal("-2.25", (-2.25).to_string()).
 
 @test
 pub from_string_parses_positive_float(): Bool ->
@@ -109,29 +109,48 @@ pub from_string_rejects_non_finite_decimal_overflow(): Bool ->
 
 @test
 pub floor_rounds_toward_negative_infinity(): Bool ->
-    assert_equal(-43.0, floor(-42.1))
-        and assert_equal(10.0, floor(10.9))
-        and assert_equal(-533.0, floor(-533.0)).
+    assert_equal(-43.0, (-42.1).floor())
+        and assert_equal(10.0, 10.9.floor())
+        and assert_equal(-533.0, (-533.0).floor()).
 
 @test
 pub ceil_rounds_toward_positive_infinity(): Bool ->
-    assert_equal(-42.0, ceil(-42.1))
-        and assert_equal(11.0, ceil(10.9))
-        and assert_equal(453555.0, ceil(453555.0)).
+    assert_equal(-42.0, (-42.1).ceil())
+        and assert_equal(11.0, 10.9.ceil())
+        and assert_equal(453555.0, 453555.0.ceil()).
+
+@test
+pub rounding_handles_halfway_neighbors_without_pre_rounding(): Bool ->
+    0.49999999999999994.round() == 0.0 and (-0.49999999999999994).round() == 0.0
+        and 0.5.round() == 1.0 and (-0.5).round() == -1.0
+        and 2.5.round() == 3.0 and (-2.5).round() == -3.0
+        and (-2.75).trunc() == -2.0 and (-2.75).fract() == -0.75.
+
+@test
+pub rounding_preserves_integers_and_subnormal_direction(): Bool ->
+    let edge = 4503599627370495.5;
+    let huge = 1.7976931348623157e308;
+    let tiny = 5e-324;
+    edge.floor() == 4503599627370495.0 and edge.ceil() == 4503599627370496.0
+        and (-edge).round() == -4503599627370496.0 and edge.round() == 4503599627370496.0
+        and huge.floor() == huge and (-huge).ceil() == -huge
+        and tiny.ceil() == 1.0 and (-tiny).floor() == -1.0
+        and tiny.trunc() == 0.0 and (-tiny).trunc() == 0.0
+        and 0.0.round() == 0.0 and (-0.0).ceil() == 0.0.
 
 @test
 pub log_returns_natural_logarithm(): Bool ->
-    assert_equal(0.0, log(1.0)).
+    assert_equal(0.0, 1.0.log()).
 
 @test
 pub atan_returns_principal_radians(): Bool ->
-    assert_equal(0.0, atan(0.0)) and assert_equal(0.7853981633974483, atan(1.0)).
+    assert_equal(0.0, 0.0.atan()) and assert_equal(0.7853981633974483, 1.0.atan()).
 
 @test
 pub sqrt_returns_principal_nonnegative_root(): Bool ->
-    assert_equal(0.0, sqrt(0.0))
-        and assert_equal(3.0, sqrt(9.0))
-        and assert_equal(1.4142135623730951, sqrt(2.0)).
+    assert_equal(0.0, 0.0.sqrt())
+        and assert_equal(3.0, 9.0.sqrt())
+        and assert_equal(1.4142135623730951, 2.0.sqrt()).
 
 @test
 pub to_int_exact_accepts_integral_in_range_values(): Bool ->
@@ -159,29 +178,29 @@ pub to_int_exact_rejects_values_above_int_range(): Bool ->
 
 @test
 pub graphing_calculator_float_surface_is_native(): Bool ->
-    assert_equal(3.0, round(2.5))
-        and assert_equal(-2.0, trunc(-2.9))
-        and assert_equal(1.0, exp(0.0))
-        and assert_equal(3.0, log2(8.0))
-        and assert_equal(2.0, log10(100.0))
-        and assert_equal(3.0, cbrt(27.0))
-        and assert_equal(0.0, sin(0.0))
-        and assert_equal(1.0, cos(0.0))
-        and assert_equal(0.0, tan(0.0))
-        and assert_equal(0.0, asin(0.0))
-        and assert_equal(0.0, acos(1.0))
-        and assert_equal(0.0, sinh(0.0))
-        and assert_equal(1.0, cosh(0.0))
-        and assert_equal(0.0, tanh(0.0))
-        and assert_equal(0.0, asinh(0.0))
-        and assert_equal(0.0, acosh(1.0))
-        and assert_equal(0.0, atanh(0.0))
-        and assert_equal(8.0, exp2(3.0))
-        and assert_equal(1e-16, expm1(1e-16))
-        and assert_equal(1e-16, log1p(1e-16))
-        and assert_equal(1024.0, pow(2.0, 10.0))
-        and assert_equal(0.0, atan2(0.0, 1.0))
-        and assert_equal(5.0, hypot(3.0, 4.0)).
+    assert_equal(3.0, 2.5.round())
+        and assert_equal(-2.0, (-2.9).trunc())
+        and assert_equal(1.0, 0.0.exp())
+        and assert_equal(3.0, 8.0.log2())
+        and assert_equal(2.0, 100.0.log10())
+        and assert_equal(3.0, 27.0.cbrt())
+        and assert_equal(0.0, 0.0.sin())
+        and assert_equal(1.0, 0.0.cos())
+        and assert_equal(0.0, 0.0.tan())
+        and assert_equal(0.0, 0.0.asin())
+        and assert_equal(0.0, 1.0.acos())
+        and assert_equal(0.0, 0.0.sinh())
+        and assert_equal(1.0, 0.0.cosh())
+        and assert_equal(0.0, 0.0.tanh())
+        and assert_equal(0.0, 0.0.asinh())
+        and assert_equal(0.0, 1.0.acosh())
+        and assert_equal(0.0, 0.0.atanh())
+        and assert_equal(8.0, 3.0.exp2())
+        and assert_equal(1e-16, 1e-16.expm1())
+        and assert_equal(1e-16, 1e-16.log1p())
+        and assert_equal(1024.0, 2.0.pow(10.0))
+        and assert_equal(0.0, 0.0.atan2(1.0))
+        and assert_equal(5.0, 3.0.hypot(4.0)).
 
 @test
 pub mathematical_constants_are_binary64_values(): Bool ->
@@ -195,39 +214,39 @@ pub mathematical_constants_are_binary64_values(): Bool ->
 
 @test
 pub angle_units_convert_explicitly(): Bool ->
-    assert_equal(3.141592653589793, radians(180.0))
-        and assert_equal(180.0, degrees(3.141592653589793)).
+    assert_equal(3.141592653589793, 180.0.radians())
+        and assert_equal(180.0, 3.141592653589793.degrees()).
 
 @test
 pub derived_power_and_log_operations_are_complete(): Bool ->
-    assert_equal(9.0, square(-3.0))
-        and assert_equal(0.25, reciprocal(4.0))
-        and assert_equal(3.0, log_base(8.0, 2.0))
-        and assert_equal(3.0, root(81.0, 4.0)).
+    assert_equal(9.0, (-3.0).square())
+        and assert_equal(0.25, 4.0.reciprocal())
+        and assert_equal(3.0, 8.0.log_base(2.0))
+        and assert_equal(3.0, 81.0.root(4.0)).
 
 @test
 pub fractional_calculator_operations_are_complete(): Bool ->
-    assert_equal(0.75, fract(2.75))
-        and assert_equal(-0.75, fract(-2.75))
-        and assert_equal(1.5, remainder(7.5, 2.0))
-        and assert_equal(-1.5, remainder(-7.5, 2.0)).
+    assert_equal(0.75, 2.75.fract())
+        and assert_equal(-0.75, (-2.75).fract())
+        and assert_equal(1.5, 7.5.remainder(2.0))
+        and assert_equal(-1.5, (-7.5).remainder(2.0)).
 
 @test
 pub signum_covers_negative_zero_and_positive_values(): Bool ->
-    assert_equal(-1.0, signum(-2.75))
-        and assert_equal(0.0, signum(0.0))
-        and assert_equal(1.0, signum(2.75)).
+    assert_equal(-1.0, (-2.75).signum())
+        and assert_equal(0.0, 0.0.signum())
+        and assert_equal(1.0, 2.75.signum()).
 
 @test
 pub clamp_constrains_values(): Bool ->
-    case clamp(12.0, 0.0, 10.0) {
+    case 12.0.clamp(0.0, 10.0) {
         Some(value) -> assert_equal(10.0, value);
         None -> false
     }.
 
 @test
 pub clamp_rejects_reversed_bounds(): Bool ->
-    case clamp(5.0, 10.0, 0.0) {
+    case 5.0.clamp(10.0, 0.0) {
         None -> true;
         Some(_invalid) -> false
     }.
@@ -242,6 +261,19 @@ pub checked_exponential_classifies_the_binary64_boundary(): Bool ->
                 and rate.checked_exp() == Err(FloatOverflow)
                 and 0.0.checked_exp() == Ok(1.0)
                 and (-1000.0).checked_exp() == Ok(0.0);
+        Err(_) -> false
+    }.
+
+@test
+pub checked_expm1_preserves_small_values_and_rejects_overflow(): Bool ->
+    case 709.782712893384.checked_expm1() {
+        Ok(large) ->
+            large > 1.0 and 709.7827128933841.checked_expm1() == Err(FloatOverflow)
+                and 1000.0.checked_expm1() == Err(FloatOverflow)
+                and 1e-18.checked_expm1() == Ok(1e-18)
+                and (-1e-18).checked_expm1() == Ok(-1e-18)
+                and 0.0.checked_expm1() == Ok(0.0)
+                and (-1000.0).checked_expm1() == Ok(-1.0);
         Err(_) -> false
     }.
 
@@ -285,3 +317,59 @@ pub checked_quotients_distinguish_tiny_divisors_from_zero(): Bool ->
         and 1.0.checked_div(-0.0) == Err(FloatPole)
         and (-1.0).checked_div(0.0) == Err(FloatPole)
         and 0.0.checked_div(-0.0) == Err(FloatDomainError).
+
+@test
+pub logarithms_keep_poles_separate_from_domain_failures(): Bool ->
+    0.0.checked_log2() == Err(FloatPole)
+        and (-0.0).checked_log10() == Err(FloatPole)
+        and (-1.0).checked_log1p() == Err(FloatPole)
+        and (-0.5).checked_log2() == Err(FloatDomainError)
+        and (-1.0).checked_log10() == Err(FloatDomainError)
+        and (-1.0000000000000002).checked_log1p() == Err(FloatDomainError)
+        and 8.0.checked_log2() == Ok(3.0)
+        and 100.0.checked_log10() == Ok(2.0)
+        and 1e-16.checked_log1p() == Ok(1e-16).
+
+@test
+pub inverse_functions_check_both_sides_of_their_domains(): Bool ->
+    (-0.5).checked_sqrt() == Err(FloatDomainError)
+        and 9.0.checked_sqrt() == Ok(3.0)
+        and (-1.0000000000000002).checked_asin() == Err(FloatDomainError)
+        and 1.0000000000000002.checked_acos() == Err(FloatDomainError)
+        and 0.0.checked_asin() == Ok(0.0)
+        and 1.0.checked_acos() == Ok(0.0)
+        and 0.9999999999999999.checked_acosh() == Err(FloatDomainError)
+        and 1.0.checked_acosh() == Ok(0.0)
+        and (-1.0).checked_atanh() == Err(FloatPole)
+        and 1.0.checked_atanh() == Err(FloatPole)
+        and 1.0000000000000002.checked_atanh() == Err(FloatDomainError)
+        and 0.0.checked_atanh() == Ok(0.0)
+        and (-0.9999999999999999).checked_atanh() == Ok(-18.714973875118524).
+
+@test
+pub hyperbolic_and_binary_exponential_overflow_are_checked(): Bool ->
+    let last = 710.4758600739439;
+    let first = 710.475860073944;
+    last.checked_cosh() == Ok(last.cosh())
+        and (-last).checked_sinh() == Ok((-last).sinh())
+        and first.checked_cosh() == Err(FloatOverflow)
+        and (-first).checked_sinh() == Err(FloatOverflow)
+        and 1024.0.checked_exp2() == Err(FloatOverflow)
+        and 1023.0.checked_exp2() == Ok(8.98846567431158e307)
+        and (-1075.0).checked_exp2() == Ok(0.0).
+
+@test
+pub powers_and_lengths_preserve_the_finite_range(): Bool ->
+    let largest = 1.7976931348623157e308;
+    largest.checked_hypot(0.0) == Ok(largest)
+        and largest.checked_hypot(largest) == Err(FloatOverflow)
+        and 3.0.checked_hypot(4.0) == Ok(5.0)
+        and largest.checked_pow(1.0) == Ok(largest)
+        and 2.0.checked_pow(1024.0) == Err(FloatOverflow)
+        and 0.5.checked_pow(-1024.0) == Err(FloatOverflow)
+        and 2.0.checked_pow(largest) == Err(FloatOverflow)
+        and 0.5.checked_pow(largest) == Ok(0.0)
+        and (-2.0).checked_pow(3.0) == Ok(-8.0)
+        and (-2.0).checked_pow(0.5) == Err(FloatDomainError)
+        and 0.0.checked_pow(-1.0) == Err(FloatPole)
+        and 0.0.checked_pow(0.0) == Ok(1.0).

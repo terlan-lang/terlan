@@ -1,0 +1,39 @@
+==================
+trait implementations require a positive owner
+:error
+==================
+
+module app.Invalid.
+pub impl not JsonEncode[SecretKey].
+
+---
+
+(source_file)
+
+==================
+trait signatures accept explicit receivers
+==================
+
+module app.Valid.
+trait Show[T] {
+    (value: T) render(): String.
+}.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (trait_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (function_signature
+      (receiver
+        (identifier)
+        (type_expression
+          (type_identifier)))
+      (identifier)
+      (parameters)
+      (type_expression
+        (type_identifier)))))

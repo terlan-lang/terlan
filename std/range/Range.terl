@@ -28,19 +28,6 @@ pub struct Range {
 }.
 
 /**
- * Constructs a range from explicit fields.
- *
- * Input: start value, stop value, non-zero step, and inclusive/exclusive stop
- * mode.
- * Output: a `Range` value.
- * Transformation: stores the supplied fields in the transparent range record.
- */
-pub constructor Range {
-    (start: Int, stop: Int, step: Int, inclusive: Bool): Range ->
-        Range {start: start, stop: stop, step: step, inclusive: inclusive}
-}.
-
-/**
  * InvalidStep is returned when a range is requested with a zero step.
  */
 pub type InvalidStep.
@@ -122,7 +109,7 @@ pub (range: Range) length(): Int ->
  * Returns whether a range produces no values.
  */
 pub (range: Range) is_empty(): Bool ->
-    length(range) == 0.
+    range.length() == 0.
 
 /**
  * Converts a range to a list of integers in traversal order.
@@ -142,8 +129,8 @@ pub (range: Range) to_list(): List[Int] ->
  * Transformation: delegates through `to_list().iterator()` until the VM owns
  * a direct range iterator lowering path.
  */
-pub (range: Range) iterator(): std.collections.Iterator[Int] ->
-    to_list(range).iterator().
+pub (range: Range) iterator(): Iterator[Int] ->
+    range.to_list().iterator().
 
 default_step(start: Int, stop: Int): Int ->
     if {

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.MostInlineSize.
 
-pub type MostInlineSize = Atom["most-inline-size"].
+pub const MostInlineSize = "most-inline-size".

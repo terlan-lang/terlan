@@ -540,22 +540,11 @@ pub(super) fn validate_trait_constants(
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
             constants,
-            is_negative,
             ..
         } = &declaration.payload
         else {
             continue;
         };
-        if *is_negative {
-            if !constants.is_empty() {
-                diagnostics.push(diagnostic(
-                    "NEGATIVE_IMPL_CONSTANT",
-                    "negative trait implementations cannot provide constants",
-                    declaration.span,
-                ));
-            }
-            continue;
-        }
         let trait_name = trait_ref.text.split('[').next().unwrap_or(&trait_ref.text);
         let Some(required) = traits.get(trait_name) else {
             continue;

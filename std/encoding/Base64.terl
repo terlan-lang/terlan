@@ -12,9 +12,9 @@ import std.vm.Bytes.
  */
 module std.encoding.Base64.
 
-type DecodeFailure = Atom["base64.decode"].
+const DecodeFailure = "base64.decode".
 
-type Utf8Failure = Atom["base64.utf8"].
+const Utf8Failure = "base64.utf8".
 
 decode_result[T](result: Result[T, {Bool, String}]): Result[T, Base64Error] ->
     case result {

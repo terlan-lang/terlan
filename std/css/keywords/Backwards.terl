@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Backwards.
 
-pub type Backwards.
+pub const Backwards = "backwards".

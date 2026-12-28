@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Help.
 
-pub type Help.
+pub const Help = "help".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.RubyText.
 
-pub type RubyText = Atom["ruby-text"].
+pub const RubyText = "ruby-text".

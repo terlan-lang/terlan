@@ -1,0 +1,13 @@
+import vm.executable.Provider.{Provider}.
+
+/**
+ * A fused local read has no instruction of its own. Preserve both input
+ * types independently of the result, including Int/Float comparisons.
+ */
+module vm.executable.BinaryOperands.
+
+pub struct BinaryOperands {
+    mask: Int,
+    left: Provider,
+    right: Provider,
+}.

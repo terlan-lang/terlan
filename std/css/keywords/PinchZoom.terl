@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PinchZoom.
 
-pub type PinchZoom = Atom["pinch-zoom"].
+pub const PinchZoom = "pinch-zoom".

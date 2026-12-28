@@ -137,14 +137,6 @@ pub(super) fn test_observation(command: &Command) -> Result<TestIdentity, PhaseF
             }
             Some(CONTEXT) => continue,
             Some(key) if EXECUTABLE_ROUTES.contains(&key) => continue,
-            Some("TERLAN_LEAN_PROOF_ROOT") => {
-                if Path::new(value) != directory {
-                    return Err(failure(
-                        "proof-script routing root differs from the coverage checkout",
-                    ));
-                }
-                continue;
-            }
             Some(SCOPE) => {
                 if !matches!(value.to_str(), Some("current-inputs" | "hosted-source")) {
                     return Err(failure("invalid live coverage scope"));
@@ -157,7 +149,6 @@ pub(super) fn test_observation(command: &Command) -> Result<TestIdentity, PhaseF
                 }
                 continue;
             }
-            Some("TERLAN_PROOF_RUNTIME_RUN" | "TERLAN_PROOF_TRACK_RUN") => continue,
             _ => entries.push((key.to_owned(), value.to_owned())),
         }
     }

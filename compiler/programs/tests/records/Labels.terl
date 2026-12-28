@@ -1,0 +1,27 @@
+module records.Labels.
+
+struct Field[T] {#value: T, #valid: Bool}.
+type Missing.
+type Entry[T] = Field[T] | Missing.
+
+read(item: Entry[String]): String ->
+    case item {
+        Field {#value: text, #valid} where valid -> text;
+        Field {#value: _} -> "invalid";
+        Missing -> "missing"
+    }.
+
+@test
+pub owner_can_match_private_fields_in_a_union(): Bool ->
+    read(Field("test", true)) == "test" and read(Field("test", false)) == "invalid"
+        and read(Missing) == "missing".
+
+check(row: {"$http": Bool, "λ": Int, "label": String}): Bool ->
+    case row {
+        {"λ": n, "$http": active} -> active and n == 7 and row.label == "test"
+    }.
+
+@test
+pub quoted_labels_use_decoded_names_in_slot_order(): Bool ->
+    let row = {label: "test", "\u03bb": 7, "$http": true};
+    check(row) and check({"$http": true, "label": "test", "λ": 7}).

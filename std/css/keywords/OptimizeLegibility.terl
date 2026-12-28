@@ -3,4 +3,4 @@
  */
 module std.css.keywords.OptimizeLegibility.
 
-pub type OptimizeLegibility = Atom["optimizeLegibility"].
+pub const OptimizeLegibility = "optimizeLegibility".

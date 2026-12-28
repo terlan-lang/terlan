@@ -1,0 +1,46 @@
+import frontend.linking.Modules.{Catalog, Source, read}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.File.
+import std.system.Arguments.
+
+/**
+ * Only the initializer can read the module. Each invocation must be able
+ * to register its declarations and resolve the name in a fresh catalog.
+ */
+module prepared.Module.
+
+resolve(source: Source, catalog: Catalog, ids: List[Int], parent: Int): Option[Int] ->
+    case ids {
+        [] -> catalog.modules.get(parent);
+        [id | more] ->
+            let doc = source.doc;
+            case catalog.segment(parent, doc.text, doc.tree.nodes[id].anchor) {
+                Some(child) -> resolve(source, catalog, more, child);
+                None -> None
+            }
+    }.
+
+register(source: Source): Bool ->
+    let doc = source.doc;
+    when {
+        Some(path) <- Arguments.get(0);
+        true <- source.path == path and doc.scan.scanned == doc.text.byte_size();
+        Ok(catalog) <- Catalog().insert(source, 0);
+        Some(0) <- resolve(source, catalog, doc.children(source.declaration), 0)
+    } else {
+        _ -> false
+    };
+    true.
+
+pub main(): () -> Bool ->
+    when {
+        Some(path) <- Arguments.get(0);
+        Ok(text) <- File.read_text_bounded(path, defaults().bytes);
+        Ok(source) <- read(path, text, defaults())
+    } else {
+        _ -> () -> false
+    };
+    () -> register(source).

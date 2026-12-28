@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Manipulation.
 
-pub type Manipulation.
+pub const Manipulation = "manipulation".

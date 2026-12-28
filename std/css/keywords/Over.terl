@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Over.
 
-pub type Over.
+pub const Over = "over".

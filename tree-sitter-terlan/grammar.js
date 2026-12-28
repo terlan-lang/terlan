@@ -31,8 +31,8 @@ module.exports = grammar({
     [$.config_declaration, $._raw_block],
     [$.receiver, $.parameter],
     [$.function_declaration, $._name_ref],
-    [$.expression, $.raw_macro_expression],
-    [$.identifier, $.raw_macro_expression],
+    [$.expression, $.raw_block_expression],
+    [$.identifier, $.raw_block_expression],
     [$.expression, $._name_ref],
     [$._body],
     [$.expression, $.pattern],
@@ -253,28 +253,16 @@ module.exports = grammar({
       ),
 
     impl_declaration: ($) =>
-      choice(
-        seq(
-          optional($.pub_keyword),
-          "impl",
-          "not",
-          field("trait", $._name_ref),
-          "[",
-          field("target", $.type_expression),
-          "]",
-          "."
-        ),
-        seq(
-          optional($.pub_keyword),
-          "impl",
-          field("trait", $.impl_trait_ref),
-          "for",
-          field("target", $.type_expression),
-          "{",
-          repeat(choice($.impl_constant_declaration, $.function_declaration)),
-          "}",
-          "."
-        )
+      seq(
+        optional($.pub_keyword),
+        "impl",
+        field("trait", $.impl_trait_ref),
+        "for",
+        field("target", $.type_expression),
+        "{",
+        repeat(choice($.impl_constant_declaration, $.function_declaration)),
+        "}",
+        "."
       ),
 
     associated_constant_declaration: ($) =>
@@ -348,6 +336,7 @@ module.exports = grammar({
 
     function_signature: ($) =>
       seq(
+        optional($.receiver),
         field("name", $.identifier),
         optional(alias($.callable_type_parameters, $.type_parameters)),
         $.parameters,
@@ -450,7 +439,7 @@ module.exports = grammar({
         $.cast_expression,
         $.unary_expression,
         $.binary_expression,
-        $.raw_macro_expression,
+        $.raw_block_expression,
         $.interpolation,
         $.identifier,
         $.type_identifier,
@@ -474,7 +463,7 @@ module.exports = grammar({
         alias($._list_cast_expression, $.cast_expression),
         alias($._list_unary_expression, $.unary_expression),
         alias($._list_binary_expression, $.binary_expression),
-        $.raw_macro_expression,
+        $.raw_block_expression,
         $.interpolation,
         $.identifier,
         $.type_identifier,
@@ -708,7 +697,7 @@ module.exports = grammar({
         prec.left(10, seq($.expression, choice("*", "/", "div", "rem"), $.expression))
       ),
 
-    raw_macro_expression: ($) => choice(
+    raw_block_expression: ($) => choice(
       seq($.identifier, $._raw_block),
       seq(alias("sql", $.identifier), "[", $.type_expression, "]", $._sql_raw_block)
     ),

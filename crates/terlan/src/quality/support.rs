@@ -26,40 +26,6 @@ pub(crate) fn make_quality_temp_dir(label: &str) -> PathBuf {
     path
 }
 
-/// Parses a fixed-width TSV document with one exact header row.
-pub(crate) fn parse_tsv_rows(
-    text: &str,
-    header: &str,
-    path: &str,
-) -> QualityResult<Vec<Vec<String>>> {
-    let mut lines = text.lines();
-    let Some(actual_header) = lines.next() else {
-        return Err(format!("{path}: missing header"));
-    };
-    if actual_header != header {
-        return Err(format!(
-            "{path}: expected header `{header}`, found `{actual_header}`"
-        ));
-    }
-    let expected_columns = header.split('\t').count();
-    let mut rows = Vec::new();
-    for (index, line) in lines.enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let columns = line.split('\t').map(str::to_string).collect::<Vec<_>>();
-        if columns.len() != expected_columns {
-            return Err(format!(
-                "{path}: row {} has {} columns, expected {expected_columns}",
-                index + 2,
-                columns.len()
-            ));
-        }
-        rows.push(columns);
-    }
-    Ok(rows)
-}
-
 /// Index declarations with the compiler grammar. A signature may span lines
 /// or bind type parameters, and comments cannot supply a missing contract.
 #[derive(Default)]

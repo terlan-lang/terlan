@@ -1,0 +1,5 @@
+module mail.Side.
+
+pub type Side: Int =
+    UP = 1      // Positive movement.
+    | DOWN = 2. // Negative movement.

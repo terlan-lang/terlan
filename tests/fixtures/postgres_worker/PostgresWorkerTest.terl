@@ -10,7 +10,7 @@ import std.data.Json.
 import std.db.Postgres.{Config, Connection, Pool, connect, execute, query, query_one, transaction}.
 import std.system.Environment.
 
-pub type Rollback = Atom["fixture.rollback"].
+pub const Rollback = "fixture.rollback".
 
 with_pool(body: (Pool) -> Bool): Bool ->
     when {
@@ -148,7 +148,7 @@ pub transaction_returns_captured_managed_value(): Bool ->
             ) == Ok(captured),
     ).
 
-pub type Indeterminate = Atom["postgres.indeterminate"].
+pub const Indeterminate = "postgres.indeterminate".
 
 @test
 pub deadline_reports_indeterminate_without_retrying(): Bool ->

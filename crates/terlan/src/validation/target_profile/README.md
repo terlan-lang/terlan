@@ -73,7 +73,7 @@ Implementation layout:
 
 ## CoreV0 Coverage Matrix
 
-`core-v0` is the old portable, Lean-covered baseline. It remains internal
+`core-v0` is the old portable, core-subset baseline. It remains internal
 validation scaffolding while the VM profile progression absorbs the useful
 coverage. It is not a public CLI profile and must not be treated as a runtime
 target.
@@ -143,7 +143,7 @@ accepted by `core-v0` or deliberately rejected by the profile validator.
   expressions remain outside `core-v0` while their proof coverage is
   `proof-model-required`.
 - `target_profile_accepts_subtraction_for_core_v0_profile` exercises that the
-  portable profile accepts Lean-covered arithmetic CoreIR.
+  portable profile accepts core-subset arithmetic CoreIR.
 - `target_profile_accepts_documented_core_v0_shape_matrix` exercises that the
   portable profile accepts the documented CoreV0 expression and pattern shape
   matrix through direct typed CoreIR validation.

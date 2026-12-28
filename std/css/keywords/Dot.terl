@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Dot.
 
-pub type Dot.
+pub const Dot = "dot".

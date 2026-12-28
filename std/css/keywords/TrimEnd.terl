@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TrimEnd.
 
-pub type TrimEnd = Atom["trim-end"].
+pub const TrimEnd = "trim-end".

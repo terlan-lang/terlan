@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoOverflow.
 
-pub type NoOverflow = Atom["no-overflow"].
+pub const NoOverflow = "no-overflow".

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SmallCaption.
 
-pub type SmallCaption = Atom["small-caption"].
+pub const SmallCaption = "small-caption".

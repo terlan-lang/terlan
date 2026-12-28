@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Linear.
 
-pub type Linear.
+pub const Linear = "linear".

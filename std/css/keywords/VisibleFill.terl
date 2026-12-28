@@ -3,4 +3,4 @@
  */
 module std.css.keywords.VisibleFill.
 
-pub type VisibleFill = Atom["visibleFill"].
+pub const VisibleFill = "visibleFill".

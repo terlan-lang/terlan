@@ -81,7 +81,6 @@ pub resolve(
         };
     let index = position(parameters, owner, 0);
     if {
-        implementation.is_negative -> [target];
         index < 0 -> arguments;
         arguments.length() + 1 != parameters.length() -> List[String]();
         _ -> insert(arguments, index, target)

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Anywhere.
 
-pub type Anywhere.
+pub const Anywhere = "anywhere".

@@ -1,0 +1,22 @@
+/**
+ * Keep a promoted value through a receiver update and a closure.
+ * The original value must retain its sign and its original field.
+ */
+module numeric.Arithmetic.
+
+struct Reading {
+    value: Float,
+}.
+
+(reading: Reading) adjusted(delta: Int): Float -> reading.value + delta.
+
+apply(f: (Int) -> Float): Float -> f(1).
+
+pub main(): Bool ->
+    let row = Reading {value: -1.25};
+    let prior = row;
+    row.value = 7 / 2.0;
+    let adjusted_value = apply((n) -> row.adjusted(n));
+    adjusted_value == 4.5 and prior.value == -1.25 and row.value * 2 == 7
+        and [row, prior] == [Reading {value: 3.5}, Reading {value: -1.25}]
+        and [row] != [prior].

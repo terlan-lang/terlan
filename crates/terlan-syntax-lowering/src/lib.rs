@@ -188,39 +188,6 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 _ => Err(error(node, "invalid call argument structure")),
             }
         }
-        Some(Rule::TryExpr) => {
-            let mut values = Vec::new();
-            let mut of_count = 0;
-            let mut catch_count = 0;
-            let mut has_after = false;
-            for child in &node.children {
-                match rule(child) {
-                    Some(Rule::ClosingSemicolon) => {}
-                    Some(Rule::Clause) => {
-                        of_count += 1;
-                        values.push(lower_expression(source, child)?);
-                    }
-                    Some(Rule::CatchClause) => {
-                        catch_count += 1;
-                        values.push(lower_expression(source, child)?);
-                    }
-                    Some(_) => values.push(lower_expression(source, child)?),
-                    None => {
-                        if child.kind == NodeKind::Terminal("after") {
-                            has_after = true;
-                        }
-                    }
-                }
-            }
-            Ok(branch(
-                node,
-                Kind::Try,
-                Some(format!(
-                    "of:{of_count};catch:{catch_count};after:{has_after}"
-                )),
-                values,
-            ))
-        }
         Some(Rule::IndexAssignExpr | Rule::ListLambdaIndexAssignExpr) => {
             let mut children = rules(node);
             let primary = children
@@ -375,7 +342,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 children,
             ))
         }
-        Some(Rule::Clause | Rule::CatchClause) => {
+        Some(Rule::Clause) => {
             let mut children = rules(node);
             let patterns = children
                 .next()

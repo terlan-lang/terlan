@@ -1,6 +1,8 @@
 import std.collections.List.
 import std.core.String.
 import std.http.Error.{HttpError}.
+import std.http.Sse.{Endpoint as SseChannel, Handler as SseHandler}.
+import std.http.WebSocket.{Endpoint as WebSocketChannel, Handler as WebSocketHandler}.
 import std.http.{Error, Request, Response}.
 
 /**
@@ -21,6 +23,25 @@ import std.http.{Error, Request, Response}.
  */
 module std.http.Router.
 
+pub type Queue.
+pub type Reject.
+pub type Spill.
+pub const LifecycleResponse = "response".
+pub const LifecycleError = "error".
+pub const LifecycleNormal = "normal".
+pub const LifecycleKilled = "killed".
+pub const LifecycleShutdownTimeout = "shutdown_timeout".
+pub const LifecycleMemoryLimitExceeded = "memory_limit_exceeded".
+pub type WorkerStart.
+pub const LifecycleRequestStart = "request_start".
+pub const LifecycleRequestEnd = "request_end".
+pub const LifecycleChannelBind = "channel_bind".
+pub const LifecycleChannelUnbind = "channel_unbind".
+pub const LifecycleShutdownHandoff = "shutdown_handoff".
+pub const LifecycleDrain = "drain".
+pub const LifecycleImmediate = "immediate".
+pub type RouterExecutionFailed.
+
 /**
  * Router represents an HTTP route table.
  *
@@ -30,7 +51,7 @@ module std.http.Router.
  * or depending on compiler interpretation of builder names.
  */
 pub struct Router {
-    #entries: List[Entry],
+    #entries: List[Entry] = [],
 }.
 
 /**
@@ -51,71 +72,59 @@ struct ResponsePipeline {
     #execute: List[ResponseMiddleware],
 }.
 
-type RouteEntry =
-      {
-          Atom["route"],
-          method: String,
-          path: String,
-          handler: Handler,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type RouteEntry(
+    method: String,
+    path: String,
+    handler: Handler,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type SseEntry =
-      {
-          Atom["sse"],
-          path: String,
-          endpoint: SseEndpoint,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type SseEntry(
+    path: String,
+    endpoint: SseEndpoint,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type WebSocketEntry =
-      {
-          Atom["websocket"],
-          path: String,
-          endpoint: WebSocketEndpoint,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type WebSocketEntry(
+    path: String,
+    endpoint: WebSocketEndpoint,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type MiddlewareEntry = {Atom["middleware"], callback: Middleware}.
+type MiddlewareEntry(callback: Middleware).
 
-type SseFactoryEntry =
-      {
-          Atom["sse_factory"],
-          path: String,
-          factory: (Request) -> SseEndpoint,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type SseFactoryEntry(
+    path: String,
+    factory: (Request) -> SseEndpoint,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type WebSocketFactoryEntry =
-      {
-          Atom["websocket_factory"],
-          path: String,
-          factory: (Request) -> WebSocketEndpoint,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type WebSocketFactoryEntry(
+    path: String,
+    factory: (Request) -> WebSocketEndpoint,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type ResponseMiddlewareEntry = {Atom["response_middleware"], callback: ResponseMiddleware}.
+type ResponseMiddlewareEntry(callback: ResponseMiddleware).
 
-type FallbackEntry =
-      {
-          Atom["fallback"],
-          callback: Handler,
-          middleware: RequestPipeline,
-          response_middleware: ResponsePipeline
-      }.
+type FallbackEntry(
+    callback: Handler,
+    middleware: RequestPipeline,
+    response_middleware: ResponsePipeline
+).
 
-type ErrorEntry = {Atom["error"], callback: (String) -> Response}.
+type ErrorEntry(callback: (String) -> Response).
 
-type OverloadEntry = {Atom["overload"], policy: OverloadPolicy, max_pending: Int}.
+type OverloadEntry(policy: OverloadPolicy, max_pending: Int).
 
-type LifecycleEntry = {Atom["lifecycle"], callback: LifecycleMiddleware}.
+type LifecycleEntry(callback: LifecycleMiddleware).
 
-type ShutdownEntry = {Atom["shutdown"], callback: () -> Unit}.
+type ShutdownEntry(callback: () -> Unit).
 
 type GroupStartEntry.
 
@@ -183,7 +192,7 @@ append_target(router: Router, entry: Entry): Router ->
  * Transformation: keeps overload behavior explicit and closed to unsupported
  * policy atoms before the VM admission layer consumes the router descriptor.
  */
-pub type OverloadPolicy = Atom["queue"] | Atom["reject"] | Atom["spill"].
+pub type OverloadPolicy = Queue | Reject | Spill.
 
 /**
  * LifecycleRequestOutcome describes one completed VM HTTP request.
@@ -194,8 +203,8 @@ pub type OverloadPolicy = Atom["queue"] | Atom["reject"] | Atom["spill"].
  * server response objects or scheduler state.
  */
 pub type LifecycleRequestOutcome =
-      {Atom["response"], status: Int}
-    | {Atom["error"], message: String}.
+      {LifecycleResponse, status: Int}
+    | {LifecycleError, message: String}.
 
 /**
  * LifecycleExitReason describes why a VM HTTP channel stopped.
@@ -206,11 +215,11 @@ pub type LifecycleRequestOutcome =
  * implementation types.
  */
 pub type LifecycleExitReason =
-      Atom["normal"]
-    | Atom["killed"]
-    | {Atom["error"], message: String}
-    | {Atom["shutdown_timeout"], timeout_ms: Int}
-    | {Atom["memory_limit_exceeded"], requested_bytes: Int, previous_bytes: Int, projected_bytes: Int}.
+      LifecycleNormal
+    | LifecycleKilled
+    | {LifecycleError, message: String}
+    | {LifecycleShutdownTimeout, timeout_ms: Int}
+    | {LifecycleMemoryLimitExceeded, requested_bytes: Int, previous_bytes: Int, projected_bytes: Int}.
 
 /**
  * LifecycleEvent is the closed source-visible VM HTTP transition domain.
@@ -221,12 +230,12 @@ pub type LifecycleExitReason =
  * process and stream handles opaque numeric identities.
  */
 pub type LifecycleEvent =
-      {Atom["worker_start"], process: Int}
-    | {Atom["request_start"], process: Int, method: String, path: String}
-    | {Atom["request_end"], process: Int, method: String, path: String, outcome: LifecycleRequestOutcome}
-    | {Atom["channel_bind"], process: Int, stream: Int}
-    | {Atom["channel_unbind"], process: Int, stream: Int, reason: LifecycleExitReason}
-    | {Atom["shutdown_handoff"], mode: Atom["drain"] | Atom["immediate"], active_handlers: Int}.
+      {WorkerStart, process: Int}
+    | {LifecycleRequestStart, process: Int, method: String, path: String}
+    | {LifecycleRequestEnd, process: Int, method: String, path: String, outcome: LifecycleRequestOutcome}
+    | {LifecycleChannelBind, process: Int, stream: Int}
+    | {LifecycleChannelUnbind, process: Int, stream: Int, reason: LifecycleExitReason}
+    | {LifecycleShutdownHandoff, mode: LifecycleDrain | LifecycleImmediate, active_handlers: Int}.
 
 /**
  * Allows one policy-sensitive lifecycle transition.
@@ -244,7 +253,7 @@ pub type LifecycleAllow.
  * Output: a tagged rejection decision.
  * Transformation: stops policy-sensitive work before it owns runtime state.
  */
-pub type LifecycleReject = {Atom["reject"], reason: String}.
+pub type LifecycleReject(reason: String).
 
 /**
  * Result returned by source lifecycle middleware.
@@ -293,7 +302,7 @@ pub type Continue.
  * Transformation: gives authorization, recovery, and timeout middleware a
  * typed short-circuit path.
  */
-pub type Respond = {Atom["respond"], response: Response}.
+pub type Respond(response: Response).
 
 /**
  * MiddlewareResult is the complete result domain for HTTP middleware.
@@ -353,7 +362,7 @@ pub type GroupBuilder = (Router) -> Router.
  * Transformation: keeps router declarations independent from concrete socket
  * state while preserving explicit channel endpoint typing.
  */
-pub type WebSocketEndpoint = std.http.WebSocket.Endpoint.
+pub type WebSocketEndpoint = WebSocketChannel.
 
 /**
  * SseEndpoint represents one VM-owned server-sent event endpoint plan.
@@ -363,12 +372,12 @@ pub type WebSocketEndpoint = std.http.WebSocket.Endpoint.
  * Transformation: keeps router declarations independent from concrete stream
  * state while preserving explicit channel endpoint typing.
  */
-pub type SseEndpoint = std.http.Sse.Endpoint.
+pub type SseEndpoint = SseChannel.
 
 /**
  * Builds a fresh endpoint for each admitted request; callbacks may capture it.
  */
-pub (router: Router) sse_with(pattern: String, handler: std.http.Sse.Handler): Router ->
+pub (router: Router) sse_with(pattern: String, handler: SseHandler): Router ->
     append_target(
         router,
         SseFactoryEntry(
@@ -382,7 +391,7 @@ pub (router: Router) sse_with(pattern: String, handler: std.http.Sse.Handler): R
 /**
  * Builds a fresh endpoint for each admitted WebSocket upgrade request.
  */
-pub (router: Router) websocket_with(pattern: String, handler: std.http.WebSocket.Handler): Router ->
+pub (router: Router) websocket_with(pattern: String, handler: WebSocketHandler): Router ->
     append_target(
         router,
         WebSocketFactoryEntry(
@@ -403,14 +412,6 @@ pub (router: Router) websocket_with(pattern: String, handler: std.http.WebSocket
  * stricter `websocket` and `sse` function signatures.
  */
 pub type ChannelEndpoint = WebSocketEndpoint | SseEndpoint.
-
-/**
- * Constructs a Router value.
- */
-pub constructor Router {
-    (): Router ->
-        Router {#entries: []}
-}.
 
 /**
  * Adds a `GET` route.
@@ -585,7 +586,7 @@ pub (router: Router) error(handler: ErrorHandler): Router ->
     append_entry(
         router,
         ErrorEntry(
-            (message: String) -> handler(HttpError(Atom["router_execution_failed"], message, 500)),
+            (message: String) -> handler(HttpError(RouterExecutionFailed, message, 500)),
         ),
     ).
 

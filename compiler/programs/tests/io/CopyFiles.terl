@@ -1,0 +1,24 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{CopyPlan}.
+
+/**
+ * Exercise a source larger than the native value arena. The host checks
+ * the complete destination bytes and mode after this program returns.
+ */
+module io.CopyFiles.
+
+pub main(): Bool ->
+    when {
+        Ok(size) <- File.size("source");
+        Ok(_) <- File.copy("source", "single");
+        Err(_) <- File.copy("source", "single");
+        Ok(_) <- File.copy_many([CopyPlan("source", "output/one"), CopyPlan("source", "output/two")]);
+        Ok(first) <- File.size("single");
+        Ok(second) <- File.size("output/one");
+        Ok(last) <- File.size("output/two");
+        Ok(true) <- File.is_executable("output/two")
+    } else {
+        _ -> false
+    };
+    size == first and size == second and size == last.

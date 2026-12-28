@@ -1,0 +1,29 @@
+import frontend.parsing.Cursor.
+import frontend.syntax.Syntax.{Diagnostic, Limits, Node}.
+import std.collections.{List, Map}.
+import vm.executable.Provider.{Provider}.
+
+/**
+ * The completed arena has no parser continuation. Neither lookahead
+ * decisions nor the unconsumed suffix of a rejected input escape here.
+ */
+module frontend.syntax.SyntaxTree.
+
+pub struct SyntaxTree {
+    nodes: List[Node],
+    parsed_nodes: Int,
+    errors: List[Diagnostic],
+    checks: List[Int],
+    limits: Limits,
+    providers: Map[Provider, Int],
+    dispatch: Bool,
+}.
+
+pub constructor SyntaxTree {
+    (cursor: Cursor): SyntaxTree ->
+        SyntaxTree {nodes: cursor.nodes, parsed_nodes: cursor.nodes.length(), errors: cursor.errors, checks: cursor.checks,
+            limits: cursor.limits, providers: cursor.providers, dispatch: cursor.dispatch}
+}.
+
+pub (tree: SyntaxTree) with_nodes(nodes: List[Node]): SyntaxTree ->
+    tree {nodes}.

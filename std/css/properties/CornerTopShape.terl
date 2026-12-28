@@ -1,4 +1,4 @@
-import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{CssParts, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Bevel, Notch, Round, Scoop, Square, Squircle}.
 
 /**
@@ -25,8 +25,8 @@ pub type Component = Round | Scoop | Bevel | Notch | Square | Squircle.
 
 pub opaque type Checked =
       {
-          Atom["css_parts"],
-          List[Atom["round"] | Atom["scoop"] | Atom["bevel"] | Atom["notch"] | Atom["square"] | Atom["squircle"]]
+          CssParts,
+          List[Round | Scoop | Bevel | Notch | Square | Squircle]
       }.
 
 pub struct Property {
@@ -37,10 +37,10 @@ pub struct Property {
  * Supplies 1 components in grammar order.
  */
 pub (first: Component) single(): Checked ->
-    Checked({Atom["css_parts"], [first]}).
+    Checked({CssParts, [first]}).
 
 /**
  * Supplies 2 components in grammar order.
  */
 pub (first: Component) pair(second: Component): Checked ->
-    Checked({Atom["css_parts"], [first, second]}).
+    Checked({CssParts, [first, second]}).

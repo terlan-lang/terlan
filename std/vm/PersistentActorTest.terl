@@ -3,7 +3,17 @@ import std.vm.PersistentActor.{ActorFamilyRetentionDefaults, ActorId, AuditReten
 
 module std.vm.PersistentActorTest.
 
-persist_value[T](state: Persistable[T]): T ->
+/**
+ * The order state belongs to this application. Check both fields through
+ * their declared contracts before a snapshot can retain the tuple.
+ */
+impl Persistable for {String, Int} {
+    (value: {String, Int}) persist(): {String, Int} ->
+        let {status, amount} = value;
+        {status.persist(), amount.persist()}.
+}.
+
+persist_value[T: Persistable](state: T): T ->
     state.persist().
 
 @test
@@ -17,7 +27,7 @@ pub order_actor(): ActorId ->
 pub order_schema(version: Int): SchemaId ->
     PersistentActor.schema_id("OrderSnapshot", version).
 
-pub accepts_snapshot_plan(plan: SnapshotPlan): Bool ->
+pub accepts_snapshot_plan(plan: SnapshotPlan[String]): Bool ->
     plan == PersistentActor.snapshot(order_actor(), order_schema(1), 42, "paid")
         and plan != PersistentActor.snapshot(order_actor(), order_schema(1), 42, "unpaid").
 
@@ -338,3 +348,14 @@ pub audit_retention_plan_is_source_visible(): Bool ->
 pub redaction_policy_is_source_visible(): Bool ->
     let policy = PersistentActor.redaction_policy(["state.secret", "mailbox.payload"], false, true);
     accepts_redaction_policy(policy).
+
+@test
+pub plan_identity_includes_actor_schema_sequence_and_typed_payload(): Bool ->
+    let actor = order_actor();
+    let schema = order_schema(0);
+    let plan = actor.snapshot(schema, 0, {"paid", 42});
+    plan == actor.snapshot(schema, 0, {"paid", 42})
+        and plan != actor.snapshot(schema, 0, {"paid", 43})
+        and plan != actor.snapshot(schema, 1, {"paid", 42})
+        and plan != actor.snapshot(order_schema(1), 0, {"paid", 42})
+        and plan != PersistentActor.actor_id("OrderActor", "other").snapshot(schema, 0, {"paid", 42}).

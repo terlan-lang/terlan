@@ -61,7 +61,7 @@ pub cross_cases_generate_left_major_pairs(): Bool ->
 @test
 pub cross_cases_returns_empty_when_either_side_is_empty(): Bool ->
     assert_equal(empty_pair_rows(), cross_cases(empty_int_values(), List("a")))
-        and assert_equal(empty_pair_rows(), cross_cases(List(1), empty_binary_values())).
+        and assert_equal(empty_pair_rows(), cross_cases(List(1), empty_string_values())).
 
 /**
  * Verifies anonymous row values can use callback assertions directly.
@@ -157,24 +157,24 @@ empty_int_rows(): List[Row[Int, Int]] -> [].
 
 empty_int_values(): List[Int] -> [].
 
-empty_binary_values(): List[Binary] -> [].
+empty_string_values(): List[String] -> [].
 
-empty_pair_rows(): List[{Int, Binary}] -> [].
+empty_pair_rows(): List[{Int, String}] -> [].
 
-boundary_rows(): List[Row[Int, Binary]] ->
+boundary_rows(): List[Row[Int, String]] ->
     List(row("negative", -1, "negative"), row("zero", 0, "zero"), row("positive", 1, "positive")).
 
-typed_error_rows(): List[Row[Int, Result[Int, Binary]]] ->
+typed_error_rows(): List[Row[Int, Result[Int, String]]] ->
     List(row("negative one", -1, Err("negative")), row("negative two", -2, Err("negative"))).
 
-classify(value: Int): Binary ->
+classify(value: Int): String ->
     if {
         value < 0 -> "negative";
         value == 0 -> "zero";
         _ -> "positive"
     }.
 
-classify_result(value: Int): Result[Int, Binary] ->
+classify_result(value: Int): Result[Int, String] ->
     if {
         value < 0 -> Err("negative");
         _ -> Err("unexpected")

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.TextBottom.
 
-pub type TextBottom = Atom["text-bottom"].
+pub const TextBottom = "text-bottom".

@@ -1,0 +1,77 @@
+import std.core.Unit.
+
+module defaults.Arguments.
+
+struct Counter {value: Int}.
+
+seed(): Int -> 3.
+
+chain(x: Int = seed(), y: Int = x + 1, z: Int = y * 2): Int ->
+    x * 100 + y * 10 + z.
+
+(counter: Counter) plus(extra: Int = counter.value): Int ->
+    counter.value + extra.
+
+(mut counter: Counter) advance(step: Int = 1): Unit ->
+    Counter(counter.value + step).
+
+choose[T](first: T, second: T = first): T ->
+    second.
+
+keep(divisor: Int, result: Int = 42 div divisor): Int ->
+    result.
+
+@test
+pub supply_each_prefix_in_declaration_order(): Bool ->
+    let seed = 0;
+    chain() == 348 and chain(5) == 572 and chain(5, 2) == 524 and chain(1, 2, 3) == 123.
+
+@test
+pub skip_unused_defaults(): Bool ->
+    keep(0, 7) == 7 and keep(2) == 21.
+
+@test
+pub preserve_receiver_and_writeback(): Bool ->
+    let counter = Counter(3);
+    let initial = counter.plus();
+    counter.advance();
+    counter.advance(2);
+    initial == 6 and counter.value == 6 and counter.plus(4) == 10.
+
+@test
+pub preserve_generic_arguments(): Bool ->
+    choose(true) and choose(7, 9) == 9 and choose("first") == "first"
+        and choose(Counter(5)).value == 5.
+
+(counter: Counter) total(x: Int = counter.value, y: Int = x + 1, z: Int = y + 1): Int ->
+    x + y + z.
+
+@test
+pub named_arguments_skip_defaults_and_reorder(): Bool ->
+    chain(1, z = 5) == 125 and chain(z = 5, x = 1) == 125
+        and chain(y = 3, z = 5, x = 1) == 135 and chain(y = 4) == 348
+        and keep(result = 7, divisor = 0) == 7.
+
+@test
+pub named_arguments_preserve_receiver_and_generic_types(): Bool ->
+    Counter(8).total(z = 20) == 37 and choose(second = true, first = false)
+        and choose(first = 7) == 7 and choose(second = Counter(4), first = Counter(1)).value == 4.
+
+(mut counter: Counter) increase(x: Int = counter.value, y: Int = x + 1, z: Int = 0): Unit ->
+    Counter(counter.value + x + y + z).
+
+struct Box[T] {value: T}.
+
+(box: Box[T]) pick(first: T = box.value, second: T = first, last: T = second): T ->
+    last.
+
+@test
+pub named_arguments_write_back_only_to_the_receiving_local(): Bool ->
+    let current = Counter(3);
+    let prior = current;
+    current.increase(z = 4);
+    current.value == 14 and prior.value == 3.
+
+@test
+pub defaults_follow_the_applied_receiver_type(): Bool ->
+    Box(1).pick(second = 7) == 7 and not Box(true).pick(last = false).

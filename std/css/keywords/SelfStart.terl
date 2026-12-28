@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SelfStart.
 
-pub type SelfStart = Atom["self-start"].
+pub const SelfStart = "self-start".

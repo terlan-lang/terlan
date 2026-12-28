@@ -1,0 +1,19 @@
+import std.http.Response.
+
+module defaults.Http.
+
+@test
+pub body_status_defaults(): Bool ->
+    Response.text("ok") == Response.text("ok", 200)
+        and Response.text("ok") != Response.text("ok", 201)
+        and Response.json_text("{}") == Response.json_text("{}", 200).
+
+@test
+pub file_content_defaults(): Bool ->
+    Response.file("f") == Response.file("f", 200, "")
+        and Response.file("f", 201) == Response.file("f", 201, "")
+        and Response.file("f", 201) != Response.file("f", 201, "text/plain").
+
+@test
+pub named_content_type_keeps_the_default_status(): Bool ->
+    Response.file("f", content_type = "text/plain") == Response.file("f", 200, "text/plain").

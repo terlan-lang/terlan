@@ -52,7 +52,7 @@ pub const COMMA_GROUPED_LET_BINDING_DIAGNOSTIC: &str =
 pub const RAW_ATOM_LITERAL_DIAGNOSTIC: &str =
     "raw `:atom` literal syntax is not supported; use `Atom[\"name\"]` or a named singleton constructor";
 pub const NEGATIVE_STRUCTURAL_IMPLICATION_DIAGNOSTIC: &str =
-    "negative structural implications are not supported; use negative trait implementations for denied capabilities";
+    "negative structural implications are not supported";
 pub const AMBIGUOUS_STRUCTURAL_IMPLICATION_DIAGNOSTIC: &str =
     "ambiguous_implication: structural implication field names must be unique within each shape";
 pub const DUPLICATE_RECORD_TYPE_FIELD_DIAGNOSTIC: &str =

@@ -60,6 +60,7 @@ std-test-property-check:
 		std/random/RandomPropertyTest.terl \
 		std/regex/RegexPropertyTest.terl \
 		std/test/GenTest.terl \
+		std/proof/PropositionPropertyTest.terl \
 		std/test/PropertyDistributionTest.terl \
 		std/test/PropertyTest.terl \
 		std/test/ShrinkTest.terl \

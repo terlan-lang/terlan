@@ -3,4 +3,4 @@
  */
 module std.css.keywords.FlexEnd.
 
-pub type FlexEnd = Atom["flex-end"].
+pub const FlexEnd = "flex-end".

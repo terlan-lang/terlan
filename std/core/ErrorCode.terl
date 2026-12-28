@@ -1,0 +1,6 @@
+/**
+ * The finite set of named codes accepted by the portable error boundary.
+ */
+module std.core.ErrorCode.
+
+pub type ErrorCode = Atom.

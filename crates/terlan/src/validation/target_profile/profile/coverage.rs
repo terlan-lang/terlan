@@ -46,12 +46,12 @@ impl TargetProfile {
     /// - `coverage`: proof coverage produced during CoreIR lowering.
     ///
     /// Output:
-    /// - `true` for all profiles except CoreV0 partial/non-Lean coverage.
+    /// - `true` for all profiles except CoreV0 partial/non-structural coverage.
     ///
     /// Transformation:
     /// - Encodes the common expression/pattern proof-coverage rule in one
-    ///   place, with CoreV0 as the only current profile requiring Lean coverage.
+    ///   place, with CoreV0 as the only current profile requiring structural coverage.
     const fn allows_core_proof_coverage(&self, coverage: CoreProofCoverage) -> bool {
-        !matches!(self, Self::CoreV0) || matches!(coverage, CoreProofCoverage::LeanCovered)
+        !matches!(self, Self::CoreV0) || matches!(coverage, CoreProofCoverage::CoreSubset)
     }
 }

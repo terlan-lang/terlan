@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanSelfInlineStart.
 
-pub type SpanSelfInlineStart = Atom["span-self-inline-start"].
+pub const SpanSelfInlineStart = "span-self-inline-start".

@@ -1,0 +1,53 @@
+import std.core.Result.{Err, Ok}.
+import std.io.File.
+import std.io.File.{NotFound}.
+import std.vm.Bytes.
+
+/**
+ * Run in an empty directory. Grant write, metadata and delete on the
+ * exact UTF-8 name to run the same program in the VM.
+ */
+module io.FileWrites.
+
+contents(path: String): Bool ->
+    let view = Bytes.from_list([11, 0, 10, 128, 255, 12]).slice(1, 4);
+    when {
+        Ok(_) <- File.write_text(path, "longer than four bytes");
+        Ok(_) <- File.write_bytes(path, view);
+        Ok(raw) <- File.read_bytes(path);
+        true <- raw == view;
+        Ok(_) <- File.write_text(path, "");
+        Ok(0) <- File.size(path);
+        Ok(_) <- File.append_text(path, "α");
+        Ok(_) <- File.append_text(path, "β");
+        Ok(text) <- File.read_text(path)
+    } else {
+        _ -> false
+    };
+    text == "αβ".
+
+metadata(path: String): Bool ->
+    when {
+        Ok(_) <- File.set_executable(path, true);
+        Ok(true) <- File.is_executable(path);
+        Ok(_) <- File.set_executable(path, false);
+        Ok(false) <- File.is_executable(path);
+        Ok(_) <- File.set_timestamps(path, -1, 123456789012345);
+        Ok(times) <- File.timestamps(path)
+    } else {
+        _ -> false
+    };
+    times.accessed_unix_ns == -1 and times.modified_unix_ns == 123456789012345.
+
+pub main(): Bool ->
+    let path = "output-λ";
+    when {
+        false <- File.exists(path);
+        true <- contents(path);
+        true <- metadata(path);
+        Ok(_) <- File.delete(path);
+        Err(missing) <- File.delete(path)
+    } else {
+        _ -> false
+    };
+    missing.code == NotFound and missing.path == path and not File.exists(path).

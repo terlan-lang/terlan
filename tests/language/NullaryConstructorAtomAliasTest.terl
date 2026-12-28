@@ -2,9 +2,12 @@ import std.vm.Cluster.{Disconnected as OfflineTag}.
 
 module tests.language.NullaryConstructorAtomAliasTest.
 
-pub type PauseTag = Atom["pause_work"].
+const ResumeWorkTag = "resume_work".
+const EnabledTag = "enabled".
 
-pub type Action = PauseTag | {Atom["resume_work"], Int}.
+pub const PauseTag = "pause_work".
+
+pub type Action = PauseTag | {ResumeWorkTag, Int}.
 
 pub constructor PauseWork {
     (): Action ->
@@ -13,7 +16,7 @@ pub constructor PauseWork {
 
 pub constructor ResumeWork {
     (value: Int): Action ->
-        {Atom["resume_work"], value}
+        {ResumeWorkTag, value}
 }.
 
 pub classify(action: Action): Int ->
@@ -22,11 +25,11 @@ pub classify(action: Action): Int ->
         ResumeWork(value) -> value
     }.
 
-pub type Signal = Atom["enabled"] | OfflineTag.
+pub type Signal = EnabledTag | OfflineTag.
 
 pub constructor Enabled {
     (): Signal ->
-        Atom["enabled"]
+        EnabledTag
 }.
 
 pub constructor Disconnected {

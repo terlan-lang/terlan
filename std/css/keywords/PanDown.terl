@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PanDown.
 
-pub type PanDown = Atom["pan-down"].
+pub const PanDown = "pan-down".

@@ -1,0 +1,25 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Preserve the complete bracketed source span even when a qualified
+ * receiver consumes part of the list. Only the remaining arguments
+ * instantiate the method's own parameters.
+ */
+module frontend.typing.ExplicitArguments.
+
+pub struct ExplicitArguments {
+    node: Int,
+    parameters: List[Int],
+    selected: Option[List[Int]] = None,
+}.
+
+/**
+ * A shortened method application supplies only parameters not already
+ * fixed by the receiver. Keep their declaration IDs in source order.
+ */
+pub (args: ExplicitArguments) binders(declared: List[Int]): List[Int] ->
+    case args.selected {
+        Some(ids) -> ids;
+        None -> declared
+    }.

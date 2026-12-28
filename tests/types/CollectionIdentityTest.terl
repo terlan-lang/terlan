@@ -4,6 +4,8 @@ import std.vm.{Message, Process}.
 
 module tests.types.CollectionIdentityTest.
 
+type Deferred.
+
 iterate(): Iterator[Int] ->
     [1].iterator().
 
@@ -50,7 +52,7 @@ observe(id: Int): Option[Int] ->
 @test
 pub operand_order_and_short_circuit(): Bool ->
     let equal = type_of(observe(1)) == type_of(observe(2));
-    let lazy = equal or is_type(observe(9), Atom);
+    let lazy = equal or is_type(observe(9), Deferred);
     let current = Process.current[Int]();
     _ <- current.send(Message.wrap[Int](3));
     let first = Process.receive[Int]().unwrap();

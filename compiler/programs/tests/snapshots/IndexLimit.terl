@@ -1,0 +1,45 @@
+import std.collections.Map.
+import std.core.Option.{None, Some}.
+
+/**
+ * Exercise both sides of the host index limit. Each replacement allocates
+ * a new ordered backing. Keep the prior root live across collections.
+ */
+module snapshots.IndexLimit.
+
+fill(table: Map[Int, Int], n: Int): Map[Int, Int] ->
+    if {
+        n == 4096 -> table;
+        _ -> (table.put(n, -n); fill(table, n + 1))
+    }.
+
+verify(table: Map[Int, Int], n: Int): Bool ->
+    if {
+        n == 4096 -> true;
+        table.get(n) != Some(-n) -> false;
+        _ -> verify(table, n + 1)
+    }.
+
+stress(table: Map[Int, Int], n: Int): Bool ->
+    if {
+        n == 0 -> verify(table, 0);
+        _ ->
+            let next = table;
+            let _change = next.put(128, n);
+            if {
+                next.get(128) != Some(n) or table.get(128) != Some(-128) -> false;
+                _ -> stress(table, n - 1)
+            }
+    }.
+
+pub main(): Bool ->
+    let table = fill(Map[Int, Int](), 0);
+    let earlier = table;
+    let _append = table.put(4096, -4096);
+    let {old, reduced} = table.take(4096);
+    table.get(4096) == Some(-4096) and earlier.get(4096) == None
+        and old == Some(-4096) and reduced.get(4096) == None and verify(reduced, 0)
+        and stress(earlier, 500).
+
+@test
+pub indexed_and_ordered_storage_agree_after_relocation(): Bool -> main().

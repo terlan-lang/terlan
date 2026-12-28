@@ -1,0 +1,73 @@
+import mail.Side.{Side}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Task, Unit}.
+import std.vm.{Message, Process}.
+import std.vm.Process.{ActorMessage}.
+
+/**
+ * All payloads use the same generic bodies. The sender and receiver
+ * run in separate turns and forward their operations across calls.
+ */
+module mail.Generic.
+
+struct Box[T] {value: T}.
+struct Point {x: Int, y: Int}.
+
+impl ActorMessage for Box[T] {
+    (p: Box[T]) message(): Box[T] -> p.
+}.
+
+post[T: ActorMessage](value: T): Unit ->
+    let recipient = Process.current[T]();
+    recipient.send(Message.wrap[T](value)).
+
+take[T](remaining: Int): T ->
+    if {
+        remaining > 0 -> take[T](remaining - 1);
+        _ -> Process.receive[T]().unwrap()
+    }.
+
+deliver[T: ActorMessage](value: T): T ->
+    let recipient = Process.current[T]();
+    _ <- recipient.send(Message.wrap[T](value));
+    Process.receive[T]().unwrap().
+
+pub exchange[T: ActorMessage](value: T): Bool ->
+    let sender = Task.spawn(() -> (Process.yield_now(); post(value)));
+    let result = take[T](2);
+    result == value and sender.result() == Ok(Unit).
+
+@test
+pub same_body_distinguishes_primitive_channels(): Bool ->
+    deliver(5) == 5 and not deliver(false)
+        and exchange(3) and exchange(1.5) and exchange(true) and exchange("λ") and exchange(Unit).
+
+@test
+pub reordered_same_shape_values_keep_their_owners(): Bool ->
+    reverse(Box(Point(4, 1)), Box({4, 1})) == {Box({4, 1}), Box(Point(4, 1))}
+        and reverse(Box(Side.UP), Box(1)) == {Box(1), Box(Side.UP)}.
+
+@test
+pub collections_with_equal_outer_shapes_have_distinct_queues(): Bool ->
+    reverse(Box([1, 2]), Box([true])) == {Box([true]), Box([1, 2])}
+        and reverse(Box(Map({1, true})), Box(Set(3, 1))) == {Box(Set(3, 1)), Box(Map({1, true}))}.
+
+@test
+pub empty_variants_retain_their_declared_payloads(): Bool ->
+    let missing = Box[Option[Int]](None);
+    let found = Box[Option[Bool]](Some(true));
+    let ok = Box[Result[Bool, Int]](Ok(false));
+    let err = Box[Result[Int, String]](Err("bad"));
+    reverse(missing, found) == {found, missing} and reverse(ok, err) == {err, ok}.
+
+reverse[A: ActorMessage, B: ActorMessage](first: A, second: B): {B, A} ->
+    _ <- post(first);
+    _ <- post(second);
+    {take[B](0), take[A](1)}.
+
+@test
+pub forwarding_preserves_distinct_binders_and_selective_receive(): Bool ->
+    reverse(Box(false), Box(7)) == {Box(7), Box(false)}
+        and reverse("ok", 1.5) == {1.5, "ok"}.

@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Crosshair.
 
-pub type Crosshair.
+pub const Crosshair = "crosshair".

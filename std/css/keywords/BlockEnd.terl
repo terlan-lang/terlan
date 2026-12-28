@@ -3,4 +3,4 @@
  */
 module std.css.keywords.BlockEnd.
 
-pub type BlockEnd = Atom["block-end"].
+pub const BlockEnd = "block-end".

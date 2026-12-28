@@ -1,0 +1,76 @@
+import std.collections.List.
+import std.core.Option.{None, Option}.
+import std.core.Result.{Err, Ok, Result}.
+
+module defaults.Constructors.
+
+struct Box[T] {
+    item: T,
+    active: Bool = true,
+    limit: Int = 9,
+}.
+
+struct Counter {value: Int}.
+
+(mut counter: Counter) advance(delta: Int): Counter ->
+    Counter(counter.value + delta).
+
+struct Pair {left: Counter, right: Counter}.
+
+struct Interval {span: Int}.
+
+constructor Interval {
+    (low: Int, middle: Int = low + 1, high: Int = middle * 2): Result[Interval, Int] ->
+        if {
+            high < middle -> Err(middle);
+            _ -> Ok(Interval {span: high - low})
+        }
+}.
+
+@test
+pub keep_the_original_generic_field_defaults(): Bool ->
+    let first = Box(limit = 4, item = false);
+    let second = Box(7, limit = 3);
+    first.active and not first.item and first.limit == 4
+        and second.item == 7 and second.active and second.limit == 3
+        and Box[Int](active = false, item = 8).limit == 9.
+
+@test
+pub evaluate_constructor_arguments_once_in_written_order(): Bool ->
+    let counter = Counter(0);
+    let pair = Pair(right = counter.advance(1), left = counter.advance(2));
+    pair.left.value == 3 and pair.right.value == 1 and counter.value == 3.
+
+@test
+pub explicit_constructors_keep_validation_and_typed_failures(): Bool ->
+    when {
+        Ok(first) <- Interval(3);
+        Ok(second) <- Interval(1, high = 7);
+        Err(bad) <- Interval(high = 2, low = 9)
+    } else {
+        _ -> false
+    };
+    first.span == 5 and second.span == 6 and bad == 10.
+
+struct Batch[T] {
+    item: T,
+    pending: List[T] = [],
+    previous: Option[T] = None,
+    first: T = self.item,
+    limit: Int = 9,
+}.
+
+@test
+pub literals_and_constructors_share_collection_defaults(): Bool ->
+    let item = "entry";
+    let short = Batch {item, limit: 3};
+    let explicit = Batch {pending: [item], item};
+    short == Batch(item, limit = 3) and short.pending.is_empty()
+        and short.previous == None and short.first == item and short.limit == 3
+        and explicit == Batch(item, [item]) and explicit.limit == 9.
+
+@test
+pub literal_defaults_keep_the_supplied_evaluation_order(): Bool ->
+    let counter = Counter(0);
+    let next = Batch {limit: counter.advance(1).value, item: counter.advance(2)};
+    next.limit == 1 and next.item.value == 3 and next.first.value == 3 and counter.value == 3.

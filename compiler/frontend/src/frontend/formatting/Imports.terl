@@ -1,0 +1,244 @@
+import frontend.formatting.ImportSet.{ImportSet, upper}.
+import frontend.linking.Modules.{Source}.
+import frontend.syntax.Document.
+import frontend.syntax.Kind.{Kind}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.String.
+
+/**
+ * Shorten parsed type paths and unshadowed module selections. Keep
+ * strings, comments and ordinary receiver expressions untouched.
+ */
+module frontend.formatting.Imports.
+
+struct Use {
+    start: Int,
+    stop: Int,
+    path: String,
+    prefix: String,
+    name: String,
+    receiver: String,
+}.
+
+struct Inventory {
+    book: ImportSet = ImportSet(),
+    uses: List[Use] = [],
+    counts: Map[String, Int] = Map[String, Int](),
+    first: Int = -1,
+    stop: Int = 0,
+    body: Int = 0,
+    owner: String = "",
+    module_start: Int = -1,
+    module_stop: Int = 0,
+    guarded: Bool = false,
+}.
+
+part(text: String, start: Int, stop: Int): String ->
+    text.utf8_slice(start, stop - start).
+
+word(doc: Document, id: Int): String ->
+    let token = doc.tree.nodes[id].anchor;
+    part(doc.text, token.start, token.stop).
+
+selected(doc: Document, ids: List[Int], prefix: String, book: ImportSet): ImportSet ->
+    case ids {
+        [] -> book;
+        [id, alias | more] where doc.tree.nodes[alias].kind == Kind.IMPORT_ALIAS ->
+            selected(doc, more, prefix, book.add(prefix, word(doc, id), word(doc, alias)));
+        [id | more] -> selected(doc, more, prefix, book.add(prefix, word(doc, id), ""))
+    }.
+
+imported(doc: Document, ids: List[Int], prefix: String, book: ImportSet): ImportSet ->
+    case ids {
+        [] -> book;
+        [id] -> book.add(prefix, word(doc, id), "");
+        [id, alias] where doc.tree.nodes[alias].kind == Kind.IMPORT_ALIAS ->
+            book.add(prefix, word(doc, id), word(doc, alias));
+        [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
+            let name = word(doc, id);
+            imported(doc, more, if { prefix == "" -> name; _ -> prefix + "." + name }, book);
+        _ -> selected(doc, ids, prefix, book)
+    }.
+
+header(doc: Document, ids: List[Int], state: Inventory): Inventory ->
+    case ids {
+        [] -> state;
+        [id | more] ->
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind == Kind.MODULE_NAME ->
+                    let name = part(doc.text, doc.tree.nodes[node.first].start, node.stop);
+                    header(doc, more, state {owner: name, body: id + 1,
+                        module_start: node.start, module_stop: node.stop + 1});
+                node.kind != Kind.IMPORT_PATH -> header(doc, more, state);
+                node.first != state.body or node.stop >= doc.text.byte_size() or doc.text.utf8_byte_at(node.stop) != 46 ->
+                    state {guarded: true};
+                state.owner != "" and state.first >= 0 and state.first < state.module_start ->
+                    state {guarded: true};
+                _ ->
+                    let first = if { state.first < 0 -> node.start; _ -> state.first };
+                    let start = if {
+                        state.first >= 0 -> state.stop;
+                        state.owner != "" -> state.module_stop;
+                        _ -> node.start
+                    };
+                    let bytes = part(doc.text, start, node.stop);
+                    let book = imported(doc, doc.children(id), "", state.book);
+                    let guarded = state.guarded or bytes.contains("//") or bytes.contains("/*");
+                    header(doc, more, state {book, first, stop: node.stop + 1, body: id + 1, guarded})
+            }
+    }.
+
+path_end(doc: Document, id: Int, stop: Int): Int ->
+    if {
+        id >= doc.tree.parsed_nodes -> id - 1;
+        _ ->
+            let next = doc.tree.nodes[id];
+            if {
+                next.kind == Kind.TYPE_NAME and next.start == stop + 1 and doc.text.utf8_byte_at(stop) == 46 ->
+                    path_end(doc, id + 1, next.stop);
+                _ -> id - 1
+            }
+    }.
+
+(state: Inventory) record(doc: Document, start: Int, last: Int, receiver: String): Inventory ->
+    let end = doc.tree.nodes[last].anchor;
+    let path = part(doc.text, start, end.stop);
+    let name = word(doc, last);
+    let prefix = part(doc.text, start, end.start - 1);
+    let uses = state.uses;
+    let counts = state.counts;
+    let total = case counts.get(path) { Some(n) -> n; None -> 0 };
+    let _saved = counts.put(path, total + 1);
+    let _use = uses.push(Use(start, end.stop, path, prefix, name, receiver));
+    let book = case state.book.spelling(path, prefix, name) {
+        Some(_) -> state.book;
+        None -> state.book.claim(path, prefix, name, name)
+    };
+    state {book, uses, counts}.
+
+/**
+ * Only an existing module import identifies a projection as a package
+ * reference. Never infer a new dependency from an arbitrary field access.
+ */
+selection(doc: Document, id: Int, start: Int, stop: Int, receiver: String, state: Inventory): Inventory ->
+    if {
+        id >= doc.tree.parsed_nodes -> state;
+        _ ->
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind != Kind.SELECT or node.anchor.start != stop + 1 or doc.text.utf8_byte_at(stop) != 46 -> state;
+                not upper(word(doc, id)) -> selection(doc, id + 1, start, node.anchor.stop, receiver, state);
+                state.book.names.contains_key(part(doc.text, start, node.anchor.stop)) ->
+                    state.record(doc, start, id, receiver);
+                _ -> state
+            }
+    }.
+
+scan(source: Source, id: Int, state: Inventory): Inventory ->
+    let doc = source.doc;
+    if {
+        id >= doc.tree.parsed_nodes -> state;
+        _ ->
+            let node = doc.tree.nodes[id];
+            if {
+                node.kind == Kind.GENERIC ->
+                    let first = doc.tree.nodes[node.first];
+                    let name = word(doc, if { first.kind == Kind.VARIANCE -> node.first + 1; _ -> node.first });
+                    scan(source, id + 1, state {book: state.book.reserve(name)});
+                node.kind == Kind.BINDING or node.kind == Kind.PARAM ->
+                    scan(source, id + 1, state {book: state.book.reserve(word(doc, id))});
+                node.kind == Kind.REF and not upper(word(doc, id)) ->
+                    let next = selection(doc, id + 1, node.start, node.stop, word(doc, id), state);
+                    scan(source, id + 1, next);
+                node.kind != Kind.TYPE_NAME -> scan(source, id + 1, state);
+                _ ->
+                    let last = path_end(doc, id + 1, node.stop);
+                    let next = if {
+                        last == id and source.definitions.contains_key(node.anchor.symbol) ->
+                            state {book: state.book.reserve(word(doc, id))};
+                        last == id or not upper(word(doc, last)) or upper(word(doc, id)) -> state;
+                        node.start > 0 and doc.text.utf8_byte_at(node.start - 1) == 64 -> state;
+                        _ -> state.record(doc, node.start, last, "")
+                    };
+                    scan(source, last + 1, next)
+            }
+    }.
+
+(state: Inventory) collect(uses: List[Use], book: ImportSet): ImportSet ->
+    case uses {
+        [] -> book;
+        [item | more] -> when {
+            None <- book.spelling(item.path, item.prefix, item.name);
+            false <- book.conflicts.contains(item.name);
+            false <- item.path == state.owner or item.prefix == state.owner;
+            Some(total) <- state.counts.get(item.path);
+            true <- total >= 2 or (book.selects(item.prefix) and item.prefix.ends_with("." + item.name))
+        } else {
+            _ -> state.collect(more, book)
+        };
+        state.collect(more, book.add(item.prefix, item.name, ""))
+    }.
+
+rewrite(text: String, offset: Int, uses: List[Use], book: ImportSet, pieces: List[String]): String ->
+    case uses {
+        [] -> (pieces.push(part(text, offset, text.byte_size())); String.concat(pieces));
+        [item | more] -> when {
+            Some(short) <- book.spelling(item.path, item.prefix, item.name);
+            false <- book.conflicts.contains(item.receiver);
+            true <- upper(short);
+            false <- book.conflicts.contains(short)
+        } else {
+            _ -> rewrite(text, offset, more, book, pieces)
+        };
+        (pieces.push(part(text, offset, item.start)); pieces.push(short); rewrite(text, item.stop, more, book, pieces))
+    }.
+
+/**
+ * Leave license text above the imports. A documentation block immediately
+ * before the module stays attached to the module.
+ */
+insertion(text: String, start: Int): Int ->
+    let before = part(text, 0, start).trim_end();
+    let size = before.byte_size();
+    if {
+        not before.ends_with("*/") -> start;
+        _ ->
+            let offset = opening(before, size - 2);
+            if { offset >= 0 and before.utf8_byte_at(offset + 2) == 42 -> offset; _ -> start }
+    }.
+
+opening(text: String, at: Int): Int ->
+    if {
+        at < 0 -> -1;
+        text.utf8_byte_at(at) == 47 and text.utf8_byte_at(at + 1) == 42 -> at;
+        _ -> opening(text, at - 1)
+    }.
+
+pub format(source: Source): String ->
+    let doc = source.doc;
+    let roots = doc.roots();
+    let head = header(doc, roots, Inventory());
+    if {
+        head.guarded or head.book.wildcard or roots.is_empty() -> doc.text;
+        head.module_start >= 0 and part(doc.text, 0, head.module_start).contains("@do-not-edit true") -> doc.text;
+        _ ->
+            let state = scan(source, head.body, head);
+            let book = state.collect(state.uses, state.book);
+            let newline = if { doc.text.contains("\r\n") -> "\r\n"; _ -> "\n" };
+            let block = book.render(newline);
+            if {
+                block == "" -> doc.text;
+                head.module_start >= 0 and head.first > head.module_start ->
+                    let first = insertion(doc.text, head.module_start);
+                    rewrite(doc.text, head.stop, state.uses, book,
+                        [part(doc.text, 0, first), block, newline, newline, part(doc.text, first, head.module_stop)]);
+                _ ->
+                    let fresh = head.first < 0;
+                    let first = if { fresh -> insertion(doc.text, doc.tree.nodes[roots[0]].start); _ -> head.first };
+                    let stop = if { fresh -> first; _ -> head.stop };
+                    let imports = if { fresh -> block + newline + newline; _ -> block };
+                    rewrite(doc.text, stop, state.uses, book, [part(doc.text, 0, first), imports])
+            }
+    }.

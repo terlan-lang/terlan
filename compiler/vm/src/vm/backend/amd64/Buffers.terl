@@ -1,0 +1,221 @@
+import std.core.Option.{None, Option, Some}.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Storage.
+import vm.executable.Operator.{Operator}.
+
+/**
+ * A buffer header stores the length and an offset from R12. Only a
+ * BitString counts bits. Text and raw buffers count bytes. Literal
+ * offsets are negative and point into the immutable image. Slices share
+ * their backing bytes. Fresh payloads are private until publication.
+ */
+module vm.backend.amd64.Buffers.
+
+pub require_kind(out: Assembler, kind: BufferKind): Assembler ->
+    out.emit([0x83, 0xfa, kind.code()]).branch([0x0f, 0x85], {-2, 73}).
+
+pub size(out: Assembler, kind: BufferKind): Assembler ->
+    require_kind(out, kind).emit([0x49, 0x8b, 0x04, 0x04, 0x31, 0xd2]).
+
+pub as_bytes(out: Assembler): Assembler ->
+    let raw = BufferKind.RAW;
+    require_kind(out, BufferKind.TEXT).emit([0xba, raw.code(), 0, 0, 0]).
+
+pub byte_length(out: Assembler): Assembler ->
+    size(out, BufferKind.BITS).emit([0x48, 0x83, 0xc0, 7, 0x48, 0xc1, 0xe8, 3]).
+
+pub aligned(out: Assembler): Assembler ->
+    let length = size(out, BufferKind.BITS);
+    length.emit([0xa8, 7, 0x0f, 0x94, 0xc0, 0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0]).
+
+/**
+ * A byte view shares the immutable data offset. Its own header holds
+ * the byte count so the original bit count survives the conversion.
+ */
+pub from_bits(out: Assembler): Assembler ->
+    let raw = BufferKind.RAW;
+    let checked = require_kind(out, BufferKind.BITS);
+    let offset = checked.emit([0x4d, 0x8b, 0x4c, 0x04, 8, 0x49, 0x8b, 0x04, 0x04]);
+    let valid = offset.emit([0xa8, 7]).branch([0x0f, 0x85], {-2, 76});
+    view(valid.emit([0x48, 0xc1, 0xe8, 3, 0xba, raw.code(), 0, 0, 0])).
+
+pub byte_at(out: Assembler): Assembler ->
+    let typed = require_kind(out.emit([0x48, 0x89, 0xc1, 0x58, 0x5a]), BufferKind.TEXT);
+    let valid = typed.emit([0x49, 0x3b, 0x0c, 0x04]).branch([0x0f, 0x83], {-2, 77});
+    valid.emit([0x49, 0x03, 0x4c, 0x04, 8, 0x41, 0x0f, 0xb6, 0x04, 0x0c, 0x31, 0xd2]).
+
+/**
+ * Start and end are byte positions, including for an empty slice.
+ * Neither may point at a continuation byte. Never read past the end.
+ */
+boundaries(out: Assembler): Assembler ->
+    let done = {-13, out.position};
+    let address = out.emit([0x4f, 0x8d, 0x14, 0x21, 0x4d, 0x85, 0xc0]).branch([0x0f, 0x84], done);
+    let check = [0x40, 0x80, 0xe6, 192, 0x40, 0x80, 0xfe, 128];
+    let start = address.emit([0x41, 0x8a, 0x32]).emit(check).branch([0x0f, 0x84], {-2, 77});
+    let end = start.emit([0x4c, 0x39, 0xc0]).branch([0x0f, 0x84], done);
+    end.emit([0x41, 0x8a, 0x34, 2]).emit(check).branch([0x0f, 0x84], {-2, 77}).label(done).
+
+/**
+ * Slices and bit reads share the same operand order and overflow checks.
+ * RAX is the length, RSI the start and RCX the source handle. Subtract
+ * the unsigned offset before testing length so even Int.max cannot wrap.
+ */
+pub range_check(out: Assembler, kind: BufferKind, bits: Bool): Assembler ->
+    let length = out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let start = length.emit([0x5e, 0x5a, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let typed = require_kind(start.emit([0x59, 0x5a]), kind);
+    let error = if { kind == BufferKind.TEXT -> {-2, 77}; _ -> {-2, 76} };
+    let size = typed.emit([0x4d, 0x8b, 0x04, 0x0c]);
+    let units = if { bits -> size.emit([0x49, 0xc1, 0xe0, 3]); _ -> size };
+    let remaining = units.emit([0x49, 0x29, 0xf0]).branch([0x0f, 0x82], error);
+    remaining.emit([0x4c, 0x39, 0xc0]).branch([0x0f, 0x87], error).
+
+/**
+ * Read only the octets touched by the checked range. R8 advances in
+ * bits and RDI counts down from the width. BT selects the high bit
+ * first within each byte. ADC appends it to the result in RAX.
+ */
+pub read_be(out: Assembler, signed: Bool): Assembler ->
+    let loop = {-16, out.position};
+    let checked = range_check(out, BufferKind.RAW, true);
+    // R9 = width - 1. One unsigned comparison accepts only 1 through 63.
+    let width = checked.emit([0x4c, 0x8d, 0x48, 0xff, 0x49, 0x83, 0xf9, 62]).branch([0x0f, 0x87], {-2, 76});
+    let positions = width.emit([0x48, 0x89, 0xc7, 0x49, 0x89, 0xf0]);
+    let base = positions.emit([0x49, 0x8b, 0x74, 0x0c, 8, 0x4c, 0x01, 0xe6, 0x31, 0xc0]);
+    let index = base.label(loop).emit([0x4c, 0x89, 0xc1, 0x48, 0xc1, 0xe9, 3]);
+    let byte = index.emit([0x0f, 0xb6, 0x14, 0x0e, 0x44, 0x89, 0xc1, 0x83, 0xf1, 7, 0x83, 0xe1, 7]);
+    let bit = byte.emit([0x0f, 0xa3, 0xca, 0x48, 0x11, 0xc0]);
+    let more = bit.emit([0x49, 0xff, 0xc0, 0x48, 0xff, 0xcf]).branch([0x0f, 0x85], loop);
+    let result = if {
+        signed -> more.emit([0xb9, 63, 0, 0, 0, 0x44, 0x29, 0xc9, 0x48, 0xd3, 0xe0, 0x48, 0xd3, 0xf8]);
+        _ -> more
+    };
+    result.emit([0x31, 0xd2]).
+
+pub slice(out: Assembler, kind: BufferKind): Assembler ->
+    let fits = range_check(out, kind, false);
+    let data = fits.emit([0x4d, 0x8b, 0x4c, 0x0c, 8, 0x49, 0x01, 0xf1]);
+    let valid = if { kind == BufferKind.TEXT -> boundaries(data); _ -> data };
+    view(valid).
+
+/**
+ * RAX and R9 describe a checked view of existing immutable storage.
+ */
+pub view(valid: Assembler): Assembler ->
+    let header = Storage.reserve(valid, 16).emit([0x4b, 0x89, 0x04, 0x2c, 0x4f, 0x89, 0x4c, 0x2c, 8]);
+    header.emit([0x4c, 0x89, 0xe8, 0x49, 0x83, 0xc5, 16]).
+
+/**
+ * Arguments are already evaluated. Walk the stack from oldest to newest
+ * and copy each fragment once. R11 is the remaining destination capacity.
+ * Publish the header only after every fragment fits.
+ */
+pub join(out: Assembler, count: Int, kind: BufferKind): Assembler ->
+    let stack = count * 16;
+    let loop = {-14, out.position};
+    let first = Storage.reserve(out, 16).emit([0x4c, 0x8d, 0x84, 0x24]).emit(little(stack - 16, 4));
+    let available = destination(first);
+    let copied = if {
+        count == 0 -> available;
+        _ ->
+            let typed = available.label(loop).emit([0x49, 0x83, 0x78, 8, kind.code()]).branch([0x0f, 0x85], {-2, 73});
+            let size = typed.emit([0x49, 0x8b, 0, 0x49, 0x8b, 0x0c, 4]);
+            let fits = size.emit([0x49, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 75});
+            let data = fits.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 0x01, 0xe6, 0xf3, 0xa4]);
+            data.emit([0x49, 0x83, 0xe8, 16, 0x49, 0x39, 0xe0]).branch([0x0f, 0x83], loop)
+    };
+    publish(copied, kind).emit([0x48, 0x81, 0xc4]).emit(little(stack, 4)).
+
+/**
+ * Copy an already bounded host range from RSI, with length in RCX.
+ * Only private raw bytes exist until strict UTF-8 validation succeeds.
+ */
+pub copy_bytes(out: Assembler): Assembler ->
+    let space = destination(Storage.reserve(out, 16));
+    let checked = space.emit([0x4c, 0x39, 0xd9]).branch([0x0f, 0x87], {-2, 75});
+    publish(checked.emit([0xf3, 0xa4]), BufferKind.RAW).
+
+/**
+ * Validate the full signed input before narrowing to a scalar. ECX
+ * counts continuation octets and DL holds the leading marker. Fill
+ * from the end so each continuation takes the low six remaining bits.
+ */
+pub utf8_scalar(out: Assembler): Assembler ->
+    let write = {-29, out.position};
+    let more = {-30, out.position};
+    let lead = {-31, out.position};
+    let integer = out.emit([0x48, 0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
+    let bounded = integer.emit([0x48, 0x3d, 0xff, 0xff, 0x10, 0]).branch([0x0f, 0x87], {-2, 77});
+    let gap = bounded.emit([0x8d, 0x88, 0, 0x28, 0xff, 0xff, 0x81, 0xf9, 0, 8, 0, 0]);
+    let valid = gap.branch([0x0f, 0x82], {-2, 77});
+    // A header plus one aligned block fits every UTF-8 scalar.
+    let dest = Storage.reserve(valid, 32).emit([0x4b, 0x8d, 0x7c, 0x2c, 16, 0x31, 0xc9]);
+    let one = dest.emit([0x3d, 0x80, 0, 0, 0]).branch([0x0f, 0x82], write);
+    let two = one.emit([0xff, 0xc1, 0xb2, 0xc0, 0x3d, 0, 8, 0, 0]).branch([0x0f, 0x82], write);
+    let three = two.emit([0xff, 0xc1, 0xb2, 0xe0, 0x3d, 0, 0, 1, 0]).branch([0x0f, 0x82], write);
+    let four = three.emit([0xff, 0xc1, 0xb2, 0xf0]);
+    let end = four.label(write).emit([0x48, 0x8d, 0x74, 0x0f, 1, 0x85, 0xc9]).branch([0x0f, 0x84], lead);
+    let low = end.label(more).emit([0x41, 0x89, 0xc0, 0x41, 0x80, 0xe0, 63, 0x41, 0x80, 0xc8, 0x80]);
+    let tail = low.emit([0x44, 0x88, 0x04, 0x0f, 0xc1, 0xe8, 6, 0xff, 0xc9]).branch([0x0f, 0x85], more);
+    let done = tail.label(lead).emit([0x08, 0xd0, 0x88, 0x07, 0x48, 0x89, 0xf7]);
+    publish(done, BufferKind.BITS).
+
+pub destination(out: Assembler): Assembler ->
+    let dest = out.emit([0x4b, 0x8d, 0x7c, 0x2c, 16, 0x41, 0xbb]).emit(little(Storage.capacity(out) - 16, 4));
+    dest.emit([0x4d, 0x29, 0xeb]).
+
+pub publish(copied: Assembler, kind: BufferKind): Assembler ->
+    let end = copied.emit([0x4c, 0x89, 0xe8, 0x4c, 0x29, 0xe7, 0x4c, 0x8d, 0x6f, 15, 0x49, 0x83, 0xe5, 0xf0]);
+    let size = end.emit([0x48, 0x8d, 0x48, 16, 0x48, 0x29, 0xcf]);
+    let length = if { kind == BufferKind.BITS -> size.emit([0x48, 0xc1, 0xe7, 3]); _ -> size };
+    let header = length.emit([0x49, 0x89, 0x3c, 4, 0x49, 0x89, 0x4c, 4, 8]);
+    header.emit([0xba, kind.code(), 0, 0, 0]).
+
+/**
+ * Visit exactly the live list range, including for a suffix or a saved
+ * root with spare capacity. Charge one step per element before packing.
+ * An invalid element cannot publish a partially written buffer.
+ */
+pub pack(out: Assembler): Assembler ->
+    let loop = {-17, out.position};
+    let done = {-18, out.position};
+    let list = out.emit([0x83, 0xfa, 4]).branch([0x0f, 0x85], {-2, 73});
+    let count = list.emit([0x49, 0x8b, 0x0c, 4, 0x49, 0x29, 0xcf]).branch([0x0f, 0x82], {-2, 71});
+    let source = count.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 0x01, 0xe6]);
+    let dest = destination(Storage.reserve(source, 16));
+    let fits = dest.emit([0x49, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 75});
+    let start = fits.emit([0x48, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+    let integer = start.label(loop).emit([0x48, 0x83, 0x7e, 8, 0]).branch([0x0f, 0x85], {-2, 78});
+    let byte = integer.emit([0x48, 0x8b, 6, 0x48, 0x3d, 255, 0, 0, 0]).branch([0x0f, 0x87], {-2, 78});
+    let more = byte.emit([0xaa, 0x48, 0x83, 0xc6, 16, 0x48, 0xff, 0xc9]).branch([0x0f, 0x85], loop);
+    publish(more.label(done), BufferKind.RAW).
+
+/**
+ * UTF-8 lexical order is unsigned byte order. A common prefix leaves
+ * the original lengths in R8 and R9 to decide the comparison.
+ */
+pub order(out: Assembler, op: Operator): Option[Assembler] ->
+    when {
+        Some(condition) <- case op {
+            Operator.LT -> Some(0x92);
+            Operator.LE -> Some(0x96);
+            Operator.GT -> Some(0x97);
+            Operator.GE -> Some(0x93);
+            _ -> None
+        }
+    } else {
+        _ -> None
+    };
+    let done = {-15, out.position};
+    let rhs = require_kind(out, BufferKind.TEXT);
+    let lhs = require_kind(rhs.emit([0x59, 0x5a]), BufferKind.TEXT);
+    let sizes = lhs.emit([0x4d, 0x8b, 4, 0x0c, 0x4d, 0x8b, 0x0c, 4]);
+    let left = sizes.emit([0x49, 0x8b, 0x74, 0x0c, 8, 0x4c, 0x01, 0xe6]);
+    let right = left.emit([0x49, 0x8b, 0x7c, 4, 8, 0x4c, 0x01, 0xe7]);
+    let count = right.emit([0x4c, 0x89, 0xc1, 0x4d, 0x39, 0xc8, 0x49, 0x0f, 0x47, 0xc9]);
+    let budget = count.emit([0x48, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 71});
+    let prefix = budget.emit([0x48, 0x85, 0xc9, 0xf3, 0xa6]).branch([0x0f, 0x85], done);
+    let result = prefix.emit([0x4d, 0x39, 0xc8]).label(done);
+    Some(result.emit([0x0f, condition, 0xc0, 0x0f, 0xb6, 0xc0, 0xba, 1, 0, 0, 0])).

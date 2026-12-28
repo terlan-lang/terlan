@@ -1,0 +1,10 @@
+/**
+ * The linked standard Result declarations for fallible entries and operations.
+ * Neither tag depends on a name or an ordinal at execution time.
+ */
+module vm.executable.ResultTags.
+
+pub struct ResultTags {
+    success: {Int, Int},
+    failure: {Int, Int},
+}.

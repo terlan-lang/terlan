@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Balance.
 
-pub type Balance.
+pub const Balance = "balance".

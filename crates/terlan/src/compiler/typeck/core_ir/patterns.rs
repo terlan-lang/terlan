@@ -214,7 +214,7 @@ impl CorePattern {
     /// Renders a typed Core pattern as deterministic contract text.
     ///
     /// Inputs:
-    /// - `self`: typed Core pattern from the Lean-covered pattern subset.
+    /// - `self`: typed Core pattern from the CoreV0 pattern subset.
     ///
     /// Output:
     /// - Stable compact text for CoreIR contracts and phase goldens.

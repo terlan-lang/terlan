@@ -3,4 +3,4 @@
  */
 module std.css.keywords.UiMonospace.
 
-pub type UiMonospace = Atom["ui-monospace"].
+pub const UiMonospace = "ui-monospace".

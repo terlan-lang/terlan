@@ -365,9 +365,6 @@ shape-implications-check: syntax-contract-check
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::shape_js_test::build_command_executes_structural_implication_for_js_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --features validation-union --lib lsp::hover::hover_test::hover_preserves_local_structural_implication_signature -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --features validation-union --lib lsp::hover::hover_test::editor_surfaces_preserve_imported_structural_implication -- --exact
-	TERLAN_LEAN_PROOF_ROOT="$(CURDIR)" \
-	TERLAN_LEAN_PROOF_PATH=Terlan/Type/ShapeImplication.lean \
-		target/debug/terlc test scripts/self_validation/LeanProofExecutionTest.terl
 	$(TERLC) test tests/language/ShapeImplicationTest.terl
 	$(TERLC) test std/binary/BinaryTest.terl --name protocol_name_uses_structural_evidence_across_metadata_types
 

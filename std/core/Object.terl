@@ -21,7 +21,7 @@ module std.core.Object.
  * object model. Objects use the Map receivers directly, including
  * `put`, `remove` and `clear` for updates to the receiver binding.
  */
-pub type Object[V] = std.collections.Map[String, V].
+pub type Object[V] = Map[String, V].
 
 /**
  * Constructs an object from explicit string-keyed entry tuples.

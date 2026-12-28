@@ -177,13 +177,13 @@ pub property_inventory(root: String): Bool ->
 pub phase_digest(directory: String, expected_count: Int): Option[String] ->
     when {
         Ok(files) <- File.read_text_directory(directory);
-        true <- std.collections.List.length(files) == expected_count;
+        true <- List.length(files) == expected_count;
         Some(fields) <- manifest_fields(files, [])
     } else {
         _ -> None
     };
     if {
-        std.collections.List.is_empty(fields) -> None;
+        List.is_empty(fields) -> None;
         _ -> Some(Hash.sha256_framed(fields))
     }.
 

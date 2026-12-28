@@ -1,0 +1,106 @@
+import vm.backend.amd64.Assembler.
+import vm.backend.amd64.BufferKind.{BufferKind}.
+import vm.backend.amd64.Buffers.
+import vm.backend.amd64.Storage.
+
+/**
+ * All bit buffers start at a byte boundary. The last octet is padded
+ * with zeros on the right, independently of integer byte order.
+ */
+module vm.backend.amd64.PackedBits.
+
+/**
+ * The source handle in RCX and offset in RSI survive allocation.
+ * Clear exactly the rounded length. R11 keeps the end for publication,
+ * RDI the base and R10 the next destination bit.
+ */
+allocate(out: Assembler): Assembler ->
+    let dest = Buffers.destination(Storage.reserve(out, 16));
+    let bytes = dest.emit([0x51, 0x48, 0x8d, 0x48, 7, 0x48, 0xc1, 0xe9, 3]);
+    let fits = bytes.emit([0x49, 0x29, 0xcb]).branch([0x0f, 0x82], {-2, 75});
+    let fuel = fits.emit([0x49, 0x29, 0xcf]).branch([0x0f, 0x82], {-2, 71});
+    fuel.emit([0x57, 0x31, 0xc0, 0xf3, 0xaa, 0x49, 0x89, 0xfb, 0x5f, 0x59, 0x45, 0x31, 0xd2]).
+
+/**
+ * Append R9 bits from source RCX starting at bit RSI. Never touch
+ * an adjacent octet, even at the end of a read-only literal.
+ */
+append(out: Assembler): Assembler ->
+    let loop = {-32, out.position};
+    let next = {-33, out.position};
+    let done = {-34, out.position};
+    let start = out.emit([0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], done);
+    let source = start.emit([0x49, 0x89, 0xf0, 0x49, 0x8b, 0x74, 0xc, 8, 0x4c, 1, 0xe6]);
+    let index = source.label(loop).emit([0x4c, 0x89, 0xc0, 0x48, 0xc1, 0xe8, 3, 0xf, 0xb6, 0x14, 6]);
+    let bit = index.emit([0x44, 0x89, 0xc1, 0x83, 0xf1, 7, 0x83, 0xe1, 7, 0xf, 0xa3, 0xca]).branch([0x0f, 0x83], next);
+    let mask = bit.emit([0x44, 0x89, 0xd1, 0x83, 0xf1, 7, 0x83, 0xe1, 7, 0xb0, 1, 0xd2, 0xe0]);
+    let store = mask.emit([0x4c, 0x89, 0xd2, 0x48, 0xc1, 0xea, 3, 8, 4, 0x17]);
+    store.label(next).emit([0x49, 0xff, 0xc0, 0x49, 0xff, 0xc2, 0x49, 0xff, 0xc9]).branch([0x0f, 0x85], loop).label(done).
+
+publish(out: Assembler): Assembler ->
+    let result = Buffers.publish(out.emit([0x4c, 0x89, 0xdf]), BufferKind.BITS);
+    result.emit([0x4d, 0x89, 0x14, 4]).
+
+pub slice(out: Assembler, kind: BufferKind): Assembler ->
+    // A raw prefix has an implicit start of zero, with the Int tag.
+    let raw = kind == BufferKind.RAW;
+    let args = if { raw -> out.emit([0x6a, 0, 0x6a, 0]); _ -> out };
+    let checked = Buffers.range_check(args, kind, raw);
+    publish(append(allocate(checked.emit([0x49, 0x89, 0xc1])))).
+
+pub join(out: Assembler): Assembler ->
+    let right = Buffers.require_kind(out, BufferKind.BITS);
+    let left = Buffers.require_kind(right.emit([0x59, 0x5a]), BufferKind.BITS);
+    // Each operand already fits the native arena. The sum fits a word.
+    let sizes = left.emit([0x50, 0x4d, 0x8b, 0xc, 0xc, 0x49, 0x8b, 4, 4, 0x4c, 1, 0xc8]);
+    let first = append(allocate(sizes).emit([0x31, 0xf6]));
+    publish(append(first.emit([0x59, 0x4d, 0x8b, 0xc, 0xc, 0x31, 0xf6]))).
+
+/**
+ * One unsigned test accepts 1 through 63. Keep the width in R10
+ * and its complement in CL for alignment and sign extension.
+ */
+width(out: Assembler): Assembler ->
+    let checked = out.emit([0x48, 0x8d, 0x48, 0xff, 0x48, 0x83, 0xf9, 0x3e]).branch([0x0f, 0x87], {-2, 76});
+    checked.emit([0x49, 0x89, 0xc2, 0xb9, 0x40, 0, 0, 0, 0x29, 0xc1]).
+
+shift(out: Assembler, signed: Bool): Assembler ->
+    if { signed -> out.emit([0x48, 0xd3, 0xf8]); _ -> out.emit([0x48, 0xd3, 0xe8]) }.
+
+pub encode(out: Assembler, signed: Bool, little: Bool): Assembler ->
+    let args = out.emit([0x5e, 0x59, 0x48, 9, 0xca]).branch([0x0f, 0x85], {-2, 73});
+    // Reject a value if discarding excess bits changes it.
+    let aligned = width(args).emit([0x48, 0x89, 0xf7, 0x48, 0xd3, 0xe7, 0x48, 0x89, 0xf8]);
+    let valid = shift(aligned, signed).emit([0x48, 0x39, 0xf0]).branch([0x0f, 0x85], {-2, 76});
+    let room = Storage.reserve(valid, 32);
+    let order = if { little -> room.emit([0x48, 0xd3, 0xef]); _ -> room.emit([0x48, 0xf, 0xcf]) };
+    let data = order.emit([0x4f, 0x8d, 0x5c, 0x2c, 0x10, 0x49, 0x89, 0x3b]);
+    let padded = if {
+        little ->
+            // The final group occupies the high bits of its octet.
+            let index = data.emit([0x44, 0x89, 0xd2, 0xc1, 0xea, 3, 0x83, 0xe1, 7]);
+            index.emit([0x41, 0xd2, 0x24, 0x13]);
+        _ -> data
+    };
+    publish(padded.emit([0x49, 0x83, 0xc3, 8])).
+
+/**
+ * Read the high group first, skipping only the low padding bits of
+ * that group. Each subsequent octet contributes eight more bits.
+ */
+read_little(out: Assembler): Assembler ->
+    let loop = {-35, out.position};
+    let done = {-36, out.position};
+    let index = out.emit([0x49, 0x8d, 0x52, 0xff, 0xc1, 0xea, 3, 0x83, 0xe1, 7]);
+    let high = index.emit([0xf, 0xb6, 4, 0x16, 0xd3, 0xe8]);
+    let body = high.label(loop).emit([0xff, 0xca]).branch([0x0f, 0x88], done);
+    let more = body.emit([0x48, 0xc1, 0xe0, 8, 0x8a, 4, 0x16]).branch([0xe9], loop);
+    more.label(done).emit([0xb9, 0x40, 0, 0, 0, 0x44, 0x29, 0xd1, 0x48, 0xd3, 0xe0]).
+
+pub decode(out: Assembler, signed: Bool, little: Bool): Assembler ->
+    let checked = Buffers.require_kind(out, BufferKind.BITS);
+    let address = checked.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x49, 0x8b, 4, 4]);
+    let valid = width(address);
+    // Every nonempty bit buffer owns at least one aligned arena slot.
+    let bits = if { little -> read_little(valid); _ -> valid.emit([0x48, 0x8b, 6, 0x48, 0xf, 0xc8]) };
+    shift(bits, signed).emit([0x31, 0xd2]).

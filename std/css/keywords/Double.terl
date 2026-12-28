@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Double.
 
-pub type Double.
+pub const Double = "double".

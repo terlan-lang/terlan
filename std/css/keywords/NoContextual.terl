@@ -3,4 +3,4 @@
  */
 module std.css.keywords.NoContextual.
 
-pub type NoContextual = Atom["no-contextual"].
+pub const NoContextual = "no-contextual".

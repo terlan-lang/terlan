@@ -3,4 +3,4 @@
  */
 module std.css.keywords.Ideographic.
 
-pub type Ideographic.
+pub const Ideographic = "ideographic".

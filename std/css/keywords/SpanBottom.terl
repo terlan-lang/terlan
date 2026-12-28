@@ -3,4 +3,4 @@
  */
 module std.css.keywords.SpanBottom.
 
-pub type SpanBottom = Atom["span-bottom"].
+pub const SpanBottom = "span-bottom".

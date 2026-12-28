@@ -3,4 +3,4 @@
  */
 module std.css.keywords.PreserveParentColor.
 
-pub type PreserveParentColor = Atom["preserve-parent-color"].
+pub const PreserveParentColor = "preserve-parent-color".

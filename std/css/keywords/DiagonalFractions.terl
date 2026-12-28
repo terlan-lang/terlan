@@ -3,4 +3,4 @@
  */
 module std.css.keywords.DiagonalFractions.
 
-pub type DiagonalFractions = Atom["diagonal-fractions"].
+pub const DiagonalFractions = "diagonal-fractions".

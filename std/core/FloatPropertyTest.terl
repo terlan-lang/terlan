@@ -1,6 +1,5 @@
-import std.core.Float.{abs, ceil, floor, max, min}.
-import std.test.Gen.{floats, for_all}.
-import std.test.Test.{each}.
+import std.core.Float.
+import std.test.Gen.{floats}.
 
 /**
  * Property-based Float invariants.
@@ -21,7 +20,7 @@ module std.core.FloatPropertyTest.
  */
 @test
 pub generated_floats_add_zero_preserves_value(): Bool ->
-    for_all(floats(), (value) -> value + 0 == value and 0 + value == value).
+    floats().for_all((value) -> value + 0 == value and 0 + value == value).
 
 /**
  * Verifies one is the multiplicative identity for generated finite floats.
@@ -33,19 +32,19 @@ pub generated_floats_add_zero_preserves_value(): Bool ->
  */
 @test
 pub generated_floats_multiply_one_preserves_value(): Bool ->
-    for_all(floats(), (value) -> value * 1 == value and 1 * value == value).
+    floats().for_all((value) -> value * 1 == value and 1 * value == value).
 
 /**
  * Verifies min and max are idempotent for generated finite floats.
  *
  * Input: generated finite float values.
- * Output: `true` when `min(value, value)` and `max(value, value)` both return
+ * Output: `true` when `value.min(value)` and `value.max(value)` both return
  * the original value.
  * Transformation: checks idempotence of the public Float helpers.
  */
 @test
 pub generated_floats_min_max_are_idempotent(): Bool ->
-    for_all(floats(), (value) -> min(value, value) == value and max(value, value) == value).
+    floats().for_all((value) -> value.min(value) == value and value.max(value) == value).
 
 /**
  * Verifies absolute value is non-negative and symmetric for finite floats.
@@ -57,14 +56,13 @@ pub generated_floats_min_max_are_idempotent(): Bool ->
  */
 @test
 pub generated_floats_abs_is_non_negative_and_symmetric(): Bool ->
-    for_all(floats(), (value) -> abs(value) >= 0 and abs(value) == abs(0 - value)).
+    floats().for_all((value) -> value.abs() >= 0 and value.abs() == (0 - value).abs()).
 
 /**
  * Verifies floor and ceiling bound every generated finite float.
  */
 @test
 pub generated_floats_are_bounded_by_floor_and_ceiling(): Bool ->
-    for_all(
-        floats(),
-        (value) -> floor(value) <= value and value <= ceil(value) and ceil(value) - floor(value) <= 1,
+    floats().for_all(
+        (value) -> value.floor() <= value and value <= value.ceil() and value.ceil() - value.floor() <= 1,
     ).

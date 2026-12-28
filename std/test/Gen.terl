@@ -23,7 +23,7 @@ module std.test.Gen.
  * Output: a tagged tuple carrying generated sample values.
  * Transformation: keeps the initial generator model explicit and replayable.
  */
-pub type Gen[T] = {Atom["gen"], List[T]}.
+pub type Gen[T](values: List[T]).
 
 /**
  * PropertyReport records a stable property execution summary.
@@ -93,7 +93,7 @@ pub type StepReport = {Bool, Int, String}.
  * Transformation: stores the value as the only sample.
  */
 pub constant[T](value: T): Gen[T] ->
-    {Atom["gen"], [value]}.
+    Gen([value]).
 
 /**
  * Builds a generator from explicit values.
@@ -103,7 +103,7 @@ pub constant[T](value: T): Gen[T] ->
  * Transformation: keeps caller-provided examples unchanged.
  */
 pub elements[T](values: List[T]): Gen[T] ->
-    {Atom["gen"], values}.
+    Gen(values).
 
 /**
  * Builds an inclusive integer-range generator.
@@ -113,7 +113,7 @@ pub elements[T](values: List[T]): Gen[T] ->
  * Transformation: expands the range deterministically in ascending order.
  */
 pub int_range(min: Int, max: Int): Gen[Int] ->
-    {Atom["gen"], int_range_values(min, max)}.
+    Gen(int_range_values(min, max)).
 
 /**
  * Builds a generator for public range values.
@@ -123,13 +123,13 @@ pub int_range(min: Int, max: Int): Gen[Int] ->
  * Transformation: constructs ranges through the public `Range` constructor so
  * range generation follows the standard library contract under VM execution.
  */
-pub range_of(start: Int, stop: Int): Gen[std.range.Range] ->
+pub range_of(start: Int, stop: Int): Gen[Range] ->
     let step =
         if {
             start <= stop -> 1;
             _ -> -1
         };
-    {Atom["gen"], [Range(start, stop, step, true), Range(start, stop, step, false)]}.
+    Gen([Range(start, stop, step, true), Range(start, stop, step, false)]).
 
 /**
  * Builds the canonical boolean generator.
@@ -138,7 +138,7 @@ pub range_of(start: Int, stop: Int): Gen[std.range.Range] ->
  * Output: generator containing `false` followed by `true`.
  * Transformation: provides a deterministic core-value generator for Bool.
  */
-pub booleans(): Gen[Bool] -> {Atom["gen"], [false, true]}.
+pub booleans(): Gen[Bool] -> Gen([false, true]).
 
 /**
  * Builds the canonical string generator.
@@ -148,7 +148,7 @@ pub booleans(): Gen[Bool] -> {Atom["gen"], [false, true]}.
  * Transformation: provides deterministic core-value generation for String
  * without hidden randomness.
  */
-pub strings(): Gen[String] -> {Atom["gen"], ["", "terlan", "sample"]}.
+pub strings(): Gen[String] -> Gen(["", "terlan", "sample"]).
 
 /**
  * Builds the canonical finite float generator.
@@ -158,7 +158,7 @@ pub strings(): Gen[String] -> {Atom["gen"], ["", "terlan", "sample"]}.
  * Transformation: provides deterministic core-value generation for Float
  * while keeping non-finite values outside this source-level generator.
  */
-pub floats(): Gen[Float] -> {Atom["gen"], [0.0, 1.5, -1.5]}.
+pub floats(): Gen[Float] -> Gen([0.0, 1.5, -1.5]).
 
 /**
  * Builds the canonical atom generator.
@@ -168,7 +168,10 @@ pub floats(): Gen[Float] -> {Atom["gen"], [0.0, 1.5, -1.5]}.
  * Transformation: keeps atom generation explicit and bounded so runtime text
  * never creates new atom values.
  */
-pub atoms(): Gen[Atom] -> {Atom["gen"], [Atom["ok"], Atom["error"]]}.
+pub const SuccessCode = "ok".
+pub const FailureCode = "error".
+pub type SampleCode = SuccessCode | FailureCode.
+pub atoms(): Gen[SampleCode] -> Gen([SuccessCode, FailureCode]).
 
 /**
  * Combines two deterministic generators.
@@ -178,12 +181,7 @@ pub atoms(): Gen[Atom] -> {Atom["gen"], [Atom["ok"], Atom["error"]]}.
  * Transformation: preserves deterministic order without random selection.
  */
 pub (left: Gen[T]) one_of(right: Gen[T]): Gen[T] ->
-    case left {
-        {_left_tag, left_values} ->
-            case right {
-                {_right_tag, right_values} -> {Atom["gen"], append(left_values, right_values)}
-            }
-    }.
+    Gen(append(left.sample(), right.sample())).
 
 /**
  * Combines weighted deterministic generators.
@@ -194,7 +192,7 @@ pub (left: Gen[T]) one_of(right: Gen[T]): Gen[T] ->
  * negative weights contribute no samples.
  */
 pub frequency[T](weighted: List[{Int, Gen[T]}]): Gen[T] ->
-    {Atom["gen"], frequency_values(weighted)}.
+    Gen(frequency_values(weighted)).
 
 /**
  * Keeps generated samples accepted by a predicate.
@@ -206,7 +204,7 @@ pub frequency[T](weighted: List[{Int, Gen[T]}]): Gen[T] ->
  * hidden randomness.
  */
 pub (generator: Gen[T]) filter(predicate: (T) -> Assertion): Gen[T] ->
-    {Atom["gen"], filter_values(sample(generator), predicate)}.
+    Gen(filter_values(generator.sample(), predicate)).
 
 /**
  * Reports whether discarded generated samples stay within a limit.
@@ -217,7 +215,7 @@ pub (generator: Gen[T]) filter(predicate: (T) -> Assertion): Gen[T] ->
  * count exceeds the explicit limit.
  */
 pub (generator: Gen[T]) discard_report(max_discards: Int, predicate: (T) -> Assertion): DiscardReport ->
-    let discarded = discard_count(sample(generator), predicate);
+    let discarded = discard_count(generator.sample(), predicate);
     if {
         discarded <= max_discards -> {true, discarded, "ok"};
         _ -> {false, discarded, "discard limit exceeded"}
@@ -232,7 +230,7 @@ pub (generator: Gen[T]) discard_report(max_discards: Int, predicate: (T) -> Asse
  * ratio limits remain integer-only and deterministic.
  */
 pub (generator: Gen[T]) discard_ratio_report(max_discard_percent: Int, predicate: (T) -> Assertion): DiscardReport ->
-    let values = sample(generator);
+    let values = generator.sample();
     let discarded = discard_count(values, predicate);
     let total = count_values(values);
     if {
@@ -251,7 +249,7 @@ pub (generator: Gen[T]) discard_ratio_report(max_discard_percent: Int, predicate
  * primitive generators.
  */
 pub (generator: Gen[A]) map[B](mapper: (A) -> B): Gen[B] ->
-    {Atom["gen"], map_values(sample(generator), mapper)}.
+    Gen(map_values(generator.sample(), mapper)).
 
 /**
  * Builds a generator from an explicit size.
@@ -288,7 +286,7 @@ pub (base: Gen[T]) recursive(depth: Int, step: (Gen[T]) -> Gen[T]): Gen[T] ->
  * finite and deterministic.
  */
 pub (generator: Gen[T]) replay(seed: Int): Gen[T] ->
-    {Atom["gen"], replay_values(seed, generator.sample())}.
+    Gen(replay_values(seed, generator.sample())).
 
 /**
  * Builds an optional-value generator from one payload generator.
@@ -300,7 +298,7 @@ pub (generator: Gen[T]) replay(seed: Int): Gen[T] ->
  * randomness.
  */
 pub (generator: Gen[T]) option_of(): Gen[Option[T]] ->
-    {Atom["gen"], [none_value() | some_values(sample(generator))]}.
+    Gen([none_value() | some_values(generator.sample())]).
 
 /**
  * Builds a result-value generator from success and error generators.
@@ -312,7 +310,7 @@ pub (generator: Gen[T]) option_of(): Gen[Option[T]] ->
  * randomness.
  */
 pub (ok_generator: Gen[T]) result_of[E](err_generator: Gen[E]): Gen[Result[T, E]] ->
-    {Atom["gen"], result_values[T, E](sample(ok_generator), sample(err_generator))}.
+    Gen(result_values[T, E](ok_generator.sample(), err_generator.sample())).
 
 /**
  * Wraps success and error samples as one result list.
@@ -343,7 +341,7 @@ pub result_values[T, E](ok_payloads: List[T], err_payloads: List[E]): List[Resul
  * later sized/recursive generator slices add more list shapes.
  */
 pub (generator: Gen[T]) list_of(): Gen[List[T]] ->
-    {Atom["gen"], [List[T](), sample(generator)]}.
+    Gen([List[T](), generator.sample()]).
 
 /**
  * Builds a pair generator from two generators.
@@ -355,7 +353,7 @@ pub (generator: Gen[T]) list_of(): Gen[List[T]] ->
  * product of finite sample lists.
  */
 pub (left: Gen[A]) pair_of[B](right: Gen[B]): Gen[{A, B}] ->
-    {Atom["gen"], pair_values(sample(left), sample(right))}.
+    Gen(pair_values(left.sample(), right.sample())).
 
 /**
  * Builds a map generator from key and value generators.
@@ -366,8 +364,8 @@ pub (left: Gen[A]) pair_of[B](right: Gen[B]): Gen[{A, B}] ->
  * Transformation: establishes bounded map generation without hidden randomness
  * or unbounded growth.
  */
-pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[std.collections.Map[K, V]] ->
-    {Atom["gen"], [Map[K, V](), pair_values(sample(keys), sample(values)).to_map()]}.
+pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[Map[K, V]] ->
+    Gen([Map[K, V](), pair_values(keys.sample(), values.sample()).to_map()]).
 
 /**
  * Builds an object generator from string-key and value generators.
@@ -379,7 +377,7 @@ pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[std.collections.Map[K, V]] ->
  * map-backed `std.core.Object` surface.
  */
 pub (keys: Gen[String]) object_of[V](values: Gen[V]): Gen[Object[V]] ->
-    {Atom["gen"], [Object[V](), pair_values(sample(keys), sample(values)).to_object()]}.
+    Gen([Object[V](), pair_values(keys.sample(), values.sample()).to_object()]).
 
 /**
  * Returns all generated samples.
@@ -390,7 +388,7 @@ pub (keys: Gen[String]) object_of[V](values: Gen[V]): Gen[Object[V]] ->
  */
 pub (generator: Gen[T]) sample(): List[T] ->
     case generator {
-        {_tag, values} -> values
+        Gen(values) -> values
     }.
 
 /**
@@ -402,7 +400,7 @@ pub (generator: Gen[T]) sample(): List[T] ->
  * table-helper assertion semantics.
  */
 pub (generator: Gen[T]) for_all(property: (T) -> Assertion): Assertion ->
-    each(sample(generator), property).
+    each(generator.sample(), property).
 
 /**
  * Counts generated samples.
@@ -413,7 +411,7 @@ pub (generator: Gen[T]) for_all(property: (T) -> Assertion): Assertion ->
  * max-success limits without depending on runner internals.
  */
 pub (generator: Gen[T]) case_count(): Int ->
-    count_values(sample(generator)).
+    count_values(generator.sample()).
 
 /**
  * Verifies a property for at most `max_success` generated samples.
@@ -425,7 +423,7 @@ pub (generator: Gen[T]) case_count(): Int ->
  * maximum-success behavior is explicit and replayable.
  */
 pub (generator: Gen[T]) for_all_limit(max_success: Int, property: (T) -> Assertion): Assertion ->
-    each(take_values(max_success, sample(generator)), property).
+    each(take_values(max_success, generator.sample()), property).
 
 /**
  * Runs a property with a deterministic step limit.
@@ -436,7 +434,7 @@ pub (generator: Gen[T]) for_all_limit(max_success: Int, property: (T) -> Asserti
  * failures before limit exhaustion, and never depends on wall-clock time.
  */
 pub (generator: Gen[T]) step_report(max_steps: Int, property: (T) -> Assertion): StepReport ->
-    let values = sample(generator);
+    let values = generator.sample();
     let selected = take_values(max_steps, values);
     let executed = count_values(selected);
     let passed = each(selected, property);
@@ -458,7 +456,7 @@ pub (generator: Gen[T]) step_report(max_steps: Int, property: (T) -> Assertion):
  * reports are introduced.
  */
 pub (generator: Gen[T]) shrink_failure(property: (T) -> Assertion, shrinker: (T) -> List[T]): List[T] ->
-    shrink_failure_values(sample(generator), property, shrinker).
+    shrink_failure_values(generator.sample(), property, shrinker).
 
 /**
  * Runs a property and returns deterministic shrink diagnostics.
@@ -470,7 +468,7 @@ pub (generator: Gen[T]) shrink_failure(property: (T) -> Assertion, shrinker: (T)
  * shrink candidate as the minimal failing input for this deterministic path.
  */
 pub (generator: Gen[T]) shrink_report(property: (T) -> Assertion, shrinker: (T) -> List[T]): PropertyShrinkReport[T] ->
-    shrink_report_values(sample(generator), property, shrinker).
+    shrink_report_values(generator.sample(), property, shrinker).
 
 /**
  * Runs a property and returns a stable report.
@@ -553,7 +551,7 @@ pub cover(required: Int, observed: Int, name: String, property: Assertion): Prop
  * Transformation: keeps seed reporting deterministic and human-readable.
  */
 pub reproduction_command(seed: Int): String ->
-    "terlc test --seed " + std.core.Int.to_string(seed).
+    "terlc test --seed ${seed}".
 
 /**
  * Applies a conditional property precondition.
@@ -584,17 +582,19 @@ pub expect_failure(property: Assertion): Assertion ->
     }.
 
 /**
- * Expands inclusive integer-range values.
- *
- * Input: current value and inclusive maximum.
- * Output: all values from `current` through `max`.
- * Transformation: public implementation helper for VM std execution paths
- * that currently load public std functions only.
+ * Build the inclusive range in ascending order with constant call depth.
+ * Stop on the endpoint before subtracting so either Int limit is safe.
  */
 pub int_range_values(current: Int, max: Int): List[Int] ->
     if {
         current > max -> [];
-        _ -> [current | int_range_values(current + 1, max)]
+        _ -> range_from_end(current, max, [])
+    }.
+
+range_from_end(first: Int, last: Int, values: List[Int]): List[Int] ->
+    if {
+        first == last -> [first | values];
+        _ -> range_from_end(first, last - 1, [last | values])
     }.
 
 /**
@@ -609,7 +609,7 @@ pub frequency_values[T](weighted: List[{Int, Gen[T]}]): List[T] ->
     case weighted {
         [] -> [];
         [{weight, generator} | rest] ->
-            append(repeat_samples(weight, sample(generator)), frequency_values(rest))
+            append(repeat_samples(weight, generator.sample()), frequency_values(rest))
     }.
 
 /**

@@ -263,7 +263,7 @@ fn receiver_capability_modules(scan: &mut ProviderScan<'_>) -> BTreeSet<String> 
             interface
                 .trait_conformances
                 .iter()
-                .any(|conformance| conformance.public && !conformance.is_negative)
+                .any(|conformance| conformance.public)
                 .then(|| interface.module.clone())
         })
         .collect()

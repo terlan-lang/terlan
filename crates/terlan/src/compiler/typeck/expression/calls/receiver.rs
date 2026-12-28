@@ -382,7 +382,6 @@ pub(super) fn infer_syntax_receiver_method_call(
                 if message.starts_with("unproven_implication:")
                     || message.starts_with("non_persistable_state:")
                     || message.starts_with("unproven record ")
-                    || (message.contains("trait bound") && message.contains("explicitly denied"))
                 {
                     bound_error.get_or_insert(message);
                 } else if message.contains("expected trait bound") {

@@ -228,11 +228,10 @@ Incoming cookies retain raw header strings in wire order in that record.
 invalid first header; it does not fall back to a later header.
 `Cookies.from_pairs` owns case-sensitive first-value selection, including empty
 values; `Request.cookie` and `Request.cookies` share that source implementation.
-`Cookies.parse` calls the maintained cookie parser through the package-owned
-`std.http.cookies.decode` binding, then passes the ordered pairs to source
-`from_pairs`. Only the selected header is decoded, and unread or absent cookies
-do not invoke the codec. Non-text headers remain empty strings instead of
-disappearing. Tuple-pattern
+`Cookies.parse` splits the selected header on semicolons and separates names
+from values at the first equals sign. It trims surrounding whitespace and
+skips malformed pairs and empty names. Quotes and additional equals signs
+remain part of the value. Non-text headers remain empty strings. Tuple-pattern
 handlers retain their existing map-shaped snapshot through an explicit adapter; that compatibility
 conversion still selects the first header and first cookie per name natively;
 it is not used by ordinary Request records. A renamed source Request module
@@ -391,8 +390,8 @@ decides whether a proven file-only observation permits binary ingress. The
 original HTTP request or its parts retain the upload lease until dispatch ends;
 source snapshots carry the path, not a second resource owner.
 Query decoding is selected by `Request.terl` and delegates to the maintained URL
-codec through `std.net.Uri`; header names come from `http::HeaderMap`, and cookies use
-the maintained cookie codec. Repeated decoded query/header values retain their order
+codec through `std.net.Uri`. Header names come from `http::HeaderMap`.
+`Cookies.parse` handles incoming cookies in Terlan. Repeated decoded query/header values retain their order
 within each name. The existing text API decodes non-UTF-8 header values lossily.
 Cookie ingress preserves raw header strings; decoding follows source selection.
 Source selection
@@ -676,10 +675,10 @@ claim isolated-worker or socket coverage.
 
 `Cookies.Jar` is a source-owned private record of incoming cookies and pending
 serialized headers. `Cookies.from_map` and `Cookies.from_pairs` construct it in
-Terlan; `Request.cookies()` selects the first raw header and calls `Cookies.parse`.
-The maintained codec preserves pair order; source `from_pairs` keeps the first
-cookie per case-sensitive name. Native
-ingress does not construct jars or retain a duplicate cookie-map field. Every
+Terlan. `Request.cookies()` passes the first raw header to `Cookies.parse`.
+It splits each segment at the first equals sign and preserves pair order,
+quotes and empty values. `from_pairs` keeps the first cookie per case-sensitive
+name. Native ingress does not construct jars or retain a duplicate cookie-map field. Every
 call starts with empty pending headers, including calls after another jar was
 mutated. Reads, persistent mutation, and `with_cookies`
 replay use ordinary Terlan map, list, and receiver operations. Mutations do not
