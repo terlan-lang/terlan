@@ -19,11 +19,14 @@ pub type LibraryPreparation = Scan | Parse | Resolve | Check | Complete.
 
 check(state: LibraryChecks): Result[LibraryPreparation, Failure] ->
     if {
+        // A single effect item can spend over 300,000 instructions.
+        // Reserve room for that item, capture validation and the return
+        // path before starting it or finalizing the checked graph.
+        Execution.remaining_fuel() < 800000 -> Ok(Check(state));
         state.complete() -> case state.finish() {
             Ok(session) -> Ok(Complete(session));
             Err(issue) -> Err(issue)
         };
-        Execution.remaining_fuel() < 630000 -> Ok(Check(state));
         _ -> case state.advance(1) {
             Ok(next) -> check(next);
             Err(issue) -> Err(issue)

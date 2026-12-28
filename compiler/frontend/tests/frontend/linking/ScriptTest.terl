@@ -1,6 +1,6 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{assertions, file_bytes, files, scalar}.
+import frontend.fixtures.Library.{assertions, conditions, console, file_bytes, files, scalar}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -86,18 +86,20 @@ pub script_assertion_exits_before_the_remaining_body(): Bool ->
 
 @test
 pub native_script_checks_only_the_selected_final_assertion(): Bool ->
-    let text = "assert(true); if { false -> assert(false); _ -> assert(true) }.";
-    when {
-        Ok(program) <- compile(text, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 500, 48, 2048);
-        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true).
+    verify(conditions(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let text = "assert(true); if { false -> assert(false); _ -> assert(true) }.";
+        when {
+            Ok(program) <- library.program(text, "scripts/Probe.terls");
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute(entry.address, 500, 48, 2048);
+            Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true)).
 
 @test
 pub assertions_in_value_positions_remain_boolean(): Bool ->
@@ -202,18 +204,20 @@ pub binary_reads_preserve_file_errors_and_paths(): Bool ->
 
 @test
 pub console_calls_return_unit_after_serialization(): Bool ->
-    let header = "import std.io.Console. ";
-    let body = "let out = Console.println(\"λ stdout\"); let err = Console.eprintln(\"β stderr\"); out == Unit and err == Unit.";
-    when {
-        Ok(program) <- compile(header + body, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(done) <- copy.execute(entry.address, 100, 24, 128)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true).
+    verify(console(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let header = "import std.io.Console. ";
+        let body = "let out = Console.println(\"λ stdout\"); let err = Console.eprintln(\"β stderr\"); out == Unit and err == Unit.";
+        when {
+            Ok(program) <- library.program(header + body, "scripts/Probe.terls");
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Ok(done) <- copy.execute(entry.address, 100, 24, 128)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true)).
 
 @test
 pub pure_scripts_cannot_observe_binary_files_or_write_output(): Bool ->

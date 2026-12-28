@@ -46,7 +46,7 @@ advance(saved: Stored, address: {Int, Int}, launch: Launch, ordinal: Int, isolat
                 _ -> Err(unmetered(address, TrapCode.WORKER))
             };
             let cost = StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
-            Ok({next.store(false), ready, [cost], 0})
+            Ok({next.store(), ready, [cost], 0})
     }.
 
 prepare(saved: Stored, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, limit: Int, groups: List[Group]): TestSetup ->
@@ -72,6 +72,6 @@ pub start(entry: Prepared, launch: Launch, steps: Int, capture_limit: Int): Test
     };
     let checked = if { Execution.supports_isolation() -> entry.checked_initializer(); _ -> None };
     case checked {
-        Some(worker) -> prepare(worker.store(false), launch, 1, true, steps, capture_limit, []);
-        None -> prepare(entry.store(false), launch, 1, false, steps, capture_limit, [])
+        Some(worker) -> prepare(worker.store(), launch, 1, true, steps, capture_limit, []);
+        None -> prepare(entry.store(), launch, 1, false, steps, capture_limit, [])
     }.

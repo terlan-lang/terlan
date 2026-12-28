@@ -1,11 +1,9 @@
 import frontend.backend.Artifact.
-import frontend.linking.Modules.{read}.
-import frontend.linking.Package.{link_source}.
-import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.fixtures.Library.{isolation}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.image.ImageDecoder.
 import vm.runtime.RuntimeValue.{BoolValue}.
@@ -14,22 +12,22 @@ module frontend.backend.IsolationTest.
 
 @test
 pub isolated_execution_is_host_only_and_is_not_inherited(): Bool ->
-    let text = "import std.vm.{Bytes, Execution}. import std.core.Option.{None}. module app.Host. "
-        + "fail(): Bytes -> Bytes.from_list([256]). pub main():Bool -> "
-        + "let before = Execution.remaining_fuel(); let denied = Execution.isolate(fail); "
-        + "denied == None and not Execution.supports_isolation() and Execution.remaining_fuel() < before.";
-    when {
-        Ok(source) <- read("app/Host.terl", text, defaults());
-        Ok(package) <- link_source(source, "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
-        [entry] <- program.entries;
-        Some(bytes) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
-        Some({saved, false}) <- ImageDecoder.decode(bytes);
-        Ok(direct) <- program.execute(entry.address, 128, 16, 512);
-        Ok(copy) <- saved.execute(entry.address, 128, 16, 512);
-        Some(_) <- Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
-        Some(_) <- Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64)
-    } else {
-        _ -> false
-    };
-    direct == copy and copy.value == BoolValue(true).
+    verify(isolation(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let text = "import std.vm.{Bytes, Execution}. import std.core.Option.{None}. module app.Host. "
+            + "fail(): Bytes -> Bytes.from_list([256]). pub main():Bool -> "
+            + "let before = Execution.remaining_fuel(); let denied = Execution.isolate(fail); "
+            + "denied == None and not Execution.supports_isolation() and Execution.remaining_fuel() < before.";
+        when {
+            Ok(program) <- library.program(text, "app/Host.terl");
+            [entry] <- program.entries;
+            Some(bytes) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({saved, false}) <- ImageDecoder.decode(bytes);
+            Ok(direct) <- program.execute(entry.address, 128, 16, 512);
+            Ok(copy) <- saved.execute(entry.address, 128, 16, 512);
+            Some(_) <- Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            Some(_) <- Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64)
+        } else {
+            _ -> false
+        };
+        direct == copy and copy.value == BoolValue(true)).

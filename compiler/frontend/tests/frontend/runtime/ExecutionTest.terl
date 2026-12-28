@@ -1,5 +1,5 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, effects, file_bytes, files, floats, generators, lists, mapping, objects, options, ranges, results, scalar, text_library, units}.
+import frontend.fixtures.Library.{Library, bit_strings, booleans, buffers, directories, effects, file_bytes, file_clock, files, floats, generators, list_ranges, lists, mapping, objects, options, ranges, results, scalar, text_library, units}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
 import frontend.linking.Package.{assemble, link_source, load_with_std}.
@@ -2157,10 +2157,12 @@ pub generated_samples_infer_a_distinct_mapped_type(): Bool ->
 
 @test
 pub comprehension_filters_require_boolean_values(): Bool ->
-    case platform_program("module app.Main. pub main(): Bool -> [x | x <- 1 .. 2, x] == [1].") {
-        Err(bad) -> bad.issue.code == DiagnosticCode.LOWER_CONDITION;
-        _ -> false
-    }.
+    verify(list_ranges(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        case library.program("module app.Main. pub main(): Bool -> [x | x <- 1 .. 2, x] == [1].") {
+            Err(bad) -> bad.issue.code == DiagnosticCode.LOWER_CONDITION;
+            _ -> false
+        }).
 
 @test
 pub implicit_range_uses_the_library_even_with_a_local_constructor(): Bool ->
@@ -2840,32 +2842,34 @@ pub failures_report_unspent_resources_without_retaining_frames(): Bool ->
 
 @test
 pub checkpoints_preserve_work_across_calls_and_traps(): Bool ->
-    let head = "import std.io.File. import std.time.Clock. import std.core.Result.{Ok, Err}. module app.Main. ";
-    let helper = "now(): Int -> Clock.monotonic_time_ns(). ";
-    let body = "pub main(): Bool -> let start = now(); case File.read_text_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(_) -> now() >= start; Err(_) -> false }.";
-    let launch = Launch([]).profiled(true);
-    when {
-        Ok(program) <- platform_program(head + helper + body);
-        [entry] <- program.entries;
-        Ok(plain) <- program.execute(entry.address, 500, 48, 4096);
-        Ok(done) <- program.execute_with(entry.address, launch, 500, 48, 4096);
-        [before, file, last] <- done.profile.samples;
-        Some(size) <- file.read_bytes;
-        Err(short) <- program.execute_with(entry.address, launch, 500 - file.remaining.fuel, 48, 4096);
-        [first, second] <- short.profile.samples
-    } else {
-        _ -> false
-    };
-    plain.profile.samples.is_empty() and plain.profile.render() == ""
-        and plain.value == BoolValue(true) and plain.value == done.value
-        and plain.steps == done.steps and plain.allocated_bytes == done.allocated_bytes
-        and before.address == last.address and before.address != file.address
-        and before.read_bytes == None and last.read_bytes == None
-        and before.remaining.fuel > file.remaining.fuel and file.remaining.fuel > last.remaining.fuel
-        and before.remaining.bytes - size == file.remaining.bytes and size > 0
-        and short.issue.code == TrapCode.FUEL and first.address == before.address
-        and second.remaining.fuel == 0 and second.read_bytes == Some(size)
-        and done.profile.render().byte_size() > 0 and done.profile.dropped == 0.
+    verify(file_clock(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.io.File. import std.time.Clock. import std.core.Result.{Ok, Err}. module app.Main. ";
+        let helper = "now(): Int -> Clock.monotonic_time_ns(). ";
+        let body = "pub main(): Bool -> let start = now(); case File.read_text_bounded(\"src/frontend/lexing/ByteClass.terl\", 4096) { Ok(_) -> now() >= start; Err(_) -> false }.";
+        let launch = Launch([]).profiled(true);
+        when {
+            Ok(program) <- library.program(head + helper + body);
+            [entry] <- program.entries;
+            Ok(plain) <- program.execute(entry.address, 500, 48, 4096);
+            Ok(done) <- program.execute_with(entry.address, launch, 500, 48, 4096);
+            [before, file, last] <- done.profile.samples;
+            Some(size) <- file.read_bytes;
+            Err(short) <- program.execute_with(entry.address, launch, 500 - file.remaining.fuel, 48, 4096);
+            [first, second] <- short.profile.samples
+        } else {
+            _ -> false
+        };
+        plain.profile.samples.is_empty() and plain.profile.render() == ""
+            and plain.value == BoolValue(true) and plain.value == done.value
+            and plain.steps == done.steps and plain.allocated_bytes == done.allocated_bytes
+            and before.address == last.address and before.address != file.address
+            and before.read_bytes == None and last.read_bytes == None
+            and before.remaining.fuel > file.remaining.fuel and file.remaining.fuel > last.remaining.fuel
+            and before.remaining.bytes - size == file.remaining.bytes and size > 0
+            and short.issue.code == TrapCode.FUEL and first.address == before.address
+            and second.remaining.fuel == 0 and second.read_bytes == Some(size)
+            and done.profile.render().byte_size() > 0 and done.profile.dropped == 0).
 
 @test
 pub checkpoint_retention_is_bounded_even_for_tail_calls(): Bool ->

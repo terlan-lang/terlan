@@ -1,5 +1,5 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Library.{Library, buffers, lists, scalar, text_library}.
+import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, lists, scalar, text_library}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -443,19 +443,23 @@ pub native_trait_method_updates_keep_the_original_argument(): Bool ->
 
 @test
 pub native_trait_commands_return_unit_after_rebinding(): Bool ->
-    let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
-        + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> Flag {ok: not v.ok}. }. "
-        + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
-    let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
-    check_program("import std.core.Unit.{Unit}. ", helper + main, BoolValue(true)).
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
+            + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> Flag {ok: not v.ok}. }. "
+            + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
+        let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+        check_with(library, "import std.core.Unit.{Unit}. ", helper + main, BoolValue(true))).
 
 @test
 pub native_trait_commands_return_the_modified_receiver_slot(): Bool ->
-    let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
-        + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> v.ok = not v.ok. }. "
-        + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
-    let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
-    check_program("import std.core.Unit.{Unit}. ", helper + main, BoolValue(true)).
+    verify(booleans(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let helper = "trait Flip[T] { (mut v: T) flip(): Unit. }. struct Flag {ok: Bool}. "
+            + "impl Flip for Flag { (mut v: Flag) flip(): Unit -> v.ok = not v.ok. }. "
+            + "run[T: Flip](x:T): T -> let y = x.flip(); x. ";
+        let main = "pub main(): Bool -> let x = Flag {ok:true}; let y = run(x); x.ok and not y.ok.";
+        check_with(library, "import std.core.Unit.{Unit}. ", helper + main, BoolValue(true))).
 
 @test
 pub native_nested_commands_publish_the_final_receiver(): Bool ->
@@ -559,16 +563,16 @@ pub native_arguments_exclude_the_executable_name(): Bool ->
 
 @test
 pub native_arguments_preserve_option_identity_across_callbacks(): Bool ->
-    let head = "import std.system.Arguments. import std.core.Option.{None, Some}. ";
-    let read = "read(i: Int): String -> case Arguments.get(i) { Some(s) -> s; None -> \"absent\" }. ";
-    let call = "apply(f: (Int) -> String): String -> f(Arguments.count() - 1). ";
-    check_program(head, read + call + "pub main(): Bool -> apply(read) == \"absent\" and Arguments.get(0) == None.", BoolValue(true)).
+    verify(arguments(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.system.Arguments. import std.core.Option.{None, Some}. ";
+        let read = "read(i: Int): String -> case Arguments.get(i) { Some(s) -> s; None -> \"absent\" }. ";
+        let call = "apply(f: (Int) -> String): String -> f(Arguments.count() - 1). ";
+        check_with(library, head, read + call + "pub main(): Bool -> apply(read) == \"absent\" and Arguments.get(0) == None.", BoolValue(true))).
 
-entry_type(text: String, expected: Provider): Bool ->
+entry_type(library: Library, text: String, expected: Provider): Bool ->
     when {
-        Ok(source) <- read("app/Main.terl", text, defaults());
-        Ok(package) <- link_source(source, "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
+        Ok(program) <- library.program(text);
         Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
         Some({saved, false}) <- ImageDecoder.decode(data);
         [entry] <- saved.entries;
@@ -585,28 +589,32 @@ entry_type(text: String, expected: Provider): Bool ->
 
 @test
 pub native_unit_identity_survives_indirect_console_calls(): Bool ->
-    let head = "import std.core.Unit. import std.io.Console. module app.Main. ";
-    let body = "emit(text: String): Unit -> Console.println(text). apply(f: (String) -> Unit): Unit -> f(\"λ\"). ";
-    entry_type(head + body + "pub main(): Unit -> let u = apply(emit); if { u == Unit -> Console.eprintln(\"done\"); _ -> Unit }.", Provider.UNIT).
+    verify(console(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Unit. import std.io.Console. module app.Main. ";
+        let body = "emit(text: String): Unit -> Console.println(text). apply(f: (String) -> Unit): Unit -> f(\"λ\"). ";
+        entry_type(library, head + body + "pub main(): Unit -> let u = apply(emit); if { u == Unit -> Console.eprintln(\"done\"); _ -> Unit }.", Provider.UNIT)).
 
 @test
 pub native_unit_survives_a_silent_local_return(): Bool ->
-    entry_type("import std.core.Unit. module app.Main. pub main(): Unit -> let u = Unit; u.", Provider.UNIT).
+    entry_type(Library(), "import std.core.Unit. module app.Main. pub main(): Unit -> let u = Unit; u.", Provider.UNIT).
 
 @test
 pub native_unit_does_not_accept_a_local_singleton(): Bool ->
-    entry_type("module app.Main. type Unit. pub main(): Unit -> Unit.", Provider.ORDINARY).
+    entry_type(Library(), "module app.Main. type Unit. pub main(): Unit -> Unit.", Provider.ORDINARY).
 
 @test
 pub native_packed_fields_keep_unaligned_width_and_byte_order(): Bool ->
-    let imports = "import std.vm.{BitString, Bytes}. ";
-    let head = "pub main(): Bool -> let bits = BitString.from_bytes(Bytes.from_list([0xFF, 0xEF]), 12); ";
-    let parts = "let a = bits.slice(0, 5); let b = bits.slice(5, 7); ";
-    let reads = "a.concat(b) == bits and bits.to_int_le() == -257 and bits.to_uint_le() == 0xEFF ";
-    let more = "and bits.to_int_be() == -2 and bits.to_uint_be() == 0xFFE ";
-    let big = "and bits == BitString.from_int_be(-2, 12) and bits == BitString.from_uint_be(0xFFE, 12) ";
-    let small = "and bits == BitString.from_int_le(-257, 12) and bits == BitString.from_uint_le(0xEFF, 12).";
-    check_program(imports, head + parts + reads + more + big + small, BoolValue(true)).
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.vm.{BitString, Bytes}. ";
+        let head = "pub main(): Bool -> let bits = BitString.from_bytes(Bytes.from_list([0xFF, 0xEF]), 12); ";
+        let parts = "let a = bits.slice(0, 5); let b = bits.slice(5, 7); ";
+        let reads = "a.concat(b) == bits and bits.to_int_le() == -257 and bits.to_uint_le() == 0xEFF ";
+        let more = "and bits.to_int_be() == -2 and bits.to_uint_be() == 0xFFE ";
+        let big = "and bits == BitString.from_int_be(-2, 12) and bits == BitString.from_uint_be(0xFFE, 12) ";
+        let small = "and bits == BitString.from_int_le(-257, 12) and bits == BitString.from_uint_le(0xEFF, 12).";
+        check_with(library, imports, head + parts + reads + more + big + small, BoolValue(true))).
 
 @test
 pub membership_passes_the_receiver_first_in_guards_and_tail_calls(): Bool ->

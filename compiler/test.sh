@@ -40,7 +40,8 @@ run_native_suite() {
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
     for name in scalar text map project list float bytes results booleans options units directories files \
-        bit_strings generators ranges objects file_bytes effects task_mail mailboxes assertions; do
+        bit_strings generators ranges objects file_bytes effects task_mail mailboxes assertions \
+        list_ranges arguments file_clock yielding_tasks yielding_json json_effects list_memory timed_tasks cancellation waiting processes conditions console list_files isolation; do
         grep -qx "cold_library=$name" "$work/cold"
     done
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/cold" | sort | cmp - "$work/expected"

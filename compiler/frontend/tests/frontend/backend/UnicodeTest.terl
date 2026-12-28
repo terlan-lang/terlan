@@ -1,5 +1,5 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Library.{Library, scalar}.
+import frontend.fixtures.Library.{Library, bit_strings, scalar}.
 import frontend.lowering.Mode.{Mode}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
@@ -30,23 +30,29 @@ check(library: Library, path: String, text: String, expected: Option[TrapCode]):
         Err(failure) -> expected == Some(failure.issue.code)
     }.
 
-unicode(text: String, expected: Option[TrapCode]): Bool ->
-    check(Library(), "output/Unicode.terl", text, expected).
+unicode(library: Library, text: String, expected: Option[TrapCode]): Bool ->
+    check(library, "output/Unicode.terl", text, expected).
 
 @test
 pub native_scalar_boundaries_preserve_bit_lengths_and_views(): Bool ->
-    case File.read_text_bounded("../programs/tests/output/Unicode.terl", 4096) {
-        Ok(text) -> unicode(text, None);
-        Err(_) -> false
-    }.
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        case File.read_text_bounded("../programs/tests/output/Unicode.terl", 4096) {
+            Ok(text) -> unicode(library, text, None);
+            Err(_) -> false
+        }).
 
 @test
 pub native_scalars_reject_surrogates_before_publication(): Bool ->
-    unicode("import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0xD800).byte_length().", Some(TrapCode.UTF8)).
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        unicode(library, "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0xD800).byte_length().", Some(TrapCode.UTF8))).
 
 @test
 pub native_scalars_validate_before_narrowing_to_one_word(): Bool ->
-    unicode("import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8)).
+    verify(bit_strings(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        unicode(library, "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8))).
 
 @test
 pub native_search_finds_ascii_at_byte_offsets(): Bool ->

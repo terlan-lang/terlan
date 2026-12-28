@@ -5,7 +5,7 @@ import std.io.Console.
 import std.time.Clock.
 import std.vm.Execution.
 import vm.executable.{EntryPoint, Program}.
-import vm.runtime.Prepared.{Prepared, Stored}.
+import vm.runtime.Prepared.{Initializers, Prepared, Stored}.
 import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, invalid}.
@@ -131,6 +131,7 @@ pub run_test(worker: Prepared, name: String, launch: Launch): RunSummary ->
  * after a failed handoff or substitute an already computed assertion.
  */
 struct Fixtures {
+    table: Option[Initializers],
     last: Map[{Int, Int}, Int],
     ready: Map[{Int, Int}, Result[Stored, Trap]] = Map[{Int, Int}, Result[Stored, Trap]](),
 }.
@@ -171,9 +172,9 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
             let setup = TestSetup.start(worker, launch, 3000000, 410000);
             let ready = fixtures.ready;
             let result = case setup.result {
-                Ok(saved) where keep and not saved.packed() ->
-                    when { Some(value) <- saved.open() } else { _ -> Err(invalid(address)) };
-                    Ok(value.store(value.inspected >= 65536));
+                Ok(saved) where keep ->
+                    when { Some(snapshot) <- saved.retained() } else { _ -> Err(invalid(address)) };
+                    Ok(snapshot);
                 Ok(saved) -> Ok(saved);
                 Err(issue) -> Err(issue)
             };
@@ -191,7 +192,8 @@ initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{{I
     when {
         Some(body) <- program.functions.get(entry.address);
         Some({_, address}) <- entry.initializer(body);
-        worker <- Prepared(program.functions, address);
+        Some(table) <- fixtures.table;
+        worker <- table.worker(address);
         Some(checked) <- if { fixtures.ready.contains_key(address) -> Some(worker); _ -> worker.checked_initializer() }
     } else { _ -> None };
     Some({address, checked}).
@@ -250,7 +252,8 @@ pub run(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
     let started = Clock.monotonic_time_ns();
     let last = Map[{Int, Int}, Int]();
     let uses = if { tests and launch.grants.is_empty() -> last_uses(program, program.entries, last); _ -> last };
-    let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(uses));
+    let table = if { uses.is_empty() -> None; _ -> Some(Initializers(program.functions)) };
+    let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(table, uses));
     let elapsed = Clock.monotonic_time_ns() - started;
     let summary = "executed=${total.executed} failed=${total.failed} completed_steps=${total.completed_steps} execute_ns=${nanoseconds(elapsed)}";
     let _setup = if {

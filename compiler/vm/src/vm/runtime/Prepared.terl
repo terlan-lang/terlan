@@ -44,6 +44,29 @@ pub constructor Prepared {
         Prepared {#functions: functions, #entry: Closure(address, Map[Int, RuntimeValue]())}
 }.
 
+/**
+ * Index instruction literals once per suite. Only this table can supply
+ * its roots. A fresh worker still checks its own reachable code and
+ * starts without arguments, captures or permissions.
+ */
+pub struct Initializers {
+    #functions: FunctionTable,
+    #literals: Option[Base],
+}.
+
+pub constructor Initializers {
+    (functions: FunctionTable): Initializers ->
+        let literals = if {
+            Execution.supports_isolation() -> snapshot(ReferencePlan.anchors(functions));
+            _ -> None
+        };
+        Initializers {#functions: functions, #literals: literals}
+}.
+
+pub (table: Initializers) worker(address: {Int, Int}): Prepared ->
+    let entry = Prepared(table.#functions, address);
+    entry {#base: table.#literals}.
+
 pub (prepared: Prepared) binding(): {FunctionTable, Closure} ->
     {prepared.#functions, prepared.#entry}.
 
@@ -93,18 +116,37 @@ pub struct Stored {
     #bytes: Int = 0,
 }.
 
-pub (entry: Prepared) store(compact: Bool): Stored ->
+pub (entry: Prepared) store(): Stored -> Stored {#entry: entry}.
+
+/**
+ * Reduce a terminal chain to its reachable values and program literals.
+ * The child only transcodes checked captures. If the standalone encoding
+ * cannot cross the wire, keep the decoded callback without any history.
+ */
+pub (stored: Stored) retained(): Option[Stored] ->
+    let entry = stored.#entry;
+    let terminal = case stored.#stage {
+        Some(stage) -> stage.tag != None;
+        None -> entry.#ready != None
+    };
+    when { true <- terminal } else { _ -> None };
     when {
-        true <- compact and entry.#ready != None and Execution.supports_isolation();
-        Some(base) <- entry.base();
-        Some(data) <- Execution.isolate(() -> case base.emit(Writer(), entry.#entry) {
-            Some(output) -> output.finish();
-            None -> Bytes.from_utf8("")
-        });
+        true <- Execution.supports_isolation();
+        Some(roots) <- entry.base();
+        base <- roots.literals();
+        Some(data) <- Execution.isolate(() -> when {
+            Some(ready) <- stored.open();
+            Some(output) <- base.emit(Writer(), ready.#entry)
+        } else { _ -> Bytes.from_utf8("") };
+        output.finish());
         true <- data.length() > 0
-    } else { _ -> Stored {#entry: entry} };
+    } else {
+        _ -> when { Some(ready) <- stored.open() } else { _ -> None };
+            Some(ready.store())
+    };
     let empty = Closure(entry.#entry.address, Map[Int, RuntimeValue]());
-    Stored {#entry: entry {#entry: empty, #base: Some(base)}, #frames: [Reader(data)], #bytes: data.length()}.
+    let owner = entry {#entry: empty, #base: Some(base)};
+    Some(stored {#entry: owner, #frames: [Reader(data)], #bytes: data.length()}).
 
 pub (stored: Stored) packed(): Bool -> not stored.#frames.is_empty().
 

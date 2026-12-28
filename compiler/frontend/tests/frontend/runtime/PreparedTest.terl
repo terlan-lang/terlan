@@ -10,7 +10,7 @@ import std.vm.Execution.
 import vm.executable.Program.
 import vm.image.{ImageDecoder, ImageEncoder, Reader, Writer}.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Prepared.{Prepared, prepare}.
+import vm.runtime.Prepared.{Initializers, Prepared, prepare}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 import vm.runtime.{Capture, Launch, PreparationWorker, Runner, TestSetup}.
@@ -173,13 +173,13 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         Ok({b, false}) <- a.checkpoint(launch, 2);
         Ok({c, true}) <- b.checkpoint(launch, 3);
         Ok(done) <- c.run(launch);
-        stored <- c.store(true);
+        Some(stored) <- c.store().retained();
         true <- stored.packed() == Execution.supports_isolation();
         Some(first_copy) <- stored.open();
         Some(second_copy) <- stored.open();
         Ok(replayed) <- first_copy.run(launch);
         true <- done == replayed and first_copy.binding() == second_copy.binding();
-        false <- b.store(true).packed();
+        None <- b.store().retained();
         {_, expected} <- c.binding();
         Some(base) <- Capture.snapshot([]);
         transferred <- PreparationWorker.progress(second, 1, 0, 100000, 100000, launch, Writer(), base, 0);
@@ -187,8 +187,8 @@ pub numbered_preparation_matches_live_saved_and_transferred_workers(): Bool ->
         Some({Some(tag), rest}) <- flag.address();
         true <- c.ready_tag() == Some(tag);
         Some({worker, [one, two, three], _}) <- PreparationWorker.response(rest, 3, [], base);
-        None <- first.store(false).checkpoint_group(0, Launch([], coverage = true), 1, 1);
-        None <- first.store(false).checkpoint_group(129, Launch([], coverage = true), 1, 1)
+        None <- first.store().checkpoint_group(0, Launch([], coverage = true), 1, 1);
+        None <- first.store().checkpoint_group(129, Launch([], coverage = true), 1, 1)
     } else { _ -> false };
     done.passed_test() and worker == expected and bare.issue.code == TrapCode.CAPTURE
         and wrong.issue.code == TrapCode.CAPTURE and one.steps == a.steps and two.steps == b.steps
@@ -223,18 +223,26 @@ pub numbered_preparation_crosses_only_an_isolating_host(): Bool ->
         [entry] <- program.entries;
         first <- Prepared(program.functions, entry.address)
     } else { _ -> false };
-    let partial = first.store(false).checkpoint_group(1, Launch([], coverage = true), 1, 1000);
+    let partial = first.store().checkpoint_group(1, Launch([], coverage = true), 1, 1000);
     when { true <- Execution.supports_isolation() } else { _ -> partial == None };
     when {
         Some({next, false, [a], _}) <- partial;
         Some({packed, true, [b], _}) <- next.checkpoint_group(2, Launch([], coverage = true), 1000, 1000);
         Some(worker) <- packed.open();
         Ok(done) <- worker.run(Launch([]));
-        Some({combined, true, [left, right], _}) <- first.store(false).checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
+        indexed <- Initializers(program.functions).worker(entry.address);
+        true <- indexed.binding() == first.binding();
+        Some({combined, true, [left, right], _}) <- indexed.store().checkpoint_group(1, Launch([], coverage = true), 1000, 1000);
         Some(whole) <- combined.open();
-        Ok(other) <- whole.run(Launch([]))
+        Ok(other) <- whole.run(Launch([]));
+        true <- packed != combined;
+        Some(kept) <- packed.retained();
+        Some(single) <- combined.retained();
+        true <- kept == single and kept.packed();
+        Some(recovered) <- kept.open();
+        Ok(replayed) <- recovered.run(Launch([]))
     } else { _ -> false };
-    done.passed_test() and other == done and left == a and right == b and a.inspected == 1 and b.inspected == 1
+    done.passed_test() and replayed == done and other == done and left == a and right == b and a.inspected == 1 and b.inspected == 1
         and a.profile.entered.contains(entry.address) and b.profile.entered.size() == 1
         and not b.profile.entered.contains(entry.address) and done.profile.entered.is_empty().
 
@@ -305,7 +313,7 @@ pub setup_receipts_survive_a_failed_handoff_and_reject_grants(): Bool ->
  * The test expression applies a checked worker to no arguments. Run
  * the same setup separately and compare the result to the cold entry.
  */
-mixed_setup(program: Program, address: {Int, Int}, copyable: Bool): Bool ->
+mixed_setup(program: Program, table: Initializers, address: {Int, Int}, copyable: Bool): Bool ->
     let launch = Launch([], coverage = true);
     when {
         Some(body) <- program.functions.get(address);
@@ -320,7 +328,7 @@ mixed_setup(program: Program, address: {Int, Int}, copyable: Bool): Bool ->
             None -> not copyable
         };
         Ok(original) <- cold.run(launch);
-        entry <- Prepared(program.functions, target);
+        entry <- table.worker(target);
         setup <- TestSetup.start(entry, launch, 100000, 10000);
         [group] <- setup.groups;
         [cost] <- group.stages;
@@ -354,6 +362,8 @@ pub setup_follows_only_reachable_calls_and_closures(): Bool ->
         Some(bytes) <- ImageEncoder.encode(program, true);
         Some({saved, true}) <- ImageDecoder.decode(bytes)
     } else { _ -> false };
-    mixed_setup(program, safe.address, true) and mixed_setup(saved, safe.address, true)
-        and mixed_setup(program, observes.address, false) and mixed_setup(saved, observes.address, false)
+    let direct = Initializers(program.functions);
+    let restored = Initializers(saved.functions);
+    mixed_setup(program, direct, safe.address, true) and mixed_setup(saved, restored, safe.address, true)
+        and mixed_setup(program, direct, observes.address, false) and mixed_setup(saved, restored, observes.address, false)
         and not PreparationWorker.accepts(saved.functions, {-1, -1}).

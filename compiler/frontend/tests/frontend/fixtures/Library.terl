@@ -112,6 +112,51 @@ pub mailboxes(): Stage[Result[Library, Failure]] ->
 pub assertions(): Stage[Result[Library, Failure]] ->
     with_integers("import std.test.Test. ", "assertions").
 
+pub list_ranges(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.range.Range. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_ranges").
+
+pub arguments(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.system.Arguments. module app.Seed.", "arguments").
+
+pub file_clock(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.io.File. import std.time.Clock. module app.Seed.", "file_clock").
+
+pub yielding_tasks(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Task. import std.vm.Process. ", "yielding_tasks").
+
+pub yielding_json(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.data.Json. import std.vm.Process. ", "yielding_json").
+
+pub json_effects(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.data.Json. import std.core.Effect. ", "json_effects").
+
+pub list_memory(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Memory. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_memory").
+
+pub timed_tasks(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.Task. import std.time.Clock. import std.vm.Process. ", "timed_tasks").
+
+pub cancellation(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. ", "cancellation").
+
+pub waiting(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Task. import std.vm.Process. module app.Seed. use(x: Bool) -> x.is_false().", "waiting").
+
+pub processes(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.vm.Process. module app.Seed.", "processes").
+
+pub conditions(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.test.Test. module app.Seed. use(x: Bool) -> x.is_false().", "conditions").
+
+pub console(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.core.Unit. import std.io.Console. module app.Seed.", "console").
+
+pub list_files(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.io.File. module app.Seed. use[T](xs: List[T]) -> xs.length().", "list_files").
+
+pub isolation(): Stage[Result[Library, Failure]] ->
+    with_integers("import std.vm.{Bytes, Execution}. ", "isolation").
+
 pub (library: Library) program(text: String, path: String = "app/Main.terl", mode: Mode = Mode.RUN): Result[Program, Failure] ->
     when {
         Ok({_, package}) <- library.session.link(path, text)

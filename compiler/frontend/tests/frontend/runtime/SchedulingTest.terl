@@ -1,7 +1,7 @@
-import frontend.fixtures.Library.{Library, mailboxes, mapping, scalar, task_mail, units}.
+import frontend.fixtures.Library.{Library, cancellation, json_effects, list_memory, mailboxes, mapping, processes, scalar, task_mail, timed_tasks, units, waiting, yielding_json, yielding_tasks}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
-import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.lowering.CompilerSession.{CompilerSession, lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Option, Some}.
@@ -235,18 +235,20 @@ verify_yields(program: Program): Bool ->
 
 @test
 pub voluntary_yields_park_before_the_caller_and_preserve_task_results(): Bool ->
-    let header = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.Process. module app.Main. ";
-    let callback = "resume(x: Int): Int -> let _parked = Process.yield_now(); x + 1. ";
-    let start = "pub main(): Bool -> let task = Task.done(41); let alias = task; let next = task.map(resume); ";
-    let stop = "let _parked = Process.yield_now(); next.result() == Ok(42) and alias.result() == Ok(41) and next.result() == Ok(42).";
-    when {
-        Some(program) <- compile(header + callback + start + stop, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data)
-    } else {
-        _ -> false
-    };
-    verify_yields(program) and verify_yields(copy).
+    verify(yielding_tasks(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let header = "import std.core.Result.{Ok}. import std.core.Task. import std.vm.Process. module app.Main. ";
+        let callback = "resume(x: Int): Int -> let _parked = Process.yield_now(); x + 1. ";
+        let start = "pub main(): Bool -> let task = Task.done(41); let alias = task; let next = task.map(resume); ";
+        let stop = "let _parked = Process.yield_now(); next.result() == Ok(42) and alias.result() == Ok(41) and next.result() == Ok(42).";
+        when {
+            Ok(program) <- library.program(header + callback + start + stop);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data)
+        } else {
+            _ -> false
+        };
+        verify_yields(program) and verify_yields(copy)).
 
 /**
  * The same source must succeed at the exact guest allocation limit and
@@ -309,31 +311,33 @@ pub adding_the_same_member_twice_reuses_the_slot(): Bool ->
 
 @test
 pub json_aliases_survive_yield_but_never_leak_into_a_new_execution(): Bool ->
-    let head = "import std.data.Json. import std.vm.Process. module app.Main. ";
-    let body = "pub main(): Bool -> let a = Json.array(); let alias = a; let _one = a.push(1); ";
-    let finish = "let _park = Process.yield_now(); let _two = alias.push(2); a.to_string() == \"[1,2]\".";
-    let launch = Launch([]);
-    when {
-        Some(program) <- compile(head + body + finish, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- program.entries;
-        stopped <- copy.run_sliced(entry.address, launch, 500, 64, 69, 500, Some(1));
-        Err(issue) <- stopped.result;
-        Some(remaining) <- issue.remaining;
-        Ok(done) <- program.execute(entry.address, 500, 64, 69);
-        exact <- copy.run_sliced(entry.address, launch, 500, 64, 69, 1, None);
-        Err(short) <- copy.execute(entry.address, 500, 64, 68)
-    } else {
-        _ -> false
-    };
-    stopped.slices == 1 and issue.issue.code == TrapCode.CANCELLED and remaining.bytes == 21
-        and done.value == BoolValue(true) and done.allocated_bytes == 69 and exact.result == Ok(done)
-        and short.issue.code == TrapCode.LIMIT and short.issue.start < short.issue.stop.
+    verify(yielding_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.data.Json. import std.vm.Process. module app.Main. ";
+        let body = "pub main(): Bool -> let a = Json.array(); let alias = a; let _one = a.push(1); ";
+        let finish = "let _park = Process.yield_now(); let _two = alias.push(2); a.to_string() == \"[1,2]\".";
+        let launch = Launch([]);
+        when {
+            Ok(program) <- library.program(head + body + finish);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- program.entries;
+            stopped <- copy.run_sliced(entry.address, launch, 500, 64, 69, 500, Some(1));
+            Err(issue) <- stopped.result;
+            Some(remaining) <- issue.remaining;
+            Ok(done) <- program.execute(entry.address, 500, 64, 69);
+            exact <- copy.run_sliced(entry.address, launch, 500, 64, 69, 1, None);
+            Err(short) <- copy.execute(entry.address, 500, 64, 68)
+        } else {
+            _ -> false
+        };
+        stopped.slices == 1 and issue.issue.code == TrapCode.CANCELLED and remaining.bytes == 21
+            and done.value == BoolValue(true) and done.allocated_bytes == 69 and exact.result == Ok(done)
+            and short.issue.code == TrapCode.LIMIT and short.issue.start < short.issue.stop).
 
-json_trap(text: String, code: TrapCode): Bool ->
+json_trap(library: Library, text: String, code: TrapCode): Bool ->
     when {
-        Some(program) <- compile("import std.data.Json. import std.core.Effect. module app.Main. " + text, true);
+        Ok(program) <- library.program("import std.data.Json. import std.core.Effect. module app.Main. " + text);
         Some(data) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(data);
         [entry] <- program.entries;
@@ -347,37 +351,43 @@ json_trap(text: String, code: TrapCode): Bool ->
 
 @test
 pub json_updates_reject_wrong_receivers_and_invalid_indices(): Bool ->
-    json_trap("pub main(): Json -> Json.null().push(1).", TrapCode.JSON)
-        and json_trap("pub main(): Json -> Json.array().extend(Json.bool(true)).", TrapCode.JSON)
-        and json_trap("pub main(): Json -> Json.array().set(0, 1).", TrapCode.INDEX)
-        and json_trap("pub main(): Json -> Json.array().push(1).set(-1, 2).", TrapCode.INDEX).
+    json_trap(Library(), "pub main(): Json -> Json.null().push(1).", TrapCode.JSON)
+        and json_trap(Library(), "pub main(): Json -> Json.array().extend(Json.bool(true)).", TrapCode.JSON)
+        and json_trap(Library(), "pub main(): Json -> Json.array().set(0, 1).", TrapCode.INDEX)
+        and json_trap(Library(), "pub main(): Json -> Json.array().push(1).set(-1, 2).", TrapCode.INDEX).
 
 @test
 pub nested_json_handles_cannot_escape_in_an_exit_reason(): Bool ->
-    json_trap("pub main(): Int -> Effect.fail[{Int, Json}, Int]({9, Json.array()}).run().", TrapCode.FAILURE_VALUE).
+    verify(json_effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        json_trap(library, "pub main(): Int -> Effect.fail[{Int, Json}, Int]({9, Json.array()}).run().", TrapCode.FAILURE_VALUE)).
 
 @test
 pub json_rendering_bounds_expansion_of_shared_snapshots(): Bool ->
-    let head = "grow(a: Json, n: Int): Json -> if { n == 0 -> a; _ -> grow(a.push(a), n - 1) }. ";
-    json_trap(head + "pub main(): String -> grow(Json.array(), 15).to_string().", TrapCode.FUEL).
+    verify(json_effects(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "grow(a: Json, n: Int): Json -> if { n == 0 -> a; _ -> grow(a.push(a), n - 1) }. ";
+        json_trap(library, head + "pub main(): String -> grow(Json.array(), 15).to_string().", TrapCode.FUEL)).
 
 @test
 pub retained_size_charges_identity_probes_across_replay_and_slices(): Bool ->
-    let text = "import std.core.Memory. module app.Main. pub main(): Int -> let child = \"κα\"; Memory.retained_size([child, child, child]).";
-    when {
-        Some(program) <- compile(text, true);
-        [entry] <- program.entries;
-        Some(bytes) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(bytes);
-        Ok(done) <- program.execute(entry.address, 500, 64, 48);
-        Err(short) <- program.execute(entry.address, done.steps - 1, 64, 48);
-        exact <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, 48, 1, None);
-        limited <- copy.run_sliced(entry.address, Launch([]), done.steps - 1, 64, 48, 1, None)
-    } else {
-        _ -> false
-    };
-    done.value == IntValue(52) and short.issue.code == TrapCode.FUEL
-        and exact.result == Ok(done) and limited.result == Err(short).
+    verify(list_memory(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let text = "import std.core.Memory. module app.Main. pub main(): Int -> let child = \"κα\"; Memory.retained_size([child, child, child]).";
+        when {
+            Ok(program) <- library.program(text);
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Ok(done) <- program.execute(entry.address, 500, 64, 48);
+            Err(short) <- program.execute(entry.address, done.steps - 1, 64, 48);
+            exact <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, 48, 1, None);
+            limited <- copy.run_sliced(entry.address, Launch([]), done.steps - 1, 64, 48, 1, None)
+        } else {
+            _ -> false
+        };
+        done.value == IntValue(52) and short.issue.code == TrapCode.FUEL
+            and exact.result == Ok(done) and limited.result == Err(short)).
 
 /**
  * Two spawned callbacks wait on one deferred result. Its single clock
@@ -385,82 +395,95 @@ pub retained_size_charges_identity_probes_across_replay_and_slices(): Bool ->
  */
 @test
 pub shared_task_waiters_resume_once_with_a_single_execution_budget(): Bool ->
-    let head = "import std.core.Task. import std.core.Result.{Ok}. import std.time.Clock. import std.vm.Process. module app.Main. ";
-    let child = "work(): Int -> let _clock = Clock.monotonic_time_ns(); let _yield = Process.yield_now(); 7. ";
-    let begin = "pub main(): Bool -> let t = Task.deferred(work); let a = Task.spawn(() -> t.result()); ";
-    let more = "let b = Task.spawn(() -> t.result()); let alias = t; ";
-    let end = "a.result() == Ok(Ok(7)) and b.result() == Ok(Ok(7)) and alias.result() == Ok(7).";
-    let launch = Launch([]);
-    when {
-        Some(program) <- compile(head + child + begin + more + end, true);
-        [entry] <- program.entries;
-        Some(bytes) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(bytes);
-        Ok(done) <- program.execute(entry.address, 500, 64, 4096);
-        small <- copy.run_sliced(entry.address, launch, done.steps, 64, done.allocated_bytes, 1, None);
-        limited <- program.run_sliced(entry.address, launch, done.steps - 1, 64, 4096, 3, None);
-        Err(empty) <- limited.result;
-        Some(left) <- empty.remaining;
-        Err(short) <- copy.execute(entry.address, 500, 64, done.allocated_bytes - 1);
-        Ok(observed) <- copy.execute_with(entry.address, launch.profiled(true), 500, 64, 4096);
-        [_] <- observed.profile.samples
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true) and small.result == Ok(done) and small.slices > 1
-        and observed.steps == done.steps and observed.allocated_bytes == done.allocated_bytes
-        and empty.issue.code == TrapCode.FUEL and left.fuel == 0 and short.issue.code == TrapCode.LIMIT.
+    verify(timed_tasks(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Task. import std.core.Result.{Ok}. import std.time.Clock. import std.vm.Process. module app.Main. ";
+        let child = "work(): Int -> let _clock = Clock.monotonic_time_ns(); let _yield = Process.yield_now(); 7. ";
+        let begin = "pub main(): Bool -> let t = Task.deferred(work); let a = Task.spawn(() -> t.result()); ";
+        let more = "let b = Task.spawn(() -> t.result()); let alias = t; ";
+        let end = "a.result() == Ok(Ok(7)) and b.result() == Ok(Ok(7)) and alias.result() == Ok(7).";
+        let launch = Launch([]);
+        when {
+            Ok(program) <- library.program(head + child + begin + more + end);
+            [entry] <- program.entries;
+            Some(bytes) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(bytes);
+            Ok(done) <- program.execute(entry.address, 500, 64, 4096);
+            small <- copy.run_sliced(entry.address, launch, done.steps, 64, done.allocated_bytes, 1, None);
+            limited <- program.run_sliced(entry.address, launch, done.steps - 1, 64, 4096, 3, None);
+            Err(empty) <- limited.result;
+            Some(left) <- empty.remaining;
+            Err(short) <- copy.execute(entry.address, 500, 64, done.allocated_bytes - 1);
+            Ok(observed) <- copy.execute_with(entry.address, launch.profiled(true), 500, 64, 4096);
+            [_] <- observed.profile.samples
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true) and small.result == Ok(done) and small.slices > 1
+            and observed.steps == done.steps and observed.allocated_bytes == done.allocated_bytes
+            and empty.issue.code == TrapCode.FUEL and left.fuel == 0 and short.issue.code == TrapCode.LIMIT).
 
 /**
  * Cancellation belongs to the task. Joining restores the child's cause
  * with the owner's current resource counters. Code following the join
  * must not run, even across a suspended intermediate observer.
  */
-task_cancelled(work: String): Bool ->
+task_cancelled(session: CompilerSession, work: String): Option[CompilerSession] ->
     let head = "import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. module app.Main. ";
     let body = "cancel(): Int -> Effect.cancelled[Int]().run(). pub main(): Bool -> ";
     let first = "let _yield = Process.yield_now(); let _before = Clock.monotonic_time_ns(); ";
     let last = "let _read = task.result(); let _after = Clock.monotonic_time_ns(); false.";
     let launch = Launch([]).profiled(true);
     when {
-        Some(program) <- compile(head + body + work + first + last, true);
+        Ok({next, _, program}) <- session.compile("app/Main.terl", head + body + work + first + last);
         [entry] <- program.entries;
         Some(image) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(image);
         Err(issue) <- program.execute_with(entry.address, launch, 500, 64, 4096);
         Err(replayed) <- copy.execute_with(entry.address, launch, 500, 64, 4096);
         [sample] <- issue.profile.samples;
-        Some(left) <- issue.remaining
+        Some(left) <- issue.remaining;
+        true <- issue == replayed and issue.issue.code == TrapCode.CANCELLED and issue.issue.stop > issue.issue.start
+            and left.fuel < sample.remaining.fuel and left.bytes <= sample.remaining.bytes
     } else {
-        _ -> false
+        _ -> None
     };
-    issue == replayed and issue.issue.code == TrapCode.CANCELLED and issue.issue.stop > issue.issue.start
-        and left.fuel < sample.remaining.fuel and left.bytes <= sample.remaining.bytes.
+    Some(next).
 
 @test
 pub cancellation_survives_eager_lazy_and_nested_task_observation(): Bool ->
-    task_cancelled("let task = Task.spawn(cancel); ")
-        and task_cancelled("let task = Task.deferred(cancel); ")
-        and task_cancelled("let child = Task.deferred(cancel); let task = Task.spawn(() -> child.result()); ").
+    verify(cancellation(), (input) ->
+        when {
+            Ok(library) <- input;
+            session <- CompilerSession(library.session, Mode.RUN);
+            Some(eager) <- task_cancelled(session, "let task = Task.spawn(cancel); ");
+            Some(lazy) <- task_cancelled(eager, "let task = Task.deferred(cancel); ");
+            Some(_) <- task_cancelled(lazy, "let child = Task.deferred(cancel); let task = Task.spawn(() -> child.result()); ")
+        } else {
+            _ -> false
+        };
+        true).
 
 @test
 pub unobserved_work_cannot_replay_or_cancel_the_owner(): Bool ->
-    let head = "import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. module app.Main. ";
-    let work = "cancel(): Int -> let _clock = Clock.monotonic_time_ns(); Effect.cancelled[Int]().run(). ";
-    let run = "pub main(): Bool -> let _lazy = Task.deferred(cancel); let _eager = Task.spawn(cancel); ";
-    let launch = Launch([]).profiled(true);
-    when {
-        Some(program) <- compile(head + work + run + "let _pause = Process.yield_now(); true.", true);
-        [entry] <- program.entries;
-        Ok(done) <- program.execute_with(entry.address, launch, 500, 64, 4096);
-        [_] <- done.profile.samples;
-        cut <- program.run_sliced(entry.address, launch, 500, 64, 4096, 500, Some(1));
-        Err(issue) <- cut.result
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true) and cut.slices == 1 and issue.issue.code == TrapCode.CANCELLED
-        and issue.profile.samples.is_empty().
+    verify(cancellation(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.{Effect, Task}. import std.time.Clock. import std.vm.Process. module app.Main. ";
+        let work = "cancel(): Int -> let _clock = Clock.monotonic_time_ns(); Effect.cancelled[Int]().run(). ";
+        let run = "pub main(): Bool -> let _lazy = Task.deferred(cancel); let _eager = Task.spawn(cancel); ";
+        let launch = Launch([]).profiled(true);
+        when {
+            Ok(program) <- library.program(head + work + run + "let _pause = Process.yield_now(); true.");
+            [entry] <- program.entries;
+            Ok(done) <- program.execute_with(entry.address, launch, 500, 64, 4096);
+            [_] <- done.profile.samples;
+            cut <- program.run_sliced(entry.address, launch, 500, 64, 4096, 500, Some(1));
+            Err(issue) <- cut.result
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true) and cut.slices == 1 and issue.issue.code == TrapCode.CANCELLED
+            and issue.profile.samples.is_empty()).
 
 @test
 pub typed_delivery_preserves_charges_at_every_suspension(): Bool ->
@@ -560,16 +583,18 @@ pub mailbox_rejects_a_task_nested_in_an_immutable_record(): Bool ->
 
 @test
 pub quiescence_reports_the_receiver_after_the_final_task_returns(): Bool ->
-    let head = "import std.core.Task. import std.vm.Process. module app.Main. pub main(): Bool -> ";
-    let body = "let work = Task.spawn(() -> (Process.yield_now(); true)); ";
-    when {
-        Some(program) <- compile(head + body + "Process.receive[Bool]().unwrap().", true);
-        [entry] <- program.entries;
-        Err(issue) <- program.execute(entry.address, 500, 64, 4096)
-    } else {
-        _ -> false
-    };
-    issue.issue.code == TrapCode.BLOCKED and issue.issue.start == head.byte_size() + body.byte_size().
+    verify(waiting(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Task. import std.vm.Process. module app.Main. pub main(): Bool -> ";
+        let body = "let work = Task.spawn(() -> (Process.yield_now(); true)); ";
+        when {
+            Ok(program) <- library.program(head + body + "Process.receive[Bool]().unwrap().");
+            [entry] <- program.entries;
+            Err(issue) <- program.execute(entry.address, 500, 64, 4096)
+        } else {
+            _ -> false
+        };
+        issue.issue.code == TrapCode.BLOCKED and issue.issue.start == head.byte_size() + body.byte_size()).
 
 @test
 pub suspended_generic_mailbox_operations_keep_the_callers_type(): Bool ->
@@ -587,11 +612,14 @@ tuple_members(n: Int, text: String): String ->
 
 @test
 pub generic_mailbox_payloads_enforce_the_complete_descriptor_limit(): Bool ->
-    let head = "import std.vm.Process. module app.Main. obtain[T](): Process[T] -> Process.current[T](). ";
-    let run = head + "pub main(): Bool -> let handle = obtain[";
-    let tail = "](); true.";
-    // One tuple node and 127 scalar leaves consume the entire allowance.
-    let fields = tuple_members(127, "Int");
-    replay(run + "{" + fields + "}" + tail, true)
-        and compile(run + "{" + fields + ", Bool}" + tail, true) == None
-        and compile(run + "(Int) -> Int" + tail, true) == None.
+    verify(processes(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.Process. module app.Main. obtain[T](): Process[T] -> Process.current[T](). ";
+        let run = head + "pub main(): Bool -> let handle = obtain[";
+        let tail = "](); true.";
+        // One tuple node and 127 scalar leaves consume the entire allowance.
+        let fields = tuple_members(127, "Int");
+        when { Ok(program) <- library.program(run + "{" + fields + "}" + tail) } else { _ -> false };
+        replay_program(program)
+            and library.program(run + "{" + fields + ", Bool}" + tail).is_err()
+            and library.program(run + "(Int) -> Int" + tail).is_err()).
