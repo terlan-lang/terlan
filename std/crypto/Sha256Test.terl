@@ -1,0 +1,79 @@
+import std.crypto.Hash.{sha256, sha256_bytes, sha256_domain_framed, sha256_framed, sha256_nul_separated}.
+import std.crypto.Sha256.
+import std.vm.Bytes.
+
+/**
+ * Fixed digests cover standard messages, padding boundaries and the
+ * exact byte streams used to identify release inputs.
+ */
+module std.crypto.Sha256Test.
+
+@test
+pub empty_messages_share_the_initial_digest(): Bool ->
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    sha256("") == empty and sha256_bytes(Bytes.from_list([])) == empty
+        and sha256_framed([]) == empty and sha256_nul_separated([]) == empty.
+
+@test
+pub standard_messages_cover_the_two_block_padding_case(): Bool ->
+    sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        and sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1".
+
+@test
+pub binary_data_preserves_high_bits_and_embedded_zeros(): Bool ->
+    sha256_bytes(Bytes.from_list([0, 255, 128, 1, 0])) == "f81780d6780412dd07fa8c70cf1bae5732f15e201dfd03f5fd8e9f2045fec080".
+
+@test
+pub prefixes_survive_branching_and_repeated_finalization(): Bool ->
+    let base = Sha256().update(Bytes.from_utf8("ab"));
+    let first = base.finish();
+    let left = base.update(Bytes.from_list([])).update(Bytes.from_utf8("c"));
+    let right = base.update(Bytes.from_utf8("d"));
+    first == "fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603" and base.finish() == first
+        and left.finish() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        and right.finish() == "a52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9".
+
+@test
+pub padding_rolls_over_at_fifty_six_bytes(): Bool ->
+    let x = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    sha256(x) == "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
+        and sha256(x + "a") == "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a".
+
+@test
+pub whole_blocks_and_partial_updates_agree(): Bool ->
+    let block = Bytes.from_utf8("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    let joined = block.concat(block);
+    let prefix = Sha256().update(joined.slice(0, 63));
+    let full = prefix.update(joined.slice(63, 1));
+    let both = prefix.update(joined.slice(63, 65));
+    full.finish() == "a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e"
+        and both.finish() == "b320e85978db05134003a2914eebddd8d3b8726818f2e2c679e1898c721562a9"
+        and both.finish() == sha256_bytes(joined).
+
+@test
+pub all_octets_survive_chunked_updates(): Bool ->
+    let data = Bytes.from_list([i | i <- 0 .. 255]);
+    let first = Sha256().update(data.slice(0, 1)).update(data.slice(1, 254));
+    first.update(data.slice(255, 1)).finish() == "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880".
+
+@test
+pub field_lengths_count_utf8_octets_in_big_endian_order(): Bool ->
+    sha256_framed(["λ", "", "🚀"]) == "a2cee9307078cb195d05e9854491f0b5805c77b8bc6ca324d815e879ddec9885"
+        and sha256_framed(["a", "bc"]) == "3fafa1cf2f19a7c1129beb20cf0983f73a489a221fc0dd2f16d1be292d089205"
+        and sha256_framed(["ab", "c"]) == "601d5476e2ccfe2c87a2bba7a322659734a05749d5b5aa781f513e4912db0d5f".
+
+@test
+pub length_prefixes_span_more_than_one_octet(): Bool ->
+    let part = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let text = part + part + part + part;
+    sha256_framed([text, "b"]) == "ae3fb33463cc034d47a2b088d595afa133aafe46e09f81183826f2eb2009cc75".
+
+@test
+pub domain_has_one_separator_and_no_length_prefix(): Bool ->
+    sha256_domain_framed("abc", []) == "dc1114cd074914bd872cc1f9a23ec910ea2203bc79779ab2e17da25782a624fc"
+        and sha256_domain_framed("δ", ["λ", ""]) == "194380557120d2e82a09dfeebf2ba505ca7c95603d8e62bc35a9f62c8967c906".
+
+@test
+pub nul_separators_preserve_empty_fields(): Bool ->
+    sha256_nul_separated(["", "a", "", "b", ""]) == "a4ee9b814586a0bb6ff6638445e324ee79b35aea34cfba59d866e548296c995f"
+        and sha256_nul_separated(["abc"]) == sha256("abc").

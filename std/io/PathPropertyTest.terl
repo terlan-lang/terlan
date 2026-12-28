@@ -1,6 +1,6 @@
 import std.core.Result.{Ok}.
 import std.io.Path.
-import std.test.Gen.{elements, for_all}.
+import std.test.Gen.{elements}.
 import std.test.Test.{assert_equal}.
 
 /**
@@ -16,22 +16,20 @@ module std.io.PathPropertyTest.
  *
  * Input: generated deterministic lexical path samples.
  * Output: `true` when every sample renders idempotently after parsing.
- * Transformation: checks the maintained Path bridge through the public
- * `from_string` and `to_string` API while allowing target-owned path
- * normalization.
+ * Parsing and rendering preserve the original spelling, including
+ * repeated separators. Normalization is an explicit operation.
  */
 @test
 pub generated_paths_render_idempotently_after_parse(): Bool ->
-    for_all(
-        elements(
-            [
-                "src/main.terl",
-                "std/io/Path.terl",
-                "docs/language/function_heads.md",
-                "/tmp/terlan",
-                "/tmp/terlan/std/io",
-            ],
-        ),
+    elements(
+        [
+            "src/main.terl",
+            "std/io/Path.terl",
+            "docs/language/function_heads.md",
+            "/tmp/terlan",
+            "/tmp/terlan/std/io",
+        ],
+    ).for_all(
         (text) ->
             when {
                 Ok(path) <- Path.from_string(text);
@@ -39,5 +37,5 @@ pub generated_paths_render_idempotently_after_parse(): Bool ->
             } else {
                 _ -> false
             };
-            assert_equal(path.to_string(), roundtrip.to_string()),
+            assert_equal(text, path.to_string()) and assert_equal(text, roundtrip.to_string()),
     ).

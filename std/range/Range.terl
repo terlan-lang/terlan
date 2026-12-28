@@ -82,13 +82,24 @@ pub stepped(start: Int, stop: Int, step: Int, inclusive: Bool): Result[Range, Ra
  * Transformation: checks bounds first, then performs bounded step alignment.
  */
 pub (range: Range) contains(value: Int): Bool ->
-    case range.step == 0 {
-        true -> false;
-        false ->
-            if {
-                range.step > 0 -> contains_forward(range, value);
-                _ -> contains_backward(range, value)
-            }
+    if {
+        range.step == 0 or range.past(value) -> false;
+        range.step > 0 and value < range.start -> false;
+        range.step < 0 and value > range.start -> false;
+        range.step == 1 or range.step == -1 -> true;
+        _ -> range.residue(range.start) == range.residue(value)
+    }.
+
+/**
+ * Normalize both residues into the nonpositive half of Int. This avoids
+ * subtracting opposite endpoints or taking the magnitude of Int.MIN.
+ */
+(range: Range) residue(value: Int): Int ->
+    let rest = value rem range.step;
+    if {
+        rest <= 0 -> rest;
+        range.step < 0 -> rest + range.step;
+        _ -> rest - range.step
     }.
 
 /**
@@ -102,14 +113,14 @@ pub (range: Range) contains(value: Int): Bool ->
 pub (range: Range) length(): Int ->
     case range.step == 0 {
         true -> 0;
-        false -> count_values(range, range.start, 0)
+        false -> range.count_values(range.start, 0)
     }.
 
 /**
  * Returns whether a range produces no values.
  */
 pub (range: Range) is_empty(): Bool ->
-    range.length() == 0.
+    range.step == 0 or range.past(range.start).
 
 /**
  * Converts a range to a list of integers in traversal order.
@@ -119,7 +130,7 @@ pub (range: Range) is_empty(): Bool ->
  * Transformation: appends every generated value to a portable list.
  */
 pub (range: Range) to_list(): List[Int] ->
-    list_values(range, range.start).
+    range.list_values(range.start, []).
 
 /**
  * Returns an iterator over a range.
@@ -138,60 +149,41 @@ default_step(start: Int, stop: Int): Int ->
         _ -> -1
     }.
 
-contains_forward(range: Range, value: Int): Bool ->
+(range: Range) past(value: Int): Bool ->
     if {
-        value < range.start -> false;
-        after_forward(range, value) -> false;
-        _ -> aligned_forward(range.start, value, range.step)
+        value == range.stop -> not range.inclusive;
+        range.step > 0 -> value > range.stop;
+        _ -> value < range.stop
     }.
 
-contains_backward(range: Range, value: Int): Bool ->
+/**
+ * Overshooting the integer domain also overshoots any representable
+ * endpoint. Test before adding the step, including on the final item.
+ */
+(range: Range) can_advance(value: Int): Bool ->
     if {
-        value > range.start -> false;
-        after_backward(range, value) -> false;
-        _ -> aligned_backward(range.start, value, range.step)
+        range.step > 0 -> value <= 9223372036854775807 - range.step;
+        _ -> value >= -9223372036854775808 - range.step
     }.
 
-aligned_forward(current: Int, target: Int, step: Int): Bool ->
+(range: Range) count_values(current: Int, count: Int): Int ->
     if {
-        current == target -> true;
-        current > target -> false;
-        _ -> aligned_forward(current + step, target, step)
+        range.past(current) -> count;
+        not range.can_advance(current) -> count + 1;
+        _ -> range.count_values(current + range.step, count + 1)
     }.
 
-aligned_backward(current: Int, target: Int, step: Int): Bool ->
+/**
+ * Accumulate in traversal order. Constructing the list after recursion
+ * keeps a guest frame alive for every element of even a small range.
+ */
+(range: Range) list_values(current: Int, values: List[Int]): List[Int] ->
     if {
-        current == target -> true;
-        current < target -> false;
-        _ -> aligned_backward(current + step, target, step)
-    }.
-
-count_values(range: Range, current: Int, count: Int): Int ->
-    if {
-        after_stop(range, current) -> count;
-        _ -> count_values(range, current + range.step, count + 1)
-    }.
-
-list_values(range: Range, current: Int): List[Int] ->
-    if {
-        after_stop(range, current) -> [];
-        _ -> [current | list_values(range, current + range.step)]
-    }.
-
-after_stop(range: Range, value: Int): Bool ->
-    if {
-        range.step > 0 -> after_forward(range, value);
-        _ -> after_backward(range, value)
-    }.
-
-after_forward(range: Range, value: Int): Bool ->
-    if {
-        range.inclusive -> value > range.stop;
-        _ -> value >= range.stop
-    }.
-
-after_backward(range: Range, value: Int): Bool ->
-    if {
-        range.inclusive -> value < range.stop;
-        _ -> value <= range.stop
+        range.step == 0 or range.past(current) -> values;
+        _ ->
+            let _item = values.push(current);
+            if {
+                range.can_advance(current) -> range.list_values(current + range.step, values);
+                _ -> values
+            }
     }.

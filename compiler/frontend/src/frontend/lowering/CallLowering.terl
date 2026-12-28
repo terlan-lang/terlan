@@ -1,7 +1,7 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.linking.Declarations.{binder, constructor_slots}.
 import frontend.linking.Modules.{Failure, Source}.
-import frontend.lowering.AggregateLowering.{assemble_record, homogeneous, list_constructor}.
+import frontend.lowering.AggregateLowering.{assemble_record, homogeneous, list_layout}.
 import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, mutable_receiver, output, parameters, put, record_slot, synthetic, unit_name}.
 import frontend.lowering.Expectations.{parameter}.
 import frontend.lowering.FileResults.{bind_result}.
@@ -11,28 +11,21 @@ import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete,
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Bounds.
-import frontend.typing.Call.
 import frontend.typing.CallTargets.{Target}.
-import frontend.typing.ExplicitArguments.
-import frontend.typing.FieldWitness.
 import frontend.typing.InferenceMode.{InferenceMode}.
-import frontend.typing.Obligation.
 import frontend.typing.Primitives.{identify, managed_container}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{instantiate, receiver_types}.
 import frontend.typing.Unification.{variant}.
-import frontend.typing.ValueTypes.{Context, ValueType, atom_value, collection, constructor_arity, element, indexed_element, provider, substitute, type_at}.
-import frontend.typing.Witness.
+import frontend.typing.ValueTypes.{Context, ValueType, atom_value, collection, constructor_arity, indexed_element, provider, substitute, type_at}.
+import frontend.typing.{Bounds, Call, ExplicitArguments, FieldWitness, Obligation, Witness}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import vm.executable.AtomName.
-import vm.executable.Binding.
 import vm.executable.Op.{Op}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.ResultTags.
+import vm.executable.{AtomName, Binding, ResultTags}.
 import vm.runtime.RuntimeValue.{IntValue, RuntimeValue, symbol}.
 
 /**
@@ -447,6 +440,18 @@ method_type(context: Context, target: Target, bindings: Map[Int, ValueType], res
     callback_shape(parts).
 
 /**
+ * Allocate the rest parameter once and call the declared body, including
+ * identity constructors. Packing the arguments alone skips the body.
+ */
+packed_call(frame: Frame, build: Build, id: Int, target: Target, prefix: List[Int], actual: List[Int],
+    layout: Shape, kind: Shape, call: Call): Result[Build, Failure] ->
+    let slot = synthetic(frame, build);
+    let item = instruction(frame, frame.source.doc.tree.nodes[id], Op.LIST, layout, actual, None, None, [], [], [], None);
+    let next = record_slot(build, slot, item, layout, build.lambdas, build.dependencies);
+    let _packed = prefix.push(slot);
+    supply(frame, next, id, target, prefix, kind, call).
+
+/**
  * Pack the trailing arguments once, in source order. The body sees a
  * single List parameter, including for an empty tail. Its element type
  * comes from this call's checked instantiation.
@@ -464,13 +469,7 @@ pack_rest(frame: Frame, build: Build, id: Int, target: Target, bindings: Map[Int
         } else {
             _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
         };
-        let output = shape(frame.context, list);
-        let source = frame.source.doc;
-        let slot = synthetic(frame, build);
-        let item = instruction(frame, source.tree.nodes[id], Op.LIST, output, actual, None, None, [], [], [], None);
-        let next = record_slot(build, slot, item, output, build.lambdas, build.dependencies);
-        let _packed = prefix.push(slot);
-        supply(frame, next, id, target, prefix, kind, call);
+        packed_call(frame, build, id, target, prefix, actual, shape(frame.context, list), kind, call);
         {[_ | more], [arg | args]} -> (
             prefix.push(arg);
             pack_rest(frame, build, id, target, bindings, more, args, prefix, kind, call));
@@ -705,19 +704,13 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
         primitive == Some(Primitive.MEMORY_LAYOUT) ->
             memory_layout(frame, build, id, kind, target, call.explicit, instance.bindings);
         primitive == Some(Primitive.LIST_ITEMS) -> case call.explicit {
-            Some(explicit) -> when {
-                true <- explicit.parameters.length() == 1;
-                Some(part) <- element(frame.context, result);
-                true <- shape(frame.context, part).known()
-            } else {
-                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
-            };
-            if {
-                not homogeneous(frame, build, shape(frame.context, part), args) ->
-                    Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-                _ -> Ok(put(frame, build, id, Op.LIST, kind, args, None, None))
-            };
-            None -> list_constructor(frame, build, id, args)
+            Some(types) where types.parameters.length() != 1 -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+            _ ->
+                let annotation = if { call.explicit == None -> None; _ -> Some(result) };
+                case list_layout(frame, build, id, args, annotation) {
+                    Err(issue) -> Err(issue);
+                    Ok(layout) -> packed_call(frame, build, id, target, [], args, layout, layout, call)
+                }
         };
         (primitive == Some(Primitive.MAP_ENTRIES) or primitive == Some(Primitive.SET_ITEMS))
             and args.is_empty() and call.explicit == None -> when {

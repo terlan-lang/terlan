@@ -137,3 +137,44 @@ pub range_sugar_supports_direct_iterator_traversal(): Bool ->
         _ -> false
     };
     assert_equal(3, first + second).
+
+@test
+pub long_ranges_preserve_comprehension_order(): Bool ->
+    let forward = [n | n <- 0 .. 511];
+    let backward = inclusive(511, 0).to_list();
+    forward.length() == 512 and forward[511] == 511 and backward == forward.reverse().
+
+@test
+pub inclusive_ranges_stop_at_integer_limits(): Bool ->
+    let high = 9223372036854775807;
+    let low = -9223372036854775808;
+    let up = inclusive(high - 1, high);
+    let down = inclusive(low + 1, low);
+    up.to_list() == [high - 1, high] and up.length() == 2
+        and down.to_list() == [low + 1, low] and down.length() == 2
+        and down.contains(low).
+
+@test
+pub overshooting_steps_stop_before_integer_overflow(): Bool ->
+    let high = 9223372036854775807;
+    let low = -9223372036854775808;
+    let up = Range(high - 1, high, 2, true);
+    let down = Range(low + 1, low, -2, true);
+    up.to_list() == [high - 1] and up.length() == 1
+        and down.to_list() == [low + 1] and down.length() == 1.
+
+@test
+pub alignment_across_zero_handles_the_minimum_step(): Bool ->
+    let low = -9223372036854775808;
+    let high = 9223372036854775807;
+    let down = Range(high, low, low, true);
+    let up = Range(low, high, 3, true);
+    down.to_list() == [high, -1] and down.length() == 2
+        and down.contains(-1) and not down.contains(low)
+        and up.contains(high) and not up.contains(high - 1).
+
+@test
+pub zero_step_cannot_start_traversal(): Bool ->
+    let range = Range(4, 4, 0, true);
+    range.is_empty() and not range.contains(4) and range.length() == 0
+        and range.to_list().is_empty().

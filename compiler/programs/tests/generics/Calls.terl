@@ -213,7 +213,10 @@ mapped[T](item: T, xs: List[T]): Bool ->
     let kept = [value | value <- xs, value == item];
     let projected = xs.flat_map((value) -> [value]);
     let matches = [value == item | value <- xs];
-    kept == xs and projected == xs and matches == [true, true].
+    let mapped = xs.map((value) -> value == item);
+    let callbacks = [(value: T) -> value == item];
+    kept == xs and projected == xs and matches == [true, true]
+        and mapped == matches and callbacks.apply(xs) == matches.
 
 structural[T](item: T): Bool ->
     let row = id({valid: true, payload: item});
@@ -369,7 +372,8 @@ branches[T](item: T): Bool ->
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
         and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
         and mapped(item, xs) and structural(item) and packets(item) and scalars(item)
-        and pack(item, item) == xs and pack[T]().is_empty().
+        and pack(item, item) == xs and pack[T]().is_empty()
+        and List(item, item) == xs and List[T](item, item) == xs and List[T]().is_empty().
 
 @test
 pub integer_argument(): Bool ->

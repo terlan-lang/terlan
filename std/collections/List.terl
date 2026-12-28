@@ -112,18 +112,24 @@ pub (list: List[T]) concat(other: List[T]): List[T] ->
  * Transform the elements from left to right, preserving their order.
  */
 pub (values: List[A]) map[B](callback: (A) -> B): List[B] ->
+    values.map_into(callback, []).
+
+(values: List[A]) map_into[B](callback: (A) -> B, output: List[B]): List[B] ->
     case values {
-        [] -> [];
-        [value | rest] -> [callback(value) | rest.map(callback)]
+        [] -> output;
+        [value | rest] -> rest.map_into(callback, output.appended(callback(value)))
     }.
 
 /**
  * Apply each function to all values in order, grouping results by function.
  */
 pub (functions: List[(A) -> B]) apply(values: List[A]): List[B] ->
+    functions.apply_into(values, []).
+
+(functions: List[(A) -> B]) apply_into(values: List[A], output: List[B]): List[B] ->
     case functions {
-        [] -> [];
-        [callback | rest] -> values.map(callback).concat(rest.apply(values))
+        [] -> output;
+        [callback | rest] -> rest.apply_into(values, values.map_into(callback, output))
     }.
 
 /**
@@ -133,9 +139,16 @@ pub (functions: List[(A) -> B]) apply(values: List[A]): List[B] ->
  * comprehension desugaring; no backend-specific comprehension runtime exists.
  */
 pub (values: List[A]) flat_map[B](callback: (A) -> List[B]): List[B] ->
+    values.flatten_into(callback, []).
+
+/**
+ * Append each result once. Building the suffix first retains a frame per
+ * input and copies that suffix into every preceding group.
+ */
+(values: List[A]) flatten_into[B](callback: (A) -> List[B], output: List[B]): List[B] ->
     case values {
-        [] -> [];
-        [value | rest] -> callback(value).concat(rest.flat_map(callback))
+        [] -> output;
+        [value | rest] -> rest.flatten_into(callback, output.concat(callback(value)))
     }.
 
 /**

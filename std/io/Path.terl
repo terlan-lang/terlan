@@ -1,135 +1,150 @@
-import std.core.{Error, Option, Result}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result, String}.
 
 /**
- * Portable lexical path contract.
- *
- * `std.io.Path` exposes path parsing, rendering, and lexical component helpers
- * through a target-neutral Terlan API. Its first backend is Rust/NativeBoundary
- * with `std::path`; source code sees only `Path`, `PathError`, `Option`, and
- * `Result`.
+ * Lexical paths for slash-separated targets. Parsing preserves the input
+ * spelling. Only normalize and component-prefix queries resolve dot segments.
+ * No operation accesses the filesystem or follows symbolic links.
  */
 module std.io.Path.
 
-/**
- * Path represents a lexical filesystem path value.
- *
- * Input: no type parameter.
- * Output: an opaque path handle whose runtime representation is target-owned.
- * Transformation: hides platform path parsing and normalization behind a
- * stable portable API without performing filesystem IO.
- */
-pub opaque type Path.
+pub opaque type Path = String.
+
+const NullByte = "path.null_byte".
 
 /**
- * PathError is the portable error returned by path operations.
- *
- * Input: includes the neutral `code` and `message` fields from
- * `std.core.Error` and adds the byte offset reported by the parser when
- * available.
- * Output: a typed error value usable anywhere `Error`-including values are
- * accepted.
- * Transformation: maps backend path parsing failures into a portable data
- * shape without exposing target-specific exception values.
+ * The zero-based byte offset is relative to the rejected input or child.
  */
 pub struct PathError includes Error {
     offset: Int,
 }.
 
-/**
- * Parses text into a lexical path.
- *
- * Input: one UTF-8 string containing path text.
- * Output: `Ok(path)` when the target can represent the path, otherwise
- * `Err(PathError)`.
- * Transformation: delegates path parsing to the selected target path
- * capability without touching the filesystem.
- */
-@compiler.native
-pub from_string(text: String): Result[Path, PathError].
+validate(text: String, offset: Int): Result[Path, PathError] ->
+    if {
+        offset == text.byte_size() -> Ok(Path(text));
+        text.utf8_byte_at(offset) == 0 ->
+            Err(PathError {code: NullByte, message: "Path text cannot contain a null byte.", offset});
+        _ -> validate(text, offset + 1)
+    }.
+
+pub from_string(text: String): Result[Path, PathError] ->
+    validate(text, 0).
+
+pub (path: Path) to_string(): String -> path.
+
+pub (path: Path) is_absolute(): Bool -> path.to_string().starts_with("/").
 
 /**
- * Renders a path as text.
- *
- * Input: one `Path`.
- * Output: the target-normalized path text.
- * Transformation: delegates path rendering to the selected target path
- * capability without touching the filesystem.
+ * Absolute children replace the base. Validate the child before combining
+ * strings so even a failed join reports its original byte offset.
  */
-@compiler.native
-pub (path: Path) to_string(): String.
+pub (path: Path) join(child: String): Result[Path, PathError] ->
+    when { Ok(part) <- from_string(child) } else { Err(issue) -> Err(issue) };
+    let base = path.to_string();
+    if {
+        part.is_absolute() or base == "" -> Ok(part);
+        base.ends_with("/") -> Ok(Path(base + child));
+        _ -> Ok(Path(base + "/" + child))
+    }.
 
 /**
- * Joins a child path segment to a base path.
- *
- * Input: one base `Path` receiver and one child segment string.
- * Output: `Ok(path)` when the joined path can be represented, otherwise
- * `Err(PathError)`.
- * Transformation: performs lexical target path joining without filesystem IO.
+ * Search for ASCII delimiters in UTF-8 bytes. The returned offsets always
+ * fall on scalar boundaries, including for non-ASCII filenames.
  */
-@compiler.native
-pub (path: Path) join(child: String): Result[Path, PathError].
+previous(text: String, end: Int, byte: Int): Int ->
+    if {
+        end == 0 -> -1;
+        text.utf8_byte_at(end - 1) == byte -> end - 1;
+        _ -> previous(text, end - 1, byte)
+    }.
 
 /**
- * Returns the final path component when present.
- *
- * Input: one `Path`.
- * Output: `Some(name)` when the path has a final component, otherwise `None`.
- * Transformation: reads lexical path components without touching the
- * filesystem.
+ * Ignore trailing separators and non-leading dots. Preserve the leading
+ * root or relative dot, and preserve the original spelling in the middle.
  */
-@compiler.native
-pub (path: Path) file_name(): Option[String].
+trim(text: String, end: Int): Int ->
+    if {
+        end <= 1 -> end;
+        text.utf8_byte_at(end - 1) == 47 -> trim(text, end - 1);
+        text.utf8_byte_at(end - 1) == 46 and text.utf8_byte_at(end - 2) == 47 -> trim(text, end - 1);
+        _ -> end
+    }.
+
+(path: Path) last(): {Int, Int} ->
+    let text = path.to_string();
+    let end = trim(text, text.byte_size());
+    {previous(text, end, 47) + 1, end}.
+
+pub (path: Path) file_name(): Option[String] ->
+    let {start, end} = path.last();
+    let name = path.to_string().utf8_slice(start, end - start);
+    if {
+        name == "" or name == "." or name == ".." -> None;
+        _ -> Some(name)
+    }.
+
+pub (path: Path) extension(): Option[String] ->
+    when {
+        Some(name) <- path.file_name();
+        end <- name.byte_size();
+        dot <- previous(name, end, 46);
+        true <- dot > 0
+    } else {
+        _ -> None
+    };
+    Some(name.utf8_slice(dot + 1, end - dot - 1)).
+
+pub (path: Path) parent(): Option[Path] ->
+    let {start, end} = path.last();
+    let text = path.to_string();
+    if {
+        start == end -> None;
+        _ -> Some(Path(text.utf8_slice(0, trim(text, start))))
+    }.
 
 /**
- * Returns the file extension when present.
- *
- * Input: one `Path`.
- * Output: `Some(extension)` when the final component has an extension,
- * otherwise `None`.
- * Transformation: reads lexical path components without touching the
- * filesystem.
+ * The stack stores the most recent segment first. Unresolved parent
+ * segments remain at the start of relative paths and never escape a root.
  */
-@compiler.native
-pub (path: Path) extension(): Option[String].
+resolve(parts: List[String], rooted: Bool, stack: List[String]): List[String] ->
+    case parts {
+        [] -> stack.reverse();
+        [part | rest] -> if {
+            part == "" or part == "." -> resolve(rest, rooted, stack);
+            part == ".." -> case stack {
+                [top | tail] where top != ".." -> resolve(rest, rooted, tail);
+                _ where rooted -> resolve(rest, rooted, stack);
+                _ -> resolve(rest, rooted, [part | stack])
+            };
+            _ -> resolve(rest, rooted, [part | stack])
+        }
+    }.
+
+pub (path: Path) normalize(): Path ->
+    let rooted = path.is_absolute();
+    let parts = resolve(path.to_string().split("/"), rooted, []);
+    if {
+        rooted -> Path("/" + String.join(parts, "/"));
+        parts.is_empty() -> Path(".");
+        _ -> Path(String.join(parts, "/"))
+    }.
+
+pub (path: Path) starts_with(base: Path): Bool ->
+    path.strip_prefix(base) != None.
 
 /**
- * Returns the parent path when present.
- *
- * Input: one `Path`.
- * Output: `Some(parent)` when the path has a parent component, otherwise
- * `None`.
- * Transformation: reads lexical path components without touching the
- * filesystem.
+ * Compare whole normalized components. Matching a complete path leaves
+ * an empty suffix, distinct from a missing prefix.
  */
-@compiler.native
-pub (path: Path) parent(): Option[Path].
-
-/**
- * Returns whether a path is absolute.
- *
- * Input: one `Path`.
- * Output: `true` when the path is absolute for the selected target path
- * semantics, otherwise `false`.
- * Transformation: classifies the lexical path without touching the filesystem.
- */
-@compiler.native
-pub (path: Path) is_absolute(): Bool.
-
-/**
- * Removes lexical `.` segments and resolves lexical `..` segments without
- * accessing the filesystem.
- */
-@compiler.native
-pub (path: Path) normalize(): Path.
-
-/**
- * Returns whether this normalized path begins with every component of `base`.
- */
-@compiler.native
-pub (path: Path) starts_with(base: Path): Bool.
-
-/**
- * Removes a normalized component prefix when present.
- */
-@compiler.native
-pub (path: Path) strip_prefix(base: Path): Option[Path].
+pub (path: Path) strip_prefix(base: Path): Option[Path] ->
+    let text = path.normalize().to_string();
+    let prefix = base.normalize().to_string();
+    let boundary = if { prefix == "/" -> prefix; _ -> prefix + "/" };
+    let size = boundary.byte_size();
+    if {
+        text == prefix -> Some(Path(""));
+        text.starts_with(boundary) -> Some(Path(text.utf8_slice(size, text.byte_size() - size)));
+        _ -> None
+    }.

@@ -62,9 +62,14 @@ matches(path: String, roots: List[String], matched: Set[String], selected: Bool)
             }
     }.
 
-(coverage: Coverage) modules(package: Package, index: Int, totals: Selection): Selection ->
+/**
+ * Keep default coverage on application declarations. An explicit selection
+ * can also name a loaded standard module without reclassifying that module
+ * as application code and losing its compiler bindings.
+ */
+(coverage: Coverage) modules(package: Package, index: Int, stop: Int, totals: Selection): Selection ->
     if {
-        index >= package.platform_start -> totals;
+        index >= stop -> totals;
         _ ->
             let source = package.sources[index];
             let {selected, matched} = matches(source.path, coverage.sources, totals.matched, coverage.sources.is_empty());
@@ -72,7 +77,7 @@ matches(path: String, roots: List[String], matched: Set[String], selected: Bool)
                 selected -> coverage.count(source, index, 0, totals {matched});
                 _ -> totals
             };
-            coverage.modules(package, index + 1, next)
+            coverage.modules(package, index + 1, stop, next)
     }.
 
 complete(roots: List[String], matched: Set[String]): Bool ->
@@ -85,7 +90,8 @@ complete(roots: List[String], matched: Set[String]): Bool ->
 pub (coverage: Coverage) select(package: Package): Option[CoveragePlan] ->
     when { true <- coverage.enabled } else { _ -> Some(CoveragePlan()) };
     let first = if { coverage.sources.is_empty() -> package.entry_start; _ -> 0 };
-    let selected = coverage.modules(package, first, Selection());
+    let stop = if { coverage.sources.is_empty() -> package.platform_start; _ -> package.sources.length() };
+    let selected = coverage.modules(package, first, stop, Selection());
     let plan = selected.plan;
     if {
         not complete(coverage.sources, selected.matched) -> None;

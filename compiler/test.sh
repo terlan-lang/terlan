@@ -15,20 +15,29 @@ check_suite() {
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/results" | sort > "$work/passed"
     diff -u "$work/expected" "$work/passed"
 }
-check_base64() {
-    local codec=../../std/encoding/Base64.terl
-    local roots=("$codec" ../../std/encoding/{Base64,Base64Property}Test.terl
-        ../programs/inputs/encoding/Base64ScaleTest.terl)
+# Require the declared test count in both native and saved-image runs.
+# Select the implementations through --std. Compiling them as application
+# roots would lose platform bindings and measure a different program.
+check_std_suite() {
+    local expected=$1
+    shift
+    local coverage=()
+    while [[ $1 != -- ]]; do
+        coverage+=(--coverage-source "$1")
+        shift
+    done
+    shift
+    local roots=("$@")
     env -i "$tools/Compile" --build-tests --target linux-x86_64-tests --list \
-        --coverage-source "$codec" --coverage-threshold 100 --std ../../std \
+        "${coverage[@]}" --coverage-threshold 100 --std ../../std \
         "$work/suite" "${roots[@]}" > "$work/discovery"
     check_suite
-    test "$(wc -l < "$work/passed")" = 24
+    test "$(wc -l < "$work/passed")" = "$expected"
     rm -- "$work/suite"
-    env -i "$tools/Compile" --build-tests --std ../../std "$work/codec.bin" "${roots[@]}"
-    env -i "$tools/RunImage" --emit-tests "$work/codec.bin" "$work/suite"
+    env -i "$tools/Compile" --build-tests --std ../../std "$work/std.bin" "${roots[@]}"
+    env -i "$tools/RunImage" --emit-tests "$work/std.bin" "$work/suite"
     check_suite
-    rm -- "$work/suite" "$work/codec.bin"
+    rm -- "$work/suite" "$work/std.bin"
 }
 run_native_suite() {
     local compiler=$1
@@ -366,6 +375,8 @@ check_build_rejection() {
     test ! -e "$work/rejected.bin"
 }
 check_guest_replay() {
+    check_build_rejection lower.type 'import std.test.Gen.{int_range}.' \
+        'pub main(): Bool -> int_range(1, 3).for_all((value: String) -> value == "").'
     check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Bool] -> Task.spawn(() -> 7).'
     check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Bool] -> Task.deferred[Bool](() -> 7).'
     check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Int] -> Task.spawn((a: Int) -> a).'
@@ -385,6 +396,9 @@ pub main(): Option[Side] -> Some(2).'
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
+        ../../std/io/{Path,PathProperty}Test.terl \
+        ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
+        ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
         ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
@@ -399,6 +413,13 @@ pub main(): Option[Side] -> Some(2).'
             */NumberTest.terl) count=5 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
+            */PathTest.terl|*/Sha256Test.terl) count=11 ;;
+            */PathPropertyTest.terl) count=1 ;;
+            */RangeTest.terl) count=24 ;;
+            */ListTest.terl) count=21 ;;
+            */RangePropertyTest.terl|*/StatefulPropertyTest.terl) count=2 ;;
+            */PropertyTest.terl) count=18 ;;
+            */PropertyDistributionTest.terl) count=3 ;;
             */EnumerableTest.terl) count=14 ;;
             */BinaryProtocolHelperTest.terl|*/TupleProjectionTest.terl) count=2 ;;
             */KeyedPatternTest.terl|*/ReceiverPositionTest.terl|*/ValuedProjectionTest.terl) count=3 ;;
@@ -657,7 +678,12 @@ case "${1:-}" in
         check_isolation
         check_coverage_merge
         check_guest_replay
-        check_base64
+        check_std_suite 24 ../../std/encoding/Base64.terl -- \
+            ../../std/encoding/{Base64,Base64Property}Test.terl ../programs/inputs/encoding/Base64ScaleTest.terl
+        check_std_suite 11 ../../std/crypto/{Sha256,Hash}.terl -- ../../std/crypto/Sha256Test.terl
+        check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
+        check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
+        check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl
         check_programs
         check_library_reuse
         check_command_replay

@@ -188,3 +188,20 @@ is_one(value: Int): Bool -> value == 1.
 empty_callbacks(): List[(Int) -> Int] -> [].
 
 empty_values(): List[Int] -> [].
+
+@test
+pub long_transforms_preserve_order_and_input(): Bool ->
+    let values = ascending(512, []);
+    let mapped = values.map(is_one);
+    let groups = values.flat_map(duplicate);
+    mapped.length() == 512 and mapped[0] and not mapped[511]
+        and groups.length() == 1024 and groups[0] == 1 and groups[1] == 11
+        and groups[1022] == 512 and groups[1023] == 522
+        and values[0] == 1 and values[511] == 512.
+
+@test
+pub long_callback_lists_preserve_application_order(): Bool ->
+    let callbacks = [increment | _value <- 1 .. 256];
+    let results = callbacks.apply([1, 2]);
+    results.length() == 512 and results[0] == 2 and results[1] == 3
+        and results[510] == 2 and results[511] == 3.

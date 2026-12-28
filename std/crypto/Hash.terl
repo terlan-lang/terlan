@@ -1,5 +1,7 @@
 import std.core.Result.
+import std.crypto.Sha256.
 import std.io.File.{FileError}.
+import std.vm.Bytes.
 
 /**
  * Deterministic cryptographic digests for validation and application code.
@@ -54,15 +56,13 @@ pub struct LabeledFilePattern {
  * every digest byte as two hexadecimal characters.
  */
 @pure
-@compiler.native
-pub sha256(text: String): String.
+pub sha256(text: String): String -> sha256_bytes(Bytes.from_utf8(text)).
 
 /**
  * Returns the lowercase SHA-256 digest of immutable binary data.
  */
 @pure
-@compiler.native
-pub sha256_bytes(bytes: std.vm.Bytes): String.
+pub sha256_bytes(bytes: Bytes): String -> Sha256().update(bytes).finish().
 
 /**
  * Authenticate the exact UTF-8 payload with a UTF-8 secret key. Returns the
@@ -83,25 +83,44 @@ pub verify_hmac_sha256(key: String, payload: String, tag: String): Bool.
  * Hashes ordered UTF-8 fields with unsigned 64-bit length framing.
  */
 @pure
-@compiler.native
-pub sha256_framed(fields: List[String]): String.
+pub sha256_framed(fields: List[String]): String -> framed(Sha256(), fields).
+
+framed(digest: Sha256, fields: List[String]): String ->
+    case fields {
+        [] -> digest.finish();
+        [field | more] ->
+            let bytes = Bytes.from_utf8(field);
+            let n = bytes.length();
+            let prefix = Bytes.from_list([(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
+                (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]);
+            framed(digest.update(prefix).update(bytes), more)
+    }.
 
 /**
  * Hashes an unframed UTF-8 domain, one NUL separator, and ordered
  * length-framed fields.
  */
 @pure
-@compiler.native
-pub sha256_domain_framed(domain: String, fields: List[String]): String.
+pub sha256_domain_framed(domain: String, fields: List[String]): String ->
+    framed(Sha256().update(Bytes.from_utf8(domain)).update(Bytes.from_list([0])), fields).
 
 /**
  * Hashes text fields joined by one NUL octet without materializing that control
  * character in Terlan source. This preserves established release-candidate
- * identities while keeping the byte framing inside the typed hash adapter.
+ * identities, including empty fields at either end of the sequence.
  */
 @pure
-@compiler.native
-pub sha256_nul_separated(fields: List[String]): String.
+pub sha256_nul_separated(fields: List[String]): String ->
+    case fields {
+        [] -> Sha256().finish();
+        [first | more] -> separated(Sha256().update(Bytes.from_utf8(first)), more)
+    }.
+
+separated(digest: Sha256, fields: List[String]): String ->
+    case fields {
+        [] -> digest.finish();
+        [field | more] -> separated(digest.update(Bytes.from_list([0])).update(Bytes.from_utf8(field)), more)
+    }.
 
 /**
  * Streams one regular file through SHA-256 without materializing it in an actor heap.

@@ -83,6 +83,10 @@ pub isolated_coverage_rejects_missing_sources_and_vm_images(): Bool ->
         Ok(package) <- load_project([path], Some("../../std"), true, defaults());
         Ok(program) <- lower_package(package, Mode.TEST);
         Some(plan) <- Coverage(true, [path, "../programs/tests/io"], 100).select(package);
+        Some(application) <- Coverage(true, [], 100).select(package);
+        true <- application.declarations == plan.declarations;
+        Some(library) <- Coverage(true, ["../../std/collections/List.terl"], 100).select(package);
+        true <- library.required() > 0;
         None <- Coverage(true, [path, "missing"]).select(package);
         Some(data) <- Artifact.encode_with(program, Mode.TEST, command.output, plan);
         None <- Artifact.encode_with(program, Mode.TEST, OutputTarget.VM, plan);

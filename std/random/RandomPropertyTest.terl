@@ -1,6 +1,6 @@
 import std.core.Result.{Ok, Result}.
 import std.random.Random.
-import std.test.Gen.{for_all, int_range}.
+import std.test.Gen.{int_range}.
 import std.test.Test.{assert}.
 
 /**
@@ -21,12 +21,11 @@ module std.random.RandomPropertyTest.
  */
 @test
 pub generated_bounds_keep_bounded_int_inside_range(): Bool ->
-    for_all(
-        int_range(0, 5),
+    int_range(0, 5).for_all(
         (offset) ->
             when {
                 Ok(generator) <- Random.seed(offset);
-                Ok({_next, value}) <- Random.bounded_int(generator, offset, offset + 10)
+                Ok({_next, value}) <- generator.bounded_int(offset, offset + 10)
             } else {
                 _ -> false
             };
@@ -43,11 +42,10 @@ pub generated_bounds_keep_bounded_int_inside_range(): Bool ->
  */
 @test
 pub generated_equal_bounds_return_typed_errors(): Bool ->
-    for_all(
-        int_range(0, 5),
+    int_range(0, 5).for_all(
         (value) ->
             case Random.seed(value) {
-                Ok(generator) -> assert(Random.bounded_int(generator, value, value).is_err());
+                Ok(generator) -> assert(generator.bounded_int(value, value).is_err());
                 _ -> false
             },
     ).

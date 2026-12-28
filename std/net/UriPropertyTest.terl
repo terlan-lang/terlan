@@ -2,7 +2,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Option, Result}.
 import std.net.Uri.{parse}.
-import std.test.Gen.{elements, for_all}.
+import std.test.Gen.{elements}.
 import std.test.Test.{assert_equal}.
 
 /**
@@ -37,19 +37,18 @@ pub option_text_equals(left: Option[String], right: Option[String]): Bool ->
  */
 @test
 pub generated_valid_uris_render_idempotently_after_parse(): Bool ->
-    for_all(
-        elements(
-            [
-                "https://example.com",
-                "https://EXAMPLE.com",
-                "https://example.com/docs",
-                "https://example.com/a/../docs",
-                "https://example.com/docs?q=terlan",
-                "https://example.com/docs?q=terlan#intro",
-                "http://localhost:80/api/status",
-                "http://localhost:8080/api/status",
-            ],
-        ),
+    elements(
+        [
+            "https://example.com",
+            "https://EXAMPLE.com",
+            "https://example.com/docs",
+            "https://example.com/a/../docs",
+            "https://example.com/docs?q=terlan",
+            "https://example.com/docs?q=terlan#intro",
+            "http://localhost:80/api/status",
+            "http://localhost:8080/api/status",
+        ],
+    ).for_all(
         (text) ->
             when {
                 Ok(uri) <- parse(text);
@@ -71,16 +70,15 @@ pub generated_valid_uris_render_idempotently_after_parse(): Bool ->
  */
 @test
 pub generated_uri_components_survive_render_and_reparse(): Bool ->
-    for_all(
-        elements(
-            [
-                "https://example.com",
-                "https://EXAMPLE.com/a/../docs",
-                "https://example.com/docs?q=terlan",
-                "https://example.com/docs?q=terlan#intro",
-                "http://localhost:80/api/status",
-            ],
-        ),
+    elements(
+        [
+            "https://example.com",
+            "https://EXAMPLE.com/a/../docs",
+            "https://example.com/docs?q=terlan",
+            "https://example.com/docs?q=terlan#intro",
+            "http://localhost:80/api/status",
+        ],
+    ).for_all(
         (text) ->
             when {
                 Ok(uri) <- parse(text);
@@ -106,9 +104,8 @@ pub generated_uri_components_survive_render_and_reparse(): Bool ->
  */
 @test
 pub generated_malformed_uris_return_typed_errors(): Bool ->
-    for_all(
-        elements(
-            ["not a uri", "://missing-scheme", "https://[::1", "https://exa mple.com", "http://"],
-        ),
+    elements(
+        ["not a uri", "://missing-scheme", "https://[::1", "https://exa mple.com", "http://"],
+    ).for_all(
         (text) -> parse(text).is_err(),
     ).

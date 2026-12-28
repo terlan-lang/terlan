@@ -331,22 +331,28 @@ pub aggregate(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
         };
         Ok(put(frame, build, id, Op.LIST, shape(frame.context, item), inputs, None, None));
-        _ -> list_constructor(frame, build, id, inputs)
+        _ -> case list_layout(frame, build, id, inputs, None) {
+            Err(issue) -> Err(issue);
+            Ok(layout) -> Ok(put(frame, build, id, Op.LIST, layout, inputs, None, None))
+        }
     }.
 
 /**
- * All literal and explicit list constructions produce the same instruction.
- * Only an actual List declaration with a resolved element type can supply
- * the layout, even when there are no elements to inspect.
+ * Check literals and constructor arguments against the same element
+ * layout. An explicit type argument takes precedence over context.
  */
-pub list_constructor(frame: Frame, build: Build, id: Int, inputs: List[Int]): Result[Build, Failure] ->
+pub list_layout(frame: Frame, build: Build, id: Int, inputs: List[Int], explicit: Option[ValueType]): Result[Shape, Failure] ->
     let table = frame.package.calls[frame.module_id];
+    let inferred = case explicit {
+        Some(_) -> explicit;
+        None -> list_type(frame.context, table, id, frame.expectations.required(id))
+    };
     when {
-        Some(inferred) <- list_type(frame.context, table, id, frame.expectations.required(id));
+        Some(candidate) <- inferred;
         Some(item) <- if {
-            inputs.is_empty() and frame.expectations.observed.contains(id) ->
-                frame.expectations.empty_type(frame.context, id, inferred);
-            _ -> Some(inferred)
+            explicit == None and inputs.is_empty() and frame.expectations.observed.contains(id) ->
+                frame.expectations.empty_type(frame.context, id, candidate);
+            _ -> inferred
         };
         Some(part) <- element(frame.context, item)
     } else {
@@ -356,7 +362,7 @@ pub list_constructor(frame: Frame, build: Build, id: Int, inputs: List[Int]): Re
     if {
         not required.known() or not homogeneous(frame, build, required, inputs) ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        _ -> Ok(put(frame, build, id, Op.LIST, shape(frame.context, item), inputs, None, None))
+        _ -> Ok(shape(frame.context, item))
     }.
 
 pub homogeneous(frame: Frame, build: Build, part: Shape, inputs: List[Int]): Bool ->

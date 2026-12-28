@@ -4,13 +4,11 @@ import std.core.{Option, Result}.
 import std.io.Path.
 import std.io.Path.{Path, PathError}.
 import std.test.Test.{assert_equal}.
+import std.vm.Bytes.
 
 /**
- * Executable release checks for `std.io.Path`.
- *
- * These tests exercise the VM-owned lexical Path std bridge over the Rust
- * `std::path` adapter and keep public Result/Error/opaque-value shapes visible
- * to release coverage.
+ * Lexical operations on opaque paths, including byte offsets on invalid
+ * input and the distinction between absent and empty components.
  */
 module std.io.PathTest.
 
@@ -112,3 +110,72 @@ pub normalization_rejects_false_textual_prefixes(): Bool ->
         {Ok(path), Ok(root)} -> not path.normalize().starts_with(root.normalize());
         _ -> false
     }.
+
+@test
+pub roots_and_empty_inputs_have_no_final_component(): Bool ->
+    when {
+        Ok(root) <- Path.from_string("///");
+        Ok(empty) <- Path.from_string("");
+        Ok(file) <- empty.join("file")
+    } else {
+        _ -> false
+    };
+    root.parent() == None and root.file_name() == None and root.normalize().to_string() == "/"
+        and empty.parent() == None and empty.normalize().to_string() == "."
+        and file.to_string() == "file" and option_path_to_string_equals(file.parent(), "").
+
+@test
+pub dot_segments_preserve_spelling_until_normalization(): Bool ->
+    when {
+        Ok(file) <- Path.from_string("./a//b/./c/.");
+        Ok(relative) <- file.join("../../../../d");
+        Ok(absolute) <- file.join("/a/../../d");
+        Ok(trailing) <- file.join("")
+    } else {
+        _ -> false
+    };
+    file.to_string() == "./a//b/./c/." and file.file_name() == Some("c")
+        and option_path_to_string_equals(file.parent(), "./a//b")
+        and relative.normalize().to_string() == "../d" and absolute.normalize().to_string() == "/d"
+        and trailing.to_string() == "./a//b/./c/./".
+
+@test
+pub extensions_and_parents_follow_filename_boundaries(): Bool ->
+    when {
+        Ok(dotfile) <- Path.from_string("/.env");
+        Ok(multi) <- Path.from_string("ß/🌲.tar.gz");
+        Ok(trailing) <- Path.from_string("end.");
+        Ok(up) <- Path.from_string("../..")
+    } else {
+        _ -> false
+    };
+    dotfile.extension() == None and option_path_to_string_equals(dotfile.parent(), "/")
+        and multi.extension() == Some("gz") and multi.file_name() == Some("🌲.tar.gz")
+        and option_path_to_string_equals(multi.parent(), "ß") and trailing.extension() == Some("")
+        and up.extension() == None and up.normalize().to_string() == "../..".
+
+@test
+pub strip_prefix_matches_whole_normalized_components(): Bool ->
+    when {
+        Ok(base) <- Path.from_string("/a/../");
+        Ok(file) <- base.join("β/c");
+        Ok(other) <- Path.from_string("/β/cd")
+    } else {
+        _ -> false
+    };
+    option_path_to_string_equals(file.strip_prefix(base), "β/c")
+        and option_path_to_string_equals(file.strip_prefix(file), "")
+        and other.strip_prefix(file) == None.
+
+@test
+pub nul_errors_report_the_original_byte_offset(): Bool ->
+    when {
+        Ok(text) <- Bytes.from_list([206, 187, 0, 120]).to_utf8();
+        Ok(base) <- Path.from_string("long/prefix");
+        Err(parsed) <- Path.from_string(text);
+        Err(joined) <- base.join(text)
+    } else {
+        _ -> false
+    };
+    accepts_path_error(parsed).offset == 2 and parsed == joined
+        and parsed.message == "Path text cannot contain a null byte.".

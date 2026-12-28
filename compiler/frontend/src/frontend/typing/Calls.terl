@@ -6,22 +6,14 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Diagnostic}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Bounds.
-import frontend.typing.Call.
 import frontend.typing.CallTargets.{Decision, Target, alternative, application_target, declaration_target, function_target, implied_method, inherited_constructor, range_constructor, rendering, unique_function}.
-import frontend.typing.ExplicitArguments.
 import frontend.typing.Flow.{aggregate, cons, flow, sequence}.
-import frontend.typing.FieldDefault.
 import frontend.typing.InferenceMode.{InferenceMode}.
-import frontend.typing.LocalBindings.
-import frontend.typing.PatternBindings.
-import frontend.typing.PatternTypes.
-import frontend.typing.StructuralBounds.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
-import frontend.typing.TupleIndex.
 import frontend.typing.Unification.{admits, tuple_parts}.
 import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
+import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -453,8 +445,6 @@ record(context: Context, table: Table, id: Int, candidate: Call): Table ->
     table {counts, methods, constructors, indirect_calls: dynamic_calls}.
 
 store_call(context: Context, table: Table, id: Int, call: Call): Table ->
-    let sites = table.sites;
-    let _site = sites.put(id, call);
     let result = case call.instance {
         None -> None;
         Some(instance) -> case call.decision.target {
@@ -472,8 +462,19 @@ store_call(context: Context, table: Table, id: Int, call: Call): Table ->
     };
     let values = if { call.open_receiver and not call.arguments.is_empty() -> refine(context, table, call); _ -> table.values };
     let counted = table.account(context, call, 1);
-    let next = counted {sites, values};
-    remember(next, id, result).
+    let next = remember(counted {values}, id, result);
+    // Keep one checked result in both indexes. An empty constructor can
+    // have a contextual expression type distinct from its instantiation.
+    // In that case the original call must retain its own contract.
+    let site = case call.instance {
+        Some(instance) where result != None and instance.result == result ->
+            call {instance: Some(instance {result: next.values.get(id)})};
+        _ -> call
+    };
+    let sites = next.sites;
+    let _site = sites.put(id, site);
+    next {sites}.
+
 
 assign(context: Context, table: Table, id: Int, expression: Int): Table ->
     when {

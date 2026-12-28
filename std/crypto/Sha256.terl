@@ -1,0 +1,138 @@
+import std.collections.List.
+import std.core.String.
+import std.vm.Bytes.
+
+/**
+ * SHA-256 over immutable chunks. Only a partial block crosses an update
+ * boundary. All word arithmetic is modulo 2^32 as specified in FIPS 180-4.
+ */
+module std.crypto.Sha256.
+
+struct Words {
+    a: Int = 0x6a09e667,
+    b: Int = 0xbb67ae85,
+    c: Int = 0x3c6ef372,
+    d: Int = 0xa54ff53a,
+    e: Int = 0x510e527f,
+    f: Int = 0x9b05688c,
+    g: Int = 0x1f83d9ab,
+    h: Int = 0x5be0cd19,
+}.
+
+/**
+ * A digest snapshot. Updates return a fresh value so callers can branch
+ * from a shared prefix or finalize the same input more than once.
+ */
+pub struct Sha256 {
+    #state: Words = Words(),
+    #pending: Bytes = Bytes.from_list([]),
+    #length: Int = 0,
+    #constants: List[Int] = constants(),
+}.
+
+constants(): List[Int] ->
+    [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ].
+
+rotate(x: Int, n: Int): Int ->
+    (x >> n) | ((x << (32 - n)) & 0xffffffff).
+
+schedule(block: Bytes, offset: Int, words: List[Int], i: Int): List[Int] ->
+    if {
+        i == 64 -> words;
+        i < 16 ->
+            let _word = words.push(block.read_uint_be(offset + i * 32, 32));
+            schedule(block, offset, words, i + 1);
+        _ ->
+            let x = words[i - 15];
+            let y = words[i - 2];
+            let s0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >> 3);
+            let s1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >> 10);
+            let _word = words.push((words[i - 16] + s0 + words[i - 7] + s1) & 0xffffffff);
+            schedule(block, offset, words, i + 1)
+    }.
+
+(w: Words) rounds(k: List[Int], words: List[Int], i: Int): Words ->
+    if {
+        i == 64 -> w;
+        _ ->
+            let s1 = rotate(w.e, 6) ^ rotate(w.e, 11) ^ rotate(w.e, 25);
+            let choose = w.g ^ (w.e & (w.f ^ w.g));
+            let t1 = w.h + s1 + choose + k[i] + words[i];
+            let s0 = rotate(w.a, 2) ^ rotate(w.a, 13) ^ rotate(w.a, 22);
+            let majority = (w.a & w.b) ^ ((w.a ^ w.b) & w.c);
+            let a = (t1 + s0 + majority) & 0xffffffff;
+            let e = (w.d + t1) & 0xffffffff;
+            Words(a, w.a, w.b, w.c, e, w.e, w.f, w.g).rounds(k, words, i + 1)
+    }.
+
+(state: Words) compress(block: Bytes, at: Int, k: List[Int]): Words ->
+    let w = state.rounds(k, schedule(block, at * 8, [], 0), 0);
+    Words(
+        (state.a + w.a) & 0xffffffff, (state.b + w.b) & 0xffffffff,
+        (state.c + w.c) & 0xffffffff, (state.d + w.d) & 0xffffffff,
+        (state.e + w.e) & 0xffffffff, (state.f + w.f) & 0xffffffff,
+        (state.g + w.g) & 0xffffffff, (state.h + w.h) & 0xffffffff,
+    ).
+
+(state: Words) blocks(data: Bytes, at: Int, k: List[Int]): Words ->
+    if {
+        data.length() - at < 64 -> state;
+        _ -> state.compress(data, at, k).blocks(data, at + 64, k)
+    }.
+
+/**
+ * Consume complete blocks directly from the input. Only the block
+ * straddling a chunk boundary needs a temporary concatenation.
+ */
+pub (digest: Sha256) update(data: Bytes): Sha256 ->
+    let size = data.length();
+    let pending = digest.#pending;
+    let needed = 64 - pending.length();
+    let length = digest.#length + size;
+    if {
+        size == 0 -> digest;
+        size < needed -> digest {#pending: pending.concat(data), #length: length};
+        _ ->
+            let k = digest.#constants;
+            let state = case pending.length() {
+                0 -> digest.#state.blocks(data, 0, k);
+                _ -> digest.#state.compress(pending.concat(data.slice(0, needed)), 0, k).blocks(data, needed, k)
+            };
+            let rest = length & 63;
+            digest {#state: state, #pending: data.slice(size - rest, rest), #length: length}
+    }.
+
+zeros(padding: List[Int], count: Int): List[Int] ->
+    if {
+        count == 0 -> padding;
+        _ -> (padding.push(0); zeros(padding, count - 1))
+    }.
+
+hex(word: Int, shift: Int, text: String): String ->
+    if {
+        shift < 0 -> text;
+        _ -> hex(word, shift - 4, text + "0123456789abcdef".utf8_slice((word >> shift) & 15, 1))
+    }.
+
+/**
+ * Append one high bit, enough zeros to reach byte 56, and the original
+ * length in bits as an unsigned big-endian word. Leave the input intact.
+ */
+pub (digest: Sha256) finish(): String ->
+    let length = digest.#length;
+    let padding = zeros([128], (119 - digest.#pending.length()) & 63);
+    let bits = [(length >> 53) & 255, (length >> 45) & 255, (length >> 37) & 255, (length >> 29) & 255,
+        (length >> 21) & 255, (length >> 13) & 255, (length >> 5) & 255, (length & 31) << 3];
+    let last = digest.#pending.concat(Bytes.from_list(padding.concat(bits)));
+    let w = digest.#state.blocks(last, 0, digest.#constants);
+    hex(w.a, 28, "") + hex(w.b, 28, "") + hex(w.c, 28, "") + hex(w.d, 28, "")
+        + hex(w.e, 28, "") + hex(w.f, 28, "") + hex(w.g, 28, "") + hex(w.h, 28, "").
