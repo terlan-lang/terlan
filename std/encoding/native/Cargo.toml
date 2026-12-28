@@ -11,6 +11,5 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-base64.workspace = true
 md-5 = "0.11.0"
 terlan-runtime-abi.workspace = true

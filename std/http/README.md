@@ -288,7 +288,7 @@ This is Rust binding generation, not a new Terlan annotation or a substitute
 for source-owned HTTP policy.
 
 Session cookie identities are composed by `Session.terl` from 32 OS-random
-bytes using `std.crypto.Entropy` and the maintained Base64 URL-safe codec. The
+bytes using `std.crypto.Entropy` and the Terlan Base64 URL-safe codec. The
 VM no longer generates sequential identities. Issuance fails closed on entropy
 failure and bounds retries against occupied identities. Rotation obtains its
 replacement before removing the old identity. Tests consume actual issued
@@ -853,9 +853,8 @@ This is not yet complete session package ownership.
 
 Session identity selection now executes in `Session.terl`: creation and rotation
 share a 16-attempt policy composing `std.crypto.Entropy.bytes(32)` with
-`std.encoding.Base64.encode_url_unpadded_bytes`. Those shared package bindings
-return raw OS entropy and use the maintained Base64 codec respectively; there
-is no `std.http.session.candidate` native operation or storage-context grant for
+`std.encoding.Base64.encode_url_unpadded_bytes`. The entropy binding returns
+raw OS bytes and the Terlan codec encodes them. There is no `std.http.session.candidate` native operation or storage-context grant for
 entropy. Source rejects the supplied cookie/previous identity
 and retries only an explicit reservation collision. Entropy and storage failures
 propagate immediately; exhaustion uses the ordinary `Effect` failure boundary.

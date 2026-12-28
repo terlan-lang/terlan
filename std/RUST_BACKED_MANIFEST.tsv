@@ -77,15 +77,6 @@ std.crypto.Password	std/crypto/Password.terl	argon2	std.crypto.password.verify	v
 std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.valid_key	valid_key	1
 std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.seal	seal	3
 std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.open	open	3
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode	encode	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.decode_text	decode_text	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode_url	encode_url	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.decode_url_text	decode_url_text	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode_bytes	encode_bytes	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.decode_octets	decode_octets	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode_url_bytes	encode_url_bytes	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode_url_unpadded_bytes	encode_url_unpadded_bytes	1
-std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.decode_url_octets	decode_url_octets	1
 std.encoding.Md5	std/encoding/Md5.terl	md-5	std.encoding.md5.digest	digest	1
 std.io.Path	std/io/Path.terl	std::path	std.io.path.from_string	from_string	1
 std.io.Path	std/io/Path.terl	std::path	std.io.path.to_string	to_string	1

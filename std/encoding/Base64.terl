@@ -1,14 +1,12 @@
+import std.collections.List.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, Result}.
+import std.core.{Error, Option, Result, String}.
 import std.vm.Bytes.
 
 /**
- * Portable Base64 encoding contract.
- *
- * `std.encoding.Base64` exposes text-oriented Base64 helpers through a
- * target-neutral Terlan API. Its first backend is Rust/NativeBoundary with the
- * `base64` crate; source code sees only `String`, `Bytes`, `Base64Error`, and
- * `Result`.
+ * RFC 4648 Base64 with standard and URL-safe alphabets.
+ * Both decoders require canonical padding and zero unused bits.
  */
 module std.encoding.Base64.
 
@@ -16,142 +14,163 @@ const DecodeFailure = "base64.decode".
 
 const Utf8Failure = "base64.utf8".
 
-decode_result[T](result: Result[T, {Bool, String}]): Result[T, Base64Error] ->
-    case result {
-        Ok(value) -> Ok(value);
-        Err({utf8, message}) ->
-            let code =
-                case utf8 {
-                    true -> Utf8Failure;
-                    false -> DecodeFailure
-                };
-            Err(Base64Error(code = code, message = message, offset = 0))
-    }.
-
-@compiler.native
-decode_text(text: String): Result[String, {Bool, String}].
-
-@compiler.native
-decode_url_text(text: String): Result[String, {Bool, String}].
-
-@compiler.native
-decode_octets(text: String): Result[Bytes, {Bool, String}].
-
-@compiler.native
-decode_url_octets(text: String): Result[Bytes, {Bool, String}].
-
 /**
- * Base64Error is the portable error returned by Base64 decoding operations.
- *
- * Input: includes the neutral `code` and `message` fields from
- * `std.core.Error` and adds the byte offset reported by the decoder when
- * available.
- * Output: a typed error value usable anywhere `Error`-including values are
- * accepted.
- * Transformation: maps backend decoder failures into a portable data shape
- * without exposing target-specific exception values.
+ * The offset identifies an invalid encoded byte, or the start of an
+ * incomplete quartet. UTF-8 errors refer to the whole decoded payload.
  */
 pub struct Base64Error includes Error {
     offset: Int,
 }.
 
-/**
- * Encodes UTF-8 text with the standard Base64 alphabet.
- *
- * Input: one UTF-8 `String`.
- * Output: Base64 text using the standard alphabet with padding.
- * Transformation: delegates encoding to the selected target Base64 capability.
- */
-@compiler.native
-pub encode(text: String): String.
+type Alphabet: Int =
+    STANDARD = 1    // Uses plus and slash for digits 62 and 63.
+    | URL_SAFE = 2. // Uses minus and underscore for digits 62 and 63.
 
 /**
- * Decodes standard Base64 text into UTF-8 text.
- *
- * Input: one Base64 `String`.
- * Output: `Ok(text)` when decoding succeeds and the result is valid UTF-8,
- * otherwise `Err(Base64Error)`.
- * Transformation: delegates decoding to the selected target Base64 capability
- * and maps invalid input into `Base64Error`.
+ * Encodes UTF-8 text with the standard alphabet and padding.
+ */
+pub encode(text: String): String ->
+    encode_bytes(Bytes.from_utf8(text)).
+
+/**
+ * Decodes standard Base64 and checks that the bytes form UTF-8.
  */
 pub decode(text: String): Result[String, Base64Error] ->
-    decode_result(decode_text(text)).
+    as_text(decode_bytes(text)).
 
 /**
- * Encodes UTF-8 text with the URL-safe Base64 alphabet.
- *
- * Input: one UTF-8 `String`.
- * Output: Base64 text using the URL-safe alphabet without relying on a
- * backend-specific encoder surface.
- * Transformation: delegates URL-safe encoding to the selected target Base64
- * capability.
+ * Encodes UTF-8 text with the URL-safe alphabet and padding.
  */
-@compiler.native
-pub encode_url(text: String): String.
+pub encode_url(text: String): String ->
+    encode_url_bytes(Bytes.from_utf8(text)).
 
 /**
- * Decodes URL-safe Base64 text into UTF-8 text.
- *
- * Input: one URL-safe Base64 `String`.
- * Output: `Ok(text)` when decoding succeeds and the result is valid UTF-8,
- * otherwise `Err(Base64Error)`.
- * Transformation: delegates URL-safe decoding to the selected target Base64
- * capability and maps invalid input into `Base64Error`.
+ * Decodes URL-safe Base64 and checks that the bytes form UTF-8.
  */
 pub decode_url(text: String): Result[String, Base64Error] ->
-    decode_result(decode_url_text(text)).
+    as_text(decode_url_bytes(text)).
 
 /**
- * Encodes arbitrary VM-owned bytes with the standard Base64 alphabet.
- *
- * Input: one immutable `Bytes` payload.
- * Output: padded Base64 text using the standard alphabet.
- * Transformation: passes the exact octets through the selected native
- * capability without interpreting them as UTF-8.
+ * Encodes arbitrary bytes with the standard alphabet and padding.
  */
-@compiler.native
-pub encode_bytes(bytes: Bytes): String.
+pub encode_bytes(bytes: Bytes): String ->
+    Alphabet.STANDARD.encode_payload(bytes, true).
 
 /**
- * Decodes standard Base64 text into arbitrary VM-owned bytes.
- *
- * Input: one strictly encoded standard Base64 string.
- * Output: `Ok(bytes)` for valid input or `Err(Base64Error)` for malformed text.
- * Transformation: decodes directly into VM-owned bytes without a UTF-8
- * validation step.
+ * Decodes standard Base64 without interpreting the payload as text.
  */
 pub decode_bytes(text: String): Result[Bytes, Base64Error] ->
-    decode_result(decode_octets(text)).
+    Alphabet.STANDARD.decode_payload(text).
 
 /**
- * Encodes arbitrary VM-owned bytes with the URL-safe Base64 alphabet.
- *
- * Input: one immutable `Bytes` payload.
- * Output: padded Base64 text using the URL-safe alphabet.
- * Transformation: passes the exact octets through the selected URL-safe
- * native capability without interpreting them as UTF-8.
+ * Encodes arbitrary bytes with the URL-safe alphabet and padding.
  */
-@compiler.native
-pub encode_url_bytes(bytes: Bytes): String.
+pub encode_url_bytes(bytes: Bytes): String ->
+    Alphabet.URL_SAFE.encode_payload(bytes, true).
 
 /**
- * Encodes arbitrary bytes using URL-safe Base64 without padding.
- *
- * Input: one immutable byte payload.
- * Output: URL-safe Base64 text with no trailing equals signs.
- * Transformation: delegates the unpadded encoding mode to the maintained
- * codec, preserving every octet without a UTF-8 conversion.
+ * Encodes arbitrary bytes for URL-safe fields that omit trailing padding.
  */
-@compiler.native
-pub encode_url_unpadded_bytes(bytes: Bytes): String.
+pub encode_url_unpadded_bytes(bytes: Bytes): String ->
+    Alphabet.URL_SAFE.encode_payload(bytes, false).
 
 /**
- * Decodes URL-safe Base64 text into arbitrary VM-owned bytes.
- *
- * Input: one strictly encoded URL-safe Base64 string.
- * Output: `Ok(bytes)` for valid input or `Err(Base64Error)` for malformed text.
- * Transformation: decodes directly into VM-owned bytes without a UTF-8
- * validation step.
+ * Decodes padded URL-safe Base64 without interpreting the payload as text.
  */
 pub decode_url_bytes(text: String): Result[Bytes, Base64Error] ->
-    decode_result(decode_url_octets(text)).
+    Alphabet.URL_SAFE.decode_payload(text).
+
+(alphabet: Alphabet) encode_payload(bytes: Bytes, padded: Bool): String ->
+    let digits = if {
+        alphabet == Alphabet.STANDARD -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        _ -> "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    };
+    write_digits(bytes, 0, bytes.length() * 8, digits, padded, []).
+
+write_digits(
+    bytes: Bytes,
+    bit: Int,
+    remaining: Int,
+    digits: String,
+    padded: Bool,
+    parts: List[String],
+): String ->
+    if {
+        remaining == 0 -> String.concat(parts);
+        remaining >= 6 ->
+            let index = bytes.read_uint_be(bit, 6);
+            let _digit = parts.push(digits.utf8_slice(index, 1));
+            write_digits(bytes, bit + 6, remaining - 6, digits, padded, parts);
+        _ ->
+            let index = bytes.read_uint_be(bit, remaining) << (6 - remaining);
+            let suffix = if { not padded -> ""; remaining == 2 -> "=="; _ -> "=" };
+            let _last = parts.push(digits.utf8_slice(index, 1) + suffix);
+            String.concat(parts)
+    }.
+
+(alphabet: Alphabet) digit(byte: Int): Option[Int] ->
+    if {
+        byte >= 65 and byte <= 90 -> Some(byte - 65);
+        byte >= 97 and byte <= 122 -> Some(byte - 97 + 26);
+        byte >= 48 and byte <= 57 -> Some(byte - 48 + 52);
+        alphabet == Alphabet.STANDARD and byte == 43 -> Some(62);
+        alphabet == Alphabet.STANDARD and byte == 47 -> Some(63);
+        alphabet == Alphabet.URL_SAFE and byte == 45 -> Some(62);
+        alphabet == Alphabet.URL_SAFE and byte == 95 -> Some(63);
+        _ -> None
+    }.
+
+invalid(offset: Int, message: String): Result[Bytes, Base64Error] ->
+    Err(Base64Error {code: DecodeFailure, message, offset}).
+
+(alphabet: Alphabet) decode_payload(text: String): Result[Bytes, Base64Error] ->
+    let size = text.byte_size();
+    if {
+        size == 0 -> Ok(Bytes.from_list([]));
+        size rem 4 != 0 -> invalid(size - (size rem 4), "Incomplete Base64 quartet");
+        _ ->
+            let end = if {
+                text.utf8_byte_at(size - 1) != 61 -> size;
+                text.utf8_byte_at(size - 2) == 61 -> size - 2;
+                _ -> size - 1
+            };
+            alphabet.read_digits(text, 0, end, 0, 0, [])
+    }.
+
+/**
+ * Only the last two positions may contain padding. Every earlier byte
+ * must decode to six bits. Carry at most six bits between digits.
+ */
+(alphabet: Alphabet) read_digits(
+    text: String,
+    offset: Int,
+    end: Int,
+    bits: Int,
+    width: Int,
+    octets: List[Int],
+): Result[Bytes, Base64Error] ->
+    if {
+        offset == end and bits != 0 -> invalid(offset - 1, "Nonzero Base64 padding bits");
+        offset == end -> Ok(Bytes.from_list(octets));
+        _ ->
+            when { Some(value) <- alphabet.digit(text.utf8_byte_at(offset)) }
+            else { _ -> invalid(offset, "Invalid Base64 digit") };
+            let next = (bits << 6) + value;
+            if {
+                width == 0 -> alphabet.read_digits(text, offset + 1, end, next, 6, octets);
+                _ ->
+                    let rest = width - 2;
+                    let _byte = octets.push(next >> rest);
+                    alphabet.read_digits(text, offset + 1, end, next & ((1 << rest) - 1), rest, octets)
+            }
+    }.
+
+as_text(payload: Result[Bytes, Base64Error]): Result[String, Base64Error] ->
+    case payload {
+        Err(issue) -> Err(issue);
+        Ok(bytes) ->
+            case bytes.to_utf8() {
+                Ok(text) -> Ok(text);
+                Err(_) -> Err(Base64Error {code: Utf8Failure, message: "Invalid UTF-8 in Base64 payload", offset: 0})
+            }
+    }.

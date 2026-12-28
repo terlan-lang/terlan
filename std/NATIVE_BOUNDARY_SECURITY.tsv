@@ -23,7 +23,6 @@ std.crypto.Password	crypto.password	may-block	ignore-stale-reply	caller-provided
 std.crypto.Aead	crypto.aead	may-block	ignore-stale-reply	caller-provided	native-worker	value-only	typed-result	Authenticated encryption uses OS randomness. Keys and plaintext must never be cached or logged.
 std.data.Json	json	nonblocking	not-required	none	direct	value-only	typed-result	Serde JSON value operations do not carry native resources.
 std.data.Toml	structured-data.parse	nonblocking	not-required	none	direct	value-only	typed-result	TOML parsing produces an existing VM-owned JSON value and carries no parser or host resource.
-std.encoding.Base64	encoding	nonblocking	not-required	none	direct	value-only	typed-result	Base64 operations are bounded value transformations.
 std.encoding.Md5	encoding	nonblocking	not-required	none	direct	value-only	typed-result	MD5 digest operations are bounded compatibility transformations and must not be treated as secure hashing.
 std.io.Path	filesystem.path	nonblocking	not-required	none	direct	value-only	typed-result	Path APIs transform path values and do not open files.
 std.net.Uri	network.parse	nonblocking	not-required	none	direct	value-only	typed-result	URI APIs parse and inspect value data only.

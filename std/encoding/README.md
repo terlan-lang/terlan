@@ -1,68 +1,28 @@
-# Std Encoding Internals
+# Standard encoding
 
-This directory owns portable encoding and legacy integrity helpers. Backend
-implementations are delegated to maintained Rust crates through NativeBoundary.
+`std.encoding.Base64` encodes UTF-8 strings and arbitrary byte buffers in
+Terlan. Both the standard and URL-safe encoders produce canonical padding.
+Use `encode_url_unpadded_bytes` for fields such as HTTP session identifiers
+that explicitly omit padding.
 
-## Responsibilities
+Both decoders require complete quartets. They reject whitespace, digits
+from the other alphabet, misplaced padding and nonzero unused bits.
+`decode_bytes` and `decode_url_bytes` preserve every octet. The text decoders
+also validate UTF-8 before returning a string.
 
-- Expose deterministic encoding/decoding APIs.
-- Keep backend codec libraries behind portable source-level functions.
-- Return typed errors or stable diagnostics for invalid input.
-- Avoid hand-written codec implementations when mature host libraries exist.
+A malformed encoding returns a `Base64Error` with code `base64.decode`.
+Its byte offset identifies the invalid digit or the start of an incomplete
+quartet. Invalid decoded text returns `base64.utf8` with offset zero.
+Neither error exposes partial output.
 
-## Public Surface
+`Base64Test.terl` checks independent vectors and malformed input.
+`Base64PropertyTest.terl` round-trips text and the full octet range.
+The compiler test suite compares direct execution with saved images.
+The native suite also checks all short input lengths, block boundaries
+and a 300,000-byte binary round trip.
 
-- `std.encoding.Base64`: Base64 encode/decode helpers.
-- `std.encoding.Md5`: legacy MD5 integrity compatibility; never use it for a
-  security decision.
+## Legacy integrity checks
 
-## Core Model
-
-Encoding modules use copied values and do not retain native resources. The
-maintained codecs live in `native/`; `Base64.terl` constructs portable decoder
-errors from the backend failure category and message.
-
-The main flow is:
-
-1. Source calls an encoding helper.
-2. Type checking validates input and output shapes.
-3. The backend delegates to the selected native codec implementation.
-
-Important invariants:
-
-- Codec behavior must be deterministic.
-- Invalid encoded input must not silently produce partial output.
-- Encoding APIs remain target-neutral unless explicitly placed under a target
-  namespace.
-
-## Integration Points
-
-- `native/`: owns codec bindings, argument validation, and maintained libraries.
-- `std/native/packages.rs`: registers exact operation names with the generic
-  copied-value bridge. The compiler and VM have no encoding dispatch cases or
-  special knowledge of `Base64Error`.
-- `std/RUST_BACKED_MANIFEST.tsv`: records native operation ownership.
-- HTTP session identity construction composes OS entropy with
-  `Base64.encode_url_unpadded_bytes` in Terlan; the existing URL-safe encode
-  functions retain their padded output and strict decoder behavior.
-
-## Edge Cases
-
-- Invalid padding and invalid alphabet characters must return stable errors.
-- Binary/text boundary rules must remain explicit as binary support expands.
-
-## Types And Interfaces
-
-`Base64`
-: Portable Base64 helper module.
-
-`Md5`
-: Legacy deterministic integrity digest backed by RustCrypto.
-
-## Testing Notes
-
-- `Base64Test.terl`, `Base64PropertyTest.terl`, and `Md5Test.terl` exercise the
-  source APIs. Package Rust tests cover codec and binding adversarial cases.
-- Native artifact drift is checked by `make stdlib-check`.
-- Compiled VM tests cover source error policy, binary/text distinctions, and
-  execution without a native helper process.
+`std.encoding.Md5` uses RustCrypto through the native boundary.
+`Md5Test.terl` covers the compatibility API. Never use MD5 for a security
+decision.

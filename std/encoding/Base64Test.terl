@@ -1,14 +1,13 @@
 import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
 import std.encoding.Base64.
 import std.encoding.Base64.{Base64Error}.
+import std.test.Gen.{int_range}.
 import std.test.Test.{assert, assert_equal, each, row}.
 import std.vm.Bytes.{Bytes, from_list}.
 
 /**
- * Executable release checks for `std.encoding.Base64`.
- *
- * These tests exercise the VM-owned Base64 std bridge over the Rust `base64`
- * adapter and keep the public Result/Error shapes visible to release coverage.
+ * Standard and URL-safe Base64 vectors, strict decoding and typed errors.
  */
 module std.encoding.Base64Test.
 
@@ -18,7 +17,7 @@ module std.encoding.Base64Test.
  * Input: one portable `Base64Error`.
  * Output: the same error value.
  * Transformation: proves the public error shape is importable and usable in
- * signatures without exposing native adapter internals.
+ * signatures across module boundaries.
  */
 pub accepts_base64_error(value: Base64Error): Base64Error ->
     value.
@@ -98,21 +97,25 @@ pub byte_decoders_reject_malformed_input(): Bool ->
 
 @test
 pub unpadded_url_encoding_preserves_padding_boundaries_and_binary_values(): Bool ->
-    assert_equal("", Base64.encode_url_unpadded_bytes(from_list([])));
     each(
-    [row("one", [255], "_w"), row("two", [255, 254], "__4"), row("three", [251, 255, 239], "-__v")],
-    (current) ->
-        case current {
-            {_name, octets, expected} ->
-                assert_equal(expected, Base64.encode_url_unpadded_bytes(from_list(octets)))
-        },
-).
+        [
+            row("empty", [], ""),
+            row("one", [255], "_w"),
+            row("two", [255, 254], "__4"),
+            row("three", [251, 255, 239], "-__v"),
+        ],
+        (current) ->
+            case current {
+                {_name, octets, expected} ->
+                    assert_equal(expected, Base64.encode_url_unpadded_bytes(from_list(octets)))
+            },
+    ).
 
 @test
 pub byte_modes_use_distinct_rfc_4648_alphabets(): Bool ->
     let bytes = from_list([23, 234, 63, 163, 239, 129, 253, 175, 171]);
-    assert_equal("F+o/o++B/a+r", Base64.encode_bytes(bytes));
-    assert_equal("F-o_o--B_a-r", Base64.encode_url_bytes(bytes)).
+    assert_equal("F+o/o++B/a+r", Base64.encode_bytes(bytes))
+        and assert_equal("F-o_o--B_a-r", Base64.encode_url_bytes(bytes)).
 
 @test
 pub byte_decoders_reject_cross_alphabet_input(): Bool ->
@@ -138,11 +141,85 @@ pub strict_decoder_rejects_missing_padding_trailing_data_and_whitespace(): Bool 
 
 @test
 pub standard_text_vectors_preserve_padding_boundaries(): Bool ->
-    assert_equal("QWxhZGRpbjpvcGVuIHNlc2FtZQ==", Base64.encode("Aladdin:open sesame"));
-    assert_equal("SGVsbG8gV29ybGQ=", Base64.encode("Hello World"));
-    assert_equal("QWxhZGRpbjpvcGVuIHNlc2Ft", Base64.encode("Aladdin:open sesam"));
-    assert_equal(
-    "MDEyMzQ1Njc4OSFAIzBeJiooKTs6PD4sLiBbXXt9",
-    Base64.encode("0123456789!@#0^&*();:<>,. []{}"),
-);
-    assert_equal("PT09", Base64.encode("===")).
+    assert_equal("QWxhZGRpbjpvcGVuIHNlc2FtZQ==", Base64.encode("Aladdin:open sesame"))
+        and assert_equal("SGVsbG8gV29ybGQ=", Base64.encode("Hello World"))
+        and assert_equal("QWxhZGRpbjpvcGVuIHNlc2Ft", Base64.encode("Aladdin:open sesam"))
+        and assert_equal(
+            "MDEyMzQ1Njc4OSFAIzBeJiooKTs6PD4sLiBbXXt9",
+            Base64.encode("0123456789!@#0^&*();:<>,. []{}"),
+        )
+        and assert_equal("PT09", Base64.encode("===")).
+
+@test
+pub reject_padding_in_data_and_noncanonical_tail_bits(): Bool ->
+    each(
+        ["Zh==", "Zm9=", "Zg=A", "Zg==AAAA", "Zg", "Zg=", "=AAA", "Z===", "====", "AA A", "AAé", "Zg===", "Zg==x", " Zg==", "Zg==\n"],
+        (input) -> Base64.decode_bytes(input).is_err() and Base64.decode_url_bytes(input).is_err(),
+    ).
+
+@test
+pub preserve_utf8_across_quartets_and_alphabets(): Bool ->
+    when {
+        Ok(standard) <- Base64.decode("8J+Nh/CfmoA=");
+        Ok(url) <- Base64.decode_url("8J-Nh_CfmoA=")
+    } else { _ -> false };
+    standard == "🍇🚀" and url == standard
+        and Base64.encode(standard) == "8J+Nh/CfmoA="
+        and Base64.encode_url(url) == "8J-Nh_CfmoA=".
+
+@test
+pub decoding_errors_preserve_the_payload_boundary(): Bool ->
+    when {
+        Err(bad) <- Base64.decode("!");
+        Err(standard) <- Base64.decode("//4=");
+        Err(url) <- Base64.decode_url("__4=");
+        Err(short) <- Base64.decode("4g==");
+        Ok(bytes) <- Base64.decode_bytes("//4=")
+    } else { _ -> false };
+    let issue = accepts_base64_error(bad);
+    issue.code.to_string() == "base64.decode" and issue.offset == 0 and issue.message != ""
+        and standard.code.to_string() == "base64.utf8" and standard.offset == 0 and standard.message != ""
+        and url.code == standard.code and short.code == standard.code
+        and bytes == from_list([255, 254]).
+
+@test
+pub malformed_input_offsets_are_encoded_byte_positions(): Bool ->
+    when {
+        Err(invalid) <- Base64.decode_bytes("Zm9vZm!v");
+        Err(tail) <- Base64.decode_url_bytes("Zm9vZh==");
+        Err(partial) <- Base64.decode_bytes("Zm9vYQ")
+    } else { _ -> false };
+    invalid.offset == 6 and tail.offset == 5 and partial.offset == 4.
+
+@test
+pub rfc_4648_vectors(): Bool ->
+    each(
+        [
+            {"", ""},
+            {"f", "Zg=="},
+            {"fo", "Zm8="},
+            {"foo", "Zm9v"},
+            {"foob", "Zm9vYg=="},
+            {"fooba", "Zm9vYmE="},
+            {"foobar", "Zm9vYmFy"},
+            {"hello Terlan", "aGVsbG8gVGVybGFu"},
+        ],
+        (vector) ->
+            let {plain, wire} = vector;
+            when { Ok(text) <- Base64.decode(wire) } else { _ -> false };
+            Base64.encode(plain) == wire and text == plain,
+    ).
+
+@test
+pub multiple_blocks_preserve_every_octet(): Bool ->
+    let block = from_list(int_range(0, 255).sample());
+    let prefix = Base64.encode_bytes(block);
+    let pair = block.concat(block);
+    let four = pair.concat(pair);
+    let eight = four.concat(four);
+    let bytes = eight.concat(eight);
+    let encoded = Base64.encode_bytes(bytes);
+    when { Ok(decoded) <- Base64.decode_bytes(encoded) } else { _ -> false };
+    prefix.byte_size() == 344 and prefix.starts_with("AAECAwQFBgcICQoL")
+        and prefix.ends_with("9vf4+fr7/P3+/w==")
+        and encoded.byte_size() == 5464 and decoded == bytes.

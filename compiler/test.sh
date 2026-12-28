@@ -15,6 +15,21 @@ check_suite() {
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/results" | sort > "$work/passed"
     diff -u "$work/expected" "$work/passed"
 }
+check_base64() {
+    local codec=../../std/encoding/Base64.terl
+    local roots=("$codec" ../../std/encoding/{Base64,Base64Property}Test.terl
+        ../programs/inputs/encoding/Base64ScaleTest.terl)
+    env -i "$tools/Compile" --build-tests --target linux-x86_64-tests --list \
+        --coverage-source "$codec" --coverage-threshold 100 --std ../../std \
+        "$work/suite" "${roots[@]}" > "$work/discovery"
+    check_suite
+    test "$(wc -l < "$work/passed")" = 24
+    rm -- "$work/suite"
+    env -i "$tools/Compile" --build-tests --std ../../std "$work/codec.bin" "${roots[@]}"
+    env -i "$tools/RunImage" --emit-tests "$work/codec.bin" "$work/suite"
+    check_suite
+    rm -- "$work/suite" "$work/codec.bin"
+}
 run_native_suite() {
     local compiler=$1
     env -i "$compiler" --build-tests --target linux-x86_64-tests --list \
@@ -362,6 +377,7 @@ check_guest_replay() {
     test ! -e "$work/removed.bin"
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
+        ../../std/encoding/{Base64,Base64Property}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
         ../../tests/types/{KeyedPatternTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
@@ -373,6 +389,8 @@ check_guest_replay() {
             */mail) count=28 ;;
             */TaskTest.terl) count=8 ;;
             */NumberTest.terl) count=5 ;;
+            */Base64Test.terl) count=18 ;;
+            */Base64PropertyTest.terl) count=4 ;;
             */EnumerableTest.terl) count=14 ;;
             */BinaryProtocolHelperTest.terl|*/TupleProjectionTest.terl) count=2 ;;
             */KeyedPatternTest.terl|*/ReceiverPositionTest.terl|*/ValuedProjectionTest.terl) count=3 ;;
@@ -631,6 +649,7 @@ case "${1:-}" in
         check_isolation
         check_coverage_merge
         check_guest_replay
+        check_base64
         check_programs
         check_library_reuse
         check_command_replay

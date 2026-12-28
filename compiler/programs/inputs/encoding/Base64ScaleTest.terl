@@ -1,0 +1,47 @@
+import std.collections.List.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.encoding.Base64.
+import std.test.Gen.{int_range}.
+import std.test.Test.{each}.
+import std.vm.Bytes.
+
+/**
+ * Large binary and tail-boundary checks for native and saved-image AOT.
+ */
+module compiler.encoding.Base64ScaleTest.
+
+expand(bytes: Bytes, size: Int): Bytes ->
+    if {
+        bytes.length() >= size -> bytes.slice(0, size);
+        _ -> expand(bytes.concat(bytes), size)
+    }.
+
+round_trip(bytes: Bytes): Bool ->
+    let size = bytes.length();
+    let encoded = Base64.encode_bytes(bytes);
+    let url = Base64.encode_url_bytes(bytes);
+    let plain = Base64.encode_url_unpadded_bytes(bytes);
+    let suffix = if { size rem 3 == 0 -> ""; size rem 3 == 1 -> "=="; _ -> "=" };
+    when {
+        Ok(decoded) <- Base64.decode_bytes(encoded);
+        Ok(url_bytes) <- Base64.decode_url_bytes(url)
+    } else { _ -> false };
+    encoded.byte_size() == ((size + 2) div 3) * 4
+        and encoded.ends_with(suffix)
+        and url == plain + suffix
+        and not plain.contains("=")
+        and decoded == bytes and url_bytes == bytes.
+
+@test
+pub every_tail_and_block_boundary(): Bool ->
+    let bytes = expand(Bytes.from_list(int_range(0, 255).sample()), 4096);
+    let sizes = int_range(0, 257).sample().concat(int_range(2395, 2440).sample());
+    each(sizes, (size) -> round_trip(bytes.slice(0, size))) and round_trip(bytes).
+
+@test
+pub large_binary_payload(): Bool ->
+    let bytes = expand(Bytes.from_list(int_range(0, 255).sample()), 300000);
+    let encoded = Base64.encode_bytes(bytes);
+    when { Ok(decoded) <- Base64.decode_bytes(encoded) } else { _ -> false };
+    encoded.byte_size() == 400000 and bytes == decoded.
