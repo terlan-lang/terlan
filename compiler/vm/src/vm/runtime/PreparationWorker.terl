@@ -63,11 +63,29 @@ reachable(functions: FunctionTable, pending: List[{Int, Int}], seen: Set[{Int, I
         (seen.add(address); reachable(functions, next, seen))
     }.
 
-pub checked_targets(functions: FunctionTable, address: {Int, Int}): Option[Set[{Int, Int}]] ->
-    reachable(functions, [address], Set[{Int, Int}]()).
+/**
+ * Only a successful walk can extend the checked set. Cycles are local
+ * to a walk until all reachable instructions have been admitted. A
+ * rejected root cannot mark itself or any of its dependencies safe.
+ */
+pub struct TargetIndex {
+    #functions: FunctionTable,
+    #seen: Set[{Int, Int}] = Set[{Int, Int}](),
+}.
+
+pub constructor TargetIndex {
+    (functions: FunctionTable): TargetIndex -> TargetIndex {#functions: functions}
+}.
+
+pub (index: TargetIndex) check(address: {Int, Int}): Option[TargetIndex] ->
+    if {
+        index.#seen.contains(address) -> Some(index);
+        _ -> when { Some(seen) <- reachable(index.#functions, [address], index.#seen) } else { _ -> None };
+            Some(index {#seen: seen})
+    }.
 
 pub accepts(functions: FunctionTable, address: {Int, Int}): Bool ->
-    checked_targets(functions, address) != None.
+    TargetIndex(functions).check(address) != None.
 
 pub run(entry: Prepared, count: Int, output: Writer, base: Base): Bytes ->
     if {

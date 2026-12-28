@@ -1,4 +1,4 @@
-import std.collections.{List, Map, Set}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.{Bytes, Execution}.
@@ -8,6 +8,7 @@ import vm.executable.{EntryPoint, Function, FunctionTable}.
 import vm.image.{Reader, Writer}.
 import vm.runtime.Capture.{Base, snapshot}.
 import vm.runtime.Machine.{start}.
+import vm.runtime.PreparationWorker.{TargetIndex}.
 import vm.runtime.RuntimeValue.{ClosureValue, IntValue, RuntimeValue, VariantValue, tagged}.
 import vm.runtime.Transfer.{check_captures}.
 import vm.runtime.Trap.{Trap, TrapIssue, invalid}.
@@ -28,7 +29,7 @@ pub struct Prepared {
     #ready: Option[{Int, Int}] = None,
     #root: Option[Function] = None,
     #base: Option[Base] = None,
-    #checked: Option[Set[{Int, Int}]] = None,
+    #checked: Option[TargetIndex] = None,
     steps: Int = 0,
     inspected: Int = 0,
     allocated_bytes: Int = 0,
@@ -52,6 +53,7 @@ pub constructor Prepared {
 pub struct Initializers {
     #functions: FunctionTable,
     #literals: Option[Base],
+    #checked: Option[TargetIndex] = None,
 }.
 
 pub constructor Initializers {
@@ -65,7 +67,15 @@ pub constructor Initializers {
 
 pub (table: Initializers) worker(address: {Int, Int}): Prepared ->
     let entry = Prepared(table.#functions, address);
-    entry {#base: table.#literals}.
+    entry {#base: table.#literals, #checked: table.#checked}.
+
+/**
+ * Share only the immutable program's checked code. Never publish the
+ * worker's arguments, live captures or the result of a failed walk.
+ */
+pub (table: Initializers) admit(address: {Int, Int}): Option[{Initializers, Prepared}] ->
+    when { Some(worker) <- table.worker(address).checked_initializer() } else { _ -> None };
+    Some({table {#checked: worker.#checked}, worker}).
 
 pub (prepared: Prepared) binding(): {FunctionTable, Closure} ->
     {prepared.#functions, prepared.#entry}.
@@ -278,14 +288,12 @@ pub (prepared: Prepared) run(launch: Launch): Result[Output, Trap] ->
  * still validates the callback and its entire captured value graph.
  */
 pub (entry: Prepared) checked_initializer(): Option[Prepared] ->
-    let address = entry.#entry.address;
-    case entry.#checked {
-        Some(targets) where targets.contains(address) -> Some(entry);
-        _ -> case PreparationWorker.checked_targets(entry.#functions, address) {
-            None -> None;
-            Some(targets) -> Some(entry {#checked: Some(targets)})
-        }
-    }.
+    let index = case entry.#checked {
+        Some(prior) -> prior;
+        None -> TargetIndex(entry.#functions)
+    };
+    when { Some(checked) <- index.check(entry.#entry.address) } else { _ -> None };
+    Some(entry {#checked: Some(checked)}).
 
 /**
  * Start a fixed group of ordinary zero-argument preparations in one

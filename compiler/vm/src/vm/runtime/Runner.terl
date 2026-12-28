@@ -188,15 +188,14 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
  * observe identity in its own process. An observer inside setup still
  * requires ordinary in-process execution.
  */
-initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{{Int, Int}, Prepared}] ->
+initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{{Int, Int}, Prepared, Fixtures}] ->
     when {
         Some(body) <- program.functions.get(entry.address);
         Some({_, address}) <- entry.initializer(body);
         Some(table) <- fixtures.table;
-        worker <- table.worker(address);
-        Some(checked) <- if { fixtures.ready.contains_key(address) -> Some(worker); _ -> worker.checked_initializer() }
+        Some({next, checked}) <- table.admit(address)
     } else { _ -> None };
-    Some({address, checked}).
+    Some({address, checked, fixtures {table: Some(next)}}).
 
 entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
     diagnostic: (Trap) -> String, pending: List[EntryPoint], total: RunSummary, fixtures: Fixtures): RunSummary ->
@@ -211,10 +210,10 @@ entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
                 None ->
                     let worker = Prepared(program.functions, entry.address);
                     {fixtures, dispatch(() -> Some(worker), launch, tests, path, display, diagnostic, entry, total)};
-                Some({address, prepared}) ->
+                Some({address, prepared, indexed}) ->
                     let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
                     let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
-                    let {used, result, measured, reused} = fixtures.load(prepared, address, more.length(), launch, total);
+                    let {used, result, measured, reused} = indexed.load(prepared, address, more.length(), launch, total);
                     let _profile = if {
                         launch.profile ->
                             let stages = measured.setup_stages - total.setup_stages;

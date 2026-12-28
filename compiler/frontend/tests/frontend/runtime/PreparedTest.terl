@@ -362,8 +362,16 @@ pub setup_follows_only_reachable_calls_and_closures(): Bool ->
         Some(bytes) <- ImageEncoder.encode(program, true);
         Some({saved, true}) <- ImageDecoder.decode(bytes)
     } else { _ -> false };
-    let direct = Initializers(program.functions);
-    let restored = Initializers(saved.functions);
+    when {
+        Some({direct, _}) <- Initializers(program.functions).admit(safe.address);
+        Some({restored, _}) <- Initializers(saved.functions).admit(safe.address);
+        None <- direct.admit(observes.address);
+        None <- restored.admit(observes.address);
+        None <- direct.admit(observes.address);
+        None <- restored.admit({-1, -1});
+        Some({again, _}) <- direct.admit(safe.address);
+        true <- again == direct
+    } else { _ -> false };
     mixed_setup(program, direct, safe.address, true) and mixed_setup(saved, restored, safe.address, true)
         and mixed_setup(program, direct, observes.address, false) and mixed_setup(saved, restored, observes.address, false)
         and not PreparationWorker.accepts(saved.functions, {-1, -1}).
