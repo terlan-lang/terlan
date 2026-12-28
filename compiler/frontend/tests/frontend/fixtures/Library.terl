@@ -19,7 +19,7 @@ import vm.runtime.RuntimeValue.{BoolValue}.
 module frontend.fixtures.Library.
 
 pub struct Library {
-    session: SourceSession,
+    session: SourceSession = SourceSession("../../std", defaults()),
 }.
 
 prepare(state: LibraryPreparation, n: Int): Stage[Result[Library, Failure]] ->
@@ -33,7 +33,7 @@ from_seed(text: String, kind: String): Stage[Result[Library, Failure]] ->
     when { false <- Arguments.get(0) == Some("--cold-library") } else {
         _ ->
             let _marker = Console.println("cold_library=" + kind);
-            Ready(() -> Ok(Library(SourceSession("../../std", defaults()))))
+            Ready(() -> Ok(Library()))
     };
     case SourceSession("../../std", defaults()).start_library("app/Seed.terl", text) {
         Ok(start) -> prepare(Scan(start), 1);
@@ -45,6 +45,9 @@ pub scalar(): Stage[Result[Library, Failure]] ->
 
 pub text_library(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use(x: String) -> x.length().", "text").
+
+pub buffers(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.vm.Bytes. module app.Seed. pub main(): Bool -> Bytes.from_list([1]).length() == 1.", "bytes").
 
 pub lists(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use[T](xs: List[T]) -> xs.length().", "list").

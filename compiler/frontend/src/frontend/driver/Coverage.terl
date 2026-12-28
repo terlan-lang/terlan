@@ -5,6 +5,7 @@ import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.io.Console.
 import vm.executable.CoveragePlan.
+import vm.runtime.DeclarationHits.
 
 /**
  * Count authored executable declarations, including unreachable ones.
@@ -17,7 +18,7 @@ pub struct Coverage {
     enabled: Bool = false,
     sources: List[String] = [],
     threshold: Int = 0,
-    entered: Set[{Int, Int}] = Set[{Int, Int}](),
+    entered: DeclarationHits = DeclarationHits(),
 }.
 
 struct Selection {

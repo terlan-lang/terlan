@@ -1,3 +1,4 @@
+import frontend.fixtures.Library.{Library, mapping, scalar}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -5,9 +6,9 @@ import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{run as verify}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.Launch.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -25,9 +26,12 @@ compile(text: String, platform: Bool): Option[Program] ->
     Some(program).
 
 replay(text: String, platform: Bool): Bool ->
+    when { Some(program) <- compile(text, platform) } else { _ -> false };
+    replay_program(program).
+
+replay_program(program: Program): Bool ->
     let launch = Launch([]);
     when {
-        Some(program) <- compile(text, platform);
         [entry] <- program.entries;
         Some(bytes) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(bytes);
@@ -68,11 +72,14 @@ pub binary_operands_resolve_at_their_turn_and_skip_unreached_updates(): Bool ->
 
 @test
 pub mixed_fields_keep_snapshots_across_slices_and_rebinding(): Bool ->
-    let head = "import std.core.Option.{Some}. module app.Main. struct Box {n: Int}. ";
-    let body = "pub main(): Bool -> let box = Box {n: 1}; let s = \"test\"; let n = 2; ";
-    let fields = "let {before, text, after, variant} = {box, s.utf8_slice((box.n = 2; 1), n), box, Some(box)}; ";
-    let check = "before.n == 1 and text == \"es\" and after.n == 2 and variant == Some(after).";
-    replay(head + body + fields + check, true).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Option.{Some}. module app.Main. struct Box {n: Int}. ";
+        let body = "pub main(): Bool -> let box = Box {n: 1}; let s = \"test\"; let n = 2; ";
+        let fields = "let {before, text, after, variant} = {box, s.utf8_slice((box.n = 2; 1), n), box, Some(box)}; ";
+        let check = "before.n == 1 and text == \"es\" and after.n == 2 and variant == Some(after).";
+        when { Ok(program) <- library.program(head + body + fields + check) } else { _ -> false };
+        replay_program(program)).
 
 @test
 pub mixed_calls_read_each_slot_at_its_source_position(): Bool ->
@@ -94,10 +101,13 @@ pub slices_restore_guards_predicates_and_partial_records(): Bool ->
 
 @test
 pub slices_keep_list_tails_and_receiver_writeback(): Bool ->
-    let head = "import std.collections.List. import std.core.Unit. module app.Main. ";
-    let item = "struct Cell {n: Int}. (mut c: Cell) add(n: Int): Unit -> c.n = c.n + n. ";
-    let run = "pub main(): Bool -> let c = Cell {n: 2}; let original = c; let xs = [4, 5]; let all = [2, 3 | xs]; ";
-    replay(head + item + run + "c.add(all[1]); c.n == 5 and original.n == 2 and all[3] == 5 and xs.length() == 2.", true).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. import std.core.Unit. module app.Main. ";
+        let item = "struct Cell {n: Int}. (mut c: Cell) add(n: Int): Unit -> c.n = c.n + n. ";
+        let run = "pub main(): Bool -> let c = Cell {n: 2}; let original = c; let xs = [4, 5]; let all = [2, 3 | xs]; ";
+        when { Ok(program) <- library.program(head + item + run + "c.add(all[1]); c.n == 5 and original.n == 2 and all[3] == 5 and xs.length() == 2.") } else { _ -> false };
+        replay_program(program)).
 
 @test
 pub slices_retain_the_original_fuel_depth_bytes_and_call_trace(): Bool ->
@@ -237,10 +247,10 @@ pub voluntary_yields_park_before_the_caller_and_preserve_task_results(): Bool ->
  * trap one byte below it. A saved image must reproduce both outcomes
  * even with a scheduling boundary at every instruction.
  */
-budget(text: String, bytes: Int, unspent: Int): Bool ->
+budget(library: Library, text: String, bytes: Int, unspent: Int): Bool ->
     let launch = Launch([]);
     when {
-        Some(program) <- compile(text, true);
+        Ok(program) <- library.program(text);
         [entry] <- program.entries;
         Some(image) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(image);
@@ -258,32 +268,38 @@ budget(text: String, bytes: Int, unspent: Int): Bool ->
 
 @test
 pub tuple_reserves_both_slots_together(): Bool ->
-    budget("module app.Main. pub main(): Bool -> let t = {7, 9}; t == t.", 32, 31).
+    budget(Library(), "module app.Main. pub main(): Bool -> let t = {7, 9}; t == t.", 32, 31).
 
 @test
 pub list_append_and_prefix_share_the_old_elements(): Bool ->
-    let head = "import std.collections.List. import std.core.Unit. module app.Main. pub main(): Bool -> ";
-    let body = "let xs = [1, 2]; let saved = xs; let _push = xs.push(3); let ys = [0 | xs]; ";
-    budget(head + body + "saved.length() == 2 and ys.length() == 4.", 64, 15).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. import std.core.Unit. module app.Main. pub main(): Bool -> ";
+        let body = "let xs = [1, 2]; let saved = xs; let _push = xs.push(3); let ys = [0 | xs]; ";
+        budget(library, head + body + "saved.length() == 2 and ys.length() == 4.", 64, 15)).
 
 @test
 pub nested_rebinding_reserves_the_entire_copy_path(): Bool ->
     let head = "import std.core.Unit. module app.Main. struct P {x: Int, y: Int}. struct Box {p: P}. ";
     let body = "pub main(): Bool -> let b = Box {p: P {x: 2, y: 3}}; let old = b; b.p.x = 9; ";
-    budget(head + body + "old.p.x == 2 and b.p.x == 9.", 96, 47).
+    budget(Library(), head + body + "old.p.x == 2 and b.p.x == 9.", 96, 47).
 
 @test
 pub map_put_take_and_option_results_charge_only_new_slots(): Bool ->
-    let head = "import std.collections.Map. import std.core.Option.{None, Some}. module app.Main. ";
-    let body = "pub main(): Bool -> let m = Map[Int, Int](); let old = m; let _put = m.put(1, 2); ";
-    let test = "let {miss, rest} = m.take(3); old.is_empty() and miss == None and rest.get(1) == Some(2).";
-    budget(head + body + test, 112, 15).
+    verify(mapping(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.Map. import std.core.Option.{None, Some}. module app.Main. ";
+        let body = "pub main(): Bool -> let m = Map[Int, Int](); let old = m; let _put = m.put(1, 2); ";
+        let test = "let {miss, rest} = m.take(3); old.is_empty() and miss == None and rest.get(1) == Some(2).";
+        budget(library, head + body + test, 112, 15)).
 
 @test
 pub adding_the_same_member_twice_reuses_the_slot(): Bool ->
-    let head = "import std.collections.Set. module app.Main. pub main(): Bool -> ";
-    let body = "let s = Set[Int](); let _a = s.add(7); let _b = s.add(7); s.size() == 1.";
-    budget(head + body, 16, 15).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.Set. module app.Main. pub main(): Bool -> ";
+        let body = "let s = Set[Int](); let _a = s.add(7); let _b = s.add(7); s.size() == 1.";
+        budget(library, head + body, 16, 15)).
 
 @test
 pub json_aliases_survive_yield_but_never_leak_into_a_new_execution(): Bool ->
@@ -468,7 +484,7 @@ delivery(text: String): Bool ->
 pub mailbox_envelope_requires_the_complete_reservation(): Bool ->
     let head = "import std.vm.{Message, Process}. module app.Main. pub main(): Bool -> ";
     let send = "let p = Process.current[Int](); _ <- p.send(Message.wrap[Int](42)); ";
-    budget(head + send + "Process.receive[Int]().unwrap() == 42.", 48, 31).
+    budget(Library(), head + send + "Process.receive[Int]().unwrap() == 42.", 48, 31).
 
 @test
 pub pending_incompatible_payload_never_satisfies_receive(): Bool ->

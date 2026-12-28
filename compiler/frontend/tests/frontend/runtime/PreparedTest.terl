@@ -8,19 +8,12 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Execution.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
-import vm.image.Reader.
-import vm.image.Writer.
+import vm.image.{ImageDecoder, ImageEncoder, Reader, Writer}.
 import vm.runtime.FilePermission.{FilePermission}.
-import vm.runtime.Capture.
-import vm.runtime.Launch.
-import vm.runtime.PreparationWorker.
-import vm.runtime.Runner.
 import vm.runtime.Prepared.{Prepared, prepare}.
 import vm.runtime.RuntimeValue.{BoolValue}.
-import vm.runtime.TestSetup.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Capture, Launch, PreparationWorker, Runner, TestSetup}.
 
 module frontend.runtime.PreparedTest.
 
@@ -309,6 +302,10 @@ mixed_setup(program: Program, address: {Int, Int}, copyable: Bool): Bool ->
         Some(target) <- prepare_call.target;
         true <- PreparationWorker.accepts(program.functions, address) == copyable;
         cold <- Prepared(program.functions, address);
+        true <- case cold.checked_initializer() {
+            Some(accepted) -> copyable and accepted.checked_initializer() == Some(accepted);
+            None -> not copyable
+        };
         Ok(original) <- cold.run(launch);
         entry <- Prepared(program.functions, target);
         setup <- TestSetup.start(entry, launch, 100000, 10000);

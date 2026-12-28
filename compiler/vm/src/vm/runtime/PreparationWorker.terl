@@ -8,14 +8,10 @@ import vm.executable.Instruction.{Instruction, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.image.Reader.
-import vm.image.Writer.
+import vm.image.{Reader, Writer}.
 import vm.runtime.Capture.{Base}.
-import vm.runtime.Closure.
-import vm.runtime.Launch.
-import vm.runtime.Prepared.
 import vm.runtime.RuntimeValue.{RuntimeValue, VariantValue}.
-import vm.runtime.StageCost.
+import vm.runtime.{Closure, Launch, Prepared, StageCost}.
 
 /**
  * An isolated worker receives exactly the parent's program and one
@@ -56,19 +52,22 @@ targets(items: Iterator[{Int, Instruction}], pending: List[{Int, Int}]): Option[
         }
     }.
 
-reachable(functions: FunctionTable, pending: List[{Int, Int}], seen: Set[{Int, Int}]): Bool ->
+reachable(functions: FunctionTable, pending: List[{Int, Int}], seen: Set[{Int, Int}]): Option[Set[{Int, Int}]] ->
     case pending {
-        [] -> true;
+        [] -> Some(seen);
         [address | rest] where seen.contains(address) -> reachable(functions, rest, seen);
         [address | rest] -> when {
             Some(body) <- functions.get(address);
             Some(next) <- targets(body.code.iterator(), rest)
-        } else { _ -> false };
+        } else { _ -> None };
         (seen.add(address); reachable(functions, next, seen))
     }.
 
-pub accepts(functions: FunctionTable, address: {Int, Int}): Bool ->
+pub checked_targets(functions: FunctionTable, address: {Int, Int}): Option[Set[{Int, Int}]] ->
     reachable(functions, [address], Set[{Int, Int}]()).
+
+pub accepts(functions: FunctionTable, address: {Int, Int}): Bool ->
+    checked_targets(functions, address) != None.
 
 pub run(entry: Prepared, count: Int, output: Writer, base: Base): Bytes ->
     if {

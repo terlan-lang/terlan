@@ -1,15 +1,14 @@
-import std.collections.Set.
 import std.core.Option.{None, Some}.
 import std.vm.Bytes.
-import vm.runtime.RunSummary.
+import vm.runtime.{DeclarationHits, RunSummary}.
 
 module vm.RunSummaryTest.
 
 @test
 pub isolated_results_merge_coverage_without_double_counting(): Bool ->
-    let success = RunSummary(executed = 1, completed_steps = 17, sampled_reads = 2, dropped_samples = 3, entered = Set({1, 2}, {2, 3}));
+    let success = RunSummary(executed = 1, completed_steps = 17, sampled_reads = 2, dropped_samples = 3, entered = DeclarationHits().enter({1, 2}).enter({2, 3}));
     let trapped = RunSummary(executed = 1, failed = 1, trapped_steps = 1000000, allocated_bytes = 112, sampled_reads = 1,
-        entered = Set({2, 3}, {3, 5}));
+        entered = DeclarationHits().enter({2, 3}).enter({3, 5}));
     when {
         Some(one) <- RunSummary().include_entry(success.encode_entry());
         Some(both) <- one.include_entry(trapped.encode_entry())
@@ -23,7 +22,7 @@ pub isolated_results_merge_coverage_without_double_counting(): Bool ->
 @test
 pub an_invalid_reply_cannot_report_success_or_add_coverage(): Bool ->
     let total = RunSummary();
-    let data = RunSummary(executed = 1, completed_steps = 7, entered = Set({1, 2})).encode_entry();
+    let data = RunSummary(executed = 1, completed_steps = 7, entered = DeclarationHits().enter({1, 2})).encode_entry();
     total.include_entry(Bytes.from_list([])) == None
         and total.include_entry(data.concat(Bytes.from_list([0]))) == None
         and total.include_entry(RunSummary(executed = 1, trapped_steps = 7).encode_entry()) == None
@@ -35,3 +34,40 @@ pub an_invalid_reply_cannot_report_success_or_add_coverage(): Bool ->
         and total.include_entry(RunSummary(executed = 1, completed_steps = 7, sampled_reads = 1025).encode_entry()) == None
         and total.include_entry(RunSummary(executed = 1, completed_steps = 7, dropped_samples = -1).encode_entry()) == None
         and total.entered.is_empty().
+
+populate(hits: DeclarationHits, source: Int): DeclarationHits ->
+    if {
+        source == 0 -> hits;
+        _ -> populate(hits.enter({source, 7}).enter({source, 4294967303}), source - 1)
+    }.
+
+@test
+pub repeated_worker_and_setup_hits_preserve_full_addresses(): Bool ->
+    let setup = populate(DeclarationHits(), 40);
+    let sibling = setup.enter({41, 7});
+    let worker = setup.enter({1, 8}).enter({4294967297, 7});
+    let summary = RunSummary(executed = 1, completed_steps = 100, entered = worker);
+    let packet = summary.encode_entry();
+    when {
+        Some(one) <- RunSummary(entered = setup).include_entry(packet);
+        Some(two) <- one.include_entry(packet)
+    } else { _ -> false };
+    let both = setup.merge(worker);
+    setup.size() == 80 and sibling.size() == 81 and not setup.contains({41, 7})
+        and not setup.contains({1, 8}) and not setup.contains({4294967297, 7})
+        and both.size() == 82 and both.contains({1, 8}) and both.contains({40, 4294967303})
+        and both.contains({4294967297, 7}) and not both.contains({41, 7})
+        and both == worker.merge(setup) and both == DeclarationHits().merge(both).merge(DeclarationHits())
+        and one.entered == both and two.entered == both and two.executed == 2 and two.completed_steps == 200.
+
+@test
+pub malformed_hit_lists_never_change_existing_coverage(): Bool ->
+    let total = RunSummary(entered = DeclarationHits().enter({7, 1}));
+    let hits = DeclarationHits().enter({7, 2}).enter({8, 1});
+    let one = RunSummary(executed = 1, completed_steps = 10, entered = hits);
+    let data = one.encode_entry();
+    total.include_entry(data.slice(0, data.length() - 1)) == None
+        and total.include_entry(data.concat(Bytes.from_list([1]))) == None
+        and total.include_entry((one {entered: hits.enter({-1, 1})}).encode_entry()) == None
+        and total.include_entry((one {entered: hits.enter({1, -1})}).encode_entry()) == None
+        and total.entered.size() == 1 and total.entered.contains({7, 1}).

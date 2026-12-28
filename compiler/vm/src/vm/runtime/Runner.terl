@@ -4,19 +4,13 @@ import std.core.Result.{Err, Ok, Result}.
 import std.io.Console.
 import std.time.Clock.
 import std.vm.Execution.
-import vm.executable.EntryPoint.
-import vm.executable.Program.
-import vm.runtime.CallSite.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.Launch.
-import vm.runtime.PreparationWorker.
+import vm.executable.{EntryPoint, Program}.
 import vm.runtime.Prepared.{Prepared, Stored}.
-import vm.runtime.RunSummary.
 import vm.runtime.RuntimeValue.{RuntimeValue, describe}.
-import vm.runtime.TestSetup.
 import vm.runtime.Timing.{nanoseconds}.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{CallSite, ExecutionProfile, Launch, RunSummary, TestSetup}.
 
 /**
  * Direct source and decoded images run the same entries with the same
@@ -163,7 +157,7 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
             last_uses(program, more, last)
     }.
 
-(fixtures: Fixtures) load(program: Program, address: {Int, Int}, remaining: Int, launch: Launch,
+(fixtures: Fixtures) load(worker: Prepared, address: {Int, Int}, remaining: Int, launch: Launch,
     total: RunSummary): {Fixtures, Result[Stored, Trap], RunSummary, Bool} ->
     let keep = fixtures.last.get(address) != Some(remaining);
     case fixtures.ready.get(address) {
@@ -174,7 +168,7 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
         None ->
             // Bound work between handoffs separately from the fixed budget
             // of each guest entry and the 1 MiB isolated response.
-            let setup = TestSetup.start(Prepared(program.functions, address), launch, 3000000, 410000);
+            let setup = TestSetup.start(worker, launch, 3000000, 410000);
             let ready = fixtures.ready;
             let result = case setup.result {
                 Ok(value) -> Ok(value.store(keep and value.inspected >= 65536));
@@ -190,13 +184,14 @@ last_uses(program: Program, pending: List[EntryPoint], last: Map[{Int, Int}, Int
  * observe identity in its own process. An observer inside setup still
  * requires ordinary in-process execution.
  */
-initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{Int, Int}] ->
+initializer(program: Program, entry: EntryPoint, fixtures: Fixtures): Option[{{Int, Int}, Prepared}] ->
     when {
         Some(body) <- program.functions.get(entry.address);
         Some({_, address}) <- entry.initializer(body);
-        true <- fixtures.ready.contains_key(address) or PreparationWorker.accepts(program.functions, address)
+        worker <- Prepared(program.functions, address);
+        Some(checked) <- if { fixtures.ready.contains_key(address) -> Some(worker); _ -> worker.checked_initializer() }
     } else { _ -> None };
-    Some(address).
+    Some({address, checked}).
 
 entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[String], display: (RuntimeValue) -> String,
     diagnostic: (Trap) -> String, pending: List[EntryPoint], total: RunSummary, fixtures: Fixtures): RunSummary ->
@@ -211,10 +206,10 @@ entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
                 None ->
                     let worker = Prepared(program.functions, entry.address);
                     {fixtures, dispatch(() -> Some(worker), launch, tests, path, display, diagnostic, entry, total)};
-                Some(address) ->
+                Some({address, prepared}) ->
                     let begin = if { launch.profile -> Clock.monotonic_time_ns(); _ -> 0 };
                     let before = if { launch.profile -> Execution.remaining_fuel(); _ -> 0 };
-                    let {used, result, measured, reused} = fixtures.load(program, address, more.length(), launch, total);
+                    let {used, result, measured, reused} = fixtures.load(prepared, address, more.length(), launch, total);
                     let _profile = if {
                         launch.profile ->
                             let stages = measured.setup_stages - total.setup_stages;

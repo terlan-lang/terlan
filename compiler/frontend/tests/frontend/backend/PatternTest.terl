@@ -1,5 +1,5 @@
 import frontend.backend.Artifact.
-import frontend.fixtures.Library.{Library, lists, scalar, text_library}.
+import frontend.fixtures.Library.{Library, buffers, lists, scalar, text_library}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -166,44 +166,56 @@ pub native_utf8_views_use_byte_offsets_into_joined_data(): Bool ->
 
 @test
 pub native_raw_views_can_split_multibyte_characters(): Bool ->
-    let body = "pub main(): Bool -> let x = Bytes.from_utf8(\"λ\"); ";
-    let test = "x.slice(0, 1).concat(x.slice(1, 1)) == x and x.slice(2, 0).length() == 0.";
-    check_program("import std.vm.Bytes. ", body + test, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let body = "pub main(): Bool -> let x = Bytes.from_utf8(\"λ\"); ";
+        let test = "x.slice(0, 1).concat(x.slice(1, 1)) == x and x.slice(2, 0).length() == 0.";
+        check_with(library, "import std.vm.Bytes. ", body + test, BoolValue(true))).
 
 @test
 pub native_pack_reads_only_live_list_elements(): Bool ->
-    let imports = "import std.collections.List. import std.vm.Bytes. ";
-    let pack = "pack(xs: List[Int]): Bytes -> case xs { [_ | rest] -> Bytes.from_list(rest); [] -> Bytes.from_list([]) }. ";
-    let body = "pub main(): Bool -> let xs = [33, 65, 66]; let b = pack(xs); xs.push(67); ";
-    let test = "b == Bytes.from_utf8(\"AB\") and pack(xs) == Bytes.from_utf8(\"ABC\") and pack([]).length() == 0.";
-    check_program(imports, pack + body + test, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.collections.List. import std.vm.Bytes. ";
+        let pack = "pack(xs: List[Int]): Bytes -> case xs { [_ | rest] -> Bytes.from_list(rest); [] -> Bytes.from_list([]) }. ";
+        let body = "pub main(): Bool -> let xs = [33, 65, 66]; let b = pack(xs); xs.push(67); ";
+        let test = "b == Bytes.from_utf8(\"AB\") and pack(xs) == Bytes.from_utf8(\"ABC\") and pack([]).length() == 0.";
+        check_with(library, imports, pack + body + test, BoolValue(true))).
 
 @test
 pub native_bit_reads_use_the_view_and_the_declared_sign_bit(): Bool ->
-    let head = "pub main(): Bool -> let b = Bytes.from_utf8(\"!\").concat(Bytes.from_list([128, 1, 2])).slice(1, 3); ";
-    let test = "b.read_int_be(0, 1) == -1 and b.read_uint_be(7, 10) == 2 and b.read_int_be(23, 1) == 0.";
-    check_program("import std.vm.Bytes. ", head + test, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "pub main(): Bool -> let b = Bytes.from_utf8(\"!\").concat(Bytes.from_list([128, 1, 2])).slice(1, 3); ";
+        let test = "b.read_int_be(0, 1) == -1 and b.read_uint_be(7, 10) == 2 and b.read_int_be(23, 1) == 0.";
+        check_with(library, "import std.vm.Bytes. ", head + test, BoolValue(true))).
 
 @test
 pub native_bit_reads_span_nine_bytes_at_an_unaligned_offset(): Bool ->
-    let head = "pub main(): Bool -> let b = Bytes.from_list([1, 255, 255, 255, 255, 255, 255, 255, 252]); ";
-    let test = "b.read_uint_be(7, 63) == 9223372036854775807 and b.read_int_be(7, 63) == -1.";
-    check_program("import std.vm.Bytes. ", head + test, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "pub main(): Bool -> let b = Bytes.from_list([1, 255, 255, 255, 255, 255, 255, 255, 252]); ";
+        let test = "b.read_uint_be(7, 63) == 9223372036854775807 and b.read_int_be(7, 63) == -1.";
+        check_with(library, "import std.vm.Bytes. ", head + test, BoolValue(true))).
 
 @test
 pub native_utf8_rejects_malformed_and_truncated_sequences_separately(): Bool ->
-    let imports = "import std.vm.Bytes. import std.vm.Bytes.{InvalidUtf8, TruncatedUtf8}. import std.core.Result.{Err}. ";
-    let begin = "pub main(): Bool -> when { Err(InvalidUtf8) <- Bytes.from_list([237, 160]).to_utf8(); ";
-    let end = "Err(TruncatedUtf8) <- Bytes.from_list([65, 240, 159]).to_utf8() } else { _ -> false }; true.";
-    check_program(imports, begin + end, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.vm.Bytes. import std.vm.Bytes.{InvalidUtf8, TruncatedUtf8}. import std.core.Result.{Err}. ";
+        let begin = "pub main(): Bool -> when { Err(InvalidUtf8) <- Bytes.from_list([237, 160]).to_utf8(); ";
+        let end = "Err(TruncatedUtf8) <- Bytes.from_list([65, 240, 159]).to_utf8() } else { _ -> false }; true.";
+        check_with(library, imports, begin + end, BoolValue(true))).
 
 @test
 pub native_utf8_decoder_resumes_after_a_partial_scalar(): Bool ->
-    let imports = "import std.vm.Bytes. import std.vm.Bytes.{TruncatedUtf8}. import std.core.Result.{Ok, Err}. ";
-    let head = "pub main(): Bool -> let d = Bytes.utf8_decoder(); when { Ok({a, d1}) <- d.feed(Bytes.from_list([65, 240, 159])); ";
-    let more = "Err(TruncatedUtf8) <- d1.finish(); Ok({b, d2}) <- d1.feed(Bytes.from_list([140, 141, 66])); ";
-    let end = "Ok(_) <- d2.finish() } else { _ -> false }; a == \"A\" and b == \"🌍B\".";
-    check_program(imports, head + more + end, BoolValue(true)).
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let imports = "import std.vm.Bytes. import std.vm.Bytes.{TruncatedUtf8}. import std.core.Result.{Ok, Err}. ";
+        let head = "pub main(): Bool -> let d = Bytes.utf8_decoder(); when { Ok({a, d1}) <- d.feed(Bytes.from_list([65, 240, 159])); ";
+        let more = "Err(TruncatedUtf8) <- d1.finish(); Ok({b, d2}) <- d1.feed(Bytes.from_list([140, 141, 66])); ";
+        let end = "Ok(_) <- d2.finish() } else { _ -> false }; a == \"A\" and b == \"🌍B\".";
+        check_with(library, imports, head + more + end, BoolValue(true))).
 
 @test
 pub native_record_returns_preserve_nested_slots(): Bool ->

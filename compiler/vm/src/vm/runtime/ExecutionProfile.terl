@@ -1,9 +1,7 @@
-import std.collections.{Iterator, List, Set}.
-import std.core.Option.{None, Option, Some}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
 import std.core.String.
-import vm.image.Reader.
-import vm.image.Writer.
-import vm.runtime.Checkpoint.
+import vm.runtime.{Checkpoint, DeclarationHits}.
 
 /**
  * Sample existing host operations without introducing additional calls
@@ -14,7 +12,7 @@ module vm.runtime.ExecutionProfile.
 pub struct ExecutionProfile {
     samples: List[Checkpoint] = [],
     dropped: Int = 0,
-    entered: Set[{Int, Int}] = Set[{Int, Int}](),
+    entered: DeclarationHits = DeclarationHits(),
 }.
 
 /**
@@ -22,11 +20,7 @@ pub struct ExecutionProfile {
  * and resumption never enlarge the set beyond the loaded program.
  */
 pub (profile: ExecutionProfile) enter(address: {Int, Int}): ExecutionProfile ->
-    let entered = profile.entered;
-    if {
-        entered.contains(address) -> profile;
-        _ -> (entered.add(address); profile {entered})
-    }.
+    profile {entered: profile.entered.enter(address)}.
 
 pub (profile: ExecutionProfile) record(point: Checkpoint): ExecutionProfile ->
     let samples = profile.samples;
@@ -78,28 +72,3 @@ count_reads(samples: List[Checkpoint], total: Int): Int ->
     }.
 
 pub (profile: ExecutionProfile) file_reads(): Int -> count_reads(profile.samples, 0).
-
-/**
- * Isolated assertions and setup launches use the same declaration
- * identities. Delimit each set so adjacent launches remain independent.
- */
-pub write_hits(output: Writer, hits: Iterator[{Int, Int}]): Writer ->
-    case hits.next() {
-        None -> output;
-        Some({value, next}) -> write_hits(output.pair(value), next)
-    }.
-
-pub read_hits(input: Reader, count: Int, hits: Set[{Int, Int}]): Option[{Set[{Int, Int}], Reader}] ->
-    if {
-        count == 0 -> Some({hits, input});
-        count < 0 or count > input.remaining() div 2 -> None;
-        _ -> when {
-            Some({address, next}) <- input.pair();
-            {index, id} <- address;
-            true <- index >= 0 and id >= 0
-        } else {
-            _ -> None
-        };
-        let _hit = hits.add(address);
-        read_hits(next, count - 1, hits)
-    }.

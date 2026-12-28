@@ -2,12 +2,9 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.vm.Execution.
-import vm.runtime.Launch.
-import vm.runtime.PreparationWorker.
-import vm.runtime.Prepared.
-import vm.runtime.StageCost.
 import vm.runtime.Trap.{Trap, invalid, unmetered}.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{Launch, Prepared, StageCost}.
 
 /**
  * A setup belongs to one program and one ordered dependency snapshot.
@@ -66,9 +63,12 @@ prepare(entry: Prepared, launch: Launch, ordinal: Int, isolate: Bool, steps: Int
  * Batching thresholds never affect the fuel, depth or memory of a launch.
  */
 pub start(entry: Prepared, launch: Launch, steps: Int, capture_limit: Int): TestSetup ->
-    let {functions, callback} = entry.binding();
+    let {_, callback} = entry.binding();
     when { true <- steps > 0 and capture_limit > 0 and launch.grants.is_empty() } else {
         _ -> TestSetup([], Err(invalid(callback.address)))
     };
-    let isolate = Execution.supports_isolation() and PreparationWorker.accepts(functions, callback.address);
-    prepare(entry, launch, 1, isolate, steps, capture_limit, []).
+    let checked = if { Execution.supports_isolation() -> entry.checked_initializer(); _ -> None };
+    case checked {
+        Some(worker) -> prepare(worker, launch, 1, true, steps, capture_limit, []);
+        None -> prepare(entry, launch, 1, false, steps, capture_limit, [])
+    }.

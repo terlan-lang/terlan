@@ -1,25 +1,20 @@
 import frontend.backend.Artifact.
-import frontend.linking.Modules.{read}.
-import frontend.linking.Package.{link_source}.
-import frontend.lowering.CompilerSession.{lower_package}.
+import frontend.fixtures.Library.{Library, scalar}.
 import frontend.lowering.Mode.{Mode}.
-import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.File.
+import std.test.Fixture.{run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 module frontend.backend.UnicodeTest.
 
-check(path: String, text: String, expected: Option[TrapCode]): Bool ->
+check(library: Library, path: String, text: String, expected: Option[TrapCode]): Bool ->
     when {
-        Ok(source) <- read(path, text, defaults());
-        Ok(package) <- link_source(source, "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
+        Ok(program) <- library.program(text, path);
         Some(data) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(data);
         Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
@@ -35,37 +30,51 @@ check(path: String, text: String, expected: Option[TrapCode]): Bool ->
         Err(failure) -> expected == Some(failure.issue.code)
     }.
 
+unicode(text: String, expected: Option[TrapCode]): Bool ->
+    check(Library(), "output/Unicode.terl", text, expected).
+
 @test
 pub native_scalar_boundaries_preserve_bit_lengths_and_views(): Bool ->
     case File.read_text_bounded("../programs/tests/output/Unicode.terl", 4096) {
-        Ok(text) -> check("output/Unicode.terl", text, None);
+        Ok(text) -> unicode(text, None);
         Err(_) -> false
     }.
 
 @test
 pub native_scalars_reject_surrogates_before_publication(): Bool ->
-    check("output/Unicode.terl", "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0xD800).byte_length().", Some(TrapCode.UTF8)).
+    unicode("import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0xD800).byte_length().", Some(TrapCode.UTF8)).
 
 @test
 pub native_scalars_validate_before_narrowing_to_one_word(): Bool ->
-    check("output/Unicode.terl", "import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8)).
+    unicode("import std.vm.BitString. module output.Unicode. pub main(): Int -> BitString.utf8_scalar(0x100000041).bit_length().", Some(TrapCode.UTF8)).
 
 @test
 pub native_search_finds_ascii_at_byte_offsets(): Bool ->
-    case File.read_text_bounded("../programs/tests/output/ByteSearch.terl", 4096) {
-        Ok(text) -> check("output/ByteSearch.terl", text, None);
-        Err(_) -> false
-    }.
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        case File.read_text_bounded("../programs/tests/output/ByteSearch.terl", 4096) {
+            Ok(text) -> check(library, "output/ByteSearch.terl", text, None);
+            Err(_) -> false
+        }).
 
-invalid_search(expression: String): Bool ->
+invalid_search(library: Library, expression: String): Bool ->
     let head = "import std.core.String. module output.ByteSearch. pub main(): Int -> ";
-    check("output/ByteSearch.terl", head + expression + ".", Some(TrapCode.BYTE_SEARCH)).
+    check(library, "output/ByteSearch.terl", head + expression + ".", Some(TrapCode.BYTE_SEARCH)).
 
 @test
 pub native_search_rejects_non_ascii_even_after_an_early_match(): Bool ->
-    invalid_search("\"abc\".utf8_find_any_byte(0, \"aβ\")").
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        invalid_search(library, "\"abc\".utf8_find_any_byte(0, \"aβ\")")).
 
 @test
 pub native_search_checks_offsets_before_empty_candidates(): Bool ->
-    invalid_search("\"\".utf8_find_any_byte(-1, \"\")")
-        and invalid_search("\"x\".utf8_find_any_byte(2, \"\")").
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        invalid_search(library, "\"\".utf8_find_any_byte(-1, \"\")")).
+
+@test
+pub native_search_rejects_offsets_past_the_end_before_empty_candidates(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        invalid_search(library, "\"x\".utf8_find_any_byte(2, \"\")")).

@@ -1,4 +1,5 @@
 import frontend.backend.Artifact.
+import frontend.fixtures.Library.{Library, floats, lists, scalar}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -7,17 +8,15 @@ import frontend.syntax.Syntax.{defaults}.
 import std.core.Float.{FloatArithmeticError, FloatDomainError, FloatOverflow, FloatPole}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{run as verify}.
 import std.vm.Bytes.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.backend.amd64.Assembler.
-import vm.executable.EntryPoint.
 import vm.executable.Op.{Op}.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{EntryPoint, Program}.
 import vm.image.ImageCodes.{version}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
-import vm.image.Writer.
+import vm.image.{ImageDecoder, ImageEncoder, Writer}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, RecordValue, StringValue, describe}.
 import vm.runtime.Trap.{Trap}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -36,23 +35,25 @@ compile(text: String, mode: Mode, platform: Bool): Option[Program] ->
 
 @test
 pub tuple_generators_keep_their_input_and_result_types(): Bool ->
-    let header = "import std.collections.List. module app.Main. ";
-    let values = "values(rows: List[{String, String}]): List[String] -> [v | {key, v} <- rows]. ";
-    let matching = "matching(rows: List[{String, String}], name: String): List[String] -> [v | {key, v} <- rows, key == name]. ";
-    let body = "pub main(): Bool -> let rows = [{\"a\", \"first\"}, {\"b\", \"middle\"}, {\"a\", \"last\"}]; ";
-    let all = "values(rows) == [\"first\", \"middle\", \"last\"] and values([]) == []";
-    let kept = " and matching(rows, \"a\") == [\"first\", \"last\"] and matching([], \"a\") == [].";
-    when {
-        Some(program) <- compile(header + values + matching + body + all + kept, Mode.RUN, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        [entry] <- copy.entries;
-        Ok(before) <- program.execute(entry.address, 500, 60, 4096);
-        Ok(done) <- copy.execute(entry.address, 500, 60, 4096)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true) and before == done and copy == program.
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let header = "import std.collections.List. module app.Main. ";
+        let values = "values(rows: List[{String, String}]): List[String] -> [v | {key, v} <- rows]. ";
+        let matching = "matching(rows: List[{String, String}], name: String): List[String] -> [v | {key, v} <- rows, key == name]. ";
+        let body = "pub main(): Bool -> let rows = [{\"a\", \"first\"}, {\"b\", \"middle\"}, {\"a\", \"last\"}]; ";
+        let all = "values(rows) == [\"first\", \"middle\", \"last\"] and values([]) == []";
+        let kept = " and matching(rows, \"a\") == [\"first\", \"last\"] and matching([], \"a\") == [].";
+        when {
+            Ok(program) <- library.program(header + values + matching + body + all + kept);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- copy.entries;
+            Ok(before) <- program.execute(entry.address, 500, 60, 4096);
+            Ok(done) <- copy.execute(entry.address, 500, 60, 4096)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true) and before == done and copy == program).
 
 @test
 pub executable_round_trip_preserves_types_steps_and_bytes(): Bool ->
@@ -153,37 +154,39 @@ pub comparison_operands_keep_both_types_and_their_own_budget(): Bool ->
 
 @test
 pub mixed_operand_masks_survive_admission_without_changing_slot_charges(): Bool ->
-    let head = "import std.core.Option.{Some}. module app.Main. pub main(): Bool -> ";
-    let body = "let text = \"sample\"; let n = 3; let data = {n, text.utf8_slice(0, n), Some(text), n}; ";
-    let check = "data == {3, \"sam\", Some(\"sample\"), 3}.";
-    when {
-        Some(program) <- compile(head + body + check, Mode.RUN, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
-        [entry] <- copy.entries;
-        Some(main) <- copy.functions.get(entry.address);
-        Some(block) <- main.code.get(main.result);
-        [_, _, save, _] <- block.inputs;
-        Some(store) <- main.code.get(save);
-        [payload] <- store.inputs;
-        Some(tuple) <- main.code.get(payload);
-        Op.TUPLE <- tuple.op;
-        [first, cut, present, last] <- tuple.inputs;
-        Some(slice) <- main.code.get(cut);
-        Op.INTRINSIC <- slice.op;
-        Some(wrapped) <- main.code.get(present);
-        Op.CONSTRUCT <- wrapped.op;
-        Ok(done) <- program.execute(entry.address, 100, 32, 4096);
-        Ok(exact) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes);
-        Err(short) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes - 1)
-    } else {
-        _ -> false
-    };
-    first == last and tuple.local_mask() == 9 and slice.local_mask() == 5 and wrapped.local_mask() == 1
-        and not (tuple {layout: [16]}).valid_form() and not (slice {layout: [0]}).valid_form()
-        and not (wrapped {layout: [1, 1]}).valid_form() and not (slice {layout: [-1]}).valid_form()
-        and copy == program and done == exact and done.value == BoolValue(true) and short.issue.code == TrapCode.LIMIT.
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.core.Option.{Some}. module app.Main. pub main(): Bool -> ";
+        let body = "let text = \"sample\"; let n = 3; let data = {n, text.utf8_slice(0, n), Some(text), n}; ";
+        let check = "data == {3, \"sam\", Some(\"sample\"), 3}.";
+        when {
+            Ok(program) <- library.program(head + body + check);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+            [entry] <- copy.entries;
+            Some(main) <- copy.functions.get(entry.address);
+            Some(block) <- main.code.get(main.result);
+            [_, _, save, _] <- block.inputs;
+            Some(store) <- main.code.get(save);
+            [payload] <- store.inputs;
+            Some(tuple) <- main.code.get(payload);
+            Op.TUPLE <- tuple.op;
+            [first, cut, present, last] <- tuple.inputs;
+            Some(slice) <- main.code.get(cut);
+            Op.INTRINSIC <- slice.op;
+            Some(wrapped) <- main.code.get(present);
+            Op.CONSTRUCT <- wrapped.op;
+            Ok(done) <- program.execute(entry.address, 100, 32, 4096);
+            Ok(exact) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes);
+            Err(short) <- copy.execute(entry.address, done.steps, 32, done.allocated_bytes - 1)
+        } else {
+            _ -> false
+        };
+        first == last and tuple.local_mask() == 9 and slice.local_mask() == 5 and wrapped.local_mask() == 1
+            and not (tuple {layout: [16]}).valid_form() and not (slice {layout: [0]}).valid_form()
+            and not (wrapped {layout: [1, 1]}).valid_form() and not (slice {layout: [-1]}).valid_form()
+            and copy == program and done == exact and done.value == BoolValue(true) and short.issue.code == TrapCode.LIMIT).
 
 @test
 pub computed_fields_keep_source_order_after_a_local_read(): Bool ->
@@ -272,10 +275,10 @@ pub file_records_keep_their_owners_and_budgets_across_images(): Bool ->
     before == decoded and decoded.value == BoolValue(true) and program == copy
         and decoded.allocated_bytes > 0 and short.issue.code == TrapCode.LIMIT.
 
-numeric_trap(expression: String, expected: FloatArithmeticError): Bool ->
+numeric_trap(library: Library, expression: String, expected: FloatArithmeticError): Bool ->
     let text = "import std.core.Float. module app.Main. pub main(): Float -> " + expression + ".";
     when {
-        Some(program) <- compile(text, Mode.RUN, true);
+        Ok(program) <- library.program(text);
         Some(data) <- ImageEncoder.encode(program, false);
         Some({copy, false}) <- ImageDecoder.decode(data);
         [entry] <- copy.entries;
@@ -289,22 +292,28 @@ numeric_trap(expression: String, expected: FloatArithmeticError): Bool ->
 
 @test
 pub exponential_overflow_preserves_a_numeric_cause_through_the_image(): Bool ->
-    numeric_trap("1000.0.expm1()", FloatOverflow) and numeric_trap("1024.0.exp2()", FloatOverflow).
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        numeric_trap(library, "1000.0.expm1()", FloatOverflow) and numeric_trap(library, "1024.0.exp2()", FloatOverflow)).
 
 @test
 pub math_domain_and_pole_traps_survive_serialization(): Bool ->
-    numeric_trap("(-1.0).sqrt()", FloatDomainError)
-        and numeric_trap("(-1.0).log1p()", FloatPole)
-        and numeric_trap("1.0.atanh()", FloatPole)
-        and numeric_trap("1.1.atanh()", FloatDomainError)
-        and numeric_trap("(-1e308).acosh()", FloatDomainError)
-        and numeric_trap("(-2.0).pow(0.5)", FloatDomainError).
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        numeric_trap(library, "(-1.0).sqrt()", FloatDomainError)
+            and numeric_trap(library, "(-1.0).log1p()", FloatPole)
+            and numeric_trap(library, "1.0.atanh()", FloatPole)
+            and numeric_trap(library, "1.1.atanh()", FloatDomainError)
+            and numeric_trap(library, "(-1e308).acosh()", FloatDomainError)
+            and numeric_trap(library, "(-2.0).pow(0.5)", FloatDomainError)).
 
 @test
 pub math_overflow_traps_survive_serialization(): Bool ->
-    numeric_trap("2.0.pow(1024.0)", FloatOverflow)
-        and numeric_trap("(-711.0).sinh()", FloatOverflow)
-        and numeric_trap("1.7976931348623157e308.hypot(1.7976931348623157e308)", FloatOverflow).
+    verify(floats(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        numeric_trap(library, "2.0.pow(1024.0)", FloatOverflow)
+            and numeric_trap(library, "(-711.0).sinh()", FloatOverflow)
+            and numeric_trap(library, "1.7976931348623157e308.hypot(1.7976931348623157e308)", FloatOverflow)).
 
 prefixes(data: Bytes, n: Int): Bool ->
     n == data.length() or (ImageDecoder.decode(data.slice(0, n)) == None and prefixes(data, n + 1)).

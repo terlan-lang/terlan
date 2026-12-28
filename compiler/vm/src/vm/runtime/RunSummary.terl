@@ -1,14 +1,10 @@
-import std.collections.{Iterator, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import vm.executable.Program.{entry_budget}.
-import vm.image.Reader.
-import vm.image.Writer.
-import vm.runtime.ExecutionProfile.{read_hits, write_hits}.
-import vm.runtime.Output.
-import vm.runtime.StageCost.
+import vm.image.{Reader, Writer}.
 import vm.runtime.TestSetup.{Group}.
 import vm.runtime.Trap.{Trap}.
+import vm.runtime.{DeclarationHits, Output, StageCost}.
 
 /**
  * Account for the work actually admitted, including failed entries.
@@ -30,14 +26,8 @@ pub struct RunSummary {
     unmetered: Int = 0,
     sampled_reads: Int = 0,
     dropped_samples: Int = 0,
-    entered: Set[{Int, Int}] = Set[{Int, Int}](),
+    entered: DeclarationHits = DeclarationHits(),
 }.
-
-merge(items: Iterator[{Int, Int}], entered: Set[{Int, Int}]): Set[{Int, Int}] ->
-    case items.next() {
-        None -> entered;
-        Some({value, next}) -> (entered.add(value); merge(next, entered))
-    }.
 
 /**
  * Include every actual setup entry in coverage exactly once. Setup work
@@ -50,7 +40,7 @@ pub (total: RunSummary) prepared(groups: List[Group], costs: List[StageCost]): R
                 setup_steps: total.setup_steps + cost.steps, setup_bytes: total.setup_bytes + cost.allocated_bytes,
                 setup_reads: total.setup_reads + cost.profile.file_reads(),
                 dropped_samples: total.dropped_samples + cost.profile.dropped,
-                entered: merge(cost.profile.entered.iterator(), total.entered)};
+                entered: total.entered.merge(cost.profile.entered)};
             next.prepared(groups, more);
         [] -> case groups {
             [] -> total;
@@ -63,12 +53,12 @@ pub (total: RunSummary) completed(done: Output, ok: Bool): RunSummary ->
     total {executed: total.executed + 1, failed, completed_steps: total.completed_steps + done.steps,
         allocated_bytes: total.allocated_bytes + done.allocated_bytes,
         sampled_reads: total.sampled_reads + done.profile.file_reads(), dropped_samples: total.dropped_samples + done.profile.dropped,
-        entered: merge(done.profile.entered.iterator(), total.entered)}.
+        entered: total.entered.merge(done.profile.entered)}.
 
 pub (total: RunSummary) trapped(trap: Trap): RunSummary ->
     let next = total {executed: total.executed + 1, failed: total.failed + 1,
         sampled_reads: total.sampled_reads + trap.profile.file_reads(), dropped_samples: total.dropped_samples + trap.profile.dropped,
-        entered: merge(trap.profile.entered.iterator(), total.entered)};
+        entered: total.entered.merge(trap.profile.entered)};
     case trap.remaining {
         None -> next {unmetered: total.unmetered + 1};
         Some(left) ->
@@ -84,8 +74,8 @@ pub (total: RunSummary) trapped(trap: Trap): RunSummary ->
 pub (one: RunSummary) encode_entry(): Bytes ->
     let header = Writer().number(one.executed).number(one.failed).number(one.completed_steps).number(one.trapped_steps)
         .number(one.allocated_bytes).number(one.unmetered)
-        .number(one.sampled_reads).number(one.dropped_samples).number(one.entered.size());
-    write_hits(header, one.entered.iterator()).finish().
+        .number(one.sampled_reads).number(one.dropped_samples);
+    one.entered.write(header).finish().
 
 pub (total: RunSummary) include_entry(bytes: Bytes): Option[RunSummary] ->
     let limit = entry_budget();
@@ -105,7 +95,7 @@ pub (total: RunSummary) include_entry(bytes: Bytes): Option[RunSummary] ->
         true <- allocated >= 0 and allocated <= limit.bytes;
         true <- (completed > 0 and trapped == 0 and unknown == 0)
             or (completed == 0 and failed == 1 and (unknown == 0 or (trapped == 0 and allocated == 0)));
-        Some({entered, end}) <- read_hits(hits, size, total.entered);
+        Some({entered, end}) <- total.entered.read(hits, size);
         true <- end.remaining() == 0
     } else {
         _ -> None

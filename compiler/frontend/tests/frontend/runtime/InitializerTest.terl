@@ -1,4 +1,5 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{scalar}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -6,6 +7,7 @@ import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{run as verify}.
 import vm.executable.Program.
 import vm.runtime.RuntimeValue.{BoolValue}.
 
@@ -104,18 +106,18 @@ pub imported_defaults_keep_the_declaring_module_identity(): Bool ->
 
 @test
 pub collection_defaults_create_independent_values(): Bool ->
-    let lib = "import std.collections.List. module app.Main. struct Profile {samples:List[Int] = [], dropped:Int = 0}. ";
-    let main = "pub main():Bool -> let a = Profile(); let b = Profile(); a.samples.is_empty() and b.dropped == 0.";
-    when {
-        Ok(source) <- read("app/Main.terl", lib + main, defaults());
-        Ok(package) <- link_source(source, "../../std", defaults());
-        Ok(program) <- lower_package(package, Mode.RUN);
-        [entry] <- program.entries;
-        Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
-    } else {
-        _ -> false
-    };
-    done.value == BoolValue(true).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let lib = "import std.collections.List. module app.Main. struct Profile {samples:List[Int] = [], dropped:Int = 0}. ";
+        let main = "pub main():Bool -> let a = Profile(); let b = Profile(); a.samples.is_empty() and b.dropped == 0.";
+        when {
+            Ok(program) <- library.program(lib + main);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 100, 1048576)
+        } else {
+            _ -> false
+        };
+        done.value == BoolValue(true)).
 
 @test
 pub implicit_constructors_preserve_private_storage(): Bool ->

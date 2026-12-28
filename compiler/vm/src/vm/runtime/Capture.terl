@@ -2,20 +2,13 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Bytes.
 import vm.executable.AtomName.
-import vm.image.Codebook.
-import vm.image.Reader.
-import vm.image.Writer.
+import vm.image.{Codebook, Reader, Writer}.
 import vm.numeric.Binary64.
 import vm.runtime.CaptureKind.{CaptureKind, vocabulary}.
-import vm.runtime.CaptureWriter.
-import vm.runtime.Closure.
-import vm.runtime.ListRoot.
-import vm.runtime.OrderedIndex.
 import vm.runtime.Ownership.{managed}.
-import vm.runtime.PackedBits.
 import vm.runtime.ReferencePlan.{plan, valid_roots}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue}.
-import vm.runtime.ValueFields.
+import vm.runtime.{CaptureWriter, Closure, ListRoot, OrderedIndex, PackedBits, ValueFields}.
 
 /**
  * Copy immutable values from an isolated preparation into the parent.
@@ -42,6 +35,12 @@ pub snapshot(roots: List[RuntimeValue]): Option[Base] ->
         valid_roots(roots) -> Some(Base {#items: roots, #literals: roots});
         _ -> None
     }.
+
+/**
+ * A completed preparation can reuse the program literals for storage.
+ * Drop all earlier handoff data before retaining the final snapshot.
+ */
+pub (base: Base) literals(): Base -> Base {#items: base.#literals, #literals: base.#literals}.
 
 pub (base: Base) emit(out: Writer, callback: Closure): Option[Writer] ->
     when { Some(refs) <- plan(callback, base.#items) } else { _ -> None };

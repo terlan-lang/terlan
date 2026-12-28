@@ -1,5 +1,5 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, floats, lists, mapping, scalar, text_library}.
+import frontend.fixtures.Library.{Library, buffers, floats, lists, mapping, scalar, text_library}.
 import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, Source, read}.
 import frontend.linking.Package.{assemble, link_source, load_with_std}.
@@ -10,15 +10,12 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Fixture.{run as verify}.
-import vm.executable.EntryPoint.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.Launch.
+import vm.executable.{EntryPoint, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
 import vm.runtime.TrapCode.{TrapCode}.
+import vm.runtime.{ExecutionProfile, Launch}.
 
 module frontend.runtime.ExecutionTest.
 
@@ -2071,10 +2068,12 @@ pub opaque_construction_and_projection_stay_in_the_owner(): Bool ->
 
 @test
 pub split_utf8_scalar_survives_an_opaque_decoder_round_trip(): Bool ->
-    let head = "import std.vm.Bytes. import std.core.Result.{Ok, Err}. module app.Main. pub main(): Bool -> ";
-    let start = "let decoder = Bytes.utf8_decoder(); when { Ok({head, next}) <- decoder.feed(Bytes.from_list([206])); ";
-    let end = "Ok({tail, rest}) <- next.feed(Bytes.from_list([187])); Ok(_) <- rest.finish() } else { _ -> false }; ";
-    platform_runs(head + start + end + "head == \"\" and tail == \"λ\".").
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.vm.Bytes. import std.core.Result.{Ok, Err}. module app.Main. pub main(): Bool -> ";
+        let start = "let decoder = Bytes.utf8_decoder(); when { Ok({head, next}) <- decoder.feed(Bytes.from_list([206])); ";
+        let end = "Ok({tail, rest}) <- next.feed(Bytes.from_list([187])); Ok(_) <- rest.finish() } else { _ -> false }; ";
+        library.executes(head + start + end + "head == \"\" and tail == \"λ\".")).
 
 @test
 pub sibling_tuple_slots_can_supply_independent_type_arguments(): Bool ->
@@ -2086,18 +2085,20 @@ pub sibling_tuple_slots_can_supply_independent_type_arguments(): Bool ->
 
 @test
 pub reject_an_out_of_range_octet_before_allocating_the_buffer(): Bool ->
-    let code = "import std.vm.Bytes. module app.Main. pub main(): Int -> Bytes.from_list([1, 256]).length().";
-    when {
-        Ok(program) <- platform_program(code);
-        [entry] <- program.entries;
-        // The two list slots are live before conversion starts.
-        Err(problem) <- program.execute(entry.address, 500, 60, 34);
-        Some(left) <- problem.remaining;
-        Err(short) <- program.execute(entry.address, 500, 60, 31)
-    } else {
-        _ -> false
-    };
-    problem.issue.code == TrapCode.OCTET and left.bytes == 2 and short.issue.code == TrapCode.LIMIT.
+    verify(buffers(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let code = "import std.vm.Bytes. module app.Main. pub main(): Int -> Bytes.from_list([1, 256]).length().";
+        when {
+            Ok(program) <- library.program(code);
+            [entry] <- program.entries;
+            // The two list slots are live before conversion starts.
+            Err(problem) <- program.execute(entry.address, 500, 60, 34);
+            Some(left) <- problem.remaining;
+            Err(short) <- program.execute(entry.address, 500, 60, 31)
+        } else {
+            _ -> false
+        };
+        problem.issue.code == TrapCode.OCTET and left.bytes == 2 and short.issue.code == TrapCode.LIMIT).
 
 @test
 pub callback_result_can_bind_an_independent_generic_type(): Bool ->

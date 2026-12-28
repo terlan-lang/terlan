@@ -1,5 +1,6 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{scalar}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -7,10 +8,10 @@ import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.test.Fixture.{run as verify}.
 import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Program.
-import vm.image.ImageDecoder.
-import vm.image.ImageEncoder.
+import vm.image.{ImageDecoder, ImageEncoder}.
 import vm.runtime.Launch.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
 import vm.runtime.TrapCode.{TrapCode}.
@@ -115,20 +116,22 @@ pub assertions_in_value_positions_remain_boolean(): Bool ->
  */
 @test
 pub literal_page_breaks_reach_native_and_saved_programs(): Bool ->
-    let text = "import std.core.String.\nlet pages = \"first λ\fsecond 漢\";\n"
-        + "let parts = pages.split(\"\f\");\nparts == [\"first λ\",\"second 漢\"] and pages.utf8_byte_at(8) == 12.\n";
-    when {
-        Ok(program) <- compile(text, true);
-        Some(data) <- ImageEncoder.encode(program, false);
-        Some({copy, false}) <- ImageDecoder.decode(data);
-        Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
-        [entry] <- copy.entries;
-        Ok(before) <- program.execute(entry.address, 5000, 64, 4096);
-        Ok(done) <- copy.execute(entry.address, 5000, 64, 4096)
-    } else {
-        _ -> false
-    };
-    before == done and done.value == BoolValue(true).
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let text = "import std.core.String.\nlet pages = \"first λ\fsecond 漢\";\n"
+            + "let parts = pages.split(\"\f\");\nparts == [\"first λ\",\"second 漢\"] and pages.utf8_byte_at(8) == 12.\n";
+        when {
+            Ok(program) <- library.program(text, "scripts/Probe.terls");
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(_) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64);
+            [entry] <- copy.entries;
+            Ok(before) <- program.execute(entry.address, 5000, 64, 4096);
+            Ok(done) <- copy.execute(entry.address, 5000, 64, 4096)
+        } else {
+            _ -> false
+        };
+        before == done and done.value == BoolValue(true)).
 
 @test
 pub script_imports_and_form_feeds_survive_serialization(): Bool ->

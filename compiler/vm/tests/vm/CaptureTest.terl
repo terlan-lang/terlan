@@ -2,30 +2,14 @@ import std.collections.{Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.vm.Bytes.
-import vm.executable.AtomName.
-import vm.executable.Binding.
-import vm.executable.Function.
-import vm.executable.FunctionTable.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.image.Reader.
-import vm.image.Writer.
-import vm.runtime.Capture.
-import vm.runtime.Checkpoint.
-import vm.runtime.Closure.
-import vm.runtime.ExecutionProfile.
-import vm.runtime.ListRoot.
-import vm.runtime.OrderedIndex.
-import vm.runtime.Ownership.
-import vm.runtime.PackedBits.
-import vm.runtime.PreparationWorker.
-import vm.runtime.Remaining.
+import vm.executable.{AtomName, Binding, Function, FunctionTable, Instruction}.
+import vm.image.{Reader, Writer}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, JsonHandle, ListValue, MapValue, ProcessHandle, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TaskHandle, TupleValue, VariantValue}.
-import vm.runtime.StageCost.
-import vm.runtime.ValueFields.
+import vm.runtime.{Capture, Checkpoint, Closure, DeclarationHits, ExecutionProfile, ListRoot, OrderedIndex, Ownership, PackedBits, PreparationWorker, Remaining, StageCost, ValueFields}.
 
 module vm.CaptureTest.
 
@@ -98,7 +82,7 @@ pub captures_have_no_wire_form_for_handles_or_nested_code(): Bool ->
 pub preparation_reports_bound_counts_and_preserve_file_samples(): Bool ->
     let read = Checkpoint({3, 4}, 8, Some(99), Remaining(8, 77));
     let clock = Checkpoint({1, 2}, 10, None, Remaining(7, 66));
-    let stats = StageCost(43, 7, 123, ExecutionProfile([read, clock], 2, Set({3, 4}, {1, 2})));
+    let stats = StageCost(43, 7, 123, ExecutionProfile([read, clock], 2, DeclarationHits().enter({3, 4}).enter({1, 2})));
     let data = stats.write(Writer()).finish();
     when {
         Some({copy, next}) <- StageCost.read(Reader(data))

@@ -1,0 +1,93 @@
+import std.collections.{Iterator, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import vm.image.{Reader, Writer}.
+
+/**
+ * Each source owns a separate declaration namespace. Repeated visits
+ * probe that source's set, including when a worker reply overlaps the
+ * setup stages or earlier assertions. Keep full, untruncated addresses.
+ */
+module vm.runtime.DeclarationHits.
+
+pub struct DeclarationHits {
+    #sources: Map[Int, Set[Int]] = Map[Int, Set[Int]](),
+    #count: Int = 0,
+}.
+
+pub (hits: DeclarationHits) size(): Int -> hits.#count.
+
+pub (hits: DeclarationHits) is_empty(): Bool -> hits.#count == 0.
+
+pub (hits: DeclarationHits) contains(address: {Int, Int}): Bool ->
+    let {source, id} = address;
+    case hits.#sources.get(source) {
+        None -> false;
+        Some(ids) -> ids.contains(id)
+    }.
+
+pub (hits: DeclarationHits) enter(address: {Int, Int}): DeclarationHits ->
+    let {source, id} = address;
+    let sources = hits.#sources;
+    let ids = case sources.get(source) {
+        Some(found) -> found;
+        None -> Set[Int]()
+    };
+    if {
+        ids.contains(id) -> hits;
+        _ ->
+            let _id = ids.add(id);
+            let _source = sources.put(source, ids);
+            DeclarationHits(sources, hits.#count + 1)
+    }.
+
+(hits: DeclarationHits) include_ids(source: Int, ids: Iterator[Int]): DeclarationHits ->
+    case ids.next() {
+        None -> hits;
+        Some({value, next}) -> hits.enter({source, value}).include_ids(source, next)
+    }.
+
+(hits: DeclarationHits) include_sources(items: Iterator[{Int, Set[Int]}]): DeclarationHits ->
+    case items.next() {
+        None -> hits;
+        Some({value: {source, ids}, next}) -> hits.include_ids(source, ids.iterator()).include_sources(next)
+    }.
+
+pub (hits: DeclarationHits) merge(other: DeclarationHits): DeclarationHits ->
+    if {
+        hits.is_empty() -> other;
+        other.is_empty() -> hits;
+        _ -> hits.include_sources(other.#sources.iterator())
+    }.
+
+/**
+ * Both setup and assertion replies use a count followed by complete
+ * address pairs. Grouping by source is private to the collector.
+ */
+write_ids(out: Writer, source: Int, ids: Iterator[Int]): Writer ->
+    case ids.next() {
+        None -> out;
+        Some({value, next}) -> write_ids(out.pair({source, value}), source, next)
+    }.
+
+write_sources(out: Writer, items: Iterator[{Int, Set[Int]}]): Writer ->
+    case items.next() {
+        None -> out;
+        Some({value: {source, ids}, next}) -> write_sources(write_ids(out, source, ids.iterator()), next)
+    }.
+
+pub (hits: DeclarationHits) write(out: Writer): Writer ->
+    write_sources(out.number(hits.size()), hits.#sources.iterator()).
+
+pub (hits: DeclarationHits) read(input: Reader, count: Int): Option[{DeclarationHits, Reader}] ->
+    if {
+        count == 0 -> Some({hits, input});
+        count < 0 or count > input.remaining() div 2 -> None;
+        _ -> when {
+            Some({address, next}) <- input.pair();
+            {index, id} <- address;
+            true <- index >= 0 and id >= 0
+        } else {
+            _ -> None
+        };
+        hits.enter(address).read(next, count - 1)
+    }.

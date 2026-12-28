@@ -24,7 +24,7 @@ run_native_suite() {
     # Repeat the same assertions without a prepared standard library.
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
-    for name in scalar text map project list float; do
+    for name in scalar text map project list float bytes; do
         grep -qx "cold_library=$name" "$work/cold"
     done
     awk '/^[0-9]+ [A-Za-z0-9_]+ = ok$/ {print $2}' "$work/cold" | sort | cmp - "$work/expected"
@@ -64,6 +64,32 @@ check_isolation() {
         grep -q 'survived = ok$' "$work/$mode.out"
         grep -Eq '^executed=9 failed=8 completed_steps=1 execute_ns=[0-9]+ trapped_steps=8000000 allocated_bytes=0 unmetered=0$' "$work/$mode.out"
     done
+}
+check_coverage_merge() {
+    # Insert 40 disjoint source namespaces, then repeatedly exercise the
+    # last four. A flat pair search spends the host's collection allowance
+    # scanning earlier modules even though the same hits are already known.
+    local dir="$work/coverage" i j
+    mkdir -p "$dir"
+    for i in {10..49}; do
+        {
+            echo "module coverage.Rows$i."
+            echo 'row0(): Bool -> true.'
+            for j in {1..63}; do echo "row$j(): Bool -> row$((j-1))()."; done
+            echo "pub all(): Bool -> row63()."
+            echo "@test pub first$i(): Bool -> all()."
+        } > "$dir/Rows$i.terl"
+    done
+    {
+        echo 'import coverage.{Rows46, Rows47, Rows48, Rows49}.'
+        echo 'module coverage.Verify.'
+        echo 'again(): Bool -> Rows46.all() and Rows47.all() and Rows48.all() and Rows49.all().'
+        for i in {1..1024}; do echo "@test pub repeated$i(): Bool -> again()."; done
+    } > "$dir/Verify.terl"
+    env -i "$tools/Compile" --test --profile --coverage-threshold 100 "$dir" \
+        > "$work/merge.out" 2> "$work/merge.err"
+    grep -Fxq 'coverage declarations=3665 covered=3665 percent=100 threshold=100' "$work/merge.err"
+    grep -Eq '^executed=1064 failed=0 .* trapped_steps=0 .* unmetered=0$' "$work/merge.out"
 }
 # Exercise the saved compiler inside the rebuilt interpreter. Its only
 # write grants are the exact destinations of the two build attempts.
@@ -601,6 +627,7 @@ case "${1:-}" in
         check_long_conditions
         check_large_index
         check_isolation
+        check_coverage_merge
         check_guest_replay
         check_programs
         check_library_reuse

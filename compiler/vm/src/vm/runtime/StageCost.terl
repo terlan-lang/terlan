@@ -1,11 +1,8 @@
-import std.collections.{List, Set}.
+import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Program.{entry_budget}.
-import vm.image.Reader.
-import vm.image.Writer.
-import vm.runtime.Checkpoint.
-import vm.runtime.ExecutionProfile.{ExecutionProfile, read_hits, write_hits}.
-import vm.runtime.Remaining.
+import vm.image.{Reader, Writer}.
+import vm.runtime.{Checkpoint, DeclarationHits, ExecutionProfile, Remaining}.
 
 /**
  * Preserve the metering of each launch. Isolated preparation accepts
@@ -32,7 +29,7 @@ write_points(out: Writer, items: List[Checkpoint]): Writer ->
 pub (stage: StageCost) write(out: Writer): Writer ->
     let head = out.number(stage.steps).number(stage.inspected).number(stage.allocated_bytes);
     let samples = write_points(head.number(stage.profile.dropped).number(stage.profile.samples.length()), stage.profile.samples);
-    write_hits(samples.number(stage.profile.entered.size()), stage.profile.entered.iterator()).
+    stage.profile.entered.write(samples).
 
 points(input: Reader, count: Int, result: List[Checkpoint]): Option[{List[Checkpoint], Reader}] ->
     if {
@@ -62,7 +59,7 @@ pub read(input: Reader): Option[{StageCost, Reader}] ->
         Some({samples, f}) <- points(e, count, []);
         Some({size, g}) <- f.count();
         true <- size <= steps;
-        Some({entered, next}) <- read_hits(g, size, Set[{Int, Int}]());
+        Some({entered, next}) <- DeclarationHits().read(g, size);
         true <- entered.size() == size
     } else { _ -> None };
     Some({StageCost(steps, inspected, allocated, ExecutionProfile(samples, dropped, entered)), next}).
