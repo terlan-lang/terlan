@@ -1,0 +1,30 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{scalar}.
+import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
+
+module frontend.runtime.OrderedChoiceTest.
+
+choice(tail: String): String ->
+    "module app.Main. type Present[T](value: T). type Empty. type Maybe[T] = Present[T] | Empty. "
+        + "pick(x: Int): Maybe[Int] -> if { x < 0 -> Empty; x < 0 -> Present(0); "
+        + "x < 0 -> Present(0); x < 0 -> Present(0); " + tail + " }. "
+        + "pub main(): Bool -> case pick(0) { Present(n) -> n == 7; Empty -> false }.".
+
+@test
+pub repeated_shapes_preserve_order_and_distinct_payloads(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(choice("x <= 0 -> Present(7); _ -> Present(9)"))).
+
+@test
+pub repeated_shapes_still_require_a_boolean_guard(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.rejects(choice("0 -> Present(0); _ -> Present(7)"), DiagnosticCode.LOWER_CONDITION)).
+
+@test
+pub an_unreachable_arm_cannot_change_a_generic_payload(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.rejects(choice("x < 0 -> Present(false); _ -> Present(7)"), DiagnosticCode.LOWER_TYPE)).

@@ -253,7 +253,8 @@ operation(frame: Frame, build: Build, id: Int, ids: List[Int]): Result[Build, Fa
  * Each guard and its value occupy adjacent operands. The final operand
  * is the wildcard body. All arms are checked before any one can run.
  */
-choice(frame: Frame, build: Build, id: Int, arms: List[Int], kind: Shape, inputs: List[Int]): Result[Build, Failure] ->
+choice(frame: Frame, build: Build, id: Int, arms: List[Int], kind: Shape, inputs: List[Int],
+    stable: Option[Shape] = None): Result[Build, Failure] ->
     let doc = frame.source.doc;
     when {
         [arm | more] <- arms;
@@ -263,7 +264,13 @@ choice(frame: Frame, build: Build, id: Int, arms: List[Int], kind: Shape, inputs
     };
     let actual = output(build, body);
     let fallback = doc.tree.nodes[guard].anchor.tag == Tag.WILD;
-    let shared = if { kind.known() -> branch_result(frame.context, kind, actual); _ -> actual };
+    // Only reuse a join that left the accumulated shape unchanged.
+    // The guard, order, and instruction inputs are checked on every arm.
+    let shared = if {
+        stable == Some(actual) -> kind;
+        kind.known() -> branch_result(frame.context, kind, actual);
+        _ -> actual
+    };
     if {
         not shared.known() ->
             Err(frame.source.failure(body, DiagnosticCode.LOWER_TYPE));
@@ -274,7 +281,8 @@ choice(frame: Frame, build: Build, id: Int, arms: List[Int], kind: Shape, inputs
         _ ->
             inputs.push(guard);
             inputs.push(body);
-            choice(frame, build, id, more, shared, inputs)
+            let fixed = if { shared == kind -> Some(actual); _ -> None };
+            choice(frame, build, id, more, shared, inputs, fixed)
     }.
 
 /**

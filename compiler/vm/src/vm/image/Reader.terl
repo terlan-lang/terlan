@@ -19,27 +19,36 @@ pub (input: Reader) remaining(): Int -> input.data.length() - input.at.
 (input: Reader) advance(n: Int): Reader ->
     Reader {data: input.data, at: input.at + n}.
 
+// Keep the one-byte case independent of width selection. A wider
+// encoding must use the smallest allowed width, including signed values.
 pub (input: Reader) number(): Option[{Int, Reader}] ->
+    let data = input.data;
+    let at = input.at;
     if {
-        input.remaining() <= 0 -> None;
+        at >= data.length() -> None;
         _ ->
-            let start = input.at * 8;
-            let tag = input.data.read_uint_be(start, 8);
-            let width = if { tag == 252 -> 2; tag == 253 -> 4; _ -> 8 };
+            let tag = data.read_uint_be(at * 8, 8);
             if {
-                tag < 252 -> Some({tag, input.advance(1)});
-                tag == 255 or input.remaining() <= width -> None;
-                _ ->
-                    let n = if {
-                        width == 8 -> (input.data.read_int_be(start + 8, 32) << 32) | input.data.read_uint_be(start + 40, 32);
-                        _ -> input.data.read_uint_be(start + 8, width * 8)
-                    };
-                    if {
-                        width == 2 and n < 252 -> None;
-                        width == 4 and n <= 65535 -> None;
-                        width == 8 and n >= 0 and n <= 4294967295 -> None;
-                        _ -> Some({n, input.advance(1 + width)})
-                    }
+                tag < 252 -> Some({tag, Reader {data, at: at + 1}});
+                tag == 255 -> None;
+                _ -> wide(input, if { tag == 252 -> 2; tag == 253 -> 4; _ -> 8 })
+            }
+    }.
+
+wide(input: Reader, width: Int): Option[{Int, Reader}] ->
+    if {
+        input.remaining() <= width -> None;
+        _ ->
+            let start = (input.at + 1) * 8;
+            let n = if {
+                width == 8 -> (input.data.read_int_be(start, 32) << 32) | input.data.read_uint_be(start + 32, 32);
+                _ -> input.data.read_uint_be(start, width * 8)
+            };
+            if {
+                width == 2 and n < 252 -> None;
+                width == 4 and n <= 65535 -> None;
+                width == 8 and n >= 0 and n <= 4294967295 -> None;
+                _ -> Some({n, input.advance(1 + width)})
             }
     }.
 

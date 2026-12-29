@@ -33,7 +33,7 @@ require_execution "$tmp/controls" 'evidence controls'
 required=(original wrong_declaration stale guard threshold threshold_payload splits_positive payload
     negative_input second_guard negative constant minimum maximum only_errors arithmetic unsupported_call
     priority reversed unconditional_constant unconditional_input guard_limit last_guard over_limit
-    rename swapped pruned lookalike)
+    shadowed_limit shadowed_last shadowed_over_limit rename swapped pruned lookalike)
 completed=()
 audits=()
 
@@ -116,8 +116,8 @@ run_case() {
                 priority) [[ $trace == *' arms=3 N=0/Err/x Z=0/Err/x P=2/Ok/x' ]] ;;
                 unconditional_constant) [[ $trace == *' arms=1 N=0/Ok/1 Z=0/Ok/1 P=0/Ok/1' ]] ;;
                 unconditional_input) [[ $trace == *' arms=1 N=0/Ok/x Z=0/Ok/x P=0/Ok/x' ]] ;;
-                guard_limit) [[ $trace == *' arms=17 N=0/Err/x Z=15/Err/x P=16/Ok/x' ]] ;;
-                last_guard) [[ $trace == *' arms=17 N=0/Err/x Z=15/Ok/0 P=16/Ok/x' ]] ;;
+                guard_limit|shadowed_limit) [[ $trace == *' arms=17 N=0/Err/x Z=15/Err/x P=16/Ok/x' ]] ;;
+                last_guard|shadowed_last) [[ $trace == *' arms=17 N=0/Err/x Z=15/Ok/0 P=16/Ok/x' ]] ;;
             esac
         fi
         audit_case "$runner" "$variant" "$root" "$artifact"
@@ -188,6 +188,16 @@ mutate 'value <= 0 -> Err(value);' "${prefix}value <= 0 -> Ok(Positive(0));"
 run_case last_guard "$root" 'refuted input=0 payload=0' 80
 mutate 'value <= 0 -> Err(value);' "${prefix}value <= 0 -> Err(value); value <= 0 -> Err(value);"
 run_case over_limit "$root" 'unverified extraction' 80
+
+# Keep both client tests. The first guard shadows every wrapped zero in
+# the middle, but the verifier must still extract each arm in one run.
+prefix="value < 0 -> Err(value); $(printf 'value < 0 -> Ok(Positive(0)); %.0s' {1..14})"
+mutate 'value <= 0 -> Err(value);' "${prefix}value <= 0 -> Err(value);"
+run_case shadowed_limit "$root" 'verified input=1 payload=1' 0
+mutate 'value <= 0 -> Err(value);' "${prefix}value <= 0 -> Ok(Positive(0));"
+run_case shadowed_last "$root" 'refuted input=0 payload=0' 80
+mutate 'value <= 0 -> Err(value);' "${prefix}value < 0 -> Ok(Positive(0)); value <= 0 -> Err(value);"
+run_case shadowed_over_limit "$root" 'unverified extraction' 80
 
 sed 's/value/amount/g' "$fixture/admission/Positive.terl" >"$owner"
 run_case rename "$root" 'verified input=1 payload=1' 0

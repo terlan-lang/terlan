@@ -136,16 +136,26 @@ join(context: Context, a: ValueType, b: ValueType, depth: Int): Option[ValueType
         _ -> tagged_union(context, a, b)
     }.
 
-branches(context: Context, ids: List[Int], values: Map[Int, ValueType], shared: Option[ValueType]): Option[ValueType] ->
+/**
+ * A join can reach a fixed point before the last arm. Only an identical
+ * incoming type and unchanged accumulator can reuse that result. The
+ * expression table still contains every independently checked arm.
+ */
+branches(context: Context, ids: List[Int], values: Map[Int, ValueType], shared: Option[ValueType],
+    stable: Option[ValueType] = None): Option[ValueType] ->
     case ids {
         [] -> shared;
         [id | more] -> case values.get(id) {
             None -> None;
             Some(item) -> case shared {
                 None -> branches(context, more, values, Some(item));
+                Some(_) where stable == Some(item) -> branches(context, more, values, shared, stable);
                 Some(first) -> case join(context, first, item, 0) {
                     None -> None;
-                    Some(next) -> branches(context, more, values, Some(next))
+                    Some(next) where more.is_empty() -> Some(next);
+                    Some(next) ->
+                        let fixed = if { next == first -> Some(item); _ -> None };
+                        branches(context, more, values, Some(next), fixed)
                 }
             }
         }

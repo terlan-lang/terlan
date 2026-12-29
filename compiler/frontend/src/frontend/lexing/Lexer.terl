@@ -260,12 +260,16 @@ quoted(text: String, i: Int, limit: Int): {Tag, Int} ->
         _ -> quoted(text, next + 1 + scalar_width(text.utf8_byte_at(next + 1)), limit)
     }.
 
+// Examine the second byte of each possible closing pair. Only a star
+// there can start a pair that spans the next position.
 block_end(text: String, i: Int, limit: Int): Int ->
-    let star = text.utf8_find_any_byte(i, "*");
     if {
-        star < 0 -> -1;
-        byte(text, star + 1, limit) == 47 -> star + 2;
-        _ -> block_end(text, star + 1, limit)
+        i + 1 >= limit -> -1;
+        _ -> case text.utf8_byte_at(i + 1) {
+            47 where text.utf8_byte_at(i) == 42 -> i + 2;
+            42 -> block_end(text, i + 1, limit);
+            _ -> block_end(text, i + 2, limit)
+        }
     }.
 
 /**

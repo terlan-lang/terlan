@@ -51,11 +51,14 @@ failure cannot satisfy the gate. Require a completed process, the exact
 verdict and the expected nonzero number of cases. The native and image
 checker drivers return 80 for the expected negative cases.
 
-The gate checks a fixed list of 28 cases on each of two producers.
+The gate checks a fixed list of 31 cases on each of two producers.
 An unconditional wrapped one passes. Returning the input unconditionally
 fails at zero. In the longest supported choice, the sixteenth guard
 decides what happens at zero. The gate checks both an error and a
 wrapped zero there. A seventeenth guard must yield an unverified result.
+The gate repeats these three checks with both original client tests and
+unreachable wrapped zeros between the first and last guards. Each image
+must be checked in one launch under the normal VM instruction limit.
 It also runs five translation audits per producer on the same saved
 images. Each guest compilation, verification and audit must report
 one metered execution. Across the proof targets, [execution.sh](execution.sh)

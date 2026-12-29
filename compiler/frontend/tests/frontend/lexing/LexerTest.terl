@@ -206,3 +206,24 @@ pub radix_boundaries_and_separators(): Bool ->
         [Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.COMMA, Tag.INTEGER, Tag.RANGE, Tag.INTEGER])
         and bad.diagnostics.length() == 5 and matches(bad.tokens,
             [Tag.BAD, Tag.INTEGER, Tag.BAD, Tag.INTEGER, Tag.BAD, Tag.NAME, Tag.BAD, Tag.WILD, Tag.BAD, Tag.NAME]).
+
+@test
+pub block_comments_close_on_the_first_star_slash_at_either_alignment(): Bool ->
+    let trivia = "/**/" + "/***/" + "/*λ**/" + "/*x*y*/";
+    let scan = Lexer.scan(trivia + "next", defaults());
+    case scan.tokens {
+        [name, end] -> name.tag == Tag.NAME and name.start == trivia.byte_size()
+            and end.tag == Tag.END and scan.trivia_bytes == name.start and scan.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub an_opening_star_and_a_trailing_star_cannot_close_a_comment(): Bool ->
+    let short = Lexer.scan("/*/", defaults());
+    let text = "a /*λ**";
+    let trailing = Lexer.scan(text, defaults());
+    case {short.diagnostics, trailing.diagnostics} {
+        {[a], [b]} -> a.code == DiagnosticCode.LEX_UNTERMINATED_COMMENT and a.start == 0 and a.stop == 3
+            and b.code == a.code and b.start == 2 and b.stop == text.byte_size();
+        _ -> false
+    }.

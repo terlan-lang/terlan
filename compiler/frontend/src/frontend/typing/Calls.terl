@@ -677,6 +677,10 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
     let node = doc.tree.nodes[id];
     let kind = node.kind;
     if {
+        kind == Kind.GROUP and frame.ids.length() != 1 -> table;
+        kind == Kind.TEMPLATE_VALUE or kind == Kind.SQL_PARAMETER
+            or kind == Kind.ARM or kind == Kind.GROUP ->
+            forward(table, id, table.values.get(id - 1));
         kind == Kind.SELECT or kind == Kind.PRIVATE_SELECT -> case table.values.get(id - 1) {
             Some(item) -> case StructuralBounds.field(context, item, doc.text, doc.tree.nodes[id].anchor, kind == Kind.PRIVATE_SELECT) {
                 None -> table;
@@ -766,14 +770,10 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
         };
         kind == Kind.CONDITIONAL -> remember(table, id, flow(context, frame.ids, table.values, table.sites));
         kind == Kind.SEQUENCE -> remember(table, id, sequence(context, frame.ids, table.values, table.sites, []));
-        kind == Kind.GROUP and frame.ids.length() != 1 -> table;
         kind == Kind.CLAUSE or kind == Kind.REFUTABLE or kind == Kind.GENERATOR -> assign(context, table, id, id - 1);
         kind == Kind.LET_BINDING ->
             let next = assign(context, table, id, id - 1);
             forward(next, id, table.values.get(id - 1));
-        kind == Kind.TEMPLATE_VALUE or kind == Kind.SQL_PARAMETER
-            or kind == Kind.ARM or kind == Kind.GROUP ->
-            forward(table, id, table.values.get(id - 1));
         _ -> case frame.ids {
             [_, name | _] where doc.tree.nodes[name].kind == Kind.PARAM_TYPE or doc.tree.nodes[name].kind == Kind.PROPERTY_TYPE ->
                 declared_value(context, table, id, kind, name);
@@ -817,7 +817,6 @@ function_scope(context: Context, id: Int): Context ->
  */
 needs_result(kind: Kind, parent: Option[Kind]): Bool ->
     case kind {
-        Kind.APPLY -> true;
         Kind.INTERPOLATED_VALUE -> true;
         Kind.LET_BINDING -> true;
         Kind.CLAUSE -> true;
@@ -838,7 +837,6 @@ needs_result(kind: Kind, parent: Option[Kind]): Bool ->
         Kind.ARRAY -> true;
         Kind.TUPLE -> true;
         Kind.UNARY -> true;
-        Kind.BINARY -> true;
         Kind.INTERPOLATION -> true;
         Kind.ARM -> true;
         Kind.GUARD -> parent == Some(Kind.ARM);
@@ -859,6 +857,21 @@ following(source: Source, frame: Frame, id: Int, more: List[Int], rest: List[Fra
             Err(issue) -> Err(issue);
             Ok(env) -> Ok([frame {ids: more, locals: env, finish: None, deferred: []} | rest])
         }
+    }.
+
+/**
+ * Calls, binary expressions and ordinary if arms introduce no bindings
+ * in their siblings. Share the current scope and child IDs across both
+ * visits. Only the traversal frame marks the callee for selector lookup.
+ */
+operands(doc: Document, frame: Frame, id: Int, kind: Kind, next: List[Frame]): List[Frame] ->
+    let ids = doc.children(id);
+    let result = frame {parent: Some(kind), subject: None, outer: frame.locals, ids, finish: Some({id, None}), deferred: []};
+    case ids {
+        [] -> [result | next];
+        [first | _] ->
+            let subject = if { kind == Kind.APPLY -> Some(first); _ -> None };
+            [result {subject, finish: None}, result | next]
     }.
 
 /**
@@ -891,7 +904,7 @@ descend(context: Context, frame: Frame, id: Int, next: List[Frame]): List[Frame]
         nested.is_empty() -> pending;
         _ ->
             let subject = if {
-                kind == Kind.MATCH or kind == Kind.APPLY -> Some(nested[0]);
+                kind == Kind.MATCH -> Some(nested[0]);
                 kind == Kind.GUARD and doc.tree.nodes[id].anchor.tag == Tag.WHEN -> Some(id);
                 _ -> None
             };
@@ -1275,6 +1288,10 @@ visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[C
                         let doc = context.sources[context.current].doc;
                         let node = doc.tree.nodes[id];
                         case node.kind {
+                            Kind.APPLY -> visit(base, left, operands(doc, frame, id, Kind.APPLY, siblings(frame, more, rest)), table);
+                            Kind.BINARY -> visit(base, left, operands(doc, frame, id, Kind.BINARY, siblings(frame, more, rest)), table);
+                            Kind.ARM where frame.parent == Some(Kind.CONDITIONAL) ->
+                                visit(base, left, operands(doc, frame, id, Kind.ARM, siblings(frame, more, rest)), table);
                             Kind.NAMED_ARGUMENT -> visit(base, left, siblings(frame, [id - 1 | more], rest), table);
                             Kind.REF ->
                                 let next = case frame.locals.get(node.anchor.symbol) {
