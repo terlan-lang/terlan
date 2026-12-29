@@ -164,6 +164,30 @@ TERLAN
     env -i TERLAN_CONTEXT=δ "${runner[@]}" -- --run "${grant[@]}" --std "$standard" Main.terl | grep -Fx 'Main.terl main = false'
     env -i TERLAN_CONTEXT=δ "${runner[@]}" "${grant[@]}" -- --run --std "$standard" Main.terl | grep -Fx 'Main.terl main = false'
 )
+# Compile inside the VM under its normal instruction and allocation limits.
+check_receiver_demand() (
+    local tools="$PWD/$tools" standard="$PWD/../../std" value
+    mkdir "$work/receivers"
+    cd "$work/receivers"
+    for value in 42 true 1.5 '"hi"' '{true, 2}' 'Point {x: 2}'; do
+        cat > Main.terl <<TERLAN
+import std.core.Option.{Option, Some}.
+module probe.Main.
+struct Point {x: Int}.
+make[T](x: T): Option[T] -> Some(x).
+pub main(): Bool -> make($value).is_some().
+TERLAN
+        env -i "$tools/RunImage" "$tools/compiler.bin" -- --run --std "$standard" Main.terl | grep -Fx 'Main.terl main = true'
+    done
+    cat > Main.terl <<'TERLAN'
+module probe.Main.
+keep[T](x: T): T -> x.
+pub main(): Bool -> keep(5).min(3) == 3.
+TERLAN
+    env -i "$tools/Compile" --run --std "$standard" Main.terl | grep -Fx 'Main.terl main = true'
+    env -i "$tools/Compile" --build --std "$standard" scalar.bin Main.terl
+    env -i "$tools/RunImage" scalar.bin | grep -Fx 'main = true'
+)
 check_host_identity() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
     local source="$PWD/../programs/inputs/system/Host.terl"
@@ -843,6 +867,7 @@ case "${1:-}" in
         check_temporary_directories
         check_host_identity
         check_process_context
+        check_receiver_demand
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl

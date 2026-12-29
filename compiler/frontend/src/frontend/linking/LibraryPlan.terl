@@ -11,4 +11,5 @@ module frontend.linking.LibraryPlan.
 pub struct LibraryPlan {
     paths: List[String] = [],
     deferred: Option[List[String]] = None,
+    receivers: List[Int] = [], // Call results to check against the imported declarations.
 }.

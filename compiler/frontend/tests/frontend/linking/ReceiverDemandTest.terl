@@ -1,0 +1,76 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.SourceSession.
+import frontend.lowering.CompilerSession.{CompilerSession}.
+import frontend.lowering.Mode.{Mode}.
+import frontend.syntax.Syntax.{defaults}.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{BoolValue}.
+
+module frontend.linking.ReceiverDemandTest.
+
+runs(program: Program): Bool ->
+    when {
+        [entry] <- program.entries;
+        Ok(done) <- program.execute(entry.address, 500, 48, 4096);
+        Some(data) <- ImageEncoder.encode(program, false);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Ok(replayed) <- copy.execute(entry.address, 500, 48, 4096)
+    } else {
+        _ -> false
+    };
+    done.value == BoolValue(true) and replayed.value == done.value.
+
+/**
+ * Preserve the selector position, spelling and imports while changing
+ * the result owner. A cached nominal decision would miss Int.min.
+ */
+@test
+pub changed_result_owner_reopens_scalar_discovery(): Bool ->
+    let session = CompilerSession(SourceSession("../programs/inputs/platform", defaults()), Mode.RUN);
+    let path = "app/Main.terl";
+    let header = "module app.Main. struct Point {x: Int}. (p: Point) min(n: Int): Int -> p.x. "
+        + "keep[T](x: T): T -> x. seed(): ";
+    let nominal = header + "Point -> Point(5). pub main(): Bool -> seed().min(3) == 5.";
+    let scalar = header + "Int -> keep(5). pub main(): Bool -> seed().min(3) == 3.";
+    when {
+        Ok({first, small, a}) <- session.compile(path, nominal);
+        Err(issue) <- first.compile(path, scalar);
+        Err(cold) <- session.compile(path, scalar);
+        Ok({again, restored, c}) <- first.compile(path, nominal)
+    } else {
+        _ -> false
+    };
+    small.sources.length() == 1 and restored.sources.length() == 1 and again.program_reused
+        and issue == cold and issue.issue.code == DiagnosticCode.PACKAGE_READ
+        and issue.path == "../programs/inputs/platform/core/Int.terl" and a == c and runs(c).
+
+@test
+pub scalar_call_results_still_require_the_provider(): Bool ->
+    let session = SourceSession("../programs/inputs/platform", defaults());
+    let text = "module app.Main. seed(): Int -> 3. pub main(): Int -> seed().min(4).";
+    when { Err(issue) <- session.link("app/Main.terl", text) } else { _ -> false };
+    issue.issue.code == DiagnosticCode.PACKAGE_READ and issue.path == "../programs/inputs/platform/core/Int.terl".
+
+@test
+pub paused_library_resumes_after_the_checked_root(): Bool ->
+    let source = SourceSession("../programs/inputs/platform", defaults());
+    let path = "app/Main.terl";
+    let text = "import std.scalars.Counter. module app.Main. struct Point {x: Int}. "
+        + "(p: Point) valid(): Bool -> p.x == 7. make[T](x: T): T -> x. "
+        + "pub main(): Bool -> make(Point(Counter.seed())).valid().";
+    when {
+        Ok(scan) <- source.start_library(path, text);
+        Ok(ready) <- scan.scan_next();
+        Ok(partial) <- ready.advance(1);
+        Ok(build) <- partial.start_link();
+        Ok(library) <- build.finish();
+        Ok({warm, _, program}) <- CompilerSession(library, Mode.RUN).compile(path, text);
+        Ok({cold, _, reference}) <- CompilerSession(source, Mode.RUN).compile(path, text)
+    } else {
+        _ -> false
+    };
+    build.completed_modules() == 1 and warm.sources().files_read == 0
+        and cold.sources().files_read == 1 and program == reference and runs(program).

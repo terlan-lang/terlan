@@ -1,0 +1,61 @@
+import frontend.linking.Modules.{Failure, Source}.
+import frontend.linking.{LibraryIndex, LibraryPlan, Platform}.
+import frontend.syntax.Document.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.Calls.{Table}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+/**
+ * A call result can acquire a nominal owner through a constructor,
+ * a declared result, an alias or a type parameter. Keep its selector
+ * separate from module qualifiers until the imports have been loaded.
+ */
+module frontend.linking.ReceiverDemand.
+
+partition(doc: Document, checks: List[Int], names: List[Int], calls: List[Int]): {List[Int], List[Int]} ->
+    case checks {
+        [] -> {names, calls};
+        [id | more] ->
+            let nodes = doc.tree.nodes;
+            if {
+                id > 0 and nodes[id].kind == Kind.SELECT and nodes[id - 1].kind == Kind.APPLY ->
+                    partition(doc, more, names, [id | calls]);
+                _ -> partition(doc, more, [id | names], calls)
+            }
+    }.
+
+pub plan(source: Source, root: String, index: LibraryIndex, active: Bool): Result[{LibraryIndex, LibraryPlan}, Failure] ->
+    let doc = source.doc;
+    let tree = doc.tree;
+    when { false <- active or tree.dispatch or tree.checks.is_empty() } else {
+        _ -> Platform.dependencies(source, root, index, active)
+    };
+    let {names, calls} = partition(doc, tree.checks, [], []);
+    when { false <- calls.is_empty() } else { _ -> Platform.dependencies(source, root, index, false) };
+    let view = doc {tree: tree {checks: names.reverse()}};
+    when { Ok({next, roots}) <- Platform.dependencies(source {doc: view}, root, index, false) } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok({next, if { roots.deferred == None -> roots; _ -> roots {receivers: calls} }}).
+
+/**
+ * A concrete data declaration must own every receiver. Never use a
+ * spelling, inferred scalar or unbound type variable as evidence.
+ */
+pub nominal(sources: List[Source], table: Table, sites: List[Int]): Bool ->
+    case sites {
+        [] -> true;
+        [id | more] ->
+            when {
+                Some(value) <- table.values.get(id - 1);
+                Some(owner) <- value.owner;
+                Some(data) <- sources[owner.module_id].data.get(owner.declaration);
+                true <- data.tagged or not data.alternatives.is_empty()
+                    or sources[owner.module_id].doc.tree.nodes[owner.declaration].kind == Kind.STRUCTURE
+            } else {
+                _ -> false
+            };
+            nominal(sources, table, more)
+    }.

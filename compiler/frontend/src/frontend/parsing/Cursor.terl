@@ -115,10 +115,13 @@ pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
             // A projection never invokes a receiver. A selector followed by
             // arguments can, including a type argument list before the call.
             // Keep bare qualifiers for named function references as well.
-            let qualifier = kind == Kind.SELECT and first + 1 == position
-                and mark.current.tag == Tag.UPPER and p.nodes[first].kind == Kind.REF;
+            // Preserve the address of a call result until its owner is known.
+            let deferred = kind == Kind.SELECT and not p.dispatch and (
+                (first + 1 == position and mark.current.tag == Tag.UPPER and p.nodes[first].kind == Kind.REF)
+                or (position > first and p.nodes[position - 1].kind == Kind.APPLY
+                    and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP))));
             let checks = case kind {
-                Kind.SELECT where qualifier and not p.dispatch -> [position | p.checks];
+                Kind.SELECT where deferred -> [position | p.checks];
                 Kind.APPLY where position > first and p.nodes[position - 1].kind == Kind.NAMED_ARGUMENT ->
                     [position | p.checks];
                 Kind.BINARY_LAYOUT -> [position | p.checks];
@@ -142,7 +145,7 @@ pub (p: Cursor) emit(kind: Kind, mark: Cursor, anchor: Token): Cursor ->
             // Declaring a trait or implementation does not call it. Its
             // bodies have already contributed their own dispatch sites.
             let dispatch = p.dispatch or case kind {
-                Kind.SELECT -> not qualifier and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP));
+                Kind.SELECT -> not deferred and (p.at(Tag.LP) or (p.at(Tag.LB) and p.suffix() == Tag.LP));
                 Kind.INTERPOLATION -> true;
                 Kind.BINARY -> anchor.tag == Tag.IN;
                 _ -> false
