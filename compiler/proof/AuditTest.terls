@@ -1,4 +1,5 @@
 import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
 import std.io.Console.
 import std.system.Arguments.
 import std.proof.Kernel.{Assume}.
@@ -6,7 +7,9 @@ import std.proof.Proposition.{PropVar}.
 import verification.Audit.{Decision, logical, review}.
 import verification.Claim.{Candidate, Interval, argument, propose}.
 import verification.Constructor.{Body, Input, Literal}.
-import verification.Positive.{load}.
+import verification.Positive.{load, observe_result}.
+import vm.executable.Operator.{Operator}.
+import vm.runtime.RuntimeValue.{IntValue}.
 
 // Mutate only proposed facts. Every review below receives the same
 // resolved subject, with its original decoded instructions and operand IDs.
@@ -59,10 +62,35 @@ overlap(body: Body, c: Candidate): Bool ->
     when { [first, later] <- body.arms } else { _ -> false };
     let z = c.zero;
     let changed = z {index: 1, result: later.result};
-    first.operator == later.operator and z.index == 0 and later.result.success
+    first.guard.operator == later.guard.operator and z.index == 0 and later.result.success
         and review(body.subject, c) == Decision.PROVED
         and review(body.subject, c {zero: changed}) == Decision.ORDER
         and review(body.subject, c) == Decision.PROVED.
+
+// Both accepted predicates select the same paths. Preserve their operands
+// independently of that fact, including when a candidate swaps them.
+threshold(body: Body, c: Candidate): Bool ->
+    let s = body.subject;
+    when {
+        [guard] <- c.guards;
+        true <- guard.threshold == 1 and guard.operator == Operator.LT and guard.slot == s.slot;
+        Some(item) <- s.body.code.get(guard.node)
+    } else { _ -> false };
+    let equivalent = guard {operator: Operator.LE, threshold: 0};
+    let code = s.body.code;
+    let _split = code.put(guard.node, item {constant: Some(IntValue(2))});
+    let changed = s.body;
+    review(s, c) == Decision.PROVED
+        and review(s, c {guards: []}) == Decision.OPERAND
+        and review(s, c {guards: [equivalent]}) == Decision.OPERAND
+        and review(s, c {guards: [guard {slot: guard.node}]}) == Decision.OPERAND
+        and review(s, c {guards: [guard {threshold: 0}]}) == Decision.OPERAND
+        and review(s {body: changed {code}}, c) == Decision.UNSUPPORTED
+        and observe_result(s, -9223372036854775808) == Some(Err(-9223372036854775808))
+        and observe_result(s, 0) == Some(Err(0))
+        and observe_result(s, 1) == Some(Ok(1))
+        and observe_result(s, 9223372036854775807) == Some(Ok(9223372036854775807))
+        and review(s, c) == Decision.PROVED.
 
 run(): Bool ->
     when {
@@ -76,6 +104,9 @@ run(): Bool ->
         "original" where original(body, c) -> (Console.println("original subject edges range operand proof"); true);
         "guard" where relaxed(body, c) -> (Console.println("guard kernel-accepted zero-premise unsafe-premise"); true);
         "payload" where wrapped(body, c) -> (Console.println("payload literal-zero unsafe-premise"); true);
+        "threshold" ->
+            let valid = threshold(body, c);
+            if { valid -> (Console.println("threshold operands minimum zero one maximum"); true); _ -> false };
         "priority" where overlap(body, c) -> (Console.println("priority first-match"); true);
         _ -> false
     }.

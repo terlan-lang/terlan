@@ -1,0 +1,56 @@
+import std.core.Result.{Err, Ok}.
+import std.proof.FormulaLimits.{FormulaLimit, try_same, try_substitute}.
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, Proposition, same, substitute}.
+
+module std.proof.FormulaLimitsTest.
+
+duplicate(times: Int, p: Proposition): Proposition ->
+    if { times == 0 -> p; _ -> duplicate(times - 1, Disj(p, p)) }.
+
+@test
+pub substitution_charges_shared_replacements_before_expansion(): Bool ->
+    let p = PropVar(0);
+    let many = duplicate(6, p);
+    let boundary = Conj(many, many);
+    let oversized = Conj(Conj(many, Falsum), many);
+    try_substitute(Conj(p, p), 0, many) == Ok(boundary)
+        and try_substitute(Conj(Conj(p, Falsum), p), 0, many) == Err(FormulaLimit)
+        and try_substitute(Falsum, 0, oversized) == Err(FormulaLimit)
+        and try_same(boundary, duplicate(7, p)) == Ok(false)
+        and try_same(boundary, boundary) == Ok(true)
+        and try_same(oversized, p) == Err(FormulaLimit)
+        and try_same(p, oversized) == Err(FormulaLimit).
+
+chain(n: Int, p: Proposition): Proposition ->
+    if { n == 1 -> p; _ -> chain(n - 1, Implies(Falsum, p)) }.
+
+@test
+pub insertion_counts_the_depth_at_the_replaced_variable(): Bool ->
+    let p = PropVar(0);
+    let value = chain(31, p);
+    let last = Implies(Falsum, value);
+    let extra = Implies(Falsum, last);
+    let source = Implies(Falsum, p);
+    try_substitute(source, 0, value) == Ok(last)
+        and try_substitute(source, 0, last) == Err(FormulaLimit)
+        and try_same(last, chain(32, p)) == Ok(true)
+        and try_same(extra, extra) == Err(FormulaLimit).
+
+check_ids(i: Int): Bool ->
+    if {
+        i > 8 -> true;
+        _ ->
+            let p = PropVar(i);
+            let q = PropVar(i + 1);
+            let term = Conj(p, Disj(q, p));
+            let other = Conj(q, Disj(q, p));
+            try_same(term, other) == Ok(same(term, other))
+                and try_substitute(term, i, term) == Ok(substitute(term, i, term))
+                and try_substitute(term, i + 2, q) == Ok(term)
+                and check_ids(i + 1)
+    }.
+
+/** Bounded syntax agrees with structural operations over signed variable IDs. */
+@test
+pub bounded_operations_agree_over_small_ids(): Bool ->
+    check_ids(-8).

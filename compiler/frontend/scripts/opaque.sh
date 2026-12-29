@@ -1,25 +1,50 @@
 #!/usr/bin/env bash
 # Compare unused and reachable calls. Exercise return conversions through live entries.
 set -euo pipefail
+source compiler/proof/execution.sh
 tools=compiler/frontend/_build/native
 exec 9<compiler/frontend/_build/toolchain.lock
 flock -s 9
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-test_sources() {
-    "$tools/Compile" --test --std std "$@" >"$tmp/output" 2>&1
+check_suite() {
+    local log=$1 label=$2
+    require_execution "$log" "opaque/$label" "${#tests[@]}"
+    awk '/ = ok$/ {print $(NF-2)}' "$log" | LC_ALL=C sort |
+        diff -u <(printf '%s\n' "${tests[@]}" | LC_ALL=C sort) -
+}
+# Give the compiler image its own output. A successful compiler entry
+# counts once. The saved suite must separately execute every named test.
+checked=()
+check_image() {
+    local label=$1 root=$2 diagnostic=${3:-} image=$tmp/$1.bin status=0
+    local log=$tmp/$1-compiler
+    timeout 90s "$tools/RunImage" "$tools/compiler.bin" --allow-create "$image" -- \
+        --build-tests --std std "$image" "$root" >"$log" 2>&1 || status=$?
+    if [[ -n $diagnostic ]]; then
+        [[ $status == 80 && ! -e $image ]] || { cat "$log" >&2; exit 1; }
+        require_execution "$log" "opaque/$label" 1 rejection
+        # Compare the complete diagnostic, including the offending source range.
+        grep -E ':[0-9]+:[0-9]+ \[[^]]+\]' "$log" | diff -u "$diagnostic" -
+    else
+        [[ $status == 0 && -s $image ]] || { cat "$log" >&2; exit 1; }
+        require_execution "$log" "opaque/build/$label"
+        "$tools/RunImage" "$image" >"$tmp/saved" 2>&1 || { cat "$tmp/saved" >&2; exit 1; }
+        check_suite "$tmp/saved" "saved/$label"
+    fi
+    checked+=("$label")
 }
 require_pass() {
-    if ! test_sources "$@" || ! grep -Eq "^executed=$count failed=0 " "$tmp/output"; then
+    if ! "$tools/Compile" --test --std std "$2" >"$tmp/output" 2>&1; then
         cat "$tmp/output" >&2
         exit 1
     fi
+    check_suite "$tmp/output" "direct/$1"
+    check_image "$1" "$2"
 }
 fixture=tests/language/opaque_admission/src
-count=2
-require_pass "$fixture"
-grep -Fq 'public_constructor_preserves_success = ok' "$tmp/output"
-grep -Fq 'only_constructor_body_can_wrap_the_representation = ok' "$tmp/output"
+tests=(public_constructor_preserves_success only_constructor_body_can_wrap_the_representation)
+require_pass original "$fixture"
 # Arity belongs to linking. Even an unreferenced helper must fail before
 # publishing an image. Reachability must leave the exact diagnostic intact.
 cp -R "$fixture" "$tmp/signature"
@@ -42,6 +67,7 @@ for state in unused used; do
         grep -F "$owner:$line:" "$tmp/$state-$mode" | grep -Fq '[call.arity] Expected 1 explicit argument, found 2'
         cmp "$tmp/unused-test" "$tmp/$state-$mode"
     done
+    check_image "$state" "$tmp/signature" "$tmp/$state-test"
     echo "$state arity ok"
 done
 for probe in owner_read owner_return client_read client_return arity no_fallback; do
@@ -54,7 +80,7 @@ for probe in owner_read owner_return client_read client_return arity no_fallback
     else
         sed -i 's/{Positive, admit}/{Positive, admit, attempt}/' "$client"
     fi
-    code=lower.type
+    expected='[lower.type]'
     case $probe in
         *_read)
             method='pub attempt(value: Positive): Int -> value.'
@@ -65,29 +91,32 @@ for probe in owner_read owner_return client_read client_return arity no_fallback
         arity)
             method='pub attempt(value: Int): Positive -> Positive(value, value).'
             test='Ok(attempt(0)) != admit(0).'
-            code=call.arity ;;
+            expected='[call.arity] Expected 1 explicit argument, found 2' ;;
         no_fallback)
             # A unary representation exists, but only a binary constructor is public.
             sed -i 's/(value: Int): Result/(value: Int, limit: Int): Result/; /pub admit/,$d' "$owner"
             sed -i '/^@test/,$d; s/{Positive, admit, attempt}/{Positive, attempt}/' "$client"
             method='pub attempt(value: Int): Positive -> Positive(value).'
             test='attempt(1) == attempt(1).'
-            code=call.arity ;;
+            expected='[call.arity] Expected 2 explicit arguments, found 1' ;;
     esac
     printf '\n%s\n' "$method" >>"$file"
     line=$(wc -l <"$file")
     printf '\n@test\npub probe(): Bool -> %s\n' "$test" >>"$client"
     if [[ $probe == owner_read ]]; then
-        count=3
-        require_pass "$tmp/$probe"
-        grep -Fq 'probe = ok' "$tmp/output"
+        tests+=(probe)
+        require_pass "$probe" "$tmp/$probe"
     else
         rc=0
-        test_sources "$tmp/$probe" || rc=$?
-        if [[ $rc != 80 ]] || ! grep -F "$file:$line:" "$tmp/output" | grep -Fq "[$code]"; then
+        "$tools/Compile" --test --std std "$tmp/$probe" >"$tmp/output" 2>&1 || rc=$?
+        if [[ $rc != 80 ]] || ! grep -F "$file:$line:" "$tmp/output" | grep -Fq "$expected"; then
             cat "$tmp/output" >&2
             exit 1
         fi
+        check_image "$probe" "$tmp/$probe" "$tmp/output"
     fi
     echo "$probe ok"
 done
+printf '%s\n' original unused used owner_read owner_return client_read client_return arity no_fallback >"$tmp/required"
+printf '%s\n' "${checked[@]}" | diff -u "$tmp/required" -
+echo "opaque cases=${#checked[@]} paths=2"

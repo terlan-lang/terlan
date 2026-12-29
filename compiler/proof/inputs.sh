@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by the two certificate gates. Keep their compiler, input
 # measurements and producer invocation identical throughout each run.
+source compiler/proof/execution.sh
 tools=compiler/frontend/_build/native
 exec 9<compiler/frontend/_build/toolchain.lock
 flock -s 9
@@ -28,7 +29,8 @@ build_image() {
         "$tools/Compile" --build-tests --std "$platform" "$output" "$root"
     else
         timeout 90s "$tools/RunImage" "$tools/compiler.bin" --allow-create "$output" -- \
-            --build-tests --std "$platform" "$output" "$root"
+            --build-tests --std "$platform" "$output" "$root" | tee "$tmp/producer"
+        require_execution "$tmp/producer" "build/$(basename "$output")"
     fi
     test -s "$output"
 }

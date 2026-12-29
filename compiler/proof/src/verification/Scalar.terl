@@ -111,6 +111,7 @@ operation(tag: Tag, a: Provider, b: Provider): Option[{Operator, Provider}] ->
         a != b -> None;
         tag == Tag.AND and a == Provider.BOOL -> Some({Operator.AND, Provider.BOOL});
         tag == Tag.EQUAL -> Some({Operator.EQUAL, Provider.BOOL});
+        tag == Tag.LT and a == Provider.INTEGER -> Some({Operator.LT, Provider.BOOL});
         tag == Tag.QUOTIENT and a == Provider.INTEGER -> Some({Operator.QUOTIENT, Provider.INTEGER});
         _ -> None
     }.
@@ -124,6 +125,7 @@ apply(id: Int, op: Operator, left: Observation, right: Observation): Option[Obse
         {_, Arithmetic(_)} -> Some(right);
         _ where op == Operator.EQUAL -> Some(Truth(left == right));
         {Truth(true), _} where op == Operator.AND -> Some(right);
+        {Number(a), Number(b)} where op == Operator.LT -> Some(Truth(a < b));
         {Number(a), Number(b)} where op == Operator.QUOTIENT ->
             if {
                 b == 0 or (a == -9223372036854775808 and b == -1) -> Some(Arithmetic(id));

@@ -16,7 +16,7 @@ grep -Fq 'ForgeOwner.terl:5:31 [lower.call]' "$tmp/forge"
 vm=$(digest "$tools/RunImage")
 sha256sum "$tools"/{Compile,compiler.bin,RunImage} "$tmp/check" "$tmp/check.bin"
 
-for variant in dead dead_nested unused spare helper forward shadow dependency payload raw nested; do
+for variant in dead dead_nested unused spare helper forward shadow dependency threshold payload raw nested; do
     cp -R "$fixture" "$tmp/$variant"
     owner=$tmp/$variant/admission/Positive.terl
     client=$tmp/$variant/admission/PositiveTest.terl
@@ -32,6 +32,9 @@ for variant in dead dead_nested unused spare helper forward shadow dependency pa
             continue ;;
         shadow)
             sed -i '/value <= 0 -> Err(value);/a\            value < 0 -> Ok(Positive(0));' "$owner"
+            continue ;;
+        threshold)
+            sed -i 's/value <= 0/value < 1/' "$owner"
             continue ;;
         payload)
             sed -i 's/Ok(Positive(value))/Ok(Positive(0))/' "$owner"
@@ -67,7 +70,7 @@ check_sites() {
     fi
     cat "$tmp/out"
     if [[ $runner == image ]]; then
-        grep -Eq '^executed=1 failed=0 completed_steps=[1-9][0-9]* .* trapped_steps=0 .* unmetered=0$' "$tmp/out"
+        require_execution "$tmp/out" "owner/$mode"
     fi
     if [[ $mode == damage ]]; then grep -Fxq 'unchecked route input=0 payload=0 rejected' "$tmp/out"; fi
     [[ "$before" == "$(digest "$image")" && "$sources" == "$(snapshot "$root")" ]]
@@ -78,20 +81,20 @@ for runner in native image; do
     if [[ $runner == native ]]; then producer=$(digest "$tools/Compile")
     else producer=$(digest "$tools/compiler.bin"); fi
     original=$tmp/$runner-original.bin
-    for mode in original dead dead_nested unused spare helper forward shadow dependency payload; do
+    for mode in original dead dead_nested unused spare helper forward shadow dependency threshold payload; do
         root=$tmp/$mode
         if [[ $mode == original ]]; then root=$fixture; fi
         artifact=$tmp/$runner-$mode.bin
         build_image "$root" std "$artifact"
         case $mode in
             dead|dead_nested|unused|spare) cmp "$original" "$artifact" ;;
-            helper|forward|shadow|payload) if cmp -s "$original" "$artifact"; then exit 1; fi ;;
+            helper|forward|shadow|threshold|payload) if cmp -s "$original" "$artifact"; then exit 1; fi ;;
         esac
         if [[ $mode != payload ]]; then
             count=2
             if [[ $mode == forward || $mode == helper ]]; then count=3; fi
             "$tools/RunImage" "$artifact" >"$tmp/runtime" 2>&1
-            grep -q "^executed=$count failed=0 " "$tmp/runtime"
+            require_execution "$tmp/runtime" "owner/$runner/$mode" "$count"
             grep '^executed=' "$tmp/runtime"
         fi
         check_sites "$mode" "$root" "$artifact"
@@ -110,6 +113,7 @@ for runner in native image; do
             >"$tmp/diagnostic" 2>&1 || rc=$?
         cat "$tmp/diagnostic"
         [[ $rc == 80 && ! -e $rejected ]]
+        if [[ $runner == image ]]; then require_execution "$tmp/diagnostic" "owner/$mode" 1 rejection; fi
         line=$(wc -l <"$tmp/$mode/admission/Positive.terl")
         grep -F "Positive.terl:$line:" "$tmp/diagnostic" | grep -Fq '[lower.type]'
         completed+=("$runner/$mode")
@@ -117,6 +121,6 @@ for runner in native image; do
 done
 [[ "$source_id" == "$(snapshot "$fixture")" && "$import_id" == "$(snapshot std)" ]]
 [[ "$inputs" == "$(checker_inputs)" ]]
-printf '%s\n' {native,image}/{original,dead,dead_nested,unused,spare,helper,forward,shadow,dependency,payload,damage,raw,nested} >"$tmp/required"
+printf '%s\n' {native,image}/{original,dead,dead_nested,unused,spare,helper,forward,shadow,dependency,threshold,payload,damage,raw,nested} >"$tmp/required"
 printf '%s\n' "${completed[@]}" | diff -u "$tmp/required" -
 echo "owner cases=${#completed[@]}"

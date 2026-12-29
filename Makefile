@@ -1,9 +1,13 @@
 include compiler/toolchain.mk
 
 PROOF_GATES := proof-opaque-check proof-kernel-check proof-constructor-check \
-               proof-certificate-check proof-correspondence-check proof-owner-check
+               proof-certificate-check proof-correspondence-check proof-owner-check \
+               proof-fusion-check
 .PHONY: proof-check $(PROOF_GATES)
 proof-check: $(PROOF_GATES)
+
+proof-fusion-check:
+	bash compiler/proof/correspondence.sh fusion
 
 proof-owner-check:
 	bash compiler/proof/owner.sh

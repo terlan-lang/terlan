@@ -5,8 +5,8 @@ import frontend.syntax.Syntax.{Limits, defaults}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.vm.Bytes.
 import std.proof.Kernel.{Symbols}.
+import std.vm.Bytes.
 import verification.Claim.{Candidate, propose_for}.
 import verification.Constructor.{Body}.
 import verification.Introductions.{Inventory, Obstacle, inspect}.
@@ -227,10 +227,10 @@ symbols(id: Identity): Symbols ->
 pub capture(session: Session): Option[Certificate] ->
     let live = current(session);
     when { Some(c) <- propose_for(live.body, symbols(live.identity)) } else { _ -> None };
-    Some(Certificate(1, live.identity, c)).
+    Some(Certificate(2, live.identity, c)).
 
 bounded_candidate(c: Candidate): Bool ->
-    c.edges.length() <= 33 and case c.argument {
+    c.edges.length() <= 33 and c.guards.length() <= 16 and case c.argument {
         None -> true;
         Some(a) -> a.context.length() <= 4 and a.evidence.symbols.key.byte_size() <= 512
     }.
@@ -241,7 +241,7 @@ pub admit(session: Session, record: Certificate): Result[Judgment, Rejection] ->
     let expected = live.identity;
     let id = record.identity;
     if {
-        record.format != 1 -> Err(Rejection.FORMAT);
+        record.format != 2 -> Err(Rejection.FORMAT);
         not bounded(id) or not bounded_candidate(record.candidate) -> Err(Rejection.LIMIT);
         not digest_sizes(id.build) or expected.build != id.build -> Err(Rejection.BUILD);
         expected.policy != id.policy -> Err(Rejection.POLICY);

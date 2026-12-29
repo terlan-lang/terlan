@@ -4,11 +4,10 @@ import std.collections.{List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import verification.Scalar.{Arithmetic, Observation, Plan, Step, Truth, derive}.
-import vm.executable.Function.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Program.
-import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.executable.{Function, Program}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 
 /**
@@ -19,7 +18,8 @@ module verification.Correspondence.
 
 pub type Redirect(reference: Int, instruction: Int, expected: Int, actual: Int).
 pub type Reordered(choice: Int, expected: Int, actual: Int).
-pub type Difference = Redirect | Reordered.
+pub type ChangedLiteral(instruction: Int, expected: Int, actual: Int).
+pub type Difference = Redirect | Reordered | ChangedLiteral.
 
 pub struct Comparison {
     plan: Plan,
@@ -87,12 +87,19 @@ compare_steps(doc: Document, body: Function, steps: List[Step], changes: List[Di
             node <- doc.tree.nodes[step.id];
             true <- item.start == node.start and item.stop == node.stop;
             true <- item.op == step.op and item.provider == step.kind and item.operator == step.operator;
-            true <- item.constant == step.constant and item.binary == None and item.target == None;
+            true <- item.binary == None and item.target == None;
             true <- item.intrinsic == None and item.unit == None and item.dispatch == None;
             true <- item.arms.is_empty() and item.clauses.is_empty() and item.layout.is_empty();
             true <- item.inputs.length() == step.inputs.length()
         } else { _ -> None };
         if {
+            item.constant != step.constant ->
+                when {
+                    true <- step.op == Op.LOCAL_LITERAL and item.inputs == step.inputs;
+                    Some(IntValue(expected)) <- step.constant;
+                    Some(IntValue(actual)) <- item.constant
+                } else { _ -> None };
+                compare_steps(doc, body, rest, [ChangedLiteral(step.id, expected, actual) | changes]);
             item.inputs == step.inputs -> compare_steps(doc, body, rest, changes);
             _ -> when { Some(change) <- difference(step, item.inputs) } else { _ -> None };
             compare_steps(doc, body, rest, [change | changes])
@@ -109,7 +116,9 @@ arithmetic(body: Function, steps: List[Step], start: Int, stop: Int): Option[Obs
         }
     }.
 
-observe(program: Program, body: Function, plan: Plan): Option[Observation] ->
+/** Compare a VM outcome using the result and fault sites of this plan. */
+pub observe(program: Program, plan: Plan): Option[Observation] ->
+    when { Some(body) <- program.functions.get(plan.address) } else { _ -> None };
     case program.execute(plan.address, 10000, 128, 1048576) {
         Ok(done) -> case done.value { BoolValue(value) -> Some(Truth(value)); _ -> None };
         Err(trap) where trap.address == plan.address and trap.issue.code == TrapCode.ARITHMETIC ->
@@ -118,8 +127,8 @@ observe(program: Program, body: Function, plan: Plan): Option[Observation] ->
     }.
 
 /** Return a comparison only for a well-typed instance of the fragment.
- * The only permitted deviations for analysis are reads of another live
- * slot of the same type and permutations of uniformly typed arms. */
+ * Report same-typed slot changes, integer literal changes in fused
+ * operations and permutations of uniformly typed arms as deviations. */
 pub compare(p: Package, program: Program): Option[Comparison] ->
     when {
         Some(plan) <- derive(p);
@@ -134,6 +143,6 @@ pub compare(p: Package, program: Program): Option[Comparison] ->
         true <- body.owner == None and body.parameters.is_empty() and body.writeback == None and body.tails.is_empty();
         true <- body.result == plan.root and body.code.size() == plan.steps.length();
         Some(changes) <- compare_steps(doc, body, plan.steps, []);
-        Some(actual) <- observe(program, body, plan)
+        Some(actual) <- observe(program, plan)
     } else { _ -> None };
     Some(Comparison(plan, changes, actual)).

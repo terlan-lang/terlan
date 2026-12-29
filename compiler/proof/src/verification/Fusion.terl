@@ -1,0 +1,140 @@
+import frontend.linking.Package.{Package}.
+import frontend.lowering.Lowering.{BodySession, begin_body}.
+import frontend.syntax.Document.{Document}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.typing.CallTargets.{entry_target}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import verification.Correspondence.{Comparison, agrees, compare, observe}.
+import verification.Scalar.{Observation, Plan, Step}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+/**
+ * Replay actual lowering across each integer LOCAL_LITERAL. The operands
+ * come from the suspended compiler walk, before it consumes either leaf.
+ * The check is local to the supplied resolved scalar program.
+ */
+module verification.Fusion.
+
+pub struct Transition {
+    node: Int,
+    reference: Int,
+    literal: Int,
+    read: Instruction,
+    value: Instruction,
+    emitted: Instruction,
+}.
+
+pub struct Validation {
+    comparison: Comparison,
+    transitions: List[Transition],
+    unfused: Observation,
+}.
+
+leaf(doc: Document, id: Int, ins: Instruction): Bool ->
+    let node = doc.tree.nodes[id];
+    ins.start == node.start and ins.stop == node.stop and ins.provider == Provider.INTEGER
+        and ins.operator == Operator.NONE and ins.binary == None and ins.intrinsic == None
+        and ins.target == None and ins.unit == None and ins.dispatch == None
+        and ins.layout.is_empty() and ins.arms.is_empty() and ins.clauses.is_empty().
+
+// The session cursor starts at the first arena node of the expression.
+// Stop immediately before this binary expression, then advance one node.
+transition(doc: Document, start: BodySession, body: Function, step: Step): Option[Transition] ->
+    let first = doc.tree.nodes[body.result].first;
+    when {
+        true <- step.id >= first and doc.tree.nodes[step.id].kind == Kind.BINARY;
+        [a, b] <- doc.children(step.id);
+        true <- step.reference == Some(a) and doc.tree.nodes[a].kind == Kind.REF;
+        true <- doc.tree.nodes[b].kind == Kind.LITERAL;
+        true <- step.operator == Operator.LT or step.operator == Operator.EQUAL or step.operator == Operator.QUOTIENT;
+        Ok(before) <- start.advance(step.id - first);
+        None <- before.emitted(step.id);
+        Some({left, Provider.INTEGER}) <- before.emitted(a);
+        Some({right, Provider.INTEGER}) <- before.emitted(b);
+        true <- leaf(doc, a, left) and left.op == Op.LOCAL and left.constant == None;
+        [slot] <- left.inputs;
+        true <- step.inputs == [slot];
+        true <- leaf(doc, b, right) and right.op == Op.CONSTANT and right.inputs.is_empty();
+        Some(IntValue(_)) <- right.constant;
+        true <- step.constant == right.constant;
+        Ok(after) <- before.advance(1);
+        None <- after.emitted(a);
+        None <- after.emitted(b);
+        Some({result, kind}) <- after.emitted(step.id);
+        true <- kind == step.kind and result.provider == kind and result.op == Op.LOCAL_LITERAL;
+        true <- result.inputs == [slot] and result.constant == right.constant and result.operator == step.operator;
+        true <- body.code.get(step.id) == Some(result);
+        true <- body.code.get(a) == None and body.code.get(b) == None;
+        Ok(done) <- after.finish();
+        true <- done.function == body
+    } else { _ -> None };
+    Some(Transition(step.id, a, b, left, right, result)).
+
+collect(doc: Document, start: BodySession, body: Function, steps: List[Step],
+    found: List[Transition]): Option[List[Transition]] ->
+    case steps {
+        [] -> Some(found);
+        [step | rest] where step.op == Op.LOCAL_LITERAL ->
+            when { Some(t) <- transition(doc, start, body, step) } else { _ -> None };
+            let _add = found.push(t);
+            collect(doc, start, body, rest, found);
+        [_ | rest] -> collect(doc, start, body, rest, found)
+    }.
+
+// Build a reference evaluation from the two observed operands.
+// Keep all other code, branch order and fault locations unchanged.
+expand(items: List[Transition], code: Map[Int, Instruction]): Option[Map[Int, Instruction]] ->
+    case items {
+        [] -> Some(code);
+        [t | rest] ->
+            when {
+                None <- code.get(t.reference);
+                None <- code.get(t.literal);
+                Some(original) <- code.get(t.node);
+                true <- original == t.emitted
+            } else { _ -> None };
+            let _read = code.put(t.reference, t.read);
+            let _literal = code.put(t.literal, t.value);
+            let binary = original {op: Op.BINARY, inputs: [t.reference, t.literal], constant: None};
+            let _binary = code.put(t.node, binary);
+            expand(rest, code)
+    }.
+
+unfused(program: Program, plan: Plan, body: Function, items: List[Transition]): Option[Observation] ->
+    when {
+        Some(code) <- expand(items, body.code);
+        true <- code.size() == program.instructions + 2 * items.length();
+        functions <- Map[{Int, Int}, Function]({plan.address, body {code}});
+        Some(data) <- ImageEncoder.encode(Program(functions, program.entries, code.size()), true);
+        Some({decoded, true}) <- ImageDecoder.decode(data)
+    } else { _ -> None };
+    observe(decoded, plan).
+
+/** Require a nonempty set of witnessed fusions and exact agreement of
+ * the resolved semantics, decoded program and three-instruction reference.
+ * Use Artifact.test_image first to authenticate the program bytes. */
+pub validate(p: Package, program: Program): Option[Validation] ->
+    when {
+        Some(report) <- compare(p, program);
+        true <- agrees(report);
+        plan <- report.plan;
+        {m, id} <- plan.address;
+        source <- p.sources[m];
+        doc <- source.doc;
+        Some(entries) <- source.definitions.get(doc.tree.nodes[id].anchor.symbol);
+        Some(target) <- entry_target(entries, m, id);
+        Ok(start) <- begin_body(p, target, None);
+        Some(body) <- program.functions.get(plan.address);
+        Some(items) <- collect(doc, start, body, plan.steps, []);
+        true <- not items.is_empty();
+        Some(reference) <- unfused(program, plan, body, items);
+        true <- reference == report.observed
+    } else { _ -> None };
+    Some(Validation(report, items, reference)).

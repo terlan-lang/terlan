@@ -1,0 +1,9 @@
+module example.BoundaryTest.
+
+@test
+pub equality_at_the_threshold_skips_division(): Bool ->
+    let x = 1;
+    if {
+        x < 1 -> x div 0 == 0;
+        _ -> x == 1
+    }.

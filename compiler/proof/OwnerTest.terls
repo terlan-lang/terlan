@@ -59,6 +59,7 @@ check(mode: String, r: Request): Bool ->
             when { Ok(value) <- admit(s, c); Safe(1, 1) <- witness(value) } else { _ -> false };
             case mode {
                 "original" -> intact(s, c);
+                "threshold" -> intact(s, c);
                 "dead" -> blocked(s, c, Obstacle.DECLARATION);
                 "dead_nested" -> blocked(s, c, Obstacle.DECLARATION);
                 "dependency" -> blocked(s, c, Obstacle.BOUNDARY);

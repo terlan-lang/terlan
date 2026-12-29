@@ -91,3 +91,69 @@ pub limits_and_symbol_tables_fail_closed(): Bool ->
         and reject([a], p, Left(Assume(1, p), PropVar(-1)), Failure.UNKNOWN_VARIABLE)
         and reject([], p, deep(33), Failure.LIMIT)
         and reject([], p, wide(7), Failure.LIMIT).
+
+repeat_key(n: Int, key: String): String ->
+    if { n == 1 -> key; _ -> repeat_key(n div 2, key + key) }.
+
+@test
+pub symbol_keys_are_bounded_on_both_sides_in_bytes(): Bool ->
+    let key = repeat_key(256, "λ");
+    let full = Symbols(key, 1);
+    let extra = Symbols(key + "x", 1);
+    let p = PropVar(0);
+    let env = [Binding(1, p)];
+    let tree = Assume(1, p);
+    when { Ok(value) <- check(full, env, p, Evidence(full, tree)) } else { _ -> false };
+    key.byte_size() == 512 and symbols(value) == full
+        and check(full, env, p, Evidence(extra, tree)) == Err(Failure.LIMIT)
+        and check(extra, env, p, Evidence(full, tree)) == Err(Failure.LIMIT)
+        and check(extra, env, p, Evidence(extra, tree)) == Err(Failure.LIMIT).
+
+bindings(n: Int, items: List[Binding]): List[Binding] ->
+    if { n == 0 -> items; _ -> bindings(n - 1, [Binding(n, PropVar(0)) | items]) }.
+
+@test
+pub context_and_goal_share_the_proof_budget(): Bool ->
+    let p = PropVar(0);
+    let env = bindings(253, []);
+    let tree = Assume(253, p);
+    accept(env, p, tree, [Binding(253, p)])
+        and reject([Binding(254, p) | env], p, tree, Failure.LIMIT).
+
+balanced(n: Int): Proposition ->
+    if {
+        n == 1 -> PropVar(0);
+        _ ->
+            let half = n div 2;
+            Conj(balanced(half), balanced(n - half))
+    }.
+
+// A binary formula with 43 leaves has 85 nodes. The goal, context and
+// assumption annotation each cost 85 and the Assume node costs one.
+@test
+pub repeated_formula_is_charged_at_each_occurrence(): Bool ->
+    let p = balanced(43);
+    let a = Binding(1, p);
+    let tree = Assume(1, p);
+    accept([a], p, tree, [a])
+        and reject([a, Binding(2, Falsum)], p, tree, Failure.LIMIT).
+
+nested(depth: Int, item: Proposition): Proposition ->
+    if { depth == 1 -> item; _ -> nested(depth - 1, Conj(item, PropVar(0))) }.
+
+project_left(count: Int, proof: Proof): Proof ->
+    if { count == 0 -> proof; _ -> project_left(count - 1, First(proof)) }.
+
+@test
+pub formula_and_proof_depth_have_independent_limits(): Bool ->
+    let p = PropVar(0);
+    let pair = nested(32, p);
+    let a = Binding(1, pair);
+    let tree = project_left(31, Assume(1, pair));
+    let large = Conj(pair, p);
+    let q = Binding(2, p);
+    // The extra projection is well typed before applying the depth cap.
+    let deeper = First(Both(project_left(30, Assume(1, pair)), Assume(2, p)));
+    accept([a], p, tree, [a])
+        and reject([Binding(1, large)], large, Assume(1, large), Failure.LIMIT)
+        and reject([a, q], Conj(p, p), deeper, Failure.LIMIT).
