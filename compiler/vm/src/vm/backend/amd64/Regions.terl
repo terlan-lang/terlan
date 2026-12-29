@@ -1,6 +1,5 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{Storage, Value}.
 
 /**
  * Only the native interpreter owns a copying region. Each ordinary
@@ -74,7 +73,8 @@ collect(out: Assembler): Assembler ->
 
 /**
  * Visit tagged slots. A negative source length is a forwarding offset.
- * For a large growing list keep at most 4096 of its unused slots. Only
+ * Large collections retain up to 4096 spare slots for append. When the
+ * arena was half full on entry, cap slack at 128 slots (2 KiB). Only
  * a negative marker belongs to this prefix. An older snapshot can see
  * a live element instead and must fork on the next append.
  */
@@ -104,7 +104,11 @@ evacuate(out: Assembler): Assembler ->
     let extra_code = set_code.emit([0x48, 0x83, 0xc0, 0x10, 0x48, 0x81, 0xf9, 0, 4, 0, 0]).branch([0xf, 0x82], allocate_point);
     let marker_code = extra_code.emit([0x48, 0x8d, 0x3c, 6, 0x49, 0x8b, 0x54, 0x3c, 0xe8, 0x48, 0x85, 0xd2]);
     let allocate_step = marker_code.branch([0xf, 0x89], allocate_point);
-    let spare_count_code = allocate_step.emit([0x48, 0xf7, 0xda, 0xbf, 0, 0x10, 0, 0, 0x48, 0x39, 0xfa, 0x48, 0xf, 0x47, 0xd7, 0x48, 0xc1, 0xe2, 4, 0x48, 1, 0xd0]);
+    // Base pressure on the saved cursor so traversal order cannot change the cap.
+    let spare = allocate_step.emit([0x48, 0xf7, 0xda, 0xbf]).emit(little(4096, 4));
+    let pressure = spare.emit([0x48, 0x81, 0x7d, 0xd8]).emit(little(Storage.capacity(out) div 2, 4));
+    let cap = pressure.emit([0x72, 5, 0xbf]).emit(little(128, 4));
+    let spare_count_code = cap.emit([0x48, 0x39, 0xfa, 0x48, 0xf, 0x47, 0xd7, 0x48, 0xc1, 0xe2, 4, 0x48, 1, 0xd0]);
     let allocate_step_next = spare_count_code.label(allocate_point);
     let extent_code = allocate_step_next.emit([0x49, 0x8d, 0x7c, 5, 0, 0x48, 0x39, 0xdf]).branch([0xf, 0x87], exhausted_point);
     let destination_code = extent_code.emit([0x4b, 0x8d, 0x3c, 0x2e, 0x89, 0xf, 0x89, 0x47, 4, 0x49, 0x8d, 0x55, 0x10, 0x48, 0x89, 0x57, 8]);

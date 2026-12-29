@@ -697,6 +697,7 @@ pub main(): Option[Side] -> Some(2).'
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
+        ../../std/data/{JsonParse,JsonProperty}Test.terl \
         ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl \
         ../../std/io/{Path,PathProperty}Test.terl \
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
@@ -715,6 +716,8 @@ pub main(): Option[Side] -> Some(2).'
             */NumberTest.terl) count=5 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
+            */JsonParseTest.terl) count=7 ;;
+            */JsonPropertyTest.terl) count=1 ;;
             */RegexTest.terl) count=14 ;;
             */RegexEngineTest.terl) count=20 ;;
             */RegexPropertyTest.terl) count=1 ;;

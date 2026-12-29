@@ -15,6 +15,7 @@ pub struct Rendering {
     fuel: Int,
     bytes: Int,
     parts: List[String] = [],
+    pretty: Bool = false,
 }.
 
 (out: Rendering) add(text: String): Result[Rendering, TrapCode] ->
@@ -25,6 +26,31 @@ pub struct Rendering {
             let parts = out.parts;
             let _part = parts.push(text);
             Ok(out {parts, bytes: out.bytes - size})
+    }.
+
+/**
+ * Double the run at each step. Charge the full extra width before
+ * building a line, even for a deeply nested, shared subtree.
+ */
+spaces(n: Int): String ->
+    if {
+        n == 0 -> "";
+        n == 1 -> "  ";
+        _ ->
+            let half = spaces(n div 2);
+            if { n rem 2 == 0 -> half + half; _ -> half + half + "  " }
+    }.
+
+(out: Rendering) delimiter(token: String, depth: Int, closing: Bool): Result[Rendering, TrapCode] ->
+    let extra = 1 + depth * 2;
+    if {
+        not out.pretty -> out.add(token);
+        extra > out.fuel -> Err(TrapCode.FUEL);
+        extra + 1 > out.bytes -> Err(TrapCode.LIMIT);
+        _ ->
+            let indent = "\n" + spaces(depth);
+            let ready = out {fuel: out.fuel - extra};
+            ready.add(if { closing -> indent + token; _ -> token + indent })
     }.
 
 escape(c: Int): String ->
@@ -109,22 +135,22 @@ escape(c: Int): String ->
                 }
             };
         {None, []} -> Ok(out);
-        {None, [JsonArray([]) | stack]} -> case out.add(if { more -> "]"; _ -> "[]" }) {
+        {None, [JsonArray([]) | stack]} -> case (if { more -> out.delimiter("]", stack.length(), true); _ -> out.add("[]") }) {
             Err(issue) -> Err(issue);
             Ok(next) -> next.visit(None, stack, true)
         };
-        {None, [JsonObject([]) | stack]} -> case out.add(if { more -> "}"; _ -> "{}" }) {
+        {None, [JsonObject([]) | stack]} -> case (if { more -> out.delimiter("}", stack.length(), true); _ -> out.add("{}") }) {
             Err(issue) -> Err(issue);
             Ok(next) -> next.visit(None, stack, true)
         };
-        {None, [JsonArray([child | rest]) | stack]} -> case out.add(if { more -> ","; _ -> "[" }) {
+        {None, [JsonArray([child | rest]) | stack]} -> case out.delimiter(if { more -> ","; _ -> "[" }, pending.length(), false) {
             Err(issue) -> Err(issue);
             Ok(next) -> next.visit(Some(child), [JsonArray(rest) | stack], true)
         };
         {None, [JsonObject([{key, child} | rest]) | stack]} -> when {
-            Ok(start) <- out.add(if { more -> ","; _ -> "{" });
+            Ok(start) <- out.delimiter(if { more -> ","; _ -> "{" }, pending.length(), false);
             Ok(name) <- start.scalar(JsonText(key));
-            Ok(next) <- name.add(":")
+            Ok(next) <- name.add(if { out.pretty -> ": "; _ -> ":" })
         } else {
             Err(issue) -> Err(issue)
         };

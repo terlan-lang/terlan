@@ -655,11 +655,11 @@ pub applied(target: Owner, bindings: Map[Int, ValueType]): ValueType ->
     ValueType(target.module_id, target.declaration, owner = Some(target), bindings = bindings).
 
 pub arguments(context: Context, actual: ValueType, nominal_type: Owner, variables: List[Int]): Map[Int, ValueType] ->
-    let doc = context.sources[actual.module_id].doc;
     if {
         actual.module_id == nominal_type.module_id and actual.node == nominal_type.declaration -> actual.bindings;
+        variables.is_empty() -> Map[Int, ValueType]();
         _ -> bind(context, context.sources[nominal_type.module_id].doc, variables, actual,
-            parts(doc, actual.node), Map[Int, ValueType](), 0)
+            parts(context.sources[actual.module_id].doc, actual.node), Map[Int, ValueType](), 0)
     }.
 
 /**

@@ -1,0 +1,54 @@
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import vm.executable.JsonRead.
+import vm.executable.Primitive.{Primitive}.
+import vm.executable.Provider.{Provider}.
+import vm.json.{Parser, Rendering}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module vm.JsonParserTest.
+
+@test
+pub projection_requires_a_json_owner(): Bool ->
+    let read = JsonRead(Provider.ORDINARY, {1, 2});
+    read.valid(Primitive.JSON_PARSE) and not (read {provider: Provider.INTEGER}).valid(Primitive.JSON_PARSE)
+        and not (read {error: {1, 0}}).valid(Primitive.JSON_PARSE)
+        and Primitive.JSON_PARSE.json_arity() == Some(1).
+
+@test
+pub sorting_and_members_have_independent_limits(): Bool ->
+    let input = "{\"z\":0,\"x\":1}";
+    when {
+        Err(TrapCode.FUEL) <- Parser(3, 4).parse(input);
+        Err(TrapCode.LIMIT) <- Parser(4, 3).parse(input);
+        Err(TrapCode.LIMIT) <- Parser(4, 0).parse("[1]");
+        Ok(parsed) <- Parser(4, 4).parse(input);
+        Some(_) <- parsed.value;
+        Ok(invalid) <- Parser(4, 4).parse("{")
+    } else { _ -> false };
+    parsed.remaining == Parser(0, 0) and invalid.value == None and invalid.offset == 0.
+
+nested(depth: Int, text: String): String ->
+    if { depth == 0 -> text; _ -> nested(depth - 1, "[" + text + "]") }.
+
+@test
+pub nesting_has_a_fixed_boundary(): Bool ->
+    let input = nested(127, "null");
+    when {
+        Ok(valid) <- Parser(0, 127).parse(input);
+        Some(_) <- valid.value;
+        Ok(invalid) <- Parser(0, 128).parse("[" + input + "]")
+    } else { _ -> false };
+    invalid.value == None and invalid.offset == 127.
+
+@test
+pub indentation_is_bounded_before_expansion(): Bool ->
+    when {
+        Ok(parsed) <- Parser(0, 1).parse("[null]");
+        Some(value) <- parsed.value;
+        Ok(rendered) <- Rendering(6, 10, pretty = true).render(value);
+        Err(TrapCode.FUEL) <- Rendering(5, 10, pretty = true).render(value);
+        Err(TrapCode.LIMIT) <- Rendering(6, 9, pretty = true).render(value)
+    } else { _ -> false };
+    rendered.text() == "[\n  null\n]" and rendered.fuel == 0 and rendered.bytes == 0.

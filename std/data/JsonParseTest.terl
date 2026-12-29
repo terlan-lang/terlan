@@ -1,0 +1,58 @@
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.data.Json.
+
+module std.data.JsonParseTest.
+
+invalid(text: String): Bool ->
+    case Json.parse(text) {
+        Err(reason) -> reason.code.to_string() == "json.parse" and reason.message != "" and reason.offset >= 0;
+        Ok(_) -> false
+    }.
+
+@test
+pub ordered_keys_keep_the_last_decoded_value(): Bool ->
+    case Json.parse(" \r\n{\"z\":1,\"a\":[true,false,null,{},[]],\"\\u007a\":2}\t") {
+        Ok(value) -> value.to_string() == "{\"a\":[true,false,null,{},[]],\"z\":2}";
+        Err(_) -> false
+    }.
+
+@test
+pub escaped_scalars_share_utf8_boundaries(): Bool ->
+    case Json.parse("\"café\\uD83D\\uDC08\\/\\n\\t\\\\\\\"\"") {
+        Ok(value) -> value.as_string() == Ok("café🐈/\n\t\\\"");
+        Err(_) -> false
+    }.
+
+@test
+pub integral_tokens_keep_every_bit(): Bool ->
+    when {
+        Ok(value) <- Json.parse("9007199254740993");
+        Ok(bound) <- Json.parse("-9223372036854775808");
+        Ok(decimal) <- Json.parse("1.25e+2")
+    } else { _ -> false };
+    value.as_int() == Ok(9007199254740993) and bound.to_string() == "-9223372036854775808"
+        and decimal.as_float() == Ok(125.0).
+
+@test
+pub malformed_numbers_never_round_to_an_integer(): Bool ->
+    invalid("01") and invalid(".5") and invalid("+1") and invalid("-") and invalid("1.")
+        and invalid("1e") and invalid("1e-") and invalid("9223372036854775808").
+
+@test
+pub invalid_escapes_do_not_use_source_rules(): Bool ->
+    invalid("\"\\uD800\"") and invalid("\"\\uDC00\"") and invalid("\"\\uDA00\\u0041\"")
+        and invalid("\"\\u0g00\"") and invalid("\"\\$\"") and invalid("\"\n\"") and invalid("\"unfinished").
+
+@test
+pub reject_missing_separators_and_trailing_tokens(): Bool ->
+    invalid("") and invalid("nul") and invalid("trux") and invalid("null true")
+        and invalid("[,]") and invalid("[1,]") and invalid("[1 2]") and invalid("[}")
+        and invalid("{1:2}") and invalid("{\"a\" 1}") and invalid("{\"a\":1,}") and invalid("{\"a\":}").
+
+@test
+pub pretty_rendering_preserves_sorted_keys_and_empty_groups(): Bool ->
+    case Json.parse("{\"z\":[1,{},[]],\"a\":true}") {
+        Ok(value) -> value.stringify_pretty() == Ok("{\n  \"a\": true,\n  \"z\": [\n    1,\n    {},\n    []\n  ]\n}");
+        Err(_) -> false
+    }.

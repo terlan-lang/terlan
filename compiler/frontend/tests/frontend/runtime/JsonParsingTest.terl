@@ -1,0 +1,30 @@
+import frontend.fixtures.Library.{yielding_json}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.test.Fixture.{run as verify}.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.Launch.
+import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+module frontend.runtime.JsonParsingTest.
+
+@test
+pub parsed_snapshot_survives_image_and_yield_at_exact_budget(): Bool ->
+    verify(yielding_json(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.data.Json. import std.core.Result.{Ok}. import std.vm.Process. module app.Main. ";
+        let body = "pub main(): Bool -> when { Ok(v) <- Json.parse(\"{\\\"z\\\":1,\\\"a\\\":[\\\"\\\\uD83D\\\\uDC08\\\"],\\\"z\\\":2}\") } else { _ -> false }; ";
+        let finish = "_ <- Process.yield_now(); v.to_string() == \"{\\\"a\\\":[\\\"🐈\\\"],\\\"z\\\":2}\".";
+        when {
+            Ok(program) <- library.program(head + body + finish);
+            Some(data) <- ImageEncoder.encode(program, false);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 1000, 64, 1024);
+            exact <- copy.run_sliced(entry.address, Launch([]), done.steps, 64, done.allocated_bytes, 1, None);
+            Err(short) <- copy.execute(entry.address, 1000, 64, done.allocated_bytes - 1);
+            Err(empty) <- copy.execute(entry.address, 1000, 64, 35)
+        } else { _ -> false };
+        done.value == BoolValue(true) and exact.result == Ok(done)
+            and short.issue.code == TrapCode.LIMIT and empty.issue.code == TrapCode.LIMIT).

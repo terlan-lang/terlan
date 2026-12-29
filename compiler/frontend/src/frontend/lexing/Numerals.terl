@@ -18,17 +18,9 @@ pub radix(text: String, start: Int, stop: Int): Int ->
     }.
 
 /**
- * The lexer has validated separator placement in integer tokens.
- * Escapes require exactly four hexadecimal digits with no separators.
- * Retain the 128-digit limit independently of intervening underscores.
- */
-pub unsigned(text: String, start: Int, stop: Int, base: Int, separators: Bool): Option[Int] ->
-    checked_integer(text, start, stop, base, separators, false).
-
-/**
  * Accumulate below zero so the minimum Int is representable without
- * ever forming its positive magnitude. Positive tokens and escapes
- * still reject that magnitude before negation.
+ * ever forming its positive magnitude. Retain the 128-digit limit
+ * independently of intervening underscores.
  */
 pub checked_integer(text: String, start: Int, stop: Int, base: Int, separators: Bool, negative: Bool): Option[Int] ->
     if {

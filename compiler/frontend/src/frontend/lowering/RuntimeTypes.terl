@@ -147,9 +147,8 @@ pub complete(context: Context, kind: Shape, depth: Int): Bool ->
             } else {
                 _ -> false
             };
-            let doc = context.sources[owner.module_id].doc;
-            let bound = arguments(context, item, owner, ids);
-            complete_arguments(context, doc, ids, bound, depth)
+            ids.is_empty() or complete_arguments(context, context.sources[owner.module_id].doc, ids,
+                arguments(context, item, owner, ids), depth)
         }
     }.
 

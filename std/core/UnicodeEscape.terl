@@ -1,0 +1,55 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+/**
+ * Decode one escape after a backslash. Return a Unicode scalar and the
+ * next byte offset. Source interpolation is handled by the lexer alone.
+ */
+module std.core.UnicodeEscape.
+
+hex(text: String, start: Int): Option[Int] ->
+    if {
+        start + 4 > text.byte_size() -> None;
+        _ -> digits(text, start, 4, 0)
+    }.
+
+digits(text: String, pos: Int, count: Int, value: Int): Option[Int] ->
+    when { true <- count > 0 } else { _ -> Some(value) };
+    let c = text.utf8_byte_at(pos);
+    if {
+        c >= 48 and c <= 57 -> digits(text, pos + 1, count - 1, value * 16 + c - 48);
+        c >= 65 and c <= 70 -> digits(text, pos + 1, count - 1, value * 16 + c - 55);
+        c >= 97 and c <= 102 -> digits(text, pos + 1, count - 1, value * 16 + c - 87);
+        _ -> None
+    }.
+
+unicode(text: String, start: Int): Option[{Int, Int}] ->
+    case hex(text, start) {
+        None -> None;
+        Some(c) where c < 0xD800 or c > 0xDFFF -> Some({c, start + 4});
+        Some(c) -> if {
+            c >= 0xDC00 or start + 10 > text.byte_size() or text.utf8_byte_at(start + 4) != 92 or text.utf8_byte_at(start + 5) != 117 -> None;
+            _ -> case hex(text, start + 6) {
+                Some(low) where low >= 0xDC00 and low <= 0xDFFF ->
+                    Some({65536 + (c - 0xD800) * 1024 + low - 0xDC00, start + 10});
+                _ -> None
+            }
+        }
+    }.
+
+pub escaped_scalar(text: String, i: Int): Option[{Int, Int}] ->
+    if {
+        i < 0 or i >= text.byte_size() -> None;
+        _ -> case text.utf8_byte_at(i) {
+            34 -> Some({34, i + 1});
+            47 -> Some({47, i + 1});
+            92 -> Some({92, i + 1});
+            98 -> Some({8, i + 1});
+            102 -> Some({12, i + 1});
+            110 -> Some({10, i + 1});
+            114 -> Some({13, i + 1});
+            116 -> Some({9, i + 1});
+            117 -> unicode(text, i + 1);
+            _ -> None
+        }
+    }.

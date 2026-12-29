@@ -4,7 +4,7 @@ import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.FieldOrder.
 import frontend.typing.MergeMode.{MergeMode}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, provider, substitute, structural_value, tuple_value, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -244,6 +244,24 @@ same_signature(context: Context, left: List[ValueType], right: List[ValueType], 
         _ -> false
     }.
 
+nominal(context: Context, target: Owner, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
+    if {
+        empty_list(context, a) -> Some(b);
+        empty_list(context, b) -> Some(a);
+        _ -> case type_parameters(context, target) {
+            None where context.sources[target.module_id].declaration == target.declaration -> Some(a);
+            None -> None;
+            Some([]) -> Some(a);
+            Some(ids) ->
+                let left = arguments(context, a, target, ids);
+                let right = arguments(context, b, target, ids);
+                case merged_arguments(context, context.sources[target.module_id].doc, ids, left, right, depth + 1, mode) {
+                    Some(merged) -> if { merged == left -> Some(a); _ -> Some(applied(target, merged)) };
+                    None -> None
+                }
+        }
+    }.
+
 unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth -> None;
@@ -257,6 +275,13 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
         };
         Some(a {fixed: Some({width, part})});
         a.module_id == b.module_id and a.node == b.node and a.owner == b.owner and a.absent == b.absent and a.bindings == b.bindings and a.components == b.components -> Some(a);
+        // A shared nominal owner excludes scalar widening and union lookup.
+        // Generic arguments still merge recursively in the requested mode.
+        a.owner != None and a.owner == b.owner and a.labels.is_empty() and b.labels.is_empty() ->
+            case a.owner {
+                Some(target) -> nominal(context, target, a, b, depth, mode);
+                None -> None
+            };
         a.owner == None and b.owner == None and (not a.signature.is_empty() or not b.signature.is_empty()
             or not callback(context, a).is_empty()) ->
             if {
@@ -294,25 +319,7 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
         };
         empty_list(context, a) -> Some(b);
         empty_list(context, b) -> Some(a);
-        _ -> case a.owner {
-            None -> positional(context, a, b, depth + 1, mode);
-            Some(target) ->
-                let source = context.sources[target.module_id];
-                case type_parameters(context, target) {
-                    None where source.declaration == target.declaration -> Some(a);
-                    Some(ids) ->
-                        if {
-                            ids.is_empty() -> Some(a);
-                            _ ->
-                                let left = arguments(context, a, target, ids);
-                                case merged_arguments(context, source.doc, ids, left, arguments(context, b, target, ids), depth + 1, mode) {
-                                    Some(merged) -> if { merged == left -> Some(a); _ -> Some(applied(target, merged)) };
-                                    None -> None
-                                }
-                        };
-                    _ -> None
-                }
-        }
+        _ -> positional(context, a, b, depth + 1, mode)
     }.
 
 pub merge(context: Context, a: ValueType, b: ValueType): Option[ValueType] ->

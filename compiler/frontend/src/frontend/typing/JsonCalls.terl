@@ -63,6 +63,7 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
             {"int", false} -> Some(Primitive.JSON_INT);
             {"float", false} -> Some(Primitive.JSON_FLOAT);
             {"string", false} -> Some(Primitive.JSON_STRING);
+            {"parse", false} -> Some(Primitive.JSON_PARSE);
             {"array", false} -> Some(Primitive.JSON_ARRAY);
             {"object", false} -> Some(Primitive.JSON_OBJECT);
             {"get", true} -> Some(Primitive.JSON_GET);
@@ -75,6 +76,7 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
             {"object_length", true} -> Some(Primitive.JSON_OBJECT_LENGTH);
             {"is_null", true} -> Some(Primitive.JSON_IS_NULL);
             {"stringify", true} -> Some(Primitive.JSON_STRINGIFY);
+            {"stringify_pretty", true} -> Some(Primitive.JSON_PRETTY);
             {"to_string", true} -> Some(Primitive.JSON_TEXT);
             _ -> None
         };

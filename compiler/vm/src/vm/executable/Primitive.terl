@@ -156,7 +156,9 @@ pub type Primitive: Int =
     | GIT_UNTRACKED = 155 // Read NUL-delimited, nonignored untracked paths.
     | READ_LINK = 156 // Read a raw symbolic link target without following it.
     | EXTEND_DIGEST = 157 // Stream one length-framed regular file into an immutable digest.
-    | CHILD_CAPTURE = 158. // Collect both output channels of a bounded child.
+    | CHILD_CAPTURE = 158 // Collect both output channels of a bounded child.
+    | JSON_PARSE = 159 // Parse UTF-8 into a single execution-local JSON handle.
+    | JSON_PRETTY = 160. // Render sorted JSON with two spaces per level.
 
 pub (op: Primitive) git_query(): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
@@ -186,11 +188,13 @@ pub (op: Primitive) json_arity(): Option[Int] ->
         Primitive.JSON_INT -> Some(1);
         Primitive.JSON_FLOAT -> Some(1);
         Primitive.JSON_STRING -> Some(1);
+        Primitive.JSON_PARSE -> Some(1);
         Primitive.JSON_ARRAY -> Some(0);
         Primitive.JSON_PUSH -> Some(2);
         Primitive.JSON_EXTEND -> Some(2);
         Primitive.JSON_SET -> Some(3);
         Primitive.JSON_STRINGIFY -> Some(1);
+        Primitive.JSON_PRETTY -> Some(1);
         Primitive.JSON_TEXT -> Some(1);
         Primitive.JSON_OBJECT -> Some(0);
         Primitive.JSON_PUT -> Some(3);
@@ -206,10 +210,11 @@ pub (op: Primitive) json_arity(): Option[Int] ->
 
 pub (op: Primitive) json_read(): Bool ->
     op == Primitive.JSON_GET or op == Primitive.JSON_AT or op == Primitive.JSON_SCALAR
-        or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH.
+        or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_PARSE.
 
 pub (op: Primitive) result_tags(): Bool ->
-    op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
+    op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY
+        or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
 
 pub (op: Primitive) option_result(): Bool ->
     op == Primitive.MAP_GET or op.launch_lookup() or op == Primitive.ISOLATE

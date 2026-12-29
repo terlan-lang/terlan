@@ -1,0 +1,128 @@
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
+import vm.json.Input.
+import vm.json.JsonNode.{JsonArray, JsonNode, JsonObject}.
+import vm.runtime.TrapCode.{TrapCode}.
+
+/**
+ * Construct one immutable tree with an explicit stack. The owner publishes
+ * only the complete root. A failed parse never creates a child handle.
+ */
+module vm.json.Parser.
+
+type Elements(items: List[JsonNode]).
+type Members(fields: List[{String, JsonNode}], name: String, key_bytes: Int).
+type Container = Elements | Members.
+
+pub struct Parser {
+    fuel: Int,
+    slots: Int,
+}.
+
+pub struct Parsed {
+    remaining: Parser,
+    value: Option[JsonNode],
+    offset: Int,
+}.
+
+/**
+ * Sort only when closing an object. Choosing the right entry on equal
+ * keys keeps the last value in source order without a second index.
+ */
+merge(left: List[{String, JsonNode}], right: List[{String, JsonNode}],
+    output: List[{String, JsonNode}]): List[{String, JsonNode}] ->
+    case {left, right} {
+        {[], _} -> output.concat(right);
+        {_, []} -> output.concat(left);
+        {[{a, x} | tail], [{b, y} | more]} -> if {
+            a == b -> (output.push({b, y}); merge(tail, more, output));
+            a < b -> (output.push({a, x}); merge(tail, right, output));
+            _ -> (output.push({b, y}); merge(left, more, output))
+        }
+    }.
+
+ordered(fields: List[{String, JsonNode}], start: Int, stop: Int): List[{String, JsonNode}] ->
+    if {
+        stop - start == 1 -> [fields[start]];
+        _ ->
+            let mid = start + (stop - start) div 2;
+            merge(ordered(fields, start, mid), ordered(fields, mid, stop), [])
+    }.
+
+levels(count: Int, height: Int): Int ->
+    if { count < 2 -> height; _ -> levels((count + 1) div 2, height + 1) }.
+
+(parser: Parser) invalid(input: Input): Result[Parsed, TrapCode] ->
+    let offset = if { input.pos > 0 and input.byte() < 0 -> input.pos - 1; _ -> input.pos };
+    Ok(Parsed(parser, None, offset)).
+
+key(input: Input): Option[{Input, String}] ->
+    when {
+        Some({end, name}) <- input.string();
+        colon <- end.spaces();
+        58 <- colon.byte()
+    } else { _ -> None };
+    Some({colon.advance(), name}).
+
+/**
+ * A missing value requests the next token. A completed value must be
+ * attached exactly once before reading another. After a comma neither an
+ * array nor an object may close until its next element has been parsed.
+ */
+(parser: Parser) scan(input: Input, stack: List[Container], value: Option[JsonNode]): Result[Parsed, TrapCode] ->
+    let c = input.byte();
+    case {value, stack} {
+        {None, _} where c == 91 or c == 123 ->
+            let next = input.advance();
+            if {
+                stack.length() >= 127 -> parser.invalid(input);
+                c == 91 and next.byte() == 93 -> parser.scan(next.advance(), stack, Some(JsonArray([])));
+                c == 123 and next.byte() == 125 -> parser.scan(next.advance(), stack, Some(JsonObject([])));
+                c == 91 -> parser.scan(next, [Elements([]) | stack], None);
+                _ -> case key(next) {
+                    None -> parser.invalid(next);
+                    Some({start, name}) -> parser.scan(start, [Members([], name, 0) | stack], None)
+                }
+            };
+        {None, _} -> case input.scalar() {
+            None -> parser.invalid(input);
+            Some({end, node}) -> parser.scan(end.spaces(), stack, Some(node))
+        };
+        {Some(_), []} -> if {
+            c < 0 -> Ok(Parsed(parser, value, input.pos));
+            _ -> parser.invalid(input)
+        };
+        {Some(item), [Elements(items) | tail]} ->
+            when { true <- parser.slots > 0 } else { _ -> Err(TrapCode.LIMIT) };
+            let next = parser {slots: parser.slots - 1};
+            let _element = items.push(item);
+            case c {
+                93 -> next.scan(input.advance(), tail, Some(JsonArray(items)));
+                44 -> next.scan(input.advance(), [Elements(items) | tail], None);
+                _ -> next.invalid(input)
+            };
+        {Some(item), [Members(fields, name, size) | tail]} ->
+            when { true <- parser.slots >= 2 } else { _ -> Err(TrapCode.LIMIT) };
+            let next = parser {slots: parser.slots - 2};
+            let bytes = size + name.byte_size() + 1;
+            let _field = fields.push({name, item});
+            case c {
+                125 ->
+                    let count = fields.length();
+                    let cost = bytes * levels(count, 0);
+                    when { true <- cost <= next.fuel } else { _ -> Err(TrapCode.FUEL) };
+                    let ready = next {fuel: next.fuel - cost};
+                    ready.scan(input.advance(), tail, Some(JsonObject(ordered(fields, 0, count))));
+                44 -> case key(input.advance()) {
+                    None -> next.invalid(input);
+                    Some({start, field}) -> next.scan(start, [Members(fields, field, bytes) | tail], None)
+                };
+                _ -> next.invalid(input)
+            }
+    }.
+
+pub (parser: Parser) parse(text: String): Result[Parsed, TrapCode] ->
+    let start = Input(text, 0);
+    parser.scan(start.spaces(), [], None).
