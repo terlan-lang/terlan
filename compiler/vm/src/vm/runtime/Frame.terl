@@ -4,7 +4,7 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 import std.io.{Console, File}.
-import std.system.Platform.
+import std.system.{Environment, Platform}.
 import std.time.Clock.
 import std.vm.{BitString, Bytes}.
 import vm.executable.Op.{Op}.
@@ -342,8 +342,27 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
         Primitive.REMAINING_FUEL -> Ok(state.with_value(IntValue(state.fuel)));
         Primitive.HOST_SYSTEM -> Ok(state.with_value(StringValue(Platform.current().operating_system)));
         Primitive.HOST_ARCHITECTURE -> Ok(state.with_value(StringValue(Platform.current().architecture)));
+        Primitive.CURRENT_DIRECTORY ->
+            let directory = Environment.current_directory();
+            let size = directory.byte_size();
+            if {
+                size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
+                _ -> Ok(state.allocated(StringValue(directory), size))
+            };
         Primitive.ARG_COUNT -> Ok(state.with_value(IntValue(frame.launch.arguments.length())));
         _ -> frame.primitive(item, binding, [], state)
+    }.
+
+(frame: Frame) optional_text(item: Instruction, state: State, tags: Option[Variants], value: Option[String]): Result[State, Trap] ->
+    case {tags, value} {
+        {Some(linked), None} -> Ok(state.with_value(symbol(linked.absent)));
+        {Some(linked), Some(text)} ->
+            let size = text.byte_size();
+            if {
+                size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
+                _ -> Ok(state.allocated(tagged(linked.present, [StringValue(text)]), size))
+            };
+        _ -> Err(invalid(frame.address))
     }.
 
 (frame: Frame) primitive(item: Instruction, binding: Binding, args: List[RuntimeValue], state: State): Result[State, Trap] ->
@@ -388,17 +407,12 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
             Some(tags) -> Ok(state.with_value(symbol(tags.absent)));
             None -> Err(invalid(frame.address))
         };
-        {Primitive.ARG_GET, [IntValue(index)]} -> case binding.variants {
-            None -> Err(invalid(frame.address));
-            Some(tags) where index < 0 or index >= frame.launch.arguments.length() -> Ok(state.with_value(symbol(tags.absent)));
-            Some(tags) ->
-                let text = frame.launch.arguments[index];
-                let size = text.byte_size();
-                if {
-                    size > state.bytes -> Err(frame.trap(item, state, TrapCode.LIMIT));
-                    _ -> Ok(state.allocated(tagged(tags.present, [StringValue(text)]), size))
-                }
-        };
+        {Primitive.ARG_GET, [IntValue(index)]} ->
+            let args = frame.launch.arguments;
+            let selected = if { index < 0 or index >= args.length() -> None; _ -> Some(args[index]) };
+            frame.optional_text(item, state, binding.variants, selected);
+        {Primitive.ENVIRONMENT_GET, [StringValue(key)]} ->
+            frame.optional_text(item, state, binding.variants, frame.launch.environment.get(key));
         {Primitive.FLOAT_PARSE, [StringValue(text)]} -> case binding.variants {
             None -> Err(invalid(frame.address));
             Some(tags) -> case from_string(text) {

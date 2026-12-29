@@ -564,6 +564,7 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
                     Some({ready, value}) -> Some(value.load(ready));
                     None -> None
                 };
+            Primitive.CURRENT_DIRECTORY -> Some(LaunchArguments.directory(out));
             Primitive.ARG_COUNT -> Some(LaunchArguments.count(out));
             Primitive.MONOTONIC_NS -> Some(Process.clock(out, true));
             Primitive.UNIX_NS -> Some(Process.clock(out, false));
@@ -605,6 +606,10 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         {Primitive.SAME_ALLOCATION, [other]} -> case operand(frame, Value.push(source), other, depth, (mask & 1) != 0) {
             None -> None;
             Some(right) -> Some(Value.same_allocation(right))
+        };
+        {Primitive.ENVIRONMENT_GET, []} -> case binding.variants {
+            Some(tags) -> LaunchArguments.environment(source, tags);
+            None -> None
         };
         {Primitive.ARG_GET, []} -> case binding.variants {
             Some(tags) -> LaunchArguments.get(source, tags);

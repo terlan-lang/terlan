@@ -123,7 +123,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
     let op = binding.operation;
     let arity = if {
         op == Primitive.REMAINING_FUEL or op == Primitive.SUPPORTS_ISOLATION or op == Primitive.EXIT_CANCELLED -> Some(0);
-        op.mailbox() or op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE -> Some(0);
+        op.mailbox() or op.host_text() -> Some(0);
         op == Primitive.PROCESS_SEND -> Some(2);
         op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES -> Some(1);
         op == Primitive.SAME_ALLOCATION -> Some(2);
@@ -140,12 +140,13 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         and (not op.mailbox() or (item.provider == Provider.ORDINARY and valid_channel(item.layout)))
         and (op != Primitive.PROCESS_SEND or item.provider == Provider.UNIT)
         and (not op.task() or item.provider == Provider.ORDINARY)
-        and (op != Primitive.HOST_SYSTEM and op != Primitive.HOST_ARCHITECTURE
-            or (item.provider == Provider.STRING and item.layout.is_empty()))
+        and (not op.host_text() or (item.provider == Provider.STRING and item.layout.is_empty()))
         and (op != Primitive.SUPPORTS_ISOLATION or (item.provider == Provider.BOOL and item.layout.is_empty()))
-        and (op != Primitive.ISOLATE or (count == 1 and item.provider == Provider.ORDINARY and binding.variants != None
+        and (op != Primitive.ISOLATE or item.layout.is_empty())
+        and ((op != Primitive.ISOLATE and not op.launch_lookup())
+            or (count == 1 and item.provider == Provider.ORDINARY and binding.variants != None
             and binding.file == None and binding.destination == None and item.target == None and item.unit == None
-            and item.arms.is_empty() and item.clauses.is_empty() and item.layout.is_empty()))
+            and item.arms.is_empty() and item.clauses.is_empty()))
         and (op != Primitive.REMAINING_FUEL or (item.provider == Provider.INTEGER and item.layout.is_empty()))
         and (not op.measures_value() or item.provider == Provider.INTEGER)
         and (op != Primitive.FIRST_REFERENCES or item.provider == Provider.ORDINARY)

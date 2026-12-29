@@ -7,7 +7,7 @@ import frontend.linking.Package.{assemble, link_source, load_with_std}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.collections.{List, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Fixture.{run as verify}.
@@ -2752,6 +2752,43 @@ pub application_arguments_follow_calls_and_never_leak_between_runs(): Bool ->
     };
     a.value == StringValue("λ") and a.allocated_bytes == 2 and b.value == StringValue("second")
         and empty.value == StringValue("missing") and short.issue.code == TrapCode.LIMIT.
+
+@test
+pub process_reads_preserve_launch_isolation_and_byte_limits(): Bool ->
+    let head = "import std.system.Environment. import std.core.Option.{Some, None}. module app.Main. ";
+    let fetch = "read(key: String): String -> case Environment.get(key) { Some(s) -> s; None -> \"missing\" }. ";
+    let text = head + fetch + "pub main(): String -> read(\"GREETING\").";
+    let launch = Launch([], environment = Map[String, String]({"GREETING", "λ"}));
+    when {
+        Ok(program) <- platform_program(text);
+        [entry] <- program.entries;
+        Some(bytes) <- ImageEncoder.encode(program, false);
+        Some({saved, false}) <- ImageDecoder.decode(bytes);
+        Some(native) <- Artifact.encode(saved, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+        Ok(done) <- saved.run_sliced(entry.address, launch, 500, 48, 2, 1, None).result;
+        Ok(empty) <- saved.execute(entry.address, 500, 48, 64);
+        Err(short) <- program.execute_with(entry.address, launch, 500, 48, 1);
+        Ok(directory) <- platform_program(head + "pub main(): String -> Environment.current_directory().");
+        Some(app) <- Artifact.encode(directory, Mode.RUN, OutputTarget.LINUX_X86_64);
+        [cwd] <- directory.entries;
+        Err(small) <- directory.execute(cwd.address, 500, 48, 0)
+    } else {
+        _ -> false
+    };
+    native.length() > 0 and app.length() > 0
+        and done.value == StringValue("λ") and done.allocated_bytes == 2 and empty.value == StringValue("missing")
+        and short.issue.code == TrapCode.LIMIT and small.issue.code == TrapCode.LIMIT.
+
+@test
+pub pure_functions_cannot_observe_the_environment(): Bool ->
+    let head = "import std.system.Environment. module app.Main. ";
+    when {
+        Err(key) <- platform_program(head + "@pure pub main(): Bool -> Environment.contains(\"KEY\").");
+        Err(cwd) <- platform_program(head + "@pure pub main(): String -> Environment.current_directory().")
+    } else {
+        _ -> false
+    };
+    key.issue.code == DiagnosticCode.EFFECT_PURE and cwd.issue.code == DiagnosticCode.EFFECT_PURE.
 
 @test
 pub pure_functions_cannot_observe_the_launch_arguments(): Bool ->

@@ -20,6 +20,7 @@ pub struct Command {
     destination: Option[String],
     roots: List[String],
     arguments: List[String],
+    environment: List[String] = [],
     listing: Bool,
     pending: Bool,
     profile: Bool,
@@ -30,6 +31,7 @@ pub struct Command {
 
 struct Options {
     platform: Option[String] = None,
+    environment: List[String] = [],
     target: Option[String] = None,
     listing: Bool = false,
     pending: Bool = false,
@@ -67,6 +69,10 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
             Some(n) where n >= 0 and n <= 100 -> options(more, seen {threshold: Some(n)});
             _ -> None
         };
+        ["--allow-environment", key | more] where path(key) and not key.contains("=") ->
+            let environment = seen.environment;
+            let _key = environment.push(key);
+            options(more, seen {environment});
         ["--profile" | more] where not seen.profile ->
             options(more, seen {profile: true});
         [first | _] where path(first) -> Some({seen, items});
@@ -98,6 +104,7 @@ pub parse(items: List[String]): Option[Command] ->
         };
         build <- action == Action.BUILD or action == Action.BUILD_TESTS;
         Some({flags, inputs}) <- options(rest, Options());
+        true <- flags.environment.is_empty() or action == Action.RUN or action == Action.TEST;
         true <- not action.formatting() or flags == Options();
         coverage <- flags.coverage or not flags.coverage_sources.is_empty() or flags.threshold != None;
         true <- (action != Action.SESSION and action != Action.SESSION_TESTS) or (flags.platform != None and not flags.pending and not flags.listing);
@@ -123,7 +130,7 @@ pub parse(items: List[String]): Option[Command] ->
     };
     let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
     Some(Command {output, action, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
-        arguments: args, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
+        arguments: args, environment: flags.environment, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
 
 roots(index: Int, paths: List[String]): List[String] ->
     case Arguments.get(index) {

@@ -148,7 +148,15 @@ pub type Primitive: Int =
     | JSON_SCALAR = 146 // Check the linked scalar type of a JSON value.
     | JSON_LENGTH = 147 // Count elements of a JSON array.
     | JSON_OBJECT_LENGTH = 148 // Count members of a JSON object.
-    | JSON_IS_NULL = 149. // Examine a JSON null value.
+    | JSON_IS_NULL = 149 // Examine a JSON null value.
+    | ENVIRONMENT_GET = 150 // Look up an admitted Unicode process variable.
+    | CURRENT_DIRECTORY = 151. // Read the working directory at execution time.
+
+pub (op: Primitive) launch_lookup(): Bool ->
+    op == Primitive.ENVIRONMENT_GET or op == Primitive.ARG_GET.
+
+pub (op: Primitive) host_text(): Bool ->
+    op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE or op == Primitive.CURRENT_DIRECTORY.
 
 pub (op: Primitive) mailbox(): Bool ->
     op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
@@ -192,7 +200,7 @@ pub (op: Primitive) result_tags(): Bool ->
     op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_FLOAT or op == Primitive.TASK_OBSERVE.
 
 pub (op: Primitive) option_result(): Bool ->
-    op == Primitive.MAP_GET or op == Primitive.ARG_GET or op == Primitive.ISOLATE
+    op == Primitive.MAP_GET or op.launch_lookup() or op == Primitive.ISOLATE
         or op == Primitive.FLOAT_PARSE or op == Primitive.FLOAT_TO_INT_EXACT.
 
 pub (op: Primitive) file_unit(): Bool ->
@@ -224,8 +232,8 @@ pub (op: Primitive) writes(): Bool ->
  */
 pub (op: Primitive) observes_host(): Bool ->
     op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS
-        or op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE
-        or op == Primitive.ARG_COUNT or op == Primitive.ARG_GET or op == Primitive.REMAINING_FUEL
+        or op.host_text() or op.launch_lookup()
+        or op == Primitive.ARG_COUNT or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
         or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND
         or op == Primitive.EXIT_FAILURE or op == Primitive.EXIT_CANCELLED or op == Primitive.YIELD_NOW.

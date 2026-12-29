@@ -123,6 +123,47 @@ check_temporary_directories() (
         -- absent | grep -Fx 'main = true'
     test -z "$(ls -A "$root")"
 )
+# Build once, vary the launch environment and execute from a Unicode path.
+check_process_context() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/system/ProcessContext.terl"
+    local keys=(--allow-environment TERLAN_CONTEXT --allow-environment TERLAN_EMPTY --allow-environment λ)
+    local vars=(A=x TERLAN_CONTEXT_EXTRA=other TERLAN_CONTEXT=δ=𐀀 TERLAN_EMPTY= λ=π PWD=/incorrect)
+    mkdir -p "$work/context/δ"
+    cd "$work/context"
+    env -i TERLAN_CONTEXT=compile "$tools/Compile" --build --std "$standard" context.bin "$source"
+    env -i "$tools/Compile" --build --std "$standard" clean.bin "$source"
+    cmp context.bin clean.bin
+    env -i "$tools/RunImage" --emit-host context.bin replay
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" native "$source"
+    cmp native replay
+    env -i "$tools/Compile" --build --target linux-x86_64 --std "$standard" app "$source"
+    cd δ
+    env -i "${vars[@]}" "$tools/Compile" --run --std "$standard" "$source" -- "$PWD" hidden --allow-environment TERLAN_CONTEXT | grep -Fx "$source main = true"
+    env -i "${vars[@]}" "$tools/Compile" --run "${keys[@]}" --std "$standard" "$source" -- "$PWD" read | grep -Fx "$source main = true"
+    env -i "${vars[@]}" "$tools/RunImage" ../context.bin -- "$PWD" hidden --allow-environment TERLAN_CONTEXT | grep -Fx 'main = true'
+    env -i "${vars[@]}" "$tools/RunImage" ../context.bin "${keys[@]}" -- "$PWD" read | grep -Fx 'main = true'
+    env -i "${vars[@]}" ../native "$PWD" read | grep -Fx true
+    env -i "${vars[@]}" ../app "$PWD" read | grep -Fx true
+    local bad
+    for bad in $'\xff' $'prefix\xe2\x82' $'\xed\xa0\x80' $'\xc0\x80'; do
+        env -i TERLAN_CONTEXT="$bad" ../app "$PWD" hidden | grep -Fx true
+        env -i TERLAN_CONTEXT="$bad" "$tools/RunImage" ../context.bin "${keys[@]}" -- "$PWD" hidden | grep -Fx 'main = true'
+    done
+    if env -i "$tools/RunImage" ../context.bin --allow-environment 'KEY=value'; then exit 1; fi
+
+    # The interpreted compiler and its application require separate grants.
+    cat > Main.terl <<'TERLAN'
+import std.system.Environment.
+module probe.Main.
+pub main(): Bool -> Environment.contains("TERLAN_CONTEXT").
+TERLAN
+    local grant=(--allow-environment TERLAN_CONTEXT)
+    local runner=("$tools/RunImage" "$tools/compiler.bin")
+    env -i TERLAN_CONTEXT=δ "${runner[@]}" "${grant[@]}" -- --run "${grant[@]}" --std "$standard" Main.terl | grep -Fx 'Main.terl main = true'
+    env -i TERLAN_CONTEXT=δ "${runner[@]}" -- --run "${grant[@]}" --std "$standard" Main.terl | grep -Fx 'Main.terl main = false'
+    env -i TERLAN_CONTEXT=δ "${runner[@]}" "${grant[@]}" -- --run --std "$standard" Main.terl | grep -Fx 'Main.terl main = false'
+)
 check_host_identity() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
     local source="$PWD/../programs/inputs/system/Host.terl"
@@ -801,6 +842,8 @@ case "${1:-}" in
         check_directory_links
         check_temporary_directories
         check_host_identity
+        check_process_context
+        check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
         check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl

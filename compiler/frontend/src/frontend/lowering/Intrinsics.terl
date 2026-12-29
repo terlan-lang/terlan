@@ -1,4 +1,4 @@
-import frontend.lowering.RuntimeTypes.{Shape, shape}.
+import frontend.lowering.RuntimeTypes.{Shape, payload, shape}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, atom_name, substitute}.
 import std.core.Option.{None, Option, Some}.
@@ -15,7 +15,7 @@ pub field(context: Context, item: ValueType, name: String, position: Int, kind: 
     };
     index == position and shape(context, actual).primitive == kind.
 
-pub variants(context: Context, kind: Shape): Option[Variants] ->
+pub variants(context: Context, kind: Shape, expected: Option[Provider]): Option[Variants] ->
     when {
         Some(item) <- kind.applied;
         Some(target) <- item.owner;
@@ -26,11 +26,23 @@ pub variants(context: Context, kind: Shape): Option[Variants] ->
     } else {
         _ -> None
     };
-    case {atom_name(context, left), atom_name(context, right)} {
-        {Some(name), None} -> Some(Variants({right.module_id, right.declaration}, name));
-        {None, Some(name)} -> Some(Variants({left.module_id, left.declaration}, name));
+    when {
+        Some({present, absent}) <- case {atom_name(context, left), atom_name(context, right)} {
+            {Some(name), None} -> Some({right, name});
+            {None, Some(name)} -> Some({left, name});
+            _ -> None
+        };
+        true <- case expected {
+            None -> true;
+            Some(provider) -> case payload(context, kind, present) {
+                Some([value]) -> value.primitive == provider;
+                _ -> false
+            }
+        }
+    } else {
         _ -> None
-    }.
+    };
+    Some(Variants({present.module_id, present.declaration}, absent)).
 
 pub named(context: Context, target: Owner, name: String): Bool ->
     let doc = context.sources[target.module_id].doc;

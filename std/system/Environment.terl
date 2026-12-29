@@ -1,15 +1,20 @@
-import std.core.Option.
+import std.core.Option.{None, Option, Some}.
 
 /**
- * Typed access to immutable host process context admitted to a Terlan VM run.
+ * Native applications inherit the launching process environment. Source
+ * and saved VM runs receive only keys selected with --allow-environment.
+ * The current directory always comes from the executing process.
  */
 module std.system.Environment.
 
 /**
  * Returns whether one environment key is present and Unicode representable.
  */
-@compiler.intrinsic
-pub contains(key: String): Bool.
+pub contains(key: String): Bool ->
+    case get(key) {
+        Some(_) -> true;
+        None -> false
+    }.
 
 /**
  * Returns one Unicode environment value or `None` when absent/non-Unicode.

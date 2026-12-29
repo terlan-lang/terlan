@@ -1,6 +1,6 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.{Assembler, Buffers, Storage, Utf8}.
-import vm.backend.linux.FileReply.
+import vm.backend.linux.{FileReply, LaunchArguments}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileScalar}.
 
@@ -16,19 +16,17 @@ module vm.backend.linux.TemporaryDirectory.
  * Leave the insertion point for the prefix in RDI.
  */
 root(out: Assembler, invalid: {Int, Int}): Assembler ->
-    let scan = {-154, 1};
     let fallback = {-154, 2};
     let ready = {-154, 3};
     let key = {-154, 4};
-    let args = out.emit([0x49, 0x8b, 0x4c, 0x24, 0xe0, 0x4d, 0x8b, 0x44, 0x24, 0xe8, 0x4d, 0x8d, 0x44, 0xc8, 8]);
-    let next = args.label(scan).emit([0x49, 0x8b, 0x30, 0x49, 0x83, 0xc0, 8, 0x48, 0x85, 0xf6]).branch([0x0f, 0x84], fallback);
-    let name = next.branch([0x48, 0x8d, 0x3d], key).emit([0xb9, 7, 0, 0, 0, 0xf3, 0xa6]).branch([0x0f, 0x85], scan);
+    let target = out.branch([0x4c, 0x8d, 0x15], key).emit([0x41, 0xb9, 6, 0, 0, 0]);
+    let name = LaunchArguments.lookup(target, fallback);
     let nonempty = name.emit([0x80, 0x3e, 0]).branch([0x0f, 0x84], fallback);
     let size = nonempty.emit([0x48, 0x89, 0xf7, 0xb9, 0, 16, 0, 0, 0x31, 0xc0, 0xf2, 0xae]).branch([0x0f, 0x85], invalid);
     let length = size.emit([0x48, 0x8d, 0x4f, 0xff, 0x48, 0x29, 0xf1, 0x48, 0x8d, 0x44, 0x19, 0x1b, 0x48, 0x3d, 0, 16, 0, 0]).branch([0x0f, 0x87], invalid);
     let copied = length.emit([0x48, 0x89, 0xe7, 0xf3, 0xa4, 0x80, 0x7f, 0xff, 0x2f]).branch([0x0f, 0x84], ready);
     let slash = copied.emit([0xb0, 0x2f, 0xaa]).branch([0xe9], ready);
-    let default_root = slash.label(key).emit([84, 77, 80, 68, 73, 82, 61]).label(fallback);
+    let default_root = slash.label(key).emit([84, 77, 80, 68, 73, 82]).label(fallback);
     default_root.emit([0x48, 0x89, 0xe7, 0xb8, 0x2f, 0x74, 0x6d, 0x70, 0xab, 0xb0, 0x2f, 0xaa]).label(ready).
 
 /**

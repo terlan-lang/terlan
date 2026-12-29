@@ -1,5 +1,6 @@
 import std.core.Option.{Option}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.Buffers.
 import vm.backend.amd64.Storage.
 import vm.backend.amd64.Utf8.
@@ -25,11 +26,13 @@ pub count(out: Assembler): Assembler ->
  * Linux supplies a NUL-terminated argument. Bound the scan by arena
  * capacity, then copy only its content and validate it before publication.
  */
-text(out: Assembler): Assembler ->
+terminated(out: Assembler): Assembler ->
     let start = out.emit([0x48, 0x89, 0xf7, 0x31, 0xc0, 0xb9]).emit(little(Storage.capacity(out), 4));
     let found = start.emit([0xf2, 0xae]).branch([0x0f, 0x85], {-2, 75});
-    let size = found.emit([0x48, 0x8d, 0x4f, 0xff, 0x48, 0x29, 0xf1]);
-    Utf8.complete(Buffers.copy_bytes(size)).
+    found.emit([0x48, 0x8d, 0x4f, 0xff, 0x48, 0x29, 0xf1]).
+
+text(out: Assembler): Assembler ->
+    Utf8.complete(Buffers.copy_bytes(terminated(out))).
 
 pub get(out: Assembler, tags: Variants): Option[Assembler] ->
     let missing = {-27, out.position};
@@ -38,3 +41,48 @@ pub get(out: Assembler, tags: Variants): Option[Assembler] ->
     let present = integer.emit([0x49, 0x3b, 0x44, 0x24, 0xe0]).branch([0x0f, 0x83], missing);
     let data = present.emit([0x49, 0x8b, 0x74, 0x24, 0xe8, 0x48, 0x8b, 0x34, 0xc6]);
     Storage.optional(data, tags, missing, text).
+
+/**
+ * R10 and R9 hold a checked nonempty name and its length. Start after
+ * argv's terminating NULL. Comparing bytes stops at the first mismatch,
+ * including a short entry's NUL. Require '=' immediately after the name.
+ * RSI then points to the value, which can itself contain '='.
+ */
+pub lookup(out: Assembler, missing: {Int, Int}): Assembler ->
+    let scan = {-157, out.position};
+    let args = out.emit([0x49, 0x8b, 0x4c, 0x24, 0xe0, 0x4d, 0x8b, 0x44, 0x24, 0xe8, 0x4d, 0x8d, 0x44, 0xc8, 8]);
+    let next = args.label(scan).emit([0x49, 0x8b, 0x30, 0x49, 0x83, 0xc0, 8, 0x48, 0x85, 0xf6]).branch([0x0f, 0x84], missing);
+    let matched = next.emit([0x4c, 0x89, 0xd7, 0x4c, 0x89, 0xc9, 0xf3, 0xa6]).branch([0x0f, 0x85], scan);
+    matched.emit([0x80, 0x3e, 0x3d]).branch([0x0f, 0x85], scan).emit([0x48, 0xff, 0xc6]).
+
+/**
+ * Reject an embedded separator or NUL before scanning the host vector.
+ * Invalid or incomplete Unicode yields None with no partial allocation.
+ */
+pub environment(out: Assembler, tags: Variants): Option[Assembler] ->
+    let missing = {-158, out.position};
+    let typed = Buffers.require_kind(out, BufferKind.TEXT);
+    let length = typed.emit([0x4d, 0x8b, 0x0c, 4, 0x4d, 0x85, 0xc9]).branch([0x0f, 0x84], missing);
+    let name = length.emit([0x4d, 0x8b, 0x54, 4, 8, 0x4d, 0x01, 0xe2]);
+    let nul = name.emit([0x4c, 0x89, 0xd7, 0x4c, 0x89, 0xc9, 0x31, 0xc0, 0xf2, 0xae]).branch([0x0f, 0x84], missing);
+    let key = nul.emit([0x4c, 0x89, 0xd7, 0x4c, 0x89, 0xc9, 0xb0, 0x3d, 0xf2, 0xae]).branch([0x0f, 0x84], missing);
+    let ready = Utf8.external(terminated(lookup(key, missing)), missing);
+    Storage.optional(ready, tags, missing, copy_validated).
+
+copy_validated(out: Assembler): Assembler ->
+    let kind = BufferKind.TEXT;
+    Buffers.copy_bytes(out.emit([0x4c, 0x89, 0xc1])).emit([0xba, kind.code(), 0, 0, 0]).
+
+/**
+ * Linux getcwd includes the terminator in its byte count. Never trust
+ * PWD, a truncated result or the kernel's "(unreachable)" pseudo-path.
+ */
+pub directory(out: Assembler): Assembler ->
+    let retry = {-159, out.position};
+    let page = out.emit([0x48, 0x81, 0xec, 0, 16, 0, 0]);
+    let call = page.label(retry).emit([0x48, 0x89, 0xe7, 0xbe, 0, 16, 0, 0, 0xb8, 79, 0, 0, 0, 15, 5]);
+    let read = call.emit([0x48, 0x83, 0xf8, 0xfc]).branch([0x0f, 0x84], retry);
+    let present = read.emit([0x48, 0x83, 0xf8, 2]).branch([0x0f, 0x8c], {-2, 80});
+    let path = present.emit([0x80, 0x3c, 0x24, 0x2f]).branch([0x0f, 0x85], {-2, 80});
+    let copied = Buffers.copy_bytes(path.emit([0x48, 0x89, 0xe6, 0x48, 0x8d, 0x48, 0xff]));
+    Utf8.complete(copied.emit([0x48, 0x81, 0xc4, 0, 16, 0, 0])).

@@ -118,3 +118,18 @@ pub coverage_requires_tests_and_bounded_thresholds(): Bool ->
         and Command.parse(["--test", "--coverage-threshold", "1.5", "tests"]) == None
         and Command.parse(["--test", "--coverage-threshold", "0", "--coverage-threshold", "99", "tests"]) == None
         and Command.parse(["--run", "--coverage", "src"]) == None.
+
+@test
+pub environment_grants_are_execution_only(): Bool ->
+    when {
+        Some(run) <- Command.parse(["--run", "--allow-environment", "X", "--allow-environment", "Y", "src", "--", "--allow-environment", "Z"]);
+        Some(tests) <- Command.parse(["--test", "--allow-environment", "X", "tests"])
+    } else {
+        _ -> false
+    };
+    run.environment == ["X", "Y"] and run.arguments == ["--allow-environment", "Z"]
+        and tests.environment == ["X"]
+        and Command.parse(["--build", "--allow-environment", "X", "image", "src"]) == None
+        and Command.parse(["--run", "--allow-environment", "X=value", "src"]) == None
+        and Command.parse(["--run", "--allow-environment", "", "src"]) == None
+        and Command.parse(["--run", "--allow-environment", "--profile", "src"]) == None.

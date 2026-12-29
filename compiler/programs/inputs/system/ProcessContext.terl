@@ -1,0 +1,18 @@
+import std.core.Option.{None, Some}.
+import std.system.{Arguments, Environment}.
+
+module system.ProcessContext.
+
+pub main(): Bool ->
+    let key = "TERLAN_CONTEXT";
+    let common = Arguments.get(0) == Some(Environment.current_directory())
+        and Environment.get("TERLAN_CONT") == None
+        and not Environment.contains("TERLAN_CONTEXT=δ")
+        and not Environment.contains("");
+    common and case Arguments.get(1) {
+        Some("read") -> Environment.contains(key) and Environment.get(key) == Some("δ=𐀀")
+            and Environment.get("TERLAN_EMPTY") == Some("") and Environment.contains("TERLAN_EMPTY")
+            and Environment.get("λ") == Some("π");
+        Some("hidden") -> not Environment.contains(key) and Environment.get(key) == None;
+        _ -> false
+    }.

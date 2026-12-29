@@ -141,8 +141,9 @@ memory_layout(frame: Frame, build: Build, id: Int, kind: Shape, target: Target, 
 
 primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, args: List[Int]): Result[Build, Failure] ->
     let tags = if {
-        op.option_result() -> variants(frame.context, kind);
-        op == Primitive.MAP_TAKE and kind.parts.length() == 2 -> variants(frame.context, kind.parts[0]);
+        op.launch_lookup() -> variants(frame.context, kind, Some(Provider.STRING));
+        op.option_result() -> variants(frame.context, kind, None);
+        op == Primitive.MAP_TAKE and kind.parts.length() == 2 -> variants(frame.context, kind.parts[0], None);
         _ -> None
     };
     let slot = case args {
@@ -162,7 +163,7 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
     let json = if { op.json_read() -> JsonResults.projection(frame.context, kind, op); _ -> None };
     let file = if { op.file_result() -> bind_result(frame.context, kind, op); _ -> None };
     if {
-        (op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE) and kind.primitive != Provider.STRING ->
+        op.host_text() and kind.primitive != Provider.STRING ->
             Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.SUPPORTS_ISOLATION and kind.primitive != Provider.BOOL -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.REMAINING_FUEL and kind.primitive != Provider.INTEGER -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));

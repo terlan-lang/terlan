@@ -156,6 +156,13 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"Bytes", "utf8_prefix", false, 1} -> Some(Primitive.BYTES_PREFIX);
                         _ -> None
                     };
+                group == "system" and owner == "Environment" and target.owner == None
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"get", 1} -> Some(Primitive.ENVIRONMENT_GET);
+                        {"current_directory", 0} -> Some(Primitive.CURRENT_DIRECTORY);
+                        _ -> None
+                    };
                 group == "system" and owner == "Platform" and target.owner == None
                     and target.signature.parameters.is_empty() and target.signature.generics.is_empty()
                     and marked(source, target, Word.INTRINSIC) ->

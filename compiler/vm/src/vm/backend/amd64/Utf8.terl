@@ -24,15 +24,29 @@ first_bounds(out: Assembler): Assembler ->
     f0.emit([0x3c, 0xf4, 0x75, 3, 0x41, 0xb3, 0x8f]).
 
 scan(out: Assembler): Assembler ->
-    let next = {-19, out.position};
-    let bounds = {-20, out.position};
-    let more = {-21, out.position};
-    let partial = {-22, out.position};
-    let complete = {-23, out.position};
-    let invalid = {-24, out.position};
-    let done = {-25, out.position};
     let size = out.emit([0x49, 0x8b, 0x0c, 4, 0x4d, 0x8b, 0x4c, 4, 8]);
     let data = size.emit([0x4b, 0x8d, 0x3c, 0x0c, 0x48, 0x8d, 0x0c, 0x0f, 0x48, 0x89, 0xfe]);
+    scan_range(data).
+
+/**
+ * Validate external bytes before an optional read allocates a payload.
+ * RSI points to the source and RCX holds its byte length. Return the
+ * source in RSI and the complete length in R8 for the copy.
+ */
+pub external(out: Assembler, invalid: {Int, Int}): Assembler ->
+    let range = out.emit([0x48, 0x89, 0xf7, 0x48, 0x01, 0xf9]);
+    let valid = scan_range(range).emit([0x45, 0x85, 0xdb]).branch([0x0f, 0x84], invalid);
+    let whole = valid.emit([0x48, 0x8d, 0x14, 0x37, 0x48, 0x39, 0xca]).branch([0x0f, 0x85], invalid);
+    whole.emit([0x49, 0x89, 0xf0, 0x48, 0x89, 0xfe]).
+
+scan_range(data: Assembler): Assembler ->
+    let next = {-19, data.position};
+    let bounds = {-20, data.position};
+    let more = {-21, data.position};
+    let partial = {-22, data.position};
+    let complete = {-23, data.position};
+    let invalid = {-24, data.position};
+    let done = {-25, data.position};
     let start = data.label(next).emit([0x48, 0x39, 0xce]).branch([0x0f, 0x84], complete);
     let lead = start.emit([0x49, 0x89, 0xf0, 0xac, 0x3c, 0x80]).branch([0x0f, 0x82], next);
     let low = lead.emit([0x3c, 0xc2]).branch([0x0f, 0x82], invalid);

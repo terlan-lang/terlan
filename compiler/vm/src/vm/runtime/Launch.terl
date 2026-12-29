@@ -1,4 +1,6 @@
-import std.collections.{List, Set}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{None, Some}.
+import std.system.Environment.
 import vm.runtime.FilePermission.{FilePermission}.
 
 /**
@@ -14,7 +16,24 @@ pub struct Launch {
     profile: Bool = false,
     coverage: Bool = false,
     directory_links: Set[{String, String}] = Set[{String, String}](),
+    environment: Map[String, String] = Map[String, String](),
 }.
+
+/**
+ * Resolve only requested names, once per launch. Nested runners can only
+ * delegate a key that their own execution received. No value enters an image.
+ */
+pub (launch: Launch) admit(keys: List[String]): Launch ->
+    case keys {
+        [] -> launch;
+        [key | more] -> case Environment.get(key) {
+            None -> launch.admit(more);
+            Some(value) ->
+                let environment = launch.environment;
+                let _added = environment.put(key, value);
+                (launch {environment}).admit(more)
+        }
+    }.
 
 pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
     launch.grants.contains({right, path}).
