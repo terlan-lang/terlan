@@ -70,6 +70,9 @@ with_integers(imports: String, kind: String): Stage[Result[Library, Failure]] ->
 pub results(): Stage[Result[Library, Failure]] ->
     from_seed("import std.core.{Result, Option}. module app.Seed.", "results").
 
+pub indexing(): Stage[Result[Library, Failure]] ->
+    from_seed("import std.collections.Index.{IndexGet, IndexSet}. module app.Seed. use(x: Bool) -> x.is_false().", "indexing").
+
 pub booleans(): Stage[Result[Library, Failure]] ->
     from_seed("module app.Seed. use(x: Bool) -> x.is_false().", "booleans").
 

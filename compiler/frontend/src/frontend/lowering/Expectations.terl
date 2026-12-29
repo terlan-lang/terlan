@@ -292,6 +292,7 @@ binary_inputs(context: Context, id: Int, doc: Document, plan: Plan): Plan ->
                 plan {types: comparison_input(context, plan.table, right, left, next)};
             _ -> plan
         };
+        tag == Tag.ASSIGN and plan.table.sites.contains_key(id) -> call_inputs(context, id, plan);
         tag == Tag.ASSIGN -> when {
             [field, rhs] <- doc.children(id);
             Some(item) <- plan.table.values.get(field)
@@ -517,7 +518,7 @@ inputs(context: Context, id: Int, plan: Plan): Plan ->
             };
             let observed = observations(context, id, kind, checked);
             if {
-                kind == Kind.APPLY or kind == Kind.GENERATOR or kind == Kind.INTERPOLATED_VALUE ->
+                kind == Kind.APPLY or kind == Kind.GENERATOR or kind == Kind.INTERPOLATED_VALUE or kind == Kind.INDEX ->
                     call_inputs(context, id, checked {observed});
                 kind == Kind.BINARY -> binary_inputs(context, id, doc, checked {observed});
                 _ -> checked {types: required_inputs(context, id, checked), observed}

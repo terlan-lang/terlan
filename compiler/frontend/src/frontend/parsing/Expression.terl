@@ -1,8 +1,7 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.parsing.Cursor.
-import frontend.parsing.Forms.
 import frontend.parsing.PrattStep.{GroupStep, InfixStep, LogicalStep, PrattStep, UnaryStep}.
 import frontend.parsing.SequenceContext.{SequenceContext}.
+import frontend.parsing.{Cursor, Forms}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node, Token}.
 import frontend.syntax.Tag.{Tag}.
@@ -408,7 +407,8 @@ postfix(p: Cursor, start: Cursor, depth: Int): Cursor ->
                     postfix(typed, start, depth);
                 _ ->
                     let args = members(p.advance(), Tag.RB, depth + 1, Kind.APPLY);
-                    postfix(args.emit(Kind.INDEX, start, p.current), start, depth)
+                    let kind = if { args.at(Tag.ASSIGN) -> Kind.INDEX_TARGET; _ -> Kind.INDEX };
+                    postfix(args.emit(kind, start, p.current), start, depth)
             };
         Tag.LP ->
             let args = members(p.advance(), Tag.RP, depth + 1, Kind.APPLY);

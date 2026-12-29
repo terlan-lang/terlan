@@ -165,6 +165,7 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
     }.
 
 pub index_value(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
+    when { false <- frame.expectations.table.sites.contains_key(id) } else { _ -> application(frame, build, id) };
     let args = frame.source.doc.children(id);
     when {
         [collection, index] <- args;
@@ -729,8 +730,10 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
             None -> case {call.decision.kind, call.decision.binding, primitive} {
                 {Resolution.TRAIT, Some(slot), _} ->
                     let signature = method_type(frame.context, target, instance.bindings, kind);
-                    let local = put(frame, build, call.callee, Op.LOCAL, signature, [slot], None, None);
-                    let inputs = [call.callee | args];
+                    let callee = if { call.callee == id -> synthetic(frame, build); _ -> call.callee };
+                    let load = instruction(frame, frame.source.doc.tree.nodes[call.callee], Op.LOCAL, signature, [slot], None, None, [], [], [], None);
+                    let local = record_slot(build, callee, load, signature, build.lambdas, build.dependencies);
+                    let inputs = [callee | args];
                     case mutable_receiver(frame.package, target) {
                         None -> Ok(put(frame, local, id, Op.INVOKE, kind, inputs, None, None));
                         Some(_) -> write_call(frame, local, id, None, args, kind, inputs)

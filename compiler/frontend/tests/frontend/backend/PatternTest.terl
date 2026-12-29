@@ -1,6 +1,6 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, lists, scalar, text_library}.
+import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, indexing, lists, scalar, text_library}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
 import frontend.lowering.CompilerSession.{lower_package}.
@@ -645,3 +645,16 @@ pub list_union_requires_narrowing_and_complete_coverage(): Bool ->
             Err(partial) <- library.program(head + "case xs { [a | _] -> a; [] -> 0 }" + main)
         } else { _ -> false };
         unsafe.issue.code == DiagnosticCode.LOWER_TYPE and partial.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE).
+
+@test
+pub indexed_commands_join_replacements_and_receiver_updates(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let model = "struct Flag {on: Bool}. (mut f: Flag) mark(n: Bool): Unit -> Flag(n). ";
+        let get = "impl IndexGet[Bool, Bool] for Flag { (f: Flag) get_at(k: Bool): Bool -> f.on == k. }. ";
+        let set = "impl IndexSet[Bool, Bool] for Flag { (mut f: Flag) set_at(k: Bool, n: Bool): Unit -> "
+            + "case k { true -> Flag(n); false -> f.mark(n) }. }. ";
+        let bound = "read[T: IndexGet[Bool, Bool]](f: T): Bool -> f[true]. ";
+        let body = "pub main(): Bool -> let f = Flag(false); let old = f; f[false] = true; "
+            + "let copy = f; f[true] = false; read(copy) and old[false] and f == old.";
+        check_with(library, "import std.collections.Index.{IndexGet, IndexSet}. ", model + get + set + bound + body, BoolValue(true))).

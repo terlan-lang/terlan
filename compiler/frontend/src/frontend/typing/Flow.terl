@@ -1,11 +1,10 @@
 import frontend.linking.Declarations.{Definition, binder}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.Call.
-import frontend.typing.FieldOrder.
 import frontend.typing.Substitutions.{infer_union}.
 import frontend.typing.Unification.{admits, empty_list, merge, variant}.
-import frontend.typing.ValueTypes.{Context, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, type_at, tuple_value}.
+import frontend.typing.ValueTypes.{Context, ValueType, applied, arguments, collection, element, numeric, provider, structural_value, tuple_value, type_at}.
+import frontend.typing.{Call, FieldOrder}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -248,7 +247,7 @@ result_edges(doc: Document, id: Int): List[Int] ->
  * value before its sibling reveals the payload union. Retry only on
  * result edges. A local, explicit instantiation or call stays a leaf.
  */
-leaves(doc: Document, ids: List[Int], out: List[Int]): List[Int] ->
+pub leaves(doc: Document, ids: List[Int], out: List[Int]): List[Int] ->
     case ids {
         [] -> out;
         [id | more] ->

@@ -371,7 +371,7 @@ run_native_suite() {
     # Repeat the same assertions without a prepared standard library.
     env -i "$work/suite" --cold-library > "$work/cold"
     local name
-    for name in scalar text map project list float bytes results booleans options units directories files \
+    for name in scalar text map project list indexing float bytes results booleans options units directories files \
         bit_strings generators ranges objects file_bytes file_digest effects task_mail mailboxes assertions \
         list_ranges arguments file_clock yielding_tasks yielding_json json_effects list_memory timed_tasks cancellation waiting processes conditions console list_files isolation; do
         grep -qx "cold_library=$name" "$work/cold"
@@ -698,6 +698,29 @@ check_build_rejection() {
     test ! -e "$work/rejected.bin"
 }
 check_guest_replay() {
+    # Subscripts require the actual platform contract. Never redirect a
+    # read to a namesake, or discard a command's updated receiver.
+    local index_import='import std.collections.Index.{IndexGet, IndexSet}.'
+    local cell='struct Cell {value: Int}.'
+    local setter='impl IndexSet[String, Int] for Cell {
+        (mut cell: Cell) set_at(key: String, value: Int): Unit -> cell {value}.
+    }.'
+    check_build_rejection lower.type "$index_import" "$cell
+        (cell: Cell) get_at(key: Int): Int -> cell.value.
+        pub main(): Int -> Cell(5)[0]."
+    check_build_rejection lower.type "$index_import" "$cell
+        trait Lookup[C] { (row: C) get_at(key: Int): Int. }.
+        impl Lookup for Cell { (row: Cell) get_at(key: Int): Int -> row.value. }.
+        pub main(): Int -> Cell(5)[0]."
+    check_build_rejection lower.type "$index_import" "$cell $setter
+        pub main(): Int -> let cell = Cell(5); cell[0] = 4; cell.value."
+    check_build_rejection lower.type "$index_import" "$cell $setter
+        pub main(): Int -> let cell = Cell(5); cell[\"key\"] = true; cell.value."
+    check_build_rejection lower.binding "$index_import" "$cell $setter
+        pub main(): Unit -> Cell(5)[\"key\"] = 4."
+    check_build_rejection lower.type 'import std.core.Unit.' "$cell
+        (mut c: Cell) invalid(flag: Bool): Unit -> if { flag -> Cell(5); _ -> false }.
+        pub main(): Unit -> let cell = Cell(0); cell.invalid(true)."
     check_build_rejection lower.type 'import std.collections.List.' '
 type Empty.
 type Entry(value: String).

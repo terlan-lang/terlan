@@ -1,5 +1,6 @@
 import generics.Batch.{Batch, make}.
 import generics.Packet.{DataTag as ValueTag, FlagTag, Packet, Reading, data, flag}.
+import std.collections.Index.{IndexGet, IndexSet}.
 import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Map, Set}.
@@ -229,6 +230,40 @@ mapped[T](item: T, xs: List[T]): Bool ->
     kept == xs and projected == xs and matches == [true, true]
         and mapped == matches and callbacks.apply(xs) == matches.
 
+struct Indexed[T] {value: T, changed: Bool}.
+
+impl IndexGet[String, T] for Indexed[T] {
+    (cell: Indexed[T]) get_at(key: String): T -> cell.value.
+}.
+
+(mut cell: Indexed[T]) replace(value: T): Unit ->
+    cell {value, changed: true}.
+
+impl IndexSet[String, T] for Indexed[T] {
+    (mut cell: Indexed[T]) set_at(key: String, value: T): Unit ->
+        if {
+            key == "direct" -> Indexed {value, changed: false};
+            _ -> cell.replace(value)
+        }.
+}.
+
+matches_index[T, C: IndexGet[String, T]](cell: C, expected: T): Bool -> cell["value"] == expected.
+
+write_index[T, C: IndexSet[String, T]](cell: C, value: T): C ->
+    cell["nested"] = value;
+    cell.
+
+indexed[T](item: T): Bool ->
+    let cell = Indexed[Option[T]](None, false);
+    let prior = cell;
+    let result = (cell["nested"] = Some(item));
+    let before = cell;
+    cell["direct"] = None;
+    let copy = write_index(cell, present(item));
+    result == Unit and prior["value"] == None and before["value"] == Some(item)
+        and before.changed and not cell.changed and cell["value"] == None
+        and copy.changed and matches_index(copy, present(item)).
+
 type CellRow[T] = {payload: T} | None.
 
 row_payload[T](row: CellRow[T]): Option[T] ->
@@ -404,7 +439,7 @@ branches[T](item: T): Bool ->
         and guarded(false, item) and not guarded(true, item)
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
         and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
-        and mapped(item, xs) and structural(item) and packets(item) and scalars(item) and column(item)
+        and mapped(item, xs) and indexed(item) and structural(item) and packets(item) and scalars(item) and column(item)
         and pack(item, item) == xs and pack[T]().is_empty()
         and List(item, item) == xs and List[T](item, item) == xs and List[T]().is_empty().
 

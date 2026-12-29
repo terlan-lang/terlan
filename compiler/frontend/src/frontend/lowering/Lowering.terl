@@ -223,6 +223,11 @@ operation(frame: Frame, build: Build, id: Int, ids: List[Int]): Result[Build, Fa
                 result.known() -> Ok(put(frame, build, id, Op.UNARY, result, ids, None, None));
                 _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
             };
+        [a, b] where tag == Tag.ASSIGN and frame.source.doc.tree.nodes[a].kind == Kind.INDEX_TARGET ->
+            if {
+                frame.expectations.table.sites.contains_key(id) -> application(frame, build, id);
+                _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE))
+            };
         [a, b] where tag == Tag.ASSIGN -> write_field(frame, build, id, a, b);
         [a, b] ->
             let kind = output(build, a);
@@ -468,6 +473,7 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             }
         };
         kind == Kind.INDEX -> index_value(frame, build, id);
+        kind == Kind.INDEX_TARGET -> Ok(build);
         kind == Kind.INTERPOLATED_VALUE or (kind == Kind.BINARY and (node.anchor.tag == Tag.RANGE or node.anchor.tag == Tag.IN)) ->
             case frame.package.calls[frame.module_id].sites.get(id) {
                 Some(call) where call.decision.target != None and call.instance != None -> application(frame, build, id);
@@ -513,6 +519,12 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
         _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
     }.
 
+is_exit(ids: List[Int], id: Int): Bool ->
+    case ids {
+        [] -> false;
+        [head | more] -> head == id or is_exit(more, id)
+    }.
+
 /**
  * Keep a nominal tag outside the owner's representation boundary. Place
  * the original instruction in a disjoint slot so its inputs run once,
@@ -524,15 +536,22 @@ expose(frame: Frame, build: Build, id: Int): Build ->
         true <- required.known();
         Some(item) <- build.code.get(id);
         Some(kind) <- build.types.get(id);
-        Some(actual) <- kind.applied;
-        Some(backing) <- representation(frame.context, actual);
-        true <- accepts(frame.context, required, backing) and not accepts(frame.context, required, kind)
-    } else {
-        _ -> build
-    };
+        Some(actual) <- kind.applied
+    } else { _ -> build };
     let original = -1 - id;
-    let next = record_slot(build, original, item, kind, build.lambdas, build.dependencies);
-    put(frame, next, id, Op.PROJECT, backing, [original, 0], None, None).
+    case frame.replacement {
+        // A Unit arm has already updated the local receiver. Return its
+        // latest value after the command so every exit supplies a replacement.
+        Some({receiver, exits}) where is_unit(frame.package, kind) and is_exit(exits, id) ->
+            let next = record_slot(build, original, item, kind, build.lambdas, build.dependencies);
+            put(frame, next, id, Op.SEQUENCE, output(build, receiver), [original, receiver], None, None);
+        _ -> when {
+            Some(backing) <- representation(frame.context, actual);
+            true <- accepts(frame.context, required, backing) and not accepts(frame.context, required, kind)
+        } else { _ -> build };
+        let next = record_slot(build, original, item, kind, build.lambdas, build.dependencies);
+        put(frame, next, id, Op.PROJECT, backing, [original, 0], None, None)
+    }.
 
 body(frame: Frame, id: Int, end: Int, build: Build): Result[Build, Failure] ->
     if {

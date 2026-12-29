@@ -14,6 +14,7 @@ import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Implementations.{receiver_match}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Obligation.{declaring_contract}.
+import frontend.typing.Primitives.
 import frontend.typing.Published.{published_in}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{align_receiver, project_receiver, receiver_types}.
@@ -370,6 +371,73 @@ pub implied_method(context: Context, actual: Option[ValueType], name: String, ar
     let token = Token(Tag.NAME, 0, name.byte_size(), 0);
     inherent(context, receiver, data, name, token, arity).
 
+/**
+ * Brackets select a platform contract by declaration. An unrelated
+ * extension or an inherent method with the same spelling cannot opt in.
+ */
+index_contract(context: Context, data: Owner, write: Bool): Bool ->
+    when {
+        true <- context.scopes[data.module_id].platform;
+        source <- context.sources[data.module_id];
+        doc <- source.doc;
+        Some({"collections", "Index"}) <- Primitives.platform_type(source, doc.tree.nodes[source.declaration - 1].anchor.symbol);
+        name <- if { write -> "IndexSet"; _ -> "IndexGet" };
+        Ok(key) <- member(name, Token(Tag.UPPER, 0, name.byte_size(), 0), source)
+    } else { _ -> false };
+    data.symbol == key.
+
+index_entries(context: Context, ids: List[Candidate], write: Bool, found: List[Candidate]): List[Candidate] ->
+    case ids {
+        [] -> found;
+        [entry | more] ->
+            let selected = case context.scopes[entry.origin].headers.get(entry.implementation.interface) {
+                Some(header) -> case header.contract.owner {
+                    Some(data) -> index_contract(context, data, write);
+                    None -> false
+                };
+                None -> false
+            };
+            let next = if { selected -> [entry | found]; _ -> found };
+            index_entries(context, more, write, next)
+    }.
+
+index_bound(context: Context, receiver: ValueType, origin: Int, ids: List[Int], arity: Int, found: Option[Decision]): Option[Decision] ->
+    case ids {
+        [] -> found;
+        [id | more] -> when {
+            Kind.CONSTRAINT <- context.sources[origin].doc.tree.nodes[id].kind;
+            contract <- type_at(context, origin, id);
+            Some(data) <- contract.owner;
+            true <- index_contract(context, data, arity == 2);
+            Some(info) <- context.sources[data.module_id].data.get(data.declaration);
+            Some(trait_info) <- info.contract;
+            [method] <- trait_info.ordered
+        } else { _ -> index_bound(context, receiver, origin, more, arity, found) };
+        let choice = trait_method(context, trait_info, data, method.name.symbol, arity);
+        when {
+            None <- found;
+            Some(target) <- choice.target;
+            independent <- arguments(context, contract, data, info.variables);
+            Some(bound) <- bound_call(context, origin, receiver, id, target, trait_info, independent)
+        } else { _ -> None };
+        index_bound(context, receiver, origin, more, arity, Some(bound))
+    }.
+
+pub indexing(context: Context, receiver: ValueType, arity: Int): Option[Decision] ->
+    case variable(context, receiver) {
+        Some({origin, id}) -> index_bound(context, receiver, origin, context.sources[origin].doc.children(id), arity, None);
+        None ->
+            let name = if { arity == 2 -> "set_at"; _ -> "get_at" };
+            let token = Token(Tag.NAME, 0, name.byte_size(), 0);
+            let visible = context.scopes[context.current].extensions.visible;
+            let entries = case receiver.owner {
+                Some(owner) -> published_in(context, owner.module_id, name, token, false, visible);
+                None -> visible
+            };
+            let choice = extension(context, receiver, arity, index_entries(context, entries, arity == 2, []), None, None);
+            if { choice.target == None -> None; _ -> Some(choice) }
+    }.
+
 bind_receiver(context: Context, receiver: ValueType, choice: Decision): Decision ->
     case choice.target {
         None -> choice;
@@ -461,6 +529,10 @@ constraint_method(context: Context, origin: Int, receiver: ValueType, name: Toke
         _ -> if { choice.counts == None -> None; _ -> Some(unresolved(Resolution.RECEIVER, choice.counts)) }
     };
     let independent = arguments(context, contract, data, info.variables);
+    bound_call(context, origin, receiver, bound, target, trait_info, independent).
+
+bound_call(context: Context, origin: Int, receiver: ValueType, bound: Int, target: Target, trait_info: Contract,
+    independent: Map[Int, ValueType]): Option[Decision] ->
     when { Some(bindings) <- contract_receiver(context, target, trait_info, receiver, independent) } else { _ -> None };
     let slot = method_slot(context, origin, bound, target.module_id, target.function);
     Some(Decision(Resolution.TRAIT, target = Some(target), binding = Some(slot), receiver_bindings = Some(bindings))).

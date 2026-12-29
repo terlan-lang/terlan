@@ -6,7 +6,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Diagnostic}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.CallTargets.{Decision, Target, alternative, application_target, declaration_target, function_target, implied_method, inherited_constructor, range_constructor, rendering, unique_function}.
+import frontend.typing.CallTargets.{Decision, Target, alternative, application_target, declaration_target, function_target, implied_method, indexing, inherited_constructor, range_constructor, rendering, unique_function}.
 import frontend.typing.Flow.{aggregate, cons, flow, sequence}.
 import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
@@ -540,11 +540,14 @@ reference(table: Table, id: Int, binding: Int, item: Option[ValueType]): Table -
     table {references, values}.
 
 implicit_call(context: Context, table: Table, id: Int, choice: Decision, args: List[Int]): Table ->
+    implicit_at(context, table, id, choice, args, id - 1).
+
+implicit_at(context: Context, table: Table, id: Int, choice: Decision, args: List[Int], subject: Int): Table ->
     let instance = case choice.target {
         Some(target) -> Some(instantiate(context, target.module_id, target.signature, choice.receiver_bindings, None, args, table.values));
         None -> None
     };
-    let call = Call(id, args, choice, instance, receiver = if { choice.receiver_bindings == None -> None; _ -> Some(id - 1) });
+    let call = Call(id, args, choice, instance, receiver = if { choice.receiver_bindings == None -> None; _ -> Some(subject) });
     record(context, table, id, call).
 
 /**
@@ -643,6 +646,12 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
             remember(next, id, result);
         kind == Kind.LIST or kind == Kind.ARRAY or kind == Kind.TUPLE or kind == Kind.PROJECTION ->
             remember(table, id, aggregate(context, id, frame.ids, table.values));
+        kind == Kind.BINARY and node.anchor.tag == Tag.ASSIGN and doc.tree.nodes[frame.ids[0]].kind == Kind.INDEX_TARGET -> when {
+            [collection, key] <- doc.children(frame.ids[0]);
+            Some(item) <- table.values.get(collection);
+            Some(choice) <- indexing(context, item, 2)
+        } else { _ -> table };
+        implicit_at(context, table, id, choice, [key, id - 1], collection);
         kind == Kind.UNARY or kind == Kind.BINARY ->
             remember(table, id, operation_type(context, id, frame.ids, table.values));
         kind == Kind.INTERPOLATION ->
@@ -651,7 +660,7 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
         kind == Kind.RECORD -> record_literal(context, table, id, frame.ids);
         kind == Kind.INDEX -> case frame.ids {
             [collection, index] -> case table.values.get(collection) {
-                Some(item) where item.owner == None and item.fixed == None -> when {
+                Some(item) where item.owner == None and item.fixed == None and variable(context, item) == None -> when {
                     Some(position) <- TupleIndex.position(doc, index);
                     parts <- tuple_parts(context, item);
                     true <- position >= 0 and position < parts.length()
@@ -661,7 +670,13 @@ complete(context: Context, frame: Frame, id: Int, table: Table): Table ->
                 let projections = table.projections;
                 let _saved = projections.put(id, position);
                 remember(table {projections}, id, parts[position]);
-                Some(item) -> remember(table, id, indexed_element(context, item));
+                Some(item) -> case indexed_element(context, item) {
+                    Some(part) -> remember(table, id, Some(part));
+                    None -> case indexing(context, item, 1) {
+                        Some(choice) -> implicit_at(context, table, id, choice, [index], collection);
+                        None -> table
+                    }
+                };
                 None -> table
             };
             _ -> table

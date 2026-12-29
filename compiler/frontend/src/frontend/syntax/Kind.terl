@@ -108,7 +108,8 @@ pub type Kind: Int =
     | NAMED_ARGUMENT = 109     // One labelled argument wrapping only its value expression.
     | NEGATIVE_LITERAL = 110   // Numeric literal spanning the minus and anchored at its numeric token.
     | RECORD_PATTERN = 111     // Destructure named fields of an explicitly identified struct.
-    | VARIANT_FIELDS = 112.    // Named payload fields of a type constructor.
+    | VARIANT_FIELDS = 112     // Named payload fields of a type constructor.
+    | INDEX_TARGET = 113.      // Subscript receiving an assignment without reading the old element.
 
 pub (kind: Kind) enum_literal(): Bool ->
     kind == Kind.LITERAL or kind == Kind.NEGATIVE_LITERAL.
