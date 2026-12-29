@@ -5,6 +5,7 @@ import std.core.String.
 import std.crypto.FileDigest.
 import std.io.File.{BytesWritePlan, CopyPlan, FileError, LimitExceeded, PermissionDenied, TextFile, TextWritePlan}.
 import std.io.{Directory, File}.
+import std.vcs.GitInput.
 import std.vm.Bytes.
 import vm.executable.FilePayload.{FileRecord, FileScalar, FileUnit}.
 import vm.executable.Primitive.{Primitive}.
@@ -239,6 +240,47 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
         _ -> Err(invalid(access.address))
     }.
 
+(access: FileAccess) snapshot(state: State, op: Primitive, path: String, limit: Int): Result[State, Trap] ->
+    when { false <- op.git_query() and not access.launch.allows(FilePermission.GIT, path) } else {
+        _ -> access.file_failure(state, PermissionDenied, "Git query not granted", path)
+    };
+    let bound = if { limit > state.bytes -> state.bytes; _ -> limit };
+    let result = case op {
+        Primitive.READ_LINK -> File.read_link_bytes(path, bound);
+        Primitive.GIT_REVISION -> GitInput.revision(path, bound);
+        Primitive.GIT_UNTRACKED -> GitInput.untracked(path, bound);
+        _ -> Err(FileError(PermissionDenied, "Invalid binary input", path))
+    };
+    case result {
+        Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
+        Ok(bytes) -> access.loaded(state, BytesValue(bytes), bytes.length())
+    }.
+
+/**
+ * One instruction per 16 KiB, as for FileDigest.read. The host checks
+ * the supplied checkpoint before reading. Only the new snapshot is live.
+ */
+(access: FileAccess) extend(state: State, path: String, revision: Option[String], prefix: Bytes, limit: Int): Result[State, Trap] ->
+    let maximum = 0x1fffffffffffffff;
+    let budget = if { state.fuel > maximum div 16384 -> maximum; _ -> state.fuel * 16384 };
+    let bound = if { limit > budget -> budget; _ -> limit };
+    let result = case revision {
+        None -> FileDigest.extend(path, prefix, bound);
+        Some(head) where access.launch.allows(FilePermission.GIT, path) -> GitInput.tracked(path, head, prefix, bound);
+        _ -> Err(FileError(PermissionDenied, "Git query not granted", path))
+    };
+    case result {
+        Err(issue) where issue.code == LimitExceeded and limit > budget ->
+            Err(state.failure(access.address, access.item, TrapCode.FUEL));
+        Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
+        Ok(data) where data.length() > state.bytes -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
+        Ok(data) ->
+            let count = data.read_uint_be(3, 61) - prefix.read_uint_be(3, 61) - 8;
+            let charged = state.charge((count + 16383) div 16384, data.length());
+            let result = tagged(access.file.success, [BytesValue(data)]);
+            Ok(charged.with_value(result).sample(access.launch.profile, access.address, access.item, Some(count)))
+    }.
+
 (access: FileAccess) scalar(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
     case {op, args} {
         {Primitive.TEMPORARY_DIRECTORY, [StringValue(prefix)]} -> access.temporary(state, prefix);
@@ -254,6 +296,12 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
             access.read_file(state, path, state.bytes, op == Primitive.READ_BYTES);
         {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_TEXT or op == Primitive.READ_BYTES ->
             access.read_file(state, path, limit, op == Primitive.READ_BYTES);
+        {_, [StringValue(path), IntValue(limit)]} where op == Primitive.READ_LINK or op == Primitive.GIT_REVISION or op == Primitive.GIT_UNTRACKED ->
+            access.snapshot(state, op, path, limit);
+        {Primitive.GIT_TRACKED, [StringValue(path), StringValue(revision), BytesValue(prefix), IntValue(limit)]} ->
+            access.extend(state, path, Some(revision), prefix, limit);
+        {Primitive.EXTEND_DIGEST, [StringValue(path), BytesValue(prefix), IntValue(limit)]} ->
+            access.extend(state, path, None, prefix, limit);
         {_, [StringValue(path)]} where op == Primitive.ENTRIES or op == Primitive.FILES ->
             let listing = if { op == Primitive.ENTRIES -> Directory.entries(path); _ -> Directory.files_recursive(path) };
             case listing {

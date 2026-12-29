@@ -1,0 +1,22 @@
+import std.core.Result.
+import std.io.File.{FileError}.
+import std.vm.Bytes.
+
+/**
+ * Bounded inputs for repository tooling. The host fixes the Git
+ * executable and argument vectors. A VM launch grants each root separately.
+ */
+module std.vcs.GitInput.
+
+@compiler.intrinsic
+pub revision(root: String, limit: Int): Result[Bytes, FileError].
+
+/**
+ * Append the length-framed binary patch to the supplied SHA-256 checkpoint.
+ * Only the new checkpoint escapes the host.
+ */
+@compiler.intrinsic
+pub tracked(root: String, revision: String, checkpoint: Bytes, limit: Int): Result[Bytes, FileError].
+
+@compiler.intrinsic
+pub untracked(root: String, limit: Int): Result[Bytes, FileError].

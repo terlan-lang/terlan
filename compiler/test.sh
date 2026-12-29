@@ -56,7 +56,7 @@ check_file_digests() (
         truncate -s "$size" "$size"
     done
     truncate -s 33554433 large
-    check_std_suite 17 "$standard"/crypto/{Sha256,Hash}.terl -- "$standard/crypto/Sha256Test.terl" "$source"
+    check_std_suite 18 "$standard"/crypto/{Sha256,Hash}.terl -- "$standard/crypto/Sha256Test.terl" "$source"
     env -i "$tools/Compile" --test --profile --std "$standard" "$source" > direct 2>&1
     env -i "$tools/Compile" --build-tests --std "$standard" saved.bin "$source"
     env -i "$tools/RunImage" saved.bin --profile > saved 2>&1
@@ -187,6 +187,82 @@ TERLAN
     env -i "$tools/Compile" --run --std "$standard" Main.terl | grep -Fx 'Main.terl main = true'
     env -i "$tools/Compile" --build --std "$standard" scalar.bin Main.terl
     env -i "$tools/RunImage" scalar.bin | grep -Fx 'main = true'
+)
+# Reproduce the repository wire format independently of the compiler.
+check_repository() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/system/Repository.terl"
+    local root="$work/repository" revision
+    mkdir "$root"
+    cd "$root"
+    git_local() { env -i GIT_CONFIG_NOSYSTEM=1 /usr/bin/git "$@"; }
+    git_local init -q
+    printf 'tracked\n' > tracked
+    printf 'ignored\n' > .gitignore
+    git_local add tracked .gitignore
+    git_local -c user.email=test@example.org -c user.name=test commit -qm initial
+    revision=$(git_local rev-parse HEAD)
+    env -i "$tools/Compile" --build --std "$standard" ../repository.bin "$source"
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" ../direct "$source"
+    env -i "$tools/RunImage" --emit-host ../repository.bin ../replay
+    cmp ../direct ../replay
+    env -i "$tools/RunImage" ../repository.bin | grep -Fx 'main = failed'
+    env -i "$tools/Compile" --run --allow-git "$work" --std "$standard" "$source" | grep -Fx "$source main = failed"
+    word() {
+        local shift
+        for shift in 56 48 40 32 24 16 8 0; do
+            printf "\\$(printf '%03o' "$(( ($1 >> shift) & 255 ))")"
+        done
+    }
+    reference() {
+        local LC_ALL=C path
+        printf 'terlan.source-tree.v1\0'
+        word 40; printf '%s' "$revision"
+        word "$(stat -c %s ../patch)"; cat ../patch
+        word "$#"
+        for path in "$@"; do
+            word "${#path}"; printf '%s' "$path"
+            if [[ -L $path ]]; then
+                printf L; word "$(stat -c %s "$path")"; readlink -n "$path"
+            else
+                printf F; word "$(stat -c %s "$path")"; cat "$path"
+            fi
+        done
+    }
+    compare_tree() {
+        local kind=$1 digest expected
+        shift
+        git_local diff --binary --no-ext-diff --no-textconv "$revision" -- > ../patch
+        digest=$(reference "$@" | sha256sum | cut -d' ' -f1)
+        expected="$revision $kind $digest"
+        env -i "$tools/Compile" --run --allow-git "$root" --std "$standard" "$source" | grep -Fx "$source main = $expected"
+        env -i "$tools/RunImage" ../repository.bin --allow-git "$root" | grep -Fx "main = $expected"
+        env -i ../direct | grep -Fx "$expected"
+    }
+    printf 'excluded\n' > ignored
+    compare_tree clean
+    printf '\0\377\2' >> tracked
+    compare_tree dirty
+    # Stage a binary edit, then modify the same path again.
+    git_local add tracked
+    printf '\0\001' >> tracked
+    ln -s $'missing-\xff\n' link
+    printf 'nonempty' > $'a\tb\nc'
+    printf '\xff\0' > λ
+    : > empty
+    compare_tree dirty $'a\tb\nc' empty link λ
+    env -i "$tools/Compile" --test --allow-git "$root" --std "$standard" "$standard/vcs/GitTest.terl"
+    env -i "$tools/Compile" --build-tests --std "$standard" ../git-tests.bin "$standard/vcs/GitTest.terl"
+    env -i "$tools/RunImage" ../git-tests.bin --allow-git "$root"
+    check_std_suite 2 "$standard/vcs/Git.terl" -- "$standard/vcs/GitTest.terl"
+    # Exceed the guest heap with one sparse file. Cross the final
+    # block boundary with a nonzero byte and check a subsequent frame.
+    truncate -s 16777216 large
+    printf '\177' >> large
+    compare_tree dirty $'a\tb\nc' empty large link λ
+    printf bad > $'invalid-\xff'
+    env -i ../direct | grep -Fx failed
+    env -i "$tools/RunImage" ../repository.bin --allow-git "$root" | grep -Fx 'main = failed'
 )
 check_host_identity() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
@@ -868,6 +944,7 @@ case "${1:-}" in
         check_host_identity
         check_process_context
         check_receiver_demand
+        check_repository
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl

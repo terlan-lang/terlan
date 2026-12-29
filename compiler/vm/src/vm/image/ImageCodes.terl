@@ -77,7 +77,8 @@ pub constructor ImageCodes {
                 Primitive.JSON_OBJECT, Primitive.JSON_PUT, Primitive.JSON_REMOVE, Primitive.JSON_GET,
                 Primitive.JSON_AT, Primitive.JSON_SCALAR, Primitive.JSON_LENGTH,
                 Primitive.JSON_OBJECT_LENGTH, Primitive.JSON_IS_NULL,
-                Primitive.ENVIRONMENT_GET, Primitive.CURRENT_DIRECTORY]),
+                Primitive.ENVIRONMENT_GET, Primitive.CURRENT_DIRECTORY,
+                Primitive.GIT_REVISION, Primitive.GIT_TRACKED, Primitive.GIT_UNTRACKED, Primitive.READ_LINK, Primitive.EXTEND_DIGEST]),
             patterns: Codebook[TestKind]([
                 TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
                 TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP]),

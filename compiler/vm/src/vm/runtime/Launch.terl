@@ -35,6 +35,15 @@ pub (launch: Launch) admit(keys: List[String]): Launch ->
         }
     }.
 
+pub (launch: Launch) allow_git(roots: List[String]): Launch ->
+    case roots {
+        [] -> launch;
+        [root | more] ->
+            let grants = launch.grants;
+            let _added = grants.add({FilePermission.GIT, root});
+            (launch {grants}).allow_git(more)
+    }.
+
 pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
     launch.grants.contains({right, path}).
 

@@ -1,0 +1,12 @@
+import std.core.Result.{Err, Ok}.
+import std.system.Environment.
+import std.vcs.Git.{SourceTreeIdentityFailed, source_tree_identity}.
+
+module probe.Repository.
+
+pub main(): String ->
+    case source_tree_identity(Environment.current_directory()) {
+        Err(issue) where issue.code == SourceTreeIdentityFailed -> "failed";
+        Err(_) -> "unexpected";
+        Ok(identity) -> identity.revision + (if { identity.clean -> " clean "; _ -> " dirty " }) + identity.sha256
+    }.

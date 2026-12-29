@@ -1,6 +1,7 @@
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.Storage.
-import vm.backend.linux.{FileHash, PathBuffer}.
+import vm.backend.linux.{FileHash, GitCapture, PathBuffer}.
+import vm.executable.Primitive.{Primitive}.
 
 /**
  * Linux x86-64 stat and bounded snapshot calls. On entry the caller has
@@ -60,12 +61,12 @@ pub digest(out: Assembler): Assembler ->
  * its header, the Result and one extra byte. A changing file can shrink
  * or grow after fstat. Only EOF within the cap publishes a value.
  */
-snapshot(out: Assembler, failed: {Int, Int}): Assembler ->
-    let close = {-53, 0};
-    let loop = {-53, 1};
-    let bad = {-53, 2};
-    let large = {-53, 3};
-    let loaded = {-53, 4};
+snapshot(out: Assembler, id: Int, failed: {Int, Int}): Assembler ->
+    let close = {-53, id * 5 + 0};
+    let loop = {-53, id * 5 + 1};
+    let bad = {-53, id * 5 + 2};
+    let large = {-53, id * 5 + 3};
+    let loaded = {-53, id * 5 + 4};
     let size = regular(out, failed, close, bad, large);
     // RSI advances within the unpublished bytes. R10 counts bytes read.
     let buffer = size.emit([0x4b, 0x8d, 0x74, 0x2c, 16]);
@@ -79,7 +80,10 @@ snapshot(out: Assembler, failed: {Int, Int}): Assembler ->
     // Zero any abandoned bytes. Other arena layouts rely on zero-filled spare slots.
     let clear = closed.branch([0x0f, 0x84], loaded).emit([0x50, 0x4b, 0x8d, 0x7c, 0x2c, 16]);
     let erased = clear.emit([0x4c, 0x89, 0xd1, 0x31, 0xc0, 0xf3, 0xaa, 0x58]).branch([0xe9], failed);
-    let header = erased.label(loaded).emit([0x4f, 0x89, 0x14, 0x2c, 0x49, 0x8d, 0x4d, 16]);
+    publish(erased.label(loaded)).
+
+publish(out: Assembler): Assembler ->
+    let header = out.emit([0x4f, 0x89, 0x14, 0x2c, 0x49, 0x8d, 0x4d, 16]);
     let data = header.emit([0x4b, 0x89, 0x4c, 0x2c, 8, 0x4c, 0x89, 0xe8, 0x4e, 0x8d, 0x2c, 0x11]);
     data.emit([0xba, 6, 0, 0, 0, 0xc3]).
 
@@ -88,7 +92,33 @@ snapshot(out: Assembler, failed: {Int, Int}): Assembler ->
  * zero and a read returns the arena offset. On error EAX is -errno.
  */
 pub request(out: Assembler, read: Bool): Assembler ->
-    let id = if { read -> 1; _ -> 0 };
+    input(out, if { read -> Primitive.READ_BYTES; _ -> Primitive.FILE_SIZE }).
+
+/**
+ * readlink returns opaque bytes. Reserve one extra byte to distinguish
+ * an exact fit from a truncated target. Never follow the final entry.
+ */
+link_target(out: Assembler, invalid: {Int, Int}, failed: {Int, Int}): Assembler ->
+    let path = PathBuffer.prepare(out, invalid, failed);
+    let args = path.emit([0x4b, 0x8d, 0x74, 0x2c, 16, 0x49, 0x8d, 0x50, 1, 0xb8, 89, 0, 0, 0]);
+    let read = PathBuffer.invoke(args).emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let fits = {-53, 0};
+    let size = read.emit([0x49, 0x89, 0xc2, 0x4d, 0x39, 0xc2]).branch([0x0f, 0x86], fits);
+    let clear = size.emit([0x48, 0x89, 0xf7, 0x48, 0x89, 0xc1, 0x31, 0xc0, 0xf3, 0xaa]);
+    publish(clear.emit([0xb8, 229, 255, 255, 255, 0xc3]).label(fits)).
+
+pub input(out: Assembler, op: Primitive): Assembler ->
+    let id = case op {
+        Primitive.READ_BYTES -> 1;
+        Primitive.READ_TEXT -> 1;
+        Primitive.EXTEND_DIGEST -> 3;
+        Primitive.READ_LINK -> 4;
+        Primitive.GIT_REVISION -> 5;
+        Primitive.GIT_TRACKED -> 6;
+        Primitive.GIT_UNTRACKED -> 7;
+        _ -> 0
+    };
+    let read = id != 0;
     let entry = {-54, id};
     let done = {-55, id};
     let called = out.branch([0xe8], entry);
@@ -99,12 +129,35 @@ pub request(out: Assembler, read: Bool): Assembler ->
     let setup = if {
         not read -> begin;
         _ ->
-            let valid = {-58, 0};
+            let valid = {-58, id};
             let size = begin.emit([0x48, 0x85, 0xc0]).branch([0x0f, 0x89], valid);
             let negative = size.emit([0xb8, 222, 255, 255, 255, 0xc3]);
-            let maximum = negative.label(valid).emit([0x41, 0xb8]).emit(little(Storage.capacity(out) - 49, 4));
-            maximum.emit([0x4d, 0x29, 0xe8, 0x49, 0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0])
+            let maximum = if {
+                op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+                    negative.label(valid).emit([0x49, 0xb8]).emit(little(0x1fffffffffffffff, 8));
+                _ -> negative.label(valid).emit([0x41, 0xb8]).emit(little(Storage.capacity(out) - 49, 4)).emit([0x4d, 0x29, 0xe8])
+            };
+            maximum.emit([0x49, 0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0])
     };
-    let result = path(setup, read, invalid, failed);
-    let returned = if { read -> snapshot(result, failed); _ -> result.emit([0xc3]) };
+    let returned = if {
+        op == Primitive.READ_LINK -> link_target(setup, invalid, failed);
+        op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+            let descriptor = if {
+                op == Primitive.GIT_TRACKED -> GitCapture.open(setup, op, id, failed);
+                _ ->
+                    let name = PathBuffer.prepare_handle(setup.emit([0x48, 0x8b, 0x84, 0x24, 168, 0, 0, 0]), invalid, failed);
+                    // O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC.
+                    PathBuffer.invoke(name.emit([0xbe, 0, 8, 10, 0, 0x31, 0xd2, 0xb8, 2, 0, 0, 0]))
+            };
+            let close = {-217, id};
+            let bad = {-218, id};
+            let large = {-219, id};
+            let result = FileHash.extend(regular(descriptor, failed, close, bad, large));
+            let overflow = result.label(large).emit([0xb8, 229, 255, 255, 255]).branch([0xe9], close);
+            let error = overflow.label(bad).emit([0xb8, 234, 255, 255, 255]);
+            error.label(close).emit([0x50, 0xb8, 3, 0, 0, 0, 0x0f, 5, 0x58, 0xc3]);
+        op.git_query() -> snapshot(GitCapture.open(setup, op, id, failed), id, failed);
+        read -> snapshot(path(setup, true, invalid, failed), id, failed);
+        _ -> path(setup, false, invalid, failed).emit([0xc3])
+    };
     returned.label(invalid).emit([0xb8, 234, 255, 255, 255]).label(failed).emit([0xc3]).label(done).

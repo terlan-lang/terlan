@@ -150,7 +150,18 @@ pub type Primitive: Int =
     | JSON_OBJECT_LENGTH = 148 // Count members of a JSON object.
     | JSON_IS_NULL = 149 // Examine a JSON null value.
     | ENVIRONMENT_GET = 150 // Look up an admitted Unicode process variable.
-    | CURRENT_DIRECTORY = 151. // Read the working directory at execution time.
+    | CURRENT_DIRECTORY = 151 // Read the working directory at execution time.
+    | GIT_REVISION = 153 // Resolve the checked-out revision of an admitted repository.
+    | GIT_TRACKED = 154 // Hash a framed binary patch against a pinned revision.
+    | GIT_UNTRACKED = 155 // Read NUL-delimited, nonignored untracked paths.
+    | READ_LINK = 156 // Read a raw symbolic link target without following it.
+    | EXTEND_DIGEST = 157. // Stream one length-framed regular file into an immutable digest.
+
+pub (op: Primitive) git_query(): Bool ->
+    op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
+
+pub (op: Primitive) binary_input(): Bool ->
+    op == Primitive.READ_BYTES or op == Primitive.READ_LINK or op == Primitive.EXTEND_DIGEST or op.git_query().
 
 pub (op: Primitive) launch_lookup(): Bool ->
     op == Primitive.ENVIRONMENT_GET or op == Primitive.ARG_GET.
@@ -215,7 +226,7 @@ pub (op: Primitive) file_record(): Bool ->
         or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE.
 
 pub (op: Primitive) file_result(): Bool ->
-    op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op == Primitive.READ_BYTES
+    op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op.binary_input()
         or op == Primitive.TEMPORARY_DIRECTORY or op == Primitive.ENTRIES or op == Primitive.FILES
         or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
 

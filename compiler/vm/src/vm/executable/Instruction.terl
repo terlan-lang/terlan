@@ -134,6 +134,14 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         None -> not op.json_read()
     };
     linked and projection and op != Primitive.MEMORY_LAYOUT
+        and (not op.binary_input() or (binding.file != None and binding.variants == None
+            and binding.destination == None and item.target == None and item.unit == None
+            and item.arms.is_empty() and item.clauses.is_empty() and if {
+                op == Primitive.GIT_TRACKED -> count == 4;
+                op == Primitive.EXTEND_DIGEST -> count == 3;
+                op == Primitive.READ_BYTES -> count == 1 or count == 2;
+                _ -> count == 2
+            }))
         and (op != Primitive.JSON_IS_NULL or item.provider == Provider.BOOL)
         and (op != Primitive.YIELD_NOW or (count == 0 and item.unit != None and item.provider == Provider.UNIT
             and item.target == None and item.layout.is_empty() and item.arms.is_empty() and item.clauses.is_empty()))

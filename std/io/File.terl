@@ -382,3 +382,10 @@ pub append_text(path: String, content: String): Result[Unit, FileError].
  */
 @compiler.intrinsic
 pub delete(path: String): Result[Unit, FileError].
+
+/**
+ * Return the uninterpreted target bytes of a symbolic link. Never
+ * follow the link or truncate the target to fit the limit.
+ */
+@compiler.intrinsic
+pub read_link_bytes(path: String, limit: Int): Result[Bytes, FileError].

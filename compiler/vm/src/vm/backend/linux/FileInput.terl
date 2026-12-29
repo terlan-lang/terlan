@@ -91,22 +91,30 @@ pub request(out: Assembler, binding: Binding, bounded: Bool): Option[Assembler] 
     let overflow = {-63, out.position};
     let done = {-64, out.position};
     let op = binding.operation;
-    let read = op == Primitive.READ_BYTES or op == Primitive.READ_TEXT;
+    let read = op.binary_input() or op == Primitive.READ_TEXT;
     let cap = if {
         bounded -> out.emit([0x85, 0xd2]).branch([0x0f, 0x85], {-2, 73});
         _ -> save_path(out).emit([0xb8]).emit(little(Storage.capacity(out), 4))
     };
     let result = if {
         op == Primitive.FILE_DIGEST -> ReadSyscall.digest(PathBuffer.reserve(Storage.reserve(cap, 160)));
-        read -> ReadSyscall.request(PathBuffer.reserve(Storage.reserve(cap, 49)), true);
+        op == Primitive.EXTEND_DIGEST or op == Primitive.GIT_TRACKED ->
+            ReadSyscall.input(PathBuffer.reserve(Storage.reserve(cap, 160)), op);
+        read -> ReadSyscall.input(PathBuffer.reserve(Storage.reserve(cap, 49)), op);
         _ -> ReadSyscall.request(PathBuffer.reserve(cap), false)
     };
-    let ok = result.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    // Drop the checkpoint and any pinned revision before recovering the root.
+    let restored = case op {
+        Primitive.GIT_TRACKED -> result.emit([0x48, 0x83, 0xc4, 32]);
+        Primitive.EXTEND_DIGEST -> result.emit([0x48, 0x83, 0xc4, 16]);
+        _ -> result
+    };
+    let ok = restored.emit([0x85, 0xc0]).branch([0x0f, 0x88], failed);
     when {
         Some(file) <- binding.file;
         Some(value) <- case {op, file.payload} {
             {Primitive.FILE_DIGEST, FileRecord(owner)} -> digest(ok, owner);
-            {Primitive.READ_BYTES, FileScalar} -> Some(ok);
+            {operation, FileScalar} where operation.binary_input() -> Some(ok);
             {Primitive.READ_TEXT, FileScalar} -> Some(decode(ok, invalid));
             _ -> metadata(ok, binding, invalid, overflow)
         };

@@ -1,15 +1,10 @@
 import frontend.backend.Artifact.
 import frontend.diagnostics.Diagnostics.
 import frontend.driver.Action.{Action}.
-import frontend.driver.Command.
-import frontend.driver.Coverage.
-import frontend.driver.Formatter.
-import frontend.driver.PackageReport.
-import frontend.driver.SessionRunner.
 import frontend.driver.SourceRunner.{run_program}.
+import frontend.driver.{Command, Coverage, Formatter, PackageReport, SessionRunner}.
 import frontend.linking.Package.{LinkSession, Package, begin_link, discover}.
-import frontend.linking.ProjectFiles.
-import frontend.linking.SourceSession.
+import frontend.linking.{ProjectFiles, SourceSession}.
 import frontend.lowering.CompilerSession.{CompilerSession, LoweringSession, begin_lowering}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
@@ -22,8 +17,7 @@ import std.time.Clock.
 import std.vm.Bytes.
 import vm.backend.HostImage.
 import vm.backend.OutputTarget.{OutputTarget}.
-import vm.executable.CoveragePlan.
-import vm.executable.Program.
+import vm.executable.{CoveragePlan, Program}.
 import vm.runtime.Launch.
 import vm.runtime.Timing.{nanoseconds}.
 
@@ -253,7 +247,7 @@ pub (input: Generating) finish(): Result[Unit, String] ->
             when { Ok({package, program, elapsed}) <- input.lowered(session) } else { Err(issue) -> Err(issue) };
             let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
             if {
-                run_program(package, program, Launch(command.arguments, profile = command.profile).admit(command.environment),
+                run_program(package, program, Launch(command.arguments, profile = command.profile).admit(command.environment).allow_git(command.repositories),
                     mode, input.#package_ns, elapsed, "", coverage) -> Ok(Unit);
                 _ -> Err("Source execution failed")
             }

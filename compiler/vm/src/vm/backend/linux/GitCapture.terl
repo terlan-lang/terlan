@@ -1,0 +1,97 @@
+import std.collections.List.
+import std.vm.Bytes.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.linux.PathBuffer.
+import vm.executable.Primitive.{Primitive}.
+
+/**
+ * Execute one read-only Git query in a child. No command line is parsed.
+ * A private anonymous file avoids a pipe deadlock while the parent waits.
+ * R8 bounds the reply and R9 holds its descriptor until the final seek.
+ */
+module vm.backend.linux.GitCapture.
+
+/**
+ * A call over an inline constant pushes its address. Build argv and envp
+ * backwards. Only the pinned revision comes from the program.
+ */
+push_text(out: Assembler, text: String): Assembler ->
+    let after = {-210, out.position};
+    out.branch([0xe8], after).emit(Bytes.from_utf8(text).to_list()).emit([0]).label(after).
+
+push_all(out: Assembler, values: List[String]): Assembler ->
+    case values {
+        [] -> out;
+        [value | more] -> push_all(push_text(out, value), more)
+    }.
+
+/**
+ * Validate all forty bytes in the child before passing the revision to
+ * Git. No other user value becomes an argument or an environment entry.
+ */
+revision(out: Assembler, bad: {Int, Int}): Assembler ->
+    let loop = {-211, 0};
+    let next = {-211, 1};
+    let name = PathBuffer.prepare_handle(out.emit([0x48, 0x8b, 0x84, 0x24, 168, 0, 0, 0]), bad, bad);
+    let valid = name.emit([0x48, 0x89, 0xfb, 0xb9, 40, 0, 0, 0]).label(loop);
+    let digit = valid.emit([0x8a, 7, 0x2c, 48, 0x3c, 9]).branch([0x0f, 0x86], next);
+    let hex = digit.emit([0x2c, 49, 0x3c, 5]).branch([0x0f, 0x87], bad);
+    let step = hex.label(next).emit([0x48, 0xff, 0xc7, 0xff, 0xc9]).branch([0x0f, 0x85], loop);
+    step.emit([0x80, 0x3f, 0]).branch([0x0f, 0x85], bad).
+
+execute(out: Assembler, op: Primitive, bad: {Int, Int}): Assembler ->
+    let pinned = if { op == Primitive.GIT_TRACKED -> revision(out, bad); _ -> out };
+    let env = push_all(pinned.emit([0x6a, 0]), ["GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0"]);
+    let tail = env.emit([0x48, 0x89, 0xe2, 0x6a, 0]);
+    let query = case op {
+        Primitive.GIT_TRACKED ->
+            let base = push_text(tail, "--").emit([0x53]);
+            push_all(base, ["--no-textconv", "--no-ext-diff", "--binary", "diff"]);
+        Primitive.GIT_UNTRACKED -> push_all(tail, ["-z", "--exclude-standard", "--others", "ls-files"]);
+        _ -> push_all(tail, ["HEAD", "--verify", "rev-parse"])
+    };
+    let args = push_all(query, ["core.fsmonitor=false", "-c", "--no-pager", "/usr/bin/git"]);
+    // execve(argv[0], argv, envp). Any return is a failed launch.
+    args.emit([0x48, 0x8b, 0x3c, 0x24, 0x48, 0x89, 0xe6, 0xb8, 59, 0, 0, 0, 0x0f, 5]).
+
+checked(out: Assembler, number: Int, bad: {Int, Int}): Assembler ->
+    out.emit([0xb8]).emit(little(number, 4)).emit([0x0f, 5, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], bad).
+
+child(out: Assembler, op: Primitive, bad: {Int, Int}): Assembler ->
+    // The pinned query saves the checkpoint and revision above the root.
+    let offset = if { op == Primitive.GIT_TRACKED -> 184; _ -> 152 };
+    let handle = out.emit([0x48, 0x8b, 0x84, 0x24, offset, 0, 0, 0]);
+    let path = PathBuffer.prepare_handle(handle, bad, bad);
+    let cwd = PathBuffer.invoke(path.emit([0xb8, 80, 0, 0, 0])).emit([0x85, 0xc0]).branch([0x0f, 0x85], bad);
+    // alarm(30), setrlimit(RLIMIT_FSIZE, cap + 1). The extra byte
+    // distinguishes overflow from an exact fit, including a zero limit.
+    let timed = checked(cwd.emit([0xbf, 30, 0, 0, 0]), 37, bad);
+    let size = timed.emit([0x49, 0x8d, 0x40, 1, 0x50, 0x50, 0x48, 0x89, 0xe6, 0xbf, 1, 0, 0, 0]);
+    let limited = checked(size, 160, bad).emit([0x48, 0x83, 0xc4, 16]);
+    let stdout = checked(limited.emit([0x44, 0x89, 0xcf, 0xbe, 1, 0, 0, 0]), 33, bad);
+    // No ambient file descriptors or credentials from the parent's environment.
+    let closed = checked(stdout.emit([0xbf, 2, 0, 0, 0, 0x83, 0xce, 255, 0x31, 0xd2]), 436, bad);
+    let stdin = closed.emit([0x31, 0xff, 0xb8, 3, 0, 0, 0, 0x0f, 5]);
+    let done = execute(stdin, op, bad);
+    done.label(bad).emit([0xbf, 127, 0, 0, 0, 0xb8, 60, 0, 0, 0, 0x0f, 5, 0x0f, 0x0b]).
+
+pub open(out: Assembler, op: Primitive, id: Int, failed: {Int, Int}): Assembler ->
+    let parent = {-212, id};
+    let wait = {-213, id};
+    let error = {-214, id};
+    let ready = {-215, id};
+    let bad = {-216, id};
+    // memfd_create("git", 0). Never inherit any caller-selected path.
+    let cap = out.emit([0xb8, 0, 0, 0, 4, 0x49, 0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0]);
+    let name = cap.emit([0x68, 103, 105, 116, 0, 0x48, 0x89, 0xe7, 0x31, 0xf6]);
+    let fd = name.emit([0xb8, 63, 1, 0, 0, 0x0f, 5, 0x59, 0x48, 0x85, 0xc0]).branch([0x0f, 0x88], failed);
+    let split = fd.emit([0x49, 0x89, 0xc1, 0xb8, 57, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]);
+    let forked = split.branch([0x0f, 0x88], error).branch([0x0f, 0x85], parent);
+    let pid = child(forked, op, bad).label(parent).emit([0x48, 0x89, 0xc7, 0x48, 0x8d, 0x74, 0x24, 8]);
+    let status = pid.emit([0x31, 0xd2, 0x45, 0x31, 0xd2]).label(wait).emit([0xb8, 61, 0, 0, 0, 0x0f, 5]);
+    let joined = status.emit([0x48, 0x83, 0xf8, 252]).branch([0x0f, 0x84], wait);
+    let ok = joined.emit([0x48, 0x39, 0xf8]).branch([0x0f, 0x85], error);
+    let success = ok.emit([0x83, 0x7c, 0x24, 8, 0]).branch([0x0f, 0x85], error);
+    let seek = success.emit([0x44, 0x89, 0xcf, 0x31, 0xf6, 0xb8, 8, 0, 0, 0, 0x0f, 5, 0x48, 0x85, 0xc0]);
+    let close = seek.branch([0x0f, 0x84], ready).label(error).emit([0x44, 0x89, 0xcf, 0xb8, 3, 0, 0, 0, 0x0f, 5]);
+    close.emit([0xb8, 251, 255, 255, 255]).branch([0xe9], failed).label(ready).emit([0x4c, 0x89, 0xc8]).

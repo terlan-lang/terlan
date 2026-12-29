@@ -6,4 +6,5 @@ pub type FilePermission: Int =
     | DELETE = 3     // Delete a single file.
     | METADATA = 4   // Change timestamps or the executable marker.
     | REMOVE_TREE = 5 // Remove one entire directory tree.
-    | TEMPORARY = 6. // Create a private directory for this prefix and remove that exact result.
+    | TEMPORARY = 6 // Create a private directory for this prefix and remove that exact result.
+    | GIT = 7. // Run the fixed read queries in this repository only.

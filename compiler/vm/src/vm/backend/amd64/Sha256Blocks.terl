@@ -55,6 +55,7 @@ rounds(out: Assembler, table: {Int, Int}): Assembler ->
     next.branch([0x0f, 0x82], loop).
 
 pub routine(out: Assembler, entry: {Int, Int}, initial: {Int, Int}): Assembler ->
+    when { false <- out.defined(entry) } else { _ -> out };
     let table = {-150, 3};
     let compressed = rounds(schedule(out.label(entry)), table);
     let low = compressed.emit([1, 7, 1, 0x5f, 4, 1, 0x4f, 8, 1, 0x57, 12]);

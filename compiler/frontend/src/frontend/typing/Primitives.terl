@@ -177,10 +177,21 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"get", 1} -> Some(Primitive.ARG_GET);
                         _ -> None
                     };
-                group == "crypto" and owner == "FileDigest" and target.owner == None
-                    and named(doc, target.function) == "read" and target.signature.parameters.length() == 2
+                group == "vcs" and owner == "GitInput" and target.owner == None
                     and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
-                    Some(Primitive.FILE_DIGEST);
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"revision", 2} -> Some(Primitive.GIT_REVISION);
+                        {"tracked", 4} -> Some(Primitive.GIT_TRACKED);
+                        {"untracked", 2} -> Some(Primitive.GIT_UNTRACKED);
+                        _ -> None
+                    };
+                group == "crypto" and owner == "FileDigest" and target.owner == None
+                    and target.signature.generics.is_empty() and marked(source, target, Word.INTRINSIC) ->
+                    case {named(doc, target.function), target.signature.parameters.length()} {
+                        {"read", 2} -> Some(Primitive.FILE_DIGEST);
+                        {"extend", 3} -> Some(Primitive.EXTEND_DIGEST);
+                        _ -> None
+                    };
                 group == "io" and target.owner == None and marked(source, target, Word.INTRINSIC) ->
                     case {owner, named(doc, target.function), target.signature.parameters.length()} {
                         {"File", "write_bytes_many", 1} -> Some(Primitive.WRITE_BYTES_MANY);
@@ -208,6 +219,7 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "read_text_tree_matching", 6} -> Some(Primitive.TEXT_PAGE);
                         {"File", "exists", 1} -> Some(Primitive.FILE_EXISTS);
                         {"File", "read_text_bounded", 2} -> Some(Primitive.READ_TEXT);
+                        {"File", "read_link_bytes", 2} -> Some(Primitive.READ_LINK);
                         {"File", "read_bytes_bounded", 2} -> Some(Primitive.READ_BYTES);
                         {"Console", "println", 1} -> Some(Primitive.PRINT_LINE);
                         {"Console", "eprintln", 1} -> Some(Primitive.ERROR_LINE);

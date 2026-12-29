@@ -1,4 +1,11 @@
-import std.core.{Error, Result}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Error, String}.
+import std.crypto.{FileDigest, Sha256}.
+import std.io.File.{InvalidPath, read_link_bytes}.
+import std.vcs.GitInput.
+import std.vm.Bytes.
 
 /**
  * Typed Git repository identity for deterministic build and release tooling.
@@ -37,8 +44,113 @@ pub struct GitError includes Error {
  */
 pub type SourceTreeIdentityFailed.
 
+failure(message: String): GitError ->
+    GitError {code: SourceTreeIdentityFailed, message}.
+
+valid_revision(text: String, at: Int): Bool ->
+    if {
+        at == 40 -> true;
+        _ ->
+            let byte = text.utf8_byte_at(at);
+            ((byte >= 48 and byte <= 57) or (byte >= 97 and byte <= 102))
+                and valid_revision(text, at + 1)
+    }.
+
 /**
- * Returns the checked-out revision and byte-exact local source-tree identity.
+ * Preserve Git's NUL-delimited names, including tabs and newlines.
+ * Path encoding is checked before any untracked file is opened.
  */
-@compiler.intrinsic
-pub source_tree_identity(root: String): Result[SourceTreeIdentity, GitError].
+paths(data: Bytes, start: Int, at: Int, names: List[String]): Result[List[String], GitError] ->
+    if {
+        at == data.length() and start == at -> Ok(names);
+        at == data.length() -> Err(failure("Incomplete Git path list"));
+        data.read_uint_be(at * 8, 8) != 0 -> paths(data, start, at + 1, names);
+        at == start -> paths(data, at + 1, at + 1, names);
+        _ -> case data.slice(start, at - start).to_utf8() {
+            Err(_) -> Err(failure("Invalid UTF-8 in untracked path"));
+            Ok(name) -> (names.push(name); paths(data, at + 1, at + 1, names))
+        }
+    }.
+
+merge(left: List[String], right: List[String], result: List[String]): List[String] ->
+    case {left, right} {
+        {[], _} -> result.concat(right);
+        {_, []} -> result.concat(left);
+        {[a | rest], [b | _]} where a < b -> (result.push(a); merge(rest, right, result));
+        {_, [b | more]} -> (result.push(b); merge(left, more, result))
+    }.
+
+ordered(names: List[String], first: Int, end: Int): List[String] ->
+    if {
+        first == end -> [];
+        first + 1 == end -> [names[first]];
+        _ ->
+            let mid = first + (end - first) div 2;
+            merge(ordered(names, first, mid), ordered(names, mid, end), [])
+    }.
+
+count(n: Int): Bytes ->
+    Bytes.from_list([(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
+        (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]).
+
+frame(digest: Sha256, data: Bytes): Sha256 ->
+    digest.update(count(data.length())).update(data).
+
+entry(path: String, digest: Sha256): Result[Sha256, GitError] ->
+    case read_link_bytes(path, 4096) {
+        Ok(target) -> Ok(frame(digest.update(Bytes.from_utf8("L")), target));
+        Err(issue) where issue.code == InvalidPath ->
+            let prefix = digest.update(Bytes.from_utf8("F")).checkpoint();
+            when {
+                Ok(snapshot) <- FileDigest.extend(path, prefix, 0x1fffffffffffffff);
+                Some(next) <- Sha256.resume(snapshot)
+            } else {
+                _ -> Err(failure("Cannot read untracked file " + path))
+            };
+            Ok(next);
+        Err(_) -> Err(failure("Cannot inspect untracked entry " + path))
+    }.
+
+contents(root: String, digest: Sha256, names: List[String]): Result[String, GitError] ->
+    case names {
+        [] -> Ok(digest.finish());
+        [name | more] -> case entry(root + "/" + name, frame(digest, Bytes.from_utf8(name))) {
+            Err(issue) -> Err(issue);
+            Ok(next) -> contents(root, next, more)
+        }
+    }.
+
+/**
+ * Frame the exact checked-out revision, binary patch and sorted untracked
+ * entries. A dirty tree has an identity even when its bytes are not text.
+ * Grant only trusted checkouts with `--allow-git <root>` on each VM
+ * launch. Git can use repository-configured helpers. The Linux backend
+ * calls /usr/bin/git directly with a 30-second alarm and 64 MiB cap
+ * per query. Regular files are streamed independently of that cap.
+ */
+pub source_tree_identity(root: String): Result[SourceTreeIdentity, GitError] ->
+    when {
+        Ok(head) <- GitInput.revision(root, 41);
+        true <- head.length() == 41 and head.read_uint_be(320, 8) == 10;
+        Ok(revision) <- head.slice(0, 40).to_utf8();
+        true <- valid_revision(revision, 0)
+    } else {
+        _ -> Err(failure("Cannot resolve checked-out Git revision"))
+    };
+    let domain = Sha256().update(Bytes.from_utf8("terlan.source-tree.v1")).update(Bytes.from_list([0]));
+    let prefix = frame(domain, Bytes.from_utf8(revision)).checkpoint();
+    when {
+        Ok(patch) <- GitInput.tracked(root, revision, prefix, 67108864);
+        Some(tracked) <- Sha256.resume(patch);
+        Ok(raw) <- GitInput.untracked(root, 67108864)
+    } else {
+        _ -> Err(failure("Cannot inspect Git working tree"))
+    };
+    let unchanged = patch.read_uint_be(3, 61) == prefix.read_uint_be(3, 61) + 8;
+    when {
+        Ok(names) <- paths(raw, 0, 0, []);
+        Ok(sha256) <- contents(root, tracked.update(count(names.length())), ordered(names, 0, names.length()))
+    } else {
+        Err(issue) -> Err(issue)
+    };
+    Ok(SourceTreeIdentity {revision, clean: unchanged and names.is_empty(), sha256}).

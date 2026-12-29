@@ -1,5 +1,6 @@
 import std.core.Result.
 import std.io.File.{FileError}.
+import std.vm.Bytes.
 
 /**
  * A digest and byte count from one opened regular file. The count is
@@ -18,3 +19,10 @@ pub struct FileDigest {
  */
 @compiler.intrinsic
 pub read(path: String, maximum_bytes: Int): Result[FileDigest, FileError].
+
+/**
+ * Extend a SHA-256 checkpoint with a big-endian length and the bytes
+ * of one regular file. Reject symbolic links and changes in file size.
+ */
+@compiler.intrinsic
+pub extend(path: String, checkpoint: Bytes, limit: Int): Result[Bytes, FileError].

@@ -1,3 +1,4 @@
+import std.core.Option.{None, Some}.
 import std.crypto.Hash.{sha256, sha256_bytes, sha256_domain_framed, sha256_framed, sha256_nul_separated}.
 import std.crypto.Sha256.
 import std.vm.Bytes.
@@ -79,3 +80,26 @@ pub domain_has_one_separator_and_no_length_prefix(): Bool ->
 pub nul_separators_preserve_empty_fields(): Bool ->
     sha256_nul_separated(["", "a", "", "b", ""]) == "a4ee9b814586a0bb6ff6638445e324ee79b35aea34cfba59d866e548296c995f"
         and sha256_nul_separated(["abc"]) == sha256("abc").
+
+/**
+ * Restoring a checkpoint preserves both the compressed blocks and the
+ * unfinished tail. Truncation and extra bytes must fail before use.
+ */
+@test
+pub checkpoints_preserve_partial_blocks_and_reject_malformed_lengths(): Bool ->
+    let block = Bytes.from_utf8("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    let prefix = Sha256().update(block).update(Bytes.from_list([255, 0, 3]));
+    let snapshot = prefix.checkpoint();
+    let suffix = Bytes.from_utf8("after");
+    when {
+        Some(restored) <- Sha256.resume(snapshot);
+        Some(boundary) <- Sha256.resume(Sha256().update(block).checkpoint())
+    } else {
+        _ -> false
+    };
+    restored.update(suffix).finish() == prefix.update(suffix).finish()
+        and boundary.finish() == sha256_bytes(block)
+        and Sha256.resume(snapshot.slice(0, 39)) == None
+        and Sha256.resume(snapshot.slice(0, 42)) == None
+        and Sha256.resume(snapshot.concat(suffix)) == None
+        and Sha256.resume(Bytes.from_list([32]).concat(snapshot.slice(1, 42))) == None.

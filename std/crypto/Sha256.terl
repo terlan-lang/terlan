@@ -1,4 +1,5 @@
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
 import std.vm.Bytes.
 
@@ -144,3 +145,37 @@ pub (digest: Sha256) finish(): String ->
     let w = digest.#state.blocks(last, 0, digest.#constants);
     hex(w.a, 28, "") + hex(w.b, 28, "") + hex(w.c, 28, "") + hex(w.d, 28, "")
         + hex(w.e, 28, "") + hex(w.f, 28, "") + hex(w.g, 28, "") + hex(w.h, 28, "").
+
+append_word(data: List[Int], x: Int): List[Int] ->
+    let _a = data.push(x & 255);
+    let _b = data.push((x >> 8) & 255);
+    let _c = data.push((x >> 16) & 255);
+    let _d = data.push((x >> 24) & 255);
+    data.
+
+/**
+ * Preserve an unfinished digest across bounded streaming reads. The
+ * header holds the big-endian byte count and eight little-endian words.
+ * The suffix is the exact pending part of the final block.
+ */
+pub (digest: Sha256) checkpoint(): Bytes ->
+    let n = digest.#length;
+    let data = [(n >> 56) & 255, (n >> 48) & 255, (n >> 40) & 255, (n >> 32) & 255,
+        (n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+    let w = digest.#state;
+    let left = append_word(append_word(append_word(append_word(data, w.a), w.b), w.c), w.d);
+    let right = append_word(append_word(append_word(append_word(left, w.e), w.f), w.g), w.h);
+    Bytes.from_list(right).concat(digest.#pending).
+
+/**
+ * Restore only complete checkpoints within SHA-256's bit length bound.
+ */
+pub resume(data: Bytes): Option[Sha256] ->
+    when { true <- data.length() >= 40 and data.length() < 104 and data.read_uint_be(0, 8) < 32 } else { _ -> None };
+    let length = data.read_uint_be(3, 61);
+    let tail = length & 63;
+    when { true <- data.length() == 40 + tail } else { _ -> None };
+    let state = Words(data.read_uint_le(64, 32), data.read_uint_le(96, 32), data.read_uint_le(128, 32),
+        data.read_uint_le(160, 32), data.read_uint_le(192, 32), data.read_uint_le(224, 32),
+        data.read_uint_le(256, 32), data.read_uint_le(288, 32));
+    Some(Sha256 {#state: state, #length: length, #pending: data.slice(40, tail)}).

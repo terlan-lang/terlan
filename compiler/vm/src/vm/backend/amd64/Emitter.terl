@@ -644,7 +644,22 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
         {Primitive.FILE_EXISTS, []} -> Some(FileInput.exists(source));
         {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS
             or op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> FileInput.request(source, binding, false);
-        {op, [limit]} where op == Primitive.READ_BYTES or op == Primitive.READ_TEXT or op == Primitive.FILE_DIGEST -> when {
+        {Primitive.GIT_TRACKED, [revision, checkpoint, limit]} -> when {
+            Some(commit) <- operand(frame, FileInput.save_path(source), revision, depth, (mask & 1) != 0);
+            Some(prefix) <- operand(frame, FileInput.save_path(commit), checkpoint, depth, (mask & 2) != 0);
+            Some(bound) <- operand(frame, Value.push(Buffers.require_kind(prefix, BufferKind.RAW)), limit, depth, (mask & 4) != 0)
+        } else {
+            _ -> None
+        };
+        FileInput.request(bound, binding, true);
+        {Primitive.EXTEND_DIGEST, [checkpoint, limit]} -> when {
+            Some(prefix) <- operand(frame, FileInput.save_path(source), checkpoint, depth, (mask & 1) != 0);
+            Some(bound) <- operand(frame, Value.push(Buffers.require_kind(prefix, BufferKind.RAW)), limit, depth, (mask & 2) != 0)
+        } else {
+            _ -> None
+        };
+        FileInput.request(bound, binding, true);
+        {op, [limit]} where op.binary_input() or op == Primitive.READ_TEXT or op == Primitive.FILE_DIGEST -> when {
             Some(bound) <- operand(frame, FileInput.save_path(source), limit, depth, (mask & 1) != 0)
         } else {
             _ -> None

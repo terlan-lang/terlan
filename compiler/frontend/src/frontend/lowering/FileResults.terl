@@ -96,7 +96,7 @@ pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult
         _ -> None
     };
     let binary = case value.applied {
-        Some(actual) where op == Primitive.READ_BYTES -> case actual.owner {
+        Some(actual) where op.binary_input() -> case actual.owner {
             Some(target) -> named(context, target, "Bytes");
             None -> false
         };
