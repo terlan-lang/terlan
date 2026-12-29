@@ -740,9 +740,9 @@ direct_call(frame: Frame, build: Build, id: Int, call: Call): Result[Build, Fail
                     };
                 {_, _, Some(Primitive.TYPE_OF)} -> when {
                     [subject] <- args;
-                    Some(next) <- PayloadType.describe(frame, build, id, call.callee, output(build, subject))
+                    Some(next) <- PayloadType.reflect(frame, build, id, subject, output(build, subject))
                 } else { _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE)) };
-                Ok(put(frame, next, id, Op.SEQUENCE, kind, [subject, call.callee], None, None));
+                Ok(next);
                 {_, _, Some(op)} where op.mailbox() -> when {
                     [generic] <- target.signature.generics;
                     Some(subject) <- instance.bindings.get(binder(frame.package.sources[target.module_id].doc, generic));

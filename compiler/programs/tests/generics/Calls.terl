@@ -919,12 +919,29 @@ pub optional_record_projection(): Bool ->
 delayed[T](item: T): () -> Type ->
     () -> type_of([item]).
 
+/**
+ * Recover the active member of an imported union after its generic
+ * reader has escaped. A different tag must reject the same descriptor.
+ */
+reader[T](value: T): () -> Type ->
+    () -> type_of(value).
+
+packet_reader[T](packet: Packet[T]): () -> Type ->
+    reader(packet).
+
+active[T](item: T): Bool ->
+    let left = data(item);
+    let right = flag[T](false);
+    let read = packet_reader(left);
+    let expected = type_of({ValueTag, "value", item});
+    read() == expected and not is_type(right, expected).
+
 reflect[T](item: T, expected: Type, grouped: Type): Bool ->
     let read = delayed(item);
     let kinds = [type_of(item), read()];
     kinds[0] == expected and kinds[1] == grouped and expected != grouped
         and is_type(item, expected) and not is_type(item, grouped)
-        and type_of(kinds[0]) == Type.
+        and type_of(kinds[0]) == Type and active(item).
 
 @test
 pub integer_identity(): Bool ->
@@ -1040,18 +1057,38 @@ type Direction: Int =
     NORTH = 1  // The first direction.
     | SOUTH = 2. // The opposite direction.
 
+struct Offset {x: Int, y: Int}.
+
+type Coordinate = Position | Offset.
+
+coordinate(value: Coordinate): Type ->
+    type_of(value).
+
 @test
 pub owners_distinguish_identical_storage(): Bool ->
     type_of(Direction.NORTH) != type_of(Side.UP) and not is_type(Side.UP, Int)
         and type_of([Direction.SOUTH]) != type_of([Side.UP])
-        and type_of({Side.UP, 2}) != type_of({Direction.NORTH, 2}).
+        and type_of({Side.UP, 2}) != type_of({Direction.NORTH, 2})
+        and coordinate(Position {x: 1, y: 2}) == type_of(Position {x: 3, y: 4})
+        and coordinate(Offset {x: 1, y: 2}) != coordinate(Position {x: 1, y: 2}).
+
+type Reply = FlagTag | {ValueTag, Int}.
+
+missing(reply: Reply): Bool ->
+    is_type(reply, FlagTag).
+
+grouped[T](left: T, right: T): Bool ->
+    let read = delayed(left);
+    read() == type_of([right]) and read() != type_of(left).
 
 @test
 pub signatures_and_lengths_are_part_of_identity(): Bool ->
     type_of(integer_value) != type_of(float_value)
         and type_of(#[1]) != type_of(#[1, 2])
         and type_of(#[1]) != type_of([1])
-        and type_of([1]) == type_of([2, 3]).
+        and type_of([1]) == type_of([2, 3])
+        and grouped(data(1), flag[Int](true))
+        and type_of([data(1)]) != type_of([{ValueTag, "value", 1}]).
 
 numeric(flag: Bool): Number ->
     if { flag -> 1; _ -> 1.0 }.
@@ -1064,4 +1101,7 @@ pub numeric_tags_follow_the_selected_branch(): Bool ->
 @test
 pub predicates_respect_the_type_domain(): Bool ->
     is_type(Unit, Dynamic) and not is_type(1, Never)
-        and is_type(Int, Type) and not is_type(true, Int).
+        and is_type(Int, Type) and not is_type(true, Int)
+        and missing(FlagTag) and not missing({ValueTag, 0})
+        and is_type(present_value(), type_of(Some(true)))
+        and is_type(absent_value(), type_of(None)).

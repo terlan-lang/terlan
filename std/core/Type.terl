@@ -10,8 +10,9 @@ declared_type[T](value: T): Type.
 integer_tag[T](value: T): Bool.
 
 /**
- * Evaluate the operand once. Only a numeric union needs the storage
- * tag to distinguish an Int from a Float.
+ * Evaluate the operand once. The compiler selects tagged alternatives
+ * and preserves declared element types in containers. Number uses its
+ * storage tag to distinguish an Int from a Float.
  */
 pub type_of[T](value: T): Type ->
     let declared = declared_type(value);

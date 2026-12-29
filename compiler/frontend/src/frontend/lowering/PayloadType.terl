@@ -1,19 +1,21 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.lowering.Emission.{Build, Frame, instruction, put, record_slot, synthetic}.
+import frontend.lowering.Patterns.{discriminator, ignored}.
 import frontend.lowering.RuntimeTypes.{Shape, callback_shape, scalar, shape}.
 import frontend.lowering.TypeDescriptor.{node, variables}.
 import frontend.syntax.Document.{Document}.
-import frontend.typing.Call.
 import frontend.typing.CallTargets.{Target}.
-import frontend.typing.MailboxPlan.
-import frontend.typing.ValueTypes.{Context, ValueType}.
+import frontend.typing.ValueTypes.{Context, ValueType, arguments, substitute}.
+import frontend.typing.{Call, MailboxPlan}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.Binding.
 import vm.executable.Instruction.{channel_limit, valid_channel}.
 import vm.executable.Op.{Op}.
+import vm.executable.Pattern.{Pattern}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
+import vm.executable.TestKind.{TestKind}.
+import vm.executable.{Binding, Rule}.
 import vm.runtime.RuntimeValue.{IntValue}.
 
 /**
@@ -57,12 +59,7 @@ descriptor(frame: Frame, build: Build, site: Int, slot: Int, kind: Shape, depth:
     let source = frame.source.doc.tree.nodes[site];
     let result = scalar(Provider.TYPE);
     case kind.variable {
-        Some({origin, id}) -> when {
-            true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, Primitive.TYPE_OF)
-        } else { _ -> None };
-        let local = MailboxPlan.slot(frame.context, origin, id, Primitive.TYPE_OF);
-        let read = instruction(frame, source, Op.LOCAL, result, [local], None, None, [], [], [], None);
-        Some(record_slot(build, slot, read, result, build.lambdas, build.dependencies));
+        Some({origin, id}) -> resolve(frame, build, site, slot, origin, id, []);
         None -> when {
             true <- depth < frame.source.doc.tree.limits.depth;
             Some({origin, key, children}) <- node(frame.context, kind);
@@ -95,9 +92,97 @@ descriptors(frame: Frame, build: Build, site: Int, items: List[Shape], inputs: L
     }.
 
 /**
- * Hidden operations are ordinary zero-argument callbacks. Their bodies
- * carry the same checked descriptor as a concrete mailbox expression.
- * Passing the callback does not run it or touch the current mailbox.
+ * A type witness accepts either an empty list for the declared type
+ * inside a larger descriptor, or the evaluated operand for reflection.
+ * The wrapper disambiguates these requests for every possible operand.
+ */
+reader_type(): Shape ->
+    callback_shape([scalar(Provider.TYPE), scalar(Provider.LIST)]).
+
+resolve(frame: Frame, build: Build, site: Int, slot: Int, origin: Int, id: Int, inputs: List[Int]): Option[Build] ->
+    when {
+        true <- origin == frame.module_id and frame.package.mailboxes.needs(origin, id, Primitive.TYPE_OF)
+    } else { _ -> None };
+    let source = frame.source.doc.tree.nodes[site];
+    let local = MailboxPlan.slot(frame.context, origin, id, Primitive.TYPE_OF);
+    let reserved = build.types;
+    let _slot = reserved.put(slot, scalar(Provider.TYPE));
+    let start = build {types: reserved};
+    let reader = synthetic(frame, start);
+    let load = instruction(frame, source, Op.LOCAL, reader_type(), [local], None, None, [], [], [], None);
+    let first = record_slot(start, reader, load, reader_type(), build.lambdas, build.dependencies);
+    let argument = synthetic(frame, first);
+    let list = scalar(Provider.LIST);
+    let pack = instruction(frame, source, Op.LIST, list, inputs, None, None, [], [], [], None);
+    let second = record_slot(first, argument, pack, list, first.lambdas, first.dependencies);
+    let result = scalar(Provider.TYPE);
+    let call = instruction(frame, source, Op.INVOKE, result, [reader, argument], None, None, [], [], [], None);
+    Some(record_slot(second, slot, call, result, second.lambdas, second.dependencies)).
+
+pub reflect(frame: Frame, build: Build, site: Int, subject: Int, kind: Shape): Option[Build] ->
+    when { Some({origin, id}) <- kind.variable } else { _ -> None };
+    resolve(frame, build, site, site, origin, id, [subject]).
+
+/**
+ * Repeated tags cannot select a unique descriptor. Avoid attributing
+ * the payload of the first matching arm to a different alternative.
+ */
+alternatives(frame: Frame, build: Build, site: Int, origin: Int, items: List[Int], bindings: Map[Int, ValueType],
+    seen: Set[Pattern], arms: List[Rule]): Option[{Build, List[Rule]}] ->
+    case items {
+        [] -> Some({build, arms});
+        [id | more] ->
+            let member = shape(frame.context, substitute(frame.context, origin, id, bindings));
+            when { Some(test) <- discriminator(frame.context, site, member) } else {
+                _ -> alternatives(frame, build, site, origin, more, bindings, seen, arms)
+            };
+            let entry = synthetic(frame, build);
+            let pattern = Pattern(TestKind.LIST, site, None, None, [test]);
+            when {
+                false <- seen.contains(pattern);
+                Some(next) <- describe(frame, build, site, entry, member)
+            } else { _ -> None };
+            let _seen = seen.add(pattern);
+            let _added = arms.push(Rule(pattern, None, entry));
+            alternatives(frame, next, site, origin, more, bindings, seen, arms)
+    }.
+
+branches(frame: Frame, build: Build, site: Int, subject: ValueType): Option[{Build, List[Rule]}] ->
+    when {
+        Some(owner) <- subject.owner;
+        Some(data) <- frame.context.union_data(owner);
+        false <- data.alternatives.is_empty()
+    } else { _ -> Some({build, []}) };
+    let bindings = arguments(frame.context, subject, owner, data.variables);
+    alternatives(frame, build, site, owner.module_id, data.alternatives, bindings, Set[Pattern](), []).
+
+witness(frame: Frame, build: Build, site: Int, slot: Int, subject: ValueType): Option[Build] ->
+    let source = frame.source.doc.tree.nodes[site];
+    let declared = synthetic(frame, build);
+    when {
+        Some(base) <- describe(frame, build, site, declared, shape(frame.context, subject));
+        Some({next, arms}) <- branches(frame, base, site, subject)
+    } else { _ -> None };
+    let parameter = synthetic(frame, next);
+    let {done, entry} = if {
+        arms.is_empty() -> {next, declared};
+        _ ->
+            let list = scalar(Provider.LIST);
+            let load = instruction(frame, source, Op.LOCAL, list, [parameter], None, None, [], [], [], None);
+            let local = record_slot(next, parameter, load, list, next.lambdas, next.dependencies);
+            let _fallback = arms.push(Rule(ignored(site), None, declared));
+            let result = scalar(Provider.TYPE);
+            let select = instruction(frame, source, Op.MATCH, result, [parameter], None, None, [], arms, [], None);
+            let index = synthetic(frame, local);
+            {record_slot(local, index, select, result, local.lambdas, local.dependencies), index}
+    };
+    let {_, captures} = capture_variables(frame, variables(frame.context, subject), Primitive.TYPE_OF, Set[Int](), []);
+    let closure = instruction(frame, source, Op.CLOSURE, reader_type(), [entry, parameter], None, Some({frame.module_id, slot}), [], [], captures, None);
+    Some(record_slot(done, slot, closure, reader_type(), [slot | done.lambdas], done.dependencies)).
+
+/**
+ * Mailbox operations use zero-argument callbacks. Type queries use a
+ * single parameter to preserve the active variant through generic calls.
  */
 pub parameters(context: Context, origin: Int, operations: List[{Int, Primitive}], result: List[Int]): List[Int] ->
     case operations {
@@ -143,12 +228,12 @@ pub supply(frame: Frame, build: Build, id: Int, target: Target, call: Call, oper
         };
         let node = frame.source.doc.tree.nodes[id];
         let result = scalar(Provider.ORDINARY);
-        let signature = callback_shape([result]);
+        let signature = if { op == Primitive.TYPE_OF -> reader_type(); _ -> callback_shape([result]) };
         let actual = case forwarded(frame, subject, op) {
-            _ where op == Primitive.TYPE_OF -> describe(frame, build, id, slot, shape(frame.context, subject));
             Some(source) ->
                 let read = instruction(frame, node, Op.LOCAL, signature, [source], None, None, [], [], [], None);
                 Some(record_slot(build, slot, read, signature, build.lambdas, build.dependencies));
+            None where op == Primitive.TYPE_OF -> witness(frame, build, id, slot, subject);
             None -> when {
                 Some(layout) <- channel(frame.context, subject)
             } else {

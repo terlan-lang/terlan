@@ -72,6 +72,35 @@ ordered(id: Int, width: Int, slots: Map[Int, Pattern], result: List[Pattern]): L
             ordered(id, width, slots, result)
     }.
 
+/**
+ * Use the same tags and field order as an explicit case expression.
+ * Only distinguish members whose layout carries a runtime identity.
+ */
+pub discriminator(context: Context, site: Int, kind: Shape): Option[Pattern] ->
+    case kind.parts {
+        [first | _] -> when {
+            Some(item) <- first.applied;
+            Some(tag) <- item.owner;
+            Some(name) <- atom_name(context, tag)
+        } else { _ -> None };
+        let head = Pattern(TestKind.EXACT, site, None, Some(symbol(name)), []);
+        Some(Pattern(TestKind.TUPLE, site, None, None, ordered(site, kind.parts.length(), Map[Int, Pattern](), [head])));
+        [] -> when {
+            Some(item) <- kind.applied;
+            Some(target) <- item.owner;
+            Some(data) <- context.union_data(target)
+        } else { _ -> None };
+        case atom_name(context, target) {
+            Some(name) -> Some(Pattern(TestKind.EXACT, site, None, Some(symbol(name)), []));
+            None where data.tagged -> Some(Pattern(TestKind.VARIANT, site, kind.address(), None, ordered(site, data.members.length(), Map[Int, Pattern](), [])));
+            None where context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.STRUCTURE -> when {
+                Some(size) <- context.record_size(item)
+            } else { _ -> None };
+            Some(Pattern(TestKind.RECORD, site, kind.address(), None, ordered(site, size, Map[Int, Pattern](), [])));
+            None -> None
+        }
+    }.
+
 named_fields(context: Context, types: Plan, ids: List[Int], width: Int, slots: Map[Int, Pattern]): Option[Map[Int, Pattern]] ->
     case ids {
         [] -> Some(slots);

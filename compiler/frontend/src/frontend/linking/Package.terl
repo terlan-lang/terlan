@@ -12,6 +12,7 @@ import frontend.packages.{Discovery, SourceRoot}.
 import frontend.syntax.SourceKind.{SourceKind}.
 import frontend.syntax.Syntax.{Limits}.
 import frontend.syntax.Tag.{Tag}.
+import frontend.typing.Call.{share_decisions}.
 import frontend.typing.Calls.{CallSession, Table, analyze}.
 import frontend.typing.Effects.{EffectSession}.
 import frontend.typing.MailboxPlan.
@@ -120,6 +121,7 @@ resolve_calls(context: Context, prior: Option[Package], dirty: Option[Set[Int]],
                         Some(previous) where index < previous.calls.length() and fresh.contains(index)
                             and previous.sources[index].path == context.sources[index].path ->
                             table.sharing(previous.calls[index]);
+                        _ where fresh.contains(index) -> table {sites: share_decisions(table.sites)};
                         _ -> table
                     };
                     let _keep = calls.push(next);

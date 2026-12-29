@@ -651,19 +651,12 @@ primitive_at(context: Context, origin: Int, id: Int, helper: Provider): Option[V
     }.
 
 /**
- * Keep a bare parameter tied to its declaration when a call outlives
- * its lexical context. Other annotations retain their source identity.
+ * A call can outlive the scope that resolved its argument. Preserve
+ * the same lexical bindings for a bare T and for T inside List[T],
+ * a callback, a product or a nominal application.
  */
 pub scoped_type(context: Context, id: Int): ValueType ->
-    let doc = context.sources[context.current].doc;
-    when {
-        false <- context.variables.is_empty();
-        true <- simple_name(doc, id);
-        Some(bound) <- context.variables.get(doc.tree.nodes[id].anchor.symbol)
-    } else {
-        _ -> type_at(context, context.current, id)
-    };
-    bound.
+    substitute(context, context.current, id, context.variables).
 
 pub type_at(context: Context, module_id: Int, id: Int): ValueType ->
     substitute(context, module_id, id, Map[Int, ValueType]()).

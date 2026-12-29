@@ -1,11 +1,8 @@
 import frontend.typing.CallTargets.{Decision}.
-import frontend.typing.ExplicitArguments.
-import frontend.typing.FieldDefault.
-import frontend.typing.FieldWitness.
 import frontend.typing.Substitutions.{Instantiation}.
-import frontend.typing.Witness.
-import std.collections.List.
-import std.core.Option.{None, Option}.
+import frontend.typing.{ExplicitArguments, FieldDefault, FieldWitness, Witness}.
+import std.collections.{Iterator, List, Map}.
+import std.core.Option.{None, Option, Some}.
 
 /**
  * Keep the selected declaration and its type arguments available to
@@ -25,3 +22,28 @@ pub struct Call {
     witnesses: List[Witness] = [],
     readers: List[FieldWitness] = [],
 }.
+
+/**
+ * Repeated calls in one module can share a checked decision. The address
+ * only locates a candidate. Compare the entire decision, including trait
+ * slots and receiver bindings, and keep each call's own instantiation.
+ */
+pub share_decisions(sites: Map[Int, Call]): Map[Int, Call] ->
+    share(sites.iterator(), Map[{Int, Int}, Decision](), Map[Int, Call]()).
+
+share(items: Iterator[{Int, Call}], seen: Map[{Int, Int}, Decision], sites: Map[Int, Call]): Map[Int, Call] ->
+    case items.next() {
+        None -> sites;
+        Some({value: {id, call}, next}) ->
+            let selected = case call.decision.target {
+                None -> call;
+                Some(target) ->
+                    let key = {target.module_id, target.function};
+                    case seen.get(key) {
+                        None -> (seen.put(key, call.decision); call);
+                        Some(decision) where decision == call.decision -> call {decision};
+                        _ -> call
+                    }
+            };
+            (sites.put(id, selected); share(next, seen, sites))
+    }.

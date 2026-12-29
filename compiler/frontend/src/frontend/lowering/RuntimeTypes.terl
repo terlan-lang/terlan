@@ -79,12 +79,20 @@ pub shape(context: Context, item: ValueType): Shape ->
         None where not item.components.is_empty() -> tuple_items(context, item.components, []);
         None ->
             let doc = context.sources[item.module_id].doc;
-            case doc.children(item.node) {
-                [id] where doc.tree.nodes[id].kind == Kind.FUNCTION_TYPE ->
+            // Union arms can be bare products. Inspect the group itself or
+            // its single wrapper without allocating a child list for scalars.
+            let nodes = doc.tree.nodes;
+            let source = nodes[item.node];
+            let inner = item.node - 1;
+            if {
+                source.kind == Kind.TYPE_GROUP and source.anchor.tag == Tag.LC ->
+                    tuple_types(context, item, doc, doc.children(item.node), []);
+                source.first < item.node and nodes[inner].first == source.first and nodes[inner].kind == Kind.FUNCTION_TYPE ->
                     let signature = callback(context, item);
                     callable(context, signature, signature, []);
-                [id] where doc.tree.nodes[id].kind == Kind.TYPE_GROUP and doc.tree.nodes[id].anchor.tag == Tag.LC ->
-                    tuple_types(context, item, doc, doc.children(id), []);
+                source.first < item.node and nodes[inner].first == source.first and nodes[inner].kind == Kind.TYPE_GROUP
+                    and nodes[inner].anchor.tag == Tag.LC ->
+                    tuple_types(context, item, doc, doc.children(inner), []);
                 _ -> Shape {signature: [], callback: [], variable: variable(context, item), parts: [], primitive: provider(context, item), applied: None}
             }
     }.
