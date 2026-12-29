@@ -1,0 +1,42 @@
+import std.core.Result.{Err, Ok}.
+import std.data.Json.
+
+module std.data.JsonProjectionTest.
+
+@test
+pub projected_values_preserve_duplicates_and_ignore_later_writes(): Bool ->
+    when {
+        Ok(value) <- Json.parse("{\"z\":\"last\",\"a\":\"first\",\"n\":9007199254740993,\"xs\":[1,2]}");
+        Ok(keys) <- value.keys();
+        Ok(row) <- value.required_fields(["z", "a", "z"], ["n", "n"], ["xs", "xs"])
+    } else { _ -> false };
+    let _change = value.put("a", "changed");
+    let _delete = value.remove("xs");
+    keys == ["a", "n", "xs", "z"] and row.strings == ["last", "first", "last"]
+        and row.ints == [9007199254740993, 9007199254740993] and row.array_lengths == [2, 2].
+
+@test
+pub empty_requests_still_require_objects(): Bool ->
+    when {
+        Ok(row) <- Json.object().required_fields([], [], []);
+        Ok([]) <- Json.object().keys();
+        Err(request) <- Json.array().required_fields([], [], []);
+        Err(keys) <- Json.array().keys()
+    } else { _ -> false };
+    row.strings.is_empty() and row.ints.is_empty() and row.array_lengths.is_empty()
+        and request.code.to_string() == "json.not_object" and keys.code == request.code.
+
+@test
+pub projection_returns_the_first_invalid_field(): Bool ->
+    when {
+        Ok(obj) <- Json.parse("{\"text\":\"ok\",\"n\":1,\"empty\":[]}");
+        Err(missing) <- obj.required_fields(["text", "absent"], ["text"], ["n"]);
+        Err(text) <- obj.required_fields(["n"], [], []);
+        Err(number) <- obj.required_fields([], ["text"], []);
+        Err(array) <- obj.required_fields([], [], ["n"]);
+        Ok(row) <- obj.required_fields([], [], ["empty"])
+    } else { _ -> false };
+    missing.code.to_string() == "json.not_string" and missing.offset == 0
+        and missing.message == "JSON field `absent` is missing or is not a string."
+        and text.code == missing.code and number.code.to_string() == "json.not_int"
+        and array.code.to_string() == "json.not_array" and row.array_lengths == [0].

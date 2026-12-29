@@ -238,6 +238,20 @@ packet_matches[T](packet: Packet[T], expected: T): Bool ->
         {FlagTag, _, false} -> false
     }.
 
+type Column[T](cells: List[Option[T]]).
+
+/**
+ * A constructor in a local binding supplies its own field context.
+ * Neither list can infer Option[T] from the elements alone.
+ */
+column[T](item: T): Bool ->
+    let one = Column[T]([Some(item)]);
+    let empty = Column[T]([]);
+    case {one, empty} {
+        {Column([Some(value)]), Column([])} -> value == item;
+        _ -> false
+    }.
+
 type Scalar = Int | Bool | String | Float.
 
 type Cell[T](label: T, field: Scalar).
@@ -371,7 +385,7 @@ branches[T](item: T): Bool ->
     guarded(false, item) and not guarded(true, item)
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
         and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
-        and mapped(item, xs) and structural(item) and packets(item) and scalars(item)
+        and mapped(item, xs) and structural(item) and packets(item) and scalars(item) and column(item)
         and pack(item, item) == xs and pack[T]().is_empty()
         and List(item, item) == xs and List[T](item, item) == xs and List[T]().is_empty().
 

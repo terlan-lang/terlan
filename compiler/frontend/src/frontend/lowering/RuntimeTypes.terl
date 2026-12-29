@@ -3,7 +3,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Unification.{admits, admits_scalar, matching_parts, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, atom_value, callback, numeric, provider, substitute, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, atom_value, callback, element, numeric, provider, substitute, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -221,6 +221,15 @@ pub representation(context: Context, item: ValueType): Option[Shape] ->
     };
     let bindings = arguments(context, item, target, data.variables);
     Some(shape(context, substitute(context, target.module_id, id, bindings))).
+
+pub string_list(context: Context, value: Shape): Bool ->
+    when {
+        Some(list) <- value.applied;
+        Some(item) <- element(context, list)
+    } else {
+        _ -> false
+    };
+    shape(context, item).primitive == Provider.STRING.
 
 pub singleton(context: Context, target: Owner): Bool ->
     atom_name(context, target) != None.

@@ -7,11 +7,11 @@ import vm.executable.Provider.{Provider}.
 import vm.executable.{AtomName, Binding, Instruction, JsonRead, ResultTags}.
 import vm.json.JsonNode.{JsonArray, JsonBool, JsonFloat, JsonInt, JsonNode, JsonNull, JsonObject, JsonText}.
 import vm.json.{Parser, Rendering}.
-import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, JsonHandle, RecordValue, RuntimeValue, StringValue, symbol, tagged}.
-import vm.runtime.State.
+import vm.runtime.RuntimeValue.{BoolValue, FloatValue, IntValue, JsonHandle, ListValue, RecordValue, RuntimeValue, StringValue, symbol, tagged}.
 import vm.runtime.Trap.{Trap, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
 import vm.runtime.ValueFields.{ValueFields, slot_bytes}.
+import vm.runtime.{ListRoot, State}.
 
 /**
  * Handles are local to one execution. Aliases name the same slot while
@@ -170,6 +170,12 @@ replace(items: List[JsonNode], index: Int, value: JsonNode, prefix: List[JsonNod
  */
 (access: JsonAccess) project(state: State, node: JsonNode): Result[State, Trap] ->
     when { Some(read) <- access.binding.json } else { _ -> Err(invalid(access.address)) };
+    when { false <- access.binding.operation == Primitive.JSON_FIELD_LENGTH } else {
+        _ -> case node {
+            JsonArray(items) -> access.success(state, IntValue(items.length()));
+            _ -> access.problem(state, AtomName("json.not_array"), "JSON value is not an array.")
+        }
+    };
     case {read.provider, node} {
         {Provider.ORDINARY, _} -> access.create(state, node);
         {Provider.BOOL, JsonBool(value)} -> access.success(state, BoolValue(value));
@@ -195,12 +201,30 @@ replace(items: List[JsonNode], index: Int, value: JsonNode, prefix: List[JsonNod
         _ -> access.problem(ready, AtomName("json.key_not_found"), "JSON object does not contain key `" + key + "`.")
     }.
 
+/**
+ * Object keys already have canonical order. Share immutable strings and
+ * reserve the list slots and Result tag before constructing the root.
+ */
+keys(fields: List[{String, JsonNode}], root: ListRoot): ListRoot ->
+    case fields {
+        [] -> root;
+        [{name, _} | more] -> keys(more, root.appended(StringValue(name)))
+    }.
+
 (access: JsonAccess) read(state: State, node: JsonNode, args: List[RuntimeValue]): Result[State, Trap] ->
     case {access.binding.operation, args, node} {
         {Primitive.JSON_SCALAR, [], _} -> access.project(state, node);
         {Primitive.JSON_LENGTH, [], JsonArray(items)} -> access.success(state, IntValue(items.length()));
         {Primitive.JSON_OBJECT_LENGTH, [], JsonObject(fields)} -> access.success(state, IntValue(fields.length()));
-        {Primitive.JSON_GET, [StringValue(key)], JsonObject(fields)} -> access.lookup(state, fields, key);
+        {Primitive.JSON_KEYS, [], JsonObject(fields)} ->
+            let count = fields.length();
+            when { true <- count <= state.fuel } else { _ -> Err(access.failure(state, TrapCode.FUEL)) };
+            case access.reserve(state, count) {
+                Err(issue) -> Err(issue);
+                Ok(ready) -> Ok(ready.charge(count, 0).with_value(access.result(ListValue(keys(fields, ListRoot())))))
+            };
+        {op, [StringValue(key)], JsonObject(fields)} where op == Primitive.JSON_GET or op == Primitive.JSON_FIELD_LENGTH ->
+            access.lookup(state, fields, key);
         {Primitive.JSON_AT, [IntValue(i)], _} where i < 0 ->
             access.problem(state, AtomName("json.index_out_of_bounds"), "JSON array index must be non-negative.");
         {Primitive.JSON_AT, [IntValue(i)], JsonArray(items)} -> if {

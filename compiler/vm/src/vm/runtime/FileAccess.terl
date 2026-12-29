@@ -3,6 +3,7 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 import std.crypto.FileDigest.
+import std.io.Directory.{DirectoryError}.
 import std.io.File.{BytesWritePlan, CopyPlan, FileError, LimitExceeded, PermissionDenied, TextFile, TextWritePlan}.
 import std.io.{Directory, File}.
 import std.vcs.GitInput.
@@ -303,12 +304,23 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
         {Primitive.EXTEND_DIGEST, [StringValue(path), BytesValue(prefix), IntValue(limit)]} ->
             access.extend(state, path, None, prefix, limit);
         {_, [StringValue(path)]} where op == Primitive.ENTRIES or op == Primitive.FILES ->
-            let listing = if { op == Primitive.ENTRIES -> Directory.entries(path); _ -> Directory.files_recursive(path) };
-            case listing {
-                Ok(items) -> access.paths(state, items, ListRoot());
-                Err(problem) -> access.file_failure(state, problem.code, problem.message, problem.path)
+            access.listing(state, if { op == Primitive.ENTRIES -> Directory.entries(path); _ -> Directory.files_recursive(path) });
+        {Primitive.FILES_EXCLUDING, [StringValue(path), ListValue(skip)]} ->
+            when {
+                true <- skip.length() <= state.fuel;
+                Some(excluded) <- strings(skip, [])
+            } else {
+                false -> Err(state.failure(access.address, access.item, TrapCode.FUEL));
+                None -> Err(invalid(access.address))
             };
+            access.listing(state.charge(skip.length(), 0), Directory.files_recursive_excluding(path, excluded));
         _ -> Err(invalid(access.address))
+    }.
+
+(access: FileAccess) listing(state: State, listing: Result[List[String], DirectoryError]): Result[State, Trap] ->
+    case listing {
+        Ok(items) -> access.paths(state, items, ListRoot());
+        Err(problem) -> access.file_failure(state, problem.code, problem.message, problem.path)
     }.
 
 strings(root: ListRoot, values: List[String]): Option[List[String]] ->

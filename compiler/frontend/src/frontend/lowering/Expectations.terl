@@ -8,6 +8,7 @@ import frontend.typing.CallTargets.{Target, function_target}.
 import frontend.typing.Calls.{Table, bind_callback}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{abstract_collection}.
+import frontend.typing.Unification.{variant}.
 import frontend.typing.ValueTypes.{Context, ValueType, element, field_projection, substitute, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -23,7 +24,13 @@ import vm.executable.Provider.{Provider}.
  */
 module frontend.lowering.Expectations.
 
+pub struct Construction {
+    result: Shape,
+    fields: List[Shape],
+}.
+
 pub struct Plan {
+    constructors: Map[Int, Construction] = Map[Int, Construction](),
     named: Map[Int, Target],
     table: Table,
     types: Map[Int, Shape],
@@ -37,6 +44,7 @@ pub struct Plan {
  * named callback gained information from its expected type.
  */
 pub struct SavedPlan {
+    #constructors: Map[Int, Construction],
     #named: Option[Map[Int, Target]],
     #table: Option[Table],
     #types: Map[Int, Shape],
@@ -47,12 +55,12 @@ pub struct SavedPlan {
 pub (plan: Plan) save(base: Table): SavedPlan ->
     let named = if { plan.named == base.named -> None; _ -> Some(plan.named) };
     let table = if { plan.table == base -> None; _ -> Some(plan.table) };
-    SavedPlan {#named: named, #table: table, #types: plan.types, #slots: plan.slots, #observed: plan.observed}.
+    SavedPlan {#constructors: plan.constructors, #named: named, #table: table, #types: plan.types, #slots: plan.slots, #observed: plan.observed}.
 
 pub (saved: SavedPlan) restore(base: Table): Plan ->
     let named = case saved.#named { Some(values) -> values; None -> base.named };
     let table = case saved.#table { Some(values) -> values; None -> base };
-    Plan {named, table, types: saved.#types, slots: saved.#slots, observed: saved.#observed}.
+    Plan {constructors: saved.#constructors, named, table, types: saved.#types, slots: saved.#slots, observed: saved.#observed}.
 
 pub (plan: Plan) required(id: Int): Shape ->
     case plan.types.get(id) {
@@ -106,25 +114,57 @@ arguments(context: Context, origin: Int, bindings: Map[Int, ValueType], params: 
         _ -> types
     }.
 
-call_inputs(context: Context, call: Call, required: Shape, types: Map[Int, Shape]): Map[Int, Shape] ->
+/**
+ * A variant carries its own declared payload even in an unconstrained
+ * binding. An enclosing union may specialize that payload, but cannot
+ * replace explicit arguments. Keep the same contract for emission.
+ */
+construction(context: Context, id: Int, call: Call, plan: Plan): Plan ->
     when {
-        Some(target) <- call.decision.target;
-        Some(instance) <- call.instance
+        Some(inferred) <- plan.table.values.get(id);
+        Some(owner) <- inferred.owner
+    } else { _ -> plan };
+    let member = case plan.required(id).applied {
+        Some(outer) where call.explicit == None -> case variant(context, outer, owner) {
+            Some(item) -> item;
+            None -> inferred
+        };
+        _ -> inferred
+    };
+    let result = shape(context, member);
+    when { Some(parts) <- payload(context, result, owner) } else { _ -> plan };
+    let constructors = plan.constructors;
+    let _saved = constructors.put(id, Construction(result, parts));
+    plan {constructors, types: assign(plan.types, call.arguments, parts)}.
+
+call_inputs(context: Context, id: Int, plan: Plan): Plan ->
+    when { Some(call) <- plan.table.sites.get(id) } else { _ -> plan };
+    let types = plan.types;
+    when {
+        Some(target) <- call.decision.target
     } else {
-        _ -> types
+        _ -> case plan.table.values.get(call.callee) {
+            Some(item) -> case shape(context, item).callback {
+                [_ | params] -> plan {types: assign(types, call.arguments, params)};
+                _ -> plan
+            };
+            None -> plan
+        }
     };
     let origin = target.module_id;
-    if {
-        context.sources[origin].doc.tree.nodes[target.function].kind == Kind.ALIAS -> when {
-            Some(result) <- instance.result;
-            Some(owner) <- result.owner;
-            Some(fields) <- payload(context, required, owner)
-        } else {
-            _ -> types
+    when { Some(instance) <- call.instance } else { _ -> plan };
+    when { false <- context.sources[origin].doc.tree.nodes[target.function].kind == Kind.ALIAS }
+    else { _ -> construction(context, id, call, plan) };
+    let _receiver = if {
+        call.open_receiver and not call.arguments.is_empty() -> case {call.receiver, target.signature.receiver} {
+            {Some(site), Some(param)} ->
+                let kind = parameter(context, origin, param, instance.bindings);
+                if { complete(context, kind, 0) -> types.put(site, kind); _ -> Unit };
+            _ -> Unit
         };
-        assign(types, call.arguments, fields);
-        _ -> arguments(context, origin, instance.bindings, target.signature.parameters, call.arguments, types)
-    }.
+        _ -> Unit
+    };
+    plan {types: arguments(context, origin, instance.bindings, target.signature.parameters, call.arguments, types)}.
 
 fields(context: Context, item: ValueType, ids: List[Int], position: Int, plan: Plan): Plan ->
     let types = plan.types;
@@ -138,7 +178,7 @@ fields(context: Context, item: ValueType, ids: List[Int], position: Int, plan: P
         };
         (slots.put(pair, slot);
         types.put(context.sources[context.current].doc.field_value(pair), shape(context, required));
-        fields(context, item, more, position + 1, Plan {named: plan.named, table: plan.table, types: types, slots: slots, observed: plan.observed}))
+        fields(context, item, more, position + 1, plan {types, slots}))
     }.
 
 edges(doc: Document, ids: List[Int], expected: Shape, sequence: Bool, types: Map[Int, Shape]): Map[Int, Shape] ->
@@ -239,56 +279,35 @@ initializer(context: Context, plan: Plan, id: Int): Map[Int, Shape] ->
         _ -> types
     }.
 
+binary_inputs(context: Context, id: Int, doc: Document, plan: Plan): Plan ->
+    let tag = doc.tree.nodes[id].anchor.tag;
+    let types = plan.types;
+    if {
+        tag.equality() -> case doc.children(id) {
+            [left, right] ->
+                let next = comparison_input(context, plan.table, left, right, types);
+                plan {types: comparison_input(context, plan.table, right, left, next)};
+            _ -> plan
+        };
+        tag == Tag.ASSIGN -> when {
+            [field, rhs] <- doc.children(id);
+            Some(item) <- plan.table.values.get(field)
+        } else { _ -> plan };
+        (types.put(rhs, shape(context, item)); plan {types});
+        _ -> call_inputs(context, id, plan)
+    }.
+
 required_inputs(context: Context, id: Int, plan: Plan): Map[Int, Shape] ->
     let table = plan.table;
     let doc = context.sources[context.current].doc;
     let kind = doc.tree.nodes[id].kind;
     let types = plan.types;
     if {
-        kind == Kind.BINARY and doc.tree.nodes[id].anchor.tag.equality() ->
-            case doc.children(id) {
-                [left, right] ->
-                    let next = comparison_input(context, table, left, right, types);
-                    comparison_input(context, table, right, left, next);
-                _ -> types
-            };
-        kind == Kind.BINARY and doc.tree.nodes[id].anchor.tag == Tag.ASSIGN ->
-            case doc.children(id) {
-                [field, rhs] -> case table.values.get(field) {
-                    Some(item) -> (types.put(rhs, shape(context, item)); types);
-                    None -> types
-                };
-                _ -> types
-            };
         kind == Kind.LAMBDA -> case {doc.children(id), plan.required(id).callback} {
             {[group, body], [result | params]} -> (
                 types.put(body, result);
                 assign(types, doc.children(group), params));
             _ -> types
-        };
-        kind == Kind.APPLY or kind == Kind.BINARY or kind == Kind.GENERATOR or kind == Kind.INTERPOLATED_VALUE -> case table.sites.get(id) {
-            Some(call) where call.decision.target == None -> case table.values.get(call.callee) {
-                Some(item) -> case shape(context, item).callback {
-                    [_ | params] -> assign(types, call.arguments, params);
-                    _ -> types
-                };
-                None -> types
-            };
-            Some(call) ->
-                let _receiver = if {
-                    call.open_receiver and not call.arguments.is_empty() -> case {call.decision.target, call.instance, call.receiver} {
-                        {Some(target), Some(instance), Some(site)} -> case target.signature.receiver {
-                            Some(param) ->
-                                let kind = parameter(context, target.module_id, param, instance.bindings);
-                                if { complete(context, kind, 0) -> types.put(site, kind); _ -> Unit };
-                            None -> Unit
-                        };
-                        _ -> Unit
-                    };
-                    _ -> Unit
-                };
-                call_inputs(context, call, plan.required(id), types);
-            None -> types
         };
         kind == Kind.ARRAY -> when {
             Some(item) <- plan.fixed_array(id);
@@ -441,7 +460,7 @@ function_value(context: Context, id: Int, plan: Plan): Plan ->
     let named = plan.named;
     let _saved = named.put(id, target);
     let checked = bind_callback(context, plan.table, id, target, required.signature);
-    Plan {named: named, table: checked, types: plan.types, slots: plan.slots, observed: plan.observed}.
+    plan {named, table: checked}.
 
 layout_call(table: Table, id: Int): Bool ->
     case table.sites.get(id) {
@@ -483,14 +502,18 @@ inputs(context: Context, id: Int, plan: Plan): Plan ->
                 kind == Kind.APPLY and plan.types.contains_key(id) -> case plan.required(id).applied {
                     Some(expected) ->
                         let solved = table.expecting(context, id, expected);
-                        Plan {named: plan.named, table: solved, types: plan.types, slots: plan.slots, observed: plan.observed};
+                        plan {table: solved};
                     None -> plan
                 };
                 _ -> plan
             };
-            let next = required_inputs(context, id, checked);
             let observed = observations(context, id, kind, checked);
-            Plan {named: checked.named, table: checked.table, types: next, slots: plan.slots, observed: observed}
+            if {
+                kind == Kind.APPLY or kind == Kind.GENERATOR or kind == Kind.INTERPOLATED_VALUE ->
+                    call_inputs(context, id, checked {observed});
+                kind == Kind.BINARY -> binary_inputs(context, id, doc, checked {observed});
+                _ -> checked {types: required_inputs(context, id, checked), observed}
+            }
     }.
 
 walk(context: Context, start: Int, id: Int, plan: Plan): Plan ->

@@ -1,6 +1,6 @@
 import frontend.lexing.Lexer.
 import frontend.lowering.Intrinsics.{field, named, result_owners}.
-import frontend.lowering.RuntimeTypes.{Shape, payload, shape}.
+import frontend.lowering.RuntimeTypes.{Shape, payload, string_list}.
 import frontend.syntax.Syntax.{Token}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.ValueTypes.{Context, atom_name, element, owner}.
@@ -33,15 +33,6 @@ code_tags(context: Context, index: Int, entries: List[{Atom, String}], tags: Map
             let _tag = tags.put(code, atom);
             code_tags(context, index, more, tags)
     }.
-
-directory_value(context: Context, value: Shape): Bool ->
-    when {
-        Some(list) <- value.applied;
-        Some(item) <- element(context, list)
-    } else {
-        _ -> false
-    };
-    shape(context, item).primitive == Provider.STRING.
 
 file_codes(): List[{Atom, String}] ->
     [{InvalidLimit, "InvalidLimit"}, {LimitExceeded, "LimitExceeded"}, {StorageFull, "StorageFull"}].
@@ -117,7 +108,7 @@ pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult
             code_tags(context, error.module_id, entries.concat(file_codes()), Map[Atom, AtomName]());
         named(context, error, "DirectoryError") and ((directory and unit != None)
             or (op == Primitive.TEMPORARY_DIRECTORY and value.primitive == Provider.STRING)
-            or ((op == Primitive.ENTRIES or op == Primitive.FILES) and directory_value(context, value))) ->
+            or (op.directory_listing() and string_list(context, value))) ->
             code_tags(context, error.module_id, entries, Map[Atom, AtomName]());
         _ -> None
     };

@@ -15,9 +15,10 @@ pub parsed_snapshot_survives_image_and_yield_at_exact_budget(): Bool ->
         when { Ok(library) <- input } else { _ -> false };
         let head = "import std.data.Json. import std.core.Result.{Ok}. import std.vm.Process. module app.Main. ";
         let body = "pub main(): Bool -> when { Ok(v) <- Json.parse(\"{\\\"z\\\":1,\\\"a\\\":[\\\"\\\\uD83D\\\\uDC08\\\"],\\\"z\\\":2}\") } else { _ -> false }; ";
-        let finish = "_ <- Process.yield_now(); v.to_string() == \"{\\\"a\\\":[\\\"🐈\\\"],\\\"z\\\":2}\".";
+        let projection = "_ <- Process.yield_now(); when { Ok(keys) <- v.keys(); Ok(row) <- v.required_fields([], [\"z\"], [\"a\"]) } else { _ -> false }; ";
+        let finish = "keys == [\"a\", \"z\"] and row.ints == [2] and row.array_lengths == [1] and v.to_string() == \"{\\\"a\\\":[\\\"🐈\\\"],\\\"z\\\":2}\".";
         when {
-            Ok(program) <- library.program(head + body + finish);
+            Ok(program) <- library.program(head + body + projection + finish);
             Some(data) <- ImageEncoder.encode(program, false);
             Some({copy, false}) <- ImageDecoder.decode(data);
             [entry] <- program.entries;

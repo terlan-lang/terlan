@@ -1,7 +1,6 @@
 import std.core.Result.{Err, Ok}.
-import std.io.Directory.
-import std.io.File.
 import std.io.File.{InvalidPath, NotFound}.
+import std.io.{Directory, File}.
 
 /**
  * A sorted tree rooted at ./tree contains immediate text, UTF-8 below
@@ -14,6 +13,11 @@ names(): Bool ->
     when {
         Ok(entries) <- Directory.entries("./tree");
         Ok(files) <- Directory.files_recursive("./tree");
+        Ok(all) <- Directory.files_recursive_excluding("./tree", []);
+        Ok(pruned) <- Directory.files_recursive_excluding("./tree", ["skip", "b.txt", "skip"]);
+        Ok(partial) <- Directory.files_recursive_excluding("./tree", ["sk", "a"]);
+        Ok([]) <- Directory.files_recursive_excluding("tree/link", ["skip"]);
+        Err(absent) <- Directory.files_recursive_excluding("missing", ["skip"]);
         Ok(empty) <- Directory.entries("empty");
         Err(missing) <- Directory.files_recursive("missing")
     } else {
@@ -21,6 +25,9 @@ names(): Bool ->
     };
     entries == ["tree/a", "tree/b.txt", "tree/link", "tree/skip", "tree/δ.txt"]
         and files == ["tree/a/b.txt", "tree/a/x.bin", "tree/b.txt", "tree/skip/bad.txt", "tree/δ.txt"]
+        and all == files and absent == missing
+        and pruned == ["tree/a/b.txt", "tree/a/x.bin", "tree/b.txt", "tree/δ.txt"]
+        and partial == ["tree/b.txt", "tree/skip/bad.txt", "tree/δ.txt"]
         and empty == [] and missing.code == NotFound and missing.path == "missing".
 
 contents(): Bool ->

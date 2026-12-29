@@ -1,5 +1,5 @@
 import frontend.lowering.Intrinsics.{field, named, result_owners}.
-import frontend.lowering.RuntimeTypes.{Shape, payload}.
+import frontend.lowering.RuntimeTypes.{Shape, payload, string_list}.
 import frontend.typing.ValueTypes.{Context}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.JsonRead.
@@ -24,12 +24,14 @@ pub projection(context: Context, kind: Shape, op: Primitive): Option[JsonRead] -
         Some(3) <- context.record_size(record);
         true <- field(context, record, "code", 0, Provider.ATOM)
             and field(context, record, "message", 1, Provider.STRING) and field(context, record, "offset", 2, Provider.INTEGER);
-        read <- JsonRead(value.primitive, {error.module_id, error.declaration});
+        true <- op != Primitive.JSON_KEYS or string_list(context, value);
+        provider <- if { op == Primitive.JSON_KEYS -> Provider.LIST; _ -> value.primitive };
+        read <- JsonRead(provider, {error.module_id, error.declaration});
         true <- read.valid(op)
     } else {
         _ -> None
     };
-    when { Provider.ORDINARY <- value.primitive } else { _ -> Some(read) };
+    when { Provider.ORDINARY <- read.provider } else { _ -> Some(read) };
     when {
         Some(actual) <- value.applied;
         Some(target) <- actual.owner;

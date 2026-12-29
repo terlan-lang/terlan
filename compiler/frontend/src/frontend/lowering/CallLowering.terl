@@ -6,9 +6,8 @@ import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, mut
 import frontend.lowering.Expectations.{parameter}.
 import frontend.lowering.FileResults.{bind_result}.
 import frontend.lowering.Intrinsics.{result_owners, variants}.
-import frontend.lowering.JsonResults.
-import frontend.lowering.PayloadType.
-import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, payload, scalar, shape}.
+import frontend.lowering.RuntimeTypes.{Shape, accepts, callback_shape, complete, scalar, shape}.
+import frontend.lowering.{JsonResults, PayloadType}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.syntax.Tag.{Tag}.
@@ -17,7 +16,6 @@ import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Primitives.{identify, managed_container}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{instantiate, receiver_types}.
-import frontend.typing.Unification.{variant}.
 import frontend.typing.ValueTypes.{Context, ValueType, atom_value, collection, constructor_arity, indexed_element, provider, substitute, type_at}.
 import frontend.typing.{Bounds, Call, ExplicitArguments, FieldWitness, Obligation, Witness}.
 import std.collections.{List, Map, Set}.
@@ -66,28 +64,12 @@ payload_matches(frame: Frame, build: Build, ids: List[Int], kinds: List[Shape]):
     }.
 
 construct(frame: Frame, build: Build, id: Int, args: List[Int]): Result[Build, Failure] ->
-    when {
-        Some(inferred) <- frame.package.calls[frame.module_id].values.get(id);
-        Some(target) <- inferred.owner
-    } else {
-        _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
-    };
-    let site = frame.package.calls[frame.module_id].sites.get(id);
-    let item = case {frame.expectations.required(id).applied, site} {
-        {Some(outer), Some(call)} where call.explicit == None -> case variant(frame.context, outer, target) {
-            Some(member) -> member;
-            None -> inferred
-        };
-        _ -> inferred
-    };
-    when {
-        Some(fields) <- payload(frame.context, shape(frame.context, item), target)
-    } else {
-        _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM))
-    };
-    if {
-        not payload_matches(frame, build, args, fields) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
-        _ -> Ok(put(frame, build, id, Op.CONSTRUCT, shape(frame.context, item), args, None, None))
+    case frame.expectations.constructors.get(id) {
+        None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_FORM));
+        Some(contract) -> if {
+            not payload_matches(frame, build, args, contract.fields) -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
+            _ -> Ok(put(frame, build, id, Op.CONSTRUCT, contract.result, args, None, None))
+        }
     }.
 
 opaque_resource(frame: Frame, item: ValueType): Bool ->

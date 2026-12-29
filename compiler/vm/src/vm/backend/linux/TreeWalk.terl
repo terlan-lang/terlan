@@ -1,11 +1,7 @@
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
-import vm.backend.amd64.Storage.
-import vm.backend.amd64.Utf8.
-import vm.backend.amd64.Value.
-import vm.backend.linux.FileReply.
-import vm.backend.linux.PathBuffer.
-import vm.backend.linux.ReadSyscall.
+import vm.backend.amd64.{Storage, Utf8, Value}.
+import vm.backend.linux.{FileReply, PathBuffer, ReadSyscall}.
 import vm.executable.Binding.
 import vm.executable.FilePayload.{FileRecord, FileScalar}.
 import vm.executable.Primitive.{Primitive}.
@@ -25,6 +21,7 @@ mode(op: Primitive, count: Int): Option[Int] ->
         {Primitive.FILES, 0} -> Some(1);
         {Primitive.TEXT_DIRECTORY, 0} -> Some(2);
         {Primitive.TEXT_TREE, 1} -> Some(3);
+        {Primitive.FILES_EXCLUDING, 1} -> Some(3);
         {Primitive.TEXT_PAGE, 5} -> Some(4);
         _ -> None
     }.
@@ -38,8 +35,8 @@ pub request(out: Assembler, binding: Binding, count: Int): Option[Assembler] ->
         Some(file) <- binding.file;
         Some(kind) <- mode(binding.operation, count);
         Some({base, tag}) <- case file.payload {
-            FileScalar where kind < 2 -> Some({out, 0});
-            FileRecord(owner) where kind >= 2 -> Storage.identity(out, TestKind.RECORD, Some(owner));
+            FileScalar where binding.operation.directory_listing() -> Some({out, 0});
+            FileRecord(owner) where binding.operation.file_record() -> Storage.identity(out, TestKind.RECORD, Some(owner));
             _ -> None
         }
     } else {
@@ -301,7 +298,9 @@ materialize(out: Assembler): Assembler ->
     let pair_code = count_code.emit([0x48, 0xa5, 0xb8, 5, 0, 0, 0, 0x48, 0xab, 0x48, 0xff, 0xc9]).branch([0xe9], fill_point);
     let release_step = pair_code.label(release_point);
     let erase_code = release_step.emit([0x48, 0x89, 0xdf, 0x48, 0x8b, 0x4d, 0xd0, 0x48, 0x29, 0xf9, 0x31, 0xc0, 0xf3, 0xaa, 0x48, 0x8b, 0x5d, 0xd0]);
-    let text_code = erase_code.emit([0x83, 0x7d, 0xe0, 2]).branch([0xf, 0x82], success_point).label(load_point);
+    // The saved record tag is zero for path lists. Both text and path
+    // projections use the same traversal, pruning and bytewise sort.
+    let text_code = erase_code.emit([0x83, 0x7d, 0xd8, 0]).branch([0xf, 0x84], success_point).label(load_point);
     let more_code = text_code.emit([0x4d, 0x85, 0xf6]).branch([0xf, 0x84], success_point);
     let path_code = more_code.emit([0x49, 0x8b, 7, 0x48, 0x89, 0x45, 0x60, 0xba, 5, 0, 0, 0]);
     let saved_path = Value.push(path_code);

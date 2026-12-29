@@ -39,6 +39,28 @@ check_std_suite() {
     check_suite
     rm -- "$work/suite" "$work/std.bin"
 }
+# Compare the same pruned tree in the interpreter and both native paths.
+check_file_tree() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/tests/io/FileTree.terl"
+    mkdir -p "$work/listing/tree/"{a,skip} "$work/listing/empty"
+    cd "$work/listing"
+    printf one > tree/a/b.txt
+    printf excluded > tree/a/x.bin
+    printf two > tree/b.txt
+    printf δ > tree/δ.txt
+    printf '\377' > tree/skip/bad.txt
+    ln -s a tree/link
+    env -i "$tools/Compile" --run --std "$standard" "$source" > direct
+    env -i "$tools/Compile" --build --std "$standard" tree.bin "$source"
+    env -i "$tools/RunImage" tree.bin > saved
+    grep -Eq 'main = true$' direct
+    grep -Fx 'main = true' saved
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" files "$source"
+    env -i "$tools/RunImage" --emit-host tree.bin replay
+    cmp files replay
+    env -i ./files | grep -Fx true
+)
 # Use an isolated directory for reads. The linked installation root
 # follows a directory link, while the link inside it must be ignored.
 check_file_digests() (
@@ -676,6 +698,15 @@ check_build_rejection() {
     test ! -e "$work/rejected.bin"
 }
 check_guest_replay() {
+    check_build_rejection lower.type 'import std.collections.List.' '
+type Empty.
+type Entry(value: String).
+type Item = Empty | Entry.
+type Box(items: List[Item]).
+pub main(): Bool -> let box = Box([true]); true.'
+    check_build_rejection lower.type 'import std.collections.List.' '
+type Column[T](items: List[T]).
+pub main(): Column[String] -> Column[Bool]([true]).'
     check_build_rejection lower.type 'import std.test.Gen.{int_range}.' \
         'pub main(): Bool -> int_range(1, 3).for_all((value: String) -> value == "").'
     check_build_rejection lower.type 'import std.core.Task.' 'pub main(): Task[Bool] -> Task.spawn(() -> 7).'
@@ -697,7 +728,7 @@ pub main(): Option[Side] -> Some(2).'
 
     for suite in ../programs/tests/{tasks,mail} ../../std/core/TaskTest.terl \
         ../../std/encoding/{Base64,Base64Property}Test.terl \
-        ../../std/data/{JsonParse,JsonProperty}Test.terl \
+        ../../std/data/{JsonParse,JsonProjection,JsonProperty}Test.terl \
         ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl \
         ../../std/io/{Path,PathProperty}Test.terl \
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
@@ -717,6 +748,7 @@ pub main(): Option[Side] -> Some(2).'
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
             */JsonParseTest.terl) count=7 ;;
+            */JsonProjectionTest.terl) count=3 ;;
             */JsonPropertyTest.terl) count=1 ;;
             */RegexTest.terl) count=14 ;;
             */RegexEngineTest.terl) count=20 ;;
@@ -1010,6 +1042,7 @@ case "${1:-}" in
         check_std_suite 24 ../../std/encoding/Base64.terl -- \
             ../../std/encoding/{Base64,Base64Property}Test.terl ../programs/inputs/encoding/Base64ScaleTest.terl
         check_file_digests
+        check_file_tree
         check_directory_links
         check_temporary_directories
         check_host_identity

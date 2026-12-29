@@ -73,6 +73,8 @@ pub operation(source: Source, target: Target, owner: Int): Option[Primitive] ->
             {"as_bool", true} -> Some(Primitive.JSON_SCALAR);
             {"as_float", true} -> Some(Primitive.JSON_SCALAR);
             {"length", true} -> Some(Primitive.JSON_LENGTH);
+            {"array_field_length", true} -> Some(Primitive.JSON_FIELD_LENGTH);
+            {"keys", true} -> Some(Primitive.JSON_KEYS);
             {"object_length", true} -> Some(Primitive.JSON_OBJECT_LENGTH);
             {"is_null", true} -> Some(Primitive.JSON_IS_NULL);
             {"stringify", true} -> Some(Primitive.JSON_STRINGIFY);

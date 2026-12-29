@@ -1,6 +1,6 @@
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, Option, Result, String}.
+import std.core.{Error, ErrorCode, Option, Result, String}.
 
 /**
  * Build JSON with `Json.encode({name: "Ada", count: 2})` or add fields with
@@ -298,17 +298,48 @@ optional_string_field(json: Json, field: String): Option[String] ->
         Err(_) -> None
     }.
 
+const MissingString = "json.not_string".
+const MissingInteger = "json.not_int".
+const MissingArray = "json.not_array".
+
 /**
- * Projects required string, integer, and array-length fields in one native
- * operation. Missing fields and type mismatches are typed `JsonError` values;
- * the returned projection is ordinary owned Terlan data.
+ * Return just the array size so a projection never retains a child handle.
  */
 @compiler.native
+(json: Json) array_field_length(key: String): Result[Int, JsonError].
+
+/**
+ * Stop at the first missing or mistyped field. Preserve request order
+ * and repeated keys in the owned result.
+ */
+required[T](fields: List[String], read: (String) -> Result[T, JsonError], code: ErrorCode, expected: String,
+    values: List[T]): Result[List[T], JsonError] ->
+    case fields {
+        [] -> Ok(values);
+        [name | more] -> case read(name) {
+            Ok(value) -> (values.push(value); required(more, read, code, expected, values));
+            Err(_) ->
+                let message = "JSON field `" + name + "` is missing or is not a " + expected + ".";
+                Err(JsonError {code, message, offset: 0})
+        }
+    }.
+
+/**
+ * Project owned scalars and lengths. Validate the receiver even when
+ * all three requested field lists are empty.
+ */
 pub (json: Json) required_fields(
     string_fields: List[String],
     int_fields: List[String],
     array_fields: List[String],
-): Result[RequiredFieldProjection, JsonError].
+): Result[RequiredFieldProjection, JsonError] ->
+    when {
+        Ok(_) <- json.object_length();
+        Ok(strings) <- required[String](string_fields, (key) -> json.get[String](key), MissingString, "string", []);
+        Ok(ints) <- required[Int](int_fields, (key) -> json.get[Int](key), MissingInteger, "integer", []);
+        Ok(array_lengths) <- required[Int](array_fields, (key) -> json.array_field_length(key), MissingArray, "array", [])
+    } else { Err(issue) -> Err(issue) };
+    Ok(RequiredFieldProjection {strings, ints, array_lengths}).
 
 /**
  * Reads required fields in one traversal. If a row is invalid, the error

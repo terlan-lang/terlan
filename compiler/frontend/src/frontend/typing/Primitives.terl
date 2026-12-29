@@ -229,6 +229,7 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"Console", "eprintln", 1} -> Some(Primitive.ERROR_LINE);
                         {"Directory", "entries", 1} -> Some(Primitive.ENTRIES);
                         {"Directory", "files_recursive", 1} -> Some(Primitive.FILES);
+                        {"Directory", "files_recursive_excluding", 2} -> Some(Primitive.FILES_EXCLUDING);
                         _ -> None
                     };
                 group == "time" and owner == "Clock" and target.owner == None

@@ -158,7 +158,10 @@ pub type Primitive: Int =
     | EXTEND_DIGEST = 157 // Stream one length-framed regular file into an immutable digest.
     | CHILD_CAPTURE = 158 // Collect both output channels of a bounded child.
     | JSON_PARSE = 159 // Parse UTF-8 into a single execution-local JSON handle.
-    | JSON_PRETTY = 160. // Render sorted JSON with two spaces per level.
+    | JSON_PRETTY = 160 // Render sorted JSON with two spaces per level.
+    | JSON_FIELD_LENGTH = 161 // Measure an array member without publishing a subtree.
+    | JSON_KEYS = 162 // Return an ordered snapshot of object keys.
+    | FILES_EXCLUDING = 163. // List regular files, pruning exact directory names.
 
 pub (op: Primitive) git_query(): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
@@ -203,6 +206,8 @@ pub (op: Primitive) json_arity(): Option[Int] ->
         Primitive.JSON_AT -> Some(2);
         Primitive.JSON_SCALAR -> Some(1);
         Primitive.JSON_LENGTH -> Some(1);
+        Primitive.JSON_FIELD_LENGTH -> Some(2);
+        Primitive.JSON_KEYS -> Some(1);
         Primitive.JSON_OBJECT_LENGTH -> Some(1);
         Primitive.JSON_IS_NULL -> Some(1);
         _ -> None
@@ -210,7 +215,8 @@ pub (op: Primitive) json_arity(): Option[Int] ->
 
 pub (op: Primitive) json_read(): Bool ->
     op == Primitive.JSON_GET or op == Primitive.JSON_AT or op == Primitive.JSON_SCALAR
-        or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_PARSE.
+        or op == Primitive.JSON_LENGTH or op == Primitive.JSON_OBJECT_LENGTH or op == Primitive.JSON_PARSE
+        or op == Primitive.JSON_FIELD_LENGTH or op == Primitive.JSON_KEYS.
 
 pub (op: Primitive) result_tags(): Bool ->
     op.json_read() or op == Primitive.JSON_STRINGIFY or op == Primitive.JSON_PRETTY
@@ -231,9 +237,12 @@ pub (op: Primitive) file_record(): Bool ->
     op == Primitive.FILE_DIGEST or op == Primitive.TIMESTAMPS or op == Primitive.TEXT_MANY or op == Primitive.TEXT_DIRECTORY
         or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE.
 
+pub (op: Primitive) directory_listing(): Bool ->
+    op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.FILES_EXCLUDING.
+
 pub (op: Primitive) file_result(): Bool ->
     op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op.binary_input()
-        or op == Primitive.TEMPORARY_DIRECTORY or op == Primitive.ENTRIES or op == Primitive.FILES
+        or op == Primitive.TEMPORARY_DIRECTORY or op.directory_listing()
         or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
 
 pub (op: Primitive) console(): Bool ->

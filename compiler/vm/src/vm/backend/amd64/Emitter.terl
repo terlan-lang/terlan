@@ -639,7 +639,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
             _ -> None
         };
         FileOutput.request(last, binding);
-        {op, _} where op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.TEXT_DIRECTORY
+        {op, _} where op.directory_listing() or op == Primitive.TEXT_DIRECTORY
             or op == Primitive.TEXT_TREE or op == Primitive.TEXT_PAGE -> when {
             Some(values) <- arguments(frame, FileInput.save_path(source), args, depth, mask)
         } else {
