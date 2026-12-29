@@ -1,0 +1,57 @@
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.proof.Proposition.{Conj, Disj, Falsum, Implies, PropVar, Proposition, same, substitute}.
+
+/**
+ * Bounded operations on formula syntax. A caller that only builds terms
+ * or compares small formulas can import Proposition by itself.
+ */
+module std.proof.FormulaLimits.
+
+/** The requested formula operation exceeds its node or depth bound. */
+pub type FormulaLimit.
+
+// Charge the expanded tree before constructing it. Each inserted formula
+// starts at the replaced variable's depth and cannot trigger another
+// substitution. A shared subtree is charged at every occurrence.
+@pure
+charge(formula: Proposition, depth: Int, nodes: Int, edit: Option[{Int, Proposition}]): Int ->
+    if {
+        nodes <= 0 or depth <= 0 -> -1;
+        _ -> case formula {
+            Falsum -> nodes - 1;
+            PropVar(key) -> case edit {
+                Some({id, value}) where id == key -> charge(value, depth, nodes, None);
+                _ -> nodes - 1
+            };
+            Conj(a, b) -> charge_pair(a, b, depth, nodes, edit);
+            Disj(a, b) -> charge_pair(a, b, depth, nodes, edit);
+            Implies(a, b) -> charge_pair(a, b, depth, nodes, edit)
+        }
+    }.
+
+@pure
+charge_pair(a: Proposition, b: Proposition, depth: Int, nodes: Int, edit: Option[{Int, Proposition}]): Int ->
+    let left = charge(a, depth - 1, nodes - 1, edit);
+    charge(b, depth - 1, left, edit).
+
+/** Compare two formulas after bounding each to depth 32 and 255 nodes. */
+@pure
+pub try_same(left: Proposition, right: Proposition): Result[Bool, FormulaLimit] ->
+    if {
+        charge(left, 32, 255, None) < 0 or charge(right, 32, 255, None) < 0 -> Err(FormulaLimit);
+        _ -> Ok(same(left, right))
+    }.
+
+/**
+ * Require the replacement and expanded result to fit depth 32 and 255
+ * nodes. Every replacement has at least one node, so this also bounds the
+ * input. No partial formula is returned on exhaustion.
+ */
+@pure
+pub try_substitute(formula: Proposition, id: Int, replacement: Proposition): Result[Proposition, FormulaLimit] ->
+    if {
+        charge(replacement, 32, 255, None) < 0 -> Err(FormulaLimit);
+        charge(formula, 32, 255, Some({id, replacement})) < 0 -> Err(FormulaLimit);
+        _ -> Ok(substitute(formula, id, replacement))
+    }.

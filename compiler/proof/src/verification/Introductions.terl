@@ -8,12 +8,10 @@ import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import verification.Constructor.{Arm, Body, Literal, Return, Subject, returns_result}.
-import vm.executable.Function.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
 
 /**
  * Account for the entire opaque owner, including declarations for which

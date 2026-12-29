@@ -218,6 +218,10 @@ infer(env: List[Binding], tree: Proof): Result[Step, Failure] ->
 /** Replay finite evidence against an independently supplied scope and goal. */
 pub check(table: Symbols, env: List[Binding], goal: Proposition, evidence: Evidence): Result[Checked, Failure] ->
     if {
+        // A goal, a proof leaf and its formula cost at least three nodes.
+        // Bound both keys before comparing either the table or the evidence.
+        env.length() > 253 or table.key.byte_size() > 512 or evidence.symbols.key.byte_size() > 512 ->
+            Err(Failure.LIMIT);
         table.count < 0 or table.key == "" or table != evidence.symbols -> Err(Failure.STALE);
         _ ->
             let initial = formula_budget(goal, table.count, 32, 256);

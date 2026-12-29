@@ -2,7 +2,7 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.proof.Kernel.{Absurd, Apply, Assume, Binding, Cases, Discharge, Evidence, Proof, Symbols}.
 import std.proof.Proposition.{Disj, Falsum, Implies, PropVar, Proposition}.
-import verification.Constructor.{Arm, Body, Input, Literal, Return}.
+import verification.Constructor.{Arm, Body, Guard, Input, Literal, Return}.
 import vm.executable.Operator.{Operator}.
 
 /** Untrusted translation of one extracted constructor into a proposed proof or counterexample. */
@@ -38,6 +38,7 @@ pub struct Candidate {
     slot: Int,
     root: Int,
     edges: List[Int],
+    guards: List[Guard],
     negative: Path,
     zero: Path,
     positive: Path,
@@ -50,10 +51,10 @@ select(arms: List[Arm], fallback: Return, range: Interval, index: Int): Option[P
     case arms {
         [] -> Some(Path(index, range, fallback));
         [arm | more] -> if {
-            arm.operator == Operator.LE and range.high <= 0 -> Some(Path(index, range, arm.result));
-            arm.operator == Operator.LE and range.low > 0 -> select(more, fallback, range, index + 1);
-            arm.operator == Operator.LT and range.high < 0 -> Some(Path(index, range, arm.result));
-            arm.operator == Operator.LT and range.low >= 0 -> select(more, fallback, range, index + 1);
+            arm.guard.operator == Operator.LE and range.high <= arm.guard.threshold -> Some(Path(index, range, arm.result));
+            arm.guard.operator == Operator.LE and range.low > arm.guard.threshold -> select(more, fallback, range, index + 1);
+            arm.guard.operator == Operator.LT and range.high < arm.guard.threshold -> Some(Path(index, range, arm.result));
+            arm.guard.operator == Operator.LT and range.low >= arm.guard.threshold -> select(more, fallback, range, index + 1);
             _ -> None
         }
     }.
@@ -91,10 +92,12 @@ build_argument(n: Bool, z: Bool, p: Bool, table: Symbols): Argument ->
     let tree = Discharge(Binding(4, PropVar(3)), cases);
     Argument(env, Evidence(table, tree)).
 
-edges(arms: List[Arm], fallback: Return): List[Int] ->
+edges(arms: List[Arm], fallback: Return): {List[Int], List[Guard]} ->
     case arms {
-        [] -> [fallback.node];
-        [a | rest] -> [a.guard | [a.result.node | edges(rest, fallback)]]
+        [] -> {[fallback.node], []};
+        [a | rest] ->
+            let {ids, guards} = edges(rest, fallback);
+            {[a.guard.node | [a.result.node | ids]], [a.guard | guards]}
     }.
 
 /** Propose paths in signed order. Unsafe paths need a replayed witness. */
@@ -119,4 +122,5 @@ pub propose_for(body: Body, table: Symbols): Option[Candidate] ->
         _ -> Some(build_argument(n.result.success, z.result.success, p.result.success, table))
     };
     let s = body.subject;
-    Some(Candidate(s.address, s.slot, s.body.result, edges(body.arms, body.fallback), n, z, p, proof)).
+    let {ids, guards} = edges(body.arms, body.fallback);
+    Some(Candidate(s.address, s.slot, s.body.result, ids, guards, n, z, p, proof)).

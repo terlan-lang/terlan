@@ -4,7 +4,7 @@ import std.core.Result.{Ok}.
 import std.proof.Kernel.{Binding, Symbols, assumptions, check, dependencies}.
 import std.proof.Proposition.{Disj, Falsum, Implies, PropVar}.
 import verification.Claim.{Argument, Candidate, Interval, Path}.
-import verification.Constructor.{Input, Literal, Return, Subject}.
+import verification.Constructor.{Guard, Input, Literal, Return, Subject}.
 import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
@@ -33,6 +33,7 @@ struct Routes {
     negative: Pick,
     zero: Pick,
     positive: Pick,
+    guards: List[Guard],
 }.
 
 plain(item: Instruction): Bool ->
@@ -83,20 +84,25 @@ routes(s: Subject, ids: List[Int], index: Int): Option[Routes] ->
             Some(result) <- read_return(s, last)
         } else { _ -> None };
         let pick = Pick(index, result);
-        Some(Routes(pick, pick, pick));
+        Some(Routes(pick, pick, pick, []));
         [test, node | rest] -> when {
             true <- index < 16;
             Some(guard) <- s.body.code.get(test);
             true <- guard.op == Op.LOCAL_LITERAL and plain(guard);
-            true <- guard.inputs == [s.slot] and guard.constant == Some(IntValue(0));
+            true <- guard.inputs == [s.slot];
+            Some(IntValue(limit)) <- guard.constant;
             true <- guard.target == None and guard.layout.is_empty();
             Some(result) <- read_return(s, node);
             Some(later) <- routes(s, rest, index + 1)
         } else { _ -> None };
         let pick = Pick(index, result);
-        case guard.operator {
-            Operator.LE -> Some(Routes(pick, pick, later.positive));
-            Operator.LT -> Some(Routes(pick, later.zero, later.positive));
+        let guards = [Guard(test, s.slot, guard.operator, limit) | later.guards];
+        // Reconstruct the sign table directly from the decoded instruction.
+        // On signed integers the greatest value below 1 is 0.
+        case {guard.operator, limit} {
+            {Operator.LE, 0} -> Some(Routes(pick, pick, later.positive, guards));
+            {Operator.LT, 1} -> Some(Routes(pick, pick, later.positive, guards));
+            {Operator.LT, 0} -> Some(Routes(pick, later.zero, later.positive, guards));
             _ -> None
         };
         _ -> None
@@ -188,6 +194,7 @@ pub review_for(s: Subject, c: Candidate, table: Symbols): Decision ->
         when {
             Some(r) <- routes(s, ids, 0)
         } else { _ -> Decision.UNSUPPORTED };
+        when { true <- c.guards == r.guards } else { _ -> Decision.OPERAND };
         when {
             None <- matches(r.negative, c.negative);
             None <- matches(r.zero, c.zero);

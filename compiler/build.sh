@@ -103,7 +103,9 @@ done
     cmp direct nested
     env -i ./direct | grep -qx 37
     env -i ./Compile --build portable Main.terl
-    env -i ./RunImage portable | grep -qx 'main = 37'
+    # Let the VM finish writing its summary before checking the result.
+    env -i ./RunImage portable > portable.log
+    grep -Fxq 'main = 37' portable.log
 )
 archive=terlan-seed-linux-x86_64.tar.gz
 if [[ ${1:-} == --seed ]]; then

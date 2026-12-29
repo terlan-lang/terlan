@@ -10,6 +10,7 @@ import std.system.Arguments.
 import std.test.Fixture.{Ready, Stage, run}.
 import std.vm.Bytes.
 import verification.Certificate.{Certificate, ModuleInput, Rejection, Request, Session, admit, capture, identity, prepare, refresh, replay, witness}.
+import verification.Constructor.{Guard}.
 import verification.Inputs.{request}.
 import verification.Positive.{Safe}.
 
@@ -34,7 +35,7 @@ metadata(s: Session, c: Certificate): Bool ->
     let decl = id.declaration;
     let limits = policy.limits;
     let changed = "0000000000000000000000000000000000000000000000000000000000000000";
-    reject(s, c {format: 2}, Rejection.FORMAT)
+    c.format == 2 and reject(s, c {format: 1}, Rejection.FORMAT)
         and reject(s, c {identity: id {build: build {producer: changed}}}, Rejection.BUILD)
         and reject(s, c {identity: id {build: build {checker: changed}}}, Rejection.BUILD)
         and reject(s, c {identity: id {build: build {vm: changed}}}, Rejection.BUILD)
@@ -61,11 +62,15 @@ deep(n: Int): Proof ->
 ids(n: Int): List[Int] ->
     if { n == 0 -> []; _ -> [n | ids(n - 1)] }.
 
+guards(n: Int, guard: Guard): List[Guard] ->
+    if { n == 0 -> []; _ -> [guard | guards(n - 1, guard)] }.
+
 evidence(s: Session, c: Certificate): Bool ->
     let id = c.identity;
     let candidate = c.candidate;
     when {
         [first | rest] <- id.modules;
+        [guard] <- candidate.guards;
         Some(a) <- candidate.argument
     } else { _ -> false };
     let tree = a.evidence;
@@ -85,6 +90,9 @@ evidence(s: Session, c: Certificate): Bool ->
         and reject(s, c {identity: id {modules: links}}, Rejection.SOURCES)
         and reject(s, c {identity: id {entries: []}}, Rejection.ENTRIES)
         and reject(s, c {identity: id {image: truncated}}, Rejection.IMAGE)
+        and reject(s, c {candidate: candidate {guards: guards(17, guard)}}, Rejection.LIMIT)
+        and reject(s, c {candidate: candidate {guards: guards(16, guard)}}, Rejection.EVIDENCE)
+        and reject(s, c {candidate: candidate {guards: [guard {threshold: 1}]}}, Rejection.EVIDENCE)
         and reject(s, c {candidate: candidate {edges: ids(34)}}, Rejection.LIMIT)
         and reject(s, c {candidate: candidate {edges: ids(33)}}, Rejection.EVIDENCE)
         and reject(s, c {candidate: candidate {argument: None}}, Rejection.EVIDENCE)

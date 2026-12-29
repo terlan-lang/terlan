@@ -43,6 +43,7 @@ representation conversions.
 | T-Var | Resolve a symbol to its nearest declaration d. Require the recorded reference edge and the declaration and use types to agree with Γ(d). The result is Γ(d). |
 | T-Let | Require a fresh name in the current frame and initializer type A. Check the continuation under R extended by d and Γ[d ↦ A]. Its type is the type of the sequence. |
 | T-Equal | Both operands have the same scalar type. The result is Bool. |
+| T-Less | Both operands of `<` have type Int. Compare by signed order and return Bool. |
 | T-And | Both operands have type Bool. The result is Bool. |
 | T-Div | Both operands have type Int. The result is Int on success. |
 | T-If | Check every guard at Bool, require a final wildcard and check every arm at the same result type. Each arm has its own scope. The conditional has that result type. |
@@ -51,7 +52,7 @@ A configuration has a current expression, ρ and a continuation. A let
 frame retains the incoming ρ and remaining sequence while the initializer
 runs. A branch frame retains ρ during guard selection and restores it
 when the selected body returns. A binary frame first evaluates the left
-operand. Equality and integer division then evaluate the right operand.
+operand. Equality, signed comparison and division then evaluate the right operand.
 False on the left of `and` returns false immediately. A conditional tries
 guards in order, evaluates only the first selected body and otherwise
 uses the wildcard.
@@ -115,7 +116,7 @@ at most 128 arena nodes. Unsupported forms yield no comparison.
 | Binding d, initializer e | STORE d reading the instruction for e |
 | Sequence or group | SEQUENCE with children in source order |
 | Ordered guards and results, wildcard | CHOICE with alternating guard and body IDs followed by one fallback |
-| Equality, conjunction, division | BINARY with the corresponding operator and ordered operands, or the supported local and constant fusion |
+| Equality, signed less-than, conjunction, division | BINARY with ordered operands, or the supported local and constant fusion for strict operations |
 
 The checker requires agreement on the function, entry, result, instruction
 count, spans, operands, operators, providers and ancillary fields. The
@@ -126,10 +127,11 @@ Three statements are checked separately.
 * **Typing.** A replacement read must select a live slot of the same
   type. A permutation must retain each complete Boolean guard and body
   pair exactly once and keep the wildcard last. All bodies already share
-  the result type. Other changes outside the relation yield no comparison.
+  the result type. An edited fused integer literal must remain an integer.
+  Other changes outside the relation yield no comparison.
 * **Edges.** A comparison records the source use, consuming instruction
-  and old and new slots, or the choice and first changed input. Any such
-  difference fails `agrees`. A consistent rename preserves the graph under
+  and old and new slots, the choice and first changed input, or the
+  fused operator site and both integer literals. Any such difference fails `agrees`. A consistent rename preserves the graph under
   the bijection induced by matching the two structural traversals.
 * **Observations.** The source result must equal the result of executing
   the entry. An arithmetic failure must have the same kind and site.
@@ -155,6 +157,62 @@ The diagnostic is an observation of the current implementation.
 | MixedResults | T-If requires a common result type | `lower.type` on the fallback |
 | WrongGuard | T-If requires a Boolean guard | `lower.condition` |
 | MissingFallback | T-If requires a final wildcard | `lower.condition` |
+
+## Validating local and literal fusion
+
+`make proof-fusion-check` exercises
+[Lowering.binary_operands](../../../compiler/frontend/src/frontend/lowering/Lowering.terl)
+on both self-hosted paths. This production pass excludes short-circuit
+operators. It requires a constant right operand with a recognized
+primitive matching the typed left operand and the right provider.
+[Emission.local_read](../../../compiler/frontend/src/frontend/lowering/Emission.terl)
+requires a reference node and a LOCAL instruction with exactly one slot.
+The pass consumes both leaves and embeds the slot, operator and constant
+in LOCAL_LITERAL at the original operation's source range.
+
+The [checker](../../../compiler/proof/src/verification/Fusion.terl)
+covers strict integer `==`, `<` and `div` in the scalar fragment.
+The entry has no effects or external calls. Under environment agreement
+the local read succeeds with ρ(d). Evaluating an integer literal yields n
+without changing ρ. Both forms apply the same operator to ρ(d) and n in
+that order. They therefore return the same value or report the same
+specified division failure at the operator. A surrounding branch still
+decides whether the operation runs. The argument assumes adequate
+resources. The instruction counts and fuel costs can differ.
+
+For every fused instruction, the checker starts the real body walk
+and stops immediately before the operation. `BodySession.emitted` exposes
+the instruction and its primitive at a single slot. The two leaves must
+exist and the result must be absent. Advancing one arena node must consume
+both leaves and produce the expected instruction. Finishing that walk must
+reproduce the entire decoded function. An empty set of transitions cannot
+establish that the pass ran.
+
+For an independent execution the checker restores the two observed leaves
+at their original IDs, replaces each fused operation by a BINARY consuming
+them, and encodes and decodes that program. This constructed reference
+adds two instructions per fusion. The checker requires the resolved source,
+the production image and the reference to agree on the Boolean result or
+the arithmetic failure site. Only the production image is compiler output.
+
+[BoundaryTest](../../../compiler/proof/fixtures/BoundaryTest.terl) emits
+three fusions. With input 1 the guard `x < 1` is false and `x == 1`
+succeeds. The test driver also builds a copy with input 0. The guard then
+selects `x div 0`. These are closed programs with different local initializers.
+
+| Isolated change in the decoded program | Input 1 | Input 0 |
+|---|---|---|
+| Original | true | arithmetic failure |
+| Guard constant 1 to 2 | arithmetic failure | same failure |
+| Divisor 0 to 1 | true | true |
+| Equality constant 1 to 2 | false | same failure |
+
+Every change preserves types and fails the literal check, even on an
+unselected path. [ScopeTest](../../../compiler/proof/fixtures/ScopeTest.terl)
+also checks two different slots. LazyTest exercises the no-fusion case.
+The result is executable evidence on those artifacts and a written local
+argument. Whole-program optimization correctness, native code and
+preservation of resource exhaustion remain outside the claim.
 
 ## Rule inventory and evidence levels
 

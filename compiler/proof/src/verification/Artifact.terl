@@ -6,7 +6,7 @@ import std.core.Result.{Ok}.
 import std.io.File.
 import std.vm.Bytes.
 import vm.executable.Program.
-import vm.image.{ImageEncoder, ImageDecoder}.
+import vm.image.{ImageDecoder, ImageEncoder}.
 
 /** Join the compiler's final call tables to the exact supplied test image. */
 module verification.Artifact.

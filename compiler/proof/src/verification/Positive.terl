@@ -1,20 +1,18 @@
 import frontend.linking.Package.{Package, load_project}.
-import std.vm.Bytes.
-import std.proof.Kernel.{Symbols}.
 import frontend.syntax.Syntax.{defaults}.
 import std.collections.{Map, Set}.
 import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok, Result}.
+import std.proof.Kernel.{Symbols}.
+import std.vm.Bytes.
 import verification.Artifact.{test_image}.
+import verification.Audit.{Decision, review_for}.
 import verification.Claim.{Candidate, Path, propose}.
 import verification.Constructor.{Body, Input, Literal, Subject, extract}.
-import verification.Audit.{Decision, review_for}.
-import vm.executable.Function.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
 import vm.runtime.RuntimeValue.{IntValue, VariantValue}.
 
 /**
@@ -34,7 +32,7 @@ pub type Verdict = Safe | Refuted | Vacuous | Unverified.
 // functions or effects are allowed in the verified fragment.
 /** Observe one supplied body in isolation. This does not authenticate
  * the subject and cannot issue a judgment. */
-pub observe(s: Subject, input: Int): Option[Int] ->
+pub observe_result(s: Subject, input: Int): Option[Result[Int, Int]] ->
     let code = Map[Int, Instruction]();
     let literal = Instruction(Op.CONSTANT, None, Provider.INTEGER, None, [], [], [], [], Operator.NONE, Some(IntValue(input)), None, 0, 0);
     let call = Instruction(Op.CALL, None, Provider.ORDINARY, None, [], [], [0], [], Operator.NONE, None, Some(s.address), 0, 0);
@@ -47,13 +45,22 @@ pub observe(s: Subject, input: Int): Option[Int] ->
     let program = Program(functions, [], s.body.code.size() + 2);
     when {
         Ok(output) <- program.execute({0, 0}, 10000, 128, 1048576);
-        VariantValue(tag, fields) <- output.value;
-        true <- tag == s.success;
-        [VariantValue(owner, payload)] <- fields.fields;
-        true <- owner == s.alias;
-        [IntValue(n)] <- payload.fields
+        VariantValue(tag, fields) <- output.value
     } else { _ -> None };
-    Some(n).
+    case fields.fields {
+        [IntValue(n)] where tag == s.failure -> Some(Err(n));
+        [VariantValue(owner, payload)] where tag == s.success and owner == s.alias ->
+            when { [IntValue(n)] <- payload.fields } else { _ -> None };
+            Some(Ok(n));
+        _ -> None
+    }.
+
+/** Return only an observed successful payload. */
+pub observe(s: Subject, input: Int): Option[Int] ->
+    case observe_result(s, input) {
+        Some(Ok(n)) -> Some(n);
+        _ -> None
+    }.
 
 witness(s: Subject, path: Path, expect_safe: Bool): Verdict ->
     let x = path.range.witness;

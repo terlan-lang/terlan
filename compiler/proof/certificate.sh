@@ -45,7 +45,7 @@ check_record() {
     cat "$tmp/output"
     if [[ $runner == image ]]; then
         grep -Eq '^setup_stages=1 setup_steps=[1-9][0-9]* ' "$tmp/output"
-        grep -Eq '^executed=1 failed=0 completed_steps=[1-9][0-9]* .* trapped_steps=0 .* unmetered=0$' "$tmp/output"
+        require_execution "$tmp/output" "certificate/$mode"
     fi
     echo "certificate producer=$runner mode=$mode"
     completed+=("$runner/$mode")

@@ -1,8 +1,7 @@
+import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.Instruction.
-import vm.executable.Pattern.
-import vm.executable.Rule.
+import vm.executable.{Instruction, Pattern, Rule}.
 import vm.runtime.RuntimeValue.{AtomValue, BoolValue, IntValue, RuntimeValue, StringValue}.
 
 /**
@@ -43,17 +42,25 @@ eligible(item: Instruction): Bool ->
     scalar(item.constant) and rules(item.clauses) and rules(item.arms)
         and case item.intrinsic { Some(binding) -> binding.file == None; None -> true }.
 
-share(items: Iterator[{Int, Instruction}], before: Map[Int, Instruction],
-    output: Map[Int, Instruction]): Map[Int, Instruction] ->
+/**
+ * Keep the whole key and instruction pair when it is safe to share.
+ * Rebuilding each pair separately retains a second copy of every slot
+ * in partially changed bodies. Only the fresh cursor determines the
+ * order and number of entries, including after an insertion or deletion.
+ */
+share(items: Iterator[{Int, Instruction}], before: Iterator[{Int, Instruction}],
+    output: List[{Int, Instruction}]): Map[Int, Instruction] ->
     case items.next() {
-        None -> output;
-        Some({value: {id, item}, next}) ->
-            let selected = case before.get(id) {
-                Some(old) where item == old and eligible(item) -> old;
-                _ -> item
-            };
-            let _slot = output.put(id, selected);
-            share(next, before, output)
+        None -> output.to_map();
+        Some({value: pair, next}) ->
+            case before.next() {
+                None -> (output.push(pair); share(next, before, output));
+                Some({value: old, next: more}) ->
+                    let {_, item} = pair;
+                    let selected = if { pair == old and eligible(item) -> old; _ -> pair };
+                    let _slot = output.push(selected);
+                    share(next, more, output)
+            }
     }.
 
 safe(items: Iterator[{Int, Instruction}]): Bool ->
@@ -69,5 +76,6 @@ safe(items: Iterator[{Int, Instruction}]): Bool ->
 pub compact(code: Map[Int, Instruction], prior: Map[Int, Instruction]): Map[Int, Instruction] ->
     if {
         code.iterator() == prior.iterator() and safe(code.iterator()) -> prior;
-        _ -> share(code.iterator(), prior, Map[Int, Instruction]())
+        code.is_empty() or prior.is_empty() -> code;
+        _ -> share(code.iterator(), prior.iterator(), [])
     }.

@@ -2,20 +2,18 @@ import frontend.linking.Declarations.{binder, declaration}.
 import frontend.linking.Package.{Package}.
 import frontend.lowering.Intrinsics.{result_owners}.
 import frontend.lowering.LiteralDecoder.{numeric, signed_literal}.
-import frontend.syntax.Tag.{Tag}.
 import frontend.lowering.RuntimeTypes.{representation}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, provider, type_at}.
 import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.Function.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
-import vm.executable.Program.
 import vm.executable.Provider.{Provider}.
+import vm.executable.{Function, Instruction, Program}.
 import vm.runtime.RuntimeValue.{IntValue}.
 
 /**
@@ -47,9 +45,15 @@ pub struct Return {
     value: Operand,
 }.
 
-pub struct Arm {
-    guard: Int,
+pub struct Guard {
+    node: Int,
+    slot: Int,
     operator: Operator,
+    threshold: Int,
+}.
+
+pub struct Arm {
+    guard: Guard,
     result: Return,
 }.
 
@@ -265,18 +269,20 @@ choices(p: Package, s: Subject, inputs: List[Int], arms: List[Arm]): Option[Body
             true <- arms.length() < 16;
             Some(guard) <- s.body.code.get(test);
             true <- plain(guard) and guard.op == Op.LOCAL_LITERAL and guard.inputs == [s.slot];
-            true <- guard.layout.is_empty() and guard.target == None and guard.constant == Some(IntValue(0));
-            true <- guard.operator == Operator.LE or guard.operator == Operator.LT;
+            true <- guard.layout.is_empty() and guard.target == None;
+            Some(IntValue(limit)) <- guard.constant;
+            true <- (guard.operator == Operator.LE and limit == 0)
+                or (guard.operator == Operator.LT and (limit == 0 or limit == 1));
             {m, _} <- s.address;
             doc <- p.sources[m].doc;
-            [ref, zero] <- doc.children(test);
-            true <- literal(doc, zero, 0);
+            [ref, rhs] <- doc.children(test);
+            true <- doc.tree.nodes[ref].kind == Kind.REF and literal(doc, rhs, limit);
             tag <- doc.tree.nodes[test].anchor.tag;
             true <- (tag == Tag.LE and guard.operator == Operator.LE) or (tag == Tag.LT and guard.operator == Operator.LT);
             true <- p.calls[m].references.get(ref) == Some(s.slot);
             Some(value) <- leaf(p, s, result)
         } else { _ -> None };
-        let _push = arms.push(Arm(test, guard.operator, value));
+        let _push = arms.push(Arm(Guard(test, s.slot, guard.operator, limit), value));
         choices(p, s, rest, arms);
         _ -> None
     }.

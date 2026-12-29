@@ -5,28 +5,25 @@ import frontend.lowering.AggregateLowering.{aggregate, homogeneous, ready, recor
 import frontend.lowering.CallLowering.{application, capture_bounds, capture_reader, index_value, named_callback}.
 import frontend.lowering.Emission.{Build, Frame, emit, instruction, is_unit, local_read, mutable_receiver, output, parameters, put, record_slot, synthetic}.
 import frontend.lowering.Expectations.{expected_result, parameter, writeback}.
-import frontend.lowering.InstructionReuse.
 import frontend.lowering.LiteralDecoder.{decoded, numeric, signed_literal}.
-import frontend.lowering.LoweredBody.
-import frontend.lowering.PayloadType.
 import frontend.lowering.Patterns.{ArmIndex, exhaustive, for_subjects, ignored, plan}.
 import frontend.lowering.RuntimeTypes.{Shape, accepts, branch_result, common, complete, representation, scalar, shape}.
 import frontend.lowering.TailCalls.{returning}.
+import frontend.lowering.{InstructionReuse, LoweredBody, PayloadType}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.Bounds.
 import frontend.typing.CallTargets.{Target}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{signature_scope}.
-import frontend.typing.ValueTypes.{Context, atom_name, element, provider, arithmetic_kind, operator_result, type_at}.
+import frontend.typing.ValueTypes.{Context, arithmetic_kind, atom_name, element, operator_result, provider, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import vm.executable.Function.
 import vm.executable.Instruction.{Instruction, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.Rule.
+import vm.executable.{Function, Rule}.
 import vm.runtime.RuntimeValue.{symbol}.
 
 /**
@@ -404,7 +401,33 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
     let doc = frame.source.doc;
     let node = doc.tree.nodes[id];
     let kind = node.kind;
+    // References and applications dominate a full project replay. Handle
+    // these distinct node kinds before the less frequent syntax checks.
     if {
+        kind == Kind.REF -> case frame.package.calls[frame.module_id].references.get(id) {
+            Some(slot) ->
+                let bound = output(build, slot);
+                let actual = if {
+                    bound.known() -> bound;
+                    _ -> frame.expectations.binding(frame.context, slot)
+                };
+                Ok(put(frame, build, id, Op.LOCAL, actual, [slot], None, None));
+            None -> case frame.package.calls[frame.module_id].values.get(id) {
+                Some(item) where not item.signature.is_empty() -> named_callback(frame, build, id);
+                Some(item) -> case item.owner {
+                    Some(target) -> case atom_name(frame.context, target) {
+                        Some(name) -> Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(symbol(name)), None));
+                        None -> Ok(build)
+                    };
+                    None -> Ok(build)
+                };
+                None -> case frame.expectations.types.get(id) {
+                    Some(required) where not required.callback.is_empty() -> named_callback(frame, build, id);
+                    _ -> Ok(build)
+                }
+            }
+        };
+        kind == Kind.APPLY -> application(frame, build, id);
         kind == Kind.LITERAL and id + 1 < doc.tree.nodes.length()
             and signed_literal(doc, id + 1) -> Ok(build);
         kind == Kind.UNARY and signed_literal(doc, id) ->
@@ -444,29 +467,6 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             _ -> Ok(build)
         };
         kind == Kind.RECORD or kind == Kind.RECORD_UPDATE -> record(frame, build, id);
-        kind == Kind.REF -> case frame.package.calls[frame.module_id].references.get(id) {
-            Some(slot) ->
-                let bound = output(build, slot);
-                let actual = if {
-                    bound.known() -> bound;
-                    _ -> frame.expectations.binding(frame.context, slot)
-                };
-                Ok(put(frame, build, id, Op.LOCAL, actual, [slot], None, None));
-            None -> case frame.package.calls[frame.module_id].values.get(id) {
-                Some(item) where not item.signature.is_empty() -> named_callback(frame, build, id);
-                Some(item) -> case item.owner {
-                    Some(target) -> case atom_name(frame.context, target) {
-                        Some(name) -> Ok(put(frame, build, id, Op.CONSTANT, shape(frame.context, item), [], Some(symbol(name)), None));
-                        None -> Ok(build)
-                    };
-                    None -> Ok(build)
-                };
-                None -> case frame.expectations.types.get(id) {
-                    Some(required) where not required.callback.is_empty() -> named_callback(frame, build, id);
-                    _ -> Ok(build)
-                }
-            }
-        };
         kind == Kind.INDEX -> index_value(frame, build, id);
         kind == Kind.INTERPOLATED_VALUE or (kind == Kind.BINARY and (node.anchor.tag == Tag.RANGE or node.anchor.tag == Tag.IN)) ->
             case frame.package.calls[frame.module_id].sites.get(id) {
@@ -482,7 +482,6 @@ expression(frame: Frame, build: Build, id: Int): Result[Build, Failure] ->
             };
         kind == Kind.LAMBDA_PARAMS or kind == Kind.NAMED_ARGUMENT or kind == Kind.PARAM or kind.type_syntax() -> Ok(build);
         kind == Kind.LAMBDA -> closure(frame, build, id);
-        kind == Kind.APPLY -> application(frame, build, id);
         kind == Kind.MATCH -> match_expression(frame, build, id);
         kind == Kind.GUARD and node.anchor.tag == Tag.WHERE -> if {
             output(build, id - 1).primitive == Provider.BOOL -> Ok(build);
@@ -587,6 +586,15 @@ pub begin_body(package: Package, target: Target, prior: Option[LoweredBody]): Re
 
 pub (session: BodySession) at_end(): Bool ->
     session.#cursor == session.#target.function.
+
+/**
+ * Read a typed instruction from this point in the expression walk.
+ * A consumed operand no longer has code even if its type is retained.
+ * The snapshot cannot be used to resume or replace the session.
+ */
+pub (session: BodySession) emitted(id: Int): Option[{Instruction, Provider}] ->
+    when { Some(item) <- session.#built.code.get(id) } else { _ -> None };
+    Some({item, output(session.#built, id).primitive}).
 
 pub (session: BodySession) advance(nodes: Int): Result[BodySession, Failure] ->
     let first = session.#cursor;

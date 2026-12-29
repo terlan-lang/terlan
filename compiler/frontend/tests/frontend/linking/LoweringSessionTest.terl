@@ -1,13 +1,19 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.linking.Declarations.{declaration}.
 import frontend.linking.Modules.{Failure, read}.
 import frontend.linking.Package.{assemble}.
 import frontend.lowering.CompilerSession.{LoweringSession, begin_lowering, lower_package}.
+import frontend.lowering.Lowering.{begin_body}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.core.Option.{Some}.
+import frontend.typing.CallTargets.{entry_target}.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import vm.executable.Op.{Op}.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Provider.{Provider}.
 import vm.image.ImageEncoder.
-import vm.runtime.RuntimeValue.{BoolValue}.
+import vm.runtime.RuntimeValue.{BoolValue, IntValue}.
 
 module frontend.linking.LoweringSessionTest.
 
@@ -113,3 +119,39 @@ pub broad_arms_and_guards_keep_their_coverage_across_indexed_patterns(): Bool ->
         and unreachable(head + "{1, _} -> true; {1, false} -> false; _ -> false }.")
         and unreachable("pub main(): Bool -> case 2 { _ -> true; 2 -> false }.")
         and unreachable("type Flag: Int = A = 1 | B = 2. pub main(): Bool -> case Flag.A { Flag.A where true -> true; Flag.B -> false }.").
+
+@test
+pub local_literal_consumes_only_the_two_operand_instructions(): Bool ->
+    let text = "module app.Main. pub main(): Bool -> let value = 7; value == 7.";
+    when {
+        Ok(source) <- read("app/Main.terl", text, defaults());
+        Ok(package) <- assemble([source]);
+        doc <- source.doc;
+        [_, root] <- doc.roots();
+        id <- declaration(doc, root);
+        Some(entries) <- source.definitions.get(doc.tree.nodes[id].anchor.symbol);
+        Some(target) <- entry_target(entries, 0, id);
+        [_, _, body] <- doc.children(id);
+        [slot, test] <- doc.children(body);
+        [a, b] <- doc.children(test);
+        Ok(start) <- begin_body(package, target, None);
+        Ok(before) <- start.advance(test - doc.tree.nodes[body].first);
+        Some({left, Provider.INTEGER}) <- before.emitted(a);
+        Some({right, Provider.INTEGER}) <- before.emitted(b);
+        true <- left.op == Op.LOCAL and left.inputs == [slot];
+        true <- right.op == Op.CONSTANT and right.constant == Some(IntValue(7));
+        None <- before.emitted(test);
+        Ok(after) <- before.advance(1);
+        None <- after.emitted(a);
+        None <- after.emitted(b);
+        Some({fused, Provider.BOOL}) <- after.emitted(test);
+        Ok(finished) <- after.finish();
+        Ok(cold) <- start.finish()
+    } else {
+        _ -> false
+    };
+    fused.op == Op.LOCAL_LITERAL and fused.operator == Operator.EQUAL
+        and fused.inputs == [slot] and fused.constant == right.constant
+        and before.emitted(slot) == after.emitted(slot) and after.emitted(slot) != None
+        and before.emitted(a) == Some({left, Provider.INTEGER})
+        and finished.function.code.get(test) == Some(fused) and finished == cold.

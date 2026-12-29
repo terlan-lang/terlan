@@ -3,9 +3,21 @@
 Run `make proof-check` on Linux x86-64 from the repository root with a
 current self-hosted toolchain. This runs the opaque boundary probes, standard
 library tests, client forgery rejections, constructor checks, certificate replay,
-[owner inventory](#checking-the-owner-module) and [scalar correspondence checks](../../docs/compiler/calculus/RESOLVED_SCALARS.md). The
-self-hosted `make check` also requests this gate. Ordinary application
+[owner inventory](#checking-the-owner-module),
+[scalar correspondence](../../docs/compiler/calculus/RESOLVED_SCALARS.md) and
+[local and literal fusion](../../docs/compiler/calculus/RESOLVED_SCALARS.md#validating-local-and-literal-fusion).
+The self-hosted `make check` also requests this gate. Ordinary application
 compilation never requests it.
+
+Run `make proof-opaque-check` for the owner and client boundary alone.
+The native compiler checks each project directly. The compiler image
+builds the same project in a fresh destination. The original fixture
+must run both named tests on each path. The owner projection adds a
+third test. For each of seven rejected projects, both paths must report
+the same diagnostic and source range, and the compiler image must
+leave no test image behind. The cases include unused and live arity
+errors, a binary constructor called with one argument, raw returns in
+both modules and projection in the client.
 
 ## Claim
 
@@ -39,9 +51,20 @@ failure cannot satisfy the gate. Require a completed process, the exact
 verdict and the expected nonzero number of cases. The native and image
 checker drivers return 80 for the expected negative cases.
 
-The gate checks a fixed list of 20 cases on each of two producers.
-It also runs four translation audits per producer on the same saved
-images. See [Independent premise checks](#independent-premise-checks).
+The gate checks a fixed list of 28 cases on each of two producers.
+An unconditional wrapped one passes. Returning the input unconditionally
+fails at zero. In the longest supported choice, the sixteenth guard
+decides what happens at zero. The gate checks both an error and a
+wrapped zero there. A seventeenth guard must yield an unverified result.
+It also runs five translation audits per producer on the same saved
+images. Each guest compilation, verification and audit must report
+one metered execution. Across the proof targets, [execution.sh](execution.sh)
+checks that each VM run reports exactly one summary with the required
+number of entries and no unmetered work. Compiler diagnostics complete
+the compiler entry. Expected VM failures must report trapped steps and
+the specified trap. A negative guest verdict must reach the final
+assertion in `Verify.terls`. A fuel trap fails the gate even when the
+verdict text matches. See [Independent premise checks](#independent-premise-checks).
 A path summary records the number of arms including the fallback and
 the first selected arm for each input interval. Arm numbers start at
 zero. For example, `N=0/Err/x Z=0/Err/x P=1/Ok/0` means that the
@@ -78,6 +101,10 @@ all three selections is unreachable. Extraction still checks its body.
    literal. Branch order, operator, parameter references and literal
    values are checked against frontend evidence. Calls, arithmetic,
    effects and unrecognized payloads fall outside this fragment.
+   The guard bound limits the accepted syntax. It gives no guarantee
+   that a particular compilation or verification fits the VM budget.
+   For example, even unreachable wrapped constants cost work during
+   lowering and checking. A fuel trap leaves the artifact unverified.
 5. `Claim.propose` builds an untrusted candidate with the selected
    declaration, parameter, result, ordered edges, decoded guard operands
    and three paths. Each
@@ -163,6 +190,7 @@ while changing candidate fields. It checks precise rejection reasons.
 | Image | Control |
 |---|---|
 | Original | Reject wrong subject, slot, root, edges, interval, mask, operand ID, absent proof, invalid tree and false negative or positive premises. Recheck the intact candidate. |
+| Positive-width guard | Reject a changed slot, altered or omitted threshold and even the equivalent `<= 0` guard. Reject an unsupported decoded `< 2`. Execute the exact signed minimum, zero, 1 and maximum. |
 | Strict guard | The original tree still derives the goal from its original premises. Reject its false zero premise. Also reject an assertion that the zero success is positive. |
 | Wrapped zero | Reject substitution of the input for the literal and the unchanged original proof about the wrong payload. |
 | Overlapping guards | Reject a later matching arm even when it exists in the same decoded function. |
@@ -176,6 +204,9 @@ a particular compilation and issues an opaque judgment.
 | Source change or damaged evidence | Required observation |
 |---|---|
 | Original | Verified, VM returns 1 for input 1 |
+| Use `x < 1` | Verified, VM returns 1 for input 1 |
+| Use `x < 1` and wrap zero | Refuted, VM returns 0 for input 1 |
+| Use `x <= 1` | Unverified because the guard splits P |
 | Replace `<=` with `<` | Refuted, VM returns 0 for input 0 |
 | Wrap 0 with original guard | Refuted, VM returns 0 for input 1 |
 | Wrap the input for strictly negative values, reject zero | Refuted, VM returns −1 for input −1 |
@@ -219,7 +250,7 @@ trusted build invocation from the proposed proof.
    policy, contract, symbol interpretation and resolved identities.
    `refresh` re-reads the project through the frontend session where
    possible and lowers it again. `replay` always starts cold.
-3. `capture` proposes an editable version 1 `Certificate`. `admit` uses
+3. `capture` proposes an editable version 2 `Certificate`. The record includes all guard operands. Version 1 is rejected. `admit` uses
    the independent session as its authority. It checks metadata, graph,
    text, entries and bytes. It derives the five-variable symbol table
    from the current contract, interpretation, schema, address and build
@@ -230,14 +261,15 @@ trusted build invocation from the proposed proof.
    admission.
 
 The record allows at most 128 modules, 128 entries, 2 MiB of linked text,
-2,048 import indices, a 1 MiB image, 33 ordered edges, four assumptions
+2,048 import indices, a 1 MiB image, 33 ordered edges, 16 guard records, four assumptions
 and zero axioms. Byte limits are 4,096 per path, 1,024 per entry name,
 512 for the symbol key, 256 per declaration string and 128 per policy
-string. The [kernel](../../std/proof/README.md) bounds proof and formula
-depth and charges a shared 256-node budget before inference. These checks
-apply to typed values already in memory. They do not bound construction
-or file discovery. There is no serialized certificate reader or verdict
-cache.
+string. The [kernel](../../std/proof/README.md#in-memory-limits) checks
+both symbol keys, limits the proof and each explicit formula to depth 32
+and charges a shared 256-node budget before inference. These checks
+apply to typed values already in memory. Construction and file discovery
+remain separate obligations. There is no serialized certificate reader
+or verdict cache.
 
 [CertificateTest](CertificateTest.terl) checks intact replay, a refreshed
 project, altered identities, incomplete and oversized evidence, and
@@ -311,6 +343,7 @@ tries to manufacture the aggregate result.
 | Subject identity | Both passes rely on the same decoder, resolved declaration and nominal identities. The audit checks operands within that subject. Correct frontend resolution and the link to the original source remain assumptions. |
 | Typed program and artifact | Fresh linking, reachable-body lowering, encoding, byte comparison and decoding. Input discovery, standard library identity, the selected VM schema and source-to-lowering fidelity are trusted. |
 | Execution | Concrete VM witness replay. VM semantics, integer representation, scheduler and host are trusted. No universal simulation theorem. |
+| Scalar correspondence and fusion | [Selected binding edges, branches and local operations](../../docs/compiler/calculus/RESOLVED_SCALARS.md) agree with a source evaluator and VM execution. The fusion check also uses suspended lowering and a reconstructed unfused program. It trusts the arena, operand identities and execution model. |
 | Certificate | Replay checks the in-memory proposal. The caller, digest measurements, stable input snapshot and opacity of the session and judgment remain trusted. |
 | Owner boundary | Executable inventory and written argument for a closed module. Trust complete linked roots, final call tables, owner identities and the absence of external introduction mechanisms in this fragment. |
 | Compiler production | Two compiler executions, common sources and seed. The build chain, file snapshot and tool identities remain trusted. Self-hosting supplies no independent soundness theorem. |

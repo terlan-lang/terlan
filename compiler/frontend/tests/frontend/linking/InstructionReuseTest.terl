@@ -1,13 +1,12 @@
 import frontend.linking.SourceSession.
-import frontend.lowering.CompilerSession.
-import frontend.lowering.InstructionReuse.
 import frontend.lowering.Mode.{Mode}.
+import frontend.lowering.{CompilerSession, InstructionReuse}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.vm.Storage.
 import vm.image.ImageEncoder.
-import vm.runtime.RuntimeValue.{IntValue}.
+import vm.runtime.RuntimeValue.{FloatValue, IntValue}.
 
 /**
  * Start with two independent compilations so the prior instruction
@@ -29,8 +28,23 @@ pub replay_preserves_fresh_instruction_order_and_nested_match_rules(): Bool ->
         false <- Storage.same_allocation(first.code, second.code);
         shared <- InstructionReuse.compact(second.code, first.code);
         true <- Storage.same_allocation(first.code, shared);
-        Some({value: {id, slot}, next: _}) <- second.code.iterator().next();
+        Some({value: {id, slot}, next: more}) <- second.code.iterator().next();
+        Some({value: {key, _}, next: _}) <- more.next();
+        Some(old) <- first.code.get(key);
+        Some(independent) <- second.code.get(key);
+        false <- Storage.same_allocation(old, independent);
+        revised <- second.code;
+        _edit <- revised.put(id, slot {start: slot.start + 1});
+        partial <- InstructionReuse.compact(revised, first.code);
+        true <- partial.iterator() == revised.iterator();
+        true <- first.code.get(id) == Some(slot) and second.code.get(id) == Some(slot);
+        Some(kept) <- partial.get(key);
+        true <- Storage.same_allocation(kept, old);
         {Some(_), moved} <- second.code.take(id);
+        shorter <- InstructionReuse.compact(moved, first.code);
+        true <- shorter.iterator() == moved.iterator();
+        longer <- InstructionReuse.compact(second.code, moved);
+        true <- longer.iterator() == second.code.iterator();
         _restored <- moved.put(id, slot);
         false <- moved.iterator() == second.code.iterator();
         ordered <- InstructionReuse.compact(moved, first.code);
@@ -47,6 +61,21 @@ pub equal_numeric_values_cannot_replace_the_sign_bit_in_an_edited_body(): Bool -
         Ok({first, _, before}) <- session.compile(path, head + " 0.0.");
         Ok({_, _, changed}) <- first.compile(path, head + "-0.0.");
         Ok({_, _, fresh}) <- session.compile(path, head + "-0.0.");
+        // A source minus can move the literal to another slot. Hold its
+        // address and span fixed to exercise both reuse decisions.
+        [entry] <- before.entries;
+        Some(body) <- before.functions.get(entry.address);
+        Some(slot) <- body.code.get(body.result);
+        true <- slot.constant == Some(FloatValue(0.0));
+        minus <- slot {constant: Some(FloatValue(-0.0))};
+        true <- slot == minus;
+        revised <- body.code;
+        _replace <- revised.put(body.result, minus);
+        Some(whole) <- InstructionReuse.compact(revised, body.code).get(body.result);
+        true <- Storage.same_allocation(whole, minus);
+        _extend <- revised.put(body.result + 1, slot);
+        Some(part) <- InstructionReuse.compact(revised, body.code).get(body.result);
+        true <- Storage.same_allocation(part, minus);
         Some(old) <- ImageEncoder.encode(before, false);
         Some(after) <- ImageEncoder.encode(changed, false);
         Some(reference) <- ImageEncoder.encode(fresh, false)

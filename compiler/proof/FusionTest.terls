@@ -1,0 +1,110 @@
+import frontend.linking.Package.{Package, load_project}.
+import frontend.syntax.Syntax.{defaults}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.io.Console.
+import std.system.Arguments.
+import verification.Artifact.{test_image}.
+import verification.Correspondence.{ChangedLiteral, agrees, compare}.
+import verification.Fusion.{Transition, Validation, validate}.
+import verification.Scalar.{Arithmetic, Observation, Truth}.
+import vm.executable.Function.
+import vm.executable.Operator.{Operator}.
+import vm.executable.Program.
+import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.RuntimeValue.{IntValue}.
+
+find(items: List[Transition], op: Operator, n: Int): Option[Transition] ->
+    case items {
+        [] -> None;
+        [h | t] where h.emitted.operator == op and h.value.constant == Some(IntValue(n)) -> Some(h);
+        [_ | t] -> find(t, op, n)
+    }.
+
+// Only the signed literal changes. Keep the operator, slot, provider,
+// evaluation order and spans intact. Re-encode before comparison.
+changed(p: Package, program: Program, t: Transition, n: Int, expected: Observation): Bool ->
+    when {
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        Some(IntValue(old)) <- t.emitted.constant;
+        true <- old != n
+    } else { _ -> false };
+    let code = body.code;
+    let original = t.emitted;
+    let _replace = code.put(t.node, original {constant: Some(IntValue(n))});
+    let functions = Map[{Int, Int}, Function]({entry.address, body {code}});
+    let mutant = Program(functions, program.entries, program.instructions);
+    when {
+        Some(bytes) <- ImageEncoder.encode(mutant, true);
+        Some({decoded, true}) <- ImageDecoder.decode(bytes);
+        Some(report) <- compare(p, decoded);
+        true <- report.differences == [ChangedLiteral(t.node, old, n)] and not agrees(report);
+        true <- report.observed == expected;
+        None <- validate(p, decoded)
+    } else { _ -> false };
+    let _line = Console.println("rejected instruction=${t.node} literal=${old} changed=${n}");
+    true.
+
+boundary(p: Package, program: Program, result: Validation, fails: Bool): Bool ->
+    when {
+        true <- result.transitions.length() == 3;
+        Some(test) <- find(result.transitions, Operator.LT, 1);
+        Some(divide) <- find(result.transitions, Operator.QUOTIENT, 0);
+        Some(equal) <- find(result.transitions, Operator.EQUAL, 1);
+        true <- test.read.inputs == divide.read.inputs and test.read.inputs == equal.read.inputs;
+        [slot] <- test.read.inputs;
+        [entry] <- program.entries;
+        Some(body) <- program.functions.get(entry.address);
+        Some(store) <- body.code.get(slot);
+        [initializer] <- store.inputs;
+        Some(input) <- body.code.get(initializer);
+        Some(IntValue(x)) <- input.constant;
+        true <- (fails and x == 0) or (not fails and x == 1)
+    } else { _ -> false };
+    let fault = Arithmetic(divide.node);
+    let initial = if { fails -> fault; _ -> Truth(true) };
+    let _line = Console.println("input=${x} guard=${test.node} division=${divide.node} equality=${equal.node}");
+    result.unfused == initial and result.comparison.observed == initial
+        and changed(p, program, test, 2, fault)
+        and changed(p, program, divide, 1, Truth(true))
+        and changed(p, program, equal, 2, if { fails -> fault; _ -> Truth(false) }).
+
+shadow(p: Package, program: Program, result: Validation): Bool ->
+    when {
+        true <- result.transitions.length() == 2 and result.unfused == Truth(true);
+        Some(outer) <- find(result.transitions, Operator.EQUAL, 7);
+        Some(saved) <- find(result.transitions, Operator.EQUAL, 11)
+    } else { _ -> false };
+    outer.read.inputs != saved.read.inputs
+        and changed(p, program, outer, 8, Truth(false))
+        and changed(p, program, saved, 12, Truth(false)).
+
+run(): Bool ->
+    when {
+        Some(mode) <- Arguments.get(0);
+        Some(file) <- Arguments.get(1);
+        Some(image) <- Arguments.get(2);
+        Ok(project) <- load_project([file], Some("std"), true, defaults());
+        Some({p, program, _}) <- test_image(project, image)
+    } else { _ -> false };
+    if {
+        mode == "lazy" ->
+            when { Some(report) <- compare(p, program) } else { _ -> false };
+            agrees(report) and report.observed == Truth(true) and validate(p, program) == None;
+        _ ->
+            when { Some(result) <- validate(p, program) } else { _ -> false };
+            let count = result.transitions.length();
+            let _print = Console.println("fused=${count} instructions=${program.instructions}");
+            let checked = case mode {
+                "shadow" -> shadow(p, program, result);
+                "boundary" -> boundary(p, program, result, false);
+                "failure" -> boundary(p, program, result, true);
+                _ -> false
+            };
+            checked and validate(p, program) == Some(result)
+    }.
+
+assert(run());
+Console.println("fusion checks passed").
