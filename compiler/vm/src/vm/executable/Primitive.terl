@@ -136,7 +136,10 @@ pub type Primitive: Int =
     | PROCESS_RECEIVE = 134 // Take the oldest matching message or park the caller.
     | FIRST_REFERENCES = 135 // First index of each managed reference in one list.
     | FILE_DIGEST = 136 // Stream a regular file and report its SHA-256 and actual byte count.
-    | DIRECTORY_LINK = 137. // Create a link to an existing directory without replacing entries.
+    | DIRECTORY_LINK = 137 // Create a link to an existing directory without replacing entries.
+    | TEMPORARY_DIRECTORY = 138 // Create a private directory under the host temporary root.
+    | HOST_SYSTEM = 139 // Operating system of the executing runtime.
+    | HOST_ARCHITECTURE = 140. // Architecture of the executing runtime.
 
 pub (op: Primitive) mailbox(): Bool ->
     op == Primitive.PROCESS_CURRENT or op == Primitive.PROCESS_RECEIVE.
@@ -183,7 +186,8 @@ pub (op: Primitive) file_record(): Bool ->
 
 pub (op: Primitive) file_result(): Bool ->
     op.file_unit() or op.file_record() or op == Primitive.READ_TEXT or op == Primitive.READ_BYTES
-        or op == Primitive.ENTRIES or op == Primitive.FILES or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
+        or op == Primitive.TEMPORARY_DIRECTORY or op == Primitive.ENTRIES or op == Primitive.FILES
+        or op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE.
 
 pub (op: Primitive) console(): Bool ->
     op == Primitive.PRINT_LINE or op == Primitive.ERROR_LINE.
@@ -198,6 +202,7 @@ pub (op: Primitive) writes(): Bool ->
  */
 pub (op: Primitive) observes_host(): Bool ->
     op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS
+        or op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE
         or op == Primitive.ARG_COUNT or op == Primitive.ARG_GET or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
         or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND

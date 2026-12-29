@@ -1,0 +1,8 @@
+import std.system.Platform.
+
+module system.Host.
+
+pub main(): Bool ->
+    let host = Platform.current();
+    host.operating_system == "linux" and host.architecture == "x86_64"
+        and host.path_separator == ":" and host.executable_suffix == "".

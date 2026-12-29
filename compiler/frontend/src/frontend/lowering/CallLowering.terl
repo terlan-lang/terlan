@@ -160,6 +160,8 @@ primitive_call(frame: Frame, build: Build, id: Int, kind: Shape, op: Primitive, 
     };
     let file = if { op.file_result() -> bind_result(frame.context, kind, op); _ -> None };
     if {
+        (op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE) and kind.primitive != Provider.STRING ->
+            Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.SUPPORTS_ISOLATION and kind.primitive != Provider.BOOL -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op == Primitive.REMAINING_FUEL and kind.primitive != Provider.INTEGER -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));
         op.result_tags() and result == None -> Err(frame.source.failure(id, DiagnosticCode.LOWER_TYPE));

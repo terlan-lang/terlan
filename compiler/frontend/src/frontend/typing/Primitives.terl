@@ -202,6 +202,14 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"Bytes", "utf8_prefix", false, 1} -> Some(Primitive.BYTES_PREFIX);
                         _ -> None
                     };
+                group == "system" and owner == "Platform" and target.owner == None
+                    and target.signature.parameters.is_empty() and target.signature.generics.is_empty()
+                    and marked(source, target, Word.INTRINSIC) ->
+                    case named(doc, target.function) {
+                        "operating_system" -> Some(Primitive.HOST_SYSTEM);
+                        "architecture" -> Some(Primitive.HOST_ARCHITECTURE);
+                        _ -> None
+                    };
                 group == "system" and owner == "Arguments" and target.owner == None and marked(source, target, Word.INTRINSIC) ->
                     case {named(doc, target.function), target.signature.parameters.length()} {
                         {"count", 0} -> Some(Primitive.ARG_COUNT);
@@ -221,6 +229,7 @@ pub identify(sources: List[Source], calls: List[Table], platform_start: Int, tar
                         {"File", "append_text", 2} -> Some(Primitive.APPEND_TEXT);
                         {"File", "copy", 2} -> Some(Primitive.COPY_FILE);
                         {"Directory", "create_symbolic_link", 2} -> Some(Primitive.DIRECTORY_LINK);
+                        {"Directory", "create_temporary", 1} -> Some(Primitive.TEMPORARY_DIRECTORY);
                         {"Directory", "create_all", 1} -> Some(Primitive.CREATE_DIRECTORY);
                         {"File", "size", 1} -> Some(Primitive.FILE_SIZE);
                         {"File", "is_executable", 1} -> Some(Primitive.IS_EXECUTABLE);

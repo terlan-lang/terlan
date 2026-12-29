@@ -38,6 +38,7 @@ pub struct Table {
     values: Map[Int, ValueType] = Map[Int, ValueType](),
     expected: Map[Int, ValueType] = Map[Int, ValueType](),
     // A scratch index for repeated value types during this visit.
+    #scalars: Map[Provider, ValueType] = Map[Provider, ValueType](),
     #pool: Map[Int, ValueType] = Map[Int, ValueType](),
     #waiting: Map[Int, {Int, Map[Int, Int]}] = Map[Int, {Int, Map[Int, Int]}](),
 }.
@@ -302,9 +303,8 @@ children(doc: Document, id: Int): List[Int] ->
     }.
 
 /**
- * Groups and updates forward a value already owned by
- * this table. Keep that exact type, including owner and type arguments.
- * Literals have unique source nodes and also bypass the scratch pool.
+ * Groups and updates forward a value already owned by this table.
+ * Keep that exact type, including owner and type arguments.
  */
 forward(table: Table, id: Int, result: Option[ValueType]): Table ->
     case result {
@@ -313,6 +313,31 @@ forward(table: Table, id: Int, result: Option[ValueType]): Table ->
             let values = table.values;
             let _slot = values.put(id, item);
             table {values}
+    }.
+
+/**
+ * A closed platform scalar has one declaration, irrespective of how
+ * many literals use it. Keep each expression and span in its own slot.
+ * Standalone and shadowed types retain their original syntax node.
+ */
+scalar_literal(context: Context, table: Table, id: Int, tag: Tag): Table ->
+    let helper = tag.literal_provider();
+    case table.#scalars.get(helper) {
+        Some(item) -> forward(table, id, Some(item));
+        None ->
+            let result = literal(context, id);
+            when {
+                Some(item) <- result;
+                Some(owner) <- item.owner;
+                source <- context.sources[owner.module_id];
+                true <- source.provider == helper and helper != Provider.ORDINARY and owner.declaration == source.declaration
+            } else {
+                _ -> forward(table, id, result)
+            };
+            let canonical = item {module_id: owner.module_id, node: owner.declaration};
+            let cache = table.#scalars;
+            let _cached = cache.put(helper, canonical);
+            forward(table {#scalars: cache}, id, Some(canonical))
     }.
 
 remember(table: Table, id: Int, result: Option[ValueType]): Table ->
@@ -1143,7 +1168,7 @@ resolve_call(base: Context, left: Int, context: Context, frame: Frame, rest: Lis
 
 visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[CallSession, Failure] ->
     case stack {
-        [] -> Ok(CallSession {#context: base, #stack: [], #table: table {#pool: Map[Int, ValueType]()}});
+        [] -> Ok(CallSession {#context: base, #stack: [], #table: table {#pool: Map[Int, ValueType](), #scalars: Map[Provider, ValueType]()}});
         _ where remaining == 0 -> Ok(CallSession {#context: base, #stack: stack, #table: table});
         [frame | rest] ->
             let left = remaining - 1;
@@ -1172,7 +1197,7 @@ visit(base: Context, remaining: Int, stack: List[Frame], table: Table): Result[C
                                     None -> free_reference(context, frame, table, id)
                                 };
                                 visit(base, left, siblings(frame, more, rest), next);
-                            Kind.LITERAL -> visit(base, left, siblings(frame, more, rest), forward(table, id, literal(context, id)));
+                            Kind.LITERAL -> visit(base, left, siblings(frame, more, rest), scalar_literal(context, table, id, node.anchor.tag));
                             Kind.EXPORTED where node.first < id and doc.tree.nodes[id - 1].first == node.first ->
                                 visit(base, left, siblings(frame, [id - 1 | more], rest), table);
                             Kind.BINDING where frame.parent != Some(Kind.ARM) ->

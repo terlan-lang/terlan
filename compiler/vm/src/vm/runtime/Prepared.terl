@@ -329,7 +329,7 @@ pub (stored: Stored) position(limit: Int): {{Int, Int}, Bool} ->
  */
 pub (stored: Stored) checkpoint_group(ordinal: Int, launch: Launch, steps: Int, capture_limit: Int): Option[{Stored, Bool, List[StageCost], Int}] ->
     when {
-        true <- ordinal > 0 and ordinal <= 128 and steps > 0 and capture_limit > 0 and launch.grants.is_empty();
+        true <- ordinal > 0 and ordinal <= 128 and steps > 0 and capture_limit > 0 and launch.read_only();
         true <- Execution.supports_isolation() and stored.#frames.length() < 128;
         {_, true} <- stored.position(capture_limit);
         Some(checked) <- stored.#entry.checked_initializer();

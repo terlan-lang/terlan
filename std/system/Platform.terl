@@ -38,8 +38,16 @@ pub struct HostMetrics {
 /**
  * Returns the active runtime's host platform without invoking an external tool.
  */
-@compiler.native
-pub current(): Host.
+pub current(): Host ->
+    let system = operating_system();
+    let windows = system == "windows";
+    Host(system, architecture(), if { windows -> ";"; _ -> ":" }, if { windows -> ".exe"; _ -> "" }).
+
+@compiler.intrinsic
+operating_system(): String.
+
+@compiler.intrinsic
+architecture(): String.
 
 /**
  * Captures scheduler-affinity, load, memory, and host identity in one typed

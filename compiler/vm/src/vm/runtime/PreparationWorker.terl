@@ -126,7 +126,7 @@ pub response(input: Reader, count: Int, stages: List[StageCost], base: Base): Op
  */
 pub progress(entry: Prepared, ordinal: Int, count: Int, remaining: Int, capture_limit: Int,
     launch: Launch, output: Writer, base: Base, reserve: Int): Bytes ->
-    when { true <- launch.grants.is_empty() } else { _ -> Bytes.from_utf8("") };
+    when { true <- launch.read_only() } else { _ -> Bytes.from_utf8("") };
     case entry.checkpoint(launch, ordinal) {
         Err(issue) -> (Console.eprintln(issue.issue.message()); Bytes.from_utf8(""));
         Ok({next, ready}) ->

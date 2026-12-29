@@ -145,15 +145,42 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
         _ -> Err(invalid(access.address))
     }.
 
+/**
+ * Reserve room for a Linux path and the ownership entry before creating
+ * anything. Charge the actual result. An error never conveys authority.
+ */
+(access: FileAccess) temporary(state: State, prefix: String): Result[State, Trap] ->
+    let slots = 3 * ValueFields.slot_bytes();
+    if {
+        not access.launch.allows(FilePermission.TEMPORARY, prefix) ->
+            access.file_failure(state, PermissionDenied, "Temporary directory not granted", prefix);
+        state.bytes < 4095 + slots -> Err(state.failure(access.address, access.item, TrapCode.LIMIT));
+        _ -> case Directory.create_temporary(prefix) {
+            Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path);
+            Ok(path) ->
+                let temporary = state.temporary;
+                let _owned = temporary.put(path, prefix);
+                let result = tagged(access.file.success, [StringValue(path)]);
+                Ok((state {temporary}).allocated(result, path.byte_size() + slots))
+        }
+    }.
+
 (access: FileAccess) directory(state: State, path: String, remove: Bool): Result[State, Trap] ->
     let right = if { remove -> FilePermission.REMOVE_TREE; _ -> FilePermission.CREATE };
+    let cleanup = remove and case state.temporary.get(path) {
+        Some(prefix) -> access.launch.allows(FilePermission.TEMPORARY, prefix);
+        None -> false
+    };
     case access.file.payload {
         FileUnit(unit) -> if {
-            not access.launch.allows(right, path) ->
+            not cleanup and not access.launch.allows(right, path) ->
                 access.file_failure(state, PermissionDenied, "Directory not granted", path);
             _ ->
                 let result = if { remove -> Directory.remove_all(path); _ -> Directory.create_all(path) };
                 case result {
+                    Ok(_) where cleanup ->
+                        let {_, temporary} = state.temporary.take(path);
+                        Ok((state {temporary}).with_value(tagged(access.file.success, [symbol(unit)])));
                     Ok(_) -> Ok(state.with_value(tagged(access.file.success, [symbol(unit)])));
                     Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)
                 }
@@ -214,6 +241,7 @@ plan_fields(items: List[RuntimeValue]): Option[{String, RuntimeValue}] ->
 
 (access: FileAccess) scalar(state: State, op: Primitive, args: List[RuntimeValue]): Result[State, Trap] ->
     case {op, args} {
+        {Primitive.TEMPORARY_DIRECTORY, [StringValue(prefix)]} -> access.temporary(state, prefix);
         {Primitive.FILE_SIZE, [StringValue(path)]} -> case File.size(path) {
             Ok(size) -> Ok(state.with_value(tagged(access.file.success, [IntValue(size)])));
             Err(issue) -> access.file_failure(state, issue.code, issue.message, issue.path)

@@ -97,6 +97,45 @@ check_directory_links() (
     test ! -L out/b
     test "$(cat out/sentinel)" = original
 )
+# The runtime owns prefix policy. Creation and cleanup use one exact grant.
+# Verify side effects under a private host root, including non-ASCII names.
+check_temporary_directories() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/io/Temporary.terl"
+    local root="$work/private/δ"
+    mkdir -p "$root"
+    cd "$work/private"
+    env -i "$tools/Compile" --build --std "$standard" temp.bin "$source"
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" temp "$source"
+    env -i "$tools/RunImage" --emit-host temp.bin replay
+    cmp temp replay
+    env -i TMPDIR="$root/" ./temp | grep -Fx true
+    ln -s "$root" alias
+    env -i TMPDIR="$PWD/alias" ./temp link | grep -Fx true
+    env -i TMPDIR="$PWD/alias" "$tools/RunImage" temp.bin --allow-temporary A.b-2_x \
+        -- link | grep -Fx 'main = true'
+    env -i TMPDIR="$root/absent" ./temp absent | grep -Fx true
+    env -i TMPDIR="$root" "$tools/RunImage" temp.bin --allow-create A.b-2_x --allow-temporary A.b \
+        -- denied --allow-temporary A.b-2_x | grep -Fx 'main = true'
+    env -i TMPDIR="$root" "$tools/RunImage" temp.bin --allow-temporary A.b-2_x \
+        -- restricted | grep -Fx 'main = true'
+    env -i TMPDIR="$root/missing" "$tools/RunImage" temp.bin --allow-temporary A.b-2_x \
+        -- absent | grep -Fx 'main = true'
+    test -z "$(ls -A "$root")"
+)
+check_host_identity() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$PWD/../programs/inputs/system/Host.terl"
+    mkdir "$work/platform"
+    cd "$work/platform"
+    env -i "$tools/Compile" --run --std "$standard" "$source" | grep -F 'main = true'
+    env -i "$tools/Compile" --build --std "$standard" host.bin "$source"
+    env -i "$tools/RunImage" host.bin | grep -Fx 'main = true'
+    env -i "$tools/RunImage" --emit-host host.bin replay
+    env -i "$tools/Compile" --build --target linux-x86_64-host --std "$standard" host "$source"
+    cmp host replay
+    env -i ./host | grep -Fx true
+)
 run_native_suite() {
     local compiler=$1
     env -i "$compiler" --build-tests --target linux-x86_64-tests --list \
@@ -760,6 +799,8 @@ case "${1:-}" in
             ../../std/encoding/{Base64,Base64Property}Test.terl ../programs/inputs/encoding/Base64ScaleTest.terl
         check_file_digests
         check_directory_links
+        check_temporary_directories
+        check_host_identity
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
         check_std_suite 12 ../../std/io/Path.terl -- ../../std/io/{Path,PathProperty}Test.terl

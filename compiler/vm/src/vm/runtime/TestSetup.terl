@@ -67,7 +67,7 @@ prepare(saved: Stored, launch: Launch, ordinal: Int, isolate: Bool, steps: Int, 
  */
 pub start(entry: Prepared, launch: Launch, steps: Int, capture_limit: Int): TestSetup ->
     let {_, callback} = entry.binding();
-    when { true <- steps > 0 and capture_limit > 0 and launch.grants.is_empty() } else {
+    when { true <- steps > 0 and capture_limit > 0 and launch.read_only() } else {
         _ -> TestSetup([], Err(invalid(callback.address)))
     };
     let checked = if { Execution.supports_isolation() -> entry.checked_initializer(); _ -> None };

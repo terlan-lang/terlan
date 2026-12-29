@@ -877,9 +877,6 @@ pub operator_result(kind: Provider, operation: Tag, unary: Bool): Provider ->
  * primitives only from literal tokens or bare, unshadowed type names.
  */
 pub provider(context: Context, item: ValueType): Provider ->
-    let source = context.sources[item.module_id];
-    let doc = source.doc;
-    let node = doc.tree.nodes[item.node];
     case item.owner {
         Some(target) ->
             let origin = context.sources[target.module_id];
@@ -889,18 +886,22 @@ pub provider(context: Context, item: ValueType): Provider ->
                     Provider.NUMBER;
                 _ -> Provider.ORDINARY
             };
-        None -> if {
-            node.kind == Kind.BINARY and node.anchor.tag.comparison() -> Provider.BOOL;
-            node.kind == Kind.LITERAL or node.kind == Kind.INTERPOLATION ->
-                node.anchor.tag.literal_provider();
-            simple_name(doc, item.node) ->
-                let token = doc.tree.nodes[node.first].anchor;
-                if {
-                    source.definitions.contains_key(token.symbol) or context.scopes[item.module_id].names.contains_key(token.symbol) -> Provider.ORDINARY;
-                    _ -> primitive(doc.text.utf8_slice(token.start, token.stop - token.start))
-                };
-            _ -> Provider.ORDINARY
-        }
+        None ->
+            let source = context.sources[item.module_id];
+            let doc = source.doc;
+            let node = doc.tree.nodes[item.node];
+            if {
+                node.kind == Kind.BINARY and node.anchor.tag.comparison() -> Provider.BOOL;
+                node.kind == Kind.LITERAL or node.kind == Kind.INTERPOLATION ->
+                    node.anchor.tag.literal_provider();
+                simple_name(doc, item.node) ->
+                    let token = doc.tree.nodes[node.first].anchor;
+                    if {
+                        source.definitions.contains_key(token.symbol) or context.scopes[item.module_id].names.contains_key(token.symbol) -> Provider.ORDINARY;
+                        _ -> primitive(doc.text.utf8_slice(token.start, token.stop - token.start))
+                    };
+                _ -> Provider.ORDINARY
+            }
     }.
 
 /**

@@ -203,7 +203,7 @@ entries(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
         [] -> total;
         [entry | more] ->
             let selected = if {
-                tests and entry.fixture and launch.grants.is_empty() -> initializer(program, entry, fixtures);
+                tests and entry.fixture and launch.read_only() -> initializer(program, entry, fixtures);
                 _ -> None
             };
             let {cache, next} = case selected {
@@ -250,7 +250,7 @@ pub run(program: Program, launch: Launch, tests: Bool, path: (Int) -> Option[Str
     diagnostic: (Trap) -> String): RunSummary ->
     let started = Clock.monotonic_time_ns();
     let last = Map[{Int, Int}, Int]();
-    let uses = if { tests and launch.grants.is_empty() -> last_uses(program, program.entries, last); _ -> last };
+    let uses = if { tests and launch.read_only() -> last_uses(program, program.entries, last); _ -> last };
     let table = if { uses.is_empty() -> None; _ -> Some(Initializers(program.functions)) };
     let total = entries(program, launch, tests, path, display, diagnostic, program.entries, RunSummary(), Fixtures(table, uses));
     let elapsed = Clock.monotonic_time_ns() - started;

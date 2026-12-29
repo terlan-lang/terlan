@@ -119,7 +119,12 @@ pub create_all(path: String): Result[Unit, DirectoryError].
 pub remove_all(path: String): Result[Unit, DirectoryError].
 
 /**
- * Atomically creates and returns a unique directory below the host temporary root.
+ * Atomically creates a private directory below the host temporary root.
+ * The prefix is 1 to 64 ASCII letters, digits, dots, hyphens or underscores.
+ * The names `.` and `..` are invalid. Remove the returned path with `remove_all`.
+ * On Linux the root must be free of symlinks so cleanup can follow the same path.
+ * A saved VM requires `--allow-temporary <prefix>`. This permits creation
+ * and cleanup of those exact results during the same execution.
  */
 @compiler.intrinsic
 pub create_temporary(prefix: String): Result[String, DirectoryError].

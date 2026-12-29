@@ -7,7 +7,7 @@ import vm.backend.amd64.BinaryStep.{BinaryStep, Combine, Join, RightOperand}.
 import vm.backend.amd64.BufferKind.{BufferKind}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
 import vm.backend.amd64.{Buffers, Callbacks, CompactIndex, Decimal, Extended, Floating, LabelTable, ListStorage, PackedBits, Patterns, ReferenceIndex, Regions, Scalar, Storage, Utf8, Value}.
-import vm.backend.linux.{Elf64, FileInput, FileOutput, Isolation, LaunchArguments, Process, TestCoverage, TestProcess, TreeWalk}.
+import vm.backend.linux.{Elf64, FileInput, FileOutput, Isolation, LaunchArguments, Process, TemporaryDirectory, TestCoverage, TestProcess, TreeWalk}.
 import vm.executable.Instruction.{Instruction, destinations, literal_provider}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
@@ -15,7 +15,7 @@ import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.TestKind.{TestKind}.
 import vm.executable.{Binding, CoveragePlan, Function, Program, Rule}.
-import vm.runtime.RuntimeValue.{symbol}.
+import vm.runtime.RuntimeValue.{StringValue, symbol}.
 
 /**
  * Emit only from checked functions. Frame offsets come from the declared
@@ -557,6 +557,13 @@ operands(frame: Frame, out: Assembler, item: Instruction, binding: Binding, dept
             Primitive.SUPPORTS_ISOLATION -> Some(Isolation.supported(out));
             // charge() already debited this instruction. Copy R15 to RAX and set the integer tag.
             Primitive.REMAINING_FUEL -> Some(out.emit([0x4c, 0x89, 0xf8, 0x31, 0xd2]));
+            // Keep the portable image independent of the build machine.
+            op where op == Primitive.HOST_SYSTEM or op == Primitive.HOST_ARCHITECTURE ->
+                let text = if { op == Primitive.HOST_SYSTEM -> "linux"; _ -> "x86_64" };
+                case Value.literal(out, Some(StringValue(text))) {
+                    Some({ready, value}) -> Some(value.load(ready));
+                    None -> None
+                };
             Primitive.ARG_COUNT -> Some(LaunchArguments.count(out));
             Primitive.MONOTONIC_NS -> Some(Process.clock(out, true));
             Primitive.UNIX_NS -> Some(Process.clock(out, false));
@@ -628,6 +635,7 @@ with_operand(frame: Frame, source: Assembler, binding: Binding, args: List[Int],
             _ -> None
         };
         TreeWalk.request(values, binding, args.length());
+        {Primitive.TEMPORARY_DIRECTORY, []} -> TemporaryDirectory.request(FileInput.save_path(source), binding);
         {Primitive.FILE_EXISTS, []} -> Some(FileInput.exists(source));
         {op, []} where op == Primitive.FILE_SIZE or op == Primitive.IS_EXECUTABLE or op == Primitive.TIMESTAMPS
             or op == Primitive.READ_BYTES or op == Primitive.READ_TEXT -> FileInput.request(source, binding, false);

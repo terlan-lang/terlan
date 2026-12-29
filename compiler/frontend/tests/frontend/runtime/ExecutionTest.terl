@@ -7,7 +7,7 @@ import frontend.linking.Package.{assemble, link_source, load_with_std}.
 import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
-import std.collections.List.
+import std.collections.{List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Fixture.{run as verify}.
@@ -15,6 +15,7 @@ import vm.backend.OutputTarget.{OutputTarget}.
 import vm.executable.Provider.{Provider}.
 import vm.executable.{EntryPoint, Program}.
 import vm.image.{ImageDecoder, ImageEncoder}.
+import vm.runtime.FilePermission.{FilePermission}.
 import vm.runtime.RuntimeValue.{BoolValue, IntValue, StringValue}.
 import vm.runtime.TrapCode.{TrapCode}.
 import vm.runtime.{ExecutionProfile, Launch}.
@@ -3426,3 +3427,47 @@ pub trait_parameter_uses_only_independent_arguments(): Bool ->
     let call = "pub main():Bool -> apply(1,Gauge(42))==42.";
     runs(head + body + "apply[R](_r:R,x:Read[R]):Int -> x.read(). " + call)
         and rejected(head + body + "apply[T,R](_r:R,x:Read[R,T]):Int -> x.read(). " + call, DiagnosticCode.LOWER_GENERIC).
+
+@test
+pub temporary_directory_grants_and_budgets_precede_creation(): Bool ->
+    verify(directories(), (input) ->
+        let head = "import std.io.Directory. import std.io.File.{PermissionDenied}. import std.core.Result.{Err}. module app.Main. ";
+        let code = "pub main(): Bool -> case Directory.create_temporary(\"test\") { Err(e) -> e.code == PermissionDenied; _ -> false }.";
+        let grant = Launch([], Set({FilePermission.TEMPORARY, "test"}));
+        let links = Launch([], directory_links = Set({"target", "link"}));
+        when {
+            Ok(library) <- input;
+            Ok(program) <- library.program(head + code);
+            Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+            Some({copy, false}) <- ImageDecoder.decode(data);
+            Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+            [entry] <- copy.entries;
+            Ok(denied) <- copy.execute(entry.address, 500, 48, 4096);
+            Err(short) <- copy.execute_with(entry.address, grant, 500, 48, 32)
+        } else {
+            _ -> false
+        };
+        native.length() > 0 and denied.passed_test() and short.issue.code == TrapCode.LIMIT
+            and not grant.read_only() and not links.read_only() and Launch([]).read_only()).
+
+@test
+pub closed_literals_share_the_provider_without_merging_source_slots(): Bool ->
+    verify(scalar(), (input) ->
+        let definitions = "module app.Main. a(): Int -> 3. b(): Int -> 7. ";
+        let main = "pub main(): Bool -> a().min(b()) == 3 and b() == 7.";
+        when {
+            Ok(library) <- input;
+            Ok({_, package}) <- library.session.link("app/Main.terl", definitions + main);
+            doc <- package.sources[0].doc;
+            [_, a, b, _] <- doc.roots();
+            Some(left) <- package.calls[0].values.get(a - 1);
+            Some(right) <- package.calls[0].values.get(b - 1);
+            Some(owner) <- left.owner;
+            Ok(program) <- lower_package(package, Mode.RUN);
+            [entry] <- program.entries;
+            Ok(done) <- program.execute(entry.address, 500, 48, 4096)
+        } else {
+            _ -> false
+        };
+        left == right and left.node == owner.declaration and left.module_id == owner.module_id
+            and doc.tree.nodes[a - 1].start != doc.tree.nodes[b - 1].start and done.passed_test()).

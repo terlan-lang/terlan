@@ -26,6 +26,7 @@ diagnostic(trap: Trap): String ->
 
 permission(flag: String): Option[FilePermission] ->
     case flag {
+        "--allow-temporary" -> Some(FilePermission.TEMPORARY);
         "--allow-create" -> Some(FilePermission.CREATE);
         "--allow-write" -> Some(FilePermission.WRITE);
         "--allow-delete" -> Some(FilePermission.DELETE);
@@ -87,7 +88,7 @@ entry(): Bool ->
     when {
         Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}]())
     } else {
-        _ -> (Console.eprintln("Pass an image [--profile] [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+        _ -> (Console.eprintln("Pass an image [--profile] [--allow-temporary <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
     };
     when {
         Ok(data) <- File.read_bytes_bounded(path, 67108864)

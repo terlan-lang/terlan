@@ -124,6 +124,7 @@ pub bind_result(context: Context, kind: Shape, op: Primitive): Option[FileResult
             or op.file_record() or (op.file_unit() and not directory and unit != None)) ->
             code_tags(context, error.module_id, entries.concat(file_codes()), Map[Atom, AtomName]());
         named(context, error, "DirectoryError") and ((directory and unit != None)
+            or (op == Primitive.TEMPORARY_DIRECTORY and value.primitive == Provider.STRING)
             or ((op == Primitive.ENTRIES or op == Primitive.FILES) and directory_value(context, value))) ->
             code_tags(context, error.module_id, entries, Map[Atom, AtomName]());
         _ -> None

@@ -1,0 +1,54 @@
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Directory.
+import std.io.File.{InvalidPath, NotFound, PermissionDenied}.
+import std.system.Arguments.
+
+module io.Temporary.
+
+invalid(prefix: String): Bool ->
+    case Directory.create_temporary(prefix) {
+        Err(issue) -> issue.code == InvalidPath and issue.path == prefix;
+        Ok(path) -> (Directory.remove_all(path); false)
+    }.
+
+pair(prefix: String, restricted: Bool): Bool ->
+    when { Ok(first) <- Directory.create_temporary(prefix) } else { _ -> false };
+    let second = Directory.create_temporary(prefix);
+    let observed = Directory.entries(first);
+    let removed = Directory.remove_all(first);
+    when { Ok(other) <- second } else { _ -> false };
+    let cleanup = Directory.remove_all(other);
+    when {
+        Ok([]) <- observed;
+        Ok(_) <- removed;
+        Ok(_) <- cleanup;
+        true <- first != other
+    } else { _ -> false };
+    if {
+        restricted -> when {
+            Err(again) <- Directory.remove_all(first);
+            Err(sibling) <- Directory.remove_all(other + "-other")
+        } else { _ -> false };
+        again.code == PermissionDenied and sibling.code == PermissionDenied;
+        _ -> true
+    }.
+
+pub main(): Bool ->
+    let prefix = "A.b-2_x";
+    case Arguments.get(0) {
+        Some("denied") -> case Directory.create_temporary(prefix) {
+            Err(reason) -> reason.code == PermissionDenied and reason.path == prefix;
+            Ok(path) -> (Directory.remove_all(path); false)
+        };
+        Some("link") -> invalid(prefix);
+        Some("absent") -> case Directory.create_temporary(prefix) {
+            Err(reason) -> reason.code == NotFound;
+            Ok(path) -> (Directory.remove_all(path); false)
+        };
+        Some("restricted") -> pair(prefix, true);
+        _ -> invalid("") and invalid(".") and invalid("..") and invalid("a/b") and invalid("λ")
+            and invalid("01234567890123456789012345678901234567890123456789012345678901234")
+            and pair("0123456789012345678901234567890123456789012345678901234567890123", false)
+            and pair(prefix, false)
+    }.

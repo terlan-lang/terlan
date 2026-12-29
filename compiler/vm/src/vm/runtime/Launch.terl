@@ -3,7 +3,8 @@ import vm.runtime.FilePermission.{FilePermission}.
 
 /**
  * Only arguments following the runner's separator reach the application.
- * Each host mutation requires a matching operation and exact path.
+ * A temporary grant covers an exact prefix and cleanup of its returned
+ * paths. Other mutations require the operation and exact path or pair.
  */
 module vm.runtime.Launch.
 
@@ -17,6 +18,12 @@ pub struct Launch {
 
 pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
     launch.grants.contains({right, path}).
+
+/**
+ * Replayed setup must never repeat an authorized side effect.
+ */
+pub (launch: Launch) read_only(): Bool ->
+    launch.grants.is_empty() and launch.directory_links.is_empty().
 
 pub (launch: Launch) profiled(enabled: Bool): Launch ->
     launch {profile: enabled}.

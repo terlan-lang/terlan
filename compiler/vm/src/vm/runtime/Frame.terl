@@ -4,31 +4,18 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 import std.io.{Console, File}.
+import std.system.Platform.
 import std.time.Clock.
 import std.vm.{BitString, Bytes}.
-import vm.executable.Binding.
-import vm.executable.Function.
-import vm.executable.FunctionTable.
-import vm.executable.Instruction.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
-import vm.executable.Variants.
-import vm.runtime.Closure.
-import vm.runtime.FileAccess.
-import vm.runtime.JsonAccess.
-import vm.runtime.Launch.
-import vm.runtime.ListRoot.
-import vm.runtime.OrderedIndex.
-import vm.runtime.Ownership.
-import vm.runtime.PackedBits.
-import vm.runtime.Remaining.
+import vm.executable.{Binding, Function, FunctionTable, Instruction, Variants}.
 import vm.runtime.RuntimeValue.{AtomValue, BitsValue, BoolValue, BytesValue, ClosureValue, FloatValue, IntValue, ListValue, MapValue, RecordValue, RuntimeValue, SetValue, StringValue, StructuralValue, TupleValue, VariantValue, symbol, tagged, tuple}.
-import vm.runtime.State.
 import vm.runtime.Transfer.{check_transfer}.
 import vm.runtime.Trap.{Trap, TrapIssue, invalid}.
 import vm.runtime.TrapCode.{TrapCode}.
-import vm.runtime.ValueFields.
+import vm.runtime.{Closure, FileAccess, JsonAccess, Launch, ListRoot, OrderedIndex, Ownership, PackedBits, Remaining, State, ValueFields}.
 
 /**
  * Evaluate operations in one call frame with the current launch grants.
@@ -353,6 +340,8 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
         };
         Primitive.SUPPORTS_ISOLATION -> Ok(state.with_value(BoolValue(false)));
         Primitive.REMAINING_FUEL -> Ok(state.with_value(IntValue(state.fuel)));
+        Primitive.HOST_SYSTEM -> Ok(state.with_value(StringValue(Platform.current().operating_system)));
+        Primitive.HOST_ARCHITECTURE -> Ok(state.with_value(StringValue(Platform.current().architecture)));
         Primitive.ARG_COUNT -> Ok(state.with_value(IntValue(frame.launch.arguments.length())));
         _ -> frame.primitive(item, binding, [], state)
     }.
