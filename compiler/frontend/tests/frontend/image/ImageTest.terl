@@ -296,7 +296,8 @@ pub file_records_keep_their_owners_and_budgets_across_images(): Bool ->
     verify(list_files(), (input) ->
         when { Ok(library) <- input } else { _ -> false };
         let imports = "import std.io.File. import std.core.Result.{Ok}. module app.Main. ";
-        let head = "pub main(): Bool -> let path = \"terlan.toml\"; when { Ok(a) <- File.timestamps(path); ";
+        // Use an imported file so replay needs only the standard library.
+        let head = "pub main(): Bool -> let path = \"../../std/core/Result.terl\"; when { Ok(a) <- File.timestamps(path); ";
         let reads = "Ok([one, two]) <- File.read_text_many([path, path]); Ok(b) <- File.timestamps(path) } else { _ -> false }; ";
         let check = "a.modified_unix_ns == b.modified_unix_ns and one.path == path and one.contents != \"\" and one == two.";
         when {
