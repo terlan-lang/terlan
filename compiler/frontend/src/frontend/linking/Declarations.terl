@@ -298,9 +298,10 @@ alternatives(doc: Document, id: Int, result: List[Int]): List[Int] ->
  * Inline alternatives have an arena address but no declaration name.
  * Their type variables belong to the enclosing signature.
  */
-pub inline_union(doc: Document, id: Int): Data ->
+pub inline_union(doc: Document, id: Int, projected: List[Int]): Data ->
     Data {atom: None, parents: [], constants: Map[Int, Int](), contract: None, representation: None,
-        tagged: false, variables: [], fields: Map[Int, Field](), members: [], alternatives: alternatives(doc, id, [])}.
+        tagged: false, variables: [], fields: Map[Int, Field](), members: [],
+        alternatives: if { projected.is_empty() -> alternatives(doc, id, []); _ -> projected }}.
 
 pub binder(doc: Document, id: Int): Int ->
     let first = doc.tree.nodes[id].first;

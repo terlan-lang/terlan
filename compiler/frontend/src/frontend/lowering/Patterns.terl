@@ -144,7 +144,11 @@ named(context: Context, types: Plan, id: Int, expected: Shape, ids: List[Int]): 
             Some(size) <- context.record_size(item);
             Some(slots) <- named_fields(context, types, ids, size, Map[Int, Pattern]())
         } else { _ -> None };
-        Some(Pattern(TestKind.RECORD, id, actual.address(), None, ordered(id, size, slots, [])))
+        let kind = if {
+            not item.labels.is_empty() and expected.address() != None -> TestKind.STRUCTURAL;
+            _ -> TestKind.RECORD
+        };
+        Some(Pattern(kind, id, actual.address(), None, ordered(id, size, slots, [])))
     }.
 
 aggregate(context: Context, types: Plan, id: Int, expected: Shape): Option[Pattern] ->
@@ -448,6 +452,7 @@ all_tags(context: Context, types: Plan, subject: Shape, items: List[Rule], index
                     Some(part) -> list_complete(context, types, shape(context, member), part, items);
                     None -> tag_complete(context, types, subject, target, items)
                 };
+                None where not member.labels.is_empty() -> record_complete(context, types, items, None);
                 None -> tuple_complete(context, types, member, items)
             };
             complete and all_tags(context, types, subject, items, index, more, bindings)
@@ -638,7 +643,8 @@ record_parts(columns: Map[Int, Shape], width: Int, parts: List[Shape]): List[Sha
 record_rows(rules: List[Rule], tag: Option[{Int, Int}], rows: List[List[Pattern]]): List[List[Pattern]] ->
     case rules {
         [] -> rows;
-        [arm | more] where arm.predicate == None and arm.pattern.kind == TestKind.RECORD and arm.pattern.tag == tag ->
+        [arm | more] where arm.predicate == None and arm.pattern.tag == tag
+            and (arm.pattern.kind == TestKind.RECORD or arm.pattern.kind == TestKind.STRUCTURAL) ->
             record_rows(more, tag, [arm.pattern.fields | rows]);
         [_ | more] -> record_rows(more, tag, rows)
     }.

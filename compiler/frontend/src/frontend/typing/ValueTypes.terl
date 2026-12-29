@@ -73,6 +73,7 @@ pub struct Owner {
     declaration: Int,
     module_id: Int,
     symbol: Int,
+    projected: List[Int] = [], // Member annotations selected from sibling record alternatives.
 }.
 
 /**
@@ -118,14 +119,15 @@ pub struct ValueType {
 pub absent_parameter(origin: Int, id: Int): ValueType ->
     ValueType(origin, id, absent = true).
 
-data_type(source: Source, group: List[Definition], external: Bool): Option[Int] ->
+data_owner(source: Source, group: List[Definition], origin: Int, index: Int, symbol: Int): Option[Owner] ->
     case group {
         [] -> None;
         [item | more] ->
             let kind = source.doc.tree.nodes[item.node].kind;
             if {
-                (item.exported or not external) and (kind == Kind.STRUCTURE or kind == Kind.ALIAS or kind == Kind.TRAIT_DECL) -> Some(item.node);
-                _ -> data_type(source, more, external)
+                (item.exported or index == origin) and (kind == Kind.STRUCTURE or kind == Kind.ALIAS or kind == Kind.TRAIT_DECL) ->
+                    Some(Owner {declaration: item.node, module_id: index, symbol});
+                _ -> data_owner(source, more, origin, index, symbol)
             }
     }.
 
@@ -133,52 +135,45 @@ declared(context: Context, origin: Int, index: Int, symbol: Int): Option[Owner] 
     resolve_alias(context, origin, index, symbol, 0).
 
 resolve_alias(context: Context, origin: Int, index: Int, symbol: Int, depth: Int): Option[Owner] ->
-    if {
-        depth > context.sources[index].doc.tree.limits.depth -> None;
-        _ -> case definition_owner(context, origin, index, symbol) {
-            Some(target) -> case context.scopes[index].aliases.get(target.declaration) {
-                Some(link) -> case link.member {
-                    Some(key) -> resolve_alias(context, index, link.target, key, depth + 1);
-                    None -> None
-                };
-                None ->
-                    let doc = context.sources[index].doc;
-                    let node = doc.tree.nodes[target.declaration];
-                    if {
-                        node.kind == Kind.ALIAS and node.start == node.anchor.start and node.first + 2 == target.declaration
-                            and doc.tree.nodes[target.declaration - 1].kind == Kind.TYPE_NAME ->
-                            let name = doc.tree.nodes[target.declaration - 1].anchor;
-                            case lookup_owner(context, index, name.symbol, depth + 1) {
-                                None where not context.sources[index].definitions.contains_key(name.symbol)
-                                    and not context.scopes[index].names.contains_key(name.symbol)
-                                    and primitive(doc.text.utf8_slice(name.start, name.stop - name.start)) != Provider.ORDINARY ->
-                                    Some(target);
-                                other -> other
-                            };
-                        _ -> Some(target)
-                    }
+    let source = context.sources[index];
+    let resolved = definition_owner(source, origin, index, symbol);
+    case resolved {
+        None -> None;
+        Some(_) where depth > source.doc.tree.limits.depth -> None;
+        Some(target) -> case context.scopes[index].aliases.get(target.declaration) {
+            Some(link) -> case link.member {
+                Some(key) -> resolve_alias(context, index, link.target, key, depth + 1);
+                None -> None
             };
-            None -> None
+            None ->
+                let doc = source.doc;
+                let node = doc.tree.nodes[target.declaration];
+                if {
+                    node.kind == Kind.ALIAS and node.start == node.anchor.start and node.first + 2 == target.declaration
+                        and doc.tree.nodes[target.declaration - 1].kind == Kind.TYPE_NAME ->
+                        let name = doc.tree.nodes[target.declaration - 1].anchor;
+                        case lookup_owner(context, index, name.symbol, depth + 1) {
+                            None where not source.definitions.contains_key(name.symbol)
+                                and not context.scopes[index].names.contains_key(name.symbol)
+                                and primitive(doc.text.utf8_slice(name.start, name.stop - name.start)) != Provider.ORDINARY ->
+                                resolved;
+                            other -> other
+                        };
+                    _ -> resolved
+                }
         }
     }.
 
-definition_owner(context: Context, origin: Int, index: Int, symbol: Int): Option[Owner] ->
-    let source = context.sources[index];
+definition_owner(source: Source, origin: Int, index: Int, symbol: Int): Option[Owner] ->
     if {
         source.provider != Provider.ORDINARY and source.provider != Provider.NUMBER
             and source.provider != Provider.LIST and source.provider != Provider.UNIT and source.provider != Provider.RANGE
             and source.doc.tree.nodes[source.declaration - 1].anchor.symbol == symbol ->
             Some(Owner {declaration: source.declaration, module_id: index, symbol: symbol});
-        _ -> declared_data(source, origin, index, symbol)
-    }.
-
-declared_data(source: Source, origin: Int, index: Int, symbol: Int): Option[Owner] ->
-    case source.definitions.get(symbol) {
-        Some(group) -> case data_type(source, group, index != origin) {
-            Some(id) -> Some(Owner {declaration: id, module_id: index, symbol: symbol});
+        _ -> case source.definitions.get(symbol) {
+            Some(group) -> data_owner(source, group, origin, index, symbol);
             None -> None
-        };
-        None -> None
+        }
     }.
 
 /**
@@ -189,8 +184,9 @@ pub owner(context: Context, index: Int, token: Token): Option[Owner] ->
     lookup_owner(context, index, token.symbol, 0).
 
 lookup_owner(context: Context, index: Int, symbol: Int, depth: Int): Option[Owner] ->
-    case resolve_alias(context, index, index, symbol, depth) {
-        Some(local) -> Some(local);
+    let local = resolve_alias(context, index, index, symbol, depth);
+    case local {
+        Some(_) -> local;
         None -> case context.scopes[index].names.get(symbol) {
             None -> None;
             Some(binding) ->
@@ -219,15 +215,15 @@ atom_members(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, V
 pub (context: Context) inline_type(item: ValueType): Bool ->
     case item.owner {
         Some(target) where target.symbol == 0 ->
-            context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION;
+            not target.projected.is_empty() or context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION;
         _ -> false
     }.
 
 pub (context: Context) union_data(target: Owner): Option[Data] ->
     let source = context.sources[target.module_id];
     case source.data.get(target.declaration) {
-        None where source.doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION ->
-            Some(inline_union(source.doc, target.declaration));
+        None where not target.projected.is_empty() or source.doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION ->
+            Some(inline_union(source.doc, target.declaration, target.projected));
         found -> found
     }.
 
@@ -536,6 +532,7 @@ resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, Value
             let item = ValueType(module_id, id, owner = resolved, bindings = bindings);
             case resolved {
                 Some(target) -> expand(context, item, target, depth);
+                None where bare or node.kind == Kind.TYPE_NAME -> item;
                 None where node.first < id and (node.kind == Kind.TYPE_APPLY or doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY) ->
                     fixed_array(context, doc, item, depth);
                 None where node.kind == Kind.TYPE_UNION ->
@@ -615,7 +612,14 @@ primitive_at(context: Context, origin: Int, id: Int, helper: Provider): Option[V
             let source = context.sources[index];
             let key = source.doc.tree.nodes[source.declaration - 1].anchor.symbol;
             let resolved = declared(context, origin, index, key);
-            Some(ValueType(origin, id, owner = resolved))
+            // Comparisons and literals share a closed platform type. Preserve
+            // the expression site for unresolved or redirected declarations.
+            case resolved {
+                Some(target) where target.module_id == index and target.declaration == source.declaration
+                    and source.provider == helper and helper != Provider.ORDINARY ->
+                    Some(ValueType(index, source.declaration, owner = resolved));
+                _ -> Some(ValueType(origin, id, owner = resolved))
+            }
     }.
 
 /**

@@ -83,7 +83,7 @@ pub constructor ImageCodes {
                 Primitive.FILES_EXCLUDING]),
             patterns: Codebook[TestKind]([
                 TestKind.IGNORE, TestKind.CAPTURE, TestKind.EXACT, TestKind.VARIANT, TestKind.TUPLE,
-                TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP]),
+                TestKind.LIST, TestKind.CONS, TestKind.RECORD, TestKind.MAP, TestKind.STRUCTURAL]),
             literals: Codebook[LiteralKind]([
                 LiteralKind.ABSENT, LiteralKind.INTEGER, LiteralKind.BINARY64, LiteralKind.FALSE, LiteralKind.TRUE,
                 LiteralKind.TEXT, LiteralKind.SYMBOL, LiteralKind.VARIANT]),

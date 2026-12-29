@@ -735,7 +735,7 @@ pub main(): Option[Side] -> Some(2).'
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
         ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
-        ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,OptionLayoutTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
+        ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,OptionLayoutTest,TupleProjectionTest,ReceiverPositionTest,UnionPatternTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
         env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "$suite"
         env -i "$tools/RunImage" "$work/scheduled.bin" --profile > "$work/saved" 2>&1 || { tail -30 "$work/saved"; return 1; }
@@ -746,6 +746,7 @@ pub main(): Option[Side] -> Some(2).'
             */TaskTest.terl) count=8 ;;
             */LocalOwnerTest.terl) count=1 ;;
             */NumberTest.terl) count=5 ;;
+            */UnionPatternTest.terl) count=6 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
             */JsonParseTest.terl) count=7 ;;

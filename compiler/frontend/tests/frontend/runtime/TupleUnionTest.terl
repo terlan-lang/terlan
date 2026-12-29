@@ -93,3 +93,29 @@ pub compare_inline_alternatives_after_generic_substitution(): Bool ->
         and check(head + args + "Reply[Int] -> x. " + use, None)
         and check(head + args + "Miss | Hit[Bool] -> x. " + use, Some(DiagnosticCode.LOWER_TYPE))
         and check(head + "forward(x: Hit[Int] | Miss | Later): Miss | Hit[Int] -> x. " + use, Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub require_both_the_record_and_its_other_alternative(): Bool ->
+    let types = "type Empty. type Entry[T] = {payload: T} | Empty. ";
+    let head = "read[T](row: Entry[T], other: T): T -> case row { {payload: x} -> x";
+    let tail = " }. pub main(): Bool -> read({payload: 7}, 0) == 7 and read(Empty, 2) == 2.";
+    check(types + head + "; Empty -> other" + tail, None)
+        and check(types + head + tail, Some(DiagnosticCode.LOWER_EXHAUSTIVE))
+        and check(types + "read(x: Entry[Int]): Int -> 1. pub main(): Bool -> read({wrong: 2}) == 1.", Some(DiagnosticCode.LOWER_TYPE))
+        and check(types + "read(x: Entry[Int]): Int -> 1. pub main(): Bool -> read({payload: true}) == 1.", Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub shared_columns_keep_every_possible_type(): Bool ->
+    let types = "type DataRow = {a: Bool, x: Int} | {b: Int, x: Bool}. ";
+    let head = "read(row: DataRow): ";
+    let body = " -> case row { {x} -> x }. ";
+    let main = "pub main(): Bool -> read({x: 7, a: true}) == 7 and read({x: false, b: 3}) == false.";
+    check(types + head + "Int | Bool" + body + main, None)
+        and check(types + head + "Int" + body + "pub main(): Bool -> read({a: true, x: 7}) == 7.", Some(DiagnosticCode.LOWER_TYPE)).
+
+@test
+pub reject_ambiguous_or_misaligned_record_projections(): Bool ->
+    let head = "type Row = {x: Int, y: Bool} | ";
+    let body = ". read(r: Row): Int -> case r { {x} -> x }. pub main(): Bool -> read({x: 1, y: true}) == 1.";
+    check(head + "{a: Bool, x: Int}" + body, Some(DiagnosticCode.LOWER_PATTERN))
+        and check(head + "{x: Int}" + body, Some(DiagnosticCode.LOWER_PATTERN)).

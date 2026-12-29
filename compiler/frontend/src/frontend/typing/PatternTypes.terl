@@ -1,8 +1,8 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.Unification.{list_branch, tagged_parts, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, owner, projection, substitute, tuple_value}.
+import frontend.typing.Unification.{list_branch, merge, tagged_parts, tuple_parts, variant}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, owner, projection, substitute, tuple_value}.
 import frontend.typing.{PatternBindings, Primitives, TupleConstructors}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -83,18 +83,49 @@ keyed(context: Context, ids: List[Int], part: ValueType, values: PatternBindings
     }.
 
 /**
+ * Anonymous records have no runtime type tag. A selected column must
+ * occupy the same canonical slot in every possible record. Retain the
+ * member annotations if the column has more than one payload type.
+ */
+column(context: Context, row: ValueType, rows: List[ValueType], id: Int, position: Int, first: ValueType,
+    same: Bool, annotations: List[Int], bindings: Map[Int, ValueType]): Option[{Int, ValueType}] ->
+    case rows {
+        [] where same -> Some({position, first});
+        [] ->
+            let target = Owner {module_id: row.module_id, declaration: annotations[0], symbol: 0, projected: annotations};
+            Some({position, applied(target, bindings)});
+        [other | more] -> when {
+            true <- row.module_id == other.module_id and row.labels.length() == other.labels.length();
+            field <- context.sources[context.current].doc.tree.nodes[id];
+            Some({slot, part}) <- projection(context, other, field.anchor, false);
+            true <- slot == position
+        } else { _ -> None };
+        (annotations.push(other.labels[slot] - 1);
+        column(context, row, more, id, position, first, same and merge(context, first, part) != None, annotations, bindings))
+    }.
+
+shared_field(context: Context, row: ValueType, rows: List[ValueType], id: Int, bindings: Map[Int, ValueType]): Option[{Int, ValueType}] ->
+    let field = context.sources[context.current].doc.tree.nodes[id];
+    let selected = projection(context, row, field.anchor, field.start < field.anchor.start);
+    when {
+        false <- rows.is_empty();
+        Some({position, part}) <- selected
+    } else { _ -> selected };
+    column(context, row, rows, id, position, part, true, [row.labels[position] - 1], bindings).
+
+/**
  * A bare label also binds its value. An explicit label delegates binding
  * to its nested pattern. Both forms share the same visibility and slot check.
  */
-named(context: Context, ids: List[Int], item: ValueType, values: PatternBindings): PatternBindings ->
+named(context: Context, ids: List[Int], item: ValueType, rows: List[ValueType], bindings: Map[Int, ValueType], values: PatternBindings): PatternBindings ->
     case ids {
         [] -> values;
         [id | more] ->
             let field = context.sources[context.current].doc.tree.nodes[id];
             if {
                 field.kind != Kind.PATTERN_FIELD and field.kind != Kind.BINDING -> values;
-                _ -> case projection(context, item, field.anchor, field.start < field.anchor.start) {
-                    None -> named(context, more, item, values);
+                _ -> case shared_field(context, item, rows, id, bindings) {
+                    None -> values;
                     Some({position, part}) ->
                         let slots = values.projections;
                         let types = values.values;
@@ -102,7 +133,7 @@ named(context: Context, ids: List[Int], item: ValueType, values: PatternBindings
                         let _field = types.put(id, part);
                         let next = PatternBindings(types, slots);
                         let bound = if { field.kind == Kind.BINDING -> next; _ -> assign(context, id - 1, part, next) };
-                        named(context, more, item, bound)
+                        named(context, more, item, rows, bindings, bound)
                 }
             }
     }.
@@ -125,13 +156,42 @@ list_items(context: Context, ids: List[Int], tail: Bool, item: ValueType, part: 
  * Store one resolved owner and one slot per selected field. A type name
  * in the pattern constrains the subject. It never supplies its type.
  */
-record(context: Context, id: Int, ids: List[Int], item: ValueType, values: PatternBindings): PatternBindings ->
+record(context: Context, id: Int, ids: List[Int], item: ValueType, rows: List[ValueType], bindings: Map[Int, ValueType],
+    values: PatternBindings): PatternBindings ->
     let types = values.values;
     let _type = types.put(id, item);
     let bound = PatternBindings(types, values.projections);
     case map_types(context, item) {
         Some({_, part}) -> keyed(context, ids, part, bound);
-        None -> named(context, ids, item, bound)
+        None -> named(context, ids, item, rows, bindings, bound)
+    }.
+
+/**
+ * A brace pattern can select an anonymous row or a keyed map. Disallow
+ * ambiguous combinations instead of guessing the runtime representation.
+ */
+rows(context: Context, origin: Int, choices: List[Int], bindings: Map[Int, ValueType], found: List[ValueType]): List[ValueType] ->
+    case choices {
+        [] -> found;
+        [id | more] ->
+            let item = substitute(context, origin, id, bindings);
+            if {
+                item.labels.is_empty() and map_types(context, item) == None -> rows(context, origin, more, bindings, found);
+                not found.is_empty() and (item.labels.is_empty() or found[0].labels.is_empty()) -> [];
+                _ -> (found.push(item); rows(context, origin, more, bindings, found))
+            }
+    }.
+
+record_pattern(context: Context, id: Int, ids: List[Int], item: ValueType, values: PatternBindings): PatternBindings ->
+    when {
+        Some(target) <- item.owner;
+        Some(data) <- context.union_data(target);
+        false <- data.alternatives.is_empty()
+    } else { _ -> record(context, id, ids, item, [], item.bindings, values) };
+    let bindings = arguments(context, item, target, data.variables);
+    case rows(context, target.module_id, data.alternatives, bindings, []) {
+        [first | more] -> record(context, id, ids, first, more, bindings, values);
+        [] -> values
     }.
 
 pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings): PatternBindings ->
@@ -154,7 +214,7 @@ pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings):
         } else {
             _ -> values
         };
-        record(context, id, context.sources[context.current].doc.children(id), member, values);
+        record(context, id, context.sources[context.current].doc.children(id), member, [], member.bindings, values);
         node.kind == Kind.VARIANT -> payload(context, id, item, values);
         node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LC ->
             let doc = context.sources[context.current].doc;
@@ -174,7 +234,7 @@ pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings):
                 let _arm = types.put(id, tuple_value(context.current, id, fields));
                 components(context, ids, fields, PatternBindings(types, values.projections));
                 parts.is_empty() and (item.owner != None or not item.labels.is_empty()) ->
-                    record(context, id, ids, item, values);
+                    record_pattern(context, id, ids, item, values);
                 _ -> values
             };
         _ -> values

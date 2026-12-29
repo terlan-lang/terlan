@@ -2,8 +2,7 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import vm.backend.amd64.Assembler.{Assembler, little}.
 import vm.backend.amd64.IndexKind.{IndexKind}.
-import vm.backend.amd64.IntegerIndex.
-import vm.backend.amd64.Value.
+import vm.backend.amd64.{IntegerIndex, Value}.
 import vm.executable.TestKind.{TestKind}.
 import vm.executable.Variants.
 import vm.runtime.RuntimeValue.{symbol}.
@@ -46,6 +45,7 @@ pub identity(out: Assembler, kind: TestKind, owner: Option[{Int, Int}]): Option[
         {TestKind.LIST, None} -> Some({out, 4});
         {TestKind.CONS, None} -> Some({out, 4});
         {TestKind.MAP, None} -> Some({out, IndexKind.MAP.code()});
+        {TestKind.STRUCTURAL, None} -> Some({out, record_tag()});
         {TestKind.RECORD, None} -> Some({out, record_tag()});
         {TestKind.RECORD, Some(key)} ->
             let {next, id} = out.shape_id(key);

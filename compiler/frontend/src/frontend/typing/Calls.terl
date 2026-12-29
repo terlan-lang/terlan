@@ -331,15 +331,13 @@ scalar_literal(context: Context, table: Table, id: Int, tag: Tag): Table ->
             when {
                 Some(item) <- result;
                 Some(owner) <- item.owner;
-                source <- context.sources[owner.module_id];
-                true <- source.provider == helper and helper != Provider.ORDINARY and owner.declaration == source.declaration
+                true <- item.module_id == owner.module_id and item.node == owner.declaration
             } else {
                 _ -> forward(table, id, result)
             };
-            let canonical = item {module_id: owner.module_id, node: owner.declaration};
             let cache = table.#scalars;
-            let _cached = cache.put(helper, canonical);
-            forward(table {#scalars: cache}, id, Some(canonical))
+            let _cached = cache.put(helper, item);
+            forward(table {#scalars: cache}, id, result)
     }.
 
 remember(table: Table, id: Int, result: Option[ValueType]): Table ->

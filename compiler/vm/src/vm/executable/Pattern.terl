@@ -1,9 +1,8 @@
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.TestKind.{TestKind}.
-import vm.runtime.ListRoot.
-import vm.runtime.OrderedIndex.
 import vm.runtime.RuntimeValue.{IntValue, ListValue, MapValue, RecordValue, RuntimeValue, StringValue, StructuralValue, TupleValue, VariantValue}.
+import vm.runtime.{ListRoot, OrderedIndex}.
 
 module vm.executable.Pattern.
 
@@ -22,7 +21,7 @@ pub struct Pattern {
 @pure
 (pattern: Pattern) product(checked: Bool): Bool ->
     pattern.kind == TestKind.IGNORE or pattern.kind == TestKind.CAPTURE
-        or ((pattern.kind == TestKind.TUPLE or pattern.kind == TestKind.RECORD)
+        or ((pattern.kind == TestKind.TUPLE or pattern.kind == TestKind.RECORD or (checked and pattern.kind == TestKind.STRUCTURAL))
             and (checked or pattern.tag == None) and products(pattern.fields, checked)).
 
 @pure
@@ -131,6 +130,10 @@ pub (pattern: Pattern) bind(value: RuntimeValue, locals: Map[Int, RuntimeValue])
         TestKind.EXACT -> if { pattern.constant == Some(value) -> Some(locals); _ -> None };
         TestKind.MAP -> case value {
             MapValue(data) -> capture_map(pattern.fields, data, locals);
+            _ -> None
+        };
+        TestKind.STRUCTURAL -> case value {
+            StructuralValue(data) where pattern.tag == None -> capture(pattern.fields, data.fields, locals);
             _ -> None
         };
         TestKind.RECORD -> case value {

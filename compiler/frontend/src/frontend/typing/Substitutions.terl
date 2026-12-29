@@ -1,10 +1,10 @@
 import frontend.linking.Declarations.{Constraint, Signature, binder, outer_name}.
 import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
-import frontend.typing.ExplicitArguments.
 import frontend.typing.InferenceMode.{InferenceMode}.
-import frontend.typing.Unification.{admits, common_argument, matching_parts, merge, tuple_parts, variant}.
+import frontend.typing.Unification.{admits, common_argument, matching_parts, merge, record_branch, tuple_parts, variant}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, absent_parameter, applied, arguments, callback, field_projection, provider, scoped_type, substitute, type_at, type_parameters, variable}.
+import frontend.typing.{ExplicitArguments, FieldOrder}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -105,7 +105,7 @@ unbound_slot(context: Context, item: ValueType): Bool ->
     let doc = context.sources[item.module_id].doc;
     let node = doc.tree.nodes[item.node];
     node.kind == Kind.TYPE_ARGUMENT and node.first == item.node - 1
-        and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME and item.owner == None
+        and doc.tree.nodes[node.first].kind == Kind.TYPE_NAME
         and variable(context, item) == None and provider(context, item) == Provider.ORDINARY.
 
 /**
@@ -162,7 +162,7 @@ infer_type(context: Context, state: Inference, item: ValueType, actual: ValueTyp
     let node = doc.tree.nodes[formal.node];
     if {
         depth > doc.tree.limits.depth -> state;
-        state.mode != InferenceMode.SIGNATURE and unbound_slot(context, actual) -> state;
+        actual.owner == None and state.mode != InferenceMode.SIGNATURE and unbound_slot(context, actual) -> state;
         bindable(context, state, formal) -> constrain(context, state, node.anchor.symbol, actual);
         node.first < formal.node and doc.tree.nodes[formal.node - 1].kind == Kind.FUNCTION_TYPE ->
             let params = callback(context, formal);
@@ -176,6 +176,14 @@ infer_type(context: Context, state: Inference, item: ValueType, actual: ValueTyp
                 infer_type(context, state, part, value, depth + 1);
             _ -> state
         };
+        actual.owner == None and not actual.labels.is_empty() -> when {
+            Some(row) <- case formal.owner {
+                Some(_) -> record_branch(context, formal, actual);
+                None -> Some(formal)
+            };
+            true <- FieldOrder.same(context.sources[row.module_id].doc, row.labels, context.sources[actual.module_id].doc, actual.labels)
+        } else { _ -> state };
+        tuple_inputs(context, state, row.components, actual.components, depth + 1);
         formal.owner == None or actual.owner == None ->
             let parts = tuple_parts(context, actual);
             tuple_inputs(context, state, matching_parts(context, formal, parts), parts, depth + 1);

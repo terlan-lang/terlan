@@ -41,6 +41,35 @@ pub variant(context: Context, item: ValueType, target: Owner): Option[ValueType]
     }.
 
 /**
+ * The labels select a record layout. The selected components still need
+ * type checking. Two layouts with the same labels are ambiguous here.
+ */
+record_alternative(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, ValueType], actual: ValueType,
+    found: Option[ValueType]): Option[ValueType] ->
+    case ids {
+        [] -> found;
+        [id | more] ->
+            let row = substitute(context, origin, id, bindings);
+            if {
+                row.labels.is_empty() or not FieldOrder.same(context.sources[row.module_id].doc, row.labels,
+                    context.sources[actual.module_id].doc, actual.labels) ->
+                    record_alternative(context, origin, more, bindings, actual, found);
+                found != None -> None;
+                _ -> record_alternative(context, origin, more, bindings, actual, Some(row))
+            }
+    }.
+
+pub record_branch(context: Context, expected: ValueType, actual: ValueType): Option[ValueType] ->
+    when {
+        false <- actual.labels.is_empty();
+        Some(target) <- expected.owner;
+        Some(data) <- context.union_data(target);
+        false <- data.alternatives.is_empty()
+    } else { _ -> None };
+    record_alternative(context, target.module_id, data.alternatives,
+        arguments(context, expected, target, data.variables), actual, None).
+
+/**
  * Only a list pattern or literal selects a list from a union. Ordinary
  * indexing still requires evidence that the whole value is a list.
  */
@@ -356,13 +385,20 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
             and admits_scalar(context, b, provider(context, a)) -> Some(b);
         a.owner == None and provider(context, a) != Provider.ORDINARY ->
             if { provider(context, a) == provider(context, b) -> Some(a); _ -> None };
-        not a.labels.is_empty() or not b.labels.is_empty() -> when {
-            true <- FieldOrder.same(context.sources[a.module_id].doc, a.labels, context.sources[b.module_id].doc, b.labels);
-            Some(parts) <- merged_parts(context, a.components, b.components, depth + 1, mode, [])
-        } else {
-            _ -> None
+        not a.labels.is_empty() or not b.labels.is_empty() -> if {
+            a.owner != None and mode != MergeMode.EXACT -> when {
+                Some(row) <- record_branch(context, a, b);
+                Some(_) <- merged_parts(context, row.components, b.components, depth + 1, MergeMode.EXPECTED, [])
+            } else { _ -> None };
+            Some(a);
+            b.owner != None and mode == MergeMode.ARGUMENTS ->
+                unify(context, b, a, depth + 1, MergeMode.EXPECTED);
+            _ -> when {
+                true <- FieldOrder.same(context.sources[a.module_id].doc, a.labels, context.sources[b.module_id].doc, b.labels);
+                Some(parts) <- merged_parts(context, a.components, b.components, depth + 1, mode, [])
+            } else { _ -> None };
+            Some(structural_value(a.module_id, a.node, a.labels, parts))
         };
-        Some(structural_value(a.module_id, a.node, a.labels, parts));
         a.owner != b.owner and (a.owner == None or b.owner == None) ->
             positional(context, a, b, depth + 1, mode);
         a.owner != b.owner -> if {

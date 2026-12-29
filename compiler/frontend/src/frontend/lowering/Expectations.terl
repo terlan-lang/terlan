@@ -8,7 +8,7 @@ import frontend.typing.CallTargets.{Target, function_target}.
 import frontend.typing.Calls.{Table, bind_callback}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{abstract_collection}.
-import frontend.typing.Unification.{list_branch, variant}.
+import frontend.typing.Unification.{list_branch, record_branch, variant}.
 import frontend.typing.ValueTypes.{Context, ValueType, element, field_projection, substitute, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -382,6 +382,11 @@ pub record_type(context: Context, table: Table, id: Int, expected: Shape): Optio
     let doc = context.sources[context.current].doc;
     if {
         doc.tree.nodes[id].kind == Kind.TUPLE -> case expected.applied {
+            Some(required) where required.owner != None -> when {
+                Some(actual) <- table.values.get(id);
+                Some(row) <- record_branch(context, required, actual)
+            } else { _ -> Some(required) };
+            Some(row);
             Some(required) -> Some(required);
             None -> table.values.get(id)
         };

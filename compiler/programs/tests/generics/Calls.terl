@@ -229,6 +229,11 @@ mapped[T](item: T, xs: List[T]): Bool ->
     kept == xs and projected == xs and matches == [true, true]
         and mapped == matches and callbacks.apply(xs) == matches.
 
+type CellRow[T] = {payload: T} | None.
+
+row_payload[T](row: CellRow[T]): Option[T] ->
+    case row { {payload} -> Some(payload); None -> None }.
+
 structural[T](item: T): Bool ->
     let row = id({valid: true, payload: item});
     let prior = row;
@@ -238,7 +243,8 @@ structural[T](item: T): Bool ->
         {payload: p, valid: true} -> p == item;
         {valid: false} -> false
     };
-    checked and row == copy and copy.payload == item and prior == {payload: item, valid: true}.
+    checked and row_payload({payload: item}) == Some(item) and row_payload[T](None) == None
+        and row == copy and copy.payload == item and prior == {payload: item, valid: true}.
 
 pack[T](...items: T): List[T] -> items.
 
