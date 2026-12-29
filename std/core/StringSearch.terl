@@ -1,0 +1,197 @@
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+import std.core.{Bool, Int, String, UnicodeScalar}.
+
+/**
+ * Search validated UTF-8 by byte offset. Keep the search plan private so
+ * its skip distances and prefix lengths always belong to the same pattern.
+ */
+module std.core.StringSearch.
+
+type SingleByte(byte: Int).
+type BytePairs(shifts: Map[Int, Int], stride: Int).
+type PrefixTable(lengths: List[Int]).
+type Search = SingleByte | BytePairs | PrefixTable.
+
+/**
+ * Prepare once per pattern, including when a split returns many segments.
+ * For long searches align the window's final byte pair with its rightmost
+ * occurrence in the pattern. Index only the last 256 bytes. An absent pair
+ * may still overlap the next window by one byte.
+ */
+@pure
+search(pattern: String, size: Int, stop: Int): Search ->
+    if {
+        size == 1 -> SingleByte(pattern.utf8_byte_at(0));
+        size < 3 or stop < 256 -> PrefixTable(prefix_lengths(pattern, size, 1, 0, [0]));
+        _ ->
+            let stride = if { size > 256 -> 255; _ -> size - 1 };
+            BytePairs(pair_shifts(pattern, size, size - stride + 1, Map[Int, Int]()), stride)
+    }.
+
+@pure
+(plan: Search) first_end(value: String, stop: Int, pattern: String, size: Int, start: Int): Int ->
+    case plan {
+        SingleByte(byte) ->
+            let index = find_single(value, start, stop, byte);
+            if { index < 0 -> -1; _ -> index + 1 };
+        PrefixTable(lengths) -> match_end(value, stop, pattern, size, lengths, start, 0);
+        BytePairs(shifts, stride) -> scan_pairs(value, stop, pattern, size, shifts, stride, start + size, start)
+    }.
+
+@pure
+pair_shifts(pattern: String, size: Int, end: Int, shifts: Map[Int, Int]): Map[Int, Int] ->
+    if {
+        end > size -> shifts;
+        _ ->
+            let key = pattern.utf8_byte_at(end - 2) * 256 + pattern.utf8_byte_at(end - 1);
+            let _added = shifts.put(key, size - end);
+            pair_shifts(pattern, size, end + 1, shifts)
+    }.
+
+/**
+ * Allow one full comparison per pattern width. When candidates overlap,
+ * switch to the prefix table at the earliest remaining start. This keeps
+ * worst-case work linear even when every pair is the same.
+ */
+@pure
+scan_pairs(value: String, stop: Int, pattern: String, size: Int, shifts: Map[Int, Int], stride: Int, end: Int, checked: Int): Int ->
+    if {
+        end > stop -> -1;
+        _ ->
+            let key = value.utf8_byte_at(end - 2) * 256 + value.utf8_byte_at(end - 1);
+            case shifts.get(key) {
+                None -> scan_pairs(value, stop, pattern, size, shifts, stride, end + stride, checked);
+                Some(0) ->
+                    let start = end - size;
+                    if {
+                        start < checked -> match_end(value, stop, pattern, size, prefix_lengths(pattern, size, 1, 0, [0]), start, 0);
+                        same_bytes(value, start, pattern, 0, size - 2) -> end;
+                        _ -> scan_pairs(value, stop, pattern, size, shifts, stride, end + 1, end)
+                    };
+                Some(skip) -> scan_pairs(value, stop, pattern, size, shifts, stride, end + skip, checked)
+            }
+    }.
+
+/**
+ * Each entry records the longest proper prefix that is also a suffix
+ * of the bytes seen so far. Reuse it after a mismatch in either pass.
+ */
+@pure
+prefix_lengths(pattern: String, size: Int, index: Int, matched: Int, prefixes: List[Int]): List[Int] ->
+    if {
+        index == size -> prefixes;
+        _ ->
+            let next = extend_match(pattern, prefixes, matched, pattern.utf8_byte_at(index));
+            let _added = prefixes.push(next);
+            prefix_lengths(pattern, size, index + 1, next, prefixes)
+    }.
+
+@pure
+extend_match(pattern: String, prefixes: List[Int], matched: Int, byte: Int): Int ->
+    if {
+        pattern.utf8_byte_at(matched) == byte -> matched + 1;
+        matched == 0 -> 0;
+        _ -> extend_match(pattern, prefixes, prefixes[matched - 1], byte)
+    }.
+
+@pure
+match_end(value: String, stop: Int, pattern: String, size: Int, prefixes: List[Int], index: Int, matched: Int): Int ->
+    if {
+        matched == size -> index;
+        stop - index < size - matched -> -1;
+        _ ->
+            let next = extend_match(pattern, prefixes, matched, value.utf8_byte_at(index));
+            match_end(value, stop, pattern, size, prefixes, index + 1, next)
+    }.
+
+/**
+ * Return the offset just after the first match, or -1 on a miss.
+ */
+@pure
+pub first_end(value: String, pattern: String): Int ->
+    let stop = value.byte_size();
+    let size = pattern.byte_size();
+    if {
+        size == 0 -> 0;
+        size > stop -> -1;
+        size == stop -> if { value == pattern -> stop; _ -> -1 };
+        _ -> search(pattern, size, stop).first_end(value, stop, pattern, size, 0)
+    }.
+
+/**
+ * Compare a pattern at a byte offset without allocating a substring.
+ */
+@pure
+pub matches_at(value: String, offset: Int, pattern: String): Bool ->
+    let size = pattern.byte_size();
+    offset >= 0 and offset <= value.byte_size() - size and same_bytes(value, offset, pattern, 0, size).
+
+/**
+ * Compare without slicing at a possible continuation byte. Stop at
+ * the first mismatch and keep a single tail-recursive cursor.
+ */
+@pure
+same_bytes(value: String, offset: Int, pattern: String, start: Int, stop: Int): Bool ->
+    if {
+        start == stop -> true;
+        value.utf8_byte_at(offset + start) != pattern.utf8_byte_at(start) -> false;
+        _ -> same_bytes(value, offset, pattern, start + 1, stop)
+    }.
+
+/**
+ * Locate one byte without constructing a candidate set.
+ */
+@pure
+pub byte_index(text: String, start: Int, byte: Int): Int ->
+    let stop = text.byte_size();
+    if { start < 0 or start >= stop -> -1; _ -> find_single(text, start, stop, byte) }.
+
+@pure
+find_single(text: String, start: Int, stop: Int, byte: Int): Int ->
+    if {
+        start == stop -> -1;
+        text.utf8_byte_at(start) == byte -> start;
+        _ -> find_single(text, start + 1, stop, byte)
+    }.
+
+/**
+ * Reuse the same plan for every non-overlapping match.
+ */
+@pure
+pub split(value: String, on: String): List[String] ->
+    let stop = value.byte_size();
+    let size = on.byte_size();
+    if {
+        size == 0 ->
+            let parts = scalar_segments(value, stop, 0, [""]);
+            let _end = parts.push("");
+            parts;
+        size > stop -> [value];
+        _ -> segments(value, stop, on, size, search(on, size, stop), 0, [])
+    }.
+
+@pure
+scalar_segments(value: String, stop: Int, start: Int, parts: List[String]): List[String] ->
+    if {
+        start == stop -> parts;
+        _ ->
+            let byte = value.utf8_byte_at(start);
+            let width = UnicodeScalar.width(byte);
+            let _scalar = parts.push(value.utf8_slice(start, width));
+            scalar_segments(value, stop, start + width, parts)
+    }.
+
+@pure
+segments(value: String, stop: Int, on: String, size: Int, plan: Search, start: Int, parts: List[String]): List[String] ->
+    let end = plan.first_end(value, stop, on, size, start);
+    if {
+        end < 0 -> (parts.push(value.utf8_slice(start, stop - start)); parts);
+        _ ->
+            let _part = parts.push(value.utf8_slice(start, end - size - start));
+            segments(value, stop, on, size, plan, end, parts)
+    }.
+
+@pure
+pub characters(value: String): List[String] ->
+    scalar_segments(value, value.byte_size(), 0, []).

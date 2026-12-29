@@ -1,7 +1,7 @@
 import std.collections.{List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.{Bool, Float, Int, Option, UnicodeCase, UnicodeScalar, Unit}.
+import std.core.{Bool, Float, Int, Option, StringSearch, UnicodeCase, UnicodeScalar, Unit}.
 
 /**
  * Core UTF-8 string contract.
@@ -303,80 +303,21 @@ pub impl ConcatStrings for List[String] {
  */
 @pure
 pub (value: String) contains(pattern: String): Bool ->
-    let stop = value.byte_size();
-    let size = pattern.byte_size();
-    if {
-        size == 0 -> true;
-        size > stop -> false;
-        size == stop -> value == pattern;
-        _ ->
-            let prefixes = prefix_lengths(pattern, size, 1, 0, [0]);
-            match_end(value, stop, pattern, size, prefixes, 0, 0) >= 0
-    }.
-
-/**
- * Each entry records the longest proper prefix that is also a suffix
- * of the bytes seen so far. Reuse it after a mismatch in either pass.
- */
-@pure
-prefix_lengths(pattern: String, size: Int, index: Int, matched: Int, prefixes: List[Int]): List[Int] ->
-    if {
-        index == size -> prefixes;
-        _ ->
-            let next = extend_match(pattern, prefixes, matched, pattern.utf8_byte_at(index));
-            let _added = prefixes.push(next);
-            prefix_lengths(pattern, size, index + 1, next, prefixes)
-    }.
-
-@pure
-extend_match(pattern: String, prefixes: List[Int], matched: Int, byte: Int): Int ->
-    if {
-        pattern.utf8_byte_at(matched) == byte -> matched + 1;
-        matched == 0 -> 0;
-        _ -> extend_match(pattern, prefixes, prefixes[matched - 1], byte)
-    }.
-
-@pure
-match_end(value: String, stop: Int, pattern: String, size: Int, prefixes: List[Int], index: Int, matched: Int): Int ->
-    if {
-        matched == size -> index;
-        stop - index < size - matched -> -1;
-        _ ->
-            let next = extend_match(pattern, prefixes, matched, value.utf8_byte_at(index));
-            match_end(value, stop, pattern, size, prefixes, index + 1, next)
-    }.
+    StringSearch.first_end(value, pattern) >= 0.
 
 /**
  * Compare a prefix byte for byte. An empty prefix always matches.
  */
 @pure
 pub (value: String) starts_with(prefix: String): Bool ->
-    let size = prefix.byte_size();
-    size <= value.byte_size() and same_bytes(value, 0, prefix, 0, size).
+    StringSearch.matches_at(value, 0, prefix).
 
 /**
  * Compare a suffix byte for byte. An empty suffix always matches.
  */
 @pure
 pub (value: String) ends_with(suffix: String): Bool ->
-    let size = suffix.byte_size();
-    let offset = value.byte_size() - size;
-    offset >= 0 and same_bytes(value, offset, suffix, 0, size).
-
-/**
- * Compare without slicing at a possible continuation byte. Stop at
- * the first mismatch and bound recursion depth by the range width.
- */
-@pure
-same_bytes(value: String, offset: Int, pattern: String, start: Int, stop: Int): Bool ->
-    if {
-        start == stop -> true;
-        stop - start == 1 -> value.utf8_byte_at(offset + start) == pattern.utf8_byte_at(start);
-        _ ->
-            let middle = start + (stop - start) div 2;
-            same_bytes(value, offset, pattern, start, middle)
-                and same_bytes(value, offset, pattern, middle, stop)
-    }.
+    StringSearch.matches_at(value, value.byte_size() - suffix.byte_size(), suffix).
 
 /**
  * Count Unicode scalars, including combining marks. A String is valid
@@ -512,7 +453,7 @@ reversed(value: String, start: Int, stop: Int): String ->
  */
 @pure
 pub (value: String) characters(): List[String] ->
-    scalar_segments(value, value.byte_size(), 0, []).
+    StringSearch.characters(value).
 
 /**
  * Returns the Unicode scalar numbers in a `String`.
@@ -563,7 +504,7 @@ pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int ->
             let byte = candidates.utf8_byte_at(0);
             if {
                 byte >= 128 -> invalid_byte_search();
-                _ -> find_single(value, start, stop, byte)
+                _ -> StringSearch.byte_index(value, start, byte)
             };
         _ -> case ascii_bytes(candidates, 0, size, Set[Int]()) {
             Some(bytes) -> find_byte(value, start, stop, bytes);
@@ -595,17 +536,6 @@ ascii_bytes(text: String, start: Int, stop: Int, bytes: Set[Int]): Option[Set[In
                 Some(left) -> ascii_bytes(text, middle, stop, left);
                 None -> None
             }
-    }.
-
-/**
- * Scan once in byte order. The common single delimiter needs no set.
- * Both loops tail call with the original upper bound.
- */
-find_single(text: String, start: Int, stop: Int, byte: Int): Int ->
-    if {
-        start == stop -> -1;
-        text.utf8_byte_at(start) == byte -> start;
-        _ -> find_single(text, start + 1, stop, byte)
     }.
 
 find_byte(text: String, start: Int, stop: Int, bytes: Set[Int]): Int ->
@@ -704,58 +634,17 @@ pub (value: String) replace(pattern: String, replacement: String): String ->
  */
 @pure
 pub (value: String) split(on: String): List[String] ->
-    let stop = value.byte_size();
-    let size = on.byte_size();
-    if {
-        size == 0 ->
-            let parts = scalar_segments(value, stop, 0, [""]);
-            let _end = parts.push("");
-            parts;
-        size > stop -> [value];
-        _ -> segments(value, stop, on, size, prefix_lengths(on, size, 1, 0, [0]), 0, [])
-    }.
-
-@pure
-scalar_segments(value: String, stop: Int, start: Int, parts: List[String]): List[String] ->
-    if {
-        start == stop -> parts;
-        _ ->
-            let byte = value.utf8_byte_at(start);
-            let width = UnicodeScalar.width(byte);
-            let _scalar = parts.push(value.utf8_slice(start, width));
-            scalar_segments(value, stop, start + width, parts)
-    }.
-
-/**
- * Each successful search consumes its separator. Reuse the prefix table
- * across segments without revisiting bytes from a previous match.
- */
-@pure
-segments(value: String, stop: Int, on: String, size: Int, prefixes: List[Int], start: Int, parts: List[String]): List[String] ->
-    let end = match_end(value, stop, on, size, prefixes, start, 0);
-    if {
-        end < 0 -> (parts.push(value.utf8_slice(start, stop - start)); parts);
-        _ ->
-            let _part = parts.push(value.utf8_slice(start, end - size - start));
-            segments(value, stop, on, size, prefixes, end, parts)
-    }.
+    StringSearch.split(value, on).
 
 /**
  * Split once at the first match. An empty separator matches at offset zero.
  */
 @pure
 pub (value: String) split_once(on: String): Option[{String, String}] ->
-    let stop = value.byte_size();
-    let size = on.byte_size();
+    let end = StringSearch.first_end(value, on);
     if {
-        size == 0 -> Some({"", value});
-        size > stop -> None;
-        _ ->
-            let end = match_end(value, stop, on, size, prefix_lengths(on, size, 1, 0, [0]), 0, 0);
-            if {
-                end < 0 -> None;
-                _ -> Some({value.utf8_slice(0, end - size), value.utf8_slice(end, stop - end)})
-            }
+        end < 0 -> None;
+        _ -> Some({value.utf8_slice(0, end - on.byte_size()), value.utf8_slice(end, value.byte_size() - end)})
     }.
 
 /**

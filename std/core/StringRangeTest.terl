@@ -84,3 +84,48 @@ pub trimming_understands_unicode_whitespace_without_eating_format_characters(): 
 pub replacement_is_non_overlapping_and_respects_scalar_boundaries(): Bool ->
     "aaa".replace("aa", "x") == "xa" and "é🙂".replace("", "|") == "|é|🙂|"
         and "".replace("", "x") == "x" and "a.b.".replace(".", "") == "ab".
+
+double(text: String, times: Int): String ->
+    if {
+        times == 0 -> text;
+        _ -> double(text + text, times - 1)
+    }.
+
+@test
+pub search_keeps_the_first_match_at_the_window_boundary(): Bool ->
+    let pad = double("x", 8);
+    let text = pad + "ababa" + pad + "aba";
+    text.split_once("aba") == Some({pad, "ba" + pad + "aba"})
+        and text.split("aba") == [pad, "ba" + pad, ""]
+        and text.replace("aba", "!") == pad + "!ba" + pad + "!".
+
+@test
+pub overlapping_candidates_resume_at_the_earliest_possible_start(): Bool ->
+    let pad = double("a", 9);
+    let text = pad + "baaaaa";
+    not pad.contains("baaaaa") and text.contains("baaaaa")
+        and text.split_once("baaaaa") == Some({pad, ""})
+        and (pad + "bcab").split_once("aabcab") == Some({pad.utf8_slice(0, 510), ""}).
+
+@test
+pub byte_pairs_can_cross_scalars_without_slicing_them(): Bool ->
+    let pad = double("λ🌍", 6);
+    let text = pad + "🙂界🙂" + pad;
+    text.contains("🌍🙂界") and not text.contains("🌍🙃界")
+        and text.split("🙂界🙂") == [pad, pad]
+        and text.split_once("🙂界🙂") == Some({pad, pad}).
+
+@test
+pub long_patterns_check_the_unindexed_prefix(): Bool ->
+    let tail = double("z", 8);
+    let pattern = "abc" + tail;
+    let near = "xbc" + tail;
+    not near.contains(pattern + "!") and not (near + "!").contains(pattern)
+        and (near + pattern).split_once(pattern) == Some({near, ""})
+        and (pattern + pattern).split(pattern) == ["", "", ""].
+
+@test
+pub scan_a_workflow_sized_value_within_one_launch(): Bool ->
+    let text = double("  - name: check source and run all tests\n", 11);
+    text.contains("source and run all tests")
+        and not text.contains("publish the release archive after signing").

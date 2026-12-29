@@ -263,28 +263,6 @@ report(stages: List[StageCost], count: Int): Int ->
             }
     }.
 
-group(entry: Prepared, count: Int, expected_reads: Int): Option[Prepared] ->
-    when {
-        Some({next, costs, size}) <- entry.isolate(count);
-        true <- costs.length() == count and report(costs, 0) == expected_reads
-    } else { _ -> None };
-    let _row = Console.println("worker_bytes=${size} host_remaining=${Execution.remaining_fuel()}");
-    Some(next).
-
-remaining(entry: Prepared, count: Int): Option[Prepared] ->
-    if {
-        count == 0 -> Some(entry);
-        _ -> when {
-            Ok(next) <- entry.advance(Launch([], profile = true));
-            cost <- StageCost(next.steps, next.inspected, next.allocated_bytes, next.profile);
-            true <- report([cost], 0) == 0
-        } else {
-            Err(issue) -> (Console.eprintln(issue.issue.message()); None);
-            _ -> None
-        };
-        remaining(next, count - 1)
-    }.
-
 caller(entry: Prepared, text: String, valid: Bool): Bool ->
     let cold = CompilerSession(SourceSession("../../std", defaults()), Mode.RUN);
     when {
@@ -385,13 +363,16 @@ prepare_cases(program: Program, files: Int, names: List[String]): Bool ->
         Some(body) <- program.functions.get(entry.address);
         Some({_, address}) <- entry.initializer(body)
     } else { _ -> false };
-    let initial = Prepared(program.functions, address);
+    when { Some(ready) <- setup_worker(Prepared(program.functions, address), files) } else { _ -> false };
+    package_cases(program.entries, ready, names).
+
+setup_worker(initial: Prepared, files: Int): Option[Prepared] ->
     let setup = start(initial, Launch([], profile = true, coverage = true), 2300000, 266000);
     let valid = charges(setup.groups, 1, files);
     case setup.result {
-        Err(trap) -> (Console.eprintln(trap.issue.message()); false);
-        Ok(saved) -> when { Some(ready) <- saved.open() } else { _ -> false };
-            valid and package_cases(program.entries, ready, names)
+        Err(trap) -> (Console.eprintln(trap.issue.message()); None);
+        Ok(saved) where valid -> saved.open();
+        _ -> None
     }.
 
 replay_twice(program: Program, files: Int, name: String): Bool ->
@@ -401,14 +382,14 @@ package_tests(): Bool ->
     let files = ["src", "../vm/src", "tests/frontend/fixtures", "tests/frontend/linking/PackageTest.terl"];
     when { Some(program) <- preparation_program(files, Arguments.get(2), Mode.TEST) } else { _ -> false };
     case Arguments.get(1) {
-        Some("project") -> replay_twice(program, 22, "load_real_std_closure_with_deduplication");
+        Some("project") -> replay_twice(program, 23, "load_real_std_closure_with_deduplication");
         Some("scalar") ->
             let first = "lists_keep_elements_distinct_from_the_remaining_list";
-            prepare_cases(program, 15, [first, "primitive_owners_survive_inference_and_explicit_imports",
+            prepare_cases(program, 17, [first, "primitive_owners_survive_inference_and_explicit_imports",
                 "collection_literals_and_partial_tuple_results_retain_their_types",
                 "list_heads_keep_expected_types_separate_from_inferred_types", first]);
-        Some("text") -> replay_twice(program, 15, "literal_only_source_tracks_its_provider");
-        Some("map") -> replay_twice(program, 16, "map_iterator_keeps_the_entry_and_continuation_types");
+        Some("text") -> replay_twice(program, 17, "literal_only_source_tracks_its_provider");
+        Some("map") -> replay_twice(program, 17, "map_iterator_keeps_the_entry_and_continuation_types");
         _ -> false
     }.
 
@@ -417,10 +398,7 @@ scalar(): Bool ->
         Some(program) <- preparation_program(["src", "../vm/src", "../programs/inputs/prepared/Scalar.terl"], Arguments.get(1), Mode.RUN);
         [entry] <- program.entries;
         None <- entry.result;
-        Some(first) <- group(Prepared(program.functions, entry.address), 5, 3);
-        Some(second) <- group(first, 5, 12);
-        Some(linking) <- group(second, 6, 0);
-        Some(worker) <- remaining(linking, 11);
+        Some(worker) <- setup_worker(Prepared(program.functions, entry.address), 17);
         Ok(example) <- File.read_text_bounded("../programs/tests/numeric/Arithmetic.terl", 4096)
     } else { _ -> false };
     let a = "module app.Main. pub main(): Bool -> 3.min(5) == 3.";

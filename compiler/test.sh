@@ -730,6 +730,7 @@ pub main(): Option[Side] -> Some(2).'
         ../../std/encoding/{Base64,Base64Property}Test.terl \
         ../../std/data/{JsonParse,JsonProjection,JsonProperty}Test.terl \
         ../../std/regex/{Regex,RegexEngine,RegexProperty}Test.terl \
+        ../../std/core/StringRangeTest.terl \
         ../../std/io/{Path,PathProperty}Test.terl \
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
         ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
@@ -756,6 +757,7 @@ pub main(): Option[Side] -> Some(2).'
             */PathTest.terl) count=11 ;;
             */Sha256Test.terl) count=12 ;;
             */PathPropertyTest.terl) count=1 ;;
+            */StringRangeTest.terl) count=17 ;;
             */RangeTest.terl) count=24 ;;
             */ListTest.terl) count=21 ;;
             */RangePropertyTest.terl|*/StatefulPropertyTest.terl) count=2 ;;
@@ -1051,6 +1053,7 @@ case "${1:-}" in
         check_repository
         check_child_commands
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
+        check_std_suite 17 ../../std/core/StringSearch.terl -- ../../std/core/StringRangeTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl
         check_std_suite 35 ../../std/regex/{Regex,Pattern,Program,CharacterData}.terl -- \

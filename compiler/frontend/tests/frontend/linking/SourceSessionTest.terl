@@ -107,7 +107,8 @@ pub replay_reuses_only_unchanged_sources_and_preserves_snapshots(): Bool ->
 pub import_edits_rebuild_indices_without_leaking_prior_bindings(): Bool ->
     let session = SourceSession("../../std", defaults());
     let path = "app/Main.terl";
-    let a = "import std.collections.Map. module app.Main. pub main():Int -> Map({1, true}).size().";
+    // Bytes leaves the dependency closure when only Set is imported.
+    let a = "import std.vm.Bytes. module app.Main. pub main():Int -> Bytes.from_list([7]).length().";
     let b = "import std.collections.Set. module app.Main. pub main():Int -> Set(2,7,2).size().";
     when {
         Ok({first, original}) <- session.link(path, a);
@@ -118,7 +119,8 @@ pub import_edits_rebuild_indices_without_leaking_prior_bindings(): Bool ->
     } else {
         _ -> false
     };
-    bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and changed.resolved == 1
+    original.sources.length() == two.sources.length() + 1
+        and bad.issue.code == DiagnosticCode.IMPORT_UNRESOLVED and changed.resolved == 1
         and again.files_read == 0 and again.scans == 1 and again.resolved == 2
         and two.calls == fresh.calls and two.scopes == fresh.scopes and two.outgoing == fresh.outgoing
         and one.calls == original.calls and one.scopes == original.scopes and one.outgoing == original.outgoing
