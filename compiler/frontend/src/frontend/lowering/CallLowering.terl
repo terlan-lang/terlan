@@ -328,6 +328,10 @@ write_call(frame: Frame, build: Build, id: Int, address: Option[Target], args: L
     let owner = output(build, receiver);
     if {
         command and value.op != Op.LOCAL -> if {
+            // An indexed assignment must write back to the caller's binding,
+            // even when the enclosing function expects Unit.
+            frame.source.doc.tree.nodes[id].anchor.tag == Tag.ASSIGN ->
+                Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING));
             is_unit(frame.package, frame.expectations.required(id)) ->
                 temporary_command(frame, build, id, address, receiver, rest, kind, inputs);
             _ -> Err(frame.source.failure(id, DiagnosticCode.LOWER_BINDING))

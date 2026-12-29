@@ -1,0 +1,23 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.fixtures.Library.{indexing}.
+import std.core.Result.{Ok}.
+import std.test.Fixture.{run as verify}.
+
+module frontend.backend.IndexAssignmentTest.
+
+model(): String ->
+    "import std.collections.Index.{IndexGet, IndexSet}. module app.Main. "
+        + "struct Flag {on: Bool}. impl IndexSet[Bool, Bool] for Flag { "
+        + "(mut f: Flag) set_at(key: Bool, value: Bool): Unit -> Flag(value). }. ".
+
+@test
+pub indexed_assignment_needs_a_writeback_destination(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.rejects(model() + "pub main(): Unit -> Flag(false)[true] = true.", DiagnosticCode.LOWER_BINDING)).
+
+@test
+pub indexed_assignment_updates_a_named_receiver(): Bool ->
+    verify(indexing(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        library.executes(model() + "pub main(): Bool -> let flag = Flag(false); flag[true] = true; flag.on.")).
