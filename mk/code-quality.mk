@@ -1,7 +1,6 @@
 # Rust structural quality, feedback-loop, and recurring measurement ownership.
 
 .PHONY: rust-format-check rust-locked-binary-check rust-clippy-check
-.PHONY: rust-clippy-compiler-precommit-check rust-clippy-precommit-check
 .PHONY: rust-lint-allowance-check rust-workspace-policy-check
 .PHONY: rust-code-quality-adversarial-check rust-code-quality-preflight-check
 .PHONY: rust-api-boundary-quality-check rust-api-boundary-quality-record
@@ -34,14 +33,8 @@ rust-format-check:
 rust-locked-binary-check: rust-clippy-check
 	@echo "[rust-locked-binary] clippy compiled every workspace binary in both feature profiles"
 
-rust-clippy-compiler-precommit-check:
-	$(CARGO) clippy -p terlan --lib --features validation-union -- -D warnings
-
-rust-clippy-precommit-check:
-	$(CARGO) clippy --workspace --lib --bins --tests --features terlan/validation-union -- -D warnings
-
 rust-clippy-check:
-	$(MAKE) --no-print-directory rust-clippy-precommit-check
+	$(CARGO) clippy --workspace --lib --bins --tests --features terlan/validation-union -- -D warnings
 	$(CARGO) clippy --workspace --bins --all-features -- -D warnings
 
 ifeq ($(TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED),1)

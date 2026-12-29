@@ -132,8 +132,8 @@ if printf '%s\n' "$publish_local_check" | grep -Eq 'release-candidate-check|brow
   echo 'make publish still replays an expensive validation gate.' >&2
   exit 1
 fi
-grep -Fq 'CARGO_TARGET_DIR="$(CURDIR)/target" bash scripts/git_hooks/js_browser.sh' "${make_sources[@]}"
-if grep -Eq 'scripts/git_hooks/js_browser\.sh' "$root/scripts/git_hooks/check.sh"; then
+grep -Fq 'CARGO_TARGET_DIR="$(CURDIR)/target" bash scripts/js_browser.sh' "${make_sources[@]}"
+if grep -Eq 'scripts/js_browser\.sh' "$root/scripts/git_hooks/check.sh"; then
   echo 'The complete browser matrix must run once at publication, not per commit.' >&2
   exit 1
 fi

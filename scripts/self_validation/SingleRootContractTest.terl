@@ -11,13 +11,14 @@ module scripts.self_validation.SingleRootContract.
 
 repository_contract_holds(root: String): Bool ->
     let makefile = read_text(child(root, "Makefile"));
+    let compiler = read_text(child(root, "compiler/toolchain.mk"));
     let release_makefile = read_text(child(root, "mk/release-publish.mk"));
     let ci = read_text(child(root, ".github/workflows/ci.yml"));
     let release = read_text(child(root, ".github/workflows/release.yml"));
-    case {makefile, release_makefile, ci, release} {
-        {Ok(makefile_text), Ok(release_makefile_text), Ok(ci_text), Ok(release_text)} ->
+    case {makefile, compiler, release_makefile, ci, release} {
+        {Ok(makefile_text), Ok(compiler_text), Ok(release_makefile_text), Ok(ci_text), Ok(release_text)} ->
             contract_holds(
-                String.concat([makefile_text, "\n", release_makefile_text]),
+                String.concat([compiler_text, "\n", makefile_text, "\n", release_makefile_text]),
                 ci_text,
                 release_text,
             );
@@ -35,16 +36,16 @@ workflows_hold(ci: String, release: String): Bool ->
         and contains_all(
             ci,
             [
-                "uses: ./.github/actions/setup-native-dependencies",
-                "bash scripts/git_hooks/check.sh target/ci/changed-paths.txt",
-                "run: make --no-print-directory rust-test-suite",
+                "run: bash scripts/ci/fetch_seed.sh",
+                "uses: ./.github/workflows/source-preflight.yml",
+                "run: make test test-image",
             ],
         )
         and contains_all(
             release,
             [
-                "uses: ./.github/actions/setup-native-dependencies",
-                "run: make release-hosted-validation-check",
+                "run: bash scripts/ci/fetch_seed.sh",
+                "run: make check calculus-check",
             ],
         ).
 
@@ -66,9 +67,11 @@ makefile_holds(makefile: String): Bool ->
         and contains_all(
             makefile,
             [
-                "check: rust-test-suite",
-                "TERLAN_VALIDATION_BOOTSTRAPPED=1",
-                "check-gates",
+                "include compiler/toolchain.mk",
+                "check: build",
+                "test: build",
+                "for mode in native image direct saved",
+                "$(proof_check)",
                 "VERSION ?= $(RELEASE_VERSION)",
                 "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
                 "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check",
@@ -104,16 +107,10 @@ release_candidate_avoids_benchmark_measurement(makefile: String): Bool ->
     not String.contains(recipe, "build-artifact-budget-record")
         and not String.contains(recipe, "--measure-if-stale")
         and String.contains(recipe, "release-control-check")
-        and contains_twice(recipe, "TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\"")
+        and String.contains(recipe, "TERLAN_VALIDATION_VM_PREBUILT=1")
+        and String.contains(recipe, "TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\"")
         and String.contains(recipe, "TERLAN_RELEASE_CONTROL_PRECHECKED=1")
         and String.contains(recipe, "TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1").
-
-@pure
-contains_twice(source: String, fragment: String): Bool ->
-    case String.split_once(source, fragment) {
-        Some({_before, remainder}) -> String.contains(remainder, fragment);
-        _ -> false
-    }.
 
 @pure
 workflow_holds(workflow: String): Bool ->
@@ -227,17 +224,17 @@ valid_makefile(): String ->
         "COVERAGE_MIN ?= 84.20\nCOVERAGE_VM_RUNNER ?= $(CURDIR)/target/debug/terlan-vm\nrelease-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check\nrelease-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check\n",
         String.append(
             "CHECK_GATES := \\\n\tterlan-self-validation-capabilities-check \\\n\truntime-aot-only-check \\\n\tvm-multicore-release-contract-check\nifeq ($(TERLAN_RELEASE_CONTROL_PRECHECKED),1)\nCHECK_GATES := $(filter-out release-control-check,$(CHECK_GATES))\nendif\n",
-            "check: rust-test-suite\n\tTERLAN_VALIDATION_BOOTSTRAPPED=1 $(MAKE) --no-print-directory check-gates\ntest: cli-test\nVERSION ?= $(RELEASE_VERSION)\npublish-preflight:\n\t$(MAKE) --no-print-directory publish-evidence-check\n\t@echo refusing to regenerate immutable publication inputs\npublish-evidence-plan-check:\nrelease-candidate-check: editor-release-contract-check terlan-compiler-bootstrap\n\t$(MAKE) --no-print-directory TERLAN_BUILD_ARTIFACTS_PREBUILT=1 release-control-check\n\t$(MAKE) --no-print-directory TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\" TERLAN_RELEASE_CONTROL_PRECHECKED=1 TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1 check\n\nrelease-artifact-current:\nrelease-artifact-linux:\nrelease-boundary-check:\ninstaller-contract-check:\n",
+            "include compiler/toolchain.mk\ncheck: build\n\tfor mode in native image direct saved\n\t$(proof_check)\ntest: build\nVERSION ?= $(RELEASE_VERSION)\npublish-preflight:\n\t$(MAKE) --no-print-directory publish-evidence-check\n\t@echo refusing to regenerate immutable publication inputs\npublish-evidence-plan-check:\nrelease-candidate-check: editor-release-contract-check terlan-compiler-bootstrap\n\t$(MAKE) --no-print-directory TERLAN_BUILD_ARTIFACTS_PREBUILT=1 release-control-check\n\t$(MAKE) --no-print-directory TERLAN_VALIDATION_VM_PREBUILT=1 TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\" TERLAN_RELEASE_CONTROL_PRECHECKED=1 TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1 check\n\nrelease-artifact-current:\nrelease-artifact-linux:\nrelease-boundary-check:\ninstaller-contract-check:\n",
         ),
     ).
 
 @pure
 valid_ci_workflow(): String ->
-    "steps:\n  - uses: actions/checkout@aaaaaaaa\n  - uses: ./.github/actions/setup-native-dependencies\n  - run: bash scripts/git_hooks/check.sh target/ci/changed-paths.txt\n  - run: make --no-print-directory rust-test-suite\n".
+    "steps:\n  - uses: actions/checkout@aaaaaaaa\n  - run: bash scripts/ci/fetch_seed.sh\n  - uses: ./.github/workflows/source-preflight.yml\n  - run: make test test-image\n".
 
 @pure
 valid_release_workflow(): String ->
-    "steps:\n  - uses: actions/checkout@aaaaaaaa\n  - uses: ./.github/actions/setup-native-dependencies\n  - uses: actions/download-artifact@bbbbbbbb\n  - run: make release-hosted-validation-check\n".
+    "steps:\n  - uses: actions/checkout@aaaaaaaa\n  - run: bash scripts/ci/fetch_seed.sh\n  - run: test -n $RUN_ID\n  - run: make check calculus-check\n".
 
 @test
 pub repository_release_entrypoints_are_single_rooted(): Bool ->
@@ -245,9 +242,9 @@ pub repository_release_entrypoints_are_single_rooted(): Bool ->
 
 @test
 pub current_makefile_contract_holds(): Bool ->
-    case {read_text("Makefile"), read_text("mk/release-publish.mk")} {
-        {Ok(makefile), Ok(release_makefile)} ->
-            makefile_holds(String.concat([makefile, "\n", release_makefile]));
+    case {read_text("Makefile"), read_text("compiler/toolchain.mk"), read_text("mk/release-publish.mk")} {
+        {Ok(makefile), Ok(compiler), Ok(release_makefile)} ->
+            makefile_holds(String.concat([compiler, "\n", makefile, "\n", release_makefile]));
         _ -> false
     }.
 
@@ -259,7 +256,7 @@ pub current_workflow_contracts_hold(): Bool ->
     }.
 
 @test
-pub artifact_transfer_between_release_jobs_is_accepted(): Bool ->
+pub pinned_seed_workflows_are_accepted(): Bool ->
     contract_holds(valid_makefile(), valid_ci_workflow(), valid_release_workflow()).
 
 @test

@@ -27,7 +27,7 @@ hash_file() {
 mkdir -p target/js-browser/cache
 cache_key="$({
   printf '%s\n' 'terlan-js-browser-result-v1'
-  git ls-files -z tests/js std/js scripts/git_hooks/js_browser.sh \
+  git ls-files -z tests/js std/js scripts/js_browser.sh \
     | LC_ALL=C sort -z \
     | while IFS= read -r -d '' path; do hash_file "$path"; done
   hash_file "$TERLC"

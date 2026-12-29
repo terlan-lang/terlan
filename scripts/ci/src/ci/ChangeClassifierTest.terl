@@ -236,9 +236,7 @@ pub preflight_domains_are_selected_by_their_own_inputs(): Bool ->
         and release.release_tooling
         and hooks.hooks
         and workflow.workflow
-        and ChangeClassifier.is_ci_contract_file(
-            ".github/actions/setup-terlan-script-runner/action.yml",
-        )
+        and ChangeClassifier.is_ci_contract_file(".github/workflows/proof.yml")
         and ChangeClassifier.is_editor_file("tree-sitter-terlan/grammar.js")
         and ChangeClassifier.is_release_tooling_file(".github/workflows/release.yml")
         and ChangeClassifier.is_hook_file(".githooks/pre-commit")

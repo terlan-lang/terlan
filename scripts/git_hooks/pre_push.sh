@@ -3,7 +3,7 @@
 set -euo pipefail
 
 zero=0000000000000000000000000000000000000000
-validated_ref=refs/terlan/precommit-full-tree-v3
+validated_ref=refs/terlan/precommit-source-v1
 validated_tree=$(git rev-parse --verify "$validated_ref^{tree}" 2>/dev/null || true)
 
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -21,8 +21,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   candidate_tree=$(git rev-parse "$commit^{tree}")
   if [[ -z "$validated_tree" || "$candidate_tree" != "$validated_tree" ]]; then
-    echo "pre-push: $remote_ref has not passed the full pre-commit hook" >&2
-    echo 'Run an ordinary validated commit before pushing.' >&2
+    echo "pre-push: $remote_ref has not passed the staged source checks" >&2
+    echo 'Run bash scripts/git_hooks.sh check on the exact candidate before pushing.' >&2
     exit 1
   fi
 done

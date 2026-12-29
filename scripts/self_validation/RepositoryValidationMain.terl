@@ -5,7 +5,7 @@ import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
-import std.io.File.TextFile.
+import std.io.File.{TextFile}.
 import std.io.{Directory, File}.
 import std.regex.Regex.
 import std.system.Process.{Command, Output}.
@@ -99,10 +99,10 @@ source_preflight_release_contract(source_preflight: String): Bool ->
     contains_all(
         source_preflight,
         [
-            "Validate release inputs and build graph",
-            "ReleasePayloadInputTest.terl \\",
-            "ReleaseBuildGraphTest.terl \\",
-            "--coverage --coverage-threshold 100",
+            "bash scripts/git_hooks/check.sh HEAD",
+            "bash scripts/git_hooks_test.sh",
+            "bash scripts/git_commit_message_test.sh",
+            "bash scripts/ci/source_checks_test.sh",
             "run: scripts/actionlint.sh -color=false .github/workflows/*.yml",
         ],
     )
@@ -725,12 +725,8 @@ workflow_contract(files: List[TextFile]): Bool ->
 approved_direct_cargo_script(path: String): Bool ->
     String.ends_with(path, "/scripts/run_exact_cargo_test.sh")
         or String.ends_with(path, "/scripts/run_prebuilt_terlan_binary.sh")
-        or String.ends_with(path, "/scripts/git_hooks/check.sh")
-        or String.ends_with(path, "/scripts/git_hooks/rust_reports.sh")
         or path == "scripts/run_exact_cargo_test.sh"
-        or path == "scripts/run_prebuilt_terlan_binary.sh"
-        or path == "scripts/git_hooks/check.sh"
-        or path == "scripts/git_hooks/rust_reports.sh".
+        or path == "scripts/run_prebuilt_terlan_binary.sh".
 
 @pure
 direct_cargo_line(line: String): Bool ->
@@ -789,10 +785,11 @@ build_release_contract(repository: String): Bool ->
             ".github/workflows/release.yml",
             ".github/workflows/security.yml",
             ".github/actions/security-audit/action.yml",
-            ".github/actions/setup-native-dependencies/action.yml",
-            ".github/actions/setup-terlan-script-runner/action.yml",
-            "scripts/ci/scripts/ClassifyChanges.terls",
-            "scripts/ci/src/ci/ChangeClassifier.terl",
+            ".github/workflows/proof.yml",
+            ".github/workflows/source-preflight.yml",
+            "scripts/ci/docs_light.sh",
+            "scripts/ci/fetch_seed.sh",
+            "scripts/git_hooks/check.sh",
             "scripts/self_validation/RepositoryValidation.terls",
             "scripts/build_typed_validator.sh",
             "scripts/run_prebuilt_terlan_binary.sh",
@@ -818,8 +815,9 @@ build_release_contract(repository: String): Bool ->
         Some(publish_workflow) <- read(repository, ".github/workflows/publish.yml");
         Some(security) <- read(repository, ".github/workflows/security.yml");
         Some(dependency_audit) <- read(repository, ".github/actions/security-audit/action.yml");
-        Some(native_setup) <- read(repository, ".github/actions/setup-native-dependencies/action.yml");
-        Some(script_runner) <- read(repository, ".github/actions/setup-terlan-script-runner/action.yml");
+        Some(proof) <- read(repository, ".github/workflows/proof.yml");
+        Some(fetch_seed) <- read(repository, "scripts/ci/fetch_seed.sh");
+        Some(check_staged) <- read(repository, "scripts/git_hooks/check.sh");
         Some(cleanup) <- read(repository, "scripts/clean_build_outputs.sh");
         Some(downloader) <- read(repository, "scripts/download_validated_release_artifacts.sh");
         Some(publisher) <- read(repository, "scripts/publish_release_from_dist.sh");
@@ -857,8 +855,8 @@ build_release_contract(repository: String): Bool ->
     let make_fragments =
         [
             "CARGO := cargo --locked",
-            "rust-clippy-precommit-check:",
-            "$(MAKE) --no-print-directory rust-clippy-precommit-check",
+            "rust-clippy-check:",
+            "$(CARGO) clippy --workspace --lib --bins --tests --features terlan/validation-union -- -D warnings",
             "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
             "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
             "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
@@ -905,25 +903,15 @@ build_release_contract(repository: String): Bool ->
         ];
     let release_fragments =
         [
-            "name: release VM multicore ThreadSanitizer",
-            "name: release-hosted-validation-evidence",
-            "run: make release-hosted-validation-check RELEASE_ARTIFACT_SET_ROOT=target/release-distribution",
-            "target/quality/vm-multicore-memory-model.json",
-            "target/quality/vm-multicore-release-closeout.json",
-            "name: release-distribution-\${{ matrix.target.id }}",
-            "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
-            "artifact-metadata: write",
-            "attestations: write",
-            "id-token: write",
-            "name: release locked dependency security audit",
             "compiler_run_id:",
-            "name: Reuse exact Compiler CI evidence",
-            "name: Publish workflow run identity",
-            "github.rest.actions.getWorkflowRun",
-            "run.path !== \".github/workflows/ci.yml\"",
-            "name: prepare sealed publication bundle",
-            "--script-eval -- publication-bundle --version \"$VERSION\"",
-            "name: release-publication-bundle",
+            "expected_revision:",
+            ".head_sha == env.EXPECTED_REVISION",
+            ".path == \".github/workflows/ci.yml\"",
+            ".head_repository.full_name == env.GITHUB_REPOSITORY",
+            ".name == \"Compiler check and test\"",
+            ".[0].conclusion == \"success\"",
+            "run: bash scripts/ci/fetch_seed.sh",
+            "run: make check calculus-check",
         ];
     let cleanup_fragments = ["-name 'terlan-file-*'", "-name 'terlan-directory-*'", "-name 'terlan-doc-format-*'"];
     let make_source = String.concat([makefile | text_file_contents(make_sources)]);
@@ -976,7 +964,7 @@ build_release_contract(repository: String): Bool ->
             "build_release.duplicate_identity_job",
             "release revision evidence and pending identity must share one guarded job",
         );
-        String.contains(release, "self-hosted") -> failure(
+        String.contains(release, "runs-on: self-hosted") -> failure(
             "build_release.self_hosted",
             "release validation must not depend on a self-hosted runner",
         );
@@ -1010,7 +998,7 @@ build_release_contract(repository: String): Bool ->
             or not String.contains(editor, "NPM_PACK_CACHE ?= $(CURDIR)/target/tmp/npm-cache") -> failure("build_release.editor", "editor dependency/cache ownership drifted");
         String.contains(release, "tags:") -> failure("build_release.tag", "tag pushes must not replay validation");
         String.contains(release, "permissions:\n  actions: write") -> failure("build_release.permissions", "workflow-level actions write is forbidden");
-        not String.contains(ci, "name: Locked dependency security audit")
+        not String.contains(security, "name: Locked dependency security audit")
             or not String.contains(security, "schedule:") -> failure("build_release.security", "locked dependency audits are incomplete");
         not contains_all(
             dependency_audit,
@@ -1051,52 +1039,16 @@ build_release_contract(repository: String): Bool ->
             "build_release.codeql_scope",
             "CodeQL languages must use path-scoped entry workflows and one shared analysis implementation",
         );
-        not contains_all(
-            String.concat([ci, source_preflight, script_runner]),
-            [
-                "uses: ./.github/actions/setup-terlan-script-runner",
-                "scripts/ci/scripts/ClassifyChanges.terls",
-                "test scripts/ci --coverage --coverage-threshold 100",
-                "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-                "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-            ],
-        ) -> failure(
-            "build_release.terlan_script_runner",
-            "hosted control scripts must use the cached self-bootstrapped Terlan runner",
+        not contains_all(ci, ["name: Compiler check and test", "run: bash scripts/ci/fetch_seed.sh", "run: make test test-image"])
+            or not contains_all(proof, ["run: bash scripts/ci/fetch_seed.sh", "run: make proof-check calculus-check"])
+            or not contains_all(fetch_seed, ["--proto '=https'", "--proto-redir '=https'", "sha256sum --check --status"])
+            or not String.contains(docs, "make docs-light-check") -> failure(
+            "build_release.seed",
+            "compiler jobs must use a pinned seed and separate source checks",
         );
-        not String.contains(ci, "uses: ./.github/actions/setup-native-dependencies")
-            or not String.contains(release, "uses: ./.github/actions/setup-native-dependencies")
-            or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
-            or not contains_all(
-                native_setup,
-                [
-                    "libpq:$triplet",
-                    "pkgconf:$triplet",
-                    "PKG_CONFIG=$pkgConfig",
-                    "$LASTEXITCODE -ne 0",
-                    "GITHUB_TOKEN: \${{ github.token }}",
-                    "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
-                    "application/octet-stream",
-                    "Get-FileHash -Algorithm SHA512 $flexArchive",
-                    "$prefetchAttempts = 4",
-                    "$installAttempts = 4",
-                    "Start-Sleep -Seconds $delaySeconds",
-                    "packages=(bubblewrap pkg-config ripgrep)",
-                    "packages+=(libpq-dev)",
-                    "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
-                    "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
-                ],
-            )
-            or String.contains(native_setup, "pkgconfiglite") -> failure(
-            "build_release.native_setup",
-            "platform workflows must share fail-closed target-native dependency setup",
-        );
-        count_occurrences(ci, "uses: ./.github/actions/setup-rust") != count_occurrences(ci, "components: \"\"") + 1
-            or count_occurrences(release, "uses: ./.github/actions/setup-rust") != count_occurrences(release, "components: \"\"") + 1
-            or count_occurrences(docs, "uses: ./.github/actions/setup-rust") != count_occurrences(docs, "components: \"\"")
-            or count_occurrences(security, "uses: ./.github/actions/setup-rust") != count_occurrences(security, "components: \"\"") -> failure(
-            "build_release.rust_components",
-            "only canonical exhaustive jobs may install Rustfmt and Clippy",
+        String.contains(String.concat([ci, source_preflight, proof, release, docs, git_hook, check_staged]), "cargo ") -> failure(
+            "build_release.bootstrap",
+            "compiler validation and Git hooks must remain independent of Cargo",
         );
         not String.contains(downloader, "release-validation/run")
             or not String.contains(downloader, "gh attestation verify")
@@ -1588,10 +1540,10 @@ self_test(): Bool ->
         and source_preflight_release_contract(
             String.concat(
                 [
-                    "Validate release inputs and build graph\n",
-                    "ReleasePayloadInputTest.terl \\\n",
-                    "ReleaseBuildGraphTest.terl \\\n",
-                    "--coverage --coverage-threshold 100\n",
+                    "bash scripts/git_hooks/check.sh HEAD\n",
+                    "bash scripts/git_hooks_test.sh\n",
+                    "bash scripts/git_commit_message_test.sh\n",
+                    "bash scripts/ci/source_checks_test.sh\n",
                     "run: scripts/actionlint.sh -color=false .github/workflows/*.yml\n",
                 ],
             ),
@@ -1599,10 +1551,10 @@ self_test(): Bool ->
         and not source_preflight_release_contract(
             String.concat(
                 [
-                    "Validate release inputs and build graph\n",
-                    "ReleasePayloadInputTest.terl \\\n",
-                    "ReleaseBuildGraphTest.terl \\\n",
-                    "--coverage --coverage-threshold 100\n",
+                    "bash scripts/git_hooks/check.sh HEAD\n",
+                    "bash scripts/git_hooks_test.sh\n",
+                    "bash scripts/git_commit_message_test.sh\n",
+                    "bash scripts/ci/source_checks_test.sh\n",
                     "run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12\n",
                 ],
             ),
@@ -1634,8 +1586,8 @@ self_test(): Bool ->
         and not script_has_direct_cargo("#!/bin/sh\n# cargo test is owned elsewhere\necho ready\n")
         and not script_has_direct_cargo("#!/bin/sh\ngrep -Fq 'cargo test --locked' script.sh\n")
         and approved_direct_cargo_script("/checkout/scripts/run_exact_cargo_test.sh")
-        and approved_direct_cargo_script("scripts/git_hooks/check.sh")
-        and approved_direct_cargo_script("/checkout/scripts/git_hooks/rust_reports.sh")
+        and not approved_direct_cargo_script("scripts/git_hooks/check.sh")
+        and not approved_direct_cargo_script("/checkout/scripts/git_hooks.sh")
         and not approved_direct_cargo_script("/checkout/scripts/git_hooks/ordinary_check.sh")
         and not approved_direct_cargo_script("/checkout/scripts/git_hooks/check.sh.backup")
         and not approved_direct_cargo_script("/checkout/scripts/ordinary_check.sh").

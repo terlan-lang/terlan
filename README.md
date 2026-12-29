@@ -495,28 +495,30 @@ relative input paths, use the Make targets from the repository root.
 | `make test-saved` | Portable test image executed by the rebuilt VM |
 | `make check` | All four paths, reporting failure if any path fails |
 
-### Publication
+### Git hooks and hosted checks
 
-Run this command from a clean `main` checkout.
+Run `bash scripts/git_hooks.sh install` once per checkout. The hooks check
+the staged diff, parse shell scripts directly from Git, enforce short commit
+messages and require the checked tree for pushes to `main` and version tags.
+See [Local Git hooks](scripts/git_hooks/README.md) for the scope of this check.
 
-```sh
-make publish
-```
+Compiler CI runs the source checks on pushes to `main` and pull requests.
+Configure repository variables `TERLAN_SEED_URL` and `TERLAN_SEED_SHA256`
+for the native and saved-image jobs. With both variables absent the automatic
+compiler job is skipped. Manual runs require both. The proof workflow remains
+available by dispatch and also runs the calculus checks.
 
-Make reads the version from `workspace.package.version`. Run
-`make publish-local-check` for the release input tests, CI script checks,
-dependency audits and workflow lint alone. Submission requires an authenticated
-GitHub CLI.
+### Release validation and publication
 
-`make publish` runs those checks and waits for Compiler CI and Release validation
-for the candidate revision. Release validation owns the platform builds,
-sanitizers and preparation of the sealed publication bundle. Inspect progress
-with `make release-status`.
+Release validation requires a successful compiler test job for the requested
+commit. It rebuilds from the pinned seed and checks all four execution paths,
+proofs and the calculus. A skipped compiler job cannot qualify.
 
-After rechecking the source, the controller atomically pushes the commit and
-annotated version tag and waits for publication. The tag workflow verifies the
-tag, restores the sealed bundle and uploads its assets. Retry an interrupted
-upload on the existing tag. A mismatched asset stops publication.
+The tag publisher still verifies the annotated tag and requires an attested,
+sealed publication bundle for the same commit. The self-hosted validation
+workflow produces no distribution or sealed bundle. New publication through
+`make publish` remains unavailable until a self-hosted packaging and
+attestation path supplies that evidence.
 
 ## Documentation
 

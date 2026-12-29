@@ -137,7 +137,7 @@ pub is_generated_artifact_input(path: String): Bool ->
         or is_generated_tree_sitter_input(path).
 
 pub is_ci_contract_file(path: String): Bool ->
-    starts_with_any(path, ["scripts/ci/", ".github/actions/setup-terlan-script-runner/"])
+    String.starts_with(path, "scripts/ci/")
         or contains(
             [
                 "Makefile",
@@ -145,6 +145,7 @@ pub is_ci_contract_file(path: String): Bool ->
                 "editors/editor.mk",
                 ".github/workflows/ci.yml",
                 ".github/workflows/source-preflight.yml",
+                ".github/workflows/proof.yml",
             ],
             path,
         ).

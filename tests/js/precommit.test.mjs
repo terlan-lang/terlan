@@ -38,7 +38,7 @@ else {
   fs.writeFileSync('../../target/js-browser/results.json', JSON.stringify(report));
 }
 `, { mode: 0o755 });
-    const result = spawnSync('bash', [path.join(root, 'scripts/git_hooks/js_browser.sh')], {
+    const result = spawnSync('bash', [path.join(root, 'scripts/js_browser.sh')], {
       cwd: directory, encoding: 'utf8',
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: path.join(directory, 'build'),
         TERLC: 'wrong-compiler', TERLAN_JS_MODULES: 'std.js.String' },

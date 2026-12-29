@@ -3,11 +3,10 @@ name: Docs CI
 on:
   pull_request:
     paths:
-      - "Cargo.lock"
-      - "Cargo.toml"
       - "README.md"
       - "CHANGELOG.md"
       - "docs/**"
+      - "scripts/ci/docs_light.sh"
       - ".github/actions/**"
       - ".github/workflows/docs.yml"
   push:
@@ -17,6 +16,7 @@ on:
       - "README.md"
       - "CHANGELOG.md"
       - "docs/**"
+      - "scripts/ci/docs_light.sh"
       - ".github/workflows/docs.yml"
 
 permissions:
@@ -37,16 +37,6 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-
-      - name: Install native build dependencies
-        uses: ./.github/actions/setup-native-dependencies
-        with:
-          target: linux-x86_64
-
-      - name: Install Rust toolchain
-        uses: ./.github/actions/setup-rust
-        with:
-          components: ""
 
       - name: Markdown hygiene
         run: make docs-light-check

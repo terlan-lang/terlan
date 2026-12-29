@@ -37,9 +37,13 @@ core-typing-spec-check:
 calculus-fragment-check:
 	bash compiler/calculus/check.sh
 
+.PHONY: docs-light-check
+docs-light-check:
+	bash scripts/ci/docs_light.sh
+
 # Building and testing the compiler needs only its Terlan sources and seed.
 # Load packaging and auxiliary rules only for explicitly requested targets.
-ifneq ($(strip $(filter-out build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
+ifneq ($(strip $(filter-out docs-light-check build seed test test-image test-direct test-saved test-sources check proof-check $(PROOF_GATES) $(CALCULUS_GATES),$(MAKECMDGOALS))),)
 CARGO := cargo --locked
 RUST_TEST := $(CARGO) test --profile dev
 RELEASE_VERSION ?= $(shell sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -243,8 +247,6 @@ SHELL := bash
 
 TERLAN_SETUP_APT_PACKAGES := build-essential pkg-config libpq-dev
 
-# Installs native tooling the default build and pre-commit hook need.
-# CUDA/Docker stay out of scope -- opt-in targets the hook never touches.
 .PHONY: setup
 # Installs native build tooling (C toolchain, pkg-config, libpq) and checks for node/npm.
 setup:
@@ -258,7 +260,7 @@ ifeq ($(shell uname -s),Linux)
 	$$SUDO apt-get update; \
 	$$SUDO apt-get install -y --no-install-recommends $(TERLAN_SETUP_APT_PACKAGES)
 	command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { \
-		echo "setup: node/npm not found; the pre-commit hook needs them when staged changes touch editor or tree-sitter sources, JS bindings, or package-lock.json. apt's nodejs is often stale -- install via nvm instead: https://github.com/nvm-sh/nvm#installing-and-updating" >&2; \
+		echo "setup: node/npm are required for editor, tree-sitter and JavaScript checks." >&2; \
 		exit 1; \
 	}
 else
@@ -268,7 +270,7 @@ endif
 
 .PHONY: tvm-direct-aot-backend-check tvm-aot-application-closure-check tvm-aot-case-lowering-check tvm-aot-higher-order-specialization-check tvm-aot-lowering-coverage-check tvm-aot-managed-continuation-check tvm-aot-owned-closure-representation-check tvm-aot-static-callable-check tvm-aot-thread-neutral-continuation-check tvm-aot-typed-lifecycle-check tvm-aot-typed-mailbox-check tvm-managed-memory-check tvm-native-image-loader-check tvm-aot-consumer-check tvm-aot-test-consumer-check tvm-aot-repl-consumer-check tvm-aot-debugger-consumer-check tvm-aot-hot-reload-consumer-check tvm-aot-package-install-consumer-check tvm-aot-support-crash-metadata-check tvm-aot-http-managed-cycle-check tvm-aot-http-request-accessor-check tvm-aot-http-response-mutation-check tvm-aot-http-typed-metadata-check tvm-aot-http-router-callable-check tvm-aot-http-managed-error-check tvm-aot-http-template-check tvm-aot-http-template-render-plan-check tvm-aot-http-template-expression-check tvm-aot-http-body-json-check tvm-aot-http-session-check tvm-aot-http-managed-boundary-check tvm-aot-http-channel-plan-check tvm-aot-http-persistent-shard-check tvm-aot-http-native-invocation-check tvm-aot-http-websocket-invocation-check tvm-aot-http-sse-invocation-check tvm-aot-http-generation-lifetime-check tvm-aot-http-channel-transport-check tvm-aot-http-cleanup-check tvm-single-image-artifact-check tvm-aot-runtime-transition-check tvm-aot-runtime-transition-focused-check tvm-aot-compilation-time-check tvm-aot-capability-worker-check
 
-.PHONY: docs-light-check rust-security-audit-check node-security-audit-check terlan-serve-runtime-bootstrap terlan-http-benchmark-release-bootstrap
+.PHONY: rust-security-audit-check node-security-audit-check terlan-serve-runtime-bootstrap terlan-http-benchmark-release-bootstrap
 
 ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)
@@ -358,13 +360,6 @@ else
 		"$$cargo_program" $$cargo_args build --release -p terlan --bin terlan-axum-baseline --bin terlan-hyper-baseline --bin terlan-http-framework-benchmark --bin terlan-http-paired-benchmark --features axum-baseline,benchmark-tools; \
 	fi
 endif
-# Runs the docs-light self-test and the docs-light consistency check.
-docs-light-check: terlan-rust-quality-bootstrap
-	TERLAN_RUST_QUALITY_ROOT="$(CURDIR)" \
-		$(TERLAN_RUST_QUALITY) docs-light-self-test
-	TERLAN_RUST_QUALITY_ROOT="$(CURDIR)" \
-		$(TERLAN_RUST_QUALITY) docs-light-check
-
 # Runs npm audit (lockfile-only, moderate level) across each Node package directory.
 node-security-audit-check:
 	@for package_dir in editors/vscode tests/js sites/terlan.io tools/css tools/web-toolchain tree-sitter-terlan; do \
@@ -1863,7 +1858,7 @@ publish: release-plan publish-source-preflight
 
 # Runs the browser build check via the JS browser git hook script
 browser-release-check:
-	CARGO_TARGET_DIR="$(CURDIR)/target" bash scripts/git_hooks/js_browser.sh
+	CARGO_TARGET_DIR="$(CURDIR)/target" bash scripts/js_browser.sh
 
 
 # Aliases the top-level clean target to the CLI's clean target

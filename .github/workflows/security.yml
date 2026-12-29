@@ -2,6 +2,19 @@ name: Dependency security
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "Cargo.lock"
+      - "**/package-lock.json"
+      - ".github/actions/security-audit/**"
+      - ".github/workflows/security.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.lock"
+      - "**/package-lock.json"
+      - ".github/actions/security-audit/**"
+      - ".github/workflows/security.yml"
   schedule:
     - cron: "17 4 * * 1"
 
@@ -23,11 +36,6 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-
-      - name: Install Rust toolchain
-        uses: ./.github/actions/setup-rust
-        with:
-          components: ""
 
       - name: Audit locked dependencies
         uses: ./.github/actions/security-audit
