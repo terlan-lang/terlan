@@ -19,7 +19,7 @@ pub variants(context: Context, kind: Shape, expected: Option[Provider]): Option[
     when {
         Some(item) <- kind.applied;
         Some(target) <- item.owner;
-        Some(data) <- context.sources[target.module_id].data.get(target.declaration);
+        Some(data) <- context.union_data(target);
         [a, b] <- data.alternatives;
         Some(left) <- substitute(context, target.module_id, a, item.bindings).owner;
         Some(right) <- substitute(context, target.module_id, b, item.bindings).owner

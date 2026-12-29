@@ -4,7 +4,7 @@ import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.FieldOrder.
 import frontend.typing.MergeMode.{MergeMode}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, applied, arguments, atom_name, atom_value, callback, element, provider, structural_value, substitute, tuple_value, type_parameters, variable}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import vm.executable.Provider.{Provider}.
@@ -31,13 +31,28 @@ pub variant(context: Context, item: ValueType, target: Owner): Option[ValueType]
     case item.owner {
         Some(outer) -> if {
             item.owner == Some(target) -> Some(item);
-            _ -> case context.sources[outer.module_id].data.get(outer.declaration) {
+            _ -> case context.union_data(outer) {
                 Some(data) -> alternative(context, target, outer.module_id, data.alternatives,
                     arguments(context, item, outer, data.variables), None);
                 None -> None
             }
         };
         None -> None
+    }.
+
+/**
+ * Only a list pattern or literal selects a list from a union. Ordinary
+ * indexing still requires evidence that the whole value is a list.
+ */
+pub list_branch(context: Context, item: ValueType): Option[{ValueType, ValueType}] ->
+    case element(context, item) {
+        Some(part) -> Some({item, part});
+        None -> when {
+            Some(target) <- context.list_owner();
+            Some(member) <- variant(context, item, target);
+            Some(part) <- element(context, member)
+        } else { _ -> None };
+        Some({member, part})
     }.
 
 /**
@@ -57,7 +72,7 @@ pub admits_scalar(context: Context, expected: ValueType, kind: Provider): Bool -
     when {
         true <- kind == Provider.INTEGER or kind == Provider.BOOL or kind == Provider.FLOAT or kind == Provider.STRING;
         Some(outer) <- expected.owner;
-        Some(data) <- context.sources[outer.module_id].data.get(outer.declaration);
+        Some(data) <- context.union_data(outer);
         false <- data.alternatives.is_empty()
     } else {
         _ -> false
@@ -153,7 +168,7 @@ tuple_arm(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, Valu
 pub tagged_parts(context: Context, item: ValueType, tag: Owner): List[Option[ValueType]] ->
     when {
         Some(outer) <- item.owner;
-        Some(data) <- context.sources[outer.module_id].data.get(outer.declaration);
+        Some(data) <- context.union_data(outer);
         false <- data.alternatives.is_empty();
         Some(_) <- atom_name(context, tag);
         bindings <- arguments(context, item, outer, data.variables);
@@ -244,12 +259,51 @@ same_signature(context: Context, left: List[ValueType], right: List[ValueType], 
         _ -> false
     }.
 
+/**
+ * Inline unions have no public name. Compare substituted alternatives,
+ * never their source order or just the constructor spelling. A directed
+ * assignment may widen a subset. Invariant slots require both directions.
+ */
+contains_member(context: Context, expected: ValueType, origin: Int, ids: List[Int], bindings: Map[Int, ValueType], depth: Int): Bool ->
+    case ids {
+        [] -> false;
+        [id | more] -> unify(context, substitute(context, origin, id, bindings), expected, depth, MergeMode.EXACT) != None
+            or contains_member(context, expected, origin, more, bindings, depth)
+    }.
+
+covered(context: Context, left: ValueType, choices: List[Int], right: ValueType, ids: List[Int], depth: Int): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> contains_member(context, substitute(context, right.module_id, id, right.bindings),
+            left.module_id, choices, left.bindings, depth) and covered(context, left, choices, right, more, depth)
+    }.
+
+union_match(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
+    when {
+        Some(x) <- a.owner;
+        Some(y) <- b.owner;
+        Some(left) <- context.union_data(x);
+        Some(right) <- context.union_data(y);
+        false <- left.alternatives.is_empty() or right.alternatives.is_empty()
+    } else { _ -> None };
+    let first = applied(x, arguments(context, a, x, left.variables));
+    let second = applied(y, arguments(context, b, y, right.variables));
+    let forward = covered(context, first, left.alternatives, second, right.alternatives, depth);
+    if {
+        forward and mode != MergeMode.EXACT -> Some(a);
+        mode == MergeMode.EXPECTED or (mode == MergeMode.EXACT and not forward) -> None;
+        not covered(context, second, right.alternatives, first, left.alternatives, depth) -> None;
+        forward -> Some(a);
+        _ -> Some(b)
+    }.
+
 nominal(context: Context, target: Owner, a: ValueType, b: ValueType, depth: Int, mode: MergeMode): Option[ValueType] ->
     if {
         empty_list(context, a) -> Some(b);
         empty_list(context, b) -> Some(a);
         _ -> case type_parameters(context, target) {
             None where context.sources[target.module_id].declaration == target.declaration -> Some(a);
+            None where context.inline_type(a) -> union_match(context, a, b, depth + 1, mode);
             None -> None;
             Some([]) -> Some(a);
             Some(ids) ->
@@ -312,9 +366,9 @@ unify(context: Context, a: ValueType, b: ValueType, depth: Int, mode: MergeMode)
         a.owner != b.owner and (a.owner == None or b.owner == None) ->
             positional(context, a, b, depth + 1, mode);
         a.owner != b.owner -> if {
-            mode == MergeMode.EXACT -> None;
-            admits_variant(context, a, b, depth + 1) -> Some(a);
+            mode != MergeMode.EXACT and admits_variant(context, a, b, depth + 1) -> Some(a);
             mode == MergeMode.ARGUMENTS and admits_variant(context, b, a, depth + 1) -> Some(b);
+            context.inline_type(a) or context.inline_type(b) -> union_match(context, a, b, depth + 1, mode);
             _ -> None
         };
         empty_list(context, a) -> Some(b);

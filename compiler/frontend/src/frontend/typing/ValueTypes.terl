@@ -1,5 +1,5 @@
 import frontend.lexing.Lexer.
-import frontend.linking.Declarations.{Definition, Layout, Signature, Slot, binder, constructor_slots, outer_name}.
+import frontend.linking.Declarations.{Data, Definition, Layout, Signature, Slot, binder, constructor_slots, inline_union, outer_name}.
 import frontend.linking.Modules.{Source, lookup}.
 import frontend.linking.Scopes.{Scope}.
 import frontend.parsing.Forms.
@@ -216,10 +216,25 @@ atom_members(context: Context, origin: Int, ids: List[Int], bindings: Map[Int, V
         }
     }.
 
+pub (context: Context) inline_type(item: ValueType): Bool ->
+    case item.owner {
+        Some(target) where target.symbol == 0 ->
+            context.sources[target.module_id].doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION;
+        _ -> false
+    }.
+
+pub (context: Context) union_data(target: Owner): Option[Data] ->
+    let source = context.sources[target.module_id];
+    case source.data.get(target.declaration) {
+        None where source.doc.tree.nodes[target.declaration].kind == Kind.TYPE_UNION ->
+            Some(inline_union(source.doc, target.declaration));
+        found -> found
+    }.
+
 pub atom_value(context: Context, item: ValueType): Bool ->
     when {
         Some(target) <- item.owner;
-        Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+        Some(data) <- context.union_data(target)
     } else {
         _ -> false
     };
@@ -523,6 +538,10 @@ resolve_type(context: Context, module_id: Int, id: Int, bindings: Map[Int, Value
                 Some(target) -> expand(context, item, target, depth);
                 None where node.first < id and (node.kind == Kind.TYPE_APPLY or doc.tree.nodes[id - 1].kind == Kind.TYPE_APPLY) ->
                     fixed_array(context, doc, item, depth);
+                None where node.kind == Kind.TYPE_UNION ->
+                    applied(Owner {module_id, declaration: id, symbol: 0}, bindings);
+                None where node.first < id and doc.tree.nodes[id - 1].kind == Kind.TYPE_UNION and doc.tree.nodes[id - 1].first == node.first ->
+                    applied(Owner {module_id, declaration: id - 1, symbol: 0}, bindings);
                 None -> declared_record(context, doc, item, depth)
             }
     }.
@@ -954,11 +973,17 @@ pub operation_type(context: Context, id: Int, ids: List[Int], values: Map[Int, V
         }
     }.
 
+pub (context: Context) list_owner(): Option[Owner] ->
+    when {
+        Some(index) <- context.scopes[context.current].core.get(Provider.LIST)
+    } else { _ -> None };
+    declared(context, context.current, index,
+        context.sources[index].doc.tree.nodes[context.sources[index].declaration - 1].anchor.symbol).
+
 pub collection(context: Context, id: Int, part: Option[ValueType]): Option[ValueType] ->
     when {
-        Some(index) <- context.scopes[context.current].core.get(Provider.LIST);
-        Some(target) <- declared(context, context.current, index,
-            context.sources[index].doc.tree.nodes[context.sources[index].declaration - 1].anchor.symbol);
+        Some(target) <- context.list_owner();
+        index <- target.module_id;
         Some(data) <- context.sources[index].data.get(target.declaration);
         [variable] <- data.variables
     } else {

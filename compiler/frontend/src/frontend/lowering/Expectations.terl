@@ -8,7 +8,7 @@ import frontend.typing.CallTargets.{Target, function_target}.
 import frontend.typing.Calls.{Table, bind_callback}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{abstract_collection}.
-import frontend.typing.Unification.{variant}.
+import frontend.typing.Unification.{list_branch, variant}.
 import frontend.typing.ValueTypes.{Context, ValueType, element, field_projection, substitute, type_at}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
@@ -82,6 +82,9 @@ pub parameter(context: Context, index: Int, id: Int, bindings: Map[Int, ValueTyp
     };
     case bindings.get(parameter_key(typed)) {
         Some(actual) -> shape(context, actual);
+        None where typed > 0 and doc.tree.nodes[typed - 1].kind == Kind.TYPE_UNION ->
+            let result = shape(context, substitute(context, index, typed, bindings));
+            if { complete(context, result, 0) -> result; _ -> scalar(Provider.ORDINARY) };
         None -> shape(context, substitute(context, index, typed, bindings))
     }.
 
@@ -197,9 +200,9 @@ edges(doc: Document, ids: List[Int], expected: Shape, sequence: Bool, types: Map
 
 pub list_type(context: Context, table: Table, id: Int, expected: Shape): Option[ValueType] ->
     case expected.applied {
-        Some(item) -> if {
-            element(context, item) != None -> Some(item);
-            _ -> table.values.get(id)
+        Some(item) -> case list_branch(context, item) {
+            Some({list, _}) -> Some(list);
+            None -> table.values.get(id)
         };
         None -> table.values.get(id)
     }.

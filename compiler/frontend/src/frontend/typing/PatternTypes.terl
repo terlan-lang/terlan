@@ -1,11 +1,9 @@
 import frontend.linking.Declarations.{binder}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
-import frontend.typing.PatternBindings.
-import frontend.typing.Primitives.
-import frontend.typing.TupleConstructors.
-import frontend.typing.Unification.{tagged_parts, tuple_parts, variant}.
-import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, element, owner, projection, substitute, tuple_value}.
+import frontend.typing.Unification.{list_branch, tagged_parts, tuple_parts, variant}.
+import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, owner, projection, substitute, tuple_value}.
+import frontend.typing.{PatternBindings, Primitives, TupleConstructors}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
@@ -144,9 +142,9 @@ pub assign(context: Context, id: Int, item: ValueType, values: PatternBindings):
             let _type = types.put(id, item);
             PatternBindings(types, values.projections);
         node.kind == Kind.CONS_PATTERN or (node.kind == Kind.PATTERN_GROUP and node.anchor.tag == Tag.LB) ->
-            case element(context, item) {
-                Some(part) -> list_items(context, context.sources[context.current].doc.children(id),
-                    node.kind == Kind.CONS_PATTERN, item, part, values);
+            case list_branch(context, item) {
+                Some({list, part}) -> list_items(context, context.sources[context.current].doc.children(id),
+                    node.kind == Kind.CONS_PATTERN, list, part, values);
                 None -> values
             };
         node.kind == Kind.RECORD_PATTERN -> when {

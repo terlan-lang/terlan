@@ -1,0 +1,94 @@
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
+import frontend.parsing.{Cursor, Expression, Forms}.
+import frontend.syntax.Kind.{Kind}.
+import frontend.syntax.Syntax.{Token}.
+import frontend.syntax.Tag.{Tag}.
+import std.collections.List.
+
+/**
+ * Attach the clauses following a separate signature to that signature.
+ * Emit the same subject and arms as a case expression in one arena.
+ */
+module frontend.parsing.FunctionClauses.
+
+parameters(p: Cursor, at: Int, names: List[Token]): List[Token] ->
+    if {
+        at < 0 -> names;
+        _ ->
+            let node = p.nodes[at];
+            if {
+                node.kind == Kind.PARAM and node.anchor.tag == Tag.NAME ->
+                    parameters(p, node.first - 1, [node.anchor | names]);
+                node.kind == Kind.PARAM or node.kind == Kind.REST_PARAM -> [];
+                _ -> names
+            }
+    }.
+
+/**
+ * Preserve the actual parameter tokens, including their interned names.
+ * Referencing them does not consume any tokens from the first clause.
+ */
+references(p: Cursor, names: List[Token]): Cursor ->
+    case names {
+        [] -> p;
+        [name | more] ->
+            let mark = p {current: name};
+            let ref = (p {stop: name.stop}).emit(Kind.REF, mark, name);
+            references(ref {stop: p.stop}, more)
+    }.
+
+arguments(p: Cursor, arity: Int, depth: Int): Cursor ->
+    let item = Forms.pattern(p, depth);
+    if {
+        arity == 1 -> item.expect(Tag.RP, DiagnosticCode.DECL_CLOSE);
+        item.at(Tag.COMMA) -> arguments(item.advance(), arity - 1, depth);
+        _ -> item.reject(DiagnosticCode.DECL_CLOSE)
+    }.
+
+arms(p: Cursor, arity: Int, depth: Int): Cursor ->
+    let open = p.advance();
+    let fields = arguments(open.advance(), arity, depth);
+    let token = open.current;
+    let pattern = if {
+        arity == 1 -> fields;
+        _ -> fields.emit(Kind.PATTERN_GROUP, open, token {tag: Tag.LC})
+    };
+    let lhs = if {
+        pattern.at(Tag.WHERE) -> Expression.before_arrow(pattern.advance(), depth).emit(Kind.GUARD, pattern, pattern.current);
+        _ -> pattern
+    };
+    if {
+        not lhs.at(Tag.ARROW) -> lhs.reject(DiagnosticCode.DECL_ARROW);
+        _ ->
+            let body = Expression.parse(lhs.advance(), depth);
+            let arm = body.emit(Kind.ARM, p, lhs.current);
+            if {
+                arm.at(Tag.SEMI) and arm.advance().current.symbol == p.current.symbol and arm.advance().next_tag() == Tag.LP ->
+                    arms(arm.advance(), arity, depth);
+                _ -> arm
+            }
+    }.
+
+pub attach(p: Cursor, symbol: Int, depth: Int): Cursor ->
+    when {
+        true <- p.at(Tag.DOT) and not p.nodes.is_empty();
+        [name | _] <- p.rest;
+        true <- name.symbol == symbol and name.tag == Tag.NAME;
+        next <- p.advance();
+        true <- next.next_tag() == Tag.LP;
+        open <- next.advance();
+        suffix <- open.suffix();
+        true <- suffix == Tag.ARROW or suffix == Tag.WHERE;
+        result <- p.nodes[p.nodes.length() - 1];
+        true <- result.kind == Kind.RETURN_TYPE;
+        names <- parameters(p, result.first - 1, []);
+        [first | _] <- names
+    } else { _ -> p };
+    let start = next {current: first};
+    let refs = references(next, names);
+    let arity = names.length();
+    let subject = if {
+        arity == 1 -> refs;
+        _ -> refs.emit(Kind.TUPLE, start, first)
+    };
+    arms(subject, arity, depth + 1).emit(Kind.MATCH, start, next.current).

@@ -735,7 +735,7 @@ pub main(): Option[Side] -> Some(2).'
         ../../std/crypto/Sha256Test.terl ../../std/range/RangeTest.terl ../../std/collections/ListTest.terl \
         ../../std/range/RangePropertyTest.terl ../../std/test/{Property,PropertyDistribution,StatefulProperty}Test.terl \
         ../../std/collections/EnumerableTest.terl ../../tests/binary/BinaryProtocolHelperTest.terl \
-        ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
+        ../../tests/types/{KeyedPatternTest,LocalOwnerTest,NumberTest,OptionLayoutTest,TupleProjectionTest,ReceiverPositionTest,ValuedProjectionTest}.terl; do
         env -i "$tools/Compile" --test --profile --std ../../std "$suite" > "$work/direct" 2>&1 || { tail -30 "$work/direct"; return 1; }
         env -i "$tools/Compile" --build-tests --std ../../std "$work/scheduled.bin" "$suite"
         env -i "$tools/RunImage" "$work/scheduled.bin" --profile > "$work/saved" 2>&1 || { tail -30 "$work/saved"; return 1; }
@@ -764,7 +764,7 @@ pub main(): Option[Side] -> Some(2).'
             */PropertyTest.terl) count=18 ;;
             */PropertyDistributionTest.terl) count=3 ;;
             */EnumerableTest.terl) count=14 ;;
-            */BinaryProtocolHelperTest.terl|*/TupleProjectionTest.terl) count=2 ;;
+            */BinaryProtocolHelperTest.terl|*/OptionLayoutTest.terl|*/TupleProjectionTest.terl) count=2 ;;
             */KeyedPatternTest.terl|*/ReceiverPositionTest.terl|*/ValuedProjectionTest.terl) count=3 ;;
         esac
         for mode in direct saved; do

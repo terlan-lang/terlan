@@ -1,4 +1,5 @@
 import frontend.backend.Artifact.
+import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
 import frontend.fixtures.Library.{Library, arguments, bit_strings, booleans, buffers, console, lists, scalar, text_library}.
 import frontend.linking.Modules.{read}.
 import frontend.linking.Package.{assemble, link_source}.
@@ -6,7 +7,7 @@ import frontend.lowering.CompilerSession.{lower_package}.
 import frontend.lowering.Mode.{Mode}.
 import frontend.syntax.Syntax.{defaults}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok}.
 import std.test.Fixture.{run as verify}.
 import std.vm.Bytes.
 import vm.backend.OutputTarget.{OutputTarget}.
@@ -623,3 +624,24 @@ pub membership_passes_the_receiver_first_in_guards_and_tail_calls(): Bool ->
     let body = "pub main():Bool -> let p = Row(2); ";
     let guard = "case p.x { n where n in Row(2) -> ";
     check(model + tail + body + guard + "matches(n, Row(2)); _ -> false }.", BoolValue(true)).
+
+@test
+pub list_union_patterns_narrow_the_head_and_tail(): Bool ->
+    verify(scalar(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let types = "type Empty. type Items[T] = Empty | List[T]. ";
+        let read = "read(xs: Items[Int]): Int -> case xs { [a | rest] -> a + rest.length(); [] -> 0; Empty -> 12 }. ";
+        let main = "pub main(): Bool -> read([1, 2, 3]) == 3 and read([]) == 0 and read(Empty) == 12.";
+        check_with(library, "import std.collections.List. ", types + read + main, BoolValue(true))).
+
+@test
+pub list_union_requires_narrowing_and_complete_coverage(): Bool ->
+    verify(lists(), (input) ->
+        when { Ok(library) <- input } else { _ -> false };
+        let head = "import std.collections.List. module app.Main. type Invalid(code: Int). read(xs: List[Int] | Invalid): Int -> ";
+        let main = ". pub main(): Bool -> read([1]) == 1.";
+        when {
+            Err(unsafe) <- library.program(head + "xs[0]" + main);
+            Err(partial) <- library.program(head + "case xs { [a | _] -> a; [] -> 0 }" + main)
+        } else { _ -> false };
+        unsafe.issue.code == DiagnosticCode.LOWER_TYPE and partial.issue.code == DiagnosticCode.LOWER_EXHAUSTIVE).

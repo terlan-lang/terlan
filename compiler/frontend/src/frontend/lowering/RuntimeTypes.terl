@@ -129,6 +129,13 @@ complete_parts(context: Context, parts: List[Shape], depth: Int): Bool ->
         [item | more] -> complete(context, item, depth + 1) and complete_parts(context, more, depth)
     }.
 
+complete_union(context: Context, item: ValueType, ids: List[Int], depth: Int): Bool ->
+    case ids {
+        [] -> true;
+        [id | more] -> complete(context, shape(context, substitute(context, item.module_id, id, item.bindings)), depth + 1)
+            and complete_union(context, item, more, depth)
+    }.
+
 pub complete(context: Context, kind: Shape, depth: Int): Bool ->
     if {
         depth > context.sources[context.current].doc.tree.limits.depth or not kind.known() -> false;
@@ -142,13 +149,16 @@ pub complete(context: Context, kind: Shape, depth: Int): Bool ->
             Some(item) where not item.labels.is_empty() ->
                 complete(context, tuple_items(context, item.components, []), depth + 1);
             Some(item) -> when {
-                Some(owner) <- item.owner;
-                Some(ids) <- type_parameters(context, owner)
-            } else {
-                _ -> false
-            };
-            ids.is_empty() or complete_arguments(context, context.sources[owner.module_id].doc, ids,
-                arguments(context, item, owner, ids), depth)
+                Some(owner) <- item.owner
+            } else { _ -> false };
+            case type_parameters(context, owner) {
+                Some(ids) -> ids.is_empty() or complete_arguments(context, context.sources[owner.module_id].doc, ids,
+                    arguments(context, item, owner, ids), depth);
+                None -> case context.union_data(owner) {
+                    Some(data) -> complete_union(context, item, data.alternatives, depth);
+                    None -> false
+                }
+            }
         }
     }.
 

@@ -1,8 +1,5 @@
 import frontend.diagnostics.DiagnosticCode.{DiagnosticCode}.
-import frontend.parsing.Cursor.
-import frontend.parsing.Expression.
-import frontend.parsing.Forms.
-import frontend.parsing.Metadata.
+import frontend.parsing.{Cursor, Expression, Forms, FunctionClauses, Metadata}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Token}.
 import frontend.syntax.Tag.{Tag}.
@@ -110,7 +107,11 @@ function(p: Cursor, depth: Int): Cursor ->
     };
     let head = Forms.generics(named(owner, Kind.BINDING), depth, true);
     let first = function_tail(head, depth, false);
-    further_clauses(first, owner.current.symbol, depth).emit(Kind.FUNCTION, p, owner.current).
+    let body = if {
+        first.at(Tag.DOT) -> FunctionClauses.attach(first, owner.current.symbol, depth);
+        _ -> further_clauses(first, owner.current.symbol, depth)
+    };
+    body.emit(Kind.FUNCTION, p, owner.current).
 
 further_clauses(p: Cursor, symbol: Int, depth: Int): Cursor ->
     if {

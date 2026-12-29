@@ -73,3 +73,23 @@ pub constructor_argument_infers_the_type_from_a_tagged_payload(): Bool ->
     let head = "type Row[T] = {Data,T} | {Flag,Bool}. id[T](r:Row[T]):Row[T] -> r. ";
     let read = "read(r:Row[Int]):Int -> case r { {Data,x} -> x; _ -> 0 }. ";
     check(head + read + "pub main():Bool -> let r=id({Data,4}); read(r)==4.", None).
+
+@test
+pub declared_clauses_bind_renamed_parameters_and_check_guards(): Bool ->
+    let tags = "type Hit[T](item: T). type Miss. ";
+    let head = "pick[T](value: Hit[T] | Miss, fallback: T): T. ";
+    let arms = "pick(Hit(x), _) -> x; pick(Miss, other) -> other. ";
+    let count = "count(n: Int): Int. count(x) where x > 0 -> 1 + count(x - 1); count(_) -> 0. ";
+    let main = "pub main(): Bool -> pick(Hit(7), 2) == 7 and pick(Miss, 2) == 2 and count(3) == 3.";
+    check(tags + head + arms + count + main, None)
+        and check(tags + head + "pick(Hit(x), _) -> x. " + count + main, Some(DiagnosticCode.LOWER_EXHAUSTIVE)).
+
+@test
+pub compare_inline_alternatives_after_generic_substitution(): Bool ->
+    let head = "type Hit[T](item: T). type Miss. type Later. type Reply[T] = Hit[T] | Miss. ";
+    let use = "pub main(): Bool -> forward(Hit(1)) == Hit(1).";
+    let args = "forward(x: Hit[Int] | Miss): ";
+    check(head + args + "Miss | Hit[Int] -> x. " + use, None)
+        and check(head + args + "Reply[Int] -> x. " + use, None)
+        and check(head + args + "Miss | Hit[Bool] -> x. " + use, Some(DiagnosticCode.LOWER_TYPE))
+        and check(head + "forward(x: Hit[Int] | Miss | Later): Miss | Hit[Int] -> x. " + use, Some(DiagnosticCode.LOWER_TYPE)).

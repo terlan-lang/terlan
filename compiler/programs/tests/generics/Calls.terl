@@ -40,6 +40,17 @@ type Side: Int =
 
 id[T](v: T): T -> v.
 
+choose[T](item: Some[T] | None, fallback: T): T.
+choose(Some(value), _) -> value;
+choose(None, other) -> other.
+
+first_or[T](items: List[T] | None, fallback: T): T ->
+    case items {
+        [value | _] -> value;
+        [] -> fallback;
+        None -> fallback
+    }.
+
 first[A](rows: List[A]): A -> rows[0].
 
 keep[T](v: T, n: Int): T ->
@@ -382,7 +393,9 @@ exercise[T](item: T): Bool ->
  */
 branches[T](item: T): Bool ->
     let xs = [item, item];
-    guarded(false, item) and not guarded(true, item)
+    choose(Some(item), item) == item and choose(None, item) == item
+        and first_or(xs, item) == item and first_or([], item) == item and first_or(None, item) == item
+        and guarded(false, item) and not guarded(true, item)
         and nested_context(item, 0) and nested_context(item, 1) and nested_context(item, 2)
         and branch(item, true) and branch(item, false) and included(item) and inferred_writes(item)
         and mapped(item, xs) and structural(item) and packets(item) and scalars(item) and column(item)

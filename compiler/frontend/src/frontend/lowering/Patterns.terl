@@ -6,7 +6,7 @@ import frontend.syntax.Document.{Document}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Tag.{Tag}.
 import frontend.typing.PatternTypes.
-import frontend.typing.Unification.{tuple_parts}.
+import frontend.typing.Unification.{list_branch, tuple_parts}.
 import frontend.typing.ValueTypes.{Context, Owner, ValueType, arguments, atom_name, element, owner, provider, selected, substitute, tuple_value}.
 import std.collections.{List, Map, Set}.
 import std.core.Int.
@@ -163,11 +163,11 @@ aggregate(context: Context, types: Plan, id: Int, expected: Shape): Option[Patte
         kind == TestKind.TUPLE -> None;
         _ -> when {
             Some(item) <- expected.applied;
-            Some(part) <- element(context, item)
+            Some({list, part}) <- list_branch(context, item)
         } else {
             _ -> None
         };
-        Some(list_fields(shape(context, part), expected, kind == TestKind.CONS, ids, []))
+        Some(list_fields(shape(context, part), shape(context, list), kind == TestKind.CONS, ids, []))
     };
     when {
         Some(components) <- parts;
@@ -444,7 +444,10 @@ all_tags(context: Context, types: Plan, subject: Shape, items: List[Rule], index
         [id | more] ->
             let member = substitute(context, index, id, bindings);
             let complete = case member.owner {
-                Some(target) -> tag_complete(context, types, subject, target, items);
+                Some(target) -> case element(context, member) {
+                    Some(part) -> list_complete(context, types, shape(context, member), part, items);
+                    None -> tag_complete(context, types, subject, target, items)
+                };
                 None -> tuple_complete(context, types, member, items)
             };
             complete and all_tags(context, types, subject, items, index, more, bindings)
@@ -662,7 +665,7 @@ pub exhaustive(context: Context, types: Plan, subject: Shape, rules: List[Rule])
         };
         when {
             Some(target) <- item.owner;
-            Some(data) <- context.sources[target.module_id].data.get(target.declaration)
+            Some(data) <- context.union_data(target)
         } else {
             _ -> not item.labels.is_empty() and record_complete(context, types, rules, None)
         };
