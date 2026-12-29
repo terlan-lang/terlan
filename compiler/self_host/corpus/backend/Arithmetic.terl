@@ -1,3 +1,0 @@
-module self_host_fixture.Arithmetic.
-
-pub add(left: Int, right: Int): Int -> left + right.

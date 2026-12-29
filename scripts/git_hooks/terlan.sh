@@ -283,8 +283,7 @@ fi
 while IFS= read -r path; do
   if [[ "$path" == tests/test_model/negative/*.terl \
     || "$path" == tests/fixtures/* \
-    || "$path" == docs/grammar/fixtures/* \
-    || "$path" == compiler/self_host/* ]]; then continue; fi
+    || "$path" == docs/grammar/fixtures/* ]]; then continue; fi
   # The typed negative-API owner compiles these fixtures expecting their
   # declared diagnostic. Running them as ordinary tests reverses that contract.
   if [[ "$path" == tests/std/negative/* ]]; then

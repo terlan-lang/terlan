@@ -1,3 +1,0 @@
-module self_host_corpus.InvalidPattern.
-
-pub broken({name}) -> name.

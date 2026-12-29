@@ -1,3 +1,0 @@
-module self_host_corpus.InvalidRecordUpdate.
-
-pub broken(value) -> value#Person{name:}.

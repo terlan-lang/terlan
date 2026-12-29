@@ -1,9 +1,0 @@
-/** Executable closure probe covering non-captured and multi-captured lambdas. */
-module self_host_probe.ClosureCapture.
-
-evaluate(left: Bool, middle: Bool, right: Bool): Bool ->
-    ((value: Bool) -> value).(
-        ((_ignored: Bool) -> left and middle and right).(false),
-    ).
-
-pub main(): Bool -> evaluate(true, true, true).

@@ -995,7 +995,7 @@ vm-supervision-restart-check: vm-supervision-primitives-check vm-timer-deadline-
 	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_handler_pool_memory_exhaustion_restarts_the_group -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_in_flight_shutdown_timeout_cancels_old_actor_and_restarts -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::supervision::source::source_test
-	$(TERLC) test tests/language/VmSupervisorPolicyTest.terl tests/language/VmSupervisorRuntimeTest.terl
+	$(TERLC) test tests/language/VmSupervisorPolicyTest.terl tests/language/VmSupervisorRestartTest.terl tests/language/VmSupervisorRuntimeTest.terl
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_relationship_test::actor_unlinked_child_termination_preserves_parent_mailbox_progress -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::supervision::shutdown::shutdown_test::supervision_shutdown_waits_for_clean_exit_and_cancels_deadline -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::supervision::shutdown::shutdown_test::supervision_shutdown_distinguishes_in_budget_and_overdue_child_termination -- --exact

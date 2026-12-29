@@ -309,10 +309,6 @@ if [[ "$owns_contracts" == true ]]; then
   terlan_paths=()
   while IFS= read -r -d '' path; do
     case "$path" in
-      compiler/self_host/*)
-        # Self-host development is validated by its explicit parallel targets,
-        # never by production commit or release admission.
-        ;;
       tests/fixtures/*|docs/grammar/fixtures/*|tests/test_model/negative/*)
         # Parser/phase and Rust fixture owners check these exact inputs, including
         # malformed syntax. Keep style selection aligned with ci.TerlanStyle.

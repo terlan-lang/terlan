@@ -72,13 +72,6 @@ pub mod package_registry;
 #[cfg(feature = "quality-tools")]
 pub mod quality;
 pub mod runtime;
-pub mod self_host_actor_ir;
-pub mod self_host_backend;
-pub mod self_host_ir;
-#[cfg(any(test, feature = "native-codegen"))]
-pub mod self_host_native_backend;
-pub mod self_host_variant_adapter;
-pub mod self_host_variant_ir;
 pub(crate) mod service_foundation;
 pub(crate) use terlan_std_native as std_native_packages;
 #[cfg(any(
@@ -610,7 +603,6 @@ fn command_has_usage(command: &str) -> bool {
             | "debug"
             | "doctest"
             | "emit-native-metadata"
-            | "emit-self-hosted-actor-object"
             | "emit-core"
             | "semantic"
             | "repl"

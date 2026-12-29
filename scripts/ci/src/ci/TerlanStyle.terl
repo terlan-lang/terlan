@@ -7,8 +7,7 @@ import std.core.String.
 module ci.TerlanStyle.
 
 pub is_source(path: String): Bool ->
-    not String.starts_with(path, "compiler/self_host/")
-        and not String.starts_with(path, "tests/fixtures/")
+    not String.starts_with(path, "tests/fixtures/")
         and not String.starts_with(path, "tests/test_model/negative/")
         and not String.starts_with(path, "docs/grammar/fixtures/")
         and (String.ends_with(path, ".terl")

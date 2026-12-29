@@ -41,7 +41,6 @@ crates/terlan/src/compiler/native_ir/cranelift/function.rs	implementation	968	90
 crates/terlan/src/compiler/native_ir/generic_specialization.rs	implementation	983	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/generic_specialization/inference.rs	implementation	904	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/native_ir/list_comprehension.rs	implementation	917	900	1000	compiler-structure	0.0.9
-crates/terlan/src/compiler/native_ir/self_host_adapter.rs	implementation	958	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/lalrpop_lowering/module/data.rs	implementation	917	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/annotations.rs	implementation	910	900	1000	compiler-structure	0.0.9
 crates/terlan/src/compiler/syntax/syntax_output/shapes.rs	implementation	960	900	1000	compiler-structure	0.0.9

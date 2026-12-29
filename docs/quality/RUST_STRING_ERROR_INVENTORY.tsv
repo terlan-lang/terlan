@@ -124,7 +124,6 @@ crates/terlan/src/commands/emit_js/oxc_backend.rs	3	internal-helper	command-erro
 crates/terlan/src/commands/emit_js/template_runtime.rs	3	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/emit_native_metadata/artifacts.rs	3	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/emit_rust/mod.rs	2	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/emit_self_hosted_actor_object/mod.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/fmt/mod.rs	5	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/hover/mod.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/init/mod.rs	6	internal-helper	command-errors	0.0.9
@@ -303,8 +302,6 @@ crates/terlan/src/compiler/native_ir/native_object_test_support.rs	1	internal-he
 crates/terlan/src/compiler/native_ir/nested_closure_lifting.rs	3	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/nested_closure_lifting/bindings.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/reflection.rs	6	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/self_host_managed_layouts/pattern_shapes.rs	2	internal-helper	compiler-errors	0.0.9
-crates/terlan/src/compiler/native_ir/self_host_pattern_ir.rs	4	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/specialization_budget.rs	1	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/static_callable.rs	15	internal-helper	compiler-errors	0.0.9
 crates/terlan/src/compiler/native_ir/static_callable/preflight.rs	1	internal-helper	compiler-errors	0.0.9
@@ -562,7 +559,6 @@ crates/terlan/src/runtime/vm/websocket/memory.rs	2	internal-helper	runtime-error
 crates/terlan/src/runtime/vm/websocket/state/framing.rs	14	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/websocket/state/runtime.rs	36	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/work_stealing.rs	6	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/self_host_variant_ir.rs	1	internal-helper	support-errors	0.0.9
 crates/terlan/src/support/js_binding_registry.rs	1	internal-helper	support-errors	0.0.9
 crates/terlan/src/support/js_binding_registry/manifest.rs	1	internal-helper	support-errors	0.0.9
 crates/terlan/src/validation/native_policy/mod.rs	1	internal-helper	support-errors	0.0.9

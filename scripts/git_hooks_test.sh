@@ -1044,8 +1044,6 @@ if grep -Fq 'run_plan "$reusable_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"; then
   echo 'Pre-commit still retries planning with another compiler' >&2; exit 1
 fi
-grep -Fq 'compiler/self_host/*' \
-  "$(dirname "$driver")/git_hooks/terlan.sh"
 grep -Fq 'terlc="$target_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'cargo fmt --all' "$(dirname "$driver")/git_hooks/check.sh"; then

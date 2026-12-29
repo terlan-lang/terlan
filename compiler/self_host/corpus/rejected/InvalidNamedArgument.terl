@@ -1,3 +1,0 @@
-module self_host_corpus.InvalidNamedArgument.
-
-pub broken() -> render(name =).

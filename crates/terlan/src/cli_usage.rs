@@ -40,7 +40,6 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc rollback [--project <slug>] [--deployment <id>]",
         "terlc db <init|new|validate|status|migrate|rebuild|reset>",
         "terlc debug <image.tvm> [--break <module.function|file:line>] [--script <file.terldbg>] [--json-events]",
-        "terlc emit-self-hosted-actor-object <core-ir.json> <variant-ir.json> <actor-ir.json> <output.o>",
         "terlc emit-core <file.terl|source-root>",
         "terlc semantic query <store> <request.json> | terlc semantic mcp <store> <snapshot-id>",
         "terlc repl [--help] [--debug] [<file.terl|project-dir>]",
@@ -169,9 +168,6 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         }
         "emit-core" => println!("terlc emit-core <file.terl|source-root>"),
         "semantic" => println!("terlc semantic query <store> <request.json>\nterlc semantic mcp <store> <snapshot-id>\nTERLAN_SEMANTIC_HOME selects the Terlan semantic service package."),
-        "emit-self-hosted-actor-object" => println!(
-            "terlc emit-self-hosted-actor-object <core-ir.json> <variant-ir.json> <actor-ir.json> <output.o>"
-        ),
         "repl" => {
             println!("terlc repl [--help|-h] [--debug] [<file.terl|project-dir>]");
             println!("Interactive mode accepts normal Terlan entries terminated with '.'.");

@@ -149,7 +149,6 @@ fn shipped_signatures_resolve_declared_type_names() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut paths = Vec::new();
     collect(&root.join("std"), &mut paths);
-    collect(&root.join("compiler/self_host/src"), &mut paths);
     paths.sort();
     let modules = paths
         .into_iter()
