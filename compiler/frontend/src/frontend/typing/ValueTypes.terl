@@ -1,7 +1,7 @@
 import frontend.lexing.Lexer.
 import frontend.linking.Declarations.{Data, Definition, Layout, Signature, Slot, binder, constructor_slots, inline_union, outer_name}.
 import frontend.linking.Modules.{Source, lookup}.
-import frontend.linking.Scopes.{Scope}.
+import frontend.linking.Scopes.{Scope, member}.
 import frontend.parsing.Forms.
 import frontend.syntax.Document.{Document, integer}.
 import frontend.syntax.Kind.{Kind}.
@@ -10,6 +10,7 @@ import frontend.syntax.Tag.{Tag}.
 import frontend.typing.FieldOrder.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
 import vm.executable.AtomName.
 import vm.executable.Provider.{Provider}.
 
@@ -334,14 +335,32 @@ matches_path(doc: Document, ids: List[Int], other: Document, path: List[Int], sy
         _ -> false
     }.
 
-path_owner(context: Context, origin: Int, doc: Document, all: List[Int], ids: List[Int]): Option[Owner] ->
+/**
+ * A qualified module import exposes its exported types through that
+ * module's local name. Resolve the member in the remote symbol table.
+ * Full paths must still match every component of the declaration.
+ */
+module_member(context: Context, origin: Int, doc: Document, all: List[Int], qualifier: Int, id: Int): Option[Owner] ->
+    when {
+        Some(binding) <- context.scopes[origin].names.get(doc.tree.nodes[qualifier].anchor.symbol);
+        true <- binding.qualified;
+        source <- context.sources[binding.target];
+        Ok(key) <- member(doc.text, doc.tree.nodes[id].anchor, source);
+        true <- qualifier == all[0] or matches_path(doc, all, source.doc, source.doc.children(source.declaration), key)
+    } else { _ -> None };
+    declared(context, origin, binding.target, key).
+
+path_owner(context: Context, origin: Int, doc: Document, all: List[Int], ids: List[Int], qualifier: Int): Option[Owner] ->
     case ids {
         [id | more] where doc.tree.nodes[id].kind == Kind.TYPE_NAME ->
             if {
                 not more.is_empty() and doc.tree.nodes[more[0]].kind == Kind.TYPE_NAME ->
-                    path_owner(context, origin, doc, all, more);
+                    path_owner(context, origin, doc, all, more, id);
                 not more.is_empty() and doc.tree.nodes[more[0]].kind != Kind.TYPE_ARGUMENT -> None;
                 _ -> when {
+                    None <- if { qualifier == 0 -> None; _ -> module_member(context, origin, doc, all, qualifier, id) }
+                } else { Some(found) -> Some(found) };
+                when {
                     Some(target) <- owner(context, origin, doc.tree.nodes[id].anchor);
                     source <- context.sources[target.module_id];
                     true <- id == all[0] or matches_path(doc, all, source.doc, source.doc.children(source.declaration), target.symbol)
@@ -358,7 +377,7 @@ annotation_owner(context: Context, origin: Int, doc: Document, id: Int): Option[
     case ids {
         [name] where doc.tree.nodes[name].kind == Kind.TYPE_NAME -> owner(context, origin, doc.tree.nodes[name].anchor);
         [app] where doc.tree.nodes[app].kind == Kind.TYPE_APPLY -> annotation_owner(context, origin, doc, app);
-        _ -> path_owner(context, origin, doc, ids, ids)
+        _ -> path_owner(context, origin, doc, ids, ids, 0)
     }.
 
 pub substitute(context: Context, module_id: Int, id: Int, bindings: Map[Int, ValueType]): ValueType ->

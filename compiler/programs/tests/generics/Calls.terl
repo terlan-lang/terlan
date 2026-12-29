@@ -1,6 +1,7 @@
 import generics.Batch.{Batch, make}.
 import generics.Packet.{DataTag as ValueTag, FlagTag, Packet, Reading, data, flag}.
 import std.collections.Index.{IndexGet, IndexSet}.
+import std.collections.Iterator.{next as advance}.
 import std.collections.Map.{ToMap}.
 import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Map, Set}.
@@ -181,6 +182,12 @@ inferred_writes[T](item: T): Bool ->
     items.push(item);
     prior == 0 and m.get(1) == Some(item) and s.contains(item) and items[0] == item.
 
+read_step[T](cursor: Iterator[T]): Option[Iterator.Step[T]] ->
+    advance(cursor).
+
+full_step[T](cursor: Iterator[T]): Option[std.collections.Iterator.Step[T]] ->
+    cursor.next().
+
 /**
  * Match imported generic steps in both field orders. Reading the same
  * cursor twice must preserve its payload and the previous snapshot.
@@ -188,8 +195,8 @@ inferred_writes[T](item: T): Bool ->
 steps[T](values: List[T], item: T): Bool ->
     let cursor = values.iterator();
     when {
-        Some({next: rest, value: first}) <- cursor.next();
-        Some({value: second, next: done}) <- rest.next();
+        Some({next: rest, value: first}) <- read_step(cursor);
+        Some({value: second, next: done}) <- full_step(rest);
         Some({value: again}) <- cursor.next();
         None <- done.next()
     } else {

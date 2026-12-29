@@ -1,11 +1,11 @@
 import frontend.lexing.Lexer.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Token}.
+import frontend.typing.Call.
 import frontend.typing.CallTargets.{Decision}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{Instantiation}.
 import frontend.typing.ValueTypes.{Context, ValueType, owner, selected, type_at, type_value}.
-import frontend.typing.Call.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
@@ -37,7 +37,7 @@ pub parser(context: Context, callee: Int, inputs: List[Int], locals: Map[Int, In
  * Resolve a member initializer in its own module. Carry its literal
  * node and owner together, even across a renamed constant import.
  */
-pub reference(context: Context, token: Token): Option[ValueType] ->
+pub reference(context: Context, token: Token, allow_type: Bool): Option[ValueType] ->
     let origin = context.current;
     let {index, key} = case context.scopes[origin].names.get(token.symbol) {
         Some(binding) -> case binding.member {
@@ -58,5 +58,5 @@ pub reference(context: Context, token: Token): Option[ValueType] ->
         scope <- Context(context.sources, index, context.scopes, context.layouts);
         Some(item) <- selected(scope, doc.tree.nodes[value - 1].anchor, doc.tree.nodes[value].anchor);
         true <- type_at(scope, index, annotation).owner == item.owner
-    } else { _ -> type_value(context, token) };
+    } else { _ -> if { allow_type -> type_value(context, token); _ -> None } };
     Some(item).

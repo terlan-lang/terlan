@@ -12,9 +12,8 @@ import frontend.typing.InferenceMode.{InferenceMode}.
 import frontend.typing.Resolution.{Resolution}.
 import frontend.typing.Substitutions.{CallbackInference, Instantiation, abstract_collection, bind_argument, callback_inference, from_inputs, from_named, from_result, indirect, infer_record, instantiate, layout_instance, method_arguments, receiver_types, signature_scope}.
 import frontend.typing.Unification.{admits, tuple_parts}.
-import frontend.typing.ValuedTypes.
 import frontend.typing.ValueTypes.{Context, ValueType, callback, collection, element, empty_instance, field_projection, function_type, indexed_element, literal, operation_type, provider, scoped_type, selected, singleton, substitute, type_at, variable}.
-import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex}.
+import frontend.typing.{Bounds, Call, ExplicitArguments, FieldDefault, JsonCalls, LocalBindings, PatternBindings, PatternTypes, StructuralBounds, TupleIndex, ValuedTypes}.
 import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -190,6 +189,13 @@ explicit_arguments(context: Context, site: Option[Int], supplied: Option[Explici
 ordinary_call(context: Context, callee: Int, supplied: Option[ExplicitArguments], args: List[Int], locals: Map[Int, Int], values: Map[Int, ValueType],
     enclosing: Option[Int]): Result[Call, Failure] ->
     case application_target(context, callee, args, locals, values, enclosing) {
+        // A module and its same-named type share a local binding. Only a
+        // missing member allows a type operation. Keep private members private.
+        Err(issue) where issue.issue.code == DiagnosticCode.IMPORT_MEMBER and supplied == None ->
+            case ValuedTypes.parser(context, callee, args, locals) {
+                Some(call) -> Ok(call);
+                None -> Err(issue)
+            };
         Err(issue) -> Err(issue);
         Ok({decision, site, inputs}) ->
             when { None <- if {
@@ -1051,9 +1057,9 @@ free_reference(context: Context, frame: Frame, table: Table, id: Int): Table ->
             let doc = context.sources[context.current].doc;
             let value = if {
                 doc.tree.nodes[id].kind == Kind.SELECT -> selected(context, doc.tree.nodes[id - 1].anchor, token);
-                frame.parent == Some(Kind.SELECT) or frame.parent == Some(Kind.APPLY) and frame.subject == Some(id) -> singleton(context, token);
+                frame.parent == Some(Kind.APPLY) and frame.subject == Some(id) -> singleton(context, token);
                 _ -> case singleton(context, token) {
-                    None -> ValuedTypes.reference(context, token);
+                    None -> ValuedTypes.reference(context, token, frame.parent != Some(Kind.SELECT));
                     item -> item
                 }
             };

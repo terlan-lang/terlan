@@ -267,9 +267,9 @@ pub heterogeneous_guards_project_only_applicable_failures(): Bool ->
 
 @test
 pub renamed_valued_types_retain_their_owner(): Bool ->
-    let lib = "module lib.Mode. pub type Mode: Int = RUN = 1 | TEST = 2. pub const START: Mode = Mode.RUN.";
+    let lib = "module lib.Mode. pub type Mode: Int = RUN = 1 | TEST = 2. pub const START: Mode = Mode.RUN. pub (m: Mode) active(): Bool -> m == Mode.RUN.";
     let head = "import lib.Mode.{Mode as Task, START as INITIAL}. module app.Main. mode(m: Task): Bool -> case m { Task.TEST -> false; Task.RUN -> true }. ";
-    let text = head + "pub main(): Bool -> mode(Task.RUN) and not mode(Task.TEST) and mode(INITIAL) and Task.parse(1) == INITIAL.";
+    let text = head + "pub main(): Bool -> mode(Task.RUN) and not mode(Task.TEST) and mode(INITIAL) and INITIAL.active() and Task.parse(1) == INITIAL.";
     when {
         Ok(left) <- read("lib/Mode.terl", lib, defaults());
         Ok(right) <- read("app/Main.terl", text, defaults());
@@ -281,6 +281,22 @@ pub renamed_valued_types_retain_their_owner(): Bool ->
         _ -> false
     };
     result.value == BoolValue(true).
+
+@test
+pub same_named_import_exposes_the_checked_parser_without_bypassing_visibility(): Bool ->
+    let lib = "module lib.Mode. pub type Mode: Int = RUN = 1 | TEST = 2. ";
+    let app = "import lib.Mode as Task. module app.Main. pub main(): Bool -> Task.parse(1) == Task.RUN.";
+    when {
+        Ok(source) <- read("lib/Mode.terl", lib, defaults());
+        Ok(hidden) <- read("lib/Mode.terl", lib + "parse(n: Int): Mode -> Mode.TEST.", defaults());
+        Ok(caller) <- read("app/Main.terl", app, defaults());
+        Ok(left) <- assemble([caller, source]);
+        Ok(program) <- lower_package(left, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1024);
+        Err(bad) <- assemble([caller, hidden])
+    } else { _ -> false };
+    result.value == BoolValue(true) and bad.issue.code == DiagnosticCode.IMPORT_PRIVATE.
 
 @test
 pub unlisted_values_trap_at_the_checked_parse(): Bool ->
@@ -1308,6 +1324,24 @@ qualified_return_type(source: Source, name: String): Result[Program, Failure] ->
         Err(bad) -> Err(bad)
     };
     lower_package(package, Mode.RUN).
+
+@test
+pub module_aliases_expose_only_public_type_members(): Bool ->
+    let lib = "module lib.Model. pub type Good[T](value:T). pub type Bad. pub type Choice[T] = Good[T] | Bad. type Hidden[T] = Good[T] | Bad.";
+    let head = "import lib.Model as Api. import lib.Model.{Good, Bad}. module app.Main. item(): Api.";
+    let tail = "[Bool] -> Good(true). pub main(): Bool -> case item() { Good(x) -> x; Bad -> false }.";
+    when {
+        Ok(source) <- read("lib/Model.terl", lib, defaults());
+        Ok(visible) <- read("app/Main.terl", head + "Choice" + tail, defaults());
+        Ok(hidden) <- read("app/Main.terl", head + "Hidden" + tail, defaults());
+        Ok(left) <- assemble([visible, source]);
+        Ok(right) <- assemble([hidden, source]);
+        Ok(program) <- lower_package(left, Mode.RUN);
+        Err(issue) <- lower_package(right, Mode.RUN);
+        [entry] <- program.entries;
+        Ok(result) <- program.execute(entry.address, 100, 30, 1024)
+    } else { _ -> false };
+    result.value == BoolValue(true) and issue.issue.code == DiagnosticCode.LOWER_FORM.
 
 @test
 pub qualified_members_require_the_entire_declaring_module_path(): Bool ->

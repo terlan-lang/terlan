@@ -697,7 +697,31 @@ pub alternative(context: Context, target: Target, receiver: Option[ValueType]): 
     }.
 
 /**
- * A qualified call can pass a receiver as its first argument. Try a free
+ * A renamed method must look up its declaration by its original symbol.
+ * A local declaration of the same name takes precedence over an import.
+ */
+imported_method(context: Context, doc: Document, id: Int, index: Int): Option[{String, Token}] ->
+    let callee = doc.tree.nodes[id];
+    if {
+        callee.kind == Kind.SELECT -> when {
+            Some(binding) <- context.scopes[context.current].names.get(doc.tree.nodes[id - 1].anchor.symbol);
+            true <- binding.qualified and binding.target == index
+        } else { _ -> None };
+        Some({doc.text, callee.anchor});
+        callee.kind == Kind.REF -> when {
+            false <- context.sources[context.current].definitions.contains_key(callee.anchor.symbol);
+            Some(binding) <- context.scopes[context.current].names.get(callee.anchor.symbol);
+            true <- binding.target == index;
+            Some(key) <- binding.member;
+            source <- context.sources[index];
+            Some([entry | _]) <- source.definitions.get(key)
+        } else { _ -> None };
+        Some({source.doc.text, entry.name});
+        _ -> None
+    }.
+
+/**
+ * A qualified or imported call can pass a receiver as its first argument. Try a free
  * function first. Only the imported module may supply the method, and the
  * first argument must have the owner's type. Keep the receiver's actual
  * site instead of assuming it precedes the selector in the arena.
@@ -722,15 +746,13 @@ pub application_target(context: Context, id: Int, args: List[Int], locals: Map[I
             let site = if { choice.alternatives[0].signature.receiver == None -> None; _ -> Some(id - 1) };
             Ok({choice, site, args});
         choice.receiver_bindings != None -> Ok({choice, Some(id - 1), args});
-        choice.kind != Resolution.CANDIDATES or doc.tree.nodes[id].kind != Kind.SELECT -> Ok({choice, None, args});
+        choice.kind != Resolution.CANDIDATES -> Ok({choice, None, args});
         _ -> when {
             [first | rest] <- args;
-            Some(binding) <- context.scopes[context.current].names.get(doc.tree.nodes[id - 1].anchor.symbol);
-            true <- binding.qualified;
             Some(actual) <- types.get(first);
             Some(data) <- actual.owner;
-            true <- data.module_id == binding.target;
-            selected <- inherent(context, actual, data, doc.text, doc.tree.nodes[id].anchor, rest.length());
+            Some({text, name}) <- imported_method(context, doc, id, data.module_id);
+            selected <- inherent(context, actual, data, text, name, rest.length());
             true <- selected.target != None or selected.counts != None or not selected.alternatives.is_empty()
         } else {
             _ -> Ok({choice, None, args})
