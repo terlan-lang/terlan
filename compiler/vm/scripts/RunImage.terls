@@ -36,10 +36,11 @@ permission(flag: String): Option[FilePermission] ->
         _ -> None
     }.
 
-options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}], keys: List[String]): Option[Launch] ->
+options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, String}], keys: List[String], processes: Bool): Option[Launch] ->
     case Arguments.get(index) {
-        None -> Some(Launch([], grants, directory_links = links).admit(keys));
-        Some("--") -> Some(Launch(arguments(index + 1, []), grants, directory_links = links).admit(keys));
+        None -> Some(Launch([], grants, directory_links = links, processes = processes).admit(keys));
+        Some("--") -> Some(Launch(arguments(index + 1, []), grants, directory_links = links, processes = processes).admit(keys));
+        Some("--allow-process") where not processes -> options(index + 1, grants, links, keys, true);
         Some("--allow-environment") ->
             when {
                 Some(key) <- Arguments.get(index + 1);
@@ -48,7 +49,7 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
                 _ -> None
             };
             let _key = keys.push(key);
-            options(index + 2, grants, links, keys);
+            options(index + 2, grants, links, keys, processes);
         Some("--allow-directory-link") ->
             when {
                 Some(target) <- Arguments.get(index + 1);
@@ -58,7 +59,7 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
                 _ -> None
             };
             let _link = links.add({target, path});
-            options(index + 3, grants, links, keys);
+            options(index + 3, grants, links, keys, processes);
         Some(flag) ->
             when {
                 Some(right) <- permission(flag);
@@ -68,7 +69,7 @@ options(index: Int, grants: Set[{FilePermission, String}], links: Set[{String, S
                 _ -> None
             };
             let _allow = grants.add({right, path});
-            options(index + 2, grants, links, keys)
+            options(index + 2, grants, links, keys, processes)
     }.
 
 emit_host(target: OutputTarget): Bool ->
@@ -96,9 +97,9 @@ entry(): Bool ->
     let profile = Arguments.get(1) == Some("--profile");
     let offset = if { profile -> 2; _ -> 1 };
     when {
-        Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}](), [])
+        Some(launch) <- options(offset, Set[{FilePermission, String}](), Set[{String, String}](), [], false)
     } else {
-        _ -> (Console.eprintln("Pass an image [--profile] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
+        _ -> (Console.eprintln("Pass an image [--profile] [--allow-process] [--allow-git <root>]... [--allow-environment <key>]... [--allow-temporary <prefix>]... [--allow-create <path>]... [--allow-directory-link <target> <path>]... [--allow-write <path>]... [--allow-delete <path>]... [--allow-metadata <path>]... [--allow-remove-tree <path>]... [-- <args>...]"); false)
     };
     when {
         Ok(data) <- File.read_bytes_bounded(path, 67108864)

@@ -16,6 +16,8 @@ pub struct Launch {
     profile: Bool = false,
     coverage: Bool = false,
     directory_links: Set[{String, String}] = Set[{String, String}](),
+    // Trusted process execution includes the parent environment and filesystem.
+    processes: Bool = false,
     environment: Map[String, String] = Map[String, String](),
 }.
 
@@ -51,7 +53,7 @@ pub (launch: Launch) allows(right: FilePermission, path: String): Bool ->
  * Replayed setup must never repeat an authorized side effect.
  */
 pub (launch: Launch) read_only(): Bool ->
-    launch.grants.is_empty() and launch.directory_links.is_empty().
+    not launch.processes and launch.grants.is_empty() and launch.directory_links.is_empty().
 
 pub (launch: Launch) profiled(enabled: Bool): Launch ->
     launch {profile: enabled}.

@@ -1,0 +1,579 @@
+import std.core.Option.{None, Option, Some}.
+import std.system.Process.
+import vm.backend.amd64.Assembler.{Assembler, little}.
+import vm.backend.amd64.{Buffers, Storage}.
+
+/**
+ * Bounded Linux x86-64 child execution. Emit the supervisor once per
+ * executable. Never place descriptors, host pointers or process state
+ * in a guest value. The stack holds the argument pairs in reverse order.
+ */
+module vm.backend.linux.ChildCapture.
+
+pub request(out: Assembler): Option[Assembler] ->
+    let entry = {-221, 0};
+    let resume = {-222, 0};
+    let call = out.branch([0xe8], entry);
+    let returned = if {
+        out.defined(entry) -> call;
+        _ ->
+            let start = call.branch([0xe9], resume);
+            let parent = cleanup(exchange(supervise(prepare(start))));
+            execute(inherit(spawn(support(parent)))).label(resume)
+    };
+    when { Some(root) <- Storage.fresh(returned, 3, 3) } else { _ -> None };
+    let status = Storage.initialize(root.emit([0x48, 0x8b, 0x44, 0x24, 16, 0x31, 0xd2]), 0);
+    let output = channel(status, 32, 80, 1);
+    let errors = channel(output, 48, 96, 2);
+    // munmap is only needed when the supervisor allocated buffers.
+    let done = {-223, errors.position};
+    let address = errors.emit([0x48, 0x8b, 0x7c, 0x24, 32, 0x48, 0x85, 0xff]).branch([0x0f, 0x84], done);
+    let release = address.emit([0x48, 0x8b, 0x74, 0x24, 64, 0xb8, 11, 0, 0, 0, 0x0f, 5]);
+    Some(Storage.restore(release.label(done)).emit([0x48, 0x83, 0xc4, 96])).
+
+channel(out: Assembler, start: Int, size: Int, slot: Int): Assembler ->
+    let span = out.emit([0x48, 0x8b, 0x74, 0x24, start, 0x48, 0x8b, 0x4c, 0x24, size]);
+    Storage.initialize(Buffers.copy_bytes(span), slot).
+
+prepare(out: Assembler): Assembler ->
+    let bounds = Process.limits();
+    let to_capture = {-221, 0};
+    let to_bad_type = {-2, 73};
+    let to_check_text = {-221, 1};
+    let to_finish = {-221, 20};
+    let to_clock = {-221, 28};
+    let to_allocate = {-221, 29};
+    let to_open_pipe = {-221, 2};
+    let to_relocate = {-221, 3};
+    let to_next_fd = {-221, 4};
+    let to_child = {-221, 30};
+    // RBX points at private scratch. Slots 0..31 own all descriptors,
+    // 32..55 describe poll requests and 56..143 hold progress and time.
+    // RBP indexes the six already evaluated tagged arguments in reverse.
+    let step1 = out.label(to_capture);
+    // push rbp | mov rbp,rsp | push rbx | push r14
+    let step2 = step1.emit([0x55, 0x48, 0x89, 0xe5, 0x53, 0x41, 0x56]);
+    // push r15 | sub rsp,288 | mov rbx,rsp | mov rdi,rsp
+    let step3 = step2.emit([0x41, 0x57, 0x48, 0x81, 0xec, 0x20, 1, 0, 0, 0x48, 0x89, 0xe3, 0x48, 0x89, 0xe7]);
+    // xor eax,eax | mov ecx,36 | rep stosq | mov rdi,rsp
+    let step4 = step3.emit([0x31, 0xc0, 0xb9, 0x24, 0, 0, 0, 0xf3, 0x48, 0xab, 0x48, 0x89, 0xe7]);
+    // dec rax | mov ecx,4 | rep stosq
+    let step5 = step4.emit([0x48, 0xff, 0xc8, 0xb9, 4, 0, 0, 0, 0xf3, 0x48, 0xab]);
+    // mov qword ptr [rbx+80],-5 | cmp qword ptr [rbp+24],0
+    let step6 = step5.emit([0x48, 0xc7, 0x43, 0x50, 0xfb, 0xff, 0xff, 0xff, 0x48, 0x83, 0x7d, 0x18, 0]).branch([0xf, 0x85], to_bad_type);
+    // cmp qword ptr [rbp+40],0
+    let step7 = step6.emit([0x48, 0x83, 0x7d, 0x28, 0]).branch([0xf, 0x85], to_bad_type);
+    // mov ecx,56
+    let step8 = step7.emit([0xb9, 0x38, 0, 0, 0]);
+    let step9 = step8.label(to_check_text);
+    // cmp qword ptr [rbp+rcx],5
+    let step10 = step9.emit([0x48, 0x83, 0x7c, 0xd, 0, 5]).branch([0xf, 0x85], to_bad_type);
+    // add ecx,16 | cmp ecx,120
+    let step11 = step10.emit([0x83, 0xc1, 0x10, 0x83, 0xf9, 0x78]).branch([0xf, 0x82], to_check_text);
+    // Defensive bounds also cover direct calls to the low-level primitive.
+    // mov rax,[rbp+16] | dec rax | cmp rax,output cap - 1
+    let step12 = step11.emit([0x48, 0x8b, 0x45, 0x10, 0x48, 0xff, 0xc8, 0x48, 0x3d]).emit(little(bounds.maximum_output_bytes - 1, 4)).branch([0xf, 0x87], to_finish);
+    // mov rax,[rbp+32] | dec rax | cmp rax,timeout cap - 1
+    let step13 = step12.emit([0x48, 0x8b, 0x45, 0x20, 0x48, 0xff, 0xc8, 0x48, 0x3d]).emit(little(bounds.maximum_timeout_ms - 1, 4)).branch([0xf, 0x87], to_finish);
+    // mov rax,[rbp+48] | mov rcx,[r12+rax] | cmp rcx,stdin cap
+    let step14 = step13.emit([0x48, 0x8b, 0x45, 0x30, 0x49, 0x8b, 0xc, 4, 0x48, 0x81, 0xf9]).emit(little(bounds.maximum_stdin_bytes, 4)).branch([0xf, 0x87], to_finish);
+    // mov [rbx+120],rcx | mov rax,[r12+rax+8] | add rax,r12 | mov [rbx+112],rax
+    let step15 = step14.emit([0x48, 0x89, 0x4b, 0x78, 0x49, 0x8b, 0x44, 4, 8, 0x4c, 1, 0xe0, 0x48, 0x89, 0x43, 0x70]);
+    // mov qword ptr [rbx+80],-2
+    let step16 = step15.emit([0x48, 0xc7, 0x43, 0x50, 0xfe, 0xff, 0xff, 0xff]).branch([0xe8], to_clock);
+    // add rax,[rbp+32] | mov [rbx+56],rax
+    let step17 = step16.emit([0x48, 3, 0x45, 0x20, 0x48, 0x89, 0x43, 0x38]);
+    // A private, lazily committed span for each stream. One extra
+    // byte distinguishes exact fits from overflow of the combined cap.
+    // mov rsi,[rbp+16] | lea rsi,[rsi*2+2]
+    let step18 = step17.emit([0x48, 0x8b, 0x75, 0x10, 0x48, 0x8d, 0x34, 0x75, 2, 0, 0, 0]).branch([0xe8], to_allocate);
+    // test rax,rax
+    let step19 = step18.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_finish);
+    // mov [rbx+88],rax
+    let step20 = step19.emit([0x48, 0x89, 0x43, 0x58]);
+    // A socket pair permits nonblocking writes with MSG_NOSIGNAL
+    // without changing the signal mask of the calling process.
+    // mov edi,1 | mov esi,524289 | xor edx,edx | mov r10,rbx
+    let step21 = step20.emit([0xbf, 1, 0, 0, 0, 0xbe, 1, 0, 8, 0, 0x31, 0xd2, 0x49, 0x89, 0xda]);
+    // mov eax,53 | syscall | test eax,eax
+    let step22 = step21.emit([0xb8, 0x35, 0, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], to_finish);
+    // mov r14d,8
+    let step23 = step22.emit([0x41, 0xbe, 8, 0, 0, 0]);
+    let step24 = step23.label(to_open_pipe);
+    // lea rdi,[rbx+r14] | mov esi,524288 | mov eax,293 | syscall
+    let step25 = step24.emit([0x4a, 0x8d, 0x3c, 0x33, 0xbe, 0, 0, 8, 0, 0xb8, 0x25, 1, 0, 0, 0xf, 5]);
+    // test eax,eax
+    let step26 = step25.emit([0x85, 0xc0]).branch([0xf, 0x88], to_finish);
+    // add r14d,8 | cmp r14d,32
+    let step27 = step26.emit([0x41, 0x83, 0xc6, 8, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_open_pipe);
+    // Move descriptors away from 0..2 even if a caller closed stdio.
+    // xor r14d,r14d
+    let step28 = step27.emit([0x45, 0x31, 0xf6]);
+    let step29 = step28.label(to_relocate);
+    // mov edi,[rbx+r14] | cmp edi,3
+    let step30 = step29.emit([0x42, 0x8b, 0x3c, 0x33, 0x83, 0xff, 3]).branch([0xf, 0x83], to_next_fd);
+    // mov esi,1030 | mov edx,3 | mov eax,72 | syscall
+    let step31 = step30.emit([0xbe, 6, 4, 0, 0, 0xba, 3, 0, 0, 0, 0xb8, 0x48, 0, 0, 0, 0xf, 5]);
+    // test eax,eax
+    let step32 = step31.emit([0x85, 0xc0]).branch([0xf, 0x88], to_finish);
+    // mov [rbx+r14],eax | mov eax,3 | syscall
+    let step33 = step32.emit([0x42, 0x89, 4, 0x33, 0xb8, 3, 0, 0, 0, 0xf, 5]);
+    let step34 = step33.label(to_next_fd);
+    // add r14d,4 | cmp r14d,32
+    let step35 = step34.emit([0x41, 0x83, 0xc6, 4, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_relocate);
+    // mov eax,57 | syscall | test rax,rax
+    let step36 = step35.emit([0xb8, 0x39, 0, 0, 0, 0xf, 5, 0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_finish);
+    step36.branch([0xf, 0x84], to_child).
+
+supervise(out: Assembler): Assembler ->
+    let to_drop_child = {-221, 5};
+    let to_observe = {-221, 6};
+    let to_close_input = {-221, 24};
+    let to_drained = {-221, 8};
+    let to_abort = {-221, 18};
+    let to_deadline = {-221, 9};
+    let to_reap = {-221, 26};
+    let to_finish = {-221, 20};
+    let to_completed = {-221, 7};
+    // Both sides establish the process group before execution.
+    // Drop child ends immediately so EOF and broken input are observable.
+    // mov [rbx+64],rax | mov edi,eax | mov esi,eax | mov eax,109
+    let step1 = out.emit([0x48, 0x89, 0x43, 0x40, 0x89, 0xc7, 0x89, 0xc6, 0xb8, 0x6d, 0, 0, 0]);
+    // syscall | mov r14d,4
+    let step2 = step1.emit([0xf, 5, 0x41, 0xbe, 4, 0, 0, 0]);
+    let step3 = step2.label(to_drop_child);
+    // mov edi,[rbx+r14] | mov dword ptr [rbx+r14],-1 | mov eax,3
+    let step4 = step3.emit([0x42, 0x8b, 0x3c, 0x33, 0x42, 0xc7, 4, 0x33, 0xff, 0xff, 0xff, 0xff, 0xb8, 3, 0, 0, 0]);
+    // syscall | add r14d,8 | cmp r14d,32
+    let step5 = step4.emit([0xf, 5, 0x41, 0x83, 0xc6, 8, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_drop_child);
+    // mov eax,[rbx] | mov [rbx+32],eax | mov dword ptr [rbx+36],4 | mov eax,[rbx+8]
+    let step6 = step5.emit([0x8b, 3, 0x89, 0x43, 0x20, 0xc7, 0x43, 0x24, 4, 0, 0, 0, 0x8b, 0x43, 8]);
+    // mov [rbx+40],eax | mov dword ptr [rbx+44],1 | mov eax,[rbx+16] | mov [rbx+48],eax
+    let step7 = step6.emit([0x89, 0x43, 0x28, 0xc7, 0x43, 0x2c, 1, 0, 0, 0, 0x8b, 0x43, 0x10, 0x89, 0x43, 0x30]);
+    // mov dword ptr [rbx+52],1 | cmp qword ptr [rbx+120],0
+    let step8 = step7.emit([0xc7, 0x43, 0x34, 1, 0, 0, 0, 0x48, 0x83, 0x7b, 0x78, 0]).branch([0xf, 0x85], to_observe);
+    let step9 = step8.branch([0xe8], to_close_input);
+    // Observe exit without reaping, so the PID cannot be reused
+    // before the process group has been terminated.
+    let step10 = step9.label(to_observe);
+    // cmp qword ptr [rbx+64],0
+    let step11 = step10.emit([0x48, 0x83, 0x7b, 0x40, 0]).branch([0xf, 0x84], to_drained);
+    // mov edi,1 | mov esi,[rbx+64] | lea rdx,[rbx+144]
+    let step12 = step11.emit([0xbf, 1, 0, 0, 0, 0x8b, 0x73, 0x40, 0x48, 0x8d, 0x93, 0x90, 0, 0, 0]);
+    // mov r10d,16777221 | xor r8d,r8d | mov eax,247 | syscall
+    let step13 = step12.emit([0x41, 0xba, 5, 0, 0, 1, 0x45, 0x31, 0xc0, 0xb8, 0xf7, 0, 0, 0, 0xf, 5]);
+    // cmp eax,-4
+    let step14 = step13.emit([0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_observe);
+    // test eax,eax
+    let step15 = step14.emit([0x85, 0xc0]).branch([0xf, 0x88], to_abort);
+    // cmp dword ptr [rbx+160],0
+    let step16 = step15.emit([0x83, 0xbb, 0xa0, 0, 0, 0, 0]).branch([0xf, 0x84], to_deadline);
+    let step17 = step16.branch([0xe8], to_reap);
+    let step18 = step17.branch([0xe8], to_close_input);
+    // The error pipe carries one byte only on pre-exec failure.
+    // mov edi,[rbx+24] | lea rsi,[rbx+144] | mov edx,1 | xor eax,eax
+    let step19 = step18.emit([0x8b, 0x7b, 0x18, 0x48, 0x8d, 0xb3, 0x90, 0, 0, 0, 0xba, 1, 0, 0, 0, 0x31, 0xc0]);
+    // syscall | test eax,eax
+    let step20 = step19.emit([0xf, 5, 0x85, 0xc0]).branch([0xf, 0x85], to_finish);
+    // mov rax,-1 | test byte ptr [rbx+72],127
+    let step21 = step20.emit([0x48, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0xf6, 0x43, 0x48, 0x7f]).branch([0xf, 0x85], to_completed);
+    // movzx eax,byte ptr [rbx+73]
+    let step22 = step21.emit([0xf, 0xb6, 0x43, 0x49]);
+    let step23 = step22.label(to_completed);
+    // mov [rbx+80],rax
+    let step24 = step23.emit([0x48, 0x89, 0x43, 0x50]);
+    let step25 = step24.label(to_drained);
+    // mov eax,[rbx+40] | and eax,[rbx+48] | cmp eax,-1
+    step25.emit([0x8b, 0x43, 0x28, 0x23, 0x43, 0x30, 0x83, 0xf8, 0xff]).branch([0xf, 0x84], to_finish).
+
+exchange(out: Assembler): Assembler ->
+    let to_deadline = {-221, 9};
+    let to_clock = {-221, 28};
+    let to_expired = {-221, 16};
+    let to_polling = {-221, 10};
+    let to_observe = {-221, 6};
+    let to_abort = {-221, 18};
+    let to_receive = {-221, 12};
+    let to_sent = {-221, 11};
+    let to_close_input = {-221, 24};
+    let to_read_channel = {-221, 13};
+    let to_next_channel = {-221, 15};
+    let to_eof = {-221, 14};
+    let to_excess = {-221, 17};
+    // Keep servicing stdout and stderr together even after the direct
+    // child exits. Recheck the monotonic deadline after every poll.
+    let step1 = out.label(to_deadline);
+    let step2 = step1.branch([0xe8], to_clock);
+    // mov rdx,[rbx+56] | sub rdx,rax
+    let step3 = step2.emit([0x48, 0x8b, 0x53, 0x38, 0x48, 0x29, 0xc2]).branch([0xf, 0x8e], to_expired);
+    // cmp rdx,5
+    let step4 = step3.emit([0x48, 0x83, 0xfa, 5]).branch([0xf, 0x86], to_polling);
+    // mov edx,5
+    let step5 = step4.emit([0xba, 5, 0, 0, 0]);
+    let step6 = step5.label(to_polling);
+    // lea rdi,[rbx+32] | mov esi,3 | mov eax,7 | syscall
+    let step7 = step6.emit([0x48, 0x8d, 0x7b, 0x20, 0xbe, 3, 0, 0, 0, 0xb8, 7, 0, 0, 0, 0xf, 5]);
+    // cmp eax,-4
+    let step8 = step7.emit([0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_observe);
+    // test eax,eax
+    let step9 = step8.emit([0x85, 0xc0]).branch([0xf, 0x88], to_abort);
+    let step10 = step9.branch([0xf, 0x84], to_observe);
+    // cmp word ptr [rbx+38],0
+    let step11 = step10.emit([0x66, 0x83, 0x7b, 0x26, 0]).branch([0xf, 0x84], to_receive);
+    // mov edi,[rbx+32] | mov rsi,[rbx+112] | mov rdx,[rbx+120] | mov r10d,16448
+    let step12 = step11.emit([0x8b, 0x7b, 0x20, 0x48, 0x8b, 0x73, 0x70, 0x48, 0x8b, 0x53, 0x78, 0x41, 0xba, 0x40, 0x40, 0, 0]);
+    // xor r8d,r8d | xor r9d,r9d | mov eax,44 | syscall
+    let step13 = step12.emit([0x45, 0x31, 0xc0, 0x45, 0x31, 0xc9, 0xb8, 0x2c, 0, 0, 0, 0xf, 5]);
+    // cmp rax,-11
+    let step14 = step13.emit([0x48, 0x83, 0xf8, 0xf5]).branch([0xf, 0x84], to_receive);
+    // cmp rax,-4
+    let step15 = step14.emit([0x48, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_receive);
+    // test rax,rax
+    let step16 = step15.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x8e], to_sent);
+    // add [rbx+112],rax | sub [rbx+120],rax
+    let step17 = step16.emit([0x48, 1, 0x43, 0x70, 0x48, 0x29, 0x43, 0x78]).branch([0xf, 0x85], to_receive);
+    let step18 = step17.label(to_sent);
+    let step19 = step18.branch([0xe8], to_close_input);
+    let step20 = step19.label(to_receive);
+    // xor r14d,r14d | mov r15,[rbx+88]
+    let step21 = step20.emit([0x45, 0x31, 0xf6, 0x4c, 0x8b, 0x7b, 0x58]);
+    let step22 = step21.label(to_read_channel);
+    // cmp word ptr [rbx+r14+46],0
+    let step23 = step22.emit([0x66, 0x42, 0x83, 0x7c, 0x33, 0x2e, 0]).branch([0xf, 0x84], to_next_channel);
+    // mov edi,[rbx+r14+40] | mov rsi,[rbx+r14+96] | add rsi,r15 | mov rdx,[rbp+16]
+    let step24 = step23.emit([0x42, 0x8b, 0x7c, 0x33, 0x28, 0x4a, 0x8b, 0x74, 0x33, 0x60, 0x4c, 1, 0xfe, 0x48, 0x8b, 0x55, 0x10]);
+    // inc rdx | sub rdx,[rbx+96] | sub rdx,[rbx+104] | xor eax,eax
+    let step25 = step24.emit([0x48, 0xff, 0xc2, 0x48, 0x2b, 0x53, 0x60, 0x48, 0x2b, 0x53, 0x68, 0x31, 0xc0]);
+    // syscall | cmp rax,-4
+    let step26 = step25.emit([0xf, 5, 0x48, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_next_channel);
+    // test rax,rax
+    let step27 = step26.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_abort);
+    let step28 = step27.branch([0xf, 0x84], to_eof);
+    // add [rbx+r14+96],rax | mov rax,[rbx+96] | add rax,[rbx+104] | cmp rax,[rbp+16]
+    let step29 = step28.emit([0x4a, 1, 0x44, 0x33, 0x60, 0x48, 0x8b, 0x43, 0x60, 0x48, 3, 0x43, 0x68, 0x48, 0x3b, 0x45, 0x10]).branch([0xf, 0x87], to_excess);
+    let step30 = step29.branch([0xe9], to_next_channel);
+    let step31 = step30.label(to_eof);
+    // mov dword ptr [rbx+r14+40],-1
+    let step32 = step31.emit([0x42, 0xc7, 0x44, 0x33, 0x28, 0xff, 0xff, 0xff, 0xff]);
+    let step33 = step32.label(to_next_channel);
+    // add r15,[rbp+16] | inc r15 | add r14d,8 | cmp r14d,16
+    let step34 = step33.emit([0x4c, 3, 0x7d, 0x10, 0x49, 0xff, 0xc7, 0x41, 0x83, 0xc6, 8, 0x41, 0x83, 0xfe, 0x10]).branch([0xf, 0x82], to_read_channel);
+    step34.branch([0xe9], to_observe).
+
+cleanup(out: Assembler): Assembler ->
+    let to_expired = {-221, 16};
+    let to_stop = {-221, 19};
+    let to_excess = {-221, 17};
+    let to_abort = {-221, 18};
+    let to_finish = {-221, 20};
+    let to_reap = {-221, 26};
+    let to_close_fds = {-221, 21};
+    let to_advance = {-221, 22};
+    let to_empty = {-221, 23};
+    // No failure may publish partial buffers or orphan a direct child.
+    let step1 = out.label(to_expired);
+    // mov qword ptr [rbx+80],-3
+    let step2 = step1.emit([0x48, 0xc7, 0x43, 0x50, 0xfd, 0xff, 0xff, 0xff]).branch([0xe9], to_stop);
+    let step3 = step2.label(to_excess);
+    // mov qword ptr [rbx+80],-4
+    let step4 = step3.emit([0x48, 0xc7, 0x43, 0x50, 0xfc, 0xff, 0xff, 0xff]).branch([0xe9], to_stop);
+    let step5 = step4.label(to_abort);
+    // mov qword ptr [rbx+80],-2
+    let step6 = step5.emit([0x48, 0xc7, 0x43, 0x50, 0xfe, 0xff, 0xff, 0xff]);
+    let step7 = step6.label(to_stop);
+    // cmp qword ptr [rbx+64],0
+    let step8 = step7.emit([0x48, 0x83, 0x7b, 0x40, 0]).branch([0xf, 0x84], to_finish);
+    let step9 = step8.branch([0xe8], to_reap);
+    let step10 = step9.label(to_finish);
+    // xor r14d,r14d
+    let step11 = step10.emit([0x45, 0x31, 0xf6]);
+    let step12 = step11.label(to_close_fds);
+    // mov edi,[rbx+r14] | test edi,edi
+    let step13 = step12.emit([0x42, 0x8b, 0x3c, 0x33, 0x85, 0xff]).branch([0xf, 0x88], to_advance);
+    // mov eax,3 | syscall
+    let step14 = step13.emit([0xb8, 3, 0, 0, 0, 0xf, 5]);
+    let step15 = step14.label(to_advance);
+    // add r14d,4 | cmp r14d,32
+    let step16 = step15.emit([0x41, 0x83, 0xc6, 4, 0x41, 0x83, 0xfe, 0x20]).branch([0xf, 0x82], to_close_fds);
+    // Return status and two slices in the consumed argument slots.
+    // The caller copies them to the arena before releasing the mapping.
+    // mov rax,[rbx+80] | mov rdx,[rbp+16] | inc rdx | mov [rbp+16],rax
+    let step17 = step16.emit([0x48, 0x8b, 0x43, 0x50, 0x48, 0x8b, 0x55, 0x10, 0x48, 0xff, 0xc2, 0x48, 0x89, 0x45, 0x10]);
+    // mov rdi,[rbx+88] | mov [rbp+32],rdi | add rdi,rdx | mov [rbp+48],rdi
+    let step18 = step17.emit([0x48, 0x8b, 0x7b, 0x58, 0x48, 0x89, 0x7d, 0x20, 0x48, 1, 0xd7, 0x48, 0x89, 0x7d, 0x30]);
+    // add rdx,rdx | mov [rbp+64],rdx | xor ecx,ecx | xor edx,edx
+    let step19 = step18.emit([0x48, 1, 0xd2, 0x48, 0x89, 0x55, 0x40, 0x31, 0xc9, 0x31, 0xd2]);
+    // cmp rax,-1
+    let step20 = step19.emit([0x48, 0x83, 0xf8, 0xff]).branch([0xf, 0x8c], to_empty);
+    // mov rcx,[rbx+96] | mov rdx,[rbx+104]
+    let step21 = step20.emit([0x48, 0x8b, 0x4b, 0x60, 0x48, 0x8b, 0x53, 0x68]);
+    let step22 = step21.label(to_empty);
+    // mov [rbp+80],rcx | mov [rbp+96],rdx | add rsp,288 | pop r15
+    let step23 = step22.emit([0x48, 0x89, 0x4d, 0x50, 0x48, 0x89, 0x55, 0x60, 0x48, 0x81, 0xc4, 0x20, 1, 0, 0, 0x41, 0x5f]);
+    // pop r14 | pop rbx | pop rbp | ret
+    step23.emit([0x41, 0x5e, 0x5b, 0x5d, 0xc3]).
+
+support(out: Assembler): Assembler ->
+    let to_close_input = {-221, 24};
+    let to_closed = {-221, 25};
+    let to_reap = {-221, 26};
+    let to_wait_child = {-221, 27};
+    let to_clock = {-221, 28};
+    let to_allocate = {-221, 29};
+    let step1 = out.label(to_close_input);
+    // mov edi,[rbx] | test edi,edi
+    let step2 = step1.emit([0x8b, 0x3b, 0x85, 0xff]).branch([0xf, 0x88], to_closed);
+    // mov dword ptr [rbx],-1 | mov dword ptr [rbx+32],-1 | mov eax,3
+    let step3 = step2.emit([0xc7, 3, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x43, 0x20, 0xff, 0xff, 0xff, 0xff, 0xb8, 3, 0, 0, 0]);
+    // syscall
+    let step4 = step3.emit([0xf, 5]);
+    let step5 = step4.label(to_closed);
+    // ret
+    let step6 = step5.emit([0xc3]);
+    let step7 = step6.label(to_reap);
+    // mov edi,[rbx+64] | neg edi | mov esi,9 | mov eax,62
+    let step8 = step7.emit([0x8b, 0x7b, 0x40, 0xf7, 0xdf, 0xbe, 9, 0, 0, 0, 0xb8, 0x3e, 0, 0, 0]);
+    // syscall | mov edi,[rbx+64] | mov eax,62 | syscall
+    let step9 = step8.emit([0xf, 5, 0x8b, 0x7b, 0x40, 0xb8, 0x3e, 0, 0, 0, 0xf, 5]);
+    let step10 = step9.label(to_wait_child);
+    // lea rsi,[rbx+72] | xor edx,edx | xor r10d,r10d | mov eax,61
+    let step11 = step10.emit([0x48, 0x8d, 0x73, 0x48, 0x31, 0xd2, 0x45, 0x31, 0xd2, 0xb8, 0x3d, 0, 0, 0]);
+    // syscall | cmp eax,-4
+    let step12 = step11.emit([0xf, 5, 0x83, 0xf8, 0xfc]).branch([0xf, 0x84], to_wait_child);
+    // mov qword ptr [rbx+64],0 | ret
+    let step13 = step12.emit([0x48, 0xc7, 0x43, 0x40, 0, 0, 0, 0, 0xc3]);
+    let step14 = step13.label(to_clock);
+    // mov edi,1 | lea rsi,[rbx+128] | mov eax,228
+    let step15 = step14.emit([0xbf, 1, 0, 0, 0, 0x48, 0x8d, 0xb3, 0x80, 0, 0, 0, 0xb8, 0xe4, 0, 0, 0]);
+    // syscall | imul r8,[rbx+128],1000
+    let step16 = step15.emit([0xf, 5, 0x4c, 0x69, 0x83, 0x80, 0, 0, 0, 0xe8, 3, 0, 0]);
+    // mov rax,[rbx+136] | xor edx,edx | mov ecx,1000000 | div rcx
+    let step17 = step16.emit([0x48, 0x8b, 0x83, 0x88, 0, 0, 0, 0x31, 0xd2, 0xb9, 0x40, 0x42, 0xf, 0, 0x48, 0xf7, 0xf1]);
+    // add rax,r8 | ret
+    let step18 = step17.emit([0x4c, 1, 0xc0, 0xc3]);
+    let step19 = step18.label(to_allocate);
+    // xor edi,edi | mov edx,3 | mov r10d,34
+    let step20 = step19.emit([0x31, 0xff, 0xba, 3, 0, 0, 0, 0x41, 0xba, 0x22, 0, 0, 0]);
+    // mov r8,-1 | xor r9d,r9d | mov eax,9 | syscall
+    let step21 = step20.emit([0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0, 0xf, 5]);
+    // ret
+    step21.emit([0xc3]).
+
+spawn(out: Assembler): Assembler ->
+    let to_child = {-221, 30};
+    let to_failed = {-221, 53};
+    let to_redirect = {-221, 31};
+    let to_allocate = {-221, 29};
+    let to_arguments = {-221, 32};
+    let to_next_argument = {-221, 33};
+    // Keep the child in its own process group. Only the three redirected
+    // standard descriptors may survive execve. The error marker is CLOEXEC.
+    let step1 = out.label(to_child);
+    // xor edi,edi | xor esi,esi | mov eax,109 | syscall
+    let step2 = step1.emit([0x31, 0xff, 0x31, 0xf6, 0xb8, 0x6d, 0, 0, 0, 0xf, 5]);
+    // test eax,eax
+    let step3 = step2.emit([0x85, 0xc0]).branch([0xf, 0x88], to_failed);
+    // mov edi,3 | mov esi,-1 | mov edx,4
+    let step4 = step3.emit([0xbf, 3, 0, 0, 0, 0xbe, 0xff, 0xff, 0xff, 0xff, 0xba, 4, 0, 0, 0]);
+    // mov eax,436 | syscall | test eax,eax
+    let step5 = step4.emit([0xb8, 0xb4, 1, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], to_failed);
+    // xor esi,esi
+    let step6 = step5.emit([0x31, 0xf6]);
+    let step7 = step6.label(to_redirect);
+    // mov edi,[rbx+rsi*8+4] | mov eax,33 | syscall | test eax,eax
+    let step8 = step7.emit([0x8b, 0x7c, 0xf3, 4, 0xb8, 0x21, 0, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], to_failed);
+    // inc esi | cmp esi,3
+    let step9 = step8.emit([0xff, 0xc6, 0x83, 0xfe, 3]).branch([0xf, 0x82], to_redirect);
+    // Anonymous child-only scratch, discarded by execve or _exit.
+    // 4 MiB of terminated strings, then disjoint argv and envp vectors.
+    // mov esi,67108864
+    let step10 = step9.emit([0xbe, 0, 0, 0, 4]).branch([0xe8], to_allocate);
+    // test rax,rax
+    let step11 = step10.emit([0x48, 0x85, 0xc0]).branch([0xf, 0x88], to_failed);
+    // mov r14,rax | lea r15,[rax+4194304] | lea r10,[rax+25165824]
+    let step12 = step11.emit([0x49, 0x89, 0xc6, 0x4c, 0x8d, 0xb8, 0, 0, 0x40, 0, 0x4c, 0x8d, 0x90, 0, 0, 0x80, 1]);
+    // mov rax,[rbp+64] | mov rcx,[r12+rax] | test rcx,rcx
+    let step13 = step12.emit([0x48, 0x8b, 0x45, 0x40, 0x49, 0x8b, 0xc, 4, 0x48, 0x85, 0xc9]).branch([0xf, 0x84], to_arguments);
+    // cmp rcx,4095
+    let step14 = step13.emit([0x48, 0x81, 0xf9, 0xff, 0xf, 0, 0]).branch([0xf, 0x87], to_failed);
+    // mov rsi,[r12+rax+8] | add rsi,r12 | mov rdi,r14 | rep movsb
+    let step15 = step14.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x4c, 0x89, 0xf7, 0xf3, 0xa4]);
+    // mov rdi,r14 | mov eax,80 | syscall | test eax,eax
+    let step16 = step15.emit([0x4c, 0x89, 0xf7, 0xb8, 0x50, 0, 0, 0, 0xf, 5, 0x85, 0xc0]).branch([0xf, 0x88], to_failed);
+    let step17 = step16.label(to_arguments);
+    // mov rax,[rbp+96] | mov rcx,[r12+rax] | test rcx,rcx
+    let step18 = step17.emit([0x48, 0x8b, 0x45, 0x60, 0x49, 0x8b, 0xc, 4, 0x48, 0x85, 0xc9]).branch([0xf, 0x84], to_failed);
+    // cmp rcx,2097152
+    let step19 = step18.emit([0x48, 0x81, 0xf9, 0, 0, 0x20, 0]).branch([0xf, 0x87], to_failed);
+    // mov rsi,[r12+rax+8] | add rsi,r12 | cmp byte ptr [rsi],0
+    let step20 = step19.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x80, 0x3e, 0]).branch([0xf, 0x84], to_failed);
+    // cmp byte ptr [rsi+rcx-1],0
+    let step21 = step20.emit([0x80, 0x7c, 0xe, 0xff, 0]).branch([0xf, 0x85], to_failed);
+    // mov rdi,r14 | mov rdx,rcx | rep movsb | mov rdi,r14
+    let step22 = step21.emit([0x4c, 0x89, 0xf7, 0x48, 0x89, 0xca, 0xf3, 0xa4, 0x4c, 0x89, 0xf7]);
+    // mov rcx,rdx | mov r8,r15 | xor eax,eax
+    let step23 = step22.emit([0x48, 0x89, 0xd1, 0x4d, 0x89, 0xf8, 0x31, 0xc0]);
+    let step24 = step23.label(to_next_argument);
+    // mov [r8],rdi | add r8,8 | repne scasb | test rcx,rcx
+    let step25 = step24.emit([0x49, 0x89, 0x38, 0x49, 0x83, 0xc0, 8, 0xf2, 0xae, 0x48, 0x85, 0xc9]).branch([0xf, 0x85], to_next_argument);
+    // mov qword ptr [r8],0
+    step25.emit([0x49, 0xc7, 0, 0, 0, 0, 0]).
+
+inherit(out: Assembler): Assembler ->
+    let to_inherited = {-221, 34};
+    let to_overrides = {-221, 35};
+    let to_failed = {-221, 53};
+    let to_ready = {-221, 43};
+    let to_entry = {-221, 36};
+    let to_name_byte = {-221, 37};
+    let to_name_end = {-221, 38};
+    let to_match = {-221, 39};
+    let to_insert = {-221, 41};
+    let to_keep = {-221, 40};
+    let to_following = {-221, 42};
+    // Copy only pointers for inherited variables. A removal deletes every
+    // matching key. Applying overlays in order makes the last value win.
+    // mov rcx,[r12-32] | mov rsi,[r12-24] | lea rsi,[rsi+rcx*8+8] | mov r8,r10
+    let step1 = out.emit([0x49, 0x8b, 0x4c, 0x24, 0xe0, 0x49, 0x8b, 0x74, 0x24, 0xe8, 0x48, 0x8d, 0x74, 0xce, 8, 0x4d, 0x89, 0xd0]);
+    // lea rdi,[r14+41943040]
+    let step2 = step1.emit([0x49, 0x8d, 0xbe, 0, 0, 0x80, 2]);
+    let step3 = step2.label(to_inherited);
+    // lodsq | test rax,rax
+    let step4 = step3.emit([0x48, 0xad, 0x48, 0x85, 0xc0]).branch([0xf, 0x84], to_overrides);
+    // cmp r8,rdi
+    let step5 = step4.emit([0x49, 0x39, 0xf8]).branch([0xf, 0x83], to_failed);
+    // mov [r8],rax | add r8,8
+    let step6 = step5.emit([0x49, 0x89, 0, 0x49, 0x83, 0xc0, 8]).branch([0xe9], to_inherited);
+    let step7 = step6.label(to_overrides);
+    // mov rax,[rbp+80] | mov rcx,[r12+rax] | test rcx,rcx
+    let step8 = step7.emit([0x48, 0x8b, 0x45, 0x50, 0x49, 0x8b, 0xc, 4, 0x48, 0x85, 0xc9]).branch([0xf, 0x84], to_ready);
+    // cmp rcx,2097152
+    let step9 = step8.emit([0x48, 0x81, 0xf9, 0, 0, 0x20, 0]).branch([0xf, 0x87], to_failed);
+    // mov rsi,[r12+rax+8] | add rsi,r12 | cmp byte ptr [rsi+rcx-1],0
+    let step10 = step9.emit([0x49, 0x8b, 0x74, 4, 8, 0x4c, 1, 0xe6, 0x80, 0x7c, 0xe, 0xff, 0]).branch([0xf, 0x85], to_failed);
+    // lea rdi,[r14+2097152] | rep movsb | mov r9,rdi
+    let step11 = step10.emit([0x49, 0x8d, 0xbe, 0, 0, 0x20, 0, 0xf3, 0xa4, 0x49, 0x89, 0xf9]);
+    // lea r11,[r14+2097152]
+    let step12 = step11.emit([0x4d, 0x8d, 0x9e, 0, 0, 0x20, 0]);
+    let step13 = step12.label(to_entry);
+    // mov rdx,r11
+    let step14 = step13.emit([0x4c, 0x89, 0xda]);
+    let step15 = step14.label(to_name_byte);
+    // cmp byte ptr [rdx],61
+    let step16 = step15.emit([0x80, 0x3a, 0x3d]).branch([0xf, 0x84], to_name_end);
+    // cmp byte ptr [rdx],0
+    let step17 = step16.emit([0x80, 0x3a, 0]).branch([0xf, 0x84], to_name_end);
+    // inc rdx
+    let step18 = step17.emit([0x48, 0xff, 0xc2]).branch([0xe9], to_name_byte);
+    let step19 = step18.label(to_name_end);
+    // cmp r11,rdx
+    let step20 = step19.emit([0x49, 0x39, 0xd3]).branch([0xf, 0x84], to_failed);
+    // mov rax,r10
+    let step21 = step20.emit([0x4c, 0x89, 0xd0]);
+    let step22 = step21.label(to_match);
+    // cmp rax,r8
+    let step23 = step22.emit([0x4c, 0x39, 0xc0]).branch([0xf, 0x83], to_insert);
+    // mov rsi,[rax] | mov rdi,r11 | mov rcx,rdx | sub rcx,r11
+    let step24 = step23.emit([0x48, 0x8b, 0x30, 0x4c, 0x89, 0xdf, 0x48, 0x89, 0xd1, 0x4c, 0x29, 0xd9]);
+    // repe cmpsb
+    let step25 = step24.emit([0xf3, 0xa6]).branch([0xf, 0x85], to_keep);
+    // cmp byte ptr [rsi],61
+    let step26 = step25.emit([0x80, 0x3e, 0x3d]).branch([0xf, 0x85], to_keep);
+    // sub r8,8 | mov rdi,[r8] | mov [rax],rdi
+    let step27 = step26.emit([0x49, 0x83, 0xe8, 8, 0x49, 0x8b, 0x38, 0x48, 0x89, 0x38]).branch([0xe9], to_match);
+    let step28 = step27.label(to_keep);
+    // add rax,8
+    let step29 = step28.emit([0x48, 0x83, 0xc0, 8]).branch([0xe9], to_match);
+    let step30 = step29.label(to_insert);
+    // cmp byte ptr [rdx],61
+    let step31 = step30.emit([0x80, 0x3a, 0x3d]).branch([0xf, 0x85], to_following);
+    // mov [r8],r11 | add r8,8
+    let step32 = step31.emit([0x4d, 0x89, 0x18, 0x49, 0x83, 0xc0, 8]);
+    let step33 = step32.label(to_following);
+    // mov rdi,rdx | mov rcx,r9 | sub rcx,rdx | xor eax,eax
+    let step34 = step33.emit([0x48, 0x89, 0xd7, 0x4c, 0x89, 0xc9, 0x48, 0x29, 0xd1, 0x31, 0xc0]);
+    // repne scasb | mov r11,rdi | cmp r11,r9
+    let step35 = step34.emit([0xf2, 0xae, 0x49, 0x89, 0xfb, 0x4d, 0x39, 0xcb]).branch([0xf, 0x82], to_entry);
+    let step36 = step35.label(to_ready);
+    // mov qword ptr [r8],0
+    step36.emit([0x49, 0xc7, 0, 0, 0, 0, 0]).
+
+execute(out: Assembler): Assembler ->
+    let to_check_slash = {-221, 44};
+    let to_direct = {-221, 45};
+    let to_find_path = {-221, 46};
+    let to_failed = {-221, 53};
+    let to_fallback = {-221, 47};
+    let to_directory = {-221, 48};
+    let to_path_byte = {-221, 49};
+    let to_separator = {-221, 50};
+    let to_file_name = {-221, 51};
+    let to_program_byte = {-221, 52};
+    // A slash selects an exact path. Bare executable names search the
+    // final environment after chdir. No argument is parsed by a shell.
+    // mov rdx,r10 | mov rsi,r15 | mov rdi,r14
+    let step1 = out.emit([0x4c, 0x89, 0xd2, 0x4c, 0x89, 0xfe, 0x4c, 0x89, 0xf7]);
+    let step2 = step1.label(to_check_slash);
+    // cmp byte ptr [rdi],47
+    let step3 = step2.emit([0x80, 0x3f, 0x2f]).branch([0xf, 0x84], to_direct);
+    // cmp byte ptr [rdi],0
+    let step4 = step3.emit([0x80, 0x3f, 0]).branch([0xf, 0x84], to_find_path);
+    // inc rdi
+    let step5 = step4.emit([0x48, 0xff, 0xc7]).branch([0xe9], to_check_slash);
+    let step6 = step5.label(to_direct);
+    // mov rdi,r14 | mov eax,59 | syscall
+    let step7 = step6.emit([0x4c, 0x89, 0xf7, 0xb8, 0x3b, 0, 0, 0, 0xf, 5]).branch([0xe9], to_failed);
+    let step8 = step7.label(to_find_path);
+    // mov rdi,[r10] | test rdi,rdi
+    let step9 = step8.emit([0x49, 0x8b, 0x3a, 0x48, 0x85, 0xff]).branch([0xf, 0x84], to_fallback);
+    // add r10,8 | cmp byte ptr [rdi],80
+    let step10 = step9.emit([0x49, 0x83, 0xc2, 8, 0x80, 0x3f, 0x50]).branch([0xf, 0x85], to_find_path);
+    // cmp byte ptr [rdi+1],65
+    let step11 = step10.emit([0x80, 0x7f, 1, 0x41]).branch([0xf, 0x85], to_find_path);
+    // cmp byte ptr [rdi+2],84
+    let step12 = step11.emit([0x80, 0x7f, 2, 0x54]).branch([0xf, 0x85], to_find_path);
+    // cmp byte ptr [rdi+3],72
+    let step13 = step12.emit([0x80, 0x7f, 3, 0x48]).branch([0xf, 0x85], to_find_path);
+    // cmp byte ptr [rdi+4],61
+    let step14 = step13.emit([0x80, 0x7f, 4, 0x3d]).branch([0xf, 0x85], to_find_path);
+    // lea r8,[rdi+5]
+    let step15 = step14.emit([0x4c, 0x8d, 0x47, 5]).branch([0xe9], to_directory);
+    let step16 = step15.label(to_fallback);
+    // movabs rax,0x6e69622f7273752f | push 0
+    let step17 = step16.emit([0x48, 0xb8, 0x2f, 0x75, 0x73, 0x72, 0x2f, 0x62, 0x69, 0x6e, 0x6a, 0]);
+    // movabs rdi,0x6e69622f3a | push rdi | push rax | mov r8,rsp
+    let step18 = step17.emit([0x48, 0xbf, 0x3a, 0x2f, 0x62, 0x69, 0x6e, 0, 0, 0, 0x57, 0x50, 0x49, 0x89, 0xe0]);
+    let step19 = step18.label(to_directory);
+    // lea r9,[r14+62914560] | mov rdi,r9
+    let step20 = step19.emit([0x4d, 0x8d, 0x8e, 0, 0, 0xc0, 3, 0x4c, 0x89, 0xcf]);
+    let step21 = step20.label(to_path_byte);
+    // mov al,[r8] | test al,al
+    let step22 = step21.emit([0x41, 0x8a, 0, 0x84, 0xc0]).branch([0xf, 0x84], to_separator);
+    // cmp al,58
+    let step23 = step22.emit([0x3c, 0x3a]).branch([0xf, 0x84], to_separator);
+    // stosb | inc r8
+    let step24 = step23.emit([0xaa, 0x49, 0xff, 0xc0]).branch([0xe9], to_path_byte);
+    let step25 = step24.label(to_separator);
+    // cmp rdi,r9
+    let step26 = step25.emit([0x4c, 0x39, 0xcf]).branch([0xf, 0x84], to_file_name);
+    // mov al,47 | stosb
+    let step27 = step26.emit([0xb0, 0x2f, 0xaa]);
+    let step28 = step27.label(to_file_name);
+    // mov rsi,r14
+    let step29 = step28.emit([0x4c, 0x89, 0xf6]);
+    let step30 = step29.label(to_program_byte);
+    // lodsb | stosb | test al,al
+    let step31 = step30.emit([0xac, 0xaa, 0x84, 0xc0]).branch([0xf, 0x85], to_program_byte);
+    // mov rdi,r9 | mov rsi,r15 | mov eax,59 | syscall
+    let step32 = step31.emit([0x4c, 0x89, 0xcf, 0x4c, 0x89, 0xfe, 0xb8, 0x3b, 0, 0, 0, 0xf, 5]);
+    // cmp byte ptr [r8],0
+    let step33 = step32.emit([0x41, 0x80, 0x38, 0]).branch([0xf, 0x84], to_failed);
+    // inc r8
+    let step34 = step33.emit([0x49, 0xff, 0xc0]).branch([0xe9], to_directory);
+    let step35 = step34.label(to_failed);
+    // mov edi,[rbx+28] | mov rsi,rbx | mov edx,1 | mov eax,1
+    let step36 = step35.emit([0x8b, 0x7b, 0x1c, 0x48, 0x89, 0xde, 0xba, 1, 0, 0, 0, 0xb8, 1, 0, 0, 0]);
+    // syscall | mov edi,127 | mov eax,60 | syscall
+    let step37 = step36.emit([0xf, 5, 0xbf, 0x7f, 0, 0, 0, 0xb8, 0x3c, 0, 0, 0, 0xf, 5]);
+    // ud2
+    step37.emit([0xf, 0xb]).

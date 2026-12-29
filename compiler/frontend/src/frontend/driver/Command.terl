@@ -21,6 +21,7 @@ pub struct Command {
     arguments: List[String],
     environment: List[String] = [],
     repositories: List[String] = [],
+    processes: Bool = false,
     listing: Bool,
     pending: Bool,
     profile: Bool,
@@ -33,6 +34,7 @@ struct Options {
     platform: Option[String] = None,
     environment: List[String] = [],
     repositories: List[String] = [],
+    processes: Bool = false,
     target: Option[String] = None,
     listing: Bool = false,
     pending: Bool = false,
@@ -70,6 +72,8 @@ options(items: List[String], seen: Options): Option[{Options, List[String]}] ->
             Some(n) where n >= 0 and n <= 100 -> options(more, seen {threshold: Some(n)});
             _ -> None
         };
+        ["--allow-process" | more] where not seen.processes ->
+            options(more, seen {processes: true});
         ["--allow-git", root | more] where path(root) ->
             let repositories = seen.repositories;
             let _root = repositories.push(root);
@@ -109,7 +113,7 @@ pub parse(items: List[String]): Option[Command] ->
         };
         build <- action == Action.BUILD or action == Action.BUILD_TESTS;
         Some({flags, inputs}) <- options(rest, Options());
-        true <- (flags.environment.is_empty() and flags.repositories.is_empty()) or action == Action.RUN or action == Action.TEST;
+        true <- (flags.environment.is_empty() and flags.repositories.is_empty() and not flags.processes) or action == Action.RUN or action == Action.TEST;
         true <- not action.formatting() or flags == Options();
         coverage <- flags.coverage or not flags.coverage_sources.is_empty() or flags.threshold != None;
         true <- (action != Action.SESSION and action != Action.SESSION_TESTS) or (flags.platform != None and not flags.pending and not flags.listing);
@@ -135,7 +139,7 @@ pub parse(items: List[String]): Option[Command] ->
     };
     let threshold = case flags.threshold { Some(n) -> n; None -> 0 };
     Some(Command {output, action, coverage, coverage_sources: flags.coverage_sources, threshold, platform: flags.platform, destination, roots,
-        arguments: args, environment: flags.environment, repositories: flags.repositories, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
+        arguments: args, environment: flags.environment, repositories: flags.repositories, processes: flags.processes, listing: flags.listing, pending: flags.pending, profile: flags.profile}).
 
 roots(index: Int, paths: List[String]): List[String] ->
     case Arguments.get(index) {

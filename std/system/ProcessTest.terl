@@ -3,7 +3,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.system.Process.
-import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, Stream, TimedOut}.
+import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, SpawnFailed, Stream}.
 import std.vm.Bytes.
 import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
 
@@ -11,115 +11,6 @@ import std.vm.Bytes.{Utf8Decoder, utf8_decoder}.
  * Executable contracts for bounded child-process orchestration.
  */
 module std.system.ProcessTest.
-
-@test
-pub runtime_resource_limits_are_typed_and_positive(): Bool ->
-    let limits = Process.limits();
-    limits.maximum_timeout_ms > 0
-        and limits.maximum_output_bytes > 0
-        and limits.maximum_stdin_bytes > 0
-        and limits.maximum_batch_commands > 0
-        and limits.maximum_batch_concurrency > 0
-        and limits.maximum_framed_exchanges > 0
-        and limits.maximum_framed_responses > 0.
-
-@test
-pub runtime_resource_limits_match_enforced_contract(): Bool ->
-    let limits = Process.limits();
-    limits.maximum_timeout_ms == 21_600_000
-        and limits.maximum_output_bytes == 16_777_216
-        and limits.maximum_stdin_bytes == 1_048_576
-        and limits.maximum_batch_commands == 4_096
-        and limits.maximum_batch_concurrency == 64
-        and limits.maximum_framed_exchanges == 4_096
-        and limits.maximum_framed_responses == 4_096.
-
-@test
-pub captures_stdout_and_nonzero_status(): Bool ->
-    let request =
-        Process.command("/bin/sh")
-            .with_arguments(["-c", "printf hello; printf problem >&2; exit 7"]);
-    case request.run() {
-        Ok(output) ->
-            output.status == 7 and output.stdout == "hello" and output.stderr == "problem";
-        _ -> false
-    }.
-
-@test
-pub environment_overlay_reaches_child(): Bool ->
-    let request =
-        Process.command("/bin/sh")
-            .with_arguments(["-c", "printf %s \"$TERLAN_PROCESS_TEST\""])
-            .with_environment([Process.environment_entry("TERLAN_PROCESS_TEST", "visible")]);
-    case request.run() {
-        Ok(output) -> output.status == 0 and output.stdout == "visible";
-        _ -> false
-    }.
-
-@test
-pub removed_environment_is_absent_from_child(): Bool ->
-    let request = Process.command("/usr/bin/env").without_environment(["PATH"]);
-    case request.run() {
-        Ok(output) ->
-            output.status == 0
-                and not output.stdout.starts_with("PATH=")
-                and not output.stdout.contains("\nPATH=");
-        _ -> false
-    }.
-
-@test
-pub explicit_overlay_wins_over_inherited_removal(): Bool ->
-    let request =
-        Process.command("/bin/sh")
-            .with_arguments(["-c", "printf %s \"$TERLAN_PROCESS_PRECEDENCE_TEST\""])
-            .with_environment(
-                [Process.environment_entry("TERLAN_PROCESS_PRECEDENCE_TEST", "overlay")],
-            )
-            .without_environment(["TERLAN_PROCESS_PRECEDENCE_TEST"]);
-    case request.run() {
-        Ok(output) -> output.status == 0 and output.stdout == "overlay";
-        _ -> false
-    }.
-
-@test
-pub publication_budget_accepts_a_completed_child(): Bool ->
-    let request =
-        Process.command("/bin/sh")
-            .with_arguments(["-c", "printf prepared"])
-            .with_timeout_ms(18_000_000);
-    case request.run() {
-        Ok(output) -> output.status == 0 and output.stdout == "prepared";
-        _ -> false
-    }.
-
-@test
-pub excessive_timeout_is_rejected_before_spawn(): Bool ->
-    let request =
-        Process.command("/terlan-process-test/nonexistent-program")
-            .with_timeout_ms(Process.limits().maximum_timeout_ms + 1);
-    case request.run() {
-        Err(reason) -> reason.code == InvalidRequest;
-        _ -> false
-    }.
-
-@test
-pub timeout_terminates_child(): Bool ->
-    let request = Process.command("/bin/sh").with_arguments(["-c", "sleep 1"]).with_timeout_ms(10);
-    case request.run() {
-        Err(reason) -> reason.code == TimedOut;
-        _ -> false
-    }.
-
-@test
-pub output_limit_terminates_child(): Bool ->
-    let request =
-        Process.command("/bin/sh")
-            .with_arguments(["-c", "printf 123456789"])
-            .with_output_limit_bytes(4);
-    case request.run() {
-        Err(reason) -> reason.code == OutputLimitExceeded;
-        _ -> false
-    }.
 
 @test
 pub bounded_batch_preserves_input_order(): Bool ->
@@ -273,16 +164,6 @@ pub stream_drains_a_mebibyte_of_binary_data_in_bounded_chunks(): Bool ->
     let passed = count_zeroes(stream, 0);
     let closed = stream.close();
     passed and closed == Ok(Unit).
-
-@test
-pub child_working_directory_is_scoped_to_the_command(): Bool ->
-    let original = Process.command("/bin/pwd");
-    let child = original.with_working_directory("/");
-    case child.run() {
-        Ok(output) ->
-            original.working_directory == None and output.status == 0 and output.stdout == "/\n";
-        Err(_reason) -> false
-    }.
 
 /**
  * Decode diagnostics one byte at a time without treating the stdout receipt as text.

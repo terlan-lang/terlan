@@ -188,12 +188,75 @@ TERLAN
     env -i "$tools/Compile" --build --std "$standard" scalar.bin Main.terl
     env -i "$tools/RunImage" scalar.bin | grep -Fx 'main = true'
 )
+# Execute the same command sources in both interpreters and both emitted
+# suites. Only the two interpreter invocations may acquire a launch grant.
+check_child_commands() (
+    local tools="$PWD/$tools" standard="$PWD/../../std"
+    local source="$standard/system/CommandTest.terl" mode
+    local vm="$PWD/../vm" flags outer inner
+    mkdir "$work/children"
+    cd "$work/children"
+    env -i "$tools/Compile" --build-tests --list --std "$standard" \
+        --target linux-x86_64-tests "$work/suite" "$source" > "$work/discovery"
+    check_suite
+    test "$(wc -l < "$work/passed")" = 19
+    env -i "$tools/Compile" --build-tests --std "$standard" suite.bin "$source"
+    env -i "$tools/RunImage" --emit-tests suite.bin replay
+    cmp "$work/suite" replay
+    mv replay "$work/suite"
+    check_suite
+    rm -- "$work/suite"
+    env -i "$tools/Compile" --test --allow-process --std "$standard" "$source" > direct 2>&1
+    env -i "$tools/RunImage" suite.bin --allow-process > saved 2>&1
+    for mode in direct saved; do
+        grep -q '^executed=19 failed=0 .* trapped_steps=0 .* unmetered=0$' "$mode"
+        awk '/ = ok$/ {print $(NF-2)}' "$mode" | sort | cmp - "$work/expected"
+    done
+    # A guest cannot grant itself access via its argument vector. When
+    # authorized, the background writer must die with the direct child.
+    cat > Child.terl <<'TERLAN'
+import std.core.Result.{Err, Ok}.
+import std.system.Process.
+module probe.Child.
+pub main(): String ->
+    let cmd = Process.command("sh").with_arguments(["-c", "echo started > marker; (sleep 0.3; echo leaked > leak) & printf %s \"$PARENT\""]);
+    case cmd.run() {
+        Ok(done) -> done.stdout;
+        Err(issue) -> issue.message
+    }.
+TERLAN
+    env -i "$tools/Compile" --build --std "$standard" child.bin Child.terl
+    env -i "$tools/Compile" --run --std "$standard" Child.terl -- --allow-process | grep -Fx 'Child.terl main = process execution not granted'
+    env -i "$tools/RunImage" child.bin -- --allow-process | grep -Fx 'main = process execution not granted'
+    test ! -e marker
+    env -i PARENT=received "$tools/RunImage" child.bin --allow-process | grep -Fx 'main = received'
+    grep -Fx started marker
+    # A nested runner can only delegate authority it received itself.
+    env -i "$tools/Compile" --build --std "$standard" runner.bin "$vm/src" "$vm/scripts/RunImage.terls"
+    rm -- marker
+    for flags in neither outer inner both; do
+        outer=()
+        inner=()
+        if [[ $flags == outer || $flags == both ]]; then outer=(--allow-process); fi
+        if [[ $flags == inner || $flags == both ]]; then inner=(--allow-process); fi
+        env -i PARENT=nested "$tools/RunImage" runner.bin "${outer[@]}" -- child.bin "${inner[@]}" > nested
+        if [[ $flags == both ]]; then
+            grep -Fx 'main = nested' nested
+            grep -Fx started marker
+        else
+            grep -Fx 'main = process execution not granted' nested
+            test ! -e marker
+        fi
+    done
+    sleep 0.4
+    test ! -e leak
+)
 # Reproduce the repository wire format independently of the compiler.
 check_repository() (
     local tools="$PWD/$tools" standard="$PWD/../../std"
     local source="$PWD/../programs/inputs/system/Repository.terl"
-    local root="$work/repository" revision
-    mkdir "$root"
+    local root="$work/git/repository" revision
+    mkdir -p "$root"
     cd "$root"
     git_local() { env -i GIT_CONFIG_NOSYSTEM=1 /usr/bin/git "$@"; }
     git_local init -q
@@ -651,7 +714,8 @@ pub main(): Option[Side] -> Some(2).'
             */NumberTest.terl) count=5 ;;
             */Base64Test.terl) count=18 ;;
             */Base64PropertyTest.terl) count=4 ;;
-            */PathTest.terl|*/Sha256Test.terl) count=11 ;;
+            */PathTest.terl) count=11 ;;
+            */Sha256Test.terl) count=12 ;;
             */PathPropertyTest.terl) count=1 ;;
             */RangeTest.terl) count=24 ;;
             */ListTest.terl) count=21 ;;
@@ -945,6 +1009,7 @@ case "${1:-}" in
         check_process_context
         check_receiver_demand
         check_repository
+        check_child_commands
         check_std_suite 2 ../../std/system/Environment.terl -- ../../std/system/EnvironmentTest.terl
         check_std_suite 24 ../../std/range/Range.terl -- ../../std/range/RangeTest.terl
         check_std_suite 21 ../../std/collections/List.terl -- ../../std/collections/ListTest.terl

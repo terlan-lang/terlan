@@ -1,0 +1,44 @@
+import frontend.backend.Artifact.
+import frontend.driver.Command.
+import frontend.fixtures.Library.
+import frontend.lowering.Mode.{Mode}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import vm.backend.OutputTarget.{OutputTarget}.
+import vm.image.ImageDecoder.
+import vm.runtime.Launch.
+
+module frontend.runtime.ChildTest.
+
+@test
+pub only_an_execution_can_enable_child_processes(): Bool ->
+    when {
+        Some(run) <- Command.parse(["--run", "--allow-process", "src"]);
+        Some(testing) <- Command.parse(["--test", "--allow-process", "tests"]);
+        Some(ordinary) <- Command.parse(["--run", "src", "--", "--allow-process"])
+    } else {
+        _ -> false
+    };
+    run.processes and testing.processes and not ordinary.processes
+        and not Launch([], processes = true).read_only()
+        and Command.parse(["--build", "--allow-process", "image", "src"]) == None
+        and Command.parse(["--run", "--allow-process", "--allow-process", "src"]) == None.
+
+@test
+pub saved_child_calls_require_a_fresh_grant(): Bool ->
+    let body = "import std.core.Result.{Err, Ok}. import std.system.Process. "
+        + "module probe.Main. pub main(): Bool -> case Process.command(\"/usr/bin/true\").run() { "
+        + "Err(issue) -> issue.message == \"process execution not granted\"; Ok(_) -> false }.";
+    when {
+        Ok(program) <- Library().program(body);
+        Some(data) <- Artifact.encode(program, Mode.RUN, OutputTarget.VM);
+        Some({copy, false}) <- ImageDecoder.decode(data);
+        Some(native) <- Artifact.encode(copy, Mode.RUN, OutputTarget.LINUX_X86_64_HOST);
+        [entry] <- copy.entries;
+        Ok(denied) <- copy.execute(entry.address, 5000, 64, 65536);
+        Ok(allowed) <- copy.execute_with(entry.address, Launch([], processes = true), 5000, 64, 65536);
+        Ok(again) <- copy.execute(entry.address, 5000, 64, 65536)
+    } else {
+        _ -> false
+    };
+    native.length() > 0 and denied.passed_test() and not allowed.passed_test() and again.passed_test().

@@ -127,6 +127,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         op == Primitive.PROCESS_SEND -> Some(2);
         op.measures_value() or op.task() or op == Primitive.FIRST_REFERENCES -> Some(1);
         op == Primitive.SAME_ALLOCATION -> Some(2);
+        op == Primitive.CHILD_CAPTURE -> Some(6);
         _ -> op.json_arity()
     };
     let projection = case binding.json {
@@ -134,6 +135,7 @@ channel_parts(ids: List[Int], pending: Int, providers: Int): Bool ->
         None -> not op.json_read()
     };
     linked and projection and op != Primitive.MEMORY_LAYOUT
+        and (op != Primitive.CHILD_CAPTURE or item.provider == Provider.ORDINARY)
         and (not op.binary_input() or (binding.file != None and binding.variants == None
             and binding.destination == None and item.target == None and item.unit == None
             and item.arms.is_empty() and item.clauses.is_empty() and if {

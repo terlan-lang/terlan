@@ -1,0 +1,16 @@
+import std.vm.Bytes.
+
+/**
+ * Raw child I/O shared by the VM and native applications. Only trusted
+ * launches can run arbitrary programs with inherited process authority.
+ */
+module std.system.Child.
+
+/**
+ * Arguments include argv[0]. Environment entries without an equals sign
+ * remove inherited names. Each entry has a trailing NUL. The directory
+ * is empty for inheritance. Status -1 indicates a signal. Values below
+ * -1 identify launch, deadline, output, validation or permission failures.
+ */
+@compiler.intrinsic
+pub capture(argv: String, environment: String, directory: String, input: String, timeout_ms: Int, limit: Int): {Int, Bytes, Bytes}.

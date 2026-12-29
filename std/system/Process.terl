@@ -1,7 +1,8 @@
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Option, Result}.
+import std.core.{Option, Result, String}.
+import std.system.Child.
 import std.vm.Bytes.
 
 /**
@@ -28,13 +29,13 @@ pub environment_entry(key: String, value: String): EnvironmentEntry ->
  */
 pub struct Command {
     program: String,
-    arguments: List[String],
-    working_directory: Option[String],
-    environment: List[EnvironmentEntry],
-    removed_environment: List[String],
-    stdin: String,
-    timeout_ms: Int,
-    output_limit_bytes: Int,
+    arguments: List[String] = [],
+    working_directory: Option[String] = None,
+    environment: List[EnvironmentEntry] = [],
+    removed_environment: List[String] = [],
+    stdin: String = "",
+    timeout_ms: Int = 60_000,
+    output_limit_bytes: Int = 1_048_576,
 }.
 
 /**
@@ -218,74 +219,41 @@ pub struct ProcessError {
 }.
 
 /**
- * Reads the authoritative process resource ceilings from the active runtime.
+ * Defines the resource ceilings shared by command validation and host emission.
  *
  * Tooling should use this value rather than embedding VM implementation
  * limits. The returned values are positive and apply to `run`, `run_many`, and
  * `run_length_framed`.
  */
-@compiler.intrinsic
-pub limits(): Limits.
+pub limits(): Limits ->
+    Limits(maximum_timeout_ms = 21_600_000, maximum_output_bytes = 16_777_216,
+        maximum_stdin_bytes = 1_048_576, maximum_batch_commands = 4_096,
+        maximum_batch_concurrency = 64, maximum_framed_exchanges = 4_096,
+        maximum_framed_responses = 4_096).
 
 /**
  * Constructs a command with conservative validator defaults.
  */
 pub command(program: String): Command ->
-    Command(
-        program = program,
-        arguments = List[String](),
-        working_directory = None,
-        environment = List[EnvironmentEntry](),
-        removed_environment = List[String](),
-        stdin = "",
-        timeout_ms = 60_000,
-        output_limit_bytes = 1_048_576,
-    ).
+    Command {program}.
 
 /**
  * Replaces the ordered child argument vector.
  */
 pub (command: Command) with_arguments(arguments: List[String]): Command ->
-    Command(
-        program = command.program,
-        arguments = arguments,
-        working_directory = command.working_directory,
-        environment = command.environment,
-        removed_environment = command.removed_environment,
-        stdin = command.stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {arguments}.
 
 /**
  * Selects the child working directory.
  */
 pub (command: Command) with_working_directory(path: String): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = Some(path),
-        environment = command.environment,
-        removed_environment = command.removed_environment,
-        stdin = command.stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {working_directory: Some(path)}.
 
 /**
  * Replaces the environment overlay without clearing inherited variables.
  */
 pub (command: Command) with_environment(environment: List[EnvironmentEntry]): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = command.working_directory,
-        environment = environment,
-        removed_environment = command.removed_environment,
-        stdin = command.stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {environment}.
 
 /**
  * Replaces the environment keys removed from the inherited child context.
@@ -293,64 +261,30 @@ pub (command: Command) with_environment(environment: List[EnvironmentEntry]): Co
  * remain authoritative when the same key appears in both lists.
  */
 pub (command: Command) without_environment(keys: List[String]): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = command.working_directory,
-        environment = command.environment,
-        removed_environment = keys,
-        stdin = command.stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {removed_environment: keys}.
 
 /**
  * Supplies bounded UTF-8 standard input.
  */
 pub (command: Command) with_stdin(stdin: String): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = command.working_directory,
-        environment = command.environment,
-        removed_environment = command.removed_environment,
-        stdin = stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {stdin}.
 
 /**
  * Selects a wall-clock timeout from 1 through `maximum_timeout_ms(limits())`.
  */
 pub (command: Command) with_timeout_ms(timeout_ms: Int): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = command.working_directory,
-        environment = command.environment,
-        removed_environment = command.removed_environment,
-        stdin = command.stdin,
-        timeout_ms = timeout_ms,
-        output_limit_bytes = command.output_limit_bytes,
-    ).
+    command {timeout_ms}.
 
 /**
  * Selects a capture bound from 1 through `maximum_output_bytes(limits())`.
  */
 pub (command: Command) with_output_limit_bytes(limit: Int): Command ->
-    Command(
-        program = command.program,
-        arguments = command.arguments,
-        working_directory = command.working_directory,
-        environment = command.environment,
-        removed_environment = command.removed_environment,
-        stdin = command.stdin,
-        timeout_ms = command.timeout_ms,
-        output_limit_bytes = limit,
-    ).
+    command {output_limit_bytes: limit}.
 
 /**
  * Executes one bounded command through the VM-owned process capability.
+ * Grant `--allow-process` only to trusted code. Children inherit the full host
+ * environment and filesystem access, independently of VM file grants.
  * On Linux/macOS, background children in the command's process group are
  * terminated when the command exits or the request fails. This is not a
  * daemon-launch API or a sandbox for programs that deliberately detach.
@@ -358,8 +292,98 @@ pub (command: Command) with_output_limit_bytes(limit: Int): Command ->
  * A peer in another process group cannot keep those pipe reads/writes blocked
  * beyond the deadline; terminating that peer is not guaranteed by this API.
  */
-@compiler.intrinsic
-pub (command: Command) run(): Result[Output, ProcessError].
+pub (command: Command) run(): Result[Output, ProcessError] ->
+    let bounds = limits();
+    when {
+        true <- command.program != "" and command.timeout_ms > 0 and command.timeout_ms <= bounds.maximum_timeout_ms;
+        true <- command.output_limit_bytes > 0 and command.output_limit_bytes <= bounds.maximum_output_bytes;
+        true <- command.stdin.byte_size() <= bounds.maximum_stdin_bytes;
+        Ok(nul) <- Bytes.from_list([0]).to_utf8();
+        directory <- case command.working_directory { None -> ""; Some(path) -> path };
+        false <- directory.contains(nul) or command.working_directory == Some("");
+        Some(argv) <- vector([command.program | command.arguments], nul, []);
+        Some(deleted) <- removals(command.removed_environment, []);
+        Some(entries) <- overlay(command.environment, deleted);
+        Some(env) <- vector(entries, nul, [])
+    } else {
+        _ -> Err(ProcessError(InvalidRequest, "invalid child command or resource limit", command.program))
+    };
+    let {status, output, errors} = Child.capture(argv, env, directory, command.stdin, command.timeout_ms, command.output_limit_bytes);
+    case status {
+        -2 -> Err(ProcessError(SpawnFailed, "cannot spawn child", command.program));
+        -3 -> Err(ProcessError(TimedOut, "child exceeded deadline", command.program));
+        -4 -> Err(ProcessError(OutputLimitExceeded, "child exceeded combined output limit", command.program));
+        -5 -> Err(ProcessError(InvalidRequest, "invalid child request", command.program));
+        -6 -> Err(ProcessError(SpawnFailed, "process execution not granted", command.program));
+        _ -> Ok(Output(status, decoded(output), decoded(errors)))
+    }.
+
+/**
+ * Preserve empty arguments, embedded whitespace and Unicode verbatim.
+ * A NUL in a caller value must never create a second argument.
+ */
+vector(items: List[String], nul: String, parts: List[String]): Option[String] ->
+    case items {
+        [] -> Some(String.concat(parts));
+        [value | more] where not value.contains(nul) ->
+            let _text = parts.push(value);
+            let _end = parts.push(nul);
+            vector(more, nul, parts);
+        _ -> None
+    }.
+
+removals(keys: List[String], entries: List[String]): Option[List[String]] ->
+    case keys {
+        [] -> Some(entries);
+        [key | more] where key != "" and not key.contains("=") ->
+            let _entry = entries.push(key);
+            removals(more, entries);
+        _ -> None
+    }.
+
+overlay(values: List[EnvironmentEntry], entries: List[String]): Option[List[String]] ->
+    case values {
+        [] -> Some(entries);
+        [entry | more] where entry.key != "" and not entry.key.contains("=") ->
+            let _entry = entries.push(entry.key + "=" + entry.value);
+            overlay(more, entries);
+        _ -> None
+    }.
+
+decoded(data: Bytes): String ->
+    case data.to_utf8() {
+        Ok(text) -> text;
+        Err(_) -> repaired(data, 0, [])
+    }.
+
+/**
+ * Recover maximal ill-formed subparts only on malformed output. Keep
+ * the common case as one checked conversion per stream.
+ */
+repaired(data: Bytes, offset: Int, parts: List[String]): String ->
+    if {
+        offset >= data.length() -> String.concat(parts);
+        _ ->
+            let lead = data.read_uint_be(offset * 8, 8);
+            let width = if { lead < 128 -> 1; lead >= 194 and lead <= 223 -> 2; lead >= 224 and lead <= 239 -> 3; lead >= 240 and lead <= 244 -> 4; _ -> 1 };
+            let size = prefix(data, offset, lead, width, 1);
+            let part = case data.slice(offset, size).to_utf8() { Ok(text) -> text; Err(_) -> "�" };
+            let _part = parts.push(part);
+            repaired(data, offset + size, parts)
+    }.
+
+prefix(data: Bytes, offset: Int, lead: Int, width: Int, size: Int): Int ->
+    if {
+        size >= width or offset + size >= data.length() -> size;
+        _ ->
+            let byte = data.read_uint_be((offset + size) * 8, 8);
+            if {
+                byte < 128 or byte > 191 -> size;
+                size == 1 and ((lead == 224 and byte < 160) or (lead == 237 and byte > 159)
+                    or (lead == 240 and byte < 144) or (lead == 244 and byte > 143)) -> size;
+                _ -> prefix(data, offset, lead, width, size + 1)
+            }
+    }.
 
 /**
  * Executes commands concurrently with a caller-selected positive bound.

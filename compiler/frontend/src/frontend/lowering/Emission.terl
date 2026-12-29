@@ -2,9 +2,8 @@ import frontend.linking.Declarations.{Signature}.
 import frontend.linking.Modules.{Source}.
 import frontend.linking.Package.{Package}.
 import frontend.lowering.Expectations.{Plan, requirements, writeback}.
-import frontend.lowering.LoweredBody.
 import frontend.lowering.RuntimeTypes.{Shape, scalar}.
-import frontend.lowering.ScriptAssertions.
+import frontend.lowering.{LoweredBody, ScriptAssertions}.
 import frontend.syntax.Kind.{Kind}.
 import frontend.syntax.Syntax.{Node}.
 import frontend.syntax.Tag.{Tag}.
@@ -12,15 +11,12 @@ import frontend.typing.CallTargets.{Target}.
 import frontend.typing.ValueTypes.{Context, atom_name, provider}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
-import vm.executable.AtomName.
-import vm.executable.BinaryOperands.
-import vm.executable.Binding.
 import vm.executable.Instruction.{Instruction, local_operand_width}.
 import vm.executable.Op.{Op}.
 import vm.executable.Operator.{Operator}.
 import vm.executable.Primitive.{Primitive}.
 import vm.executable.Provider.{Provider}.
-import vm.executable.Rule.
+import vm.executable.{AtomName, BinaryOperands, Binding, Rule}.
 import vm.runtime.RuntimeValue.{RuntimeValue, symbol}.
 
 /**
@@ -108,15 +104,18 @@ executable_operator(op: Op, tag: Tag): Operator ->
         _ -> Operator.NONE
     }.
 
+result_provider(frame: Frame, output: Shape): Provider ->
+    // Keep the nominal owner in the type table. Backends also need the
+    // platform identity when Unit flows through a call, branch or local.
+    if {
+        output.applied != None and is_unit(frame.package, output) -> Provider.UNIT;
+        _ -> output.primitive
+    }.
+
 pub instruction(frame: Frame, node: Node, op: Op, output: Shape, inputs: List[Int], constant: Option[RuntimeValue], target: Option[{Int, Int}],
     clauses: List[Rule], arms: List[Rule], layout: List[Int], intrinsic: Option[Binding]): Instruction ->
     let context = frame.context;
-    // Keep the nominal owner in the type table. Backends also need the
-    // platform identity when Unit flows through a call, branch or local.
-    let provider = if {
-        output.applied != None and is_unit(frame.package, output) -> Provider.UNIT;
-        _ -> output.primitive
-    };
+    let provider = result_provider(frame, output);
     let unit = if {
         op == Op.COMMAND or op == Op.FIELD_WRITE -> unit_name(context, output);
         _ -> case intrinsic {
@@ -170,7 +169,18 @@ pub emit(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[
     record_slot(body, id, item, kind, lambdas, dependencies).
 
 pub put(frame: Frame, build: Build, id: Int, op: Op, kind: Shape, inputs: List[Int], constant: Option[RuntimeValue], target: Option[Target]): Build ->
-    emit(frame, build, id, op, kind, inputs, constant, target, [], [], [], None).
+    // Leaves and plain projections cannot have masks, branch rules,
+    // address synthesis or dependencies. Keep exactly the same shape,
+    // provider and source span as the general instruction builder.
+    if {
+        target == None and (op == Op.LOCAL or op == Op.CONSTANT or op == Op.PROJECT or op == Op.FIELD_READ
+            or op == Op.STORE or op == Op.SEQUENCE or op == Op.LIST) ->
+            let node = frame.source.doc.tree.nodes[id];
+            let item = Instruction(op, None, result_provider(frame, kind), None, [], [], inputs, [], Operator.NONE,
+                constant, None, node.start, node.stop);
+            record_slot(build, id, item, kind, build.lambdas, build.dependencies);
+        _ -> emit(frame, build, id, op, kind, inputs, constant, target, [], [], [], None)
+    }.
 
 /**
  * The body of a mut method computes its next receiver. Its caller sees the

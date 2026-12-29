@@ -4,7 +4,7 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 import std.io.{Console, File}.
-import std.system.{Environment, Platform}.
+import std.system.{Child, Environment, Platform}.
 import std.time.Clock.
 import std.vm.{BitString, Bytes}.
 import vm.executable.Op.{Op}.
@@ -411,6 +411,17 @@ pub (frame: Frame) nullary(item: Instruction, binding: Binding, state: State): R
             let args = frame.launch.arguments;
             let selected = if { index < 0 or index >= args.length() -> None; _ -> Some(args[index]) };
             frame.optional_text(item, state, binding.variants, selected);
+        {Primitive.CHILD_CAPTURE, [StringValue(argv), StringValue(env), StringValue(cwd), StringValue(input), IntValue(timeout), IntValue(limit)]} ->
+            when { Ok(ready) <- state.reserve_slots(frame.address, item, 3) } else { Err(issue) -> Err(issue) };
+            let {status, output, errors} = if {
+                frame.launch.processes -> Child.capture(argv, env, cwd, input, timeout, limit);
+                _ -> {-6, Bytes.from_list([]), Bytes.from_list([])}
+            };
+            let size = output.length() + errors.length();
+            if {
+                size > ready.bytes -> Err(frame.trap(item, ready, TrapCode.LIMIT));
+                _ -> Ok(ready.allocated(tuple([IntValue(status), BytesValue(output), BytesValue(errors)]), size))
+            };
         {Primitive.ENVIRONMENT_GET, [StringValue(key)]} ->
             frame.optional_text(item, state, binding.variants, frame.launch.environment.get(key));
         {Primitive.FLOAT_PARSE, [StringValue(text)]} -> case binding.variants {

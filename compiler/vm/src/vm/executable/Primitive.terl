@@ -155,7 +155,8 @@ pub type Primitive: Int =
     | GIT_TRACKED = 154 // Hash a framed binary patch against a pinned revision.
     | GIT_UNTRACKED = 155 // Read NUL-delimited, nonignored untracked paths.
     | READ_LINK = 156 // Read a raw symbolic link target without following it.
-    | EXTEND_DIGEST = 157. // Stream one length-framed regular file into an immutable digest.
+    | EXTEND_DIGEST = 157 // Stream one length-framed regular file into an immutable digest.
+    | CHILD_CAPTURE = 158. // Collect both output channels of a bounded child.
 
 pub (op: Primitive) git_query(): Bool ->
     op == Primitive.GIT_REVISION or op == Primitive.GIT_TRACKED or op == Primitive.GIT_UNTRACKED.
@@ -243,7 +244,7 @@ pub (op: Primitive) writes(): Bool ->
  */
 pub (op: Primitive) observes_host(): Bool ->
     op.json_arity() != None or op.file_result() or op.console() or op == Primitive.FILE_EXISTS or op == Primitive.MONOTONIC_NS or op == Primitive.UNIX_NS
-        or op.host_text() or op.launch_lookup()
+        or op.host_text() or op.launch_lookup() or op == Primitive.CHILD_CAPTURE
         or op == Primitive.ARG_COUNT or op == Primitive.REMAINING_FUEL
         or op == Primitive.ISOLATE or op == Primitive.SUPPORTS_ISOLATION
         or op.task() or op.mailbox() or op == Primitive.PROCESS_SEND

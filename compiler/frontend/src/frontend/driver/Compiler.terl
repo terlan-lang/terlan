@@ -247,7 +247,7 @@ pub (input: Generating) finish(): Result[Unit, String] ->
             when { Ok({package, program, elapsed}) <- input.lowered(session) } else { Err(issue) -> Err(issue) };
             let coverage = Coverage(command.coverage, command.coverage_sources, command.threshold);
             if {
-                run_program(package, program, Launch(command.arguments, profile = command.profile).admit(command.environment).allow_git(command.repositories),
+                run_program(package, program, Launch(command.arguments, profile = command.profile, processes = command.processes).admit(command.environment).allow_git(command.repositories),
                     mode, input.#package_ns, elapsed, "", coverage) -> Ok(Unit);
                 _ -> Err("Source execution failed")
             }
